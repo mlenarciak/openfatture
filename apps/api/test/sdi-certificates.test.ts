@@ -16,7 +16,16 @@ function root(id: string, commonName: string) {
 function leaf(id: string, commonName: string, issuer: string, purpose: 'clientAuth' | 'serverAuth', days = 5) {
   openssl(['req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', file(`${id}.key`), '-out', file(`${id}.csr`), '-subj', `/C=IT/O=Synthetic fixtures/CN=${commonName}`]);
   writeFileSync(file(`${id}.ext`), `basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=${purpose}\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n`);
-  openssl(['x509', '-req', '-in', file(`${id}.csr`), '-CA', file(`${issuer}.pem`), '-CAkey', file(`${issuer}.key`), '-CAcreateserial', '-sha256', '-out', file(`${id}.pem`), '-days', String(days), '-extfile', file(`${id}.ext`)]);
+  if (days > 0) {
+    openssl(['x509', '-req', '-in', file(`${id}.csr`), '-CA', file(`${issuer}.pem`), '-CAkey', file(`${issuer}.key`), '-CAcreateserial', '-sha256', '-out', file(`${id}.pem`), '-days', String(days), '-extfile', file(`${id}.ext`)]);
+    return;
+  }
+  // Newer OpenSSL releases reject a negative `x509 -days`; `openssl ca` accepts explicit past dates on 3.0 and later.
+  const ca = `${id}-ca`;
+  writeFileSync(file(`${ca}.index`), '');
+  writeFileSync(file(`${ca}.serial`), '01\n');
+  writeFileSync(file(`${ca}.cnf`), `[ca]\ndefault_ca=synthetic\n[synthetic]\ndatabase=${file(`${ca}.index`)}\nnew_certs_dir=${directory}\nserial=${file(`${ca}.serial`)}\ndefault_md=sha256\npolicy=any\nunique_subject=no\n[any]\ncommonName=supplied\ncountryName=optional\norganizationName=optional\n`);
+  openssl(['ca', '-batch', '-notext', '-config', file(`${ca}.cnf`), '-cert', file(`${issuer}.pem`), '-keyfile', file(`${issuer}.key`), '-in', file(`${id}.csr`), '-out', file(`${id}.pem`), '-startdate', '20200101000000Z', '-enddate', '20200102000000Z', '-extfile', file(`${id}.ext`)]);
 }
 function input(): CertificateInputs {
   return { client: file('client.pem'), clientKey: file('client.key'), server: file('server.pem'), serverKey: file('server.key'), productionCa: file('production.pem'), testCa: file('test.pem'), testPeer: file('peer.pem'), taxCode: '12345678901', hostname: 'sdi.synthetic.invalid' };
