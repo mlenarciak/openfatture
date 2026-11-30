@@ -1,0 +1,37 @@
+import { Tags, type App, type Environment, type aws_ecs as ecs, type aws_lambda as lambda } from 'aws-cdk-lib';
+import { DataStack } from './data-stack.js';
+import { ApplicationStack } from './application-stack.js';
+import { deploymentFeatures, publicDemoFeature } from './features.js';
+import { deploymentCustomDomain } from './custom-domain.js';
+import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
+import { SdiTestGatewayStack } from './sdi-gateway-stack.js';
+
+/** Offline tests replace bundled code, built web assets and the Docker image; deployments never pass these. */
+export interface BuildOverrides {
+  apiCode?: lambda.Code;
+  webDirectory?: string;
+  sdiContainerImage?: ecs.ContainerImage;
+}
+
+/**
+ * Builds every OpenFatture stack from the app's context. Stack names and construct IDs are part of the
+ * deployed state: never rename them (plan §8.0, infra/src/protected.ts).
+ */
+export function buildOpenfattureApp(app: App, env: Environment, overrides: BuildOverrides = {}) {
+  const context = (name: string) => app.node.tryGetContext(name);
+  const stage = context('stage') ?? 'dev';
+  if (!['dev', 'prod'].includes(stage)) throw new Error('stage must be dev or prod');
+  const features = deploymentFeatures(context('multiTenant'), context('selfHostedCompanyId'));
+  const publicDemo = publicDemoFeature(context('publicDemo'));
+  const customDomain = deploymentCustomDomain(context('domainName'), context('hostedZoneId'), context('certificateArn'));
+  const sdiOperator = deploymentSdiOperator(context('sdiOperatorTenantId'), context('sdiReadinessFile'));
+  const sdiGateway = deploymentSdiGateway(context, env.region ?? 'eu-south-1', env.account);
+  if (sdiGateway && stage !== 'prod') throw new Error('The shared sdi.openfatture.com TEST endpoint requires stage=prod');
+  const data = new DataStack(app, `Openfatture-${stage}-Data`, { env, terminationProtection: stage === 'prod', description: 'Openfatture retained company data and identities' });
+  const application = new ApplicationStack(app, `Openfatture-${stage}-App`, { env, data, stage, ...features, ...sdiOperator, publicDemo, customDomain, apiCode: overrides.apiCode, webDirectory: overrides.webDirectory, description: 'Openfatture web application and protected API' });
+  const sdiTest = sdiGateway ? new SdiTestGatewayStack(app, `Openfatture-${stage}-SdiTest`, { env, config: sdiGateway, containerImage: overrides.sdiContainerImage, terminationProtection: true, description: 'Openfatture isolated SdI TEST-only mTLS SOAP inbox' }) : undefined;
+  Tags.of(app).add('Application', 'openfatture');
+  Tags.of(app).add('Environment', stage);
+  Tags.of(app).add('ManagedBy', 'cdk');
+  return { data, application, sdiTest };
+}
