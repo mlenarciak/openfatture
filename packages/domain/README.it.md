@@ -138,22 +138,22 @@ Le impostazioni [U] non hanno valori predefiniti nascosti:
 
 ## Fatture (`src/invoice`)
 
-Il motore che conosce il regime fiscale, usato da bozze, anteprime e finalizzazione (PR-09). È puro e deterministico: l'API, l'anteprima dell'SDK, la CLI e la demo nel browser eseguono lo stesso codice.
+Il motore che conosce il regime fiscale, usato da bozze, anteprime e finalizzazione (PR-09, PR-17). È puro e deterministico: l'API, l'anteprima dell'SDK, la CLI e la demo nel browser eseguono lo stesso codice.
 
 ### Modello (`model.ts`)
 
 - `invoiceInputSchema` è l'**input canonico**, ciò che scrive un client (e ciò che restituisce `invoiceToInput`). È rigido, e dal suo JSON Schema vengono i tipi di richiesta di OpenAPI e degli SDK. Il corpo della richiesta può essere anche una `Invoice` rimandata indietro (vedi Andata e ritorno): `derive()` toglie i campi solo in uscita prima di applicare lo schema, quindi un handler dell'API passa il corpo così com'è a `derive()` e non lo valida mai da sé con `invoiceInputSchema`. L'input canonico ha:
   - `type` (`invoice`, `credit_note`, `debit_note`) e `document_type` (TD01, TD24, TD04, TD05);
   - il cliente (un `cus_…` salvato o un soggetto completo), `date`, `series` (da 1 a 10 lettere, cifre, `_` o `-`) e `lines`;
-  - le scelte per singola fattura in `overrides`: `stamp_duty.charge_customer`, `social_security.recharge` e una `withholding` esplicita (la stessa forma di `Invoice.overrides`);
+  - le scelte per singola fattura in `overrides`: `stamp_duty.charge_customer`, `social_security.recharge` e una `withholding` esplicita (RF01: sostituisce la ritenuta predefinita del professionista, una voce per tipo; `[]` per nessuna), con la stessa forma di `Invoice.overrides`;
   - `expected_total` (un controllo della sola richiesta, mai salvato), `payment`, `notes`, `related_document`, i blocchi tipizzati `references` e `altri_dati_gestionali`;
   - `fatturapa_overrides`, un elenco chiuso (ogni altro blocco è `override_path_not_allowed`). I blocchi si tipizzano con la generazione dell'XML (PR-13); fino ad allora un blocco è rifiutato con `derivation.feature_pending`.
 - Gli importi sono stringhe decimali. `unit_price` può essere negativo (detrazione di un acconto o riga di sconto). Una riga con aliquota zero richiede la Natura (00400), e un'aliquota positiva la esclude (00401).
 - Limiti: al massimo 500 righe, e 256 KB di JSON per il documento (il suo input canonico), altrimenti `invoice_too_large`. Una richiesta oltre 512 KB è rifiutata prima della lettura.
 - `Invoice` è il documento derivato.
-  - Ogni riga ha il suo `PrezzoTotale` (`amount`), `vat_source` e `counts_as_revenue`. Le righe aggiunte automaticamente hanno `derived: true` e `derived_by`.
+  - Ogni riga ha il suo `PrezzoTotale` (`amount`), `vat_source` e `counts_as_revenue`, e `withholding: true` quando è nella base della ritenuta (DettaglioLinee/Ritenuta = SI). Le righe aggiunte automaticamente hanno `derived: true` e `derived_by`.
   - `notes[]` contiene prima le diciture derivate, poi le note del cliente come scritte; ogni nota ha i suoi elementi `causale` (convertiti in Latin-1, al massimo 200 caratteri ciascuno).
-  - La fattura ha anche `customer` (come indicato nell'input) e `customer_details`, `social_security[]`, `stamp_duty`, `vat_summary[]`, `totals` con il `revenue_effect` con segno, `delivery`, `customer_tax_ids`, `sdi_blocked`, `overrides`, `rules_version` e `derivation_fingerprint`.
+  - La fattura ha anche `customer` (come indicato nell'input) e `customer_details`, `social_security[]`, `withholding_taxes[]` (tipo, aliquota, base, importo, causale), `stamp_duty`, `vat_summary[]`, `totals` con il `revenue_effect` con segno e `amount_payable` (ImportoPagamento = totale − ritenuta), `delivery`, `customer_tax_ids`, `sdi_blocked`, `issuer_rea`, `overrides`, `rules_version` e `derivation_fingerprint`.
 
 #### Andata e ritorno (JSON Merge Patch, API-02)
 
@@ -181,7 +181,7 @@ Sono gli algoritmi SdI, con tolleranza zero:
 4. la riga di rimborso del bollo (mai per impostazione predefinita su una nota di credito: lì ogni importo è un accredito al cliente, quindi il bollo della nota resta all'emittente, U-14);
 5. i contributi finali, che includono la riga di rimborso quando lo prevede U-19;
 6. riepilogo e totali;
-7. ritenuta;
+7. ritenuta (RF01);
 8. il controllo di `expected_total` (`total_mismatch`, con il dettaglio).
 
 Che cosa deriva:
@@ -195,8 +195,15 @@ Che cosa deriva:
   - Un professionista sanitario che fattura a un privato ottiene `sdi_blocked` (`paper_health`). Con una cassa sanitaria e la domanda sull'attività sanitaria senza risposta, una fattura a un privato è `delivery.health_question_pending` (U-18).
   - Un consumatore estero senza codice fiscale riceve il segnaposto U-22 dell'azienda.
   - Codici destinatario: il codice del canale, `0000000` oppure `XXXXXXX`.
-- **RF01:** aliquota ed esigibilità predefinite del profilo, Natura sulle righe ad aliquota zero, e bollo secondo lo `stamp_duty_policy` del profilo (a carico dell'emittente per impostazione predefinita; una riga di rimborso in N1 se addebitato).
-- **Non ancora derivato, rifiutato con `derivation.feature_pending`** (`params.feature`, `params.planned_in`): ritenuta, cassa e inversione contabile N6.x del regime ordinario, e le fatture del forfettario a imprese UE (U-05, U-20), tutte con PR-17; i `fatturapa_overrides` impostati direttamente (PR-13).
+  - **Servizi a un'impresa di un altro Paese UE** (`advisories-eu.ts`, FISC-04), resi da un professionista: ogni riga con il valore predefinito, e la rivalsa o la cassa, prende la `eu_services_nature` del profilo (N2.2 per impostazione predefinita, N2.1 selezionabile: U-05). Una terza Causale "Inversione contabile" è stampata salvo `eu_services_reverse_charge_note` disattivato (U-20, non verificata dal revisore; registrata in entrambi i casi). `validateL3` aggiunge l'avviso sull'iscrizione al VIES (salvo `cockpit.vies_registered` vero) e quello sugli elenchi Intrastat dei servizi.
+- **RF01** (`derive-rf01.ts`): aliquota ed esigibilità predefinite del profilo, Natura sulle righe ad aliquota zero, e bollo secondo lo `stamp_duty_policy` del profilo (a carico dell'emittente per impostazione predefinita; una riga di rimborso in N1 se addebitato). Inoltre (PR-17):
+  - **Ritenuta d'acconto** (FISC-03) solo quando l'attività è professionale (uno studio associato lo è sempre) **e** il cliente è un sostituto d'imposta: il suo `is_withholding_agent`, altrimenti il valore predefinito del tipo (`it_business`, `it_entity` come un condominio, e PA sì; `it_individual` e soggetti esteri no). Tipo (RT01/RT02), aliquota e CausalePagamento vengono da `ordinario.withholding` (la causale è U-13, predefinita `A`). Una ditta individuale non ha mai una ritenuta predefinita. Un professionista che fattura a un sostituto d'imposta senza ritenuta nel profilo riceve `withholding.not_configured`.
+  - La **base** sono i compensi: le righe del cliente che sono ricavi, senza le somme escluse (N1), i rimborsi analitici tracciabili e il rimborso del bollo, più un blocco cassa con Ritenuta = SI. Quelle righe hanno `withholding: true`. `ImportoTotaleDocumento` non si riduce; `totals.amount_payable` e `payment.amount` (ImportoPagamento) sono il totale meno la ritenuta.
+  - `overrides.withholding` sostituisce la ritenuta predefinita per una fattura: per esempio le provvigioni di un agente (l'aliquota di ogni voce si applica a tutta la base, quindi per una base ridotta indica l'aliquota effettiva), oppure `[]` per nessuna. Una voce per tipo (`withholding.duplicate_type`), e mai RT02 per una persona fisica.
+  - La **cassa del professionista** (`ordinario.cassa`, oppure TC22 per la rivalsa INPS 4%): un blocco DatiCassaPrevidenziale per aliquota IVA e Natura dei compensi, con l'aliquota del profilo. `Ritenuta = SI` sul blocco solo con `withholding_on_cassa` e una ritenuta in fattura. `overrides.social_security.recharge` la disattiva o la richiede.
+  - **REA:** `issuer_rea` viene dal profilo; una forma giuridica iscritta nel Registro delle Imprese senza REA è `profile.rea.required`.
+  - **Inversione contabile (N6.x):** il `legal_reference` della riga (la norma, per il RiferimentoNormativo del riepilogo) è obbligatorio (`vat.reverse_charge_reference_required`), e la fattura riceve la Causale "Inversione contabile". Un gruppo N6.x con EsigibilitaIVA S è rifiutato (00420).
+- **Non ancora derivato, rifiutato con `derivation.feature_pending`** (`params.feature`, `params.planned_in`): la fattura di un forfettario con attività d'impresa a un'impresa UE (`rf19_eu_b2b_business`: beni e servizi hanno annotazioni diverse, e il motore non sa ancora distinguerli); i `fatturapa_overrides` impostati direttamente (PR-13).
 - Il totale di un TD01 o di un TD24 deve essere maggiore di 0 (`total_not_positive`). Un totale oltre le 11 cifre intere è `totals.amount_out_of_range`: `derive()` non lancia mai eccezioni su un input valido per lo schema.
 - `solveTargetTotal(input, contesto, totale)` calcola il prezzo unitario di una bozza con una sola riga (il calcolo dal totale). Legge l'input una sola volta e prova solo i totali; `ok` è vero solo quando la fattura risolta non ha errori. Altrimenti restituisce `target_total_unreachable` con i totali più vicini, o il primo errore.
 - `isDerivationStale(invoice, contesto)` è vero quando profilo, cliente, rule pack, scelte del registro o `rules_version` (le regole SdI di oggi più il tempo del canale di invio) sono cambiati dopo la derivazione, o quando una bozza con la data di oggi è letta in un giorno successivo.
@@ -225,6 +232,7 @@ const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context)
   - un bollo a carico dell'emittente, o dovuto solo per i contributi previdenziali;
   - le righe N1;
   - le soglie del forfettario (permanenza e uscita immediata);
+  - i servizi di un forfettario a un'impresa UE: l'iscrizione al VIES e gli elenchi Intrastat dei servizi;
   - il blocco sanitario;
   - l'avviso delle diciture 2027;
   - ogni altro valore predefinito [U] o scelta diversa da quella predefinita (per esempio U-01 `dual_citation` o U-04 `exclude`), finché il commercialista non la segna come verificata. Solo il valore predefinito di U-04, la cui tutela è la spiegazione, resta senza avviso salvo che decida l'esito;

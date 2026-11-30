@@ -2151,8 +2151,9 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - cassa for professionals (rate, VAT, `Ritenuta` on the cassa block when configured);
   - REA for Registro Imprese forms;
   - a studio associato behaves as a professional;
-  - EU B2B services by a forfettario: VIES and Intrastat L3 advisories; the U-20 annotation (FISC-04);
-  - N6.x outbound with a note; 00420 guard.
+  - EU B2B services by a forfettario: VIES and Intrastat L3 advisories; the U-20 annotation (FISC-04). Derived for a professional (lavoro autonomo is services); a business-activity forfettario's invoice to an EU business stays `derivation.feature_pending` (`rf19_eu_b2b_business`), because goods carry another annotation (art. 41 c. 2-bis DL 331/1993) and no VIES or Intrastat (amended in PR-17);
+  - N6.x outbound with a note; 00420 guard. The norm in the line's `legal_reference` is required, and the note is the "Inversione contabile" Causale (amended in PR-17);
+  - the withholding base is the fees (revenue lines without N1 and the stamp-duty recharge) plus a cassa block with Ritenuta = SI; an RF01 cassa has one block per VAT rate and Natura of the fees; `overrides.withholding` replaces the default per invoice (agents' commissions, or `[]`) (amended in PR-17).
 - **Acceptance:**
   - golden cases: a professional RF01 €1,000 + 4% cassa + 22% VAT + RT01 20% to an `it_business` → the expected totals and `ImportoPagamento` = total − ritenuta;
   - the same to an `it_individual` → no ritenuta;
