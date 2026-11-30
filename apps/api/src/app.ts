@@ -1,9 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import Fastify, { type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors, { type FastifyCorsOptions } from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
-import swagger from '@fastify/swagger';
 import { z, ZodError } from 'zod';
 import { addMonths, bulkJobInputSchema, calculateTotals, clientInputSchema, documentInputSchema, paymentInputSchema, sdiOperatorReadinessSchema, todayInRome, type CivilDate, type Dashboard, type Integration, type TenantState } from '@openfatture/domain';
 import { authenticator, sessionVerifier, type Authenticate } from './auth.js';
@@ -13,7 +12,6 @@ import { draftInvoiceXml } from './xml.js';
 import { isV1Path, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
-import { openapiOptions } from './v1/openapi.js';
 
 declare module 'fastify' { interface FastifyRequest { subject: string; membership: Membership | null; } }
 export type AppOptions = {
@@ -22,8 +20,8 @@ export type AppOptions = {
   verifySession?: VerifySession;
   /** `/v1` API key lookup; no key is issued yet, so the default knows none. */
   resolveApiKey?: ResolveApiKey;
-  /** Registers @fastify/swagger so `app.swagger()` can emit the `/v1` OpenAPI document (npm run openapi:gen). */
-  openapi?: boolean;
+  /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
+  openapi?: (app: FastifyInstance) => void;
 };
 const validCompanyId = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 export function buildApp(options: AppOptions = {}) {
@@ -49,7 +47,7 @@ export function buildApp(options: AppOptions = {}) {
   app.register(cors, { delegator: (request, callback) => callback(null, isV1Path(request.url) ? v1Cors : legacyCors) });
   app.register(helmet, { contentSecurityPolicy: false });
   app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
-  if (options.openapi) app.register(swagger, openapiOptions);
+  options.openapi?.(app);
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     // /v1 has its own request context, authentication and problem responses (src/v1).
