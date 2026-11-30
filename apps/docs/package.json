@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev --port ${DOCS_PORT:-4321}",
-    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && tsx ../../scripts/docs-csp.ts"
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && tsx ../../scripts/docs-csp.ts",
+    "typecheck": "ASTRO_TELEMETRY_DISABLED=1 astro sync && tsc --noEmit"
   },
   "dependencies": {
     "@astrojs/starlight": "0.43.1",
