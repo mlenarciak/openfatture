@@ -55,8 +55,9 @@ Every production change follows these rules ([roadmap §8.0](roadmap.md#80-proce
 1. **One path to production.** Deploy only with `npm run deploy:prod`, from a frozen `cdk synth`, after a `cdk diff` saved and attached to the PR. Never use `--hotswap` or `--express`. The script and its preflight arrive with roadmap PR-02; until then, follow [the interim path](#until-pr-02-merges).
 2. **The preflight refuses** a diff that:
    - replaces or deletes a protected logical ID: `Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox` or the SES identity, and in `Openfatture-prod-SdiTest` the retained `InboxKey`, `Inbox` and `IngressLogs`;
+   - changes the frozen `Artifacts` bucket (the SdI TEST trust store) or its policy, tags aside (roadmap PR-11, [ADR-0021](adr/0021-storage-classes-and-retention.md));
    - removes a stack export that another stack still imports;
-   - changes the custom-domain context (the three domain values);
+   - changes the custom-domain context (the three domain values), including the `Workspace` upload origin;
    - creates a cross-stack dependency cycle.
 3. **Agents may deploy** a diff that touches only the App stack and web assets, after the preflight passes and the reviewer approves the saved diff. Only for these App-only diffs may the script answer CloudFormation's security-broadening prompt itself, and never for one that rule 4 reserves to the owner. For every other diff a human answers the prompt after owner approval.
 4. **The owner approves the saved diff** before:

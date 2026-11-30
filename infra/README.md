@@ -2,7 +2,7 @@
 
 The default target is the DLT account through profile `dlt`, Region `eu-south-1` (Milan). This creates an isolated application. It does not modify the existing DLT VPC, MySQL RDS, frontends, or the Robytour account.
 
-Two stacks separate retained company records and identities from application code; an optional third, `Openfatture-<stage>-Identity`, holds the [mail identity](#mail-identity). DynamoDB has point-in-time recovery and deletion protection. S3 artifacts are private, encrypted with a rotating KMS key and versioned. SQS and a dead-letter queue are reserved for a future accredited transport adapter; this release does not consume them or claim successful SdI delivery. API mutations persist to DynamoDB with optimistic concurrency; the current bounded per-company document is a starter storage model, not a high-volume ledger.
+Two stacks separate retained company records and identities from application code; an optional third, `Openfatture-<stage>-Identity`, holds the [mail identity](#mail-identity). DynamoDB has point-in-time recovery and deletion protection. S3 buckets are private, encrypted with a rotating KMS key and retained, with one bucket per retention class (see [Storage buckets](#storage-buckets)). SQS and a dead-letter queue are reserved for a future accredited transport adapter; this release does not consume them or claim successful SdI delivery. API mutations persist to DynamoDB with optimistic concurrency; the current bounded per-company document is a starter storage model, not a high-volume ledger.
 
 An optional, separate [SdI TEST gateway](SDI-TEST-GATEWAY.md) uses ALB mTLS VERIFY and Fargate to receive full-size test SOAP messages into an isolated inbox. It defaults off, requires reviewed certificate/CA/peer-pin context, creates always-on billable resources, and keeps production transport disabled. Public operator readiness metadata is a separate paired context documented in that runbook.
 
@@ -90,8 +90,8 @@ Options: `--stacks` takes roles or stack names (`Data`, `Identity`, `App`, `SdiT
 
 | Class | Triggers | Deployable |
 | --- | --- | --- |
-| Blocked | replacement, deletion or loss of `Retain` (`RetainExceptOnCreate` counts as retained) of a protected resource (`Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, any SES identity), including a `replace`/`destroy`/`orphan` marker in the saved diff; removal or change of an export in use; Cognito immutables (`UsernameAttributes`, `AliasAttributes`, `UsernameConfiguration`, `Schema`, client `GenerateSecret`, domain prefix); any DynamoDB key-schema change, a changed GSI, more than one GSI creation or deletion per deploy (a rename is both), or a GSI creation or deletion deployed with anything else; termination protection turned off on Data, Identity or SdiTest; a cross-stack cycle or an edge against Data → Identity → App; with `--stacks`, a left-out dependency that is not deployed or has pending changes, or an import no deployed stack exports; the web distribution no longer serving the profile's `domainName`; a user pool before its SES identity exists; a stack in an unstable state; an SES identity or Route 53 record set the plan would create that already exists outside CloudFormation; profile and assembly stacks that disagree | never |
-| Domain | a modified or deleted Route 53 record; changed CloudFront aliases or certificate, Cognito callback or logout URLs, API CORS origins, `CORS_ORIGINS`, API custom domains | owner, with `--owner-approved <sha> --allow-domain-change` |
+| Blocked | replacement, deletion or loss of `Retain` (`RetainExceptOnCreate` counts as retained) of a protected resource (`Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, any SES identity), including a `replace`/`destroy`/`orphan` marker in the saved diff; any change to the frozen `Artifacts` bucket or to anything under its construct, such as its policy (tags aside; see [Storage buckets](#storage-buckets)); removal or change of an export in use; Cognito immutables (`UsernameAttributes`, `AliasAttributes`, `UsernameConfiguration`, `Schema`, client `GenerateSecret`, domain prefix); any DynamoDB key-schema change, a changed GSI, more than one GSI creation or deletion per deploy (a rename is both), or a GSI creation or deletion deployed with anything else; termination protection turned off on Data, Identity or SdiTest; a cross-stack cycle or an edge against Data → Identity → App; with `--stacks`, a left-out dependency that is not deployed or has pending changes, or an import no deployed stack exports; the web distribution no longer serving the profile's `domainName`; a user pool before its SES identity exists; a stack in an unstable state; an SES identity or Route 53 record set the plan would create that already exists outside CloudFormation; profile and assembly stacks that disagree | never |
+| Domain | a modified or deleted Route 53 record; changed CloudFront aliases or certificate, Cognito callback or logout URLs, API CORS origins, `CORS_ORIGINS`, the `Workspace` upload origin (an S3 `CorsConfiguration`), API custom domains | owner, with `--owner-approved <sha> --allow-domain-change` |
 | Owner | any Data, Identity or SdiTest change; any Route 53 addition; any Cognito change in any stack; a custom resource added, changed or removed (only the web asset deployment with an unchanged handler is routine); a new IAM grant of a control-plane action (`cognito-idp`, `iam`, `cloudformation`, `route53`, DynamoDB, KMS, S3 or SES actions beyond the data plane, `*`, `NotAction`), a non-routine managed policy or a role trust beyond service principals; App termination protection turned off; a gated-context change; an unused export removed; a retained resource orphaned | owner, with `--owner-approved <sha>` at an interactive terminal |
 | App-only | everything else, in the App stack only | after review, with `--reviewed <sha>` |
 
@@ -192,6 +192,52 @@ Every web object is uploaded with `Cache-Control: no-cache`, the safe default fo
 Before processing live invoices: replace the bounded company-state document with per-entity storage for anticipated volume, configure backup restore drills, confirm the alarms e-mail subscription (see [Alarms and expiry monitor](#alarms-and-expiry-monitor)), establish tenant onboarding/roles, and complete the documented SdI/provider accreditation and fiscal validation work. S3 versioning is operational storage; it does not implement compliant digital preservation.
 
 References: [S3 origin access control](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html), [HTTP API JWT authorization](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html), [Cognito PKCE](https://docs.aws.amazon.com/cognito/latest/developerguide/using-pkce-in-authorization-code.html), [CDK bootstrap](https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping.html).
+
+## Storage buckets
+
+The Data stack holds four buckets, one per retention class ([ADR-0021](../docs/adr/0021-storage-classes-and-retention.md), roadmap §4.9 and §5.6). Each one is retained, private, TLS-only and bucket-owner enforced (no ACLs), is encrypted with the `DataKey` (with an S3 bucket key) and sends no S3 notifications. Roadmap PR-11 creates `Workspace`, `FiscalArchive` and `Backups` without granting access to anyone: the PRs that write to them (PR-20, PR-21, PR-31, PR-42, PR-43, PR-45) add their own narrow grants.
+
+| Bucket | Holds | Protection | Lifecycle |
+| --- | --- | --- | --- |
+| `Artifacts` | the version-pinned SdI TEST trust store, never tenant data | versioned; **frozen**: the preflight blocks any change to the bucket or its policy, even with owner approval | none |
+| `Workspace` | test-mode artifacts (`test/`), canonical renders (`renders/`), prepared files (`prepared/`), imports, exports (`downloads/`); `kyc/` is reserved | unversioned; CORS allows only `POST` (presigned POST) from `https://<domainName>` | `test/` 90 days; `renders/` and `prepared/` 400 days; `imports/` 30 days; `downloads/` 7 days; incomplete multipart uploads 1 day |
+| `FiscalArchive` | live fiscal originals and receipts, copied at the terminal SdI outcome; received invoices; `rejected/`; `audit/` | versioned; Object Lock with **no default retention**: writers set governance retention per object; only the break-glass role may bypass it; compliance mode is denied | none |
+| `Backups` | the weekly DynamoDB exports (PR-45) | versioned | current versions 90 days, noncurrent versions 1 more day; incomplete multipart uploads 1 day |
+
+Find a bucket's name from its logical ID (`Workspace2F8C78CC`, `FiscalArchiveF2BE8571`, `Backups9A29A52D`). The Data stack also exports each name and ARN for the App stack.
+
+```sh
+bucket() { aws cloudformation describe-stack-resource --stack-name Openfatture-prod-Data --logical-resource-id "$1" --query StackResourceDetail.PhysicalResourceId --output text; }
+WS=$(bucket Workspace2F8C78CC) FA=$(bucket FiscalArchiveF2BE8571) BK=$(bucket Backups9A29A52D)
+```
+
+**After the Data deploy that creates them**, check them read-only:
+
+```sh
+aws s3api get-object-lock-configuration --bucket "$FA"      # {"ObjectLockConfiguration": {"ObjectLockEnabled": "Enabled"}}, with no "Rule"
+aws s3api get-bucket-lifecycle-configuration --bucket "$WS"  # expire-test, -renders, -prepared, -imports, -downloads, abort-incomplete-uploads
+aws s3api get-bucket-lifecycle-configuration --bucket "$BK"  # expire-exports, remove-expired-delete-markers
+aws s3api get-bucket-cors --bucket "$WS"                     # POST from https://openfatture.com only
+aws s3api get-bucket-versioning --bucket "$WS"               # empty output: versioning was never enabled
+```
+
+**Break-glass erasure.** Governance retention can be lifted only where the law requires erasure of a locked object (roadmap §5.6). Only the owner does this, one documented case at a time:
+
+1. Record the legal basis, the object keys and the person in the operator log. From PR-21 on, this record is an `AUD#` break-glass entry.
+2. Give that person a temporary inline policy that allows `sts:AssumeRole` on `openfatture-prod-fiscal-archive-break-glass`. By default nobody holds this permission: the role's trust policy names only this account, and an infra test fails if any stack grants the role.
+3. Assume the role (sessions last at most one hour), then delete the versions with the bypass header. The role can list versions, read and shorten retention, and delete. It cannot read the content.
+
+   ```sh
+   aws sts assume-role --role-arn arn:aws:iam::<account>:role/openfatture-prod-fiscal-archive-break-glass --role-session-name erasure-<case>
+   aws s3api list-object-versions --bucket "$FA" --prefix <key>
+   aws s3api delete-object --bucket "$FA" --key <key> --version-id <version> --bypass-governance-retention
+   ```
+
+4. Remove the temporary policy. CloudTrail records the `AssumeRole` call. Object-level deletes appear in CloudTrail only if S3 data events are enabled for the bucket, which is an account-level decision (roadmap §4.9).
+
+Never add a default retention rule to `FiscalArchive`: it would lock test, unsent and rejected documents (SEC-10). Never use compliance mode: nobody can lift it, and the bucket policy denies it. `FiscalArchive` is not *conservazione a norma*: point users to the free Agenzia delle Entrate service. An export in `Backups` disappears about 91 days after it is written: 90 days as the current version, then 1 day as a noncurrent one. S3 applies lifecycle rules at midnight UTC and asynchronously, so the exact day can vary.
+
+**In italiano.** Lo stack Data contiene un bucket per ogni classe di conservazione, tutti conservati (`Retain`), privati, solo TLS e cifrati con la `DataKey`. `Artifacts` contiene solo il trust store SdI di TEST ed è congelato: il preflight blocca ogni modifica al bucket e alla sua policy. `Workspace` non ha versioning. Le sue scadenze sono `test/` 90 giorni, `renders/` e `prepared/` 400 giorni, `imports/` 30 giorni e `downloads/` 7 giorni, e il CORS ammette solo `POST` da `https://openfatture.com`. `FiscalArchive` ha l'Object Lock attivo dalla creazione, **senza retention predefinita**: chi scrive imposta la retention `GOVERNANCE` per singolo oggetto, e la modalità `COMPLIANCE` è vietata. Solo il ruolo di emergenza `openfatture-prod-fiscal-archive-break-glass` può superare la retention, e nessuno può assumerlo finché il titolare non concede un permesso temporaneo per una cancellazione documentata, imposta dalla legge. In `Backups` le versioni correnti scadono dopo 90 giorni e quelle non correnti un giorno dopo. Dopo il deploy, verifica i bucket con i comandi in sola lettura qui sopra. `FiscalArchive` non è conservazione a norma.
 
 ## Alarms and expiry monitor
 
