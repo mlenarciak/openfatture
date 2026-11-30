@@ -77,6 +77,7 @@ export const IT_2026: RulePack = deepFreeze({
 
   vat: {
     rates: p(['22.00', '10.00', '5.00', '4.00'], SOURCES.DPR_633_1972_ART_16, 'V'),
+    reverse_charge_annotation: p('Inversione contabile', SOURCES.DPR_633_1972_ART_17, 'S', { note: { it: 'Annotazione della fattura in inversione contabile (art. 17 c. 5-6 e art. 21 c. 6-bis DPR 633/1972); la norma va nel RiferimentoNormativo del riepilogo.', en: 'The annotation of a reverse-charge invoice (art. 17 c. 5-6 and art. 21 c. 6-bis DPR 633/1972); the norm goes in the riepilogo RiferimentoNormativo.' } }),
   },
 
   sdi: p(SDI_RULE_SETS, SOURCES.SDI_1_8_5, 'V'),

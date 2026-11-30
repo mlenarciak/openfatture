@@ -73,6 +73,7 @@ export const IT_2027: RulePack = deepFreeze({
 
   vat: {
     rates: p(['22.00', '10.00', '5.00', '4.00'], SOURCES.TU_IVA_2026, 'S'),
+    reverse_charge_annotation: p('Inversione contabile', SOURCES.TU_IVA_2026, 'S', { note: { it: 'Dal 2027 il TU IVA (D.Lgs. 10/2026) rinumera gli artt. 17 e 21 DPR 633/1972; l\'annotazione "inversione contabile" resta.', en: 'From 2027 the TU IVA (D.Lgs. 10/2026) renumbers arts. 17 and 21 DPR 633/1972; the "inversione contabile" annotation stays.' } }),
   },
 
   sdi: p(SDI_RULE_SETS, SOURCES.SDI_1_8_5, 'V'),

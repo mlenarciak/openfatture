@@ -136,6 +136,12 @@ export interface RulePack {
 
   readonly vat: {
     readonly rates: RuleParameter<readonly Decimal[]>;
+    /**
+     * The annotation a reverse-charge invoice carries in a Causale: an RF01 sale with Natura N6.x
+     * (DPR 633/1972 art. 17 c. 5-6), and, per U-20, a forfettario's services to an EU business
+     * (art. 21 c. 6-bis). The norm itself goes in the riepilogo RiferimentoNormativo.
+     */
+    readonly reverse_charge_annotation: RuleParameter<string>;
   };
 
   /** Rule set and XSD by expected SdI reception date. */
