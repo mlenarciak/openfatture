@@ -19,6 +19,8 @@ export interface AwsReader {
   emailIdentity(identity: string): EmailIdentityStatus | null;
   /** route53 list-resource-record-sets: the zone already has a record set of this name (FQDN) and type. */
   recordSetExists(hostedZoneId: string, name: string, type: string): boolean;
+  /** apigateway get-account: the Region's CloudWatch Logs role for API Gateway, when one is set. */
+  apiGatewayLoggingRole(): string | undefined;
 }
 
 export type CliRunner = (args: string[]) => string;
@@ -67,6 +69,7 @@ export function awsReader(run: CliRunner): AwsReader {
       const fqdn = (value: string) => `${value.toLowerCase().replace(/\.$/, '')}.`;
       return !!first && fqdn(String(first.Name)) === fqdn(name) && first.Type === type;
     },
+    apiGatewayLoggingRole: () => json(['apigateway', 'get-account']).cloudwatchRoleArn || undefined,
   };
 }
 
@@ -110,7 +113,8 @@ function resolvePseudo(value: unknown, pseudo: Record<string, string>): string |
 
 /**
  * Deploy-time gates (§4.7, §8.0): SES verified before an Identity-pool deploy; every index ACTIVE before a Data
- * deploy; and before a key-policy change, every log group already encrypted with the key still admitted (ADR-0027).
+ * deploy; before a key-policy change, every log group already encrypted with the key still admitted (ADR-0027); and
+ * before a REST stage starts access logging, the Region's API Gateway CloudWatch Logs role set (PR-10).
  */
 export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
   const problems: string[] = [];
@@ -130,6 +134,8 @@ export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
           }
         }
       }
+    } else if (gate.kind === 'apigateway-logging-role') {
+      if (!aws.apiGatewayLoggingRole()) problems.push(`${gate.stack}: API Gateway has no CloudWatch Logs role in this Region (apigateway get-account shows no cloudwatchRoleArn), so the REST stage's access logs would fail the deploy. It is an account-wide setting shared with other workloads: the owner sets it once (infra/README.md#public-v1-api), never this stack`);
     } else {
       for (const logicalId of gate.tables) {
         const table = aws.table(aws.physicalId(gate.stack, logicalId));

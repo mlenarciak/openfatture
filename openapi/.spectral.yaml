@@ -1,0 +1,84 @@
+# House ruleset for openapi/openapi.v1.yaml (plan §2.2 "Contract"; [R:dx-benchmark §7.14]).
+# Run with `npm run openapi:lint`; CI fails on any warning. Spectral lints the resolved document, so $refs are followed.
+extends: ["spectral:oas"]
+rules:
+  openfatture-snake-case-properties:
+    description: JSON property names are snake_case.
+    severity: error
+    given: "$..properties"
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        match: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+  openfatture-operation-id:
+    description: Every operation has a lowerCamelCase operationId (SDK method names derive from it).
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch]"
+    then:
+      field: operationId
+      function: pattern
+      functionOptions:
+        match: "^[a-z][a-zA-Z0-9]+$"
+  openfatture-scopes:
+    description: Every operation declares the key scopes it needs in x-openfatture-scopes (an empty list means any credential, or none for public routes).
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch]"
+    then:
+      field: x-openfatture-scopes
+      function: schema
+      functionOptions:
+        schema:
+          type: array
+          items:
+            type: string
+            pattern: "^[a-z_]+:(read|write|send)$"
+  openfatture-scopes-present:
+    description: x-openfatture-scopes is required on every operation.
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch]"
+    then:
+      field: x-openfatture-scopes
+      function: defined
+  openfatture-problem-responses:
+    description: Every operation documents its errors as a default application/problem+json response (RFC 9457).
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch].responses"
+    then:
+      field: "default.content.application/problem+json.schema"
+      function: truthy
+  openfatture-success-examples:
+    description: Every JSON success response schema carries examples.
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch].responses[?(@property.match(/^2/))].content.application/json.schema"
+    then:
+      field: examples
+      function: truthy
+  openfatture-id-pattern:
+    description: Every id property declares its format with a pattern (prefixed IDs such as inv_01J… or stable slugs).
+    severity: error
+    given: "$..properties.id"
+    then:
+      field: pattern
+      function: truthy
+  openfatture-list-default-sort:
+    description: Every paginated list (a limit parameter) documents its default sort in x-openfatture-default-sort (API-10).
+    severity: error
+    given: "$.paths[*].get"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          if:
+            type: object
+            required: [parameters]
+            properties:
+              parameters:
+                contains:
+                  type: object
+                  required: [name]
+                  properties:
+                    name:
+                      const: limit
+          then:
+            required: [x-openfatture-default-sort]

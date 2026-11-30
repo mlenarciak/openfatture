@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { buildOpenfattureApp } from '../src/build-app.js';
 import { loadDeployProfile, PROFILE_MARKER, profileDigest } from '../src/deploy-profile.js';
 import { DEFAULT_OUT, resolveOutDir } from '../../scripts/deploy-prod.js';
 import { inlineCode, profileFile, sdiImageAsset, synthProfile, syntheticProfileEnv } from './support/synth-profile.js';
+import { siteFixture } from './support/site.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = { account: '509581811464', region: 'eu-south-1' };
@@ -21,9 +22,8 @@ test('stage=prod synthesizes only with the checked-in profile and the deploy:pro
   assert.throws(() => build(profile.context), /deployProfileSha marker is missing or stale/, 'the complete context typed by hand still needs deploy:prod');
   assert.throws(() => build({ ...profile.context, publicDemo: 'false', [PROFILE_MARKER]: profileDigest(profile) }), /context publicDemo differs from the profile/);
   assert.throws(() => build({ ...profile.context, sdiOperatorTenantId: 'other', [PROFILE_MARKER]: profileDigest(profile) }), /context sdiOperatorTenantId differs/);
-  const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-dev-web-'));
-  writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
-  assert.doesNotThrow(() => buildOpenfattureApp(new App({ context: { stage: 'dev' } }), env, { webDirectory, apiCode: inlineCode(), opsCode: inlineCode() }), 'dev and CI synthesis are unchanged');
+  const site = siteFixture('dev-web');
+  assert.doesNotThrow(() => buildOpenfattureApp(new App({ context: { stage: 'dev' } }), env, { ...site, apiCode: inlineCode(), opsCode: inlineCode() }), 'dev and CI synthesis are unchanged');
 });
 
 test('the deploy:prod assembly directory stays out of the SdI image build context (real Docker asset staging, no build)', () => {

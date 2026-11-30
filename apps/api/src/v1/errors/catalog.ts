@@ -1,0 +1,142 @@
+/**
+ * The `/v1` problem catalogue (plan §2.2 "Errors", API-08). Every problem `code` the API can return is listed here,
+ * with its HTTP status, whether a retry can succeed, and a bilingual title and detail. A problem's `type` is the docs
+ * page generated from this catalogue (`https://openfatture.com/docs/errors/<code>`, plan §6).
+ *
+ * Codes are API contract: add new ones, never rename or repurpose one. `409` is used only for state conflicts, and
+ * the API-08 statuses are fixed here (`403 live_mode_not_activated`, `503 provider_unavailable` with `Retry-After`,
+ * `400 company_required`). Entries marked "edge" are also returned by API Gateway itself (infra/src/api-v1.ts), in
+ * English only, because a gateway response cannot read `Accept-Language`.
+ */
+export type Locale = 'en' | 'it';
+export interface BilingualText { readonly en: string; readonly it: string }
+export interface CatalogEntry {
+  readonly status: number;
+  /** True when the same request can succeed later without changes (5xx, 429). */
+  readonly retryable: boolean;
+  readonly title: BilingualText;
+  readonly detail: BilingualText;
+}
+
+export const PROBLEM_TYPE_BASE = 'https://openfatture.com/docs/errors/';
+
+export const PROBLEM_CATALOG = {
+  invalid_request: {
+    status: 400, retryable: false,
+    title: { en: 'Invalid request', it: 'Richiesta non valida' },
+    detail: { en: 'The request is not valid. Check the parameters listed in errors.', it: 'La richiesta non è valida. Controlla i parametri elencati in errors.' },
+  },
+  invalid_json: {
+    status: 400, retryable: false,
+    title: { en: 'Malformed JSON body', it: 'Corpo JSON non valido' },
+    detail: { en: 'The request body is not valid JSON.', it: 'Il corpo della richiesta non è un JSON valido.' },
+  },
+  unsupported_version: {
+    status: 400, retryable: false,
+    title: { en: 'Unsupported API version', it: 'Versione dell’API non supportata' },
+    detail: { en: 'The OpenFatture-Version header names a version this API does not support. Omit the header or send {supported}.', it: 'L’intestazione OpenFatture-Version indica una versione non supportata. Ometti l’intestazione oppure invia {supported}.' },
+  },
+  api_key_in_query: {
+    status: 400, retryable: false,
+    title: { en: 'API key in the URL', it: 'Chiave API nell’URL' },
+    detail: { en: 'API keys are accepted only in the Authorization header. Remove the key from the URL and roll it: URLs end up in logs and browser history.', it: 'Le chiavi API sono accettate solo nell’intestazione Authorization. Togli la chiave dall’URL e rigenerala: gli URL finiscono nei log e nella cronologia del browser.' },
+  },
+  company_required: {
+    status: 400, retryable: false,
+    title: { en: 'Company required', it: 'Azienda obbligatoria' },
+    detail: { en: 'Send the OpenFatture-Company header with the ID (cmp_…) of the company this request is for. There is no default company.', it: 'Invia l’intestazione OpenFatture-Company con l’ID (cmp_…) dell’azienda a cui si riferisce la richiesta. Non esiste un’azienda predefinita.' },
+  },
+  authentication_required: {
+    status: 401, retryable: false,
+    title: { en: 'Authentication required', it: 'Autenticazione richiesta' },
+    detail: { en: 'Send a session access token or an API key in the Authorization header.', it: 'Invia un token di accesso della sessione o una chiave API nell’intestazione Authorization.' },
+  },
+  invalid_token: {
+    status: 401, retryable: false,
+    title: { en: 'Invalid or expired token', it: 'Token non valido o scaduto' },
+    detail: { en: 'The access token is not valid or has expired. Sign in again or refresh the session.', it: 'Il token di accesso non è valido o è scaduto. Accedi di nuovo o rinnova la sessione.' },
+  },
+  api_key_malformed: {
+    status: 401, retryable: false,
+    title: { en: 'Malformed API key', it: 'Chiave API malformata' },
+    detail: { en: 'The API key does not have the of_test_… or of_live_… format, or its checksum does not match. Check that it was copied in full.', it: 'La chiave API non ha il formato of_test_… o of_live_…, oppure il suo codice di controllo non corrisponde. Verifica di averla copiata per intero.' },
+  },
+  api_key_invalid: {
+    status: 401, retryable: false,
+    title: { en: 'Invalid API key', it: 'Chiave API non valida' },
+    detail: { en: 'The API key is unknown, revoked or expired.', it: 'La chiave API è sconosciuta, revocata o scaduta.' },
+  },
+  permission_denied: {
+    status: 403, retryable: false,
+    title: { en: 'Permission denied', it: 'Permesso negato' },
+    detail: { en: 'This credential does not allow the action.', it: 'Questa credenziale non consente l’operazione.' },
+  },
+  live_mode_not_activated: {
+    status: 403, retryable: false,
+    title: { en: 'Live mode not activated', it: 'Modalità live non attivata' },
+    detail: { en: 'This company has not activated live mode yet. Use test mode, or complete the live activation first.', it: 'Questa azienda non ha ancora attivato la modalità live. Usa la modalità test oppure completa prima l’attivazione live.' },
+  },
+  request_blocked: {
+    status: 403, retryable: true,
+    title: { en: 'Request blocked', it: 'Richiesta bloccata' },
+    detail: { en: 'The API firewall blocked the request: too many requests from this IP address, or an address with a poor reputation. Wait a few minutes and slow down.', it: 'Il firewall dell’API ha bloccato la richiesta: troppe richieste da questo indirizzo IP, oppure un indirizzo con cattiva reputazione. Attendi qualche minuto e riduci la frequenza.' },
+  },
+  route_not_found: {
+    status: 404, retryable: false,
+    title: { en: 'Route not found', it: 'Percorso non trovato' },
+    detail: { en: 'No API route matches this method and path.', it: 'Nessun percorso dell’API corrisponde a questo metodo e percorso.' },
+  },
+  resource_not_found: {
+    status: 404, retryable: false,
+    title: { en: 'Resource not found', it: 'Risorsa non trovata' },
+    detail: { en: 'The requested resource does not exist, or this credential cannot see it.', it: 'La risorsa richiesta non esiste oppure questa credenziale non può vederla.' },
+  },
+  payload_too_large: {
+    status: 413, retryable: false,
+    title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
+    detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
+  },
+  unsupported_media_type: {
+    status: 415, retryable: false,
+    title: { en: 'Unsupported media type', it: 'Tipo di contenuto non supportato' },
+    detail: { en: 'Send the request body as application/json.', it: 'Invia il corpo della richiesta come application/json.' },
+  },
+  validation_failed: {
+    status: 422, retryable: false,
+    title: { en: 'Validation failed', it: 'Validazione non superata' },
+    detail: { en: 'Some fields of the request body are not valid; they are listed in errors.', it: 'Alcuni campi del corpo della richiesta non sono validi; sono elencati in errors.' },
+  },
+  rate_limited: {
+    status: 429, retryable: true,
+    title: { en: 'Too many requests', it: 'Troppe richieste' },
+    detail: { en: 'Slow down, then retry after the number of seconds in the Retry-After header.', it: 'Riduci la frequenza, poi riprova dopo i secondi indicati nell’intestazione Retry-After.' },
+  },
+  internal_error: {
+    status: 500, retryable: true,
+    title: { en: 'Internal error', it: 'Errore interno' },
+    detail: { en: 'The request could not be completed. Retry later; if the problem persists, contact support with the request_id.', it: 'Non è stato possibile completare la richiesta. Riprova più tardi; se il problema persiste, contatta l’assistenza indicando il request_id.' },
+  },
+  bad_gateway: {
+    status: 502, retryable: true,
+    title: { en: 'Bad gateway', it: 'Errore del gateway' },
+    detail: { en: 'The API gateway received an invalid response from the service. Retry later.', it: 'Il gateway dell’API ha ricevuto una risposta non valida dal servizio. Riprova più tardi.' },
+  },
+  provider_unavailable: {
+    status: 503, retryable: true,
+    title: { en: 'Provider unavailable', it: 'Servizio di trasmissione non disponibile' },
+    detail: { en: 'The transmission provider is temporarily unavailable. Retry after the number of seconds in the Retry-After header.', it: 'Il servizio di trasmissione (intermediario SdI) è temporaneamente non disponibile. Riprova dopo i secondi indicati nell’intestazione Retry-After.' },
+  },
+  gateway_timeout: {
+    status: 504, retryable: true,
+    title: { en: 'Gateway timeout', it: 'Timeout del gateway' },
+    detail: { en: 'The service did not answer in time. Retry later; a retried write needs an Idempotency-Key.', it: 'Il servizio non ha risposto in tempo. Riprova più tardi; una scrittura ripetuta richiede un Idempotency-Key.' },
+  },
+} as const satisfies Record<string, CatalogEntry>;
+
+export type ProblemCode = keyof typeof PROBLEM_CATALOG;
+export const problemType = (code: ProblemCode) => `${PROBLEM_TYPE_BASE}${code}`;
+
+/** Replaces `{name}` placeholders; values are trusted strings chosen by the API, never request input. */
+export function fill(text: string, params: Readonly<Record<string, string>> = {}): string {
+  return text.replace(/\{([a-z_]+)\}/g, (match, name: string) => params[name] ?? match);
+}

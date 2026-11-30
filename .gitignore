@@ -26,3 +26,5 @@ __pycache__/
 # Synthetic, self-signed public test certificates required by the SdI gateway tests (private keys discarded)
 !apps/sdi-gateway/test/peer-fixture.pem
 !apps/sdi-gateway/test/peer-fixture-next.pem
+# Docs site: Astro type cache
+apps/docs/.astro/

@@ -1,0 +1,21 @@
+---
+// Starlight's SocialIcons slot (header on wide screens, menu footer on narrow ones), with a way back to the app first.
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+
+const label = Astro.locals.starlightRoute.lang === 'en' ? 'Back to the app' : 'Torna all’app';
+---
+<a href="/" class="back-to-app">{label}</a>
+<Default />
+
+<style>
+  .back-to-app {
+    color: var(--sl-color-text-accent);
+    font-size: var(--sl-text-sm);
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .back-to-app:hover {
+    color: var(--sl-color-white);
+    text-decoration: underline;
+  }
+</style>

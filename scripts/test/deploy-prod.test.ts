@@ -108,6 +108,7 @@ function io(w: World): DeployIo {
       keyArn: keyId => `arn:aws:kms:eu-south-1:${w.account}:key/${keyId}`, logGroupsUsingKey: () => w.keyLogGroups ?? [],
       emailIdentity: identity => (w.sesIdentities.includes(identity) ? { verifiedForSending: false, dkim: 'PENDING', mailFrom: 'PENDING' } : null),
       recordSetExists: (zone, name, type) => { assert.equal(zone, 'Z0205029353SA9C8BO1GN'); return w.records.includes(`${name} ${type}`); },
+      apiGatewayLoggingRole: () => 'arn:aws:iam::111111111111:role/synthetic-apigateway-logs',
     }),
     cdk: args => fakeCdk(w, args),
     build: () => { w.builds += 1; },

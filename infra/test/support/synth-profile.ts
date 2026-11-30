@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { App, aws_ecs as ecs, aws_lambda as lambda } from 'aws-cdk-lib';
 import { buildOpenfattureApp } from '../../src/build-app.js';
 import { loadDeployProfile, PROFILE_MARKER, profileDigest } from '../../src/deploy-profile.js';
+import { siteFixture } from './site.js';
 
 export const profileFile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../deploy/prod.context.json');
 const tmp = (prefix: string) => mkdtempSync(path.join(os.tmpdir(), `openfatture-${prefix}-`));
@@ -37,10 +38,9 @@ export function synthProfile(mutate?: (stacks: ReturnType<typeof buildOpenfattur
   const profileEnv = syntheticProfileEnv();
   const profile = loadDeployProfile(profileFile, profileEnv);
   const app = new App({ outdir: options.outdir ?? tmp('profile-synth'), context: { ...profile.context, [PROFILE_MARKER]: profileDigest(profile) } });
-  const webDirectory = tmp('profile-web');
-  writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
+  const site = siteFixture('profile-web');
   const stacks = buildOpenfattureApp(app, { account: profile.account, region: profile.region }, {
-    webDirectory, apiCode: inlineCode(), opsCode: inlineCode(), profileEnv,
+    ...site, apiCode: inlineCode(), opsCode: inlineCode(), profileEnv,
     sdiContainerImage: options.realSdiImage ? undefined : ecs.ContainerImage.fromRegistry(`example.invalid/sdi-gateway@sha256:${'c'.repeat(64)}`),
   });
   mutate?.(stacks);

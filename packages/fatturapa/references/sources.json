@@ -1,0 +1,135 @@
+{
+  "$comment": "Vendored FatturaPA and SdI references (plan §3.7, PR-13). Each vendored file is byte-identical to the official download: the runtime loader, the unit tests and scripts/sdi-preflight.py refuse a file whose length or sha256 differs. Entries with vendored=false are pinned documents kept as metadata only (URL, retrieval date, sha256).",
+  "page": "https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/",
+  "reviewedAt": "2026-11-30",
+  "sources": [
+    {
+      "id": "fatturapa-1.2.3",
+      "kind": "xsd",
+      "document": "FatturaPA XSD 1.2.3 (FPR12 and FPA12; the VFPA12 file is byte-identical)",
+      "file": "Schema_VFPR12_v1.2.3.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd",
+      "sha256": "152944f6eef9f5d69ef6e955ee173b32142b00a8c1c5222fc97dfab5910e8a8c",
+      "bytes": 68619,
+      "vendored": true,
+      "downloadedAt": "2026-11-30",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2",
+      "root": "FatturaElettronica",
+      "reception": { "from": "2025-04-01", "to": "2027-01-10" }
+    },
+    {
+      "id": "fatturapa-1.2.4",
+      "kind": "xsd",
+      "document": "FatturaPA XSD 1.2.4 (FPR12 and FPA12; adds RF21 and changes documentation strings only)",
+      "file": "Schema_VFPR12_v1.2.4.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Schema_VFPR12_v1.2.4.xsd",
+      "sha256": "0b238434b0ad24c4cfc543afd6d1adcabc5978cdeab0b4235b0bc72f748e7b31",
+      "bytes": 69248,
+      "vendored": true,
+      "downloadedAt": "2026-11-30",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2",
+      "root": "FatturaElettronica",
+      "reception": { "from": "2027-01-11" }
+    },
+    {
+      "id": "fsm-1.0.3",
+      "kind": "xsd",
+      "document": "Simplified invoice XSD VFSM10 1.0.3 (parse and validate only; OpenFatture does not emit FSM10 in v1)",
+      "file": "Schema_VFSM10_v1.0.3.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Schema_VFSM10_v1.0.3.xsd",
+      "sha256": "1935e450005087ea69dc20abe5200db7f9c2cbbb59985aae8f7552b5036f3f8c",
+      "bytes": 23738,
+      "vendored": true,
+      "downloadedAt": "2026-11-30",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.0",
+      "root": "FatturaElettronicaSemplificata",
+      "reception": { "from": "2027-01-11" }
+    },
+    {
+      "id": "receipts-pa-1.1",
+      "kind": "xsd",
+      "document": "SdI receipts for the PA flow, MessaggiTypes v1.1 (IdentificativoSdI is an integer of at most 12 digits)",
+      "file": "MessaggiTypes_v1.1.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/messaggi/v1.1/MessaggiTypes_v1.1.xsd",
+      "sha256": "6885c70b10593a42a1278fd4bb90386fa47b6c62a8557b80c71a1a0bf215ea6d",
+      "bytes": 14168,
+      "vendored": true,
+      "downloadedAt": "2026-11-30",
+      "namespace": "http://www.fatturapa.gov.it/sdi/messaggi/v1.0"
+    },
+    {
+      "id": "receipts-b2b-1.0",
+      "kind": "xsd",
+      "document": "SdI receipts for the B2B flow, MessaggiFatturaTypes v1.0 (IdentificativoSdI is a string, Hash is SHA-256)",
+      "file": "MessaggiFatturaTypes_v1.0.xsd",
+      "url": "https://www.agenziaentrate.gov.it/portale/documents/20143/288192/ST+Fatturazione+elettronica+-+MessaggiFatturaTypes_MessaggiFatturaTypes_v1.0.xsd/2b799419-1311-d901-80cf-8a64d4e23522",
+      "sha256": "24f91e8dd3839fee76b06cfd3dbbca74c71822fe6d2b66545d065a313ded7359",
+      "bytes": 8943,
+      "vendored": true,
+      "downloadedAt": "2026-11-30",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fattura/messaggi/v1.0"
+    },
+    {
+      "id": "xmldsig",
+      "kind": "xsd",
+      "document": "W3C XML Signature core schema, imported by every schema above (licence in W3C-SOFTWARE-LICENSE.txt)",
+      "file": "xmldsig-core-schema.xsd",
+      "url": "https://www.w3.org/TR/2002/REC-xmldsig-core-20020212/xmldsig-core-schema.xsd",
+      "sha256": "35cf8197da812c85e40d57891b35c94187569ed474a2dac813ce5090dafcd35c",
+      "bytes": 10293,
+      "vendored": true,
+      "downloadedAt": "2026-11-12",
+      "namespace": "http://www.w3.org/2000/09/xmldsig#"
+    },
+    {
+      "id": "elenco-controlli-2.1",
+      "kind": "document",
+      "document": "Elenco controlli versione 2.1 (SdI checks and algorithms; from 2027-01-11)",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf",
+      "sha256": "3d4803a226f295495b9e500b32178be0dd8ae3c1381a08d2bfd1caeeb7655696",
+      "bytes": 1117261,
+      "vendored": false,
+      "downloadedAt": "2026-11-29"
+    },
+    {
+      "id": "elenco-controlli-2.0",
+      "kind": "document",
+      "document": "Elenco controlli versione 2.0 (SdI checks and algorithms; 2025-04-01 to 2027-01-10)",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Elenco-Controlli-versione-2.0.pdf",
+      "sha256": "a3ec6b4b5f74c43bca8c5849f49b33d2c9b0784c5d227f32a25a81b1d7caf9f2",
+      "bytes": 1054977,
+      "vendored": false,
+      "downloadedAt": "2026-11-29"
+    },
+    {
+      "id": "allegato-a-1.10",
+      "kind": "document",
+      "document": "Agenzia delle Entrate, Allegato A - Specifiche tecniche 1.10 (B2B process, format and error codes; from 2027-01-11)",
+      "url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_",
+      "sha256": "2216229c05a4b8cb901f4e8190c9e9f47dbd3b71abbec6f9ca3b339fff331aa2",
+      "bytes": 3727180,
+      "vendored": false,
+      "downloadedAt": "2026-11-29"
+    },
+    {
+      "id": "sdi-1.8.4",
+      "kind": "document",
+      "document": "Specifiche tecniche del Sistema di Interscambio 1.8.4 (2026-05-15 to 2027-01-10)",
+      "url": "https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf",
+      "sha256": "f3357ea93ee12fe4071ad73c422885756fbcf2d192f447c843fa5b79ceb6ef90",
+      "bytes": 729053,
+      "vendored": false,
+      "downloadedAt": "2026-11-29"
+    },
+    {
+      "id": "sdi-1.8.5",
+      "kind": "document",
+      "document": "Specifiche tecniche del Sistema di Interscambio 1.8.5 (from 2027-01-11)",
+      "url": "https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf",
+      "sha256": "6a9096de23401d9765670caa8a0812f76ecf27103507880b144fed3fa94b2d2b",
+      "bytes": 717856,
+      "vendored": false,
+      "downloadedAt": "2026-11-29"
+    }
+  ]
+}

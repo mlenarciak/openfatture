@@ -232,9 +232,10 @@ describe('[U] settings', () => {
       { pointer: '/forfettario/c67_on_business_invoices', value: true, confidence: 'U', uncertainty: 'U-23' },
       { pointer: '/forfettario/eu_services_reverse_charge_note', value: true, confidence: 'U', uncertainty: 'U-20' },
     ]);
-    // The plan's defaults_applied contract (§3.4): pointer, rule, source_url, confidence.
+    // The package's one defaults_applied shape (plan §3.4): pointer, a stable rule ID, the IT/EN explanation, source_url, confidence.
     for (const entry of defaults_applied) {
-      expect(entry.rule.it.length && entry.rule.en.length, entry.pointer).toBeTruthy();
+      expect(entry.rule, entry.pointer).toBe(`profile${entry.pointer.replace(/\//g, '.')}`);
+      expect(entry.explanation.it.length && entry.explanation.en.length, entry.pointer).toBeTruthy();
       expect(entry.source_url, entry.pointer).toMatch(/^https:\/\//);
     }
   });
@@ -249,6 +250,7 @@ describe('[U] settings', () => {
       { id: 'U-22', pointer: '/foreign_consumer_placeholder', value: undefined, is_default: false },
     ]);
     expect(profileUncertainSettings(companyFiscalProfileSchema.parse({ ...ordinario(), foreign_consumer_placeholder: '99999999999' }))).toEqual([
+      { id: 'U-03', pointer: '/ordinario/stamp_duty_policy', value: 'absorb', is_default: true },
       { id: 'U-13', pointer: '/ordinario/withholding/causale', value: 'A', is_default: true },
       { id: 'U-22', pointer: '/foreign_consumer_placeholder', value: '99999999999', is_default: false },
     ]);

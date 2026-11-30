@@ -8,7 +8,9 @@ import { deploymentCustomDomain, type CustomDomain } from './custom-domain.js';
 import { assertStackPrefix } from './log-groups.js';
 import { spaRouterCode } from './spa-router.js';
 import { assetCacheHeadersCode } from './asset-cache.js';
+import { DOCS_ASSET_PATH_PATTERNS, DOCS_CSP_ALLOWLIST, DOCS_KEY_PREFIX, DOCS_NOT_FOUND_PAGE, DOCS_PATH_PATTERN, DOCS_PRUNE_EXCLUDE, docsCspForBuild } from './docs-site.js';
 import { alarmsTopic, DEFAULT_MONTHLY_BUDGET_USD, notify, opsMonitor, RESERVED_CONCURRENCY } from './operations.js';
+import { publicApi } from './api-v1.js';
 import type { ExpiryChecks } from './ops-context.js';
 import type { SdiOperatorReadiness } from '../../packages/domain/src/index.js';
 
@@ -34,6 +36,9 @@ interface ApplicationStackProps extends StackProps {
   apiCode?: lambda.Code;
   opsCode?: lambda.Code;
   webDirectory?: string;
+  /** The docs build (apps/docs/dist) and the reviewed list of its inline-script hashes (apps/docs/csp-hashes.json). */
+  docsDirectory?: string;
+  docsCspAllowlist?: string;
 }
 
 export class ApplicationStack extends Stack {
@@ -50,6 +55,14 @@ export class ApplicationStack extends Stack {
     if (!multiTenant && (!props.selfHostedCompanyId || !/^[a-zA-Z0-9_-]{1,80}$/.test(props.selfHostedCompanyId))) throw new Error('selfHostedCompanyId is required in single-company mode');
     const webDirectory = props.webDirectory ?? path.join(root, 'apps/web/dist');
     if (!existsSync(path.join(webDirectory, 'index.html'))) throw new Error('Build web assets first: npm run build --workspace @openfatture/web');
+    const docsDirectory = props.docsDirectory ?? path.join(root, 'apps/docs/dist');
+    for (const page of ['it/index.html', 'en/index.html', DOCS_NOT_FOUND_PAGE.slice('/docs/'.length)]) {
+      if (!existsSync(path.join(docsDirectory, page))) throw new Error(`Build the docs first: npm run build --workspace @openfatture/docs (${page} is missing in ${docsDirectory})`);
+    }
+    if (existsSync(path.join(webDirectory, 'docs'))) throw new Error(`The web build must not contain docs/: that prefix belongs to the docs deployment (${webDirectory})`);
+    // Computed from the very build DocsDeployment uploads, so the header always matches the pages; any inline script
+    // missing from the reviewed allowlist fails synthesis (infra/src/docs-site.ts).
+    const docsCsp = docsCspForBuild(docsDirectory, props.docsCspAllowlist ?? DOCS_CSP_ALLOWLIST);
     const web = new s3.Bucket(this, 'Web', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true,
       encryption: s3.BucketEncryption.S3_MANAGED, versioned: true,
@@ -81,6 +94,12 @@ export class ApplicationStack extends Stack {
     });
     // No Cache-Control here: custom headers apply to error responses too, and a missing asset must not be cached for a year.
     const assetHeaders = new cloudfront.ResponseHeadersPolicy(this, 'AssetHeaders', { securityHeadersBehavior, customHeadersBehavior: { customHeaders: isolationHeaders } });
+    // The docs need Starlight's inline scripts: their own CSP allows exactly the reviewed hashes, never 'unsafe-inline' scripts (ARCH-07).
+    const docsHeaders = new cloudfront.ResponseHeadersPolicy(this, 'DocsHeaders', {
+      comment: 'OpenFatture docs at /docs/*: scripts from self or by the SHA-256 hashes of apps/docs/csp-hashes.json',
+      securityHeadersBehavior: { ...securityHeadersBehavior, contentSecurityPolicy: { contentSecurityPolicy: docsCsp, override: true } },
+      customHeadersBehavior: { customHeaders: [...isolationHeaders, { header: 'Cache-Control', value: 'no-cache', override: true }] },
+    });
     // The edge keeps hashed assets and fonts for a year although the objects say no-cache (a minimum TTL above 0 wins);
     // each deploy invalidates /*. Origin errors keep CloudFront's 10-second error caching.
     const assetCache = new cloudfront.CachePolicy(this, 'AssetCache', {
@@ -112,13 +131,26 @@ export class ApplicationStack extends Stack {
       additionalBehaviors: {
         '/assets/*': cachedBehavior(assetHeaders, [{ eventType: cloudfront.FunctionEventType.VIEWER_RESPONSE, function: immutableAssets }]),
         '/fonts/*': cachedBehavior(headers),
+        // Astro's hashed bundles and Pagefind's index: edge-cached, and so compressed (gzip and Brotli); every docs
+        // deploy invalidates /docs/*. They come before /docs/*, which CloudFront would match first otherwise.
+        ...Object.fromEntries(DOCS_ASSET_PATH_PATTERNS.map(pattern => [pattern, cachedBehavior(docsHeaders)])),
+        // The pages: the same router maps directories to index.html and never falls back to the SPA. Caching is
+        // disabled like the app's HTML, so a deploy is live at once; CloudFront compresses only cached responses.
+        [DOCS_PATH_PATTERN]: {
+          origin: webOrigin, viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED, responseHeadersPolicy: docsHeaders,
+          functionAssociations: [{ eventType: cloudfront.FunctionEventType.VIEWER_REQUEST, function: routeRewrite }],
+        },
       },
+      // The private bucket answers 403 for a missing key. The router sends every extensionless app path to /index.html,
+      // so this reaches only missing docs pages and missing files: they get the bilingual docs 404 page.
+      errorResponses: [{ httpStatus: 403, responseHttpStatus: 404, responsePagePath: DOCS_NOT_FOUND_PAGE, ttl: Duration.seconds(10) }],
     });
     const cloudFrontUrl = `https://${distribution.distributionDomainName}`;
     const webUrl = customDomain ? `https://${customDomain.domainName}` : cloudFrontUrl;
     const webOrigins = customDomain ? [webUrl, cloudFrontUrl] : [webUrl];
-    if (customDomain) {
-      const zone = route53.HostedZone.fromHostedZoneId(this, 'WebHostedZone', customDomain.hostedZoneId);
+    const zone = customDomain ? route53.HostedZone.fromHostedZoneId(this, 'WebHostedZone', customDomain.hostedZoneId) : undefined;
+    if (customDomain && zone) {
       const recordProps = { zone, recordName: `${customDomain.domainName}.`, target: route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(distribution)) };
       new route53.ARecord(this, 'WebIpv4Alias', recordProps);
       new route53.AaaaRecord(this, 'WebIpv6Alias', recordProps);
@@ -170,6 +202,8 @@ export class ApplicationStack extends Stack {
     // An authorized ANY route also captures OPTIONS. Preflight must succeed before the browser can send its access token.
     api.addRoutes({ path: '/api/{proxy+}', methods: [apigw.HttpMethod.OPTIONS], integration, authorizer: new apigw.HttpNoneAuthorizer() });
     api.addRoutes({ path: '/api/{proxy+}', methods: [apigw.HttpMethod.ANY], integration, authorizer: jwt, authorizationScopes: ['openid'] });
+    // The public /v1 REST API at api.<domain>, behind the regional WAF ACL (PR-10). Same Lambda, same CORS origins.
+    const apiV1 = publicApi(this, { stage, handler: apiFunction, encryptionKey: data.encryptionKey, webOrigin: webUrl, ...(customDomain && zone ? { domain: { apiHost: `api.${customDomain.domainName}`, zone } } : {}) });
     const accessLogs = new logs.LogGroup(this, 'AccessLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     new apigw.HttpStage(this, 'ApiStage', {
       httpApi: api, stageName: '$default', autoDeploy: true,
@@ -179,23 +213,39 @@ export class ApplicationStack extends Stack {
     const alarms = alarmsTopic(this, stage, props.alarmEmail);
     notify(alarms,
       new cloudwatch.Alarm(this, 'HttpServerErrors', { metric: api.metricServerError(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: errori 5xx dell\'API HTTP, leggi AccessLogs e ApiLogs. EN: HTTP API 5xx errors, read AccessLogs and ApiLogs.' }),
+      new cloudwatch.Alarm(this, 'ApiV1ServerErrors', { alarmName: `openfatture-${stage}-api-v1-server-errors`, metric: apiV1.api.metricServerError({ period: Duration.minutes(5) }), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: errori 5xx della REST API /v1, leggi ApiV1AccessLogs e ApiLogs. EN: /v1 REST API 5xx errors, read ApiV1AccessLogs and ApiLogs.' }),
       new cloudwatch.Alarm(this, 'ApiErrors', { metric: apiFunction.metricErrors(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: errori della Lambda API, leggi ApiLogs. EN: API Lambda errors, read ApiLogs.' }),
       new cloudwatch.Alarm(this, 'OutboxDeadLetters', { metric: data.outboxDlq.metricApproximateNumberOfMessagesVisible(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: messaggi nella dead-letter queue dell\'outbox; ispeziona il messaggio nella coda DLQ dalla console SQS, nessun consumer esiste ancora. EN: messages in the outbox dead-letter queue; inspect the message in the DLQ from the SQS console, no consumer exists yet.' }),
       // Reserved concurrency caps the API: reaching the cap is an incident, not a silent 429.
       new cloudwatch.Alarm(this, 'ApiThrottles', { alarmName: `openfatture-${stage}-api-throttles`, metric: apiFunction.metricThrottles(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: `IT: l'API ha raggiunto la concorrenza riservata (${RESERVED_CONCURRENCY.api}); leggi AccessLogs per un picco di richieste e alza la riserva solo nel limite di 150 (infra/README.md). EN: the API reached its reserved concurrency (${RESERVED_CONCURRENCY.api}); read AccessLogs for a request flood and raise the reservation only within the 150 limit (infra/README.md).` }),
     );
-    const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks: props.expiryChecks ?? { certificates: [], pins: [] }, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
-    const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, auth: { mode: 'cognito', domain: domain.baseUrl(), clientId: client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
+    const expiryChecks = props.expiryChecks ?? { certificates: [], pins: [] };
+    // The regional api.<domain> certificate is created here, so its ARN is known only at deploy time.
+    const checks = apiV1.certificate ? { ...expiryChecks, certificates: [...expiryChecks.certificates, { arn: apiV1.certificate.certificateArn, label: `api.${customDomain!.domainName} (API Gateway, ${this.region})` }] } : expiryChecks;
+    const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
+    const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: domain.baseUrl(), clientId: client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
+    // Both deployments share one handler Lambda (a singleton), so they share its log group.
+    const deploymentLogs = new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     new deployment.BucketDeployment(this, 'WebDeployment', {
       sources: [deployment.Source.asset(webDirectory), deployment.Source.jsonData('config.json', config)],
       destinationBucket: web, distribution, distributionPaths: ['/*'], prune: true,
+      // Excluded keys are neither uploaded nor pruned: the SPA deployment never deletes the docs.
+      exclude: [DOCS_PRUNE_EXCLUDE],
       // Safe by default: only successful /assets/* responses become immutable, at the edge (infra/src/asset-cache.ts).
       cacheControl: [deployment.CacheControl.noCache()],
-      logGroup: new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN }),
+      logGroup: deploymentLogs,
+    });
+    // Its prune scope is the docs/ prefix alone.
+    new deployment.BucketDeployment(this, 'DocsDeployment', {
+      sources: [deployment.Source.asset(docsDirectory)],
+      destinationBucket: web, destinationKeyPrefix: DOCS_KEY_PREFIX, distribution, distributionPaths: [DOCS_PATH_PATTERN], prune: true,
+      cacheControl: [deployment.CacheControl.noCache()],
+      logGroup: deploymentLogs,
     });
     new CfnOutput(this, 'WebUrl', { value: webUrl });
     if (customDomain) new CfnOutput(this, 'CloudFrontUrl', { value: cloudFrontUrl });
     new CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });
+    new CfnOutput(this, 'ApiV1Url', { value: apiV1.baseUrl });
     new CfnOutput(this, 'UserPoolId', { value: data.userPool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: client.userPoolClientId });
     new CfnOutput(this, 'CognitoDomain', { value: domain.baseUrl() });

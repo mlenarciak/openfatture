@@ -327,7 +327,7 @@ test('deploy gates query AWS read-only and refuse unverified SES or building ind
     caller: () => ({ account: '111111111111', arn: 'arn:aws:sts::111111111111:assumed-role/Test/session' }), deployedStack: () => null, listImports: () => [],
     physicalId: (stack, logicalId) => `${stack}-${logicalId}`, sendingVerified: () => verified, emailIdentity: () => null, recordSetExists: () => false,
     table: () => ({ status: 'ACTIVE', indexes: [{ name: 'GSI1', status: index }] }),
-    keyArn: () => { throw new Error('not called'); }, logGroupsUsingKey: () => { throw new Error('not called'); },
+    keyArn: () => { throw new Error('not called'); }, logGroupsUsingKey: () => { throw new Error('not called'); }, apiGatewayLoggingRole: () => { throw new Error('not called'); },
   });
   const gates = [{ kind: 'ses-verified' as const, stack: IDENTITY, identities: ['openfatture.com'] }, { kind: 'indexes-active' as const, stack: DATA, tables: ['LedgerB7379752'] }];
   assert.deepEqual(gateProblems(gates, aws(true, 'ACTIVE')), []);
@@ -354,7 +354,7 @@ test('a key-policy change waits until every log group that uses the key is still
     table: () => { throw new Error('not called'); }, sendingVerified: () => { throw new Error('not called'); },
     emailIdentity: () => { throw new Error('not called'); }, recordSetExists: () => { throw new Error('not called'); },
     keyArn: keyId => { calls.push(`keyArn ${keyId}`); return `arn:aws:kms:eu-south-1:111111111111:key/${keyId}`; },
-    logGroupsUsingKey: keyArn => { calls.push(`logGroupsUsingKey ${keyArn}`); return groups; },
+    logGroupsUsingKey: keyArn => { calls.push(`logGroupsUsingKey ${keyArn}`); return groups; }, apiGatewayLoggingRole: () => { throw new Error('not called'); },
   });
   const gate = report.gates.filter(item => item.kind === 'key-log-groups');
   const ours = ['Openfatture-prod-App-ApiLogs3D05D88B-kjNo3gjk5zU1', 'Openfatture-prod-App-AccessLogs8B620ECA-CJZQ1LgfAL7m', '/aws/lambda/Openfatture-prod-App-ApiF70053CD-pYOi7oXyz1X9'];
@@ -379,4 +379,27 @@ test('the saved diff keeps only deterministic CDK output and the assembly digest
   assert.equal(assemblyDigest(dir), digest);
   writeFileSync(path.join(dir, 'manifest.json'), '{"edited":true}');
   assert.notEqual(assemblyDigest(dir), digest);
+});
+
+test('PR-10: a DNS-validated certificate is a DNS change, and a new REST access log waits for the API Gateway logging role', () => {
+  const certificate = { Type: 'AWS::CertificateManager::Certificate', Properties: { DomainName: 'api.openfatture.com', ValidationMethod: 'DNS', DomainValidationOptions: [{ DomainName: 'api.openfatture.com', HostedZoneId: 'Z0205029353SA9C8BO1GN' }] } };
+  const stage = { Type: 'AWS::ApiGateway::Stage', Properties: { StageName: 'prod', RestApiId: { Ref: 'ApiV1FE146177' }, AccessLogSetting: { DestinationArn: 'arn:aws:logs:eu-south-1:111111111111:log-group:x', Format: '{"requestId":"$context.requestId"}' } } };
+  const added = preflight(after => { after[APP].Resources!.ApiV1CertificateA1B2C3D4 = certificate; after[APP].Resources!.ApiV1DeploymentStageprod0E138FDD = stage; });
+  assert.deepEqual(added.findings.map(finding => [finding.severity, finding.rule, finding.logicalId]), [['owner', 'dns', 'ApiV1CertificateA1B2C3D4']]);
+  assert.equal(approvalClass(added), 'owner', 'an agent never deploys it');
+  assert.deepEqual(added.gates, [{ kind: 'apigateway-logging-role', stack: APP }]);
+  assert.deepEqual(rules(preflight(after => { after[APP].Resources!.ApiV1CertificateA1B2C3D4 = { ...certificate, Properties: { DomainName: 'api.openfatture.com', ValidationMethod: 'EMAIL' } }; })), [], 'no hosted zone, no DNS write');
+  const deployed = { [DATA]: load('data.template.json'), [APP]: { ...load('app.template.json'), Resources: { ...load('app.template.json').Resources, ApiV1DeploymentStageprod0E138FDD: stage } } };
+  assert.deepEqual(preflight(after => { after[APP].Resources!.ApiV1DeploymentStageprod0E138FDD.Properties!.TracingEnabled = true; }, {}, deployed).gates, [], 'an existing access log needs no new check');
+
+  const reader = (role: string | undefined): AwsReader => ({
+    caller: () => ({ account: '111111111111', arn: 'arn:aws:sts::111111111111:assumed-role/Test/session' }), deployedStack: () => null, listImports: () => [],
+    physicalId: () => { throw new Error('not called'); }, table: () => { throw new Error('not called'); }, sendingVerified: () => { throw new Error('not called'); },
+    emailIdentity: () => { throw new Error('not called'); }, recordSetExists: () => { throw new Error('not called'); },
+    keyArn: () => { throw new Error('not called'); }, logGroupsUsingKey: () => { throw new Error('not called'); }, apiGatewayLoggingRole: () => role,
+  });
+  assert.deepEqual(gateProblems(added.gates, reader('arn:aws:iam::111111111111:role/apigateway-logs')), []);
+  const [problem, ...rest] = gateProblems(added.gates, reader(undefined));
+  assert.equal(rest.length, 0);
+  assert.match(problem!, /no CloudWatch Logs role .* account-wide setting .* the owner sets it once/);
 });

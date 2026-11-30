@@ -152,6 +152,16 @@ describe('runChecks', () => {
     ]);
   });
 
+  test('docs-site pages keep their site-path links for docs:site, but their tables are still checked', () => {
+    write('apps/docs/src/content/docs/en/guide.md', '[site](/docs/en/other/) [gone](missing.md)\n\n| a | b |\n| --- | --- |\n| `x|y` | z |\n');
+    write('docs/index.md', '[guide](../apps/docs/src/content/docs/en/guide.md) [moved](../apps/docs/src/content/docs/en/gone.md)\n');
+    const problems = runChecks(root, ['apps/docs/src/content/docs/en/guide.md', 'docs/index.md']).map((problem) => `${problem.file}:${problem.line}: ${problem.message}`);
+    assert.deepEqual(problems, [
+      'apps/docs/src/content/docs/en/guide.md:5: table row has 3 cells, header has 2; escape pipes inside code spans as \\|',
+      'docs/index.md:1: broken link: ../apps/docs/src/content/docs/en/gone.md',
+    ]);
+  });
+
   test('the sensitive check alone reports only account IDs and ARNs in the roadmap and the ADRs', () => {
     write('docs/other.md', 'Account 123456789012 in an operator record is out of scope.\n');
     const files = ['README.md', 'docs/adr/0001-first.md', 'docs/other.md', 'docs/roadmap.md'];

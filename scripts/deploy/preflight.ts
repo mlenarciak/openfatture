@@ -39,7 +39,9 @@ export interface Finding { severity: Severity; rule: string; stack: string; logi
 /** What an updated key policy lets CloudWatch Logs encrypt: every log group, or the `aws:logs:arn` patterns as synthesized. */
 export interface KeyLogGroups { logicalId: string; admits: 'all' | unknown[] }
 export type Gate = { kind: 'ses-verified'; stack: string; identities: string[] } | { kind: 'indexes-active'; stack: string; tables: string[] }
-  | { kind: 'key-log-groups'; stack: string; keys: KeyLogGroups[] };
+  | { kind: 'key-log-groups'; stack: string; keys: KeyLogGroups[] }
+  /** A REST API stage starts writing access logs: the Region's API Gateway account needs its CloudWatch Logs role. */
+  | { kind: 'apigateway-logging-role'; stack: string };
 export interface PreflightReport {
   changedStacks: string[]; appOnly: boolean; findings: Finding[]; gates: Gate[];
   /** Plan-time advice that does not block, such as a deployed SdI TEST pin past its notAfter. */
@@ -430,6 +432,13 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         if (type === 'AWS::Cognito::UserPool') poolChanged = true;
         const immutable = old && next ? (COGNITO_IMMUTABLE[type] ?? []).filter(property => !same(old.Properties?.[property], next.Properties?.[property])) : [];
         if (immutable.length) add('blocked', 'cognito-immutable', stack.name, `${immutable.join(', ')} cannot change on an existing ${type}`, id);
+      }
+      // CloudFormation writes the validation CNAME of a DNS-validated ACM certificate into the hosted zone itself.
+      if (type === 'AWS::CertificateManager::Certificate' && [old, next].some(resource => list(resource?.Properties?.DomainValidationOptions).some((option: any) => option?.HostedZoneId))) {
+        add('owner', 'dns', stack.name, `ACM DNS validation ${old ? (removed ? 'removal' : 'change') : 'addition'}: CloudFormation writes a validation CNAME into the hosted zone (${type})`, id);
+      }
+      if (type === 'AWS::ApiGateway::Stage' && next?.Properties?.AccessLogSetting && !old?.Properties?.AccessLogSetting && !gates.some(gate => gate.kind === 'apigateway-logging-role' && gate.stack === stack.name)) {
+        gates.push({ kind: 'apigateway-logging-role', stack: stack.name });
       }
       if (DNS_TYPES.has(type)) {
         add('owner', 'dns', stack.name, `Route 53 ${old ? (removed ? 'removal' : 'change') : 'addition'} (${type})`, id);

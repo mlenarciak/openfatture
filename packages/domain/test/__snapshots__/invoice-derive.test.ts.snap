@@ -1,0 +1,135 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`golden cases (plan §8.2 PR-09) > keeps a stable defaults_applied for the first case (snapshot) 1`] = `
+[
+  {
+    "confidence": "V",
+    "pointer": "/delivery/recipient_code",
+    "rule": "delivery.recipient_code",
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_",
+    "value": "RC00000",
+  },
+  {
+    "confidence": "V",
+    "pointer": "/lines/0/vat",
+    "rule": "regime.rf19.vat_not_applicable",
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025",
+    "value": {
+      "nature": "N2.2",
+      "rate": "0.00",
+    },
+  },
+  {
+    "confidence": "S",
+    "pointer": "/social_security/0",
+    "rule": "social_security.inps_recharge",
+    "source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1996-12-23;662~art1",
+    "value": "4.00",
+  },
+  {
+    "confidence": "U",
+    "pointer": "/social_security/0/encoding",
+    "rule": "social_security.encoding",
+    "setting": {
+      "is_default": true,
+      "value": "cassa_block",
+      "verified_by_accountant": false,
+    },
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025",
+    "uncertainty": "U-06",
+    "value": "cassa_block",
+  },
+  {
+    "confidence": "U",
+    "pointer": "/stamp_duty/trigger_base",
+    "rule": "stamp_duty.trigger_includes_social_security",
+    "setting": {
+      "is_default": true,
+      "value": "include",
+      "verified_by_accountant": false,
+    },
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/l-imposta_di_bollo_sulle_fatture_elettronichegiugno2026",
+    "uncertainty": "U-04",
+    "value": "include",
+  },
+  {
+    "confidence": "V",
+    "pointer": "/stamp_duty",
+    "rule": "stamp_duty.trigger",
+    "source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;642",
+    "value": {
+      "applies": true,
+      "threshold": "77.47",
+      "trigger_base": "1560.00",
+    },
+  },
+  {
+    "confidence": "V",
+    "pointer": "/stamp_duty/charged_to_customer",
+    "rule": "stamp_duty.policy",
+    "source_url": "https://agenziaentrate.gov.it/portale/documents/20143/4629422/Risposta%20all'interpello%20n.%20428%20del%2012%20agosto%202022.pdf/e15564db-6ef3-132f-f6e0-a425e55cb576",
+    "value": true,
+  },
+  {
+    "confidence": "U",
+    "pointer": "/social_security/0/base",
+    "rule": "social_security.base",
+    "setting": {
+      "is_default": true,
+      "value": false,
+      "verified_by_accountant": false,
+    },
+    "source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1996-12-23;662~art1",
+    "uncertainty": "U-19",
+    "value": false,
+  },
+  {
+    "confidence": "V",
+    "pointer": "/lines/1",
+    "rule": "stamp_duty.recharge_line",
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025",
+    "value": "2.00",
+  },
+  {
+    "confidence": "U",
+    "pointer": "/lines/1/vat/nature",
+    "rule": "stamp_duty.recharge_nature",
+    "setting": {
+      "is_default": true,
+      "value": "N2.2",
+      "verified_by_accountant": false,
+    },
+    "source_url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art15",
+    "uncertainty": "U-02",
+    "value": "N2.2",
+  },
+  {
+    "confidence": "S",
+    "pointer": "/vat_summary/0/legal_reference",
+    "rule": "regime.rf19.riferimento_normativo",
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025",
+    "value": "Art. 1 c.54-89 L.190/2014 - regime forfettario",
+  },
+  {
+    "confidence": "V",
+    "pointer": "/notes/0",
+    "rule": "regime.rf19.wording",
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025",
+    "value": "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni",
+  },
+  {
+    "confidence": "V",
+    "pointer": "/notes/1",
+    "rule": "regime.rf19.no_withholding_wording",
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025",
+    "value": "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni",
+  },
+  {
+    "confidence": "V",
+    "pointer": "/stamp_duty/virtual",
+    "rule": "stamp_duty.virtual",
+    "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/l-imposta_di_bollo_sulle_fatture_elettronichegiugno2026",
+    "value": true,
+  },
+]
+`;

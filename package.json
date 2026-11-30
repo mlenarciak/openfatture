@@ -13,8 +13,8 @@
     "infra"
   ],
   "scripts": {
-    "dev": "concurrently -k -n api,web -c green,cyan \"npm run dev -w @openfatture/api\" \"npm run dev -w @openfatture/web\"",
-    "build": "npm run build -w @openfatture/api && npm run build -w @openfatture/web && npm run build -w @openfatture/sdi-gateway",
+    "dev": "concurrently -k -n api,web,docs -c green,cyan,magenta \"npm run dev -w @openfatture/api\" \"npm run dev -w @openfatture/web\" \"npm run dev -w @openfatture/docs\"",
+    "build": "npm run build -w @openfatture/api && npm run build -w @openfatture/web && npm run build -w @openfatture/docs && npm run build -w @openfatture/sdi-gateway",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts/tsconfig.json",
     "test": "npm run test --workspaces --if-present && npm run test:scripts",
     "test:scripts": "tsx --test scripts/test/*.test.ts",
@@ -22,9 +22,11 @@
     "test:e2e": "playwright test",
     "sdi:check": "python3 -B scripts/sdi-preflight.py --json",
     "sdi:certificates": "tsx scripts/sdi-verify-certificates.ts",
-    "test:integration": "python3 -B -m unittest discover -s tests/integration -p 'test_sdi_preflight.py' -v",
+    "test:integration": "python3 -B -m unittest discover -s tests/integration -p 'test_*.py' -v",
+    "fatturapa:oracle": "python3 -B scripts/sdi-preflight.py --json --fixtures packages/fatturapa/test/fixtures/manifest.json",
     "docs:check": "tsx scripts/check-docs.ts",
     "test:docs": "tsc -p scripts/tsconfig.docs.json && tsx --test scripts/check-docs.test.ts",
+    "docs:site": "tsx scripts/docs-site-check.ts",
     "infra:synth": "npm run synth -w @openfatture/infra --",
     "infra:diff": "npm run diff -w @openfatture/infra --",
     "infra:deploy": "npm run deploy -w @openfatture/infra --",
@@ -35,15 +37,22 @@
     "provision": "npm run provision -w @openfatture/api --",
     "membership": "npm run membership -w @openfatture/api --",
     "codes:gen": "npm run codes:gen -w @openfatture/domain",
-    "codes:check": "npm run codes:check -w @openfatture/domain"
+    "codes:check": "npm run codes:check -w @openfatture/domain",
+    "openapi:gen": "tsx apps/api/scripts/openapi.ts",
+    "openapi:check": "tsx apps/api/scripts/openapi.ts --check",
+    "openapi:lint": "spectral lint openapi/openapi.v1.yaml --ruleset openapi/.spectral.yaml --fail-severity=warn"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@playwright/test": "^1.56.0",
+    "@stoplight/spectral-cli": "^6.17.1",
     "@types/node": "^22.0.0",
     "concurrently": "^9.2.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^5.1.0"
+  },
+  "scarfSettings": {
+    "enabled": false
   }
 }

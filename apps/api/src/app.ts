@@ -1,18 +1,38 @@
 import { createHash, randomUUID } from 'node:crypto';
-import Fastify, { type FastifyRequest } from 'fastify';
-import cors from '@fastify/cors';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import cors, { type FastifyCorsOptions } from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { z, ZodError } from 'zod';
 import { addMonths, bulkJobInputSchema, calculateTotals, clientInputSchema, documentInputSchema, paymentInputSchema, sdiOperatorReadinessSchema, todayInRome, type CivilDate, type Dashboard, type Integration, type TenantState } from '@openfatture/domain';
-import { authenticator, type Authenticate } from './auth.js';
+import { authenticator, sessionVerifier, type Authenticate } from './auth.js';
 import { HttpError } from './errors.js';
 import { DynamoStore, LocalStore, type Membership, type Store } from './store.js';
 import { draftInvoiceXml } from './xml.js';
+import { isV1Path, stampV1, V1_CORS, v1Routes } from './v1/index.js';
+import type { ResolveApiKey, VerifySession } from './v1/auth.js';
+import { requestId } from './v1/context.js';
+import { sendProblem } from './v1/errors/problem.js';
+import { crossesGatewayRoute, type GatewayEvent } from './gateway.js';
 
 declare module 'fastify' { interface FastifyRequest { subject: string; membership: Membership | null; } }
-export type AppOptions = { env?: NodeJS.ProcessEnv; store?: Store; authenticate?: Authenticate; logger?: boolean; now?: () => Date };
+export type AppOptions = {
+  env?: NodeJS.ProcessEnv; store?: Store; authenticate?: Authenticate; logger?: boolean; now?: () => Date;
+  /** `/v1` session tokens (default: the current Cognito pool, or the literal `demo` token in local demo mode). */
+  verifySession?: VerifySession;
+  /** `/v1` API key lookup; no key is issued yet, so the default knows none. */
+  resolveApiKey?: ResolveApiKey;
+  /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
+  openapi?: (app: FastifyInstance) => void;
+};
 const validCompanyId = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+/**
+ * The logged request URL: the path only, with any `of_test_`/`of_live_` key masked (plan §4.9 redaction). Query
+ * strings can carry personal data (a document search) or a key sent by mistake, which `/v1` refuses after logging.
+ */
+export function loggedUrl(url: string): string {
+  return (url.split('?')[0] ?? '').replace(/of(?:_|%5f)(?:test|live)(?:_|%5f)[0-9a-z%]*/gi, 'of_***');
+}
 export function buildApp(options: AppOptions = {}) {
   const env = options.env ?? process.env;
   if (Boolean(env.SDI_OPERATOR_TENANT_ID) !== Boolean(env.SDI_OPERATOR_READINESS_JSON)) throw new Error('Configure both SDI_OPERATOR_TENANT_ID and SDI_OPERATOR_READINESS_JSON');
@@ -20,18 +40,40 @@ export function buildApp(options: AppOptions = {}) {
   const sdiReadiness = env.SDI_OPERATOR_READINESS_JSON ? sdiOperatorReadinessSchema.parse(JSON.parse(env.SDI_OPERATOR_READINESS_JSON)) : undefined;
   const multiTenant = z.enum(['true', 'false']).default('true').parse(env.MULTI_TENANT) === 'true';
   const pinnedCompanyId = multiTenant ? undefined : validCompanyId.parse(env.SELF_HOSTED_COMPANY_ID);
-  const authenticate = options.authenticate ?? authenticator(env);
+  // An injected legacy authenticator (tests) defers the /v1 verifier, so its environment needs no pool settings.
+  let lazyVerifier: VerifySession | undefined;
+  const verifySession: VerifySession = options.verifySession ?? (options.authenticate ? token => (lazyVerifier ??= sessionVerifier(env))(token) : sessionVerifier(env));
+  const authenticate = options.authenticate ?? authenticator(env, verifySession);
   if (!options.store && (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) && !env.TABLE_NAME) throw new Error('TABLE_NAME is required in production');
   const store = options.store ?? (env.TABLE_NAME ? new DynamoStore(env.TABLE_NAME) : new LocalStore(env.DATA_FILE ?? '.data/openfatture.json'));
   const now = options.now ?? (() => new Date());
-  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 256 * 1024, genReqId: () => randomUUID(), requestIdHeader: false });
+  const app = Fastify({
+    logger: options.logger ? { serializers: { req: request => ({ method: request.method, url: loggedUrl(request.url), host: request.host, remoteAddress: request.ip }) } } : false,
+    // /v1 request IDs are `req_` ULIDs; the legacy /api keeps its UUID X-Request-Id until PR-57.
+    bodyLimit: 256 * 1024, genReqId: request => isV1Path(request.url ?? '') ? requestId() : randomUUID(), requestIdHeader: false,
+  });
   app.decorateRequest('subject', '');
   app.decorateRequest('membership', null);
-  app.register(cors, { origin: (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map(s => s.trim()), allowedHeaders: ['Content-Type', 'Authorization', 'X-Company-Id', 'Idempotency-Key'], exposedHeaders: ['X-Request-Id', 'Content-Disposition', 'X-OpenFatture-Draft'], methods: ['GET', 'POST', 'OPTIONS'] });
+  // First hook: under Lambda, Fastify must serve the route API Gateway matched (src/gateway.ts). Then the /v1
+  // headers for CORS preflights, which @fastify/cors answers at the root, outside the /v1 plugin.
+  app.addHook('onRequest', async (request, reply) => {
+    const event = (request as { awsLambda?: { event?: GatewayEvent } }).awsLambda?.event;
+    if (event && crossesGatewayRoute(event, request.url)) { stampV1(request, reply); return sendProblem(reply, request, 'route_not_found'); }
+    if (request.method === 'OPTIONS' && isV1Path(request.url)) stampV1(request, reply);
+  });
+  const origin = (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map(s => s.trim());
+  const legacyCors: FastifyCorsOptions = { origin, allowedHeaders: ['Content-Type', 'Authorization', 'X-Company-Id', 'Idempotency-Key'], exposedHeaders: ['X-Request-Id', 'Content-Disposition', 'X-OpenFatture-Draft'], methods: ['GET', 'POST', 'OPTIONS'] };
+  // Not strict: a /v1 OPTIONS without Origin or Access-Control-Request-Method gets a 204 rather than a text/plain 400.
+  const v1Cors: FastifyCorsOptions = { origin, ...V1_CORS, strictPreflight: false };
+  app.register(cors, { delegator: (request, callback) => callback(null, isV1Path(request.url) ? v1Cors : legacyCors) });
   app.register(helmet, { contentSecurityPolicy: false });
   app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
+  options.openapi?.(app);
   app.addHook('onRequest', async (request, reply) => {
-    reply.header('X-Request-Id', request.id).header('Cache-Control', 'no-store');
+    reply.header('Cache-Control', 'no-store');
+    // /v1 has its own request context, authentication and problem responses (src/v1).
+    if (isV1Path(request.url)) return;
+    reply.header('X-Request-Id', request.id);
     if (request.method === 'OPTIONS' || request.url.split('?')[0] === '/health') return;
     request.subject = (await authenticate(request)).subject;
     const memberships = await store.memberships(request.subject);
@@ -140,18 +182,10 @@ export function buildApp(options: AppOptions = {}) {
       ...(env.AUTH_MODE === 'cognito' && request.membership?.role === 'admin' && request.membership.tenantId === sdiOperatorTenantId && sdiReadiness ? { operatorReadiness: sdiReadiness } : {}),
     },
     { id: 'sdicoop', name: 'Agenzia delle Entrate · SMTS', status: 'not_configured', description: 'Servizi massivi: richieste locali, nessun collegamento al canale accreditato.', capabilities: ['Download fatture', 'Corrispettivi', 'Elenchi bollo A/B'] },
-    { id: 'fatture-in-cloud', name: 'Fatture in Cloud', status: env.FIC_ACCESS_TOKEN && env.FIC_TENANT_ID === request.membership?.tenantId ? 'configured' : 'not_configured', description: 'Adapter server di sola lettura per elenco aziende. Nessuna sincronizzazione automatica.', capabilities: ['Elenco aziende (sola lettura)'] },
     { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione.', capabilities: [] },
   ]);
-  app.get('/api/integrations/fatture-in-cloud/companies', async request => {
-    if (request.membership?.role !== 'admin') throw new HttpError(403, 'ADMIN_REQUIRED', 'Administrator membership required');
-    // A server-wide token must never be shared across unrelated tenants. Pin it to one configured tenant.
-    if (!env.FIC_ACCESS_TOKEN || env.FIC_TENANT_ID !== request.membership.tenantId) throw new HttpError(503, 'INTEGRATION_NOT_CONFIGURED', 'Configure a server-side FIC token scoped to this tenant');
-    const response = await fetch('https://api-v2.fattureincloud.it/user/companies', { headers: { Authorization: `Bearer ${env.FIC_ACCESS_TOKEN}`, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new HttpError(502, 'PROVIDER_ERROR', 'Fatture in Cloud could not complete the request');
-    return response.json();
-  });
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {
