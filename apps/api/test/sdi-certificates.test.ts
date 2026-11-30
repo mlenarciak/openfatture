@@ -35,6 +35,7 @@ function passed(report: ReturnType<typeof verifySdiCertificates>, id: string) { 
 beforeAll(() => {
   directory = mkdtempSync(path.join(tmpdir(), 'openfatture-synthetic-pki-'));
   root('production', 'Synthetic production CA'); root('test', 'CA Agenzia delle Entrate Test'); root('rogue', 'Synthetic rogue CA');
+  root('test-next', 'Synthetic replacement TEST CA'); leaf('peer-next', 'Sistema Interscambio Fattura PA', 'test-next', 'clientAuth');
   leaf('client', 'SDI-12345678901', 'production', 'clientAuth');
   // Deliberately no SAN, exercising the explicit SAN-first / absent-SAN CN fallback.
   leaf('server', 'SDI.SYNTHETIC.INVALID', 'production', 'serverAuth');
@@ -119,6 +120,16 @@ describe('offline SdI certificate verification using only generated synthetic fi
     expect(verifySdiCertificates({ ...input(), testPeerSha256: pin }).ok).toBe(true);
     const rejected = verifySdiCertificates({ ...input(), testPeerSha256: '00'.repeat(32) });
     expect(rejected.ok).toBe(false); expect(passed(rejected, 'testPeer.pin')).toBe(false);
+  });
+
+  it('checks a replacement TEST CA only against an explicitly expected common name (pin rotation, different CA)', () => {
+    const rotated = { ...input(), testCa: file('test-next.pem'), testPeer: file('peer-next.pem') };
+    const implicit = verifySdiCertificates(rotated);
+    expect(implicit.ok).toBe(false); expect(passed(implicit, 'testCa.identity')).toBe(false); expect(passed(implicit, 'testPeer.chain')).toBe(true);
+    const explicit = verifySdiCertificates({ ...rotated, testCaCn: 'Synthetic replacement TEST CA' });
+    expect(explicit.ok, JSON.stringify(explicit.checks.filter(check => !check.ok))).toBe(true);
+    // The new leaf never chains to the current CA, so a mixed-up input still fails.
+    expect(passed(verifySdiCertificates({ ...input(), testPeer: file('peer-next.pem') }), 'testPeer.chain')).toBe(false);
   });
 
   it('checks CA self-signatures rather than trusting an altered root certificate blindly', () => {
