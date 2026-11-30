@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Il vocabolario fiscale di OpenFatture: TypeScript puro senza I/O, utilizzabile nel browser e in Node. Questa pagina descrive il nucleo di dominio (PR-03) e i soggetti, le forme giuridiche, i profili fiscali, i preset per sviluppatori e il sanitizzatore (PR-08). Le funzioni di fattura precedenti, basate sui centesimi, ora si trovano in `src/legacy.ts`. Servono ancora l'attuale `/api` e la demo, sono riesportate invariate dalla radice del pacchetto e sono marcate `@deprecated`.
+Il vocabolario fiscale di OpenFatture: TypeScript puro senza I/O, utilizzabile nel browser e in Node. Questa pagina descrive il nucleo di dominio (PR-03), i soggetti, le forme giuridiche, i profili fiscali, i preset per sviluppatori e il sanitizzatore (PR-08), e il motore delle fatture, i rule pack e il registro delle incertezze (PR-09). Le funzioni di fattura precedenti, basate sui centesimi, ora si trovano in `src/legacy.ts`. Servono ancora l'attuale `/api` e la demo, sono riesportate invariate dalla radice del pacchetto e sono marcate `@deprecated`.
 
 ## Liste di codici (`src/codes`)
 
@@ -116,8 +116,9 @@ Il profilo ha due livelli (UX-01):
 
 Le impostazioni [U] non hanno valori predefiniti nascosti:
 
-- `forfettarioSettings(partial)` completa le impostazioni del forfettario ed elenca ogni valore predefinito applicato come voce `defaults_applied` (`pointer`, `rule` in IT/EN, `source_url`, `confidence`, più il `value` e l'ID del registro): U-05 `eu_services_nature`, U-19 `recharge_in_social_security_base`, U-20 `eu_services_reverse_charge_note`, U-23 `c67_on_business_invoices`;
-- `profileUncertainSettings(profile)` elenca ogni impostazione [U] in vigore, compresi U-03 (bollo a carico dell'emittente), U-13 (causale della ritenuta), U-18 (attività sanitaria) e U-22 (`foreign_consumer_placeholder`, che non ha un valore predefinito).
+- `forfettarioSettings(partial)` completa le impostazioni del forfettario ed elenca ogni valore predefinito applicato come voce `defaults_applied`, nell'unica forma `DefaultApplied` del pacchetto (`pointer`, un ID stabile in `rule` come `profile.forfettario.eu_services_nature`, la spiegazione IT/EN in `explanation`, `source_url`, `confidence`, più il `value` e l'ID del registro): U-05 `eu_services_nature`, U-19 `recharge_in_social_security_base`, U-20 `eu_services_reverse_charge_note`, U-23 `c67_on_business_invoices`;
+- `profileUncertainSettings(profile)` elenca ogni impostazione [U] in vigore, compresi U-03 (bollo a carico dell'emittente, forfettario od ordinario), U-13 (causale della ritenuta), U-18 (attività sanitaria) e U-22 (`foreign_consumer_placeholder`, che non ha un valore predefinito).
+- Le impostazioni del regime ordinario hanno un `stamp_duty_policy` facoltativo (`absorb` per impostazione predefinita, oppure `charge_customer` per una riga di rimborso in N1 sulle operazioni esenti).
 - `sanitizeProfileText(profile)` proietta il nome e la sede dell'emittente (CedentePrestatore) come `sanitizeParty`, con puntatori come `/identity/name/denomination`.
 
 ## Preset per sviluppatori (`src/presets.ts`)
@@ -135,10 +136,128 @@ Le impostazioni [U] non hanno valori predefiniti nascosti:
 - **Gli identificativi non vengono mai modificati** (Numero, NumeroREA, IdCodice): vengono solo controllati.
 - È idempotente: una proprietà fast-check verifica che `sanitize(sanitize(x)) = sanitize(x)` e che il risultato rientri sempre nell'insieme di caratteri.
 
+## Fatture (`src/invoice`)
+
+Il motore che conosce il regime fiscale, usato da bozze, anteprime e finalizzazione (PR-09). È puro e deterministico: l'API, l'anteprima dell'SDK, la CLI e la demo nel browser eseguono lo stesso codice.
+
+### Modello (`model.ts`)
+
+- `invoiceInputSchema` è l'**input canonico**, ciò che scrive un client (e ciò che restituisce `invoiceToInput`). È rigido, e dal suo JSON Schema vengono i tipi di richiesta di OpenAPI e degli SDK. Il corpo della richiesta può essere anche una `Invoice` rimandata indietro (vedi Andata e ritorno): `derive()` toglie i campi solo in uscita prima di applicare lo schema, quindi un handler dell'API passa il corpo così com'è a `derive()` e non lo valida mai da sé con `invoiceInputSchema`. L'input canonico ha:
+  - `type` (`invoice`, `credit_note`, `debit_note`) e `document_type` (TD01, TD24, TD04, TD05);
+  - il cliente (un `cus_…` salvato o un soggetto completo), `date`, `series` (da 1 a 10 lettere, cifre, `_` o `-`) e `lines`;
+  - le scelte per singola fattura in `overrides`: `stamp_duty.charge_customer`, `social_security.recharge` e una `withholding` esplicita (la stessa forma di `Invoice.overrides`);
+  - `expected_total` (un controllo della sola richiesta, mai salvato), `payment`, `notes`, `related_document`, i blocchi tipizzati `references` e `altri_dati_gestionali`;
+  - `fatturapa_overrides`, un elenco chiuso (ogni altro blocco è `override_path_not_allowed`). I blocchi si tipizzano con la generazione dell'XML (PR-13); fino ad allora un blocco è rifiutato con `derivation.feature_pending`.
+- Gli importi sono stringhe decimali. `unit_price` può essere negativo (detrazione di un acconto o riga di sconto). Una riga con aliquota zero richiede la Natura (00400), e un'aliquota positiva la esclude (00401).
+- Limiti: al massimo 500 righe, e 256 KB di JSON per il documento (il suo input canonico), altrimenti `invoice_too_large`. Una richiesta oltre 512 KB è rifiutata prima della lettura.
+- `Invoice` è il documento derivato.
+  - Ogni riga ha il suo `PrezzoTotale` (`amount`), `vat_source` e `counts_as_revenue`. Le righe aggiunte automaticamente hanno `derived: true` e `derived_by`.
+  - `notes[]` contiene prima le diciture derivate, poi le note del cliente come scritte; ogni nota ha i suoi elementi `causale` (convertiti in Latin-1, al massimo 200 caratteri ciascuno).
+  - La fattura ha anche `customer` (come indicato nell'input) e `customer_details`, `social_security[]`, `stamp_duty`, `vat_summary[]`, `totals` con il `revenue_effect` con segno, `delivery`, `customer_tax_ids`, `sdi_blocked`, `overrides`, `rules_version` e `derivation_fingerprint`.
+
+#### Andata e ritorno (JSON Merge Patch, API-02)
+
+- `invoiceToInput(invoice)` restituisce l'**input canonico**: solo ciò che scrive un client. Mancano le righe e le note derivate, un `vat` predefinito (così segue una modifica del profilo) e la data quando era quella di oggi. A questo si applica una Merge Patch.
+- È accettata anche la stessa `Invoice` (la rappresentazione di una GET, o una Merge Patch applicata a essa). `derive()` toglie le righe e le note derivate con l'avviso `line.derived_stripped`, e ignora i campi solo in uscita (`INVOICE_OUTPUT_FIELDS`, `LINE_OUTPUT_FIELDS`, il `causale` di una nota, `payment.amount`). Un `amount` o un `counts_as_revenue` di riga diverso da quello calcolato riceve `line.output_field_ignored`.
+- **Il valore che invii vince sempre.** Un `vat` o una `date` sono espliciti, salvo che il loro marcatore (`vat_source: 'default' | 'regime'`, `date_source: 'today'`) dica che erano predefiniti e siano ancora uguali al valore predefinito. Così un'aliquota o una data modificate non sono mai sostituite, e un'IVA rifiutata (per esempio il 22% su una riga del forfettario) resta, e viene rifiutata di nuovo.
+- Le due strade danno la stessa fattura: `derive(derive(x)) = derive(x)`, verificato da una proprietà fast-check.
+- **Salvo una data che segue oggi, in un giorno successivo.** Una bozza datata oggi (`date_source: 'today'`) segue la data del giorno solo finché la sua data è ancora quella di oggi. Rimandata in un giorno successivo, la rappresentazione tiene la sua vecchia data, ora fissa (`date_source: 'input'`), con l'avviso `date.pinned`, perché una vecchia data non toccata e una data modificata dal client non si distinguono. `invoiceToInput()` non include la data, quindi l'input canonico prende la data del nuovo giorno. Per una bozza che segue sempre la data del giorno, modifica l'input canonico, o togli `date` dalla rappresentazione.
+
+### Totali (`totals.ts`)
+
+Sono gli algoritmi SdI, con tolleranza zero:
+
+- `lineTotal` applica i blocchi di sconto in ordine sul prezzo unitario progressivo. Un importo si sottrae, una percentuale si applica a cascata, e un blocco con entrambi conta solo l'importo. Il calcolo è esatto in BigInt e il risultato si arrotonda una sola volta, lontano dallo zero. Riproduce i tre esempi svolti dell'Elenco controlli 2.1.
+- `summarizeVat` raggruppa per (aliquota, Natura, esigibilità) e calcola l'Imposta.
+- `invoiceTotals` somma il bollo una sola volta (con la sua riga derivata) e non sottrae mai la ritenuta dal totale.
+
+### Derivazione (`derive.ts`)
+
+`derive(input, { profile, customer, rules, today, settings, adapter, series })` restituisce `{ invoice, defaults_applied, warnings, errors }`. `rules` è `IT_RULE_PACKS` (o un solo pack): `derive()` usa il pack che copre la data che deriva. Segue un ordine di calcolo fisso:
+
+1. righe e relativi totali;
+2. contributi previdenziali sulle righe che sono ricavo (un rimborso analitico tracciabile non lo è);
+3. la soglia del bollo. Una riga di rivalsa (U-06) conta sempre, come nell'elenco B dell'Agenzia; un blocco cassa conta quando U-04 lo include;
+4. la riga di rimborso del bollo (mai per impostazione predefinita su una nota di credito: lì ogni importo è un accredito al cliente, quindi il bollo della nota resta all'emittente, U-14);
+5. i contributi finali, che includono la riga di rimborso quando lo prevede U-19;
+6. riepilogo e totali;
+7. ritenuta;
+8. il controllo di `expected_total` (`total_mismatch`, con il dettaglio).
+
+Che cosa deriva:
+
+- **Forfettario (RF19):** ogni riga ha aliquota 0% e Natura N2.2.
+  - Una N1 esplicita (con il suo riferimento normativo) resta, e N2.1 per un cliente estero. N2.1 per un cliente italiano è `regime.rf19.nature_requires_foreign_customer`. Un'aliquota IVA positiva è `regime.rf19.vat_forbidden`, e qualunque ritenuta è `regime.rf19.withholding_forbidden`.
+  - Le diciture vengono dal rule pack secondo la data della fattura. La dicitura del c. 67 va sulle fatture dei professionisti, e anche su quelle d'impresa salvo U-23 disattivato (registrato in entrambi i casi). Dal 1° gennaio 2027 la scelta U-01 mantiene per impostazione predefinita la dicitura 2026, con un unico avviso per azienda.
+  - La rivalsa INPS 4% è un blocco cassa TC22, oppure una riga con U-06. Il contributo integrativo di una cassa usa l'aliquota del profilo.
+  - Il bollo: una riga di rimborso in N2.2 (N1 con U-02), oppure a carico dell'emittente (U-03: non incluso nel totale).
+  - I rimborsi spese analitici pagati con mezzi tracciabili restano fuori dai ricavi e dalla base della rivalsa.
+  - Un professionista sanitario che fattura a un privato ottiene `sdi_blocked` (`paper_health`). Con una cassa sanitaria e la domanda sull'attività sanitaria senza risposta, una fattura a un privato è `delivery.health_question_pending` (U-18).
+  - Un consumatore estero senza codice fiscale riceve il segnaposto U-22 dell'azienda.
+  - Codici destinatario: il codice del canale, `0000000` oppure `XXXXXXX`.
+- **RF01:** aliquota ed esigibilità predefinite del profilo, Natura sulle righe ad aliquota zero, e bollo secondo lo `stamp_duty_policy` del profilo (a carico dell'emittente per impostazione predefinita; una riga di rimborso in N1 se addebitato).
+- **Non ancora derivato, rifiutato con `derivation.feature_pending`** (`params.feature`, `params.planned_in`): ritenuta, cassa e inversione contabile N6.x del regime ordinario, e le fatture del forfettario a imprese UE (U-05, U-20), tutte con PR-17; i `fatturapa_overrides` impostati direttamente (PR-13).
+- Il totale di un TD01 o di un TD24 deve essere maggiore di 0 (`total_not_positive`). Un totale oltre le 11 cifre intere è `totals.amount_out_of_range`: `derive()` non lancia mai eccezioni su un input valido per lo schema.
+- `solveTargetTotal(input, contesto, totale)` calcola il prezzo unitario di una bozza con una sola riga (il calcolo dal totale). Legge l'input una sola volta e prova solo i totali; `ok` è vero solo quando la fattura risolta non ha errori. Altrimenti restituisce `target_total_unreachable` con i totali più vicini, o il primo errore.
+- `isDerivationStale(invoice, contesto)` è vero quando profilo, cliente, rule pack, scelte del registro o `rules_version` (le regole SdI di oggi più il tempo del canale di invio) sono cambiati dopo la derivazione, o quando una bozza con la data di oggi è letta in un giorno successivo.
+
+#### Usare `derive()`
+
+```ts
+import { derive, invoiceToInput, IT_RULE_PACKS, todayInRome } from '@openfatture/domain';
+
+const context = { profile, customer, rules: IT_RULE_PACKS, today: todayInRome(), settings, adapter: 'aruba' as const };
+const { invoice, errors, warnings, defaults_applied } = derive(request, context);
+if (errors.length > 0) { /* 422: errors[] con code, message {it, en}, pointer, target, params */ }
+// Una modifica successiva: applica la Merge Patch all'input canonico (o alla fattura stessa) e deriva di nuovo.
+const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context);
+```
+
+- Ogni problema ha un `pointer` dentro `target`: `input` (la richiesta, con gli indici di righe e note del cliente, comprese quelle derivate), `invoice` (un dato derivato come `/stamp_duty/applies`) oppure `profile` (per esempio `/ordinario/withholding`). Un problema dell'input che si risolve nel profilo lo indica in `params.profile_pointer`. Le regole legate a un elemento FatturaPA hanno `fatturapa_path`.
+- `display: 'company_banner'` (le diciture 2027, U-01) si mostra una sola volta per azienda e si può chiudere, mai su ogni fattura; ogni altro problema è `inline`.
+- I puntatori di `defaults_applied` puntano dentro la fattura.
+
+### Avvisi e spiegazioni (`validate-l3.ts`, `explain.ts`)
+
+- `validateL3` dà errori per una data futura (00403), una data in un anno diverso da quello della serie, e una nota di credito o di debito senza fattura collegata. Dà avvisi per:
+  - `numbering.date_order` (U-24);
+  - le scadenze di trasmissione, contate da oggi più il tempo del canale di invio;
+  - un bollo a carico dell'emittente, o dovuto solo per i contributi previdenziali;
+  - le righe N1;
+  - le soglie del forfettario (permanenza e uscita immediata);
+  - il blocco sanitario;
+  - l'avviso delle diciture 2027;
+  - ogni altro valore predefinito [U] o scelta diversa da quella predefinita (per esempio U-01 `dual_citation` o U-04 `exclude`), finché il commercialista non la segna come verificata. Solo il valore predefinito di U-04, la cui tutela è la spiegazione, resta senza avviso salvo che decida l'esito;
+  - le soglie dei ricavi contano il contributo integrativo secondo U-07;
+  - le somme degli avvisi (la base del bollo sulle righe, i ricavi di questa fattura, gli incassi dell'anno) sono esatte e senza il limite di 11 cifre, perché non sono campi FatturaPA, quindi `validateL3` non lancia mai eccezioni su una fattura derivata. I loro `params` possono essere più lunghi di un importo.
+- Ogni voce di `defaults_applied` ha `pointer`, `rule`, una spiegazione IT/EN (`explanation`), `source_url` e `confidence`. Un valore predefinito [U] ha anche l'ID del registro e l'impostazione in vigore (`setting`: `value`, `is_default`, `verified_by_accountant`), e la sua spiegazione è quella dell'opzione in vigore, così una scelta diversa da quella predefinita non è mai spiegata come predefinita. `explainDefaults(voci, lingua)` le stampa.
+
+### Registro delle incertezze (`uncertainty.ts`)
+
+`UNCERTAINTY_REGISTER` è il §3.9 del piano come dati: da U-01 a U-25. Ogni voce ha titolo, valore predefinito e misura di tutela in IT/EN, l'impostazione, chi può decidere e le fonti.
+
+- Un'impostazione si trova nel profilo fiscale (per esempio U-19 in `/forfettario/recharge_in_social_security_base`) oppure nelle scelte del registro dell'azienda (U-01, U-02, U-03, U-04, U-06, U-07, U-10, U-14, U-24). U-03 chiede se un bollo a carico dell'emittente entra nel totale: è implementato solo `not_included`, e chi paga il bollo lo dice lo `stamp_duty_policy` del profilo.
+- `uncertaintyChoicesSchema` convalida le scelte e gli interruttori "verificato dal commercialista". `resolveRegisterSetting` restituisce il valore in vigore.
+
+## Rule pack (`rules/IT`, `src/rule-pack.ts`)
+
+`IT_2026` e `IT_2027` sono dati tipizzati. Ogni parametro ha `value`, `effective_from`, `effective_to`, `source_url`, `confidence` (V, S, U, oppure P per le norme in attesa) e `last_reviewed`. `rulePackFor(data)` sceglie il pack secondo la data della fattura.
+
+- I pack contengono:
+  - soglie, aliquote dell'imposta sostitutiva, gruppi di coefficienti ATECO 2007 (`coefficientGroupFor`) e codici F24 del forfettario;
+  - aliquote e importi INPS 2026;
+  - il bollo: 2 euro oltre 77,47 euro, le nature che contano per la soglia, i tipi documento esclusi, le scadenze trimestrali, il rinvio sotto 5.000 euro e i codici F24;
+  - le diciture per data;
+  - regole SdI e XSD secondo la data di ricezione attesa (`sdiRuleSetFor`: 1.8.5 e XSD 1.2.4 dall'11 gennaio 2027);
+  - i tempi dei canali di invio (Aruba 2 giorni, PEC 1, invio manuale 0);
+  - il calendario delle scadenze.
+- Il pack 2027 contiene la legge in vigore: il tetto dei redditi di lavoro dipendente a 30.000 euro e i riferimenti al TUIR. I valori del DDL Bilancio 2027 sono **assenti**: sono elencati in `pending` (U-16) senza alcun valore, fino alla pubblicazione in Gazzetta Ufficiale. Gli importi INPS 2027 mancano finché l'INPS non li pubblica.
+- Una modifica a un pack passa da una PR dedicata, mai da una correzione urgente (ADR-0014).
+
 ## Messaggi dei problemi (`src/issues.ts`)
 
-`DOMAIN_ISSUES` contiene un messaggio IT e uno EN per ogni codice di regola sollevato da soggetti, profili e sanitizzatore, con la fonte e l'errore SdI quando esiste, più codici generici per i problemi di struttura (`required`, `unknown_field`, `invalid_option`, `invalid_type`, …) e i codici di PR-03 (`invalid_decimal`, `invalid_code`, `code_not_issuable`, `code_retired`, `invalid_date`). Alcuni codici hanno un messaggio più preciso per `params.reason`. `toDomainIssue(issueZod)` trasforma qualunque problema di questi schemi in `{ code, pointer, message, params, source_url, sdi_code }`, così nessun testo grezzo di Zod arriva all'utente; `domainIssueMessage(codice, lingua, motivo)` restituisce un messaggio.
+`DOMAIN_ISSUES` contiene un messaggio IT e uno EN per ogni codice di regola sollevato da soggetti, profili e sanitizzatore, con la fonte e l'errore SdI quando esiste, più codici generici per i problemi di struttura (`required`, `unknown_field`, `invalid_option`, `invalid_type`, …) i codici di PR-03 (`invalid_decimal`, `invalid_code`, `code_not_issuable`, `code_retired`, `invalid_date`) e quelli del motore delle fatture (PR-09). Alcuni codici hanno un messaggio più preciso per `params.reason`. `toDomainIssue(issueZod)` trasforma qualunque problema di questi schemi in `{ code, pointer, message, params, source_url, sdi_code }`, così nessun testo grezzo di Zod arriva all'utente; `domainIssueMessage(codice, lingua, motivo)` restituisce un messaggio.
 
 ## Test
 
-Si eseguono con `npm test -w @openfatture/domain`. La suite usa vitest, più le proprietà fast-check su andata e ritorno degli importi, idempotenza della forma canonica, simmetria dell'arrotondamento, identificativi sintetici, regola europea dell'ora legale, idempotenza del sanitizzatore e preset per sviluppatori.
+Si eseguono con `npm test -w @openfatture/domain`. La suite usa vitest, più le proprietà fast-check su andata e ritorno degli importi, idempotenza della forma canonica, simmetria dell'arrotondamento, identificativi sintetici, regola europea dell'ora legale, idempotenza del sanitizzatore e preset per sviluppatori. Il motore delle fatture ha tabelle con i casi di accettazione del piano, uno snapshot di `defaults_applied` e proprietà fast-check sull'idempotenza della derivazione (`derive(derive(x)) = derive(x)`), sulle somme del riepilogo (00421/00422) e sulla simmetria dell'arrotondamento delle righe negative.

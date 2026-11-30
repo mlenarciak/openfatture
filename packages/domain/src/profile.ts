@@ -21,6 +21,7 @@
 import { z } from 'zod';
 import { causalePagamentoSchema, regimeFiscaleSchema, socioUnicoSchema, statoLiquidazioneSchema, tipoCassaSchema } from './codes/index.js';
 import type { BilingualText, Confidence } from './codes/code-list.js';
+import type { DefaultApplied } from './invoice/explain.js';
 import { civilDateSchema } from './civil-date.js';
 import { validateCodiceFiscale, validateIban } from './identifiers.js';
 import { DOMAIN_ISSUES, type DomainIssueCode } from './issues.js';
@@ -142,6 +143,8 @@ export const ordinarioSettingsSchema = z.strictObject({
   withholding: z.strictObject({ type: z.enum(['RT01', 'RT02']), rate: positivePercentage, causale: causalePagamentoSchema }).optional(),
   /** The DatiCassaPrevidenziale block for professionals: TC22 for the INPS 4% recharge, or the cassa. */
   cassa: z.strictObject({ type: tipoCassaSchema, rate: positivePercentage, withholding_on_cassa: z.boolean() }).optional(),
+  /** Who bears the 2 euro stamp duty on exempt or excluded sales: absorbed by default (U-03 warning), or recharged with an N1 line (U-02). */
+  stamp_duty_policy: z.enum(['charge_customer', 'absorb']).optional(),
 });
 export type OrdinarioSettings = z.output<typeof ordinarioSettingsSchema>;
 
@@ -421,25 +424,20 @@ const DPR_633_1972_ART_21 = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stat
 const AGE_FE_GUIDE = 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_compilazione-fe-esterometro-v1-10_aprile_2025';
 
 type DefaultedForfettarioKey = Exclude<keyof ForfettarioSettings, 'cassa'>;
-/** Why each forfettario default is what it is: the rule, its source and the confidence (plan §3.4 `defaults_applied`). */
-export const FORFETTARIO_DEFAULT_RULES: Readonly<Record<DefaultedForfettarioKey, { rule: BilingualText; source_url: string; confidence: Confidence }>> = Object.freeze({
-  inps_recharge: { rule: { it: 'Rivalsa INPS 4% non applicata finché non la scegli: è facoltativa e possibile solo per i professionisti in Gestione separata.', en: 'The 4% INPS recharge is off until you choose it: it is optional and possible only for professionals in Gestione separata.' }, source_url: L_662_1996_ART_1, confidence: 'V' },
-  stamp_duty_policy: { rule: { it: 'L\'imposta di bollo di 2 euro, dovuta sopra 77,47 euro senza IVA, è addebitata al cliente con una riga di rimborso.', en: 'The 2 euro stamp duty, due above 77.47 euro without VAT, is charged to the customer with a reimbursement line.' }, source_url: DPR_642_1972, confidence: 'V' },
-  eu_services_nature: { rule: { it: 'Servizi a imprese UE: Natura N2.2, come per ogni operazione del forfettario; N2.1 è selezionabile.', en: 'Services to EU businesses: Natura N2.2, as for every forfettario operation; N2.1 can be selected.' }, source_url: AGE_FE_GUIDE, confidence: 'U' },
-  recharge_in_social_security_base: { rule: { it: 'Il bollo addebitato non entra nella base della rivalsa o della cassa: la rivalsa si calcola sui soli compensi.', en: 'The recharged stamp duty is not part of the recharge or cassa base: the recharge is computed on fees only.' }, source_url: L_662_1996_ART_1, confidence: 'U' },
-  c67_on_business_invoices: { rule: { it: 'La dicitura "non soggetta a ritenuta" (art. 1 c. 67 L. 190/2014) è stampata anche sulle fatture per attività d\'impresa.', en: 'The "not subject to withholding" wording (art. 1 c. 67 L. 190/2014) is printed on business-activity invoices too.' }, source_url: L_190_2014, confidence: 'U' },
-  eu_services_reverse_charge_note: { rule: { it: 'Sui servizi a imprese UE è aggiunta la dicitura "Inversione contabile" (da confermare con il commercialista).', en: 'Services to EU businesses get the "Inversione contabile" wording (to be confirmed by the commercialista).' }, source_url: DPR_633_1972_ART_21, confidence: 'U' },
+/** Why each forfettario default is what it is: the explanation, its source and the confidence (plan §3.4 `defaults_applied`). */
+export const FORFETTARIO_DEFAULT_RULES: Readonly<Record<DefaultedForfettarioKey, { explanation: BilingualText; source_url: string; confidence: Confidence }>> = Object.freeze({
+  inps_recharge: { explanation: { it: 'Rivalsa INPS 4% non applicata finché non la scegli: è facoltativa e possibile solo per i professionisti in Gestione separata.', en: 'The 4% INPS recharge is off until you choose it: it is optional and possible only for professionals in Gestione separata.' }, source_url: L_662_1996_ART_1, confidence: 'V' },
+  stamp_duty_policy: { explanation: { it: 'L\'imposta di bollo di 2 euro, dovuta sopra 77,47 euro senza IVA, è addebitata al cliente con una riga di rimborso.', en: 'The 2 euro stamp duty, due above 77.47 euro without VAT, is charged to the customer with a reimbursement line.' }, source_url: DPR_642_1972, confidence: 'V' },
+  eu_services_nature: { explanation: { it: 'Servizi a imprese UE: Natura N2.2, come per ogni operazione del forfettario; N2.1 è selezionabile.', en: 'Services to EU businesses: Natura N2.2, as for every forfettario operation; N2.1 can be selected.' }, source_url: AGE_FE_GUIDE, confidence: 'U' },
+  recharge_in_social_security_base: { explanation: { it: 'Il bollo addebitato non entra nella base della rivalsa o della cassa: la rivalsa si calcola sui soli compensi.', en: 'The recharged stamp duty is not part of the recharge or cassa base: the recharge is computed on fees only.' }, source_url: L_662_1996_ART_1, confidence: 'U' },
+  c67_on_business_invoices: { explanation: { it: 'La dicitura "non soggetta a ritenuta" (art. 1 c. 67 L. 190/2014) è stampata anche sulle fatture per attività d\'impresa.', en: 'The "not subject to withholding" wording (art. 1 c. 67 L. 190/2014) is printed on business-activity invoices too.' }, source_url: L_190_2014, confidence: 'U' },
+  eu_services_reverse_charge_note: { explanation: { it: 'Sui servizi a imprese UE è aggiunta la dicitura "Inversione contabile" (da confermare con il commercialista).', en: 'Services to EU businesses get the "Inversione contabile" wording (to be confirmed by the commercialista).' }, source_url: DPR_633_1972_ART_21, confidence: 'U' },
 });
 
-/** A default the profile helpers applied: the plan's `defaults_applied` entry, plus the value and its [U] register ID. */
-export interface ProfileDefaultApplied {
-  readonly pointer: string;
-  readonly rule: BilingualText;
-  readonly source_url: string;
-  readonly confidence: Confidence;
-  readonly value: unknown;
-  readonly uncertainty?: ProfileUncertaintyId;
-}
+/** The rule IDs of the profile helpers' defaults: `profile.forfettario.<setting>`. */
+export type ProfileDefaultRuleId = `profile.forfettario.${DefaultedForfettarioKey}`;
+/** A default the profile helpers applied: the package's one `defaults_applied` shape (plan §3.4), with a profile pointer. */
+export type ProfileDefaultApplied = DefaultApplied<ProfileDefaultRuleId>;
 
 /** Completes partial forfettario settings with the defaults, and lists every default it applied. */
 export function forfettarioSettings(partial: Partial<ForfettarioSettings> = {}): { settings: ForfettarioSettings; defaults_applied: ProfileDefaultApplied[] } {
@@ -448,7 +446,7 @@ export function forfettarioSettings(partial: Partial<ForfettarioSettings> = {}):
   for (const key of Object.keys(FORFETTARIO_DEFAULTS) as DefaultedForfettarioKey[]) {
     if (partial[key] !== undefined) continue;
     const uncertainty = FORFETTARIO_UNCERTAIN_SETTINGS.find(setting => setting.key === key)?.id;
-    defaults_applied.push({ pointer: `/forfettario/${key}`, ...FORFETTARIO_DEFAULT_RULES[key], value: FORFETTARIO_DEFAULTS[key], ...(uncertainty ? { uncertainty } : {}) });
+    defaults_applied.push({ pointer: `/forfettario/${key}`, rule: `profile.forfettario.${key}`, ...FORFETTARIO_DEFAULT_RULES[key], value: FORFETTARIO_DEFAULTS[key], ...(uncertainty ? { uncertainty } : {}) });
   }
   return { settings: { ...settings, inps_recharge: { ...settings.inps_recharge } }, defaults_applied };
 }
@@ -482,6 +480,8 @@ export function profileUncertainSettings(profile: InvoiceCriticalProfile): Uncer
     // U-03: with `absorb`, the 2 euro are left out of ImportoTotaleDocumento.
     if (profile.forfettario.stamp_duty_policy === 'absorb') settings.push({ id: 'U-03', pointer: '/forfettario/stamp_duty_policy', value: 'absorb', is_default: false });
   }
+  // U-03 for RF01: an exempt or excluded sale's stamp duty is absorbed unless the profile recharges it.
+  if (profile.ordinario && (profile.ordinario.stamp_duty_policy ?? 'absorb') === 'absorb') settings.push({ id: 'U-03', pointer: '/ordinario/stamp_duty_policy', value: 'absorb', is_default: profile.ordinario.stamp_duty_policy === undefined });
   if (profile.ordinario?.withholding) settings.push({ id: 'U-13', pointer: '/ordinario/withholding/causale', value: profile.ordinario.withholding.causale, is_default: profile.ordinario.withholding.causale === WITHHOLDING_CAUSALE_DEFAULT });
   if (profile.health_professional !== undefined || isHealthCassa(profile.social_security?.cassa)) settings.push({ id: 'U-18', pointer: '/health_professional', value: profile.health_professional, is_default: false });
   settings.push({ id: 'U-22', pointer: '/foreign_consumer_placeholder', value: profile.foreign_consumer_placeholder, is_default: false });
