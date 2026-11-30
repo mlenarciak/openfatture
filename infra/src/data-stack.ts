@@ -1,4 +1,4 @@
-import { Duration, RemovalPolicy, Stack, type StackProps, aws_cognito as cognito, aws_dynamodb as dynamodb, aws_iam as iam, aws_kms as kms, aws_s3 as s3, aws_sqs as sqs } from 'aws-cdk-lib';
+import { DefaultStackSynthesizer, Duration, RemovalPolicy, Stack, type StackProps, aws_cognito as cognito, aws_dynamodb as dynamodb, aws_iam as iam, aws_kms as kms, aws_s3 as s3, aws_sqs as sqs } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import { assertStackPrefix, dataKeyLogGroupNamePatterns, type Stage } from './log-groups.js';
 
@@ -20,8 +20,13 @@ interface DataStackProps extends StackProps {
 export const WORKSPACE_EXPIRY_DAYS: Readonly<Record<string, number>> = { 'test/': 90, 'renders/': 400, 'prepared/': 400, 'imports/': 30, 'downloads/': 7 };
 /** Table exports expire after this many days; a noncurrent version lives one more day (plan §5.6, ADR-0021). */
 export const BACKUP_EXPIRY_DAYS = 90;
-/** The role that alone may bypass governance retention on `FiscalArchive`; no principal may assume it until the owner grants one. */
+/** The role that alone may bypass governance retention on `FiscalArchive`, assumable only from {@link erasureOperatorRoleName}. */
 export const breakGlassRoleName = (stage: Stage) => `openfatture-${stage}-fiscal-archive-break-glass`;
+/**
+ * The only principal the break-glass trust admits. The role does not exist: the owner creates it for one documented
+ * erasure, for one named person, and deletes it afterwards (infra/README.md#break-glass-erasure, ADR-0021).
+ */
+export const erasureOperatorRoleName = (stage: Stage) => `openfatture-${stage}-erasure-operator`;
 
 export class DataStack extends Stack {
   readonly table: dynamodb.Table;
@@ -32,7 +37,7 @@ export class DataStack extends Stack {
   readonly fiscalArchive: s3.Bucket;
   /** Weekly DynamoDB table exports, expiring after 90 days. */
   readonly backups: s3.Bucket;
-  /** The only principal allowed `s3:BypassGovernanceRetention` on `FiscalArchive`; nobody is granted `sts:AssumeRole` on it. */
+  /** The only principal allowed `s3:BypassGovernanceRetention` and legal holds on `FiscalArchive`; its trust admits only the erasure-operator role. */
   readonly fiscalArchiveBreakGlass: iam.Role;
   readonly outbox: sqs.Queue;
   readonly outboxDlq: sqs.Queue;
@@ -117,28 +122,60 @@ export class DataStack extends Stack {
     const archive = new s3.Bucket(this, 'FiscalArchive', { ...common, versioned: true, objectLockEnabled: true });
     const breakGlass = new iam.Role(this, 'FiscalArchiveBreakGlass', {
       roleName: breakGlassRoleName(props.stage),
-      // Delegation to this account's IAM only: no user, group or role holds sts:AssumeRole on it. The owner grants it
-      // for one documented erasure and revokes it afterwards (infra/README.md#storage-buckets).
-      assumedBy: new iam.AccountRootPrincipal(),
+      // A trust on the account alone would let every principal with sts:AssumeRole on `*` (any administrator of this
+      // shared account) assume the role. The condition admits only the erasure-operator role, which does not exist
+      // until the owner creates it for one case, and session names `erasure-<case>`: reaching the role takes an IAM
+      // write that CloudTrail records (infra/README.md#break-glass-erasure).
+      assumedBy: new iam.AccountRootPrincipal().withConditions({
+        ArnEquals: { 'aws:PrincipalArn': `arn:${this.partition}:iam::${this.account}:role/${erasureOperatorRoleName(props.stage)}` },
+        StringLike: { 'sts:RoleSessionName': 'erasure-*' },
+      }),
       maxSessionDuration: Duration.hours(1),
-      description: 'Break-glass erasure of governance-locked FiscalArchive objects where the law requires it; nobody may assume it by default (ADR-0021)',
+      description: `Break-glass erasure of governance-locked FiscalArchive objects where the law requires it; assumable only from the ${erasureOperatorRoleName(props.stage)} role, which the owner creates for one documented erasure (ADR-0021)`,
       inlinePolicies: {
         GovernanceErasure: new iam.PolicyDocument({ statements: [
           new iam.PolicyStatement({ actions: ['s3:ListBucket', 's3:ListBucketVersions'], resources: [archive.bucketArn] }),
-          new iam.PolicyStatement({ actions: ['s3:GetObjectRetention', 's3:PutObjectRetention', 's3:BypassGovernanceRetention', 's3:DeleteObject', 's3:DeleteObjectVersion'], resources: [archive.arnForObjects('*')] }),
+          new iam.PolicyStatement({
+            actions: ['s3:GetObjectRetention', 's3:PutObjectRetention', 's3:GetObjectLegalHold', 's3:PutObjectLegalHold', 's3:BypassGovernanceRetention', 's3:DeleteObject', 's3:DeleteObjectVersion'],
+            resources: [archive.arnForObjects('*')],
+          }),
         ] }),
       },
     });
+    const objects = archive.arnForObjects('*');
+    const everyone = [new iam.AnyPrincipal()];
+    // Only the break-glass role may lift a governance lock or touch a legal hold: a hold survives the bypass, so a hold
+    // set by any writer would defeat a lawful erasure (plan §5.6).
     archive.addToResourcePolicy(new iam.PolicyStatement({
-      sid: 'DenyGovernanceBypassExceptBreakGlass', effect: iam.Effect.DENY, principals: [new iam.AnyPrincipal()],
-      actions: ['s3:BypassGovernanceRetention'], resources: [archive.arnForObjects('*')],
+      sid: 'DenyBypassAndLegalHoldExceptBreakGlass', effect: iam.Effect.DENY, principals: everyone,
+      actions: ['s3:BypassGovernanceRetention', 's3:PutObjectLegalHold'], resources: [objects],
       conditions: { ArnNotEquals: { 'aws:PrincipalArn': breakGlass.roleArn } },
     }));
-    // Compliance mode cannot be shortened or lifted by anyone, which would make a lawful erasure impossible.
+    // An allowlist: a request that names a lock mode must name GOVERNANCE. Compliance mode cannot be shortened or
+    // lifted by anyone, not even the root user, so it would make a lawful erasure impossible.
     archive.addToResourcePolicy(new iam.PolicyStatement({
-      sid: 'DenyComplianceMode', effect: iam.Effect.DENY, principals: [new iam.AnyPrincipal()],
-      actions: ['s3:PutObject', 's3:PutObjectRetention'], resources: [archive.arnForObjects('*')],
-      conditions: { StringEquals: { 's3:object-lock-mode': 'COMPLIANCE' } },
+      sid: 'DenyLockModesOtherThanGovernance', effect: iam.Effect.DENY, principals: everyone,
+      actions: ['s3:PutObject', 's3:PutObjectRetention'], resources: [objects],
+      conditions: { Null: { 's3:object-lock-mode': 'false' }, StringNotEquals: { 's3:object-lock-mode': 'GOVERNANCE' } },
+    }));
+    archive.addToResourcePolicy(new iam.PolicyStatement({
+      sid: 'DenyLegalHoldOnUpload', effect: iam.Effect.DENY, principals: everyone,
+      actions: ['s3:PutObject'], resources: [objects],
+      conditions: { StringEqualsIgnoreCase: { 's3:object-lock-legal-hold': 'ON' } },
+    }));
+    // The request keys above do not cover what S3 applies from a bucket default rule, nor the lock a replica keeps
+    // from its source: the bucket never gets a default rule, and nothing replicates into it. Only CloudFormation's
+    // execution role keeps PutBucketObjectLockConfiguration, so that an update of the bucket cannot fail on it; the
+    // deploy preflight blocks any ObjectLockConfiguration on a protected bucket.
+    const cfnExecutionRole = `arn:${this.partition}:iam::${this.account}:role/cdk-${DefaultStackSynthesizer.DEFAULT_QUALIFIER}-cfn-exec-role-${this.account}-${this.region}`;
+    archive.addToResourcePolicy(new iam.PolicyStatement({
+      sid: 'DenyDefaultRetention', effect: iam.Effect.DENY, principals: everyone,
+      actions: ['s3:PutBucketObjectLockConfiguration'], resources: [archive.bucketArn],
+      conditions: { ArnNotEquals: { 'aws:PrincipalArn': cfnExecutionRole } },
+    }));
+    archive.addToResourcePolicy(new iam.PolicyStatement({
+      sid: 'DenyReplicationInto', effect: iam.Effect.DENY, principals: everyone,
+      actions: ['s3:ReplicateObject', 's3:ReplicateDelete', 's3:ReplicateTags'], resources: [objects],
     }));
 
     // An export is written once; when it expires it becomes a noncurrent version for one day, so its bytes are gone
