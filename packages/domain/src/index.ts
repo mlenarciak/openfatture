@@ -16,3 +16,4 @@ export * from './issues.js';
 export * from './sanitize.js';
 export * from './legal-forms.js';
 export * from './parties.js';
+export * from './profile.js';
