@@ -27,6 +27,7 @@ jobs:
       - name: npm audit (production dependencies, report only)
         run: npm audit --omit=dev
         continue-on-error: true
+      # Includes the web app's lint (no hard-coded UI text) and its bundle-size budget (PR-16).
       - run: npm run check
       # The docs site (PR-12): parity between it/ and en/, fiscal-page frontmatter, and every internal link of the build.
       # `npm run check` built it and checked its inline scripts against apps/docs/csp-hashes.json; the docs Playwright
@@ -67,6 +68,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: The committed openapi/openapi.v1.yaml matches the code
         run: npm run openapi:check
+      - name: The web app's generated /v1 types match the document (PR-16)
+        run: npm run openapi:web:check
       - name: Spectral house ruleset (fails on warnings)
         run: npm run openapi:lint
       - name: Base document
