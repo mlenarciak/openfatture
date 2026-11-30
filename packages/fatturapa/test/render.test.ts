@@ -116,6 +116,18 @@ describe('renderInvoice: refusals and warnings', () => {
     expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer])).toEqual([['render.value_out_of_range', '/totals/document_total']]);
   });
 
+  it('refuses a code outside its XSD pattern (CAP, Provincia, codice fiscale, recipient code) rather than emit it', () => {
+    const customer = invoice.customer_details as Extract<typeof invoice.customer_details, { type: 'it_business' }>;
+    const tampered = { ...invoice, customer_details: { ...customer, address: { ...customer.address, postal_code: '2012', province: 'Mi' } }, customer_tax_ids: { ...invoice.customer_tax_ids, tax_code: 'abc' }, delivery: { ...invoice.delivery, recipient_code: '00000' } };
+    const result = renderInvoice({ invoice: tampered, issuer: srl(), number: '1', mode: 'live' });
+    expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer])).toEqual([
+      ['render.value_out_of_range', '/delivery/recipient_code'],
+      ['render.value_out_of_range', '/customer_tax_ids/tax_code'],
+      ['render.value_out_of_range', '/customer_details/address/postal_code'],
+      ['render.value_out_of_range', '/customer_details/address/province'],
+    ]);
+  });
+
   it('leaves DatiPagamento out, with a warning, when the payment has no method', () => {
     const result = ok(renderInvoice({ invoice: { ...invoice, payment: { iban: 'IT60X0542811101000000123456', amount: '1878.80' } }, issuer: srl(), number: '1', mode: 'live' }));
     expect(result.xml).not.toContain('DatiPagamento');

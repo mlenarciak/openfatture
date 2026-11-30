@@ -92,6 +92,13 @@ const PATTERNS = {
   rate: /^\d{1,3}\.\d{2}$/,
 } as const;
 const NUMERO = /^[\x21-\x7E](?:[\x20-\x7E]{0,18}[\x21-\x7E])?$/;
+const CODES = {
+  codice_fiscale: /^[A-Z0-9]{11,16}$/,
+  country: /^[A-Z]{2}$/,
+  cap: /^\d{5}$/,
+  province: /^[A-Z]{2}$/,
+  recipient: /^[A-Z0-9]{6,7}$/,
+} as const;
 const TEXT_SPECS = {
   unita_misura: { element: 'UnitaMisura', charset: 'basic_latin', max_length: 10 },
   riferimento_testo: { element: 'RiferimentoTesto', charset: 'latin1', max_length: 60 },
@@ -127,6 +134,12 @@ class Renderer {
     return result.value;
   }
 
+  /** A code in its XSD pattern (CodiceFiscale, IdPaese, CAP, Provincia, CodiceDestinatario), or an error. */
+  code(value: string, pattern: RegExp, target: RenderTarget, pointer: string, path: string): string {
+    if (!pattern.test(value)) this.issue('render.value_out_of_range', 'error', target, pointer, path, { value, type: 'code' });
+    return value;
+  }
+
   /** A decimal in its XSD form, or an error. */
   decimal(value: string, kind: keyof typeof PATTERNS, target: RenderTarget, pointer: string, path: string): string {
     const formatted = twoDecimals(value);
@@ -144,10 +157,10 @@ function address(r: Renderer, value: Party['address'] | RenderIssuer['seat'], ta
     el('Indirizzo', r.text(value.street, FATTURAPA_TEXT_FIELDS.indirizzo, target, `${pointer}/street`, `${path}/Indirizzo`)),
     value.street_number === undefined ? undefined : el('NumeroCivico', r.text(value.street_number, FATTURAPA_TEXT_FIELDS.numero_civico, target, `${pointer}/street_number`, `${path}/NumeroCivico`)),
     // A foreign address has CAP 00000 and no Provincia [R:fatturapa-sdi-rules §12].
-    el('CAP', italian && value.postal_code ? value.postal_code : '00000'),
+    el('CAP', italian && value.postal_code ? r.code(value.postal_code, CODES.cap, target, `${pointer}/postal_code`, `${path}/CAP`) : '00000'),
     el('Comune', r.text(value.city, FATTURAPA_TEXT_FIELDS.comune, target, `${pointer}/city`, `${path}/Comune`)),
-    italian && 'province' in value ? el('Provincia', value.province) : undefined,
-    el('Nazione', value.country),
+    italian && 'province' in value ? el('Provincia', r.code(value.province, CODES.province, target, `${pointer}/province`, `${path}/Provincia`)) : undefined,
+    el('Nazione', r.code(value.country, CODES.country, target, `${pointer}/country`, `${path}/Nazione`)),
   ]);
 }
 
@@ -170,7 +183,7 @@ function cedente(r: Renderer, issuer: RenderIssuer, regime: string): XmlElement 
   return el('CedentePrestatore', [
     el('DatiAnagrafici', [
       el('IdFiscaleIVA', [el('IdPaese', identity.country), el('IdCodice', identifier(r, identity.vat_number, 'issuer', '/identity/vat_number', `${path}/DatiAnagrafici/IdFiscaleIVA/IdCodice`))]),
-      el('CodiceFiscale', identifier(r, identity.tax_code, 'issuer', '/identity/tax_code', `${path}/DatiAnagrafici/CodiceFiscale`)),
+      el('CodiceFiscale', r.code(identity.tax_code, CODES.codice_fiscale, 'issuer', '/identity/tax_code', `${path}/DatiAnagrafici/CodiceFiscale`)),
       anagrafica(r, identity.name, 'issuer', '/identity/name', `${path}/DatiAnagrafici/Anagrafica`),
       el('RegimeFiscale', regime),
     ]),
@@ -192,8 +205,8 @@ function cessionario(r: Renderer, invoice: Invoice): XmlElement {
   const name = 'name' in party ? { denomination: party.name } : { first_name: party.first_name, last_name: party.last_name };
   return el('CessionarioCommittente', [
     el('DatiAnagrafici', [
-      ids.vat === undefined ? undefined : el('IdFiscaleIVA', [el('IdPaese', ids.vat.country), el('IdCodice', identifier(r, ids.vat.id, 'invoice', '/customer_tax_ids/vat/id', `${path}/DatiAnagrafici/IdFiscaleIVA/IdCodice`))]),
-      ids.tax_code === undefined ? undefined : el('CodiceFiscale', identifier(r, ids.tax_code, 'invoice', '/customer_tax_ids/tax_code', `${path}/DatiAnagrafici/CodiceFiscale`)),
+      ids.vat === undefined ? undefined : el('IdFiscaleIVA', [el('IdPaese', r.code(ids.vat.country, CODES.country, 'invoice', '/customer_tax_ids/vat/country', `${path}/DatiAnagrafici/IdFiscaleIVA/IdPaese`)), el('IdCodice', identifier(r, ids.vat.id, 'invoice', '/customer_tax_ids/vat/id', `${path}/DatiAnagrafici/IdFiscaleIVA/IdCodice`))]),
+      ids.tax_code === undefined ? undefined : el('CodiceFiscale', r.code(ids.tax_code, CODES.codice_fiscale, 'invoice', '/customer_tax_ids/tax_code', `${path}/DatiAnagrafici/CodiceFiscale`)),
       anagrafica(r, name, 'invoice', '/customer_details', `${path}/DatiAnagrafici/Anagrafica`, { denomination: 'name', first_name: 'first_name', last_name: 'last_name' }),
     ]),
     address(r, party.address, 'invoice', '/customer_details/address', `${path}/Sede`),
@@ -330,7 +343,7 @@ export function renderInvoice(input: RenderInput): RenderResult {
       el('DatiTrasmissione', [
         transmitter,
         el('FormatoTrasmissione', 'FPR12'),
-        el('CodiceDestinatario', delivery.recipient_code),
+        el('CodiceDestinatario', r.code(delivery.recipient_code, CODES.recipient, 'invoice', '/delivery/recipient_code', `${H}/DatiTrasmissione/CodiceDestinatario`)),
         opt('PECDestinatario', delivery.pec),
       ]),
       cedente(r, issuer, invoice.tax_regime),
