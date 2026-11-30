@@ -1,11 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { request as httpRequest, type Server } from 'node:http';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { configFromEnvironment, createGateway, createPeerVerifier } from '../src/gateway.js';
+import { configFromEnvironment, createGateway, createPeerVerifier, peerPinStatus } from '../src/gateway.js';
 import { createHttpServer } from '../src/http.js';
-import { formatPeerPin, MAX_PEER_PINS, parsePeerPins, splitPeerPinList } from '../src/peer-pins.js';
+import { formatPeerPin, MAX_PEER_PINS, parsePeerPins, splitPeerPinList, summarizePeerPins } from '../src/peer-pins.js';
 import { MemoryInbox, nextPeer, nextPeerPin, peer, peerPin, request } from './fixtures.js';
 
 const providerContext = 'synthetic_rotation_channel';
@@ -43,6 +43,33 @@ describe('peer pin list grammar', () => {
     try { parse(value); } catch (error) { message = (error as Error).message; }
     expect(message).toMatch(/^SDI_TEST_PEER_SHA256 /);
     expect(message).not.toContain(value.slice(0, 16));
+  });
+  it('says which half of an entry is wrong: the fingerprint or the notAfter', () => {
+    const fingerprint = 'SDI_TEST_PEER_SHA256 entry 2: the fingerprint must be 64 hex digits (the SHA-256 of the DER certificate, optional \':\' separators)';
+    const notAfter = 'SDI_TEST_PEER_SHA256 entry 2: notAfter must be YYYY-MM-DDTHH:MM:SSZ (UTC, whole seconds, no milliseconds or offset)';
+    for (const entry of ['ab'.repeat(31), `sha256:${nextPeerPin}`, `${'zz'.repeat(32)}@2029-11-27T03:34:47Z`]) expect(() => parse(`${peerPin},${entry}`)).toThrow(fingerprint);
+    // The likeliest slip: copying sdi:certificates' validUntil with its milliseconds.
+    for (const entry of [`${nextPeerPin}@2029-11-27T03:34:47.000Z`, `${nextPeerPin}@2029-11-27`, `${nextPeerPin}@2029-11-27T04:34:47+01:00`, `${nextPeerPin}@`]) expect(() => parse(`${peerPin},${entry}`)).toThrow(notAfter);
+  });
+});
+
+describe('pin list status at boot', () => {
+  const pins = [`${peerPin}@2026-12-05T10:24:02Z`, `${nextPeerPin}@2029-11-27T03:34:47Z`];
+  it('summarizes active entries, expired positions and the active notAfter range without any fingerprint', () => {
+    expect(summarizePeerPins(parse(pins.join(',')), Date.parse('2026-12-01T00:00:00Z'))).toEqual({ entries: 2, active: 2, expiredEntries: [], earliestNotAfter: '2026-12-05T10:24:02Z', latestNotAfter: '2029-11-27T03:34:47Z' });
+    expect(summarizePeerPins(parse(pins.join(',')), Date.parse('2026-12-05T10:24:03Z'))).toEqual({ entries: 2, active: 1, expiredEntries: [1], earliestNotAfter: '2029-11-27T03:34:47Z', latestNotAfter: '2029-11-27T03:34:47Z' });
+    expect(summarizePeerPins(parse(peerPin), 0)).toEqual({ entries: 1, active: 1, expiredEntries: [] });
+  });
+  it('is info for a healthy list, warn for an expired entry, and error when no entry can authorize a peer', () => {
+    const at = (value: string, instant: string) => peerPinStatus({ providerContext, trustedPeerSha256: splitPeerPinList(value) }, new Date(instant));
+    expect(at(pins.join(','), '2026-12-01T00:00:00Z')).toMatchObject({ level: 'info', event: 'sdi.peer_pins', active: 2 });
+    expect(at(pins.join(','), '2026-12-06T00:00:00Z')).toMatchObject({ level: 'warn', active: 1, expiredEntries: [1], message: 'SDI_TEST_PEER_SHA256: 1 of 2 entries active; entry 1 is past its notAfter and no longer authorizes its certificate' });
+    // A year typo in the replacement: both entries are past their notAfter once the old pin expires.
+    const typo = at(`${pins[0]},${nextPeerPin}@2025-11-27T03:34:47Z`, '2026-12-06T00:00:00Z');
+    expect(typo).toMatchObject({ level: 'error', active: 0, expiredEntries: [1, 2] });
+    expect(typo.message).toBe('SDI_TEST_PEER_SHA256 has no active entry: every TEST delivery is refused with 403; entries 1, 2 are past their notAfter and no longer authorize their certificates');
+    expect(at('', '2026-12-01T00:00:00Z')).toMatchObject({ level: 'error', entries: 0 });
+    for (const status of [typo, at(pins.join(','), '2026-12-06T00:00:00Z')]) for (const pin of [peerPin, nextPeerPin]) expect(JSON.stringify(status)).not.toContain(pin.slice(0, 16));
   });
 });
 
@@ -94,16 +121,55 @@ describe('a malformed pin list fails at boot', () => {
   });
   it('exits the receiver process before listening, without printing the configured list', () => {
     const value = `${peerPin}@2026-12-05`;
-    // A clean environment: no AWS credentials are inherited, and no AWS call is made before the failure.
-    const result = spawnSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('../src/server.ts', import.meta.url))], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', timeout: 30_000,
-      env: { PATH: process.env.PATH, NODE_ENV: 'test', PORT: '0', AWS_REGION: 'eu-south-1', SDI_PROXY_MODE: 'alb', SDI_PROVIDER_CONTEXT: providerContext, SDI_ARTIFACTS_BUCKET: 'synthetic-inbox.invalid', SDI_KMS_KEY_ID: 'synthetic-key', SDI_TEST_PEER_SHA256: value },
-    });
+    const result = spawnSync(process.execPath, ['--import', 'tsx', entry('server.ts')], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000, env: receiverEnv(value) });
     expect(result.status).not.toBe(0); expect(result.status).not.toBeNull();
-    expect(result.stderr).toContain('SDI_TEST_PEER_SHA256 entry 1 must be');
+    expect(result.stderr).toContain('SDI_TEST_PEER_SHA256 entry 1: notAfter must be YYYY-MM-DDTHH:MM:SSZ');
     expect(result.stderr + result.stdout).not.toContain(value);
   }, 40_000);
+  it('fails the Lambda adapter at init, not at the first request, without printing the configured list', () => {
+    const value = `${peerPin},`;
+    const result = spawnSync(process.execPath, ['--import', 'tsx', entry('lambda.ts')], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000, env: receiverEnv(value) });
+    expect(result.status).not.toBe(0); expect(result.status).not.toBeNull();
+    expect(result.stderr).toContain('SDI_TEST_PEER_SHA256 entry 2: the fingerprint must be 64 hex digits');
+    expect(result.stderr + result.stdout).not.toContain(peerPin);
+  }, 40_000);
 });
+
+describe('a list with no active entry boots, stays healthy and logs an error (no fingerprint)', () => {
+  const expiredOnly = `${peerPin}@2020-01-01T00:00:00Z`;
+  it('in the Fargate receiver, before it listens', async () => {
+    const child = spawn(process.execPath, ['--import', 'tsx', entry('server.ts')], { cwd: packageRoot, env: receiverEnv(expiredOnly), stdio: ['ignore', 'pipe', 'pipe'] });
+    try {
+      const line = await firstLine(child.stderr!, /"event":"sdi.peer_pins"/);
+      expect(JSON.parse(line)).toMatchObject({ level: 'error', entries: 1, active: 0, expiredEntries: [1] });
+      expect(line).not.toContain(peerPin);
+    } finally { child.kill(); }
+  }, 40_000);
+  it('in the Lambda adapter, which still answers its health check', () => {
+    const script = `const { handler } = await import(${JSON.stringify(pathToFileURL(entry('lambda.ts')).href)}); const response = await handler({ rawPath: '/health', headers: {}, requestContext: { http: { method: 'GET' } } }); console.log(JSON.stringify({ health: response.statusCode }));`;
+    const result = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', script], { cwd: packageRoot, encoding: 'utf8', timeout: 30_000, env: receiverEnv(expiredOnly) });
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout.trim().split('\n').at(-1)!)).toEqual({ health: 200 });
+    const status = JSON.parse(result.stderr.split('\n').find(line => line.includes('"event":"sdi.peer_pins"'))!);
+    expect(status).toMatchObject({ level: 'error', active: 0, expiredEntries: [1] });
+    expect(result.stderr + result.stdout).not.toContain(peerPin);
+  }, 40_000);
+});
+
+const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+const entry = (name: string) => fileURLToPath(new URL(`../src/${name}`, import.meta.url));
+/** A clean receiver environment: no AWS credentials are inherited, and no AWS call is made at boot. */
+function receiverEnv(pins: string): NodeJS.ProcessEnv {
+  return { PATH: process.env.PATH, NODE_ENV: 'test', PORT: '0', AWS_REGION: 'eu-south-1', SDI_PROXY_MODE: 'alb', SDI_PROVIDER_CONTEXT: providerContext, SDI_ARTIFACTS_BUCKET: 'synthetic-inbox.invalid', SDI_KMS_KEY_ID: 'synthetic-key', SDI_TEST_PEER_SHA256: pins };
+}
+function firstLine(stream: NodeJS.ReadableStream, pattern: RegExp): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let buffered = '';
+    stream.setEncoding('utf8');
+    stream.on('data', (chunk: string) => { buffered += chunk; const line = buffered.split('\n').find(candidate => pattern.test(candidate)); if (line) resolve(line); });
+    stream.on('end', () => reject(new Error(`no line matching ${pattern} before the stream ended: ${buffered}`)));
+  });
+}
 
 const servers: Server[] = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map(server => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }))); });

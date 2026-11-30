@@ -5,7 +5,7 @@ import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGateway, createPeerVerifier } from '../src/gateway.js';
 import { createHttpServer } from '../src/http.js';
-import { lambdaAdapter } from '../src/lambda.js';
+import { lambdaAdapter } from '../src/lambda-adapter.js';
 import { S3InboxStore } from '../src/s3-store.js';
 import { MAX_WIRE_BYTES } from '../src/types.js';
 import { MemoryInbox, peer, peerPin, request } from './fixtures.js';

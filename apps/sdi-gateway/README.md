@@ -32,7 +32,7 @@ A direct public HTTP deployment with `SDI_PROXY_MODE=alb` would let callers forg
 | Variable | Purpose |
 | --- | --- |
 | `SDI_PROVIDER_CONTEXT` | Fixed server-side provider/channel slug, 1–80 letters, digits, `_` or `-` |
-| `SDI_TEST_PEER_SHA256` | Comma-separated approved SdI TEST leaf fingerprints, at most 4, so a rotation can overlap the old and the new leaf. Each entry is 64 hex characters (any case, optional `:` separators), optionally followed by `@YYYY-MM-DDTHH:MM:SSZ`; after that UTC instant the entry no longer authorizes its certificate. A malformed list (empty entry, fifth entry, repeated fingerprint, other format) stops the process at boot; an empty or unset value blocks all deliveries |
+| `SDI_TEST_PEER_SHA256` | Comma-separated approved SdI TEST leaf fingerprints, at most 4, so a rotation can overlap the old and the new leaf. Each entry is 64 hex characters (any case, optional `:` separators), optionally followed by `@YYYY-MM-DDTHH:MM:SSZ`; after that UTC instant the entry no longer authorizes its certificate. A malformed list (empty entry, fifth entry, repeated fingerprint, other format) stops the process at boot, and the Lambda adapter at init; an empty or unset value blocks all deliveries. At boot the receiver logs one `sdi.peer_pins` JSON line (entry and active counts, expired positions, never a fingerprint), at `error` level when no entry is active |
 | `SDI_ARTIFACTS_BUCKET` | Dedicated private TEST inbox S3 bucket |
 | `SDI_KMS_KEY_ID` | Required customer-managed KMS key for every object write |
 | `SDI_PROXY_MODE` | `alb` for the restricted ALB VERIFY deployment; other values cannot authenticate forwarded certificates |
@@ -41,7 +41,7 @@ A direct public HTTP deployment with `SDI_PROXY_MODE=alb` would let callers forg
 
 Build the container from the monorepo root with `apps/sdi-gateway/Dockerfile`. Both build and runtime use an immutable digest of the official Node 24 image. Runtime uses the unprivileged `node` user, a bundled application, and no filesystem writes; a read-only root filesystem is supported. No certificates, keys, credentials, document data, or unrelated application source are copied into the runtime image.
 
-The optional Lambda adapter uses only API Gateway's `requestContext.authentication.clientCert`, never forwarded certificate headers. Buffered Lambda invocation events are limited to 6 MB, so this adapter is unsuitable for the full SdI payload range. The ALB/Fargate server is the full-size target.
+The optional Lambda adapter uses only API Gateway's `requestContext.authentication.clientCert`, never forwarded certificate headers. Its handler is built while the module loads, so a configuration error fails the Lambda init instead of a request. Buffered Lambda invocation events are limited to 6 MB, so this adapter is unsuitable for the full SdI payload range. The ALB/Fargate server is the full-size target.
 
 ## Safe parsing and storage
 

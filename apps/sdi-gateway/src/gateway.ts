@@ -1,5 +1,5 @@
 import { createHash, X509Certificate } from 'node:crypto';
-import { parsePeerPins, peerPinActive, splitPeerPinList } from './peer-pins.js';
+import { parsePeerPins, peerPinActive, splitPeerPinList, summarizePeerPins, type PeerPinSummary } from './peer-pins.js';
 import { acknowledgement, decodeSoap } from './soap.js';
 import { GatewayError, MAX_WIRE_BYTES, SOAP_NS, type GatewayConfig, type GatewayRequest, type GatewayResponse, type InboxStore, type Service, type TrustedPeer } from './types.js';
 const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
@@ -27,6 +27,28 @@ export function createPeerVerifier(config: GatewayConfig, now: () => Date = () =
     if (!pin || !peerPinActive(pin, time) || time < Date.parse(certificate.validFrom) || time > Date.parse(certificate.validTo)) throw new GatewayError(403, 'Client', 'Mutual TLS peer is not authorized');
     return fingerprint;
   };
+}
+export interface PeerPinStatus extends PeerPinSummary { level: 'info' | 'warn' | 'error'; event: 'sdi.peer_pins'; message: string }
+/**
+ * The receiver's one boot log line about its pin list: entry positions and instants, never a fingerprint. A list whose
+ * entries are all past their notAfter still boots (scaling to zero must stay deployable) but logs an error, so the 403s
+ * it causes can be diagnosed while the health check stays green.
+ */
+export function peerPinStatus(config: GatewayConfig, now: Date = new Date()): PeerPinStatus {
+  const summary = summarizePeerPins(parsePeerPins(config.trustedPeerSha256, 'SDI_TEST_PEER_SHA256'), now.getTime());
+  const positions = summary.expiredEntries.join(', ');
+  const expired = !summary.expiredEntries.length ? '' : summary.expiredEntries.length === 1
+    ? `; entry ${positions} is past its notAfter and no longer authorizes its certificate`
+    : `; entries ${positions} are past their notAfter and no longer authorize their certificates`;
+  if (!summary.entries) return { level: 'error', event: 'sdi.peer_pins', message: 'SDI_TEST_PEER_SHA256 is not configured: every TEST delivery is refused with 503', ...summary };
+  if (!summary.active) return { level: 'error', event: 'sdi.peer_pins', message: `SDI_TEST_PEER_SHA256 has no active entry: every TEST delivery is refused with 403${expired}`, ...summary };
+  return { level: expired ? 'warn' : 'info', event: 'sdi.peer_pins', message: `SDI_TEST_PEER_SHA256: ${summary.active} of ${summary.entries} entries active${expired}`, ...summary };
+}
+/** Writes the boot status line: errors and warnings to stderr, the normal case to stdout. */
+export function logPeerPinStatus(config: GatewayConfig, now: Date = new Date()): PeerPinStatus {
+  const status = peerPinStatus(config, now);
+  (status.level === 'info' ? console.log : console.error)(JSON.stringify(status));
+  return status;
 }
 export function createGateway(store: InboxStore, config: GatewayConfig, now: () => Date = () => new Date()) {
   const verifyPeer = createPeerVerifier(config, now);
