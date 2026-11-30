@@ -1,0 +1,11 @@
+{
+  "Description": "Synthetic App stack (offline fixture)",
+  "Resources": {
+    "WebDistribution59C46482": { "Type": "AWS::CloudFront::Distribution", "Properties": { "DistributionConfig": { "Aliases": ["openfatture.com"], "ViewerCertificate": { "AcmCertificateArn": "arn:aws:acm:us-east-1:111111111111:certificate/12345678-1234-1234-1234-123456789abc", "SslSupportMethod": "sni-only" } } }, "Metadata": { "aws:cdk:path": "Openfatture-prod-App/WebDistribution/Resource" } },
+    "WebIpv4Alias0D6B5454": { "Type": "AWS::Route53::RecordSet", "Properties": { "HostedZoneId": "Z1234567890", "Name": "openfatture.com.", "Type": "A", "AliasTarget": { "DNSName": { "Fn::GetAtt": ["WebDistribution59C46482", "DomainName"] }, "HostedZoneId": "Z2FDTNDATAQYW2" } } },
+    "WebClient697086FD": { "Type": "AWS::Cognito::UserPoolClient", "Properties": { "UserPoolId": { "Fn::ImportValue": "Openfatture-prod-Data:ExportsOutputRefUsers0A0EEA89A1309EA5" }, "GenerateSecret": false, "CallbackURLs": ["https://openfatture.com/auth/callback"] } },
+    "ApiF70053CD": { "Type": "AWS::Lambda::Function", "Properties": { "Code": { "S3Key": "1111.zip" }, "Environment": { "Variables": { "TABLE_NAME": { "Fn::ImportValue": "Openfatture-prod-Data:ExportsOutputRefLedgerB73797523D89D608" }, "CORS_ORIGINS": "https://openfatture.com" } } } },
+    "OutboxDeadLettersA73F12D9": { "Type": "AWS::CloudWatch::Alarm", "Properties": { "Threshold": 1 } },
+    "CDKMetadata": { "Type": "AWS::CDK::Metadata", "Properties": { "Analytics": "v2:deflate64:fixture" } }
+  }
+}

@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { decide, parseCdkDiff, runPreflight, type CfnTemplate, type PreflightInput, type StackState } from '../deploy/preflight.js';
+import { gateProblems, unstableStatus, type AwsReader } from '../deploy/aws.js';
+import { assemblyDigest, stackDiffSection } from '../deploy-prod.js';
+
+const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+const load = (name: string): CfnTemplate => JSON.parse(readFileSync(path.join(fixtures, name), 'utf8'));
+const DATA = 'Openfatture-prod-Data', APP = 'Openfatture-prod-App', IDENTITY = 'Openfatture-prod-Identity';
+const SHA = 'a'.repeat(64);
+
+/** Deployed fixtures as `before`; `change` edits a copy that becomes `after`. */
+function preflight(change: (after: Record<string, CfnTemplate>) => void = () => {}, extra: Partial<PreflightInput> = {}, before: Record<string, CfnTemplate | null> = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') }) {
+  const after = structuredClone(before) as Record<string, CfnTemplate>;
+  change(after);
+  const stacks: StackState[] = Object.keys({ ...before, ...after }).map(name => ({ name, before: before[name] ?? null, after: after[name] ?? null }));
+  return runPreflight({ domainName: 'openfatture.com', ...extra, stacks });
+}
+const rules = (report: ReturnType<typeof runPreflight>, severity?: string) => report.findings.filter(finding => !severity || finding.severity === severity).map(finding => finding.rule);
+
+test('unchanged templates have nothing to deploy', () => {
+  const report = preflight();
+  assert.deepEqual(report, { changedStacks: [], appOnly: false, findings: [], gates: [] });
+  assert.deepEqual(decide(report, SHA, { reviewed: SHA }).reasons, ['no stack has changes: nothing to deploy']);
+});
+
+test('an App-only diff is agent-deployable after review, and only then answers the broadening prompt itself', () => {
+  const report = preflight(after => { after[APP].Resources!.ApiF70053CD.Properties!.Code.S3Key = '2222.zip'; });
+  assert.deepEqual(report.changedStacks, [APP]);
+  assert.equal(report.appOnly, true);
+  assert.equal(decide(report, SHA, {}).deploy, false);
+  assert.equal(decide(report, SHA, { reviewed: 'b'.repeat(64) }).deploy, false, 'approval must match the saved diff');
+  assert.deepEqual(decide(report, SHA, { reviewed: SHA }), { deploy: true, requireApproval: 'never', reasons: [] });
+});
+
+test('replacing or deleting a protected resource is blocked, even with owner approval', () => {
+  const replaced = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.KeySchema[1].AttributeName = 'sort'; });
+  assert.deepEqual(rules(replaced, 'blocked'), ['protected-resource', 'key-schema']);
+  assert.equal(decide(replaced, SHA, { ownerApproved: SHA }).deploy, false);
+  assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.Artifacts82DD59A1; }), 'blocked'), ['protected-resource']);
+  assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.DeletionPolicy = 'Delete'; }), 'blocked'), ['protected-retain']);
+  assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.LedgerB7379752.Type = 'AWS::DynamoDB::GlobalTable'; }), 'blocked'), ['protected-resource']);
+  const moved = preflight(after => { const ledger = after[DATA].Resources!.LedgerB7379752; delete after[DATA].Resources!.LedgerB7379752; after[DATA].Resources!.TablesLedger1234ABCD = { ...ledger, Metadata: { 'aws:cdk:path': `${DATA}/Tables/Ledger/Resource` } }; });
+  assert.ok(rules(moved, 'blocked').includes('protected-resource'), 'a moved construct path deletes the deployed resource');
+});
+
+test('the saved cdk diff markers are enforced too', () => {
+  const markers = parseCdkDiff(readFileSync(path.join(fixtures, 'ledger-replace.diff.txt'), 'utf8'));
+  assert.deepEqual(markers.get(DATA)!.get('LedgerB7379752'), { op: '~', type: 'AWS::DynamoDB::Table', impact: 'replace' });
+  assert.deepEqual(markers.get(DATA)!.get('Users0A0EEA89'), { op: '~', type: 'AWS::Cognito::UserPool', impact: undefined });
+  assert.equal(markers.get(DATA)!.get('Artifacts82DD59A1')!.impact, 'orphan');
+  assert.equal(markers.get(APP)!.size, 0);
+  const report = preflight(() => {}, { diffText: readFileSync(path.join(fixtures, 'ledger-replace.diff.txt'), 'utf8') });
+  assert.deepEqual(report.findings.filter(finding => finding.rule === 'protected-resource').map(finding => finding.logicalId), ['LedgerB7379752', 'Artifacts82DD59A1']);
+});
+
+test('an export in use cannot be removed or changed; an unused one needs the owner', () => {
+  const inUse = preflight(after => { delete after[DATA].Outputs!.ExportsOutputRefLedgerB73797523D89D608; });
+  assert.ok(rules(inUse, 'blocked').includes('export-in-use'));
+  assert.match(inUse.findings.find(finding => finding.rule === 'export-in-use')!.message, /imported by Openfatture-prod-App and would be removed/);
+  const changed = preflight(after => { after[DATA].Outputs!.ExportsOutputRefUsers0A0EEA89A1309EA5.Value = { Ref: 'UsersV2' }; });
+  assert.ok(rules(changed, 'blocked').includes('export-in-use'));
+  const reported = preflight(after => { delete after[DATA].Outputs!.ExportsOutputRefArtifacts82DD59A14F4A635A; }, { importers: { 'Openfatture-prod-Data:ExportsOutputRefArtifacts82DD59A14F4A635A': ['Openfatture-prod-SdiTest'] } });
+  assert.ok(rules(reported, 'blocked').includes('export-in-use'), 'CloudFormation ListImports counts too');
+  const unused = preflight(after => { delete after[DATA].Outputs!.ExportsOutputRefArtifacts82DD59A14F4A635A; });
+  assert.deepEqual(rules(unused).sort(), ['data-stack', 'export-removed']);
+});
+
+test('Cognito immutables are blocked and every Cognito change needs the owner', () => {
+  const pool = preflight(after => { after[DATA].Resources!.Users0A0EEA89.Properties!.UsernameConfiguration = { CaseSensitive: false }; });
+  assert.ok(rules(pool, 'blocked').includes('cognito-immutable'));
+  const secret = preflight(after => { after[APP].Resources!.WebClient697086FD.Properties!.GenerateSecret = true; });
+  assert.deepEqual(rules(secret, 'blocked'), ['cognito-immutable']);
+  const setting = preflight(after => { after[APP].Resources!.WebClient697086FD.Properties!.RefreshTokenValidity = 43200; });
+  assert.deepEqual(rules(setting), ['cognito']);
+  assert.equal(setting.appOnly, false);
+});
+
+test('a new Route 53 record needs owner approval; changing the domain context also needs --allow-domain-change', () => {
+  const record = preflight(after => { after[APP].Resources!.ApiRecord = { Type: 'AWS::Route53::RecordSet', Properties: { HostedZoneId: 'Z1234567890', Name: 'api.openfatture.com.', Type: 'A' } }; });
+  assert.deepEqual(rules(record), ['dns']);
+  assert.match(decide(record, SHA, { reviewed: SHA }).reasons.join(), /owner approval/);
+  assert.deepEqual(decide(record, SHA, { ownerApproved: SHA }), { deploy: true, requireApproval: 'broadening', reasons: [] });
+  const cors = preflight(after => { after[APP].Resources!.ApiF70053CD.Properties!.Environment.Variables.CORS_ORIGINS = 'https://d111.cloudfront.net'; });
+  assert.deepEqual(rules(cors), ['domain-context']);
+  assert.equal(decide(cors, SHA, { ownerApproved: SHA }).deploy, false);
+  assert.equal(decide(cors, SHA, { ownerApproved: SHA, allowDomainChange: true }).deploy, true);
+  const dropped = preflight(after => { delete after[APP].Resources!.WebDistribution59C46482.Properties!.DistributionConfig.Aliases; delete after[APP].Resources!.WebIpv4Alias0D6B5454; });
+  assert.deepEqual(rules(dropped).sort(), ['dns', 'dns-existing', 'domain-context', 'domain-missing']);
+  assert.equal(decide(dropped, SHA, { ownerApproved: SHA, allowDomainChange: true }).deploy, false, 'losing the profile domain is never deployable');
+});
+
+test('Data changes need the owner and wait for ACTIVE indexes; GSIs deploy one at a time and alone', () => {
+  const policy = preflight(after => { after[DATA].Resources!.DataKey17AFBB84.Properties!.KeyPolicy.Statement[0].Action = 'kms:Decrypt'; });
+  assert.deepEqual(rules(policy), ['data-stack']);
+  assert.deepEqual(policy.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }]);
+  const gsi = (name: string) => ({ IndexName: name, KeySchema: [{ AttributeName: `${name}pk`, KeyType: 'HASH' }], Projection: { ProjectionType: 'ALL' } });
+  const one = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes = [gsi('GSI1')]; });
+  assert.deepEqual(rules(one), ['data-stack']);
+  const two = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes = [gsi('GSI1'), gsi('GSI2')]; });
+  assert.ok(rules(two, 'blocked').includes('gsi-count'));
+  const crowded = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes = [gsi('GSI1')]; after[APP].Resources!.ApiF70053CD.Properties!.Code.S3Key = '2222.zip'; });
+  assert.ok(rules(crowded, 'blocked').includes('gsi-alone'));
+  const base = load('data.template.json');
+  base.Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes = [gsi('GSI1')];
+  const modified = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes[0].Projection = { ProjectionType: 'KEYS_ONLY' }; }, {}, { [DATA]: base, [APP]: load('app.template.json') });
+  assert.ok(rules(modified, 'blocked').includes('gsi-modified'));
+});
+
+test('the user pool deploys only after the SES identity exists; gated context and cycles are enforced', () => {
+  const pool = { Type: 'AWS::Cognito::UserPool', Properties: { UsernameAttributes: ['email'] }, DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain', Metadata: { 'aws:cdk:path': `${IDENTITY}/UsersV2/Resource` } };
+  const ses = { Type: 'AWS::SES::EmailIdentity', Properties: { EmailIdentity: 'openfatture.com' }, DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' };
+  const early = preflight(after => { after[IDENTITY] = { Resources: { UsersV2ABCD1234: pool } }; }, {}, { [IDENTITY]: null });
+  assert.ok(rules(early, 'blocked').includes('ses-first'));
+  const ready = preflight(after => { after[IDENTITY].Resources!.UsersV2ABCD1234 = pool; }, {}, { [IDENTITY]: { Resources: { Identity1234ABCD: ses } } });
+  assert.deepEqual(ready.gates, [{ kind: 'ses-verified', stack: IDENTITY, identities: ['openfatture.com'] }]);
+  assert.deepEqual(rules(ready).sort(), ['cognito', 'identity-stack']);
+  assert.ok(rules(preflight(after => { delete after[IDENTITY].Resources!.Identity1234ABCD; }, {}, { [IDENTITY]: { Resources: { Identity1234ABCD: ses } } }), 'blocked').includes('protected-resource'));
+  const gate = preflight(after => { after[APP].Metadata = { 'OpenFatture::GatedContext': { signupGate: 'open' } }; }, { gatedContext: { signupGate: 'open' } });
+  assert.deepEqual(rules(gate), ['gated-context']);
+  assert.match(gate.findings[0].message, /signupGate changes from undefined to "open"/);
+  assert.deepEqual(rules(preflight(() => {}, { gatedContext: { arubaEnabled: 'true' } })), ['gated-context-unrecorded']);
+  assert.deepEqual(rules(preflight(() => {}, { dependencyProblems: ['cross-stack cycle: A → B → A'] })), ['stack-dependencies']);
+  const foreign = runPreflight({ stacks: [{ name: 'Other-prod-Data', before: null, after: { Resources: {} } }] });
+  assert.deepEqual(rules(foreign), ['unknown-stack']);
+  const orphaned = runPreflight({ stacks: [{ name: APP, before: load('app.template.json'), after: null }] });
+  assert.deepEqual(rules(orphaned), ['stack-not-synthesized']);
+});
+
+test('deploy gates query AWS read-only and refuse unverified SES or building indexes', () => {
+  const aws = (verified: boolean, index: string): AwsReader => ({
+    callerAccount: () => '111111111111', deployedStack: () => null, listImports: () => [],
+    physicalId: (stack, logicalId) => `${stack}-${logicalId}`, sendingVerified: () => verified,
+    table: () => ({ status: 'ACTIVE', indexes: [{ name: 'GSI1', status: index }] }),
+  });
+  const gates = [{ kind: 'ses-verified' as const, stack: IDENTITY, identities: ['openfatture.com'] }, { kind: 'indexes-active' as const, stack: DATA, tables: ['LedgerB7379752'] }];
+  assert.deepEqual(gateProblems(gates, aws(true, 'ACTIVE')), []);
+  assert.equal(gateProblems(gates, aws(false, 'CREATING')).length, 2);
+  for (const status of ['UPDATE_IN_PROGRESS', 'UPDATE_ROLLBACK_FAILED', 'ROLLBACK_COMPLETE']) assert.ok(unstableStatus(status), status);
+  for (const status of ['CREATE_COMPLETE', 'UPDATE_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE']) assert.ok(!unstableStatus(status), status);
+});
+
+test('the saved diff keeps only deterministic CDK output and the assembly digest detects edits', () => {
+  assert.equal(stackDiffSection('\x1b[1mAI agent detected\nStack Openfatture-prod-App\nThere were no differences\n\n✨  Number of stacks with differences: 0\n'), 'Stack Openfatture-prod-App\nThere were no differences\n');
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'openfatture-assembly-'));
+  writeFileSync(path.join(dir, 'manifest.json'), '{}');
+  const digest = assemblyDigest(dir);
+  writeFileSync(path.join(dir, 'diff.txt'), 'outputs of the tooling are excluded');
+  writeFileSync(path.join(dir, 'read.1.lock'), '');
+  assert.equal(assemblyDigest(dir), digest);
+  writeFileSync(path.join(dir, 'manifest.json'), '{"edited":true}');
+  assert.notEqual(assemblyDigest(dir), digest);
+});
