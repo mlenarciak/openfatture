@@ -8,6 +8,9 @@ An optional, separate [SdI TEST gateway](SDI-TEST-GATEWAY.md) uses ALB mTLS VERI
 
 CloudFront serves the Vite SPA from a private S3 origin with origin access control and rewrites extensionless routes to `index.html`. A generated `/config.json` points to the protected API and Cognito login. API Gateway requires an access token scope; the API independently verifies tokens and checks stored company membership. Cognito uses authorization code with PKCE, no client secret, admin-created users, short access tokens, revocation and refresh-token rotation. The browser keeps short-lived access tokens in session storage for the current tab and discards refresh tokens; sign out clears the stored token. Optional TOTP MFA can be enabled by administrators.
 
+> [!WARNING]
+> **Production deploys follow the [deploy boundary](../docs/deployment.md#deploy-boundary).** Never run the `deploy` or `infra:deploy` commands on this page with `-c stage=prod`: until roadmap PR-02 adds `npm run deploy:prod`, production deploys one stack at a time from a frozen, reviewed assembly, as the [interim path](../docs/deployment.md#until-pr-02-merges) describes. Use the `stage=prod` examples below only for their context values.
+
 ## Build and review
 
 Run these from the repository root:
