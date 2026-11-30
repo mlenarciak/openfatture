@@ -40,7 +40,11 @@ export interface Finding { severity: Severity; rule: string; stack: string; logi
 export interface KeyLogGroups { logicalId: string; admits: 'all' | unknown[] }
 export type Gate = { kind: 'ses-verified'; stack: string; identities: string[] } | { kind: 'indexes-active'; stack: string; tables: string[] }
   | { kind: 'key-log-groups'; stack: string; keys: KeyLogGroups[] };
-export interface PreflightReport { changedStacks: string[]; appOnly: boolean; findings: Finding[]; gates: Gate[] }
+export interface PreflightReport {
+  changedStacks: string[]; appOnly: boolean; findings: Finding[]; gates: Gate[];
+  /** Plan-time advice that does not block, such as a deployed SdI TEST pin past its notAfter. */
+  notices?: string[];
+}
 
 /** Property changes that make CloudFormation replace these types (the subset that matters for stateful resources). */
 const REPLACEMENT_PROPERTIES: Record<string, string[]> = {
