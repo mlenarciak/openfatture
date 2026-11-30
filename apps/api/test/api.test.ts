@@ -128,7 +128,11 @@ describe('Europe/Rome civil dates', () => {
     expect((await api.inject({ method: 'POST', url: '/api/payments', payload: { ...payment, date: '2026-12-01' } })).statusCode).toBe(201);
     const future = await api.inject({ method: 'POST', url: '/api/payments', payload: { ...payment, date: '2026-12-02' } });
     expect(future.statusCode).toBe(400); expect(future.json().error.code).toBe('FUTURE_PAYMENT');
-    const monthly = (await api.inject('/api/dashboard')).json().monthly.map((entry: { month: string }) => entry.month);
+    const dashboard = (await api.inject('/api/dashboard')).json();
+    const monthly = dashboard.monthly.map((entry: { month: string }) => entry.month);
     expect(monthly).toEqual(['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+    // Activity entries keep their Italian label and carry the fields a client needs to write them in its language.
+    expect(dashboard.activity.find((entry: { id: string }) => entry.id === document.id)).toMatchObject({ type: 'document', number: document.number, clientName: document.clientName, status: 'ready', label: `Documento · ${document.number} · ${document.clientName}` });
+    expect(dashboard.activity.find((entry: { type: string }) => entry.type === 'payment')).toMatchObject({ number: document.number, label: `Pagamento registrato · ${document.number}` });
   });
 });

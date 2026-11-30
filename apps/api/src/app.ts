@@ -197,8 +197,9 @@ function dashboard(state: TenantState, now: Date): Dashboard {
   const outstanding = invoices.filter(d => d.totalCents > d.paidCents);
   const months = Array.from({ length: 6 }, (_, i) => addMonths(`${today.slice(0, 7)}-01` as CivilDate, i - 5).slice(0, 7));
   const activity = [
-    ...state.documents.map(d => ({ id: d.id, label: `${d.status === 'draft' ? 'Bozza creata' : 'Documento'} · ${d.number} · ${d.clientName}`, date: d.updatedAt, type: 'document' as const })),
-    ...state.payments.map(p => ({ id: p.id, label: `Pagamento registrato · ${p.documentNumber}`, date: p.createdAt, type: 'payment' as const })),
+    // `label` stays for older clients; the structured fields let the web app write the entry in its own language.
+    ...state.documents.map(d => ({ id: d.id, label: `${d.status === 'draft' ? 'Bozza creata' : 'Documento'} · ${d.number} · ${d.clientName}`, date: d.updatedAt, type: 'document' as const, number: d.number, clientName: d.clientName, status: d.status })),
+    ...state.payments.map(p => ({ id: p.id, label: `Pagamento registrato · ${p.documentNumber}`, date: p.createdAt, type: 'payment' as const, number: p.documentNumber })),
     ...state.bulkJobs.map(j => ({ id: j.id, label: 'Richiesta massiva salvata', date: j.createdAt, type: 'bulk' as const })),
   ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7);
   return {
