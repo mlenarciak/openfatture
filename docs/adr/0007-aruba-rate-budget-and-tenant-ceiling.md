@@ -13,7 +13,7 @@ Aruba publishes limits per source IP (1 sign-in per minute, 12 searches per minu
 ## Decision
 
 1. **No NAT gateway or EIP.** A central DynamoDB token-bucket scheduler enforces the limits **globally** (`auth`, `upload`, `search-out`, `search-in`, `notif-out`, `notif-in`, `download`, `annual`). Global enforcement is strictly more conservative than per-IP limits.
-2. **`send` always queues.** The invoice becomes `submitting` with `sdi.phase: "queued"` and an estimated `sdi.scheduled_for`, and `invoice.queued` is emitted. The scheduler drains by legal deadline first, with fair share per company. A 429 is returned only when the estimate would breach the 12-day term. On an Aruba 429 the bucket stops; requests are never retried with backoff, because each one extends the TTL.
+2. **`send` always queues.** The invoice becomes `submitting` with `sdi.phase: "queued"` and an estimated `sdi.scheduled_for`, and `invoice.queued` is emitted. The scheduler drains by legal deadline first, with fair share per company. `send` is refused only when the estimate would breach the 12-day term, with the problem **`429 sdi_deadline_at_risk`**: `retryable: false`, no `Retry-After`, and the estimated `scheduled_for` and the legal deadline in the body. Waiting cannot fix it, so the SDK and the CLI never retry it automatically (roadmap §2.2). On an Aruba 429 the bucket stops; requests are never retried with backoff, because each one extends the TTL.
 3. **Stated tenant ceiling**, assuming Tier 0 until Aruba answers (Q-1): **≤ 50 active Aruba bindings and ≤ 8,000 Aruba-sent invoices per year**, with a tier upgrade or a second Premium triggered at 70% of either figure. Sweep lag is exported as a metric and alarmed at 30 minutes.
 4. The ceiling, budgets and queue behaviour are published on the hosted-quotas docs page (PR-60). `manual` sends consume no Aruba budget.
 
@@ -24,4 +24,4 @@ Aruba publishes limits per source IP (1 sign-in per minute, 12 searches per minu
 
 ## Sintesi (IT)
 
-Niente NAT gateway: i limiti di Aruba sono applicati a livello globale da uno scheduler su DynamoDB, in modo più prudente dei limiti per IP. L'invio entra sempre in coda e viene smaltito per scadenza legale, con equità tra aziende. Con il Tier 0 il servizio ospitato dichiara un tetto di 50 collegamenti Aruba e 8.000 fatture Aruba l'anno, con soglia di upgrade al 70%.
+Niente NAT gateway: i limiti di Aruba sono applicati a livello globale da uno scheduler su DynamoDB, in modo più prudente dei limiti per IP. L'invio entra sempre in coda e viene smaltito per scadenza legale, con equità tra aziende; se la stima supera il termine di 12 giorni l'invio è rifiutato con `429 sdi_deadline_at_risk`, che non si ritenta in automatico. Con il Tier 0 il servizio ospitato dichiara un tetto di 50 collegamenti Aruba e 8.000 fatture Aruba l'anno, con soglia di upgrade al 70%.

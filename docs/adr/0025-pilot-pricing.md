@@ -12,7 +12,7 @@ The sign-up page must not show an undefined price (ROAD-03). Billing is a non-go
 
 ## Proposal
 
-1. Before any data entry, the sign-up page shows: "Gratis durante il pilot · nessuna carta · nessun rinnovo a sorpresa" / "Free during the pilot · no card · no surprise renewal".
+1. Before any data entry, the sign-up page shows: "Gratis durante la fase pilota · nessuna carta di credito richiesta · nessun rinnovo a sorpresa" / "Free during the pilot · no credit card required · no surprise renewal".
 2. v1 has no billing.
 3. During the pilot, **the operator bears the Aruba per-cedente cost** of Route A bindings.
 
@@ -22,4 +22,4 @@ The sign-up page must not show an undefined price (ROAD-03). Billing is a non-go
 
 ## Sintesi (IT)
 
-Proposta, in attesa della conferma del proprietario: il servizio è gratuito durante il pilot, senza carta e senza rinnovi a sorpresa, e la pagina di registrazione lo dice prima di qualsiasi dato. Il costo Aruba per ogni cedente aggiuntivo (prezzo di listino pubblico 15 € + IVA l'anno) resta a carico dell'operatore durante il pilot.
+Proposta, in attesa della conferma del proprietario: il servizio è gratuito durante la fase pilota, senza carta di credito e senza rinnovi a sorpresa, e la pagina di registrazione lo dice prima di qualsiasi dato. Il costo Aruba per ogni cedente aggiuntivo (prezzo di listino pubblico 15 € + IVA l'anno) resta a carico dell'operatore durante la fase pilota.

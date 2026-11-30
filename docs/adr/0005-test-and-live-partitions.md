@@ -14,7 +14,7 @@ A free test mode that behaves like production is the core of the developer exper
 
 Stripe-style partitions (roadmap [§4.8](../roadmap.md#48-sandbox-vs-live-vat-ownership-verification-and-live-activation-decisions-d-05-d-18)):
 
-1. Every company has a `test` and a `live` data partition (`CMP#<cmp>#<mode>`). A key's mode comes from its prefix (`of_test_`, `of_live_`); a dashboard session sends `OpenFatture-Mode`. Objects never cross modes.
+1. Every company has a `test` and a `live` data partition (`CMP#<cmp>#<mode>`). A key's mode comes from its prefix (`of_test_`, `of_live_`); a key that also sends a different `OpenFatture-Mode` gets `400 mode_mismatch`. A dashboard session sends `OpenFatture-Mode: test|live` on every company-scoped call. There is no default, and never an implicit live: a missing header gets `400 mode_required`. Objects never cross modes.
 2. **Test is sealed from the real world:**
    - email goes only to verified members of the company; everything else is captured in "Posta di test";
    - test PDFs carry the watermark "TEST – documento non valido ai fini fiscali", and test XML carries a first `Causale` "DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI";
@@ -30,4 +30,4 @@ Stripe-style partitions (roadmap [§4.8](../roadmap.md#48-sandbox-vs-live-vat-ow
 
 ## Sintesi (IT)
 
-Ogni azienda ha due partizioni separate, test e live, come in Stripe. La modalità test è isolata dal mondo reale: email solo ai membri verificati, PDF e XML con filigrana di prova, profilo fiscale separato. La modalità live richiede un'attivazione esplicita; prima di essa OpenFatture non trasmette nulla.
+Ogni azienda ha due partizioni separate, test e live, come in Stripe. Una sessione indica sempre la modalità con `OpenFatture-Mode`, senza valore predefinito (`400 mode_required`). La modalità test è isolata dal mondo reale: email solo ai membri verificati, PDF e XML con filigrana di prova, profilo fiscale separato. La modalità live richiede un'attivazione esplicita; prima di essa OpenFatture non trasmette nulla.

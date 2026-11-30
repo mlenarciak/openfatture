@@ -18,13 +18,18 @@ Opening public sign-up early would collect personal data without a privacy notic
    - the privacy notice, terms of service and DPA are published in Italian and English with a **named controller** (PR-24; the controller is open question Q-10);
    - the account decision D-01 is taken.
 3. Opening the gate is an **owner-approved Identity deploy** (OPS-F). The preflight requires owner approval for that context key, and the build fails if controller placeholders remain while the gate is open.
-4. Sign-ups through a platform activation link ([ADR-0017](0017-account-layer-and-platform-model.md)) use a signed token instead of an invite code.
+4. Sign-ups through a platform activation link ([ADR-0017](0017-account-layer-and-platform-model.md)) use a signed token instead of an invite code. **While the gate is closed** this bypass is bounded, so that it cannot reopen the gate through the back door (roadmap §2.1.1):
+   - only accounts that an operator has flagged `platform_pilot` can create activation links;
+   - each flagged account has a cap on outstanding (unused, unexpired) links, 5 by default and operator-configurable;
+   - the pre-sign-up trigger rejects a link token unless the gate is open or the issuing account is flagged;
+   - activation-link users count toward the pilot population.
 
 ## Consequences
 
 - The owner and reviewers receive invite codes for the pilot.
+- Platform pilots need an explicit operator decision (the `platform_pilot` flag) before they can bring end-companies in.
 - A moderated usability test with real forfettari is a human task before the gate opens.
 
 ## Sintesi (IT)
 
-La registrazione resta solo su invito finché non sono pronti l'onboarding, le pagine legali in italiano e inglese con un titolare del trattamento indicato, e la decisione sull'account AWS. L'apertura è un deploy dello stack Identity approvato dal proprietario.
+La registrazione resta solo su invito finché non sono pronti l'onboarding, le pagine legali in italiano e inglese con un titolare del trattamento indicato, e la decisione sull'account AWS. L'apertura è un deploy dello stack Identity approvato dal proprietario. Finché la registrazione è chiusa, i link di attivazione sostituiscono il codice d'invito solo se emessi da un account che l'operatore ha abilitato (`platform_pilot`), con un limite di link aperti per account; chi si registra così conta tra gli utenti della fase pilota.

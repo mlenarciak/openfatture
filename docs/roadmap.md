@@ -2,7 +2,7 @@
 
 > **Italiano:** una sintesi in italiano è in [roadmap.it.md](roadmap.it.md).
 
-- **Status:** final plan, adopted on 2026-11-30. Every decision is recorded as an ADR in [`docs/adr/`](adr/README.md). Progress is tracked in issue #2.
+- **Status:** final plan, adopted on 2026-11-30. Every decision is recorded as an ADR in [`docs/adr/`](adr/README.md). Progress is tracked in [issue #2](https://github.com/mlenarciak/openfatture/issues/2).
 - **Repo baseline:** `mlenarciak/openfatture`, `origin/main` at `39c5ae6` (PR #1 merged, CI green). Every PR starts with `git fetch` and a baseline check (PR-02).
 - **What this file is:** the in-repo copy of the master plan written during the overnight planning run, **sanitised for publication**. Account identifiers, the pilot user's personal situation, commercial terms beyond public list prices and concrete secret names (only generic patterns remain) are removed or generalised. "The operator" is the party that runs the hosted service at `openfatture.com` and holds the Aruba reseller Premium account; "the owner" is the project owner who approves owner-gated deploys and decisions.
 - **Inputs:**
@@ -64,8 +64,8 @@ The full finding-by-finding table is in [roadmap-review-response.md](roadmap-rev
    The wedge is a **regime-aware API**. A forfettario posts a customer and some lines. The server derives every fiscal field and explains each one in `defaults_applied[]`:
    - `RF19`, 0% + `N2.2`;
    - the mandatory *causali*;
-   - virtual stamp duty;
-   - the INPS 4% surcharge;
+   - virtual stamp duty when due;
+   - the optional INPS 4% surcharge (*rivalsa*, Gestione Separata only, default off);
    - no withholding.
 
    A **deterministic sandbox reproduces SdI outcomes with real SdI codes**, including the ones local validation cannot predict. No competitor does both [R:dx-benchmark §0.5].
@@ -184,11 +184,12 @@ Each is a candidate for v1.1+.
   - onboarding is live (PR-30 and PR-32);
   - the privacy notice, terms of service and DPA are published in IT and EN with a named controller (PR-24, plus human legal input);
   - the account decision D-01 is taken.
+- **Activation links while the gate is closed** (PR-01 review): a platform activation link (§4.8) replaces the invite code only when the issuing account carries the operator-set `platform_pilot` flag. Each such account has a cap on outstanding (unused, unexpired) links, 5 by default and operator-configurable. The pre-sign-up trigger rejects a link token unless the gate is open or the issuing account is flagged. Activation-link users count toward the pilot population.
 - **Methods:** email plus password, or passwordless email OTP (Cognito Essentials choice-based sign-in).
   - Password policy: **minimum 12 characters, no composition rules** (SEC-08).
   - Optional MFA with any TOTP app; we never force a proprietary authenticator [R:ux-benchmark §3.1].
   - Passkeys follow once a custom auth domain exists (§4.7).
-- **Visible before any data entry:** "Gratis durante il pilot · nessuna carta · nessun rinnovo a sorpresa" / "Free during the pilot · no card · no surprise renewal" (ROAD-03), plus links to the privacy notice and terms. The accepted terms version is recorded per user.
+- **Visible before any data entry:** "Gratis durante la fase pilota · nessuna carta di credito richiesta · nessun rinnovo a sorpresa" / "Free during the pilot · no credit card required · no surprise renewal" (ROAD-03), plus links to the privacy notice and terms. The accepted terms version is recorded per user.
 - **Email verification:** a 6-digit code, so a signed-in user always has a confirmed email. `AttributesRequireVerificationBeforeUpdate=["email"]` means a later email change cannot skip verification [R:aws-live-state §6].
 - **Language:** IT/EN switch on every screen. Managed login v2 is driven with `lang`; emails are localised by the custom-message trigger using the `locale` attribute. Managed login pages are outside our accessibility control; that limitation is documented (UX-11).
 - **Self-hosted:** no public sign-up. The first-run wizard is unlocked by a bootstrap token printed once in the container log; the admin then signs in with OIDC (PR-52).
@@ -493,8 +494,8 @@ Developer behaviour follows the DX spec in [R:dx-benchmark §7], with the amendm
 | **Versioning** | `/v1` path; additive changes only (clients must tolerate unknown enum values). `OpenFatture-Version: 2026-12-01` is reserved and echoed. **Fiscal rule packs are versioned separately** (`rules_version: "it-2026.1+sdi-1.8.4"`). The SdI rule set and XSD are chosen by **expected reception date** (send time plus the adapter allowance) and re-validated at send (ARCH-10). `GET /v1/meta/rules` lists them |
 | **Platform model** (API-01) | **Accounts** (`acct_`) own **companies** (`cmp_`), members and keys. `GET/POST /v1/companies` and `GET/PATCH /v1/companies/{id}`; `/v1/company` is the alias for the company the credential resolves to. A live company created by a platform starts `inactive`. Live transmission needs the **end-company** to open a **hosted activation link** (`POST /v1/companies/{id}/activation_links` → a URL valid 7 days). There the company's representative signs in or signs up, completes VAT-ownership verification and accepts the mandate. The docs say plainly that hosted Aruba transmission involves a per-company human step at the operator (§4.2.3); `manual` and self-host adapters do not |
 | **Auth** | `of_test_…` / `of_live_…` secret keys: 32 base62 characters plus a 6-character CRC checksum, **rejected by checksum before any database read**, with a short negative cache for unknown hashes (SEC-05). Stored as sha256 only and shown once. Two kinds: **company keys** (bound to one company) and **account keys** (reach every company of the account; require `OpenFatture-Company`). Restricted keys have scopes, `expires_at` and an optional IP allowlist. **Agent keys** (`agent: true`): fiscal actions require human approval unless the admin enables auto-approval. Keys **belong to the company or account**. The creator's role is checked at creation and recorded in the audit log; owners are notified if the creator is removed (API-09). Dashboard sessions use an access token from the token handler (§4.7). Keys in query strings are rejected. Basic auth with the key as username is accepted for `curl -u` |
-| **Company selection** (API-08) | **Every session call must send `OpenFatture-Company: cmp_…`**. There is no default. Account keys must send it. Company keys may send it and must match. A missing header → `400 company_required` |
-| **Mode** | Test and live are separate data partitions, including **separate fiscal profiles** (§4.5). A key's mode comes from its prefix; a dashboard session sends `OpenFatture-Mode: test\|live`. Objects never cross modes. Writing the live profile requires a live credential. The test profile is a copy, editable freely and reset with `POST /v1/company/profile/test/reset_from_live` (SEC-02). In live, sandbox magic values have **no special meaning** and are not rejected (API-07) |
+| **Company selection** (API-08) | **Every company-scoped session call must send `OpenFatture-Company: cmp_…`**. There is no default; a missing header → `400 company_required`. Account keys must send it too. Company keys may send it, and it must name their own company, otherwise `403 company_mismatch`. **Account-scoped routes take no company header:** `/v1/session/*`, `/v1/me` and `/v1/me/*`, `GET/POST /v1/companies` and `/v1/companies/{id}/…` (the company is in the path), and the stateless `/v1/fatturapa/*` |
+| **Mode** | Test and live are separate data partitions, including **separate fiscal profiles** (§4.5). A key's mode comes from its prefix; a key that also sends a different `OpenFatture-Mode` → `400 mode_mismatch`. A dashboard session sends `OpenFatture-Mode: test\|live` on every company-scoped call; there is no default (never live), and a missing header → `400 mode_required`. Objects never cross modes. Writing the live profile requires a live credential. The test profile is a copy, editable freely and reset with `POST /v1/company/profile/test/reset_from_live` (SEC-02). In live, sandbox magic values have **no special meaning** and are not rejected (API-07) |
 | **Resources** | `companies` (+ `activation_links`, `vat_verification`), `company` (alias), `company/readiness` (including the remaining provider budget and queue estimate), `customers`, `products`, `numbering_series`, `invoices` (+ actions `finalize`, `send` (with optional `finalize: true`, API-10), `reopen`, `void`, `mark_sent`, `credit_note`, `debit_note`, `duplicate`; files `xml`, `pdf`, `proforma.pdf`; `transmissions`, `sdi_events`), `self_invoices` (same actions), `invoices/validate`, `invoices/preview` (with `target_total`), `received_invoices` (+ `xml`, `original`, `attachments/{n}` as presigned redirects; `integrate`), `foreign_purchases` (form → self-invoice draft), `collections`, `payments`, `sdi_notifications`, `forfettario/{year}/summary`, `deadlines`, `stamp_duty/{year}/{quarter}`, `exports`, `webhook_endpoints` (+ `roll_secret`, `test`), `events` (+ `redeliver`), `api_keys` (+ `roll`), `members`, `invitations`, `approvals`, `provider_bindings`, `live_activation`, `offboarding`, `lookups/vat`, `meta/rules`, `meta/codes/{list}`, `meta/ateco/{code}`; stateless `fatturapa/render`, `fatturapa/parse`, `fatturapa/validate` (usable with any test key, including a developer sandbox, no company setup required); `test_helpers/*`; `session/*` (web only) |
 | **IDs and objects** | Prefix plus ULID (`inv_01J…`). Every object carries `object`, `livemode`, `created` and `updated` (RFC 3339 UTC). Fiscal dates are `YYYY-MM-DD` Europe/Rome. Invoices carry `type` and `document_type` (API-03) |
 | **Money** (API-05) | **Decimal strings only**; JSON numbers are rejected with `422 invalid_decimal`. Patterns: amount `^-?\d{1,11}\.\d{2}$`; unit price `^-?\d{1,11}(\.\d{1,8})?$`; quantity `^\d{1,12}(\.\d{1,8})?$` (never negative, per the XSD); percentage `^\d{1,3}\.\d{2}$`. Values are canonicalised before fingerprinting. **Negative unit prices are allowed** (advance deductions, discount lines), with rounding **half away from zero**. A TD01/TD24 document total must be > 0 (otherwise `422 total_not_positive`, which suggests a credit note). `totals.revenue_effect` is signed per type |
@@ -502,10 +503,10 @@ Developer behaviour follows the DX spec in [R:dx-benchmark §7], with the amendm
 | **Idempotency** (API-04) | `Idempotency-Key`, 1–255 characters. **Required** on `POST` creates and fiscal actions in live mode (`400 idempotency_key_required`), optional elsewhere. Scope: company + mode + method + **concrete path**. Fingerprint: sha256 of the canonical body. The `IDEMP#` record is written **in the same `TransactWriteItems`** as the business change and stores the status code and resource ID. A replay returns that status with the resource's current representation and `Idempotent-Replayed: true`. An in-progress marker has a **60 s lease and a fencing token**, so a crash frees the key within a minute; a concurrent request gets `409 idempotency_request_in_progress` with `Retry-After: 1`. A different body → `422 idempotency_key_reused`. TTL 72 h |
 | **Pagination and sort** | `limit` (1–100, default 25) plus an opaque **HMAC-signed cursor** bound to the filter hash → `{object:"list", data, has_more, next_cursor}` plus a `Link` header. **Default sort per list** (API-10): invoices and self-invoices by `date desc, number desc`; received invoices by `received_at desc`; collections and payments by date desc; customers by name asc; events by `created desc`. Filtered pages may hold fewer than `limit` items; `has_more` stays correct. No totals on lists; aggregates live on summary endpoints |
 | **Errors** | RFC 9457 `application/problem+json`: `type` (docs URL), `title`, `status`, `detail`, `instance`, `code`, `request_id`, `errors[{pointer, code, detail, sdi_code?, fatturapa_path?, hint?}]`, `retryable`. Localised by `Accept-Language` (`en` default for the API; the dashboard sends `it`). Raw Zod issues are never leaked. **Status codes** (API-08): `403 live_mode_not_activated`; `503 provider_unavailable` with `Retry-After`; `409` only for state conflicts |
-| **Rate limits and the provider queue** (API-06) | Pre-Lambda: WAF per-IP rate rules and the REST stage throttle (100 rps / burst 200). In-app: a per-key DynamoDB token bucket for writes, with `RateLimit`/`RateLimit-Policy` headers (IETF draft-12) plus `Retry-After` on 429. **`send` is never refused because of provider budget.** The invoice is accepted as `status: submitting` with `sdi.phase: "queued"` and `sdi.scheduled_for`, and `invoice.queued` is emitted. The scheduler drains within budget, ordered by legal deadline. A 429 is returned only if the estimated send time would breach the 12-day term. `GET /v1/company/readiness` exposes the remaining budget and the queue estimate. Hosted quotas are published in the docs |
+| **Rate limits and the provider queue** (API-06) | Pre-Lambda: WAF per-IP rate rules and the REST stage throttle (100 rps / burst 200). In-app: a per-key DynamoDB token bucket for writes, with `RateLimit`/`RateLimit-Policy` headers (IETF draft-12) plus `Retry-After` on 429. **`send` is never refused because of provider budget.** The invoice is accepted as `status: submitting` with `sdi.phase: "queued"` and `sdi.scheduled_for`, and `invoice.queued` is emitted. The scheduler drains within budget, ordered by legal deadline. Only if the estimated send time would breach the 12-day term is `send` refused, with **`429 sdi_deadline_at_risk`**: `retryable: false`, no `Retry-After`, and the estimated `scheduled_for` and the legal deadline in the body, because waiting cannot fix it. `GET /v1/company/readiness` exposes the remaining budget and the queue estimate. Hosted quotas are published in the docs |
 | **Webhooks** | Standard Webhooks **v1**: `webhook-id` = `evt_` (dedupe key), `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256(id.ts.body)>`, `whsec_` secrets, rotation with dual signatures for 24 h (up to 7 days). Snapshot-lite payloads under 20 KB, no XML or base64; an optional `payload: "thin"`. `data.object.version` is monotonic, so consumers can drop stale deliveries. Retries: 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 14 h, 20 h, 24 h (≈3 days), with delivery state per (event, endpoint) in DynamoDB (§4.4). 410 disables the endpoint; it auto-disables after 5 days of failures, with an email to the owners. A per-endpoint circuit breaker and concurrency cap. Redeliver API. Delivery log in the dashboard. **HTTPS only, in both modes**; **SSRF guard** (§5.4). Event types are listed in §4.4 |
 | **Sandbox** (API-07) | Built-in simulator, the same validator as live, `instant` by default (also `realistic`, seeded by invoice ID). Three ways to choose an outcome: (1) **magic recipient codes** (`RC00000`, `MC00000`, `NS`+5-digit SdI code, `TF00000` transmission failure, `SL00000` slow, 48 h on the sandbox clock); (2) **magic identifiers** that behave like production: a reserved test P.IVA yields 00305, a reserved CF yields 00306, an unknown-recipient magic code yields 00311 (the list is published in the docs and in `GET /v1/meta/sandbox`); (3) a **per-send scenario**: `POST …/send {"test_scenario": {"outcome": "NS", "errors": ["00404"], "delay": "PT2H"}}`, accepted only in test. Test helpers fire any notification (including custom NS errors or raw XML), deliver a received-invoice fixture (`b2b_22`, `b2b_eu_supplier`, `utility_bill`, `xades_signed`, `p7m_pem`) or raw XML/p7m, **advance the sandbox clock**, and reset. Notification XML follows `MessaggiFatturaTypes_v1.0`, with deterministic `IdentificativoSdI` and file names. **SLO:** sandbox `delivered` p95 ≤ 5 s after `send`; `sdk.invoices.waitFor(id, status)` hides the latency (API-10) |
-| **SDK** | `@openfatture/sdk` (TS, zero runtime dependencies: fetch). Generated types (`openapi-typescript`) plus a hand-written layer: an auto `Idempotency-Key` reused across retries, retries with jitter on 409-in-progress/503/429/5xx, auto-pagination iterators, `waitFor`, `webhooks.verify()` and `constructEvent()` with typed unions, `OpenFattureError` subclasses by `code`, `testHelpers` refused with live keys, decimal helpers, and a `companies.activationLink()` helper for platforms |
+| **SDK** | `@openfatture/sdk` (TS, zero runtime dependencies: fetch). Generated types (`openapi-typescript`) plus a hand-written layer: an auto `Idempotency-Key` reused across retries, retries with jitter on 409-in-progress/503/429/5xx (never on a problem with `retryable: false`, such as `429 sdi_deadline_at_risk`), auto-pagination iterators, `waitFor`, `webhooks.verify()` and `constructEvent()` with typed unions, `OpenFattureError` subclasses by `code`, `testHelpers` refused with live keys, decimal helpers, and a `companies.activationLink()` helper for platforms |
 | **Offline libs** | `@openfatture/domain` (derivation, totals, validators, rule packs) and `@openfatture/fatturapa` (render, parse, XSD validate, p7m, XAdES envelope stripping), usable without any account: **the "dev tool" hook** |
 | **CLI** (ROAD-03) | Package `@openfatture/cli`, binary **`ofa`**. It avoids the `openfatture` command installed by the unrelated PyPI project; the final name is an owner decision (D-24). Commands: `login`; `validate fattura.xml`, `parse`, `render` (**offline**); `invoices create\|finalize\|send\|watch`; `receive --out`; `listen --forward-to` (long-polls `/v1/events` and re-signs locally); `trigger invoice.rejected --sdi-code 00423`; `clock advance 15d`; `api get …`; `--json` everywhere; exit codes mapped to the problem `code` |
 | **MCP** | Local stdio server `@openfatture/mcp`, **test keys by default**. Task-level tools: read (`list_invoices`, `get_invoice`, `explain_sdi_rejection`, `get_revenue_summary`, `validate_fatturapa_xml`, …), write (`create_customer`, `create_invoice_draft` returning `defaults_applied` and validation as a preview, `record_collection`), fiscal (`finalize_invoice`, `send_invoice`: `destructiveHint`; **agent key ⇒ approval required**). All invoice text is treated as untrusted data |
@@ -1020,7 +1021,7 @@ From [R:aruba-api §4–§10, §16.3, §17]:
   - `send` always enqueues;
   - the scheduler drains **by legal deadline first** (oldest `Data`, then TD24 due dates), with fair share per company (deficit round-robin; no company gets more than 20% of an hour while others wait);
   - `sdi.scheduled_for` is an estimate from queue depth and budget;
-  - 429 is returned only when the estimate would breach the 12-day term (§2.2).
+  - `429 sdi_deadline_at_risk` (`retryable: false`) is returned only when the estimate would breach the 12-day term (§2.2).
 - Priorities: user sends > callback confirmations > status reconciliation of open documents (oldest and nearest deadline first) > inbound safety sweep > backfill.
 - **Tenant ceiling, stated** (ARCH-09). Assuming the operator's Premium is Tier 0 (60/h, 10,000/year) until Aruba answers:
   - the hosted service supports **≤ 50 active Aruba bindings and ≤ 8,000 Aruba-sent invoices per year**;
@@ -1292,7 +1293,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 
 **Platform activation links** (API-01):
 - An account admin (session or account key) calls `POST /v1/companies/{id}/activation_links`.
-- The link opens a hosted page where the end-company's representative signs in or signs up (an invite code is not required for activation-link sign-ups; the link is the invitation), reviews the profile, completes verification and accepts the mandate.
+- The link opens a hosted page where the end-company's representative signs in or signs up (an invite code is not required for activation-link sign-ups; the link is the invitation, but while the sign-up gate is closed only accounts flagged `platform_pilot` can issue links, within a per-account cap; §2.1.1), reviews the profile, completes verification and accepts the mandate.
 - The representative becomes a company member with the `owner` role. The platform's account admins keep `admin` on the company.
 - The link is single-use, valid 7 days and bound to the company; its use is audited.
 
@@ -1651,14 +1652,18 @@ The journey is run by a pilot forfettario. No real personal data goes into the r
   - While the repo is private on the current GitHub plan, **these gates are procedural and mandatory** (D-11). Branch protection is enabled the day the repo goes public.
 - **Lockfile conflicts** are resolved by rebasing and rerunning `npm install`, never by hand-merging `package-lock.json`. CI uses `npm ci --ignore-scripts` (SEC-12).
 - **Deploys and the deploy boundary** (ROAD-04):
-  - Only via `npm run deploy:prod`, from a frozen `cdk synth`, after a saved `cdk diff` attached to the PR. No `--hotswap` or `--express`.
+  - Only via `npm run deploy:prod`, from a frozen `cdk synth`, after a saved `cdk diff` attached to the PR. No `--hotswap` or `--express`. Until PR-02 merges, the interim path in [the deployment record](deployment.md#until-pr-02-merges) applies, and `cdk deploy '*'` is never run against production.
   - The preflight (PR-02) classifies the diff and fails on any of these:
-    - replacement or deletion of a protected logical ID: `Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, the SES identity;
+    - replacement or deletion of a protected logical ID: `Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, the SES identity, and in the SdiTest stack the retained `InboxKey`, `Inbox` and `IngressLogs` (added in the PR-01 review);
     - removal of an export in use;
     - a domain-context change;
     - a cross-stack cycle.
-  - **Agents may deploy** a diff that touches only the App stack and web assets, after the preflight passes and the reviewer approves the saved diff. The script then answers CloudFormation's broadening prompt itself, and only for those App-only diffs.
+  - **Agents may deploy** a diff that touches only the App stack and web assets, after the preflight passes and the reviewer approves the saved diff. The script then answers CloudFormation's broadening prompt itself, and only for those App-only diffs, never for one in the fiscal-credential set below; for every other diff a human answers it after owner approval.
   - **Owner approval of the saved diff is required** for any change to the Data, Identity or SdiTest stacks, any Route 53 record, any Cognito setting, the sign-up gate, and any first enablement of a live transport (`arubaEnabled`).
+  - **Also owner-approved** (PR-01 review, tightening the rule above):
+    - any App diff that CDK flags as security-broadening and that touches a fiscal-credential resource: the `openfatture/<stage>/aruba/<env>/*` secrets, `openfatture/<stage>/session-cookie-key`, their resource policies, and grants on `DataKey` or `FiscalArchive`;
+    - every change to `arubaEnabled` or to a live-transport endpoint or configuration, including re-enabling after a disable, not only the first enablement.
+  - **Never changed:** construct IDs of stateful resources, DynamoDB key schemas and immutable Cognito attributes of an existing pool. A different design means a new resource (as with `UsersV2`), and the preflight refuses any replacement. The SdI TEST trust pins change only through the reviewed, owner-approved rotation deploy (OPS-C, PR-06).
   - **A GSI PR deploys alone.** The next Data-stack deploy waits until the index is `ACTIVE`.
   - Data-stack deploys are serial in this order: PR-05 → PR-11 → PR-14 → PR-18 → PR-26 → PR-51.
 - **Feature flags:** any user-facing flow that spans several PRs ships behind a flag in `config.json` (for example `onboarding.pathS`, `liveAdapters.aruba`), so `main` is always deployable and never shows a half-built path.
@@ -1757,12 +1762,12 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `infra/deploy/prod.context.json`: non-secret context (stage, publicDemo, multiTenant, the domain trio, sdi* keys, alarmEmail placeholder name, feature flags).
   - `scripts/deploy-prod.ts` (`npm run deploy:prod`):
     - synth to `cdk.out.prod`, then `cdk diff` saved to `cdk.out.prod/diff.txt`;
-    - the **preflight guard**: parse the templates and diff; fail on replacement or deletion of protected logical IDs, on export removals, on Cognito immutable changes, on domain-context changes and on Data or Identity or DNS changes **without `--owner-approved <diff-sha>`**;
+    - the **preflight guard**: parse the templates and diff; fail on replacement or deletion of protected logical IDs, on export removals, on Cognito immutable changes, on domain-context changes and on Data or Identity or DNS changes **without `--owner-approved <diff-sha>`**; the same approval covers the other owner-gated items of §8.0 (SdiTest changes, security-broadening App changes on fiscal-credential resources, and any `arubaEnabled` or live-transport configuration change);
     - gates: `VerifiedForSendingStatus=true` on SES for Identity-pool deploys, and `IndexStatus=ACTIVE` before the next Data deploy;
     - deploy with the approval behaviour of §8.0.
   - `scripts/baseline.ts` (`npm run baseline`): fetch, compare with `origin/main`, and check the working tree.
   - `infra/test/cycles.test.ts`: synthesizes all stacks and fails on any cross-stack dependency cycle (ARCH-01).
-  - `infra/test/protected.test.ts`: the protected-ID list in one place.
+  - `infra/test/protected.test.ts`: the protected-ID list of §8.0 in one place, including the SdiTest `InboxKey`, `Inbox` and `IngressLogs`.
   - CI:
     - SHA-pin the actions;
     - `npm ci --ignore-scripts`, with an allowlist for the packages that need build scripts (none expected; WASM ships prebuilt);
@@ -2077,7 +2082,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - the Data `cdk diff` shows only the TTL and Stream specification changes and the new export;
   - `DescribeTable` afterwards shows TTL ENABLED, the Stream with `NEW_IMAGE`, and PITR still enabled.
 - **Tests:** contract tests; atomicity; the lint rule test.
-- **Docs:** ADR-0005 (access patterns and keys, §4.5).
+- **Docs:** [ADR-0006](adr/0006-single-table-key-design.md) (access patterns and keys, §4.5).
 - **Deploy impact:** **Data stack, in-place update of the retained table.** Owner approval. No other Data resource changes.
 - **Addresses:** ARCH-02 (design), ARCH-06, ARCH-04 (NEW_IMAGE).
 
@@ -2092,7 +2097,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - `UsersV2` (§4.7) with password policy 12+ and no composition rules;
     - choice-based sign-in (password and email OTP);
     - SES `DEVELOPER` from the PR-07 identity;
-    - triggers `pre-sign-up` (an **invite code** checked against `INVCODE#` in the Ledger with a conditional decrement; disposable-domain list; locale normalisation; a bypass only for activation-link sign-ups, which carry a signed link token) and `custom-message` (IT/EN);
+    - triggers `pre-sign-up` (an **invite code** checked against `INVCODE#` in the Ledger with a conditional decrement; disposable-domain list; locale normalisation; a bypass only for activation-link sign-ups, which carry a signed link token and, while `signupGate=invite`, must come from an account flagged `platform_pilot`) and `custom-message` (IT/EN);
     - managed login v2 with branding; prefix domain `openfatture`;
     - `WebClientV2`: PKCE, rotation, **no `ALLOW_REFRESH_TOKEN_AUTH`**, 15-minute access, 30-day refresh, restricted write attributes;
     - the `operators` group;
@@ -2170,7 +2175,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `scripts/wait-gsi-active.ts`.
 - **Acceptance:** the `cdk diff` shows exactly one index addition and nothing else in Data; after the deploy, `IndexStatus=ACTIVE`; a smoke query returns empty.
 - **Tests:** infra test asserting exactly one new GSI with the expected key schema and projection.
-- **Docs:** ADR-0005 note.
+- **Docs:** [ADR-0006](adr/0006-single-table-key-design.md) note.
 - **Deploy impact:** **Data stack, index creation only. No other resource may change in this deploy** [V: R:aws-live-state §9]. If a rollback occurs, delete the half-created index manually per the AWS guidance.
 - **Addresses:** ARCH-02.
 
@@ -2329,7 +2334,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `POST /v1/companies` (segment F/O/S or `sandbox_only` + `preset`; idempotent; the §4.7 transaction; attestations stored), `GET /v1/companies`, `GET/PATCH /v1/companies/{id}`, the `/v1/company` alias.
   - `GET/PATCH /v1/company/profile?mode=` with **live writes only from live credentials**; `POST /v1/company/profile/test/reset_from_live`.
   - `GET /v1/me` (memberships across accounts and companies).
-  - **`OpenFatture-Company` required on every session call** (`400 company_required`); `OpenFatture-Mode` for sessions.
+  - **`OpenFatture-Company` required on every company-scoped session call** (`400 company_required`; a company key naming another company → `403 company_mismatch`). The account-scoped routes of §2.2 (`/v1/session/*`, `/v1/me`, `/v1/companies…`, `/v1/fatturapa/*`) take no company header. `OpenFatture-Mode` is required for sessions on company-scoped calls, with no default (`400 mode_required`).
   - Account and company roles (§5.2) in the authz module, plus a table-driven matrix test harness (extended by later PRs).
   - The live gate: `finalize`/`send` in live return `403 live_mode_not_activated` (they arrive in PR-31/35).
   - `company.created/updated` events.
@@ -2337,7 +2342,8 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - a forfettario company has an RF19 live profile and a test copy; RF01 or VAT defaults are rejected for segment F;
   - a test credential PATCHing the live profile → 403;
   - a developer preset company is created with a synthetic identity and `sandbox_only=true`, and has no live partition;
-  - a session with a membership but no header → 400;
+  - a session with a membership but no header → 400 on a company-scoped route, while `GET /v1/me` and `POST /v1/companies` succeed without it;
+  - a company key with another company's header → `403 company_mismatch`; a session without `OpenFatture-Mode` → `400 mode_required`;
   - the cross-account probe → 404.
 - **Tests:** API table tests; the authz matrix harness.
 - **Docs:** OpenAPI descriptions with EN text and `x-i18n` IT summaries.
@@ -2353,7 +2359,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Scope:** `gsi2` (`gsi2pk` S, `gsi2sk` S, `KEYS_ONLY`); grants for the scheduler and router roles; the wait script. The scheduler switches its UNDISP sweep to GSI2 behind a flag that flips after `ACTIVE`.
 - **Acceptance:** exactly one index addition; `ACTIVE`; a smoke query.
 - **Tests:** infra test.
-- **Docs:** ADR-0005 note.
+- **Docs:** [ADR-0006](adr/0006-single-table-key-design.md) note.
 - **Deploy impact:** Data stack, index creation only.
 - **Addresses:** ARCH-02, ARCH-03.
 
@@ -2816,7 +2822,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Acceptance:**
   - with `arubaEnabled=false`, nothing contacts Aruba (network spy);
   - constructing a DEMO client in the prod stage throws;
-  - a `send` with 500 queued invoices returns `submitting/queued` with increasing `scheduled_for` and no 429 until the 12-day bound;
+  - a `send` with 500 queued invoices returns `submitting/queued` with increasing `scheduled_for` and no 429 until the 12-day bound, where `429 sdi_deadline_at_risk` carries `retryable: false`;
   - binding verification never uploads (spy).
 - **Tests:** worker tests with the mock server; infra tests (no DEMO secret in prod; secret policies).
 - **Docs:** operator runbook "Aruba" (EN/IT); hosted-quotas page data.
@@ -2927,13 +2933,14 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Scope:**
   - `POST /v1/live_activation` (§4.8): adapter choice, mandate texts per route (IT/EN, versioned), the typed VAT, an email OTP; `manual` without verification; `aruba` requires `verified` plus an active binding.
   - `GET /v1/company/readiness`: checklist items with state and detector, including "confermato da te" vs "verificato" (UX-10).
-  - `POST /v1/companies/{id}/activation_links` and the hosted activation page API: single-use, 7 days, bound; it allows sign-up without an invite code through a signed token checked by the pre-sign-up trigger; the representative becomes owner; audited.
+  - `POST /v1/companies/{id}/activation_links` and the hosted activation page API: single-use, 7 days, bound; it allows sign-up without an invite code through a signed token checked by the pre-sign-up trigger; the representative becomes owner; audited. While the sign-up gate is closed, only accounts flagged `platform_pilot` by an operator can create links, each within the cap on outstanding links (§2.1.1).
   - `POST /v1/offboarding` (export job, AdE attestation, unbind; the Route A removal guard with 30 days and two reminders).
 - **Acceptance:**
   - activation with `manual` succeeds for an unverified company;
   - activation with `aruba` for an unverified company → 403 with the missing items;
   - an activation link used twice → 410;
   - an activation-link sign-up bypasses the invite gate, but a plain sign-up does not;
+  - with the gate closed, an unflagged account cannot create a link (403), a flagged account cannot exceed its cap of outstanding links, and the trigger rejects a link token from an unflagged account;
   - the offboarding unbind is refused before the attestation.
 - **Tests:** API tests; trigger tests for the link token.
 - **Docs:** platform quickstart skeleton.
@@ -3333,13 +3340,13 @@ Each decision D-NN is recorded as `docs/adr/00NN-*.md`; see the [ADR index](adr/
 | Docs EN + IT; self-host AdE walkthrough | §6, PR-12/59/60/61 |
 | Optional onboarding tour | §6, PR-55 |
 | Incremental, reviewable, deployable PRs | §8 |
-| Security, usability and API-design review readiness | §5, §2.2, §10, `reviews/plan-review-response.md` |
+| Security, usability and API-design review readiness | §5, §2.2, §10, [roadmap-review-response.md](roadmap-review-response.md) |
 
 ---
 
 ## 12. Primary sources (beyond the research reports)
 
-Retrieved by the research agents on 29–30 Nov 2026. Hashes are in the agents' download folders.
+Retrieved by the research agents on 29–30 Nov 2026. The sha256 of each download is recorded in the internal research reports; PR-13 records it again for every vendored schema in `references/sources.json`.
 
 - FatturaPA format spec v1.5, XSD `Schema_VFPR12_v1.2.4.xsd` (sha256 `0b238434…7b31`), v1.2.3 (sha256 `152944f6…8a8c`): https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/
 - SdI specifiche tecniche v1.8.4 and v1.8.5 (20/11/2026, valid 11/01/2027): https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/

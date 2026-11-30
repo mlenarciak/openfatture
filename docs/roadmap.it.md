@@ -2,7 +2,7 @@
 
 > **English:** the complete plan is in [roadmap.md](roadmap.md). This page is an Italian summary of it.
 
-Questa pagina riassume il piano di prodotto v2 (30 novembre 2026). Il testo completo, in inglese, è in [roadmap.md](roadmap.md); le decisioni sono registrate come ADR in [`docs/adr/`](adr/README.md); l'avanzamento è seguito nella issue #2. In caso di differenze fa fede la versione inglese.
+Questa pagina riassume il piano di prodotto v2 (30 novembre 2026). Il testo completo, in inglese, è in [roadmap.md](roadmap.md); le decisioni sono registrate come ADR in [`docs/adr/`](adr/README.md); l'avanzamento è seguito nella [issue #2](https://github.com/mlenarciak/openfatture/issues/2). In caso di differenze fa fede la versione inglese.
 
 ## Cosa costruiamo
 
@@ -11,7 +11,7 @@ OpenFatture è una piattaforma open source di fatturazione elettronica italiana 
 - un **servizio ospitato** multi-azienda su `openfatture.com`. Le fatture reali partono dal primo giorno con il caricamento guidato su Fatture e Corrispettivi, e tramite Aruba quando l'azienda è verificata e collegata;
 - un'**installazione in proprio** per una sola azienda, in Docker, che trasmette via PEC o con il caricamento manuale.
 
-Il punto di forza è un'**API consapevole del regime fiscale**. Un forfettario invia un cliente e qualche riga; il server ricava tutti i campi fiscali (RF19, aliquota 0% con Natura N2.2, le diciture obbligatorie, il bollo virtuale, la rivalsa INPS 4%, nessuna ritenuta) e spiega ognuno in `defaults_applied[]`. Una **sandbox deterministica** riproduce gli esiti SdI con i codici reali.
+Il punto di forza è un'**API consapevole del regime fiscale**. Un forfettario indica il cliente e qualche riga; il server ricava tutti i campi fiscali (RF19, aliquota 0% con Natura N2.2, le diciture obbligatorie, il bollo virtuale quando dovuto, la rivalsa INPS 4% se scelta (solo Gestione Separata, predefinita: no), nessuna ritenuta) e spiega ognuno in `defaults_applied[]`. Una **sandbox deterministica** riproduce gli esiti SdI con i codici reali.
 
 **Quattro percorsi alla registrazione:** forfettario (F), ditta individuale o professionista in regime ordinario (O), società, studio associato o ente (S), sviluppatore (D, solo sandbox con identità sintetiche). Il segmento cambia valori predefiniti, cruscotto, checklist AdE e domande di onboarding, non il contratto dell'API ([ADR-0015](adr/0015-four-card-onboarding-fork.md)).
 
@@ -42,7 +42,7 @@ Il piano conta **61 PR in 13 ondate**. Ogni PR lascia `main` verde e rilasciabil
 
 ## Scadenze
 
-- **5 dicembre 2026, 10:24:02 UTC:** scade il certificato del peer SdI TEST fissato nel gateway. Dopo quel momento le chiamate SdI TEST falliscono finché il pin non viene ruotato. PR-06 aggiunge il supporto ai pin sovrapposti; il certificato sostitutivo arriva dal kit di accreditamento ed è un compito umano ([ADR-0009](adr/0009-sdi-test-stack-and-desired-count.md)).
+- **5 dicembre 2026, 10:24:02 UTC:** scade il certificato del peer SdI TEST fissato nel gateway. Dopo quel momento le chiamate SdI TEST falliscono finché il pin non viene ruotato. PR-06 aggiunge il supporto ai pin sovrapposti; il certificato sostitutivo arriva dal kit di accreditamento ed è un compito umano ([ADR-0009](adr/0009-sdi-test-stack-and-desired-count.md)). Se non arriva in tempo si accetta il fermo del TEST: prima di PR-06 il task del ricevitore resta attivo e, dopo la scadenza, rifiuta ogni chiamata; dopo PR-06 si porta `sdiReceiverDesiredCount` a 0 con un deploy SdiTest approvato dal proprietario. Il servizio ECS non si modifica mai a mano.
 - **1 gennaio 2027:** il Testo Unico IVA (D.Lgs. 10/2026) e il nuovo TUIR (D.Lgs. 117/2026) cambiano i riferimenti normativi stampati in fattura. Il commercialista sceglie la dicitura (U-01); fino ad allora resta la dicitura AdE 2026.
 - **11 gennaio 2027:** entrano in vigore l'XSD 1.2.4, le regole SdI 1.8.5 e l'Elenco controlli 2.1. Lo schema si sceglie in base alla **data di ricezione prevista**. Il codice regime RF21 si accetta solo da quella data e non riguarda i forfettari.
 - **DDL Bilancio 2027:** le modifiche al forfettario sono **[P]**. Il motore supporta soglie separate, ma si usano solo i valori 2026 fino alla pubblicazione in Gazzetta Ufficiale.
@@ -56,22 +56,31 @@ Il piano conta **61 PR in 13 ondate**. Ogni PR lascia `main` verde e rilasciabil
 - **Lockfile:** i conflitti si risolvono con rebase e `npm install`, mai a mano. La CI usa `npm ci --ignore-scripts` (da PR-02 per il workflow principale).
 - **Feature flag:** ogni flusso visibile che attraversa più PR sta dietro un flag in `config.json`, così `main` non mostra mai un percorso a metà.
 - **Contenuti fiscali:** ogni regola ha una citazione nel codice (`source_url`) e un test; le voci [U] compaiono nel registro e nell'interfaccia.
-- **Accessibilità:** le PR web eseguono axe in entrambe le lingue; alcune richiedono anche un passaggio manuale con lettore di schermo.
-- **Documentazione:** le modifiche visibili agli utenti includono documentazione IT ed EN nella stessa PR, una volta pronto il sito della documentazione (PR-12).
+- **Accessibilità:** le PR web eseguono axe in entrambe le lingue; PR-30, PR-32, PR-40 e PR-55 richiedono anche un passaggio manuale registrato con lettore di schermo (VoiceOver e NVDA) sui flussi che toccano.
+- **Documentazione:** le modifiche visibili agli utenti includono documentazione IT ed EN nella stessa PR, una volta pronto il sito della documentazione (PR-12); altrimenti si apre una issue di tracciamento.
 
 ### Confine dei deploy
 
+Il testo di riferimento è la sezione [Deploy boundary](deployment.md#deploy-boundary) del registro di deploy.
+
 - Si rilascia **solo** con `npm run deploy:prod`, da un `cdk synth` congelato e dopo un `cdk diff` salvato e allegato alla PR. Niente `--hotswap` né `--express`.
-- Il preflight (PR-02) classifica il diff e si blocca su: sostituzione o cancellazione di un ID logico protetto (`Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, l'identità SES); rimozione di un export in uso; modifica del contesto del dominio; un ciclo tra stack.
-- **Gli agenti possono rilasciare** un diff che tocca solo lo stack App e gli asset web, dopo il preflight e l'approvazione del revisore sul diff salvato.
-- **Serve l'approvazione del proprietario** sul diff salvato per: stack Data, Identity o SdiTest, qualsiasi record Route 53, qualsiasi impostazione Cognito, il cancello delle registrazioni e la prima attivazione di un trasporto live (`arubaEnabled`).
+- **Finché PR-02 non è integrata** `npm run deploy:prod` non esiste: non si eseguono mai `npm run infra:deploy`, `npm run deploy` o `cdk deploy '*'` sulla produzione. Si sintetizza il contesto di produzione completo in una cartella congelata, si salva il `cdk diff --app <cartella>` e si rilascia uno stack alla volta con `cdk deploy <stack> --app <cartella> --exclusively` ([percorso provvisorio](deployment.md#until-pr-02-merges)).
+- Il preflight (PR-02) classifica il diff e si blocca su: sostituzione o cancellazione di un ID logico protetto (`Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, l'identità SES e, nello stack SdiTest, `InboxKey`, `Inbox` e `IngressLogs`); rimozione di un export in uso; modifica del contesto del dominio; un ciclo tra stack.
+- **Gli agenti possono rilasciare** un diff che tocca solo lo stack App e gli asset web, dopo il preflight e l'approvazione del revisore sul diff salvato. Lo script risponde da solo alla richiesta di conferma di CloudFormation sugli ampliamenti dei permessi solo per questi diff App, e mai per quelli riservati al proprietario; negli altri casi risponde una persona, dopo l'approvazione del proprietario.
+- **Serve l'approvazione del proprietario** sul diff salvato per:
+  - gli stack Data, Identity o SdiTest, qualsiasi record Route 53 e qualsiasi impostazione Cognito;
+  - l'apertura o la chiusura delle registrazioni;
+  - un diff App che CDK segnala come ampliamento di sicurezza e che tocca credenziali fiscali: i segreti `openfatture/<stage>/aruba/<env>/*`, `openfatture/<stage>/session-cookie-key`, le loro policy di risorsa e i permessi su `DataKey` o `FiscalArchive`;
+  - ogni modifica di `arubaEnabled` o della configurazione e degli endpoint di un trasporto live, compresa la riattivazione dopo una disattivazione, non solo la prima attivazione.
 - **Una PR con un GSI si rilascia da sola**; il deploy Data successivo aspetta che l'indice sia `ACTIVE`. I deploy Data sono in serie: PR-05 → PR-11 → PR-14 → PR-18 → PR-26 → PR-51.
+- **Non cambiano mai:** gli ID dei costrutti delle risorse con stato, gli schemi delle chiavi DynamoDB e gli attributi immutabili di un pool Cognito esistente. Un disegno diverso richiede una risorsa nuova (come il pool `UsersV2`) e il preflight rifiuta ogni sostituzione.
+- **I pin di fiducia SdI TEST** cambiano solo con il deploy di rotazione revisionato e approvato dal proprietario (OPS-C, PR-06).
 
 ## Decisioni
 
 | ADR | Decisione | Stato |
 | --- | --- | --- |
-| [0001](adr/0001-aws-account-placement.md) | Sviluppo e pilot su invito nell'account AWS attuale; il proprietario decide su un account dedicato prima di aprire le registrazioni | Accettata (provvisoria) |
+| [0001](adr/0001-aws-account-placement.md) | Sviluppo e fase pilota su invito nell'account AWS attuale; il proprietario decide su un account dedicato prima di aprire le registrazioni | Accettata (provvisoria) |
 | [0002](adr/0002-hosted-live-transports.md) | Invio reale ospitato: `manual` predefinito, `aruba` su richiesta; il canale SdI dell'operatore resta in TEST | Accettata |
 | [0003](adr/0003-aruba-binding-routes.md) | Entrambe le modalità di collegamento Aruba (A: cedente aggiuntivo, B: delega), sempre con P.IVA verificata | Accettata; predefinita per terzi in revisione legale |
 | [0004](adr/0004-identity-stack-and-cognito-pool-v2.md) | Nuovo pool Cognito in un nuovo stack Identity, con SES verificato prima | Accettata |
@@ -95,7 +104,7 @@ Il piano conta **61 PR in 13 ondate**. Ogni PR lascia `main` verde e rilasciabil
 | [0022](adr/0022-licence-and-publication.md) | Licenze Apache-2.0 / AGPL-3.0-or-later; repository pubblico dopo M1 | **Proposta: decide il proprietario** |
 | [0023](adr/0023-npm-scope-and-publishing.md) | Scope npm `@openfatture`, pubblica solo il proprietario | **Proposta: decide il proprietario** |
 | [0024](adr/0024-cli-binary-name.md) | Comando della CLI `ofa` (nome di lavoro) | **Proposta: decide il proprietario** |
-| [0025](adr/0025-pilot-pricing.md) | Gratis durante il pilot; costo Aruba per cedente a carico dell'operatore | **Proposta: decide il proprietario** |
+| [0025](adr/0025-pilot-pricing.md) | Gratis durante la fase pilota; costo Aruba per cedente a carico dell'operatore | **Proposta: decide il proprietario** |
 | [0026](adr/0026-self-host-v1.md) | Installazione in proprio: Docker, OIDC, adattatori sandbox, manual e PEC | Accettata |
 
 ## Dipendenze umane e domande aperte
@@ -107,13 +116,13 @@ Gli agenti non possono risolvere queste voci; ognuna blocca solo la parte che la
 - **Account AWS** (ADR-0001), prima di aprire le registrazioni.
 - **Legale:** il soggetto che gestisce `openfatture.com` (titolare del trattamento), la proprietà dei dati nella Route A, l'adeguatezza della verifica dell'operatore, la licenza e i termini per i contributori.
 - **Commercialista:** conferma dei valori predefiniti incerti U-01…U-25, prima dei percorsi automatici live.
-- **Proprietario:** licenza e pubblicazione, organizzazione npm, nome della CLI, prezzo del pilot (ADR-0022…0025), email degli allarmi e casella di supporto.
+- **Proprietario:** licenza e pubblicazione, organizzazione npm, nome della CLI, prezzo della fase pilota (ADR-0022…0025), email degli allarmi e casella di supporto.
 
 ## Definizione di "fatto" per la v1 (in breve)
 
 - Tutte le 61 PR integrate con CI verde e revisioni risolte; produzione rilasciata senza sostituire risorse protette.
-- Percorso M1 superato in produzione da un forfettario del pilot; prima fattura reale consegnata tramite il percorso manuale.
+- Percorso M1 superato in produzione da un forfettario della fase pilota; prima fattura reale consegnata tramite il percorso manuale.
 - Uno sviluppatore nuovo ottiene una chiave sandbox senza identità fiscale e completa il quickstart in ≤ 10 minuti usando solo la documentazione.
 - Parità IT/EN di interfaccia, documentazione, email e PDF; WCAG 2.2 AA verificato con axe e con passaggi manuali con lettore di schermo.
 - Il registro delle incertezze fiscali è pubblicato nella documentazione e visibile nell'interfaccia.
-- Il cancello delle registrazioni resta **chiuso** finché le sue tre condizioni non sono soddisfatte.
+- Le registrazioni restano **solo su invito** finché le tre condizioni di apertura non sono soddisfatte.

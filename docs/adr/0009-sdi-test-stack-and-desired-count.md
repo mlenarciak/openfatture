@@ -16,7 +16,7 @@ The pinned SdI TEST peer certificate expires on **2026-12-05 at 10:24:02 UTC**. 
 
 1. Keep the stack, TEST only.
 2. **PR-06** adds support for overlapping peer pins (old and new during the rotation) and a `sdiReceiverDesiredCount` context value.
-3. After the pin rotation, or after the expiry if no replacement arrives in time, set the desired count to 0 outside interoperability test windows. The ALB alone still costs about $24 per month.
+3. After the pin rotation, or after the expiry if no replacement arrives in time, set the desired count to 0 outside interoperability test windows, through `sdiReceiverDesiredCount` in an owner-approved SdiTest deploy. The ECS service is never changed by hand. Until PR-06 is deployed, the task keeps running; after the expiry it fails closed. The ALB alone still costs about $24 per month.
 4. Trust pins and certificates change only through the reviewed rotation deploy (OPS-C), with owner approval.
 
 ## Consequences
@@ -26,4 +26,4 @@ The pinned SdI TEST peer certificate expires on **2026-12-05 at 10:24:02 UTC**. 
 
 ## Sintesi (IT)
 
-Lo stack SdI TEST resta attivo come riferimento per il canale diretto, solo in TEST. PR-06 aggiunge pin sovrapposti e il controllo del numero di task; dopo la rotazione del pin (in scadenza il 5 dicembre 2026 alle 10:24 UTC) il ricevitore va a 0 fuori dalle finestre di test. Lo smantellamento è una decisione del proprietario.
+Lo stack SdI TEST resta attivo come riferimento per il canale diretto, solo in TEST. PR-06 aggiunge pin sovrapposti e il controllo del numero di task; dopo la rotazione del pin (in scadenza il 5 dicembre 2026 alle 10:24 UTC) il ricevitore va a 0 fuori dalle finestre di test, con `sdiReceiverDesiredCount` in un deploy SdiTest approvato dal proprietario e mai a mano. Prima di PR-06 il task resta attivo e, dopo la scadenza, rifiuta ogni chiamata. Lo smantellamento è una decisione del proprietario.

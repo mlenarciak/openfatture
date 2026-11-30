@@ -3,7 +3,7 @@
 Deployed on **12 November 2026**, in the DLT AWS account through profile `dlt`, Region `eu-south-1` (Milan). Record last reviewed on **30 November 2026**; the plan for the next releases is the [roadmap](roadmap.md) (sintesi in [italiano](roadmap.it.md)).
 
 > [!WARNING]
-> **The SdI TEST peer pin expires on 5 December 2026 at 10:24:02 UTC.** From that moment the TEST listener, which rejects expired client certificates, and the receiver's exact pin refuse every SdI TEST call, so interoperability testing stops until the pin is rotated. Rotation needs the replacement SdI TEST certificate from the official accreditation material, a review of its chain and SHA-256, and an owner-approved `Openfatture-prod-SdiTest` deploy that pins the old and the new leaf during the overlap (roadmap PR-06; [rotation steps](../infra/SDI-TEST-GATEWAY.md#verification-and-rotation)). If no replacement arrives in time, accept the TEST downtime and scale the receiver down ([ADR-0009](adr/0009-sdi-test-stack-and-desired-count.md)). Production data and the application are not affected.
+> **The SdI TEST peer pin expires on 5 December 2026 at 10:24:02 UTC.** From that moment the TEST listener, which rejects expired client certificates, and the receiver's exact pin refuse every SdI TEST call, so interoperability testing stops until the pin is rotated. Rotation needs the replacement SdI TEST certificate from the official accreditation material, a review of its chain and SHA-256, and an owner-approved `Openfatture-prod-SdiTest` deploy that pins the old and the new leaf during the overlap (roadmap PR-06; [rotation steps](../infra/SDI-TEST-GATEWAY.md#verification-and-rotation)). If no replacement arrives in time, accept the TEST downtime. Until PR-06 is deployed, leave the receiver task running: after expiry it fails closed and accepts nothing. Once PR-06 is deployed, scale it down by setting `sdiReceiverDesiredCount=0` in an owner-approved `Openfatture-prod-SdiTest` deploy ([ADR-0009](adr/0009-sdi-test-stack-and-desired-count.md)). Never change the ECS service by hand (for example with `aws ecs update-service`): that drifts from CloudFormation and bypasses the [deploy boundary](#deploy-boundary). Production data and the application are not affected.
 
 | Component | Current value |
 | --- | --- |
@@ -52,18 +52,36 @@ GitHub Actions CI had failed on `main` since 12 November because of two test-fix
 
 Every production change follows these rules ([roadmap §8.0](roadmap.md#80-process-rules-apply-to-every-pr), [ADR-0011](adr/0011-procedural-merge-gating.md)):
 
-1. **One path to production.** Deploy only with `npm run deploy:prod`, from a frozen `cdk synth`, after a `cdk diff` saved and attached to the PR. Never use `--hotswap` or `--express`. The script and its preflight arrive with roadmap PR-02; until it merges, nothing is deployed without the reviewed frozen assembly and the approvals below.
+1. **One path to production.** Deploy only with `npm run deploy:prod`, from a frozen `cdk synth`, after a `cdk diff` saved and attached to the PR. Never use `--hotswap` or `--express`. The script and its preflight arrive with roadmap PR-02; until then, follow [the interim path](#until-pr-02-merges).
 2. **The preflight refuses** a diff that:
-   - replaces or deletes a protected logical ID: `Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox` or the SES identity;
+   - replaces or deletes a protected logical ID: `Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox` or the SES identity, and in `Openfatture-prod-SdiTest` the retained `InboxKey`, `Inbox` and `IngressLogs`;
    - removes a stack export that another stack still imports;
    - changes the custom-domain context (the three domain values);
    - creates a cross-stack dependency cycle.
-3. **Agents may deploy** a diff that touches only the App stack and web assets, after the preflight passes and the reviewer approves the saved diff.
-4. **The owner approves the saved diff** before any change to the Data, Identity or SdiTest stacks, any Route 53 record, any Cognito setting, the sign-up gate, and the first enablement of a live transport (`arubaEnabled`).
+3. **Agents may deploy** a diff that touches only the App stack and web assets, after the preflight passes and the reviewer approves the saved diff. Only for these App-only diffs may the script answer CloudFormation's security-broadening prompt itself, and never for one that rule 4 reserves to the owner. For every other diff a human answers the prompt after owner approval.
+4. **The owner approves the saved diff** before:
+   - any change to the Data, Identity or SdiTest stacks;
+   - any Route 53 record and any Cognito setting;
+   - any change to the sign-up gate;
+   - any App diff that CDK flags as security-broadening and that touches a fiscal-credential resource: the `openfatture/<stage>/aruba/<env>/*` secrets (Aruba Premium credentials and callback key), `openfatture/<stage>/session-cookie-key`, their resource policies, and grants on `DataKey` or `FiscalArchive`;
+   - every change to `arubaEnabled` or to a live-transport endpoint or configuration, including re-enabling after a disable, not only the first enablement.
 5. **Stateful changes deploy alone.** A PR that adds a DynamoDB global secondary index deploys by itself, and the next Data-stack deploy waits until the index is `ACTIVE`. Data-stack deploys are serial, in the order PR-05 → PR-11 → PR-14 → PR-18 → PR-26 → PR-51.
-6. **Retained resources are never renamed or replaced.** Construct IDs of stateful resources, DynamoDB key schemas, immutable Cognito attributes of an existing pool and the SdI TEST trust pins change only through their own reviewed, owner-approved procedure.
+6. **Retained resources never change identity.** Construct IDs of stateful resources, DynamoDB key schemas and immutable Cognito attributes of an existing pool are never changed. A different design means a new resource, as with the `UsersV2` pool ([ADR-0004](adr/0004-identity-stack-and-cognito-pool-v2.md)), and the preflight refuses any replacement.
+7. **The SdI TEST trust pins** change only through the reviewed, owner-approved rotation deploy (OPS-C, roadmap PR-06, [ADR-0009](adr/0009-sdi-test-stack-and-desired-count.md)).
+
+Rule 2's SdiTest identifiers and the fiscal-credential and live-transport items of rule 4 were added in the PR-01 review; they tighten roadmap §8.0 and are recorded there.
 
 No fiscal transmission is part of any deploy. Live transports stay disabled by default and need explicit per-company configuration.
+
+### Until PR-02 merges
+
+`npm run deploy:prod` does not exist yet. Until it does:
+
+- **Never run `npm run infra:deploy`, `npm run deploy` or `cdk deploy '*'` against production.** They re-synthesize the app and deploy `Openfatture-prod-Data` and `Openfatture-prod-App` together, which skips the owner gate on the Data stack. If the `sdiOperatorTenantId` and `sdiReadinessFile` context pair is missing, they also silently remove the operator readiness values from the live API Lambda.
+- Use the frozen-assembly path of the [SdI TEST gateway runbook](../infra/SDI-TEST-GATEWAY.md):
+  1. synthesize the **complete** production context (`stage=prod`, `publicDemo=true`, `multiTenant=true`, the three domain values, the `sdiOperatorTenantId`/`sdiReadinessFile` pair and, when the SdiTest stack is in scope, its `sdi*` context) into a new directory: `npx cdk synth '*' --strict <context> --output <frozen-dir>`;
+  2. run `npx cdk diff '*' --app <frozen-dir> --no-change-set`, save the output and attach it to the PR;
+  3. for an App-only diff (rule 3), deploy that stack alone from the same directory: `npx cdk deploy Openfatture-prod-App --app <frozen-dir> --exclusively`. Any other stack waits for owner approval of the saved diff (rule 4), then deploys from the same directory, one stack at a time and with `--exclusively`.
 
 ## First administrator
 

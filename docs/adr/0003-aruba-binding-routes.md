@@ -31,4 +31,4 @@ SdI does not authenticate the cedente, so the binding is where control of the P.
 
 ## Sintesi (IT)
 
-Si supportano entrambe le modalità di collegamento ad Aruba: Route A (cedente aggiuntivo nel Premium dell'operatore, dati in capo al titolare del Premium) e Route B (delega dal conto Aruba Base dell'azienda, dati in capo all'azienda). Entrambe richiedono la verifica della P.IVA; la delega della Route B vale già come prova. La modalità predefinita per aziende terze attende la revisione legale.
+Si supportano entrambe le modalità di collegamento ad Aruba: Route A (cedente aggiuntivo nel Premium dell'operatore, dati in capo al titolare del Premium) e Route B (delega dall'account Aruba Base dell'azienda, dati in capo all'azienda). Entrambe richiedono la verifica della P.IVA; la delega della Route B vale già come prova. La modalità predefinita per aziende terze attende la revisione legale.
