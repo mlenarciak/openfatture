@@ -122,6 +122,7 @@ function main() {
   if (mode === 'plan') {
     const selection = values.stacks?.split(',').map(role => `Openfatture-${profile.stage}-${role.trim()}`);
     for (const name of selection ?? []) if (!profile.stacks.includes(name)) throw new Error(`--stacks: ${name} is not a stack of the deploy profile`);
+    if (existsSync(out) && !existsSync(path.join(out, 'manifest.json'))) throw new Error(`--out ${out} exists and is not a cloud assembly; refusing to replace it`);
     if (!values['skip-build']) execFileSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
     rmSync(out, { recursive: true, force: true });
     execFileSync(cdk, ['synth', '*', '--strict', '--no-notices', '--quiet', '--output', out, ...contextArguments(profile)], { cwd: infra, env: cdkEnv(profile), stdio: ['ignore', 'ignore', 'inherit'] });
