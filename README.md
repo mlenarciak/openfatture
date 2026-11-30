@@ -102,7 +102,7 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `apps/web` | Vite, React, TanStack Router, Query and Table; Italian UI |
 | `apps/api` | Fastify service, Lambda adapter, local/DynamoDB persistence, authorization |
 | `apps/sdi-gateway` | TEST-only SOAP callback receiver, pinned official WSDL/XSD and isolated durable inbox |
-| `packages/domain` | Zod request contracts and fixed-point money calculations |
+| `packages/domain` | Fiscal vocabulary: code lists, decimal money, identifiers, parties, fiscal profiles, sanitiser; the legacy request contracts |
 | `infra` | Retained data/identity stack, application stack and optional SdI TEST gateway |
 | `docs` | Company onboarding, integration research and AWS review |
 | `docs/references/sdicoop` | Official v1.5 protocol schemas/WSDL and source checksums |

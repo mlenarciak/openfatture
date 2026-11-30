@@ -9,7 +9,13 @@
     "./codes": "./src/codes/index.ts",
     "./money": "./src/money.ts",
     "./identifiers": "./src/identifiers.ts",
-    "./civil-date": "./src/civil-date.ts"
+    "./civil-date": "./src/civil-date.ts",
+    "./issues": "./src/issues.ts",
+    "./sanitize": "./src/sanitize.ts",
+    "./legal-forms": "./src/legal-forms.ts",
+    "./parties": "./src/parties.ts",
+    "./profile": "./src/profile.ts",
+    "./presets": "./src/presets.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

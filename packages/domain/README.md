@@ -2,7 +2,7 @@
 
 [Italiano](README.it.md)
 
-The fiscal vocabulary of OpenFatture: pure TypeScript with no I/O, usable in the browser and in Node. This page covers the domain core added in PR-03. The older invoice helpers in `src/index.ts` still back the current `/api` and are unchanged.
+The fiscal vocabulary of OpenFatture: pure TypeScript with no I/O, usable in the browser and in Node. This page covers the domain core (PR-03) and the parties, legal forms, fiscal profiles, developer presets and sanitiser (PR-08). The older cents-based invoice helpers now live in `src/legacy.ts`. They still back the current `/api` and the demo, are re-exported unchanged from the package root, and are marked `@deprecated`.
 
 ## Code lists (`src/codes`)
 
@@ -69,6 +69,69 @@ Synthetic identities still stay in test mode.
 
 Fiscal dates are `YYYY-MM-DD` in Europe/Rome. Use `todayInRome(now)`, never `new Date().toISOString().slice(0, 10)`: the UTC date is still "yesterday" between 00:00 and 01:00 Italian time (02:00 in summer). `addDays`, `addMonths` and `daysBetween` are calendar arithmetic that does not depend on the host time zone.
 
+## Parties (`src/parties.ts`)
+
+`partySchema` is a Zod union on `type`, for customers and other counterparties:
+
+| `type` | Identity | Delivery | `is_withholding_agent` default |
+| --- | --- | --- | --- |
+| `it_business` | `name`, `vat_number` (checksum, no `IT` prefix), optional `tax_code` | `{ recipient_code }` (7 characters), `{ pec }` or `{ none: true }` (the default, `0000000`) | `true` |
+| `it_entity` | `name`, an 11-digit entity `tax_code`, no VAT number (condominium, association, other body) | as above | `true` |
+| `it_individual` | `first_name`, `last_name`, a 16-character `tax_code` | `0000000`; `courtesy_copy` defaults to `true` | `false` (no field) |
+| `foreign_business` | `name`, `country` (not `IT`), `tax_id` (at most 28 characters) | `XXXXXXX` | `false` (no field) |
+| `foreign_individual` | `first_name`, `last_name`, `country`, **optional** `tax_id` | `XXXXXXX` | `false` (no field) |
+| `public_administration` | `name`, entity `tax_code`, 6-character `office_code`, optional `cig` and `cup` | IPA office | `true` |
+
+- `isWithholdingAgent(party)` returns the party's own flag, else `WITHHOLDING_AGENT_DEFAULTS[type]`. The flag can be set to `false`, for example for a forfettario customer, who withholds nothing.
+- A foreign consumer without `tax_id` is valid. The derivation uses the company's `foreign_consumer_placeholder` instead and warns (U-22).
+- Identifiers are normalised (spaces removed, upper case) and never truncated. A recipient code of `0000000` or `XXXXXXX` is refused: use `{ none: true }` or a foreign party. A PEC at an SdI mailbox (`sdiXX@pec.fatturapa.it`) is refused (00330).
+- Text fields accept any Unicode, but must fit their FatturaPA element **after** the sanitiser: a name is checked against Denominazione (80 characters), Nome and Cognome (60), Indirizzo and Comune (60), NumeroCivico (8). The schema keeps the text as typed; `sanitizeParty(party)` returns the projected party and the change report, with pointers such as `/address/street`.
+- `italianAddressSchema` and `foreignAddressSchema` are the address shapes. The names `Address` and `Company` stay with the legacy exports.
+- Every object is strict: an unknown key such as `vatNumber` is an error.
+
+## Legal forms (`src/legal-forms.ts`)
+
+`legalFormList` describes the eleven legal forms with IT/EN labels and four flags: `natural_person`, `registro_imprese` (REA and PEC required), `professional_allowed` (withholding and cassa allowed) and `professional_only`. The Registro Imprese forms are SRL, SRLS, SPA, SAPA, SNC, SAS and cooperative. A studio associato is professional with no REA; an association or other entity has no REA requirement.
+
+## Company fiscal profile (`src/profile.ts`)
+
+The profile has two tiers (UX-01):
+
+- **invoice-critical** (`invoiceCriticalProfileSchema`, fields in `INVOICE_CRITICAL_FIELDS`): segment, legal form, regime, `activity_kind` (`professional` or `business`), identity, seat, REA, contacts, bank accounts, social security, and the `forfettario` or `ordinario` settings. Onboarding collects only this;
+- **cockpit-critical** (`cockpit`, fields in `COCKPIT_FIELDS`): ATECO codes and coefficient, start date and start-up rate with its attestation, Gestione separata rate, health flag, linked parties, eligibility flags, collections so far, foreign suppliers and VIES. `pendingCockpitCards(profile)` lists the dashboard cards still to complete.
+
+`companyFiscalProfileSchema` validates both tiers. Both schemas apply the segment invariants of `profileIssues(profile)`, and each issue's code is the Zod issue message:
+
+- forfettario ⇒ RF19 and an individual; ordinario ⇒ an individual; società ⇒ any other legal form;
+- RF02 is recognised and refused with `regime.rf02.not_supported`. Other regimes give `regime.not_supported`, and RF21 is not accepted;
+- REA and PEC are required only for the Registro Imprese forms;
+- a studio associato is professional: withholding and a cassa block are allowed. Withholding and the cassa block are refused for businesses;
+- the cassa type follows the social-security scheme: TC22 for Gestione separata (the INPS 4% recharge), or the enrolled cassa. The forfettario INPS recharge needs Gestione separata;
+- individuals and studi associati state their social-security scheme (`unknown` is allowed); with several bank accounts, exactly one is the default.
+
+The [U] settings have no hidden defaults:
+
+- `forfettarioSettings(partial)` fills the forfettario settings and lists each default it applied, with its register ID: U-05 `eu_services_nature`, U-19 `recharge_in_social_security_base`, U-20 `eu_services_reverse_charge_note`, U-23 `c67_on_business_invoices`;
+- `profileUncertainSettings(profile)` lists every [U] setting in effect, U-13 (withholding causale) and U-22 (`foreign_consumer_placeholder`, which has no default) included.
+
+## Developer presets (`src/presets.ts`)
+
+`developerPresets` lists the four sandbox presets of the developer path, with IT/EN labels: forfettario professional, forfettario trader, SRL, and RF01 professional with RT01. `createPresetProfile(id, { seed })` returns a validated profile with a synthetic identity: the Partita IVA has the synthetic office code, a personal codice fiscale starts with `XXX`, names say "Sandbox" and emails end in `.invalid`. `isSyntheticProfile` checks the marker.
+
+## Sanitiser (`src/sanitize.ts`)
+
+`sanitizeText(value, field, { pointer, truncate })` projects text onto the charset of a FatturaPA element: BasicLatin, or BasicLatin plus Latin-1 for the `String*LatinType` elements. `FATTURAPA_TEXT_FIELDS` lists the elements with their limits.
+
+- `’` → `'`, `“”` → `"`, `€` → `EUR`, `–—` → `-`, `…` → `...`, NBSP and the other Unicode spaces → space, letters outside the charset lose their marks (`ś` → `s`, `Ł` → `L`), emoji and control and invisible characters are removed. Text is trimmed and runs of spaces collapse.
+- Every change has a report entry: pointer, offset, original text, replacement, code points and reason.
+- **It never truncates on its own.** Text still too long gives `text_too_long`; `truncate: true`, set after the user confirmed, cuts it with a `truncated` entry.
+- **Identifiers are never changed** (Numero, NumeroREA, IdCodice): they are only checked.
+- It is idempotent: a fast-check property checks `sanitize(sanitize(x)) = sanitize(x)` and that the result always fits the charset.
+
+## Issue messages (`src/issues.ts`)
+
+`DOMAIN_ISSUES` holds an IT and an EN message for every issue code that parties, profiles and the sanitiser raise, with the source and the SdI error where there is one. `domainIssueMessage(code, locale)` looks one up.
+
 ## Tests
 
-Run `npm test -w @openfatture/domain`. The suite uses vitest, plus fast-check properties for money round-trips, canonicalisation idempotence, rounding symmetry, synthetic identifiers and the EU summer-time rule.
+Run `npm test -w @openfatture/domain`. The suite uses vitest, plus fast-check properties for money round-trips, canonicalisation idempotence, rounding symmetry, synthetic identifiers, the EU summer-time rule, sanitiser idempotence and the developer presets.

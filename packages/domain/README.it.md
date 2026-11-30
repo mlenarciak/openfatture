@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Il vocabolario fiscale di OpenFatture: TypeScript puro senza I/O, utilizzabile nel browser e in Node. Questa pagina descrive il nucleo di dominio introdotto con la PR-03. Le funzioni di fattura precedenti in `src/index.ts` servono ancora l'attuale `/api` e restano invariate.
+Il vocabolario fiscale di OpenFatture: TypeScript puro senza I/O, utilizzabile nel browser e in Node. Questa pagina descrive il nucleo di dominio (PR-03) e i soggetti, le forme giuridiche, i profili fiscali, i preset per sviluppatori e il sanitizzatore (PR-08). Le funzioni di fattura precedenti, basate sui centesimi, ora si trovano in `src/legacy.ts`. Servono ancora l'attuale `/api` e la demo, sono riesportate invariate dalla radice del pacchetto e sono marcate `@deprecated`.
 
 ## Liste di codici (`src/codes`)
 
@@ -69,6 +69,69 @@ Le identità sintetiche restano comunque in modalità test.
 
 Le date fiscali sono `AAAA-MM-GG` nel fuso Europe/Rome. Si usa `todayInRome(now)`, mai `new Date().toISOString().slice(0, 10)`: la data UTC è ancora "ieri" tra le 00:00 e l'01:00 ora italiana (le 02:00 in estate). `addDays`, `addMonths` e `daysBetween` fanno aritmetica di calendario, indipendente dal fuso orario della macchina.
 
+## Soggetti (`src/parties.ts`)
+
+`partySchema` è un'unione Zod su `type`, per i clienti e le altre controparti:
+
+| `type` | Identità | Recapito | Valore predefinito di `is_withholding_agent` |
+| --- | --- | --- | --- |
+| `it_business` | `name`, `vat_number` (cifra di controllo, senza prefisso `IT`), `tax_code` facoltativo | `{ recipient_code }` (7 caratteri), `{ pec }` oppure `{ none: true }` (predefinito, `0000000`) | `true` |
+| `it_entity` | `name`, `tax_code` numerico a 11 cifre, nessuna Partita IVA (condominio, associazione, altro ente) | come sopra | `true` |
+| `it_individual` | `first_name`, `last_name`, `tax_code` a 16 caratteri | `0000000`; `courtesy_copy` è `true` per impostazione predefinita | `false` (nessun campo) |
+| `foreign_business` | `name`, `country` (diverso da `IT`), `tax_id` (al massimo 28 caratteri) | `XXXXXXX` | `false` (nessun campo) |
+| `foreign_individual` | `first_name`, `last_name`, `country`, `tax_id` **facoltativo** | `XXXXXXX` | `false` (nessun campo) |
+| `public_administration` | `name`, `tax_code` dell'ente, `office_code` di 6 caratteri, `cig` e `cup` facoltativi | ufficio IPA | `true` |
+
+- `isWithholdingAgent(party)` restituisce il valore del soggetto, altrimenti `WITHHOLDING_AGENT_DEFAULTS[type]`. Si può impostare a `false`, per esempio per un cliente forfettario, che non opera ritenute.
+- Un consumatore estero senza `tax_id` è valido. La derivazione usa al suo posto il `foreign_consumer_placeholder` dell'azienda e mostra un avviso (U-22).
+- Gli identificativi sono normalizzati (senza spazi, in maiuscolo) e non vengono mai accorciati. Il codice destinatario `0000000` o `XXXXXXX` è rifiutato: si usa `{ none: true }` oppure un soggetto estero. Una PEC del Sistema di Interscambio (`sdiXX@pec.fatturapa.it`) è rifiutata (00330).
+- I campi di testo accettano qualunque carattere Unicode, ma devono rientrare nel loro elemento FatturaPA **dopo** il sanitizzatore: un nome si confronta con Denominazione (80 caratteri), Nome e Cognome (60), Indirizzo e Comune (60), NumeroCivico (8). Lo schema conserva il testo come è stato scritto; `sanitizeParty(party)` restituisce il soggetto proiettato e il resoconto delle modifiche, con puntatori come `/address/street`.
+- `italianAddressSchema` e `foreignAddressSchema` sono le forme degli indirizzi. I nomi `Address` e `Company` restano alle esportazioni precedenti.
+- Ogni oggetto è rigoroso: una chiave sconosciuta come `vatNumber` è un errore.
+
+## Forme giuridiche (`src/legal-forms.ts`)
+
+`legalFormList` descrive le undici forme giuridiche con etichette IT/EN e quattro indicatori: `natural_person`, `registro_imprese` (REA e PEC obbligatori), `professional_allowed` (ritenuta e cassa ammesse) e `professional_only`. Le forme iscritte al Registro delle Imprese sono SRL, SRLS, SPA, SAPA, SNC, SAS e cooperativa. Uno studio associato è professionale e non ha REA; un'associazione o un altro ente non ha l'obbligo del REA.
+
+## Profilo fiscale dell'azienda (`src/profile.ts`)
+
+Il profilo ha due livelli (UX-01):
+
+- **dati per la fattura** (`invoiceCriticalProfileSchema`, campi in `INVOICE_CRITICAL_FIELDS`): segmento, forma giuridica, regime, `activity_kind` (`professional` o `business`), identità, sede, REA, contatti, conti bancari, previdenza e le impostazioni `forfettario` oppure `ordinario`. L'onboarding raccoglie solo questi;
+- **dati per il cruscotto** (`cockpit`, campi in `COCKPIT_FIELDS`): codici ATECO e coefficiente, data di inizio e aliquota di avvio con la relativa attestazione, aliquota della Gestione separata, attività sanitaria, soggetti collegati, requisiti, incassi dell'anno, fornitori esteri e VIES. `pendingCockpitCards(profile)` elenca le schede del cruscotto ancora da completare.
+
+`companyFiscalProfileSchema` valida entrambi i livelli. Entrambi gli schemi applicano i vincoli di segmento di `profileIssues(profile)`, e il codice di ogni problema è il messaggio della issue Zod:
+
+- forfettario ⇒ RF19 e persona fisica; ordinario ⇒ persona fisica; società ⇒ qualunque altra forma giuridica;
+- RF02 è riconosciuto e rifiutato con `regime.rf02.not_supported`. Gli altri regimi danno `regime.not_supported`, e RF21 non è accettato;
+- REA e PEC sono obbligatori solo per le forme iscritte al Registro delle Imprese;
+- uno studio associato è professionale: ritenuta e blocco cassa sono ammessi. Ritenuta e blocco cassa sono rifiutati per le imprese;
+- il tipo di cassa segue la gestione previdenziale: TC22 per la Gestione separata (la rivalsa INPS del 4%), oppure la cassa di iscrizione. La rivalsa INPS del forfettario richiede la Gestione separata;
+- persone fisiche e studi associati indicano la gestione previdenziale (`unknown` è ammesso); con più conti bancari, esattamente uno è predefinito.
+
+Le impostazioni [U] non hanno valori predefiniti nascosti:
+
+- `forfettarioSettings(partial)` completa le impostazioni del forfettario ed elenca ogni valore predefinito applicato, con il suo ID del registro: U-05 `eu_services_nature`, U-19 `recharge_in_social_security_base`, U-20 `eu_services_reverse_charge_note`, U-23 `c67_on_business_invoices`;
+- `profileUncertainSettings(profile)` elenca ogni impostazione [U] in vigore, compresi U-13 (causale della ritenuta) e U-22 (`foreign_consumer_placeholder`, che non ha un valore predefinito).
+
+## Preset per sviluppatori (`src/presets.ts`)
+
+`developerPresets` elenca i quattro preset sandbox del percorso sviluppatore, con etichette IT/EN: forfettario professionista, forfettario commerciante, SRL, e professionista RF01 con RT01. `createPresetProfile(id, { seed })` restituisce un profilo validato con un'identità sintetica: la Partita IVA ha il codice ufficio sintetico, un codice fiscale personale inizia con `XXX`, i nomi contengono "Sandbox" e le email finiscono in `.invalid`. `isSyntheticProfile` verifica il marcatore.
+
+## Sanitizzatore (`src/sanitize.ts`)
+
+`sanitizeText(valore, campo, { pointer, truncate })` proietta un testo sull'insieme di caratteri di un elemento FatturaPA: BasicLatin, oppure BasicLatin più Latin-1 per gli elementi `String*LatinType`. `FATTURAPA_TEXT_FIELDS` elenca gli elementi con i loro limiti.
+
+- `’` → `'`, `“”` → `"`, `€` → `EUR`, `–—` → `-`, `…` → `...`, lo spazio unificatore e gli altri spazi Unicode → spazio, le lettere fuori dall'insieme perdono i segni diacritici (`ś` → `s`, `Ł` → `L`), emoji e caratteri di controllo o invisibili vengono rimossi. Il testo viene ripulito dagli spazi iniziali e finali, e gli spazi ripetuti diventano uno.
+- Ogni modifica ha una voce nel resoconto: puntatore, posizione, testo originale, sostituzione, code point e motivo.
+- **Non accorcia mai da solo.** Un testo ancora troppo lungo dà `text_too_long`; `truncate: true`, impostato dopo la conferma dell'utente, lo taglia con una voce `truncated`.
+- **Gli identificativi non vengono mai modificati** (Numero, NumeroREA, IdCodice): vengono solo controllati.
+- È idempotente: una proprietà fast-check verifica che `sanitize(sanitize(x)) = sanitize(x)` e che il risultato rientri sempre nell'insieme di caratteri.
+
+## Messaggi dei problemi (`src/issues.ts`)
+
+`DOMAIN_ISSUES` contiene un messaggio IT e uno EN per ogni codice di problema sollevato da soggetti, profili e sanitizzatore, con la fonte e l'errore SdI quando esiste. `domainIssueMessage(codice, lingua)` ne restituisce uno.
+
 ## Test
 
-Si eseguono con `npm test -w @openfatture/domain`. La suite usa vitest, più le proprietà fast-check su andata e ritorno degli importi, idempotenza della forma canonica, simmetria dell'arrotondamento, identificativi sintetici e regola europea dell'ora legale.
+Si eseguono con `npm test -w @openfatture/domain`. La suite usa vitest, più le proprietà fast-check su andata e ritorno degli importi, idempotenza della forma canonica, simmetria dell'arrotondamento, identificativi sintetici, regola europea dell'ora legale, idempotenza del sanitizzatore e preset per sviluppatori.
