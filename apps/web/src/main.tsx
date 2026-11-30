@@ -3,19 +3,29 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { authenticated, loadConfig } from './auth';
+import { initI18n, subscribeLocale, useI18n } from './i18n';
 import { AuthErrorScreen, PublicEntry } from './public-entry';
 import './styles.css';
 
+/** Shown only when no catalogue can be downloaded (the network is gone), so it carries both languages. */
+const BOOT_FAILURE = 'Openfatture non si è caricato: controlla la connessione e ricarica la pagina. · Openfatture did not load: check your connection and reload the page.';
+
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } } });
-// Public visitors load the entry screens first; workspace tables/forms load on entry.
-const AppShell = lazy(() => import('./pages').then(module => ({ default: module.AppShell })));
-const Overview = lazy(() => import('./pages').then(module => ({ default: module.Overview })));
-const Documents = lazy(() => import('./pages').then(module => ({ default: module.Documents })));
-const Clients = lazy(() => import('./pages').then(module => ({ default: module.Clients })));
-const Payments = lazy(() => import('./pages').then(module => ({ default: module.Payments })));
-const Connections = lazy(() => import('./pages').then(module => ({ default: module.Connections })));
+// Public visitors load the entry screens first; the workspace shell and its features load on entry.
+const screens = () => import('./app/workspace-screens');
+const AppShell = lazy(() => screens().then(module => ({ default: module.AppShell })));
+const Overview = lazy(() => screens().then(module => ({ default: module.Overview })));
+const Documents = lazy(() => screens().then(module => ({ default: module.Documents })));
+const Clients = lazy(() => screens().then(module => ({ default: module.Clients })));
+const Payments = lazy(() => screens().then(module => ({ default: module.Payments })));
+const Connections = lazy(() => screens().then(module => ({ default: module.Connections })));
 function EntryShell() {
-  return authenticated() ? <Suspense fallback={<main className="boot-error" role="status">Caricamento del tuo spazio…</main>}><AppShell /></Suspense> : <PublicEntry />;
+  const { t } = useI18n();
+  return authenticated() ? <Suspense fallback={<main className="boot-error" role="status">{t('common.loadingWorkspaceEllipsis')}</main>}><AppShell /></Suspense> : <PublicEntry />;
+}
+function NotFound() {
+  const { t } = useI18n();
+  return <main className="empty-state"><h1>{t('common.notFound.title')}</h1><a href="/">{t('common.notFound.back')}</a></main>;
 }
 const rootRoute = createRootRoute({ component: EntryShell });
 const routes = [
@@ -27,8 +37,21 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/payments', component: Payments }),
   createRoute({ getParentRoute: () => rootRoute, path: '/connections', component: Connections }),
 ];
-const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: () => <main className="empty-state"><h1>Pagina non trovata</h1><a href="/">Torna alla panoramica</a></main> });
+const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
+// Data the browser demo generates (activity labels, channel descriptions) is written in the current language:
+// refetch it after a switch. Legacy `/api` responses are Italian either way (see apps/web/README.md).
+subscribeLocale(() => void queryClient.invalidateQueries());
+
 const root = createRoot(document.getElementById('root')!);
-loadConfig().then(() => root.render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>)).catch((error: Error) => root.render(<AuthErrorScreen message={error.message} />));
+// The catalogue and config.json load in parallel; nothing renders before both settle, so a visitor never sees the
+// page change language after it appears. An error screen re-reads its message in the loaded language.
+const i18nReady = initI18n();
+Promise.all([i18nReady, loadConfig()])
+  .then(() => root.render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>))
+  .catch(async (error: Error) => {
+    try { await i18nReady; }
+    catch { document.getElementById('root')!.textContent = BOOT_FAILURE; return; }
+    root.render(<AuthErrorScreen error={error} />);
+  });

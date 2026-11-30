@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useItalian } from './italian';
 import type { Company, Document } from '@openfatture/domain';
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -12,8 +13,8 @@ let fetchMock: ReturnType<typeof vi.fn>;
 let locationMock: { hostname: string; pathname: string; search: string; assign: ReturnType<typeof vi.fn> };
 let downloaded: Blob | undefined;
 let anchor: { href: string; download: string; click: ReturnType<typeof vi.fn> };
-beforeEach(() => {
-  vi.resetModules(); vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-12T12:00:00.000Z'));
+beforeEach(async () => {
+  vi.resetModules(); await useItalian(); vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-12T12:00:00.000Z'));
   locationMock = { hostname: 'openfatture.example', pathname: '/', search: '', assign: vi.fn() };
   fetchMock = vi.fn(async () => new Response(JSON.stringify(runtime), { status: 200 }));
   vi.stubGlobal('fetch', fetchMock); vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('location', locationMock); vi.stubGlobal('history', { replaceState: vi.fn() });

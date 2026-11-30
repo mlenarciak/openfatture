@@ -5,6 +5,7 @@ import {
 } from '@openfatture/domain';
 import { createDemoTenants, demoCompanyIds } from './demo-fixtures';
 import { createDemoXml } from './demo-xml';
+import { t } from './i18n';
 
 export const DEMO_STORAGE_KEY = 'openfatture.browser-demo.v1';
 const storageVersion = 1;
@@ -33,18 +34,18 @@ export class DemoError extends Error {
 }
 function storage(): Storage {
   try { return globalThis.sessionStorage; }
-  catch { throw new DemoError(503, 'DEMO_STORAGE_UNAVAILABLE', 'Consenti la memoria di sessione del browser per provare la demo.'); }
+  catch { throw new DemoError(503, 'DEMO_STORAGE_UNAVAILABLE', t('demo.errors.storageBlocked')); }
 }
 function write(snapshot: Snapshot): void {
   const checked = snapshotSchema.safeParse(snapshot);
-  if (!checked.success) throw new DemoError(413, 'DEMO_CAPACITY_REACHED', 'La demo ha raggiunto il limite locale. Ripristina i dati di esempio per continuare.');
+  if (!checked.success) throw new DemoError(413, 'DEMO_CAPACITY_REACHED', t('demo.errors.capacity'));
   try { storage().setItem(DEMO_STORAGE_KEY, JSON.stringify(checked.data)); }
-  catch (error) { if (error instanceof DemoError) throw error; throw new DemoError(507, 'DEMO_STORAGE_FULL', 'Memoria della demo non disponibile. Ripristina i dati di esempio o consenti la memoria di sessione.'); }
+  catch (error) { if (error instanceof DemoError) throw error; throw new DemoError(507, 'DEMO_STORAGE_FULL', t('demo.errors.storageFull')); }
 }
 function read(): Snapshot {
   let raw: string | null;
   try { raw = storage().getItem(DEMO_STORAGE_KEY); }
-  catch (error) { if (error instanceof DemoError) throw error; throw new DemoError(503, 'DEMO_STORAGE_UNAVAILABLE', 'La memoria di sessione non è disponibile.'); }
+  catch (error) { if (error instanceof DemoError) throw error; throw new DemoError(503, 'DEMO_STORAGE_UNAVAILABLE', t('demo.errors.storageUnavailable')); }
   if (raw && raw.length <= 2_000_000) {
     try { const result = snapshotSchema.safeParse(JSON.parse(raw)); if (result.success) return result.data; }
     catch { /* Invalid or obsolete browser state is replaced with synthetic fixtures below. */ }
@@ -55,34 +56,35 @@ function read(): Snapshot {
 }
 function selected(snapshot: Snapshot, companyId?: string): TenantState {
   const tenant = snapshot.tenants.find(tenant => tenant.company.id === (companyId ?? demoCompanyIds[0]));
-  if (!tenant) throw new DemoError(403, 'COMPANY_FORBIDDEN', 'Questa azienda non appartiene alla demo.');
+  if (!tenant) throw new DemoError(403, 'COMPANY_FORBIDDEN', t('demo.errors.companyForbidden'));
   return tenant;
 }
 function body(options: RequestInit): unknown {
-  if (typeof options.body !== 'string' || options.body.length > 256 * 1024) throw new DemoError(400, 'VALIDATION_ERROR', 'Controlla i dati inseriti.');
+  if (typeof options.body !== 'string' || options.body.length > 256 * 1024) throw new DemoError(400, 'VALIDATION_ERROR', t('demo.errors.checkInput'));
   try { return JSON.parse(options.body); }
-  catch { throw new DemoError(400, 'VALIDATION_ERROR', 'I dati inseriti non sono validi.'); }
+  catch { throw new DemoError(400, 'VALIDATION_ERROR', t('demo.errors.invalidInput')); }
 }
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
-  if (!result.success) throw new DemoError(400, 'VALIDATION_ERROR', 'Controlla i dati inseriti: campi obbligatori, date e importi devono essere validi.');
+  if (!result.success) throw new DemoError(400, 'VALIDATION_ERROR', t('errors.validation'));
   return result.data;
 }
 function findDocument(tenant: TenantState, id: string) {
   const document = tenant.documents.find(document => document.id === id);
-  if (!document) throw new DemoError(404, 'DOCUMENT_NOT_FOUND', 'Documento non trovato nella demo selezionata.');
+  if (!document) throw new DemoError(404, 'DOCUMENT_NOT_FOUND', t('demo.errors.documentNotFound'));
   return document;
 }
 function save(snapshot: Snapshot, tenant: TenantState) { tenant.version += 1; write(snapshot); }
-const disabledIntegrations: Integration[] = [
-  { id: 'sdi-channel', name: 'Canale SdI · Ambiente di test', status: 'not_configured', description: 'Solo simulazione. Certificati operatore ed endpoint riservati non sono disponibili nella demo; nessun invio o ricezione fiscale.', capabilities: ['Ricezione e notifiche (simulazione)', 'Produzione disabilitata'] },
-  { id: 'sdicoop', name: 'Agenzia delle Entrate · SMTS', status: 'not_configured', description: 'Demo senza collegamento all’Agenzia. Le richieste restano in questa scheda.', capabilities: ['Download fatture (simulazione locale)', 'Corrispettivi (simulazione locale)', 'Elenchi bollo A/B (simulazione locale)'] },
-  { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non disponibile nella demo.', capabilities: [] },
+// Written in the current language at request time; the shell refetches after a language switch.
+const disabledIntegrations = (): Integration[] => [
+  { id: 'sdi-channel', name: t('demo.integrations.sdiChannel.name'), status: 'not_configured', description: t('demo.integrations.sdiChannel.description'), capabilities: [t('demo.integrations.sdiChannel.receiving'), t('demo.integrations.sdiChannel.productionDisabled')] },
+  { id: 'sdicoop', name: t('demo.integrations.sdicoop.name'), status: 'not_configured', description: t('demo.integrations.sdicoop.description'), capabilities: [t('demo.integrations.sdicoop.invoices'), t('demo.integrations.sdicoop.receipts'), t('demo.integrations.sdicoop.stampDuty')] },
+  { id: 'conservation', name: t('demo.integrations.conservation.name'), status: 'unavailable', description: t('demo.integrations.conservation.description'), capabilities: [] },
 ];
 
 /** Browser-only synthetic workspace. This adapter never sends requests or reads authentication credentials. */
 export async function demoRequest<T>(path: string, options: RequestInit = {}, companyId?: string): Promise<T> {
-  if (!path.startsWith('/') || path.startsWith('//')) throw new DemoError(404, 'NOT_FOUND', 'Percorso demo non disponibile.');
+  if (!path.startsWith('/') || path.startsWith('//')) throw new DemoError(404, 'NOT_FOUND', t('demo.errors.pathUnavailable'));
   const url = new URL(path, 'https://demo.openfatture.invalid');
   const method = (options.method ?? 'GET').toUpperCase();
   const snapshot = read();
@@ -95,7 +97,7 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
     case 'GET /api/clients': result = tenant.clients; break;
     case 'POST /api/clients': {
       const input = parse(clientInputSchema, body(options));
-      if (tenant.clients.some(client => client.vatNumber === input.vatNumber)) throw new DemoError(409, 'CLIENT_EXISTS', 'Esiste già un cliente con questa partita IVA.');
+      if (tenant.clients.some(client => client.vatNumber === input.vatNumber)) throw new DemoError(409, 'CLIENT_EXISTS', t('demo.errors.clientExists'));
       result = { ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
       tenant.clients.unshift(result as TenantState['clients'][number]); save(snapshot, tenant); break;
     }
@@ -105,8 +107,8 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
     }
     case 'POST /api/documents': {
       const input = parse(documentInputSchema, body(options)); const client = tenant.clients.find(client => client.id === input.clientId);
-      if (!client) throw new DemoError(400, 'INVALID_CLIENT', 'Scegli un cliente di questa azienda demo.');
-      let totals; try { totals = calculateTotals(input.lines); } catch { throw new DemoError(422, 'DOCUMENT_LIMIT_EXCEEDED', 'L’importo supera il limite supportato.'); }
+      if (!client) throw new DemoError(400, 'INVALID_CLIENT', t('demo.errors.invalidClient'));
+      let totals; try { totals = calculateTotals(input.lines); } catch { throw new DemoError(422, 'DOCUMENT_LIMIT_EXCEEDED', t('demo.errors.amountLimit')); }
       const timestamp = new Date().toISOString(); tenant.sequence += 1;
       const document = { ...input, ...totals, id: crypto.randomUUID(), number: `${String(tenant.sequence).padStart(3, '0')}/${input.date.slice(0, 4)}`, clientName: client.name, status: 'draft' as const, paidCents: 0, createdAt: timestamp, updatedAt: timestamp, version: 1 };
       tenant.documents.unshift(document); result = document; save(snapshot, tenant); break;
@@ -120,14 +122,14 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
       // Keys live only in this company's tab-local state. They are never shared with an API.
       const existing = tenant.payments.find(payment => payment.id === paymentId);
       if (existing) {
-        if (existing.documentId !== input.documentId || existing.amountCents !== input.amountCents || existing.date !== input.date || existing.method !== input.method || existing.reference !== input.reference) throw new DemoError(409, 'IDEMPOTENCY_KEY_REUSED', 'Questa chiave è già stata usata per un altro pagamento.');
+        if (existing.documentId !== input.documentId || existing.amountCents !== input.amountCents || existing.date !== input.date || existing.method !== input.method || existing.reference !== input.reference) throw new DemoError(409, 'IDEMPOTENCY_KEY_REUSED', t('demo.errors.idempotencyReused'));
         result = existing; break;
       }
       const document = tenant.documents.find(document => document.id === input.documentId);
-      if (!document) throw new DemoError(400, 'INVALID_DOCUMENT', 'Documento non disponibile in questa azienda demo.');
-      if (document.kind !== 'invoice' || ['draft', 'rejected'].includes(document.status)) throw new DemoError(409, 'DOCUMENT_NOT_PAYABLE', 'Segna la fattura come pronta prima di registrare un incasso.');
-      if (input.amountCents > document.totalCents - document.paidCents) throw new DemoError(409, 'OVERPAYMENT', 'L’incasso supera l’importo ancora da saldare.');
-      if (input.date > todayInRome()) throw new DemoError(400, 'FUTURE_PAYMENT', 'La data dell’incasso non può essere futura.');
+      if (!document) throw new DemoError(400, 'INVALID_DOCUMENT', t('demo.errors.invalidDocument'));
+      if (document.kind !== 'invoice' || ['draft', 'rejected'].includes(document.status)) throw new DemoError(409, 'DOCUMENT_NOT_PAYABLE', t('demo.errors.notPayable'));
+      if (input.amountCents > document.totalCents - document.paidCents) throw new DemoError(409, 'OVERPAYMENT', t('demo.errors.overpayment'));
+      if (input.date > todayInRome()) throw new DemoError(400, 'FUTURE_PAYMENT', t('demo.errors.futurePayment'));
       const payment = { ...input, id: paymentId, documentNumber: document.number, clientName: document.clientName, createdAt: new Date().toISOString() };
       document.paidCents += input.amountCents; if (document.paidCents === document.totalCents) document.status = 'paid'; document.version += 1; document.updatedAt = payment.createdAt;
       tenant.payments.unshift(payment); result = payment; save(snapshot, tenant); break;
@@ -135,28 +137,28 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
     case 'GET /api/bulk-jobs': result = tenant.bulkJobs; break;
     case 'POST /api/bulk-jobs': {
       const input = parse(bulkJobInputSchema, body(options));
-      const job = { ...input, id: crypto.randomUUID(), status: 'awaiting_configuration' as const, createdAt: new Date().toISOString(), records: 0, message: 'DEMO: richiesta salvata solo in questa scheda. Nessun invio all’Agenzia, nessun archivio scaricato.' };
+      const job = { ...input, id: crypto.randomUUID(), status: 'awaiting_configuration' as const, createdAt: new Date().toISOString(), records: 0, message: t('demo.bulkJobMessage') };
       tenant.bulkJobs.unshift(job); result = job; save(snapshot, tenant); break;
     }
-    case 'GET /api/integrations': result = disabledIntegrations; break;
+    case 'GET /api/integrations': result = disabledIntegrations(); break;
     default: {
       const match = url.pathname.match(/^\/api\/documents\/([^/]+)(?:\/(issue|xml))?$/);
-      if (!match) throw new DemoError(404, 'NOT_FOUND', 'Operazione non disponibile nella demo.');
+      if (!match) throw new DemoError(404, 'NOT_FOUND', t('demo.errors.operationUnavailable'));
       const document = findDocument(tenant, match[1]!);
       if (method === 'GET' && !match[2]) { result = document; break; }
       if (method === 'GET' && match[2] === 'xml') { result = xmlFor(tenant, document.id); break; }
       if (method === 'POST' && match[2] === 'issue') {
-        if (document.status !== 'draft') throw new DemoError(409, 'INVALID_DOCUMENT_STATE', 'Solo una bozza può essere segnata come pronta.');
+        if (document.status !== 'draft') throw new DemoError(409, 'INVALID_DOCUMENT_STATE', t('demo.errors.onlyDraft'));
         document.status = 'ready'; document.version += 1; document.updatedAt = new Date().toISOString(); result = document; save(snapshot, tenant); break;
       }
-      throw new DemoError(404, 'NOT_FOUND', 'Operazione non disponibile nella demo.');
+      throw new DemoError(404, 'NOT_FOUND', t('demo.errors.operationUnavailable'));
     }
   }
   return structuredClone(result) as T;
 }
 function xmlFor(tenant: TenantState, id: string): string {
   const document = findDocument(tenant, id);
-  if (document.kind === 'quote') throw new DemoError(422, 'NOT_A_FISCAL_DOCUMENT', 'I preventivi non vengono esportati come fattura XML.');
+  if (document.kind === 'quote') throw new DemoError(422, 'NOT_A_FISCAL_DOCUMENT', t('demo.errors.quoteNoXml'));
   const client = tenant.clients.find(client => client.id === document.clientId)!;
   return createDemoXml(tenant.company, client, document);
 }
@@ -173,9 +175,9 @@ function dashboard(tenant: TenantState): Dashboard {
     monthly: months.map(month => ({ month, invoicedCents: issued.filter(document => document.date.startsWith(month)).reduce((sum, document) => sum + signedNet(document), 0), collectedCents: tenant.payments.filter(payment => payment.date.startsWith(month)).reduce((sum, payment) => sum + payment.amountCents, 0) })),
     recentDocuments: [...tenant.documents].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5), upcomingPayments: [...outstanding].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5),
     activity: [
-      ...tenant.documents.map(document => ({ id: document.id, label: `${document.status === 'draft' ? 'Bozza creata' : 'Documento demo'} · ${document.number} · ${document.clientName}`, date: document.updatedAt, type: 'document' as const })),
-      ...tenant.payments.map(payment => ({ id: payment.id, label: `Incasso demo registrato · ${payment.documentNumber}`, date: payment.createdAt, type: 'payment' as const })),
-      ...tenant.bulkJobs.map(job => ({ id: job.id, label: 'Richiesta demo salvata localmente', date: job.createdAt, type: 'bulk' as const })),
+      ...tenant.documents.map(document => ({ id: document.id, label: t(document.status === 'draft' ? 'demo.activity.draftCreated' : 'demo.activity.document', { number: document.number, client: document.clientName }), date: document.updatedAt, type: 'document' as const })),
+      ...tenant.payments.map(payment => ({ id: payment.id, label: t('demo.activity.payment', { number: payment.documentNumber }), date: payment.createdAt, type: 'payment' as const })),
+      ...tenant.bulkJobs.map(job => ({ id: job.id, label: t('demo.activity.bulk'), date: job.createdAt, type: 'bulk' as const })),
     ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7),
   };
 }

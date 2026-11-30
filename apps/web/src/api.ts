@@ -1,4 +1,6 @@
 import { getConfig, getToken, isPublicDemo } from './auth';
+import { LocalizedError, t } from './i18n';
+import { saveBlob } from './lib/download';
 
 let companyId: string | undefined;
 export const selectCompany = (id: string) => { companyId = id; };
@@ -23,7 +25,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   const response = await fetch(`${getConfig().apiBaseUrl.replace(/\/$/, '')}${path}`, { ...options, headers });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: { message?: string; code?: string; requestId?: string }; message?: string; requestId?: string };
-    const message = body.error?.code === 'VALIDATION_ERROR' ? 'Controlla i dati inseriti: campi obbligatori, date e importi devono essere validi.' : body.error?.message || body.message || `Richiesta non riuscita (${response.status})`;
+    const message = body.error?.code === 'VALIDATION_ERROR' ? t('errors.validation') : body.error?.message || body.message || t('errors.requestFailed', { status: String(response.status) });
     throw new ApiError(message, response.status, body.error?.requestId ?? body.requestId);
   }
   if (response.status === 204) return undefined as T;
@@ -41,12 +43,10 @@ export async function downloadXml(id: string) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (companyId) headers.set('X-Company-Id', companyId);
   const response = await fetch(`${getConfig().apiBaseUrl.replace(/\/$/, '')}/api/documents/${id}/xml`, { headers });
-  if (!response.ok) throw new Error('Impossibile scaricare il file XML.');
+  if (!response.ok) throw new LocalizedError('errors.xmlDownload');
   saveXml(await response.blob(), id);
 }
 
 function saveXml(blob: Blob, id: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a'); link.href = url; link.download = `bozza-fattura-${id}.xml`; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(blob, t('documents.xmlFileName', { id }));
 }

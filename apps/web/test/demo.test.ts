@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useItalian } from './italian';
 import type { Client, Company, Document, Payment } from '@openfatture/domain';
 import { DEMO_STORAGE_KEY, demoRequest, demoXml, resetDemoWorkspace } from '../src/demo';
 class SessionStorage implements Storage {
@@ -11,6 +12,7 @@ class SessionStorage implements Storage {
   setItem(key: string, value: string) { this.values.set(key, String(value)); }
 }
 const noNetwork = vi.fn(() => { throw new Error('The browser demo must not use the network'); });
+beforeAll(useItalian);
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-12T12:00:00.000Z')); vi.stubGlobal('sessionStorage', new SessionStorage()); vi.stubGlobal('fetch', noNetwork); noNetwork.mockClear(); });
 afterEach(() => { expect(noNetwork).not.toHaveBeenCalled(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function createInvoice(options: { notes?: string; description?: string; kind?: string } = {}, companyId?: string) {
