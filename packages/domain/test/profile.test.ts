@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
-  COCKPIT_FIELDS, companyFiscalProfileSchema, createSyntheticIdentifiers, DOMAIN_ISSUES, domainIssueMessage, FORFETTARIO_DEFAULTS, forfettarioSettings, INVOICE_CRITICAL_FIELDS,
+  COCKPIT_FIELDS, companyFiscalProfileSchema, partySchema, createSyntheticIdentifiers, DOMAIN_ISSUES, domainIssueMessage, FORFETTARIO_DEFAULTS, forfettarioSettings, INVOICE_CRITICAL_FIELDS,
   invoiceCriticalProfileSchema, legalFormEntry, legalFormList, legalForms, pendingCockpitCards, profileIssues, profileUncertainSettings,
   type CompanyFiscalProfileInput, type LegalForm,
 } from '../src/index.js';
@@ -187,6 +187,16 @@ describe('[U] settings', () => {
       { id: 'U-13', pointer: '/ordinario/withholding/causale', value: 'A', is_default: true },
       { id: 'U-22', pointer: '/foreign_consumer_placeholder', value: 'ABC123', is_default: false },
     ]);
+  });
+});
+
+describe('OpenAPI', () => {
+  it('converts the party and profile schemas to JSON Schema, for input and output', () => {
+    for (const io of ['input', 'output'] as const) {
+      expect(JSON.stringify(z.toJSONSchema(partySchema, { io }))).toContain('it_entity');
+      expect(JSON.stringify(z.toJSONSchema(companyFiscalProfileSchema, { io }))).toContain('cockpit');
+      expect(JSON.stringify(z.toJSONSchema(invoiceCriticalProfileSchema, { io }))).not.toContain('cockpit');
+    }
   });
 });
 

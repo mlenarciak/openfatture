@@ -95,6 +95,14 @@ describe('sanitizeText: lengths and identifiers', () => {
     expect(sanitizeText(' ', FATTURAPA_TEXT_FIELDS.id_codice).issues).toEqual([]);
   });
 
+  it('stays fast on long hostile input', () => {
+    const started = performance.now();
+    const result = sanitizeText(`a${' '.repeat(50_000)}\u{1F600}`.repeat(4), FATTURAPA_TEXT_FIELDS.descrizione);
+    expect(result.value).toBe('a a a a');
+    expect(result.changes).toHaveLength(8);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it('reports a value shorter than the element allows', () => {
     expect(sanitizeText('D', titolo).issues).toEqual([{ pointer: '', code: 'text_too_short', element: 'Titolo', min_length: 2, length: 1 }]);
     expect(sanitizeText('Dott.', titolo).issues).toEqual([]);

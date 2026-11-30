@@ -207,13 +207,14 @@ export function sanitizeText(input: string, spec: TextFieldSpec | SanitizeCharse
   }
 
   let value = segments.map(segment => segment.output).join('');
-  const changes: SanitizeChange[] = [];
+  const changes: Array<SanitizeChange & { code_points: string[] }> = [];
   for (const segment of segments) {
     if (segment.output === segment.original) continue;
     const previous = changes[changes.length - 1];
-    // Merge adjacent dropped whitespace into one entry.
+    // Merge adjacent dropped whitespace into one entry (in place, so a long run stays linear).
     if (segment.reason === 'whitespace' && previous?.reason === 'whitespace' && previous.index + previous.original.length === segment.index) {
-      changes[changes.length - 1] = { ...previous, original: previous.original + segment.original, code_points: [...previous.code_points, ...codePoints(segment.original)] };
+      changes[changes.length - 1] = { ...previous, original: previous.original + segment.original };
+      changes[changes.length - 1]!.code_points.push(...codePoints(segment.original));
       continue;
     }
     changes.push({ pointer, index: segment.index, original: segment.original, replacement: segment.output, code_points: codePoints(segment.original), reason: segment.reason ?? 'whitespace' });
