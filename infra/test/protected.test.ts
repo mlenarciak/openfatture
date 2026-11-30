@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PROTECTED_RESOURCES, protectedEntry, stackRole } from '../src/protected.js';
-import { runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
+import { retains, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { synthProfile } from './support/synth-profile.js';
 
 const STATEFUL = new Set(['AWS::DynamoDB::Table', 'AWS::S3::Bucket', 'AWS::KMS::Key', 'AWS::SQS::Queue', 'AWS::Cognito::UserPool', 'AWS::SES::EmailIdentity']);
@@ -15,7 +15,7 @@ test('every deployed protected resource keeps its logical ID and Retain policies
     assert.equal(matches.length, 1, `${entry.id} is synthesized exactly once in ${entry.stack}`);
     const [logicalId, resource] = matches[0];
     assert.equal(logicalId, entry.deployedLogicalId, `${entry.id} keeps the deployed logical ID (a moved construct would orphan the retained resource)`);
-    assert.equal(resource.DeletionPolicy, 'Retain');
+    assert.ok(retains(resource.DeletionPolicy), `${entry.id} keeps DeletionPolicy Retain (or RetainExceptOnCreate)`);
     assert.equal(resource.UpdateReplacePolicy, 'Retain');
   }
 });

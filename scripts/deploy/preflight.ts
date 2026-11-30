@@ -118,6 +118,12 @@ const at = (value: any, path: string) => path.split('.').reduce((item, key) => i
 const resourcesOf = (template: CfnTemplate | null) => Object.fromEntries(Object.entries(template?.Resources ?? {}).filter(([, resource]) => !IGNORED_TYPES.has(resource.Type)));
 const exportsOf = (template: CfnTemplate | null) => new Map(Object.values(template?.Outputs ?? {}).filter(output => output.Export).map(output => [typeof output.Export!.Name === 'string' ? output.Export!.Name : canonical(output.Export!.Name), canonical(output.Value)]));
 const indexesOf = (table: CfnResource) => new Map<string, any>((table.Properties?.GlobalSecondaryIndexes ?? []).map((index: any) => [index.IndexName, index]));
+/**
+ * Deletion policies that keep a created resource. `RetainExceptOnCreate` differs from `Retain` only when the stack
+ * operation that created the resource rolls back: CloudFormation then deletes the new, unused resource instead of
+ * orphaning it under a name that blocks every retry (AlreadyExists).
+ */
+export const retains = (policy: unknown) => policy === 'Retain' || policy === 'RetainExceptOnCreate';
 const list = (value: unknown): unknown[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
 
 /** True when an IAM action pattern can grant something outside the data-plane allowlist of a control-plane service. */
@@ -224,9 +230,9 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       const entry = protectedEntry(stack.name, id, (old ?? next)!);
       if (entry && old && (removed || replaced || marker?.impact === 'destroy' || marker?.impact === 'orphan')) {
         add('blocked', 'protected-resource', stack.name, `protected ${entry.id} would be ${removed ? 'deleted' : 'replaced'}`, id);
-      } else if (entry && next && (next.DeletionPolicy !== 'Retain' || next.UpdateReplacePolicy !== 'Retain')) {
-        add('blocked', 'protected-retain', stack.name, `protected ${entry.id} must keep DeletionPolicy and UpdateReplacePolicy Retain`, id);
-      } else if (!entry && old?.DeletionPolicy === 'Retain' && (removed || replaced)) {
+      } else if (entry && next && (!retains(next.DeletionPolicy) || next.UpdateReplacePolicy !== 'Retain')) {
+        add('blocked', 'protected-retain', stack.name, `protected ${entry.id} must keep DeletionPolicy Retain (or RetainExceptOnCreate) and UpdateReplacePolicy Retain`, id);
+      } else if (!entry && retains(old?.DeletionPolicy) && (removed || replaced)) {
         add('owner', 'retained-resource', stack.name, `retained ${type} would be ${removed ? 'removed' : 'replaced'} and the old one orphaned`, id);
       }
       if (type.startsWith('AWS::Cognito::')) {

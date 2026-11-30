@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentFeatures, publicDemoFeature } from './features.js';
+import { deploymentMail, MAIL_CONTEXT_KEYS } from './mail-config.js';
 import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
 import { OWNER_GATED_CONTEXT_KEYS, stackRole } from './protected.js';
 import { deploymentAlarmEmail, deploymentExpiryChecks } from './ops-context.js';
@@ -36,7 +37,7 @@ export const PROFILE_MARKER = 'deployProfileSha';
 export const CONTEXT_KEYS = new Set([
   'stage', 'publicDemo', 'multiTenant', 'selfHostedCompanyId', 'domainName', 'hostedZoneId', 'certificateArn',
   'sdiGateway', 'sdiServerCertificateArn', 'sdiTruststoreBucketName', 'sdiTruststoreKey', 'sdiTruststoreVersion',
-  'sdiTestPeerSha256', 'sdiProviderContext', 'sdiReceiverDesiredCount', 'sdiOperatorTenantId', 'sdiReadinessFile', 'alarmEmail', ...OWNER_GATED_CONTEXT_KEYS,
+  'sdiTestPeerSha256', 'sdiProviderContext', 'sdiReceiverDesiredCount', 'sdiOperatorTenantId', 'sdiReadinessFile', 'alarmEmail', ...MAIL_CONTEXT_KEYS, ...OWNER_GATED_CONTEXT_KEYS,
   'sdiTestPeerNotAfter',
 ]);
 /** Keys that identify a person or a workstation: only ever supplied through the environment. */
@@ -83,7 +84,8 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
   const sdiGateway = deploymentSdiGateway(read, region as string, account as string);
   deploymentAlarmEmail(read('alarmEmail'));
   deploymentExpiryChecks(read, customDomain, sdiGateway);
-  const expected = [`Openfatture-${stage}-Data`, `Openfatture-${stage}-App`, ...(sdiGateway ? [`Openfatture-${stage}-SdiTest`] : [])];
+  const mail = deploymentMail(read);
+  const expected = [`Openfatture-${stage}-Data`, ...(mail ? [`Openfatture-${stage}-Identity`] : []), `Openfatture-${stage}-App`, ...(sdiGateway ? [`Openfatture-${stage}-SdiTest`] : [])];
   if (!Array.isArray(stacks) || stacks.some(name => typeof name !== 'string' || !stackRole(name) || !name.startsWith(`Openfatture-${stage}-`))) fail(`stacks must list Openfatture-${stage}-* stacks`);
   for (const name of expected) if (!(stacks as string[]).includes(name)) fail(`stacks must include ${name}`);
   return { stage: stage as 'dev' | 'prod', account: account as string, region: region as string, stacks: stacks as string[], context: resolved, redactions, environment, ...(ownerPrincipalArns ? { ownerPrincipalArns: ownerPrincipalArns as string[] } : {}) };
@@ -120,10 +122,13 @@ const HOME_PATH = /\/(?:home|Users)\/[^/\s"'<>]+/g;
 
 /**
  * Replaces environment-supplied values, then any other e-mail address or home-directory path (an old value still in
- * the deployed template), so saved diffs can be attached to a PR.
+ * the deployed template), so saved diffs can be attached to a PR. The one address kept is the DMARC report mailbox the
+ * committed profile derives (`<dmarcReportMailbox>@<mailDomain>`): public DNS content the owner approves in the diff.
  */
-export function redact(text: string, profile: Pick<DeployProfile, 'redactions'>, home = os.homedir()): string {
+export function redact(text: string, profile: Pick<DeployProfile, 'redactions'> & { context?: Record<string, string> }, home = os.homedir()): string {
   const named = profile.redactions.reduce((out, { value, placeholder }) => out.split(value).join(placeholder), text);
   const homed = home.length > 1 ? named.split(home.endsWith('/') ? home : `${home}/`).join('<home>/') : named;
-  return homed.replace(EMAIL, '<redacted e-mail>').replace(HOME_PATH, '<home>');
+  const { dmarcReportMailbox: mailbox, mailDomain } = profile.context ?? {};
+  const dmarcReports = mailbox && mailDomain ? `${mailbox}@${mailDomain}`.toLowerCase() : undefined;
+  return homed.replace(EMAIL, address => (address.toLowerCase() === dmarcReports ? address : '<redacted e-mail>')).replace(HOME_PATH, '<home>');
 }

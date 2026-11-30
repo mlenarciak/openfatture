@@ -17,7 +17,7 @@ import type { CfnTemplate } from '../deploy/preflight.js';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = path.join(repo, 'scripts/test/fixtures');
 const load = (name: string): CfnTemplate => JSON.parse(readFileSync(path.join(fixtures, name), 'utf8'));
-const DATA = 'Openfatture-prod-Data', APP = 'Openfatture-prod-App', SDI = 'Openfatture-prod-SdiTest';
+const DATA = 'Openfatture-prod-Data', IDENTITY = 'Openfatture-prod-Identity', APP = 'Openfatture-prod-App', SDI = 'Openfatture-prod-SdiTest';
 const ACCOUNT = '509581811464';
 const readiness = syntheticReadinessFile();
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Deploy Test', '-c', 'user.email=deploy@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
@@ -40,7 +40,16 @@ interface World {
   keyLogGroups?: string[];
   /** The plan's clock (default: the system clock). */
   now?: Date;
+  /** SES identities and Route 53 record sets ("<name> <type>") that exist outside CloudFormation. */
+  sesIdentities: string[];
+  records: string[];
 }
+
+/** The PR-07 Identity stack, reduced to its SES identity and one DNS record. */
+const identityTemplate = (): CfnTemplate => ({ Resources: {
+  SesIdentity3ED17C37: { Type: 'AWS::SES::EmailIdentity', Properties: { EmailIdentity: 'openfatture.com' }, DeletionPolicy: 'RetainExceptOnCreate', UpdateReplacePolicy: 'Retain', Metadata: { 'aws:cdk:path': `${IDENTITY}/SesIdentity/Resource` } },
+  Dmarc65510571: { Type: 'AWS::Route53::RecordSet', Properties: { HostedZoneId: 'Z0205029353SA9C8BO1GN', Name: '_dmarc.openfatture.com.', Type: 'TXT', ResourceRecords: ['"v=DMARC1; p=reject"'] } },
+} });
 
 /** A clone of a local origin whose main holds the checked-in profile and .gitignore; the deployed state equals the synth. */
 function world(): World {
@@ -54,10 +63,10 @@ function world(): World {
   copyFileSync(path.join(repo, 'infra/deploy/prod.context.json'), path.join(root, 'infra/deploy/prod.context.json'));
   copyFileSync(path.join(repo, '.gitignore'), path.join(root, '.gitignore'));
   git(root, 'add', '.'); git(root, 'commit', '--quiet', '-m', 'profile'); git(root, 'push', '--quiet', '-u', 'origin', 'main');
-  const synth = { [DATA]: load('data.template.json'), [APP]: load('app.template.json'), [SDI]: { Resources: { Receiver: { Type: 'AWS::ECS::Service', Properties: { DesiredCount: 1 } } } } as CfnTemplate };
-  const protection: Record<string, boolean> = { [DATA]: true, [APP]: false, [SDI]: true };
+  const synth = { [DATA]: load('data.template.json'), [IDENTITY]: identityTemplate(), [APP]: load('app.template.json'), [SDI]: { Resources: { Receiver: { Type: 'AWS::ECS::Service', Properties: { DesiredCount: 1 } } } } as CfnTemplate };
+  const protection: Record<string, boolean> = { [DATA]: true, [IDENTITY]: true, [APP]: false, [SDI]: true };
   const deployed = Object.fromEntries(Object.entries(synth).map(([name, template]) => [name, { template: structuredClone(template), status: 'UPDATE_COMPLETE', terminationProtection: protection[name] }]));
-  return { root, synth, protection, environment: `aws://${ACCOUNT}/eu-south-1`, deployed, calls: [], builds: 0, account: ACCOUNT, arn: `arn:aws:sts::${ACCOUNT}:assumed-role/Agent/session`, env: { OPENFATTURE_SDI_READINESS_FILE: readiness, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' }, logs: [] };
+  return { root, synth, protection, environment: `aws://${ACCOUNT}/eu-south-1`, deployed, calls: [], builds: 0, account: ACCOUNT, arn: `arn:aws:sts::${ACCOUNT}:assumed-role/Agent/session`, env: { OPENFATTURE_SDI_READINESS_FILE: readiness, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' }, logs: [], sesIdentities: [], records: [] };
 }
 
 const option = (args: string[], name: string) => args[args.indexOf(name) + 1];
@@ -97,6 +106,8 @@ function io(w: World): DeployIo {
       listImports: () => [], physicalId: (stack, id) => `${stack}-${id}`,
       table: () => ({ status: 'ACTIVE', indexes: [] }), sendingVerified: () => true,
       keyArn: keyId => `arn:aws:kms:eu-south-1:${w.account}:key/${keyId}`, logGroupsUsingKey: () => w.keyLogGroups ?? [],
+      emailIdentity: identity => (w.sesIdentities.includes(identity) ? { verifiedForSending: false, dkim: 'PENDING', mailFrom: 'PENDING' } : null),
+      recordSetExists: (zone, name, type) => { assert.equal(zone, 'Z0205029353SA9C8BO1GN'); return w.records.includes(`${name} ${type}`); },
     }),
     cdk: args => fakeCdk(w, args),
     build: () => { w.builds += 1; },
@@ -222,6 +233,38 @@ test('a narrower key policy is not deployed while a log group outside it uses th
   assert.deepEqual(deploys(w)[0].slice(0, 3), ['deploy', DATA, '--app']);
 });
 
+test('the first Identity deploy is owner-gated, deploys only that stack and points to npm run mail:check', () => {
+  const w = world();
+  w.deployed[IDENTITY] = null;
+  assert.equal(run(w), 0);
+  const report = JSON.parse(readFileSync(path.join(out(w), 'preflight.json'), 'utf8')).report;
+  assert.deepEqual(report.changedStacks, [IDENTITY]);
+  assert.deepEqual(report.findings.map((finding: { rule: string }) => finding.rule).sort(), ['dns', 'identity-stack']);
+  assert.deepEqual(report.gates, []);
+  w.answer = `deploy ${diffSha(w).slice(0, 12)}`;
+  assert.equal(run(w, 'deploy', '--owner-approved', diffSha(w)), 0);
+  assert.deepEqual(deploys(w)[0].slice(0, 2), ['deploy', IDENTITY]);
+  assert.equal(w.logs.at(-1), '\nSES verifies the mail identity asynchronously. Wait for it: npm run mail:check -- --wait 60');
+});
+
+test('a first Identity plan blocks on an SES identity or a DNS record that already exists, and a failed create points to the recovery', () => {
+  const w = world();
+  w.deployed[IDENTITY] = null;
+  w.sesIdentities = ['openfatture.com'];
+  w.records = ['_dmarc.openfatture.com. TXT'];
+  assert.equal(run(w, '--stacks', 'Identity'), 1);
+  const blocked = JSON.parse(readFileSync(path.join(out(w), 'preflight.json'), 'utf8')).report.findings.filter((finding: { severity: string }) => finding.severity === 'blocked');
+  assert.deepEqual(blocked.map((finding: { rule: string; logicalId: string }) => `${finding.rule} ${finding.logicalId}`), ['ses-identity-exists SesIdentity3ED17C37', 'dns-record-exists Dmarc65510571']);
+  assert.ok(w.logs.some(line => line.includes('Route 53 already has a TXT record at _dmarc.openfatture.com.')), w.logs.join('\n'));
+  const failed = world();
+  failed.deployed[IDENTITY] = { template: identityTemplate(), status: 'ROLLBACK_COMPLETE', terminationProtection: true };
+  failed.sesIdentities = ['openfatture.com'];
+  failed.records = ['_dmarc.openfatture.com. TXT'];
+  assert.equal(run(failed, '--stacks', 'Identity'), 1);
+  assert.ok(failed.logs.some(line => /\[blocked\] stack-status Openfatture-prod-Identity: stack is ROLLBACK_COMPLETE: .*A failed first deploy/.test(line)), failed.logs.join('\n'));
+  assert.ok(!failed.logs.some(line => line.includes('already has')), 'resources in the deployed template are not creations');
+});
+
 test('the next-step hint matches the diff: nothing to deploy, domain changes and blocked diffs', () => {
   const same = world();
   assert.equal(run(same), 0);
@@ -297,7 +340,7 @@ test('--stacks takes roles or stack names, dedupes them, and blocks when a left-
   assert.equal(run(w, '--stacks', 'app,Openfatture-prod-App'), 0);
   assert.deepEqual(JSON.parse(readFileSync(path.join(out(w), 'preflight.json'), 'utf8')).selection, [APP]);
   assert.equal(readFileSync(path.join(out(w), 'diff.txt'), 'utf8').match(/^Stack /gm)!.length, 1);
-  assert.throws(() => run(w, '--stacks', 'Foo'), /--stacks: Foo is not a stack of the deploy profile \(valid: Data, App, SdiTest/);
+  assert.throws(() => run(w, '--stacks', 'Foo'), /--stacks: Foo is not a stack of the deploy profile \(valid: Data, Identity, App, SdiTest/);
   w.synth[DATA].Resources!.Workspace1234ABCD = { Type: 'AWS::S3::Bucket', DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' };
   assert.equal(run(w, '--stacks', 'App'), 1);
   assert.ok(w.logs.some(line => line.includes(`[blocked] dependency-pending ${DATA}`)), w.logs.join('\n'));

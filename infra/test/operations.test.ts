@@ -18,7 +18,7 @@ import { inlineCode, synthProfile } from './support/synth-profile.js';
 
 type Resources = Record<string, { Type: string; Properties?: any; Metadata?: Record<string, unknown> }>;
 const APP = 'Openfatture-prod-App';
-const { assembly, templates } = synthProfile();
+const { assembly, templates, profile } = synthProfile();
 const app = (templates[APP] as { Resources: Resources }).Resources;
 const ofType = (resources: Resources, type: string) => Object.entries(resources).filter(([, resource]) => resource.Type === type);
 const CACHING_DISABLED = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad';
@@ -31,11 +31,13 @@ test('the production App stack has termination protection and every alarm notifi
   const [[subscriptionId, subscription]] = ofType(app, 'AWS::SNS::Subscription');
   assert.deepEqual(subscription.Properties, { Endpoint: 'alarms@example.invalid', Protocol: 'email', TopicArn: { Ref: topicId } });
   assert.doesNotMatch(subscriptionId, /example|invalid/i, 'the address never reaches a logical ID, which saved diffs do not redact');
-  const alarms = Object.values(templates).flatMap(template => ofType((template as { Resources: Resources }).Resources, 'AWS::CloudWatch::Alarm'));
-  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'CostForecast', 'CostMonthToDate', 'HttpServerErrors', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters']);
-  for (const [id, alarm] of alarms) {
-    assert.deepEqual(alarm.Properties.AlarmActions, [{ Ref: topicId }], `${id} has an alarm action`);
-    assert.deepEqual(alarm.Properties.OKActions, [{ Ref: topicId }], `${id} reports its recovery`);
+  const alarms = Object.entries(templates).flatMap(([stack, template]) => ofType((template as { Resources: Resources }).Resources, 'AWS::CloudWatch::Alarm').map(([id, alarm]) => [id, alarm, stack] as const));
+  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'CostForecast', 'CostMonthToDate', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters']);
+  // The App alarms reference the topic; the Identity alarms (PR-07) reach it by its fixed name, never by a cross-stack reference.
+  const target = (stack: string) => (stack === APP ? { Ref: topicId } : { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:${profile.region}:${profile.account}:openfatture-prod-alarms`]] });
+  for (const [id, alarm, stack] of alarms) {
+    assert.deepEqual(alarm.Properties.AlarmActions, [target(stack)], `${id} has an alarm action`);
+    assert.deepEqual(alarm.Properties.OKActions, [target(stack)], `${id} reports its recovery`);
     const [, italian, english] = /^IT: (.+) EN: (.+)$/.exec(alarm.Properties.AlarmDescription) ?? [];
     assert.ok(italian && english, `${id} tells the operator what happened in Italian and English`);
     assert.match(italian, /\b(leggi|ispeziona|apri|controlla)\b/, `${id} says where to look (IT)`);

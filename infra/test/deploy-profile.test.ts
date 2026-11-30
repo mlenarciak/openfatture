@@ -21,8 +21,10 @@ function variant(change: (profile: any) => void) {
 test('the production profile carries the complete context of the deployment records (R9)', () => {
   const profile = loadDeployProfile(profileFile, env);
   assert.equal(profile.stage, 'prod');
-  assert.deepEqual(profile.stacks, ['Openfatture-prod-Data', 'Openfatture-prod-App', 'Openfatture-prod-SdiTest']);
-  for (const key of ['publicDemo', 'multiTenant', 'domainName', 'hostedZoneId', 'certificateArn', 'sdiGateway', 'sdiOperatorTenantId']) assert.ok(profile.context[key], key);
+  assert.deepEqual(profile.stacks, ['Openfatture-prod-Data', 'Openfatture-prod-Identity', 'Openfatture-prod-App', 'Openfatture-prod-SdiTest']);
+  for (const key of ['publicDemo', 'multiTenant', 'domainName', 'hostedZoneId', 'certificateArn', 'mailDomain', 'sdiGateway', 'sdiOperatorTenantId']) assert.ok(profile.context[key], key);
+  assert.equal(profile.context.dmarcReportMailbox, undefined, 'DMARC rua stays off until the report mailbox exists');
+  assert.equal(profile.context.dnsCaa, undefined, 'CAA stays off ([U] R13)');
   assert.equal(profile.context.sdiReadinessFile, readiness);
   assert.equal(profile.context.alarmEmail, 'alarms@example.invalid', 'the alarms topic always has its subscription (PR-04)');
   const optional = variant(p => { p.environmentContext.alarmEmail.required = false; });
@@ -56,6 +58,10 @@ test('private values come only from the environment and are redacted from saved 
   assert.equal(redact('Endpoint: alarms@example.invalid', profile), 'Endpoint: <OPENFATTURE_ALARM_EMAIL>');
   // An earlier value still in the deployed template is not in the environment any more: patterns catch it.
   assert.equal(redact('[-] Endpoint: previous.owner@example.invalid', profile), '[-] Endpoint: <redacted e-mail>');
+  const dmarc = { ...profile, context: { ...profile.context, mailDomain: 'openfatture.com', dmarcReportMailbox: 'dmarc' } };
+  assert.equal(redact('[-] "v=DMARC1; p=reject; rua=mailto:old@openfatture.com"\n[+] "v=DMARC1; p=reject; rua=mailto:dmarc@openfatture.com"', dmarc),
+    '[-] "v=DMARC1; p=reject; rua=mailto:<redacted e-mail>"\n[+] "v=DMARC1; p=reject; rua=mailto:dmarc@openfatture.com"', 'the approved diff shows where DMARC reports go');
+  assert.equal(redact('rua=mailto:dmarc@openfatture.com', profile), 'rua=mailto:<redacted e-mail>', 'only the address the profile derives');
   assert.equal(redact('file /home/alice/readiness.json and /root/ops/readiness.json', profile, '/root'), 'file <home>/readiness.json and <home>/ops/readiness.json');
   assert.equal(redact('image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root', profile), 'image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root');
   assert.deepEqual(profile.environment, [
@@ -89,7 +95,10 @@ test('the loader rejects drifted or incomplete profiles before any AWS call', ()
   assert.throws(() => loadDeployProfile(variant(p => { p.context.publicDemo = 'yes'; }), env), /publicDemo must be true or false/);
   assert.throws(() => loadDeployProfile(variant(p => { delete p.context.certificateArn; }), env), /supplied together/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.unknownFlag = true; }), env), /unknown context key unknownFlag/);
-  assert.throws(() => loadDeployProfile(variant(p => { p.stacks = ['Openfatture-prod-Data', 'Openfatture-prod-App']; }), env), /must include Openfatture-prod-SdiTest/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.stacks = ['Openfatture-prod-Data', 'Openfatture-prod-Identity', 'Openfatture-prod-App']; }), env), /must include Openfatture-prod-SdiTest/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.stacks = ['Openfatture-prod-Data', 'Openfatture-prod-App', 'Openfatture-prod-SdiTest']; }), env), /must include Openfatture-prod-Identity/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.mailDomain = 'example.com'; }), env), /mailDomain must be openfatture.com or one of its subdomains/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.dmarcReportMailbox = 'dmarc@openfatture.com'; }), env), /e-mail address or key material/);
   assert.throws(() => loadDeployProfile(variant(p => { p.stacks.push('OtherProject-Data'); }), env), /Openfatture-prod-\* stacks/);
   assert.throws(() => loadDeployProfile(variant(p => { p.account = '1234'; }), env), /12-digit/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.stage = 'staging'; }), env), /stage must be dev or prod/);

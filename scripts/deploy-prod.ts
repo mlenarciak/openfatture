@@ -64,7 +64,7 @@ Deploys the checked-in production profile ${PROFILE}; see infra/README.md#produc
   deploy          Deploy exactly the saved plan: from origin/main, same commit, same environment, approved diff sha256.
 
 Plan options
-  --stacks <list>         Comma-separated roles or stack names (Data, App, SdiTest). Default: every profile stack.
+  --stacks <list>         Comma-separated roles or stack names (Data, Identity, App, SdiTest). Default: every profile stack.
   --skip-build            Reuse the existing build outputs. For review only: such a plan cannot be deployed.
 Deploy options
   --reviewed <sha256>     App-only diff approved by a reviewer (agents may run this).
@@ -193,10 +193,35 @@ function analyse(io: DeployIo, out: string, evidence: string, profile: DeployPro
     if (!profile.stacks.includes(name)) report.findings.push({ severity: 'blocked', rule: 'profile-stacks', stack: name, message: 'synthesized but not listed in the deploy profile' });
     if (!after[name] && !deployed[name]) report.findings.push({ severity: 'blocked', rule: 'profile-stacks', stack: name, message: 'listed in the deploy profile but neither synthesized nor deployed' });
     const status = deployed[name]?.status;
-    if (status && unstableStatus(status)) report.findings.push({ severity: 'blocked', rule: 'stack-status', stack: name, message: `stack is ${status}; wait for a stable state` });
+    if (status && unstableStatus(status)) {
+      report.findings.push({ severity: 'blocked', rule: 'stack-status', stack: name, message: status === 'ROLLBACK_COMPLETE'
+        ? 'stack is ROLLBACK_COMPLETE: its first create failed, and CloudFormation can only delete it. Read its events, then follow infra/README.md#mail-identity (A failed first deploy)'
+        : `stack is ${status}; wait for a stable state` });
+    }
+    for (const conflict of creationConflicts(deployed[name]?.template ?? null, after[name], aws)) report.findings.push({ severity: 'blocked', stack: name, ...conflict });
   }
   report.appOnly &&= report.findings.length === 0;
   return { report, diffSha: sha256(diffText) };
+}
+
+/**
+ * Resources the plan would create that already exist outside CloudFormation (read-only checks): an SES identity of the
+ * same name, or a Route 53 record set of the same name and type. Their create would fail with AlreadyExists and leave a
+ * first deploy in ROLLBACK_COMPLETE, so the plan blocks instead.
+ */
+export function creationConflicts(before: CfnTemplate | null, after: CfnTemplate | undefined, aws: AwsReader): Array<{ rule: string; logicalId: string; message: string }> {
+  const conflicts: Array<{ rule: string; logicalId: string; message: string }> = [];
+  for (const [logicalId, resource] of Object.entries(after?.Resources ?? {})) {
+    if (before?.Resources?.[logicalId]) continue;
+    const props = resource.Properties ?? {};
+    if (resource.Type === 'AWS::SES::EmailIdentity' && typeof props.EmailIdentity === 'string' && aws.emailIdentity(props.EmailIdentity)) {
+      conflicts.push({ rule: 'ses-identity-exists', logicalId, message: `SES already has the identity ${props.EmailIdentity} outside this stack, so the create would fail (AlreadyExists). See infra/README.md#mail-identity (A failed first deploy)` });
+    }
+    if (resource.Type === 'AWS::Route53::RecordSet' && [props.HostedZoneId, props.Name, props.Type].every(value => typeof value === 'string') && aws.recordSetExists(props.HostedZoneId, props.Name, props.Type)) {
+      conflicts.push({ rule: 'dns-record-exists', logicalId, message: `Route 53 already has a ${props.Type} record at ${props.Name}, which this stack would create, so the create would fail. Move its values into the stack and delete it first (infra/README.md#mail-identity)` });
+    }
+  }
+  return conflicts;
 }
 
 function printReport(io: DeployIo, label: string, file: string, report: PreflightReport, diffSha: string) {
@@ -313,7 +338,10 @@ export function deployProd(argv: string[], io: DeployIo = processIo()): number {
   if (decision.requireApproval === 'broadening') confirmOwner(io, profile, caller.arn, report, diffSha);
   const args = ['deploy', ...report.changedStacks, '--app', out, '--exclusively', '--method', 'change-set', '--require-approval', decision.requireApproval, '--no-notices', '--outputs-file', path.join(root, 'infra/cdk-outputs.json')];
   io.log(`\ncdk ${args.join(' ')}`);
-  return io.cdk(args, env, false).status ?? 1;
+  const status = io.cdk(args, env, false).status ?? 1;
+  // SES verifies the domain after CloudFormation finishes (DKIM can take hours); PR-15 waits for it (plan §4.7).
+  if (status === 0 && report.changedStacks.some(name => stackRole(name) === 'Identity')) io.log('\nSES verifies the mail identity asynchronously. Wait for it: npm run mail:check -- --wait 60');
+  return status;
 }
 
 function askTerminal(question: string): string | undefined {
