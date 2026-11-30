@@ -90,9 +90,9 @@ Options: `--stacks` takes roles or stack names (`Data`, `Identity`, `App`, `SdiT
 
 | Class | Triggers | Deployable |
 | --- | --- | --- |
-| Blocked | replacement, deletion or loss of `Retain` (`RetainExceptOnCreate` counts as retained) of a protected resource (`Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, any SES identity), including a `replace`/`destroy`/`orphan` marker in the saved diff; any change to the frozen `Artifacts` bucket or to anything under its construct, such as its policy (tags aside; see [Storage buckets](#storage-buckets)); removal or change of an export in use; Cognito immutables (`UsernameAttributes`, `AliasAttributes`, `UsernameConfiguration`, `Schema`, client `GenerateSecret`, domain prefix); any DynamoDB key-schema change, a changed GSI, more than one GSI creation or deletion per deploy (a rename is both), or a GSI creation or deletion deployed with anything else; termination protection turned off on Data, Identity or SdiTest; a cross-stack cycle or an edge against Data → Identity → App; with `--stacks`, a left-out dependency that is not deployed or has pending changes, or an import no deployed stack exports; the web distribution no longer serving the profile's `domainName`; a user pool before its SES identity exists; a stack in an unstable state; an SES identity or Route 53 record set the plan would create that already exists outside CloudFormation; profile and assembly stacks that disagree | never |
+| Blocked | replacement, deletion or loss of `Retain` (`RetainExceptOnCreate` counts as retained) of a protected resource (`Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, any SES identity), including a `replace`/`destroy`/`orphan` marker in the saved diff; in a deployed stack, any change to the frozen `Artifacts` bucket, to anything under its construct, such as its policy, or to a bucket policy, access point or notification that names it from anywhere else (tags aside; a stack that was never deployed creates it normally; see [Storage buckets](#storage-buckets)); a bucket policy, access point or S3 notification that names another protected bucket from outside that bucket's construct, in any stack (S3 keeps one policy per bucket, so it would replace the Data stack's); an `ObjectLockConfiguration` on a protected bucket, or a changed `ObjectLockEnabled`; removal or change of an export in use; Cognito immutables (`UsernameAttributes`, `AliasAttributes`, `UsernameConfiguration`, `Schema`, client `GenerateSecret`, domain prefix); any DynamoDB key-schema change, a changed GSI, more than one GSI creation or deletion per deploy (a rename is both), or a GSI creation or deletion deployed with anything else; termination protection turned off on Data, Identity or SdiTest; a cross-stack cycle or an edge against Data → Identity → App; with `--stacks`, a left-out dependency that is not deployed or has pending changes, or an import no deployed stack exports; the web distribution no longer serving the profile's `domainName`; a user pool before its SES identity exists; a stack in an unstable state; an SES identity or Route 53 record set the plan would create that already exists outside CloudFormation; profile and assembly stacks that disagree | never |
 | Domain | a modified or deleted Route 53 record; changed CloudFront aliases or certificate, Cognito callback or logout URLs, API CORS origins, `CORS_ORIGINS`, the `Workspace` upload origin (an S3 `CorsConfiguration`), API custom domains | owner, with `--owner-approved <sha> --allow-domain-change` |
-| Owner | any Data, Identity or SdiTest change; any Route 53 addition; any Cognito change in any stack; a custom resource added, changed or removed (only the web asset deployment with an unchanged handler is routine); a new IAM grant of a control-plane action (`cognito-idp`, `iam`, `cloudformation`, `route53`, DynamoDB, KMS, S3 or SES actions beyond the data plane, `*`, `NotAction`), a non-routine managed policy or a role trust beyond service principals; App termination protection turned off; a gated-context change; an unused export removed; a retained resource orphaned | owner, with `--owner-approved <sha>` at an interactive terminal |
+| Owner | any Data, Identity or SdiTest change; any Route 53 addition; any Cognito change in any stack; a custom resource added, changed or removed (only the web asset deployment with an unchanged handler is routine); a new IAM grant of a control-plane action (`cognito-idp`, `iam`, `cloudformation`, `route53`, DynamoDB, KMS, S3 or SES actions beyond the data plane, `*`, `NotAction`), a non-routine managed policy or a role trust beyond service principals; a resource-policy Allow for a principal other than an AWS service (another account, a user, `*`); in the App stack, a new grant on `DataKey`, `FiscalArchive` or `Artifacts`, or of an S3 or KMS action on every bucket or key (`*`, a wildcard bucket or key, `NotResource`): [deploy rule 4](../docs/deployment.md#deploy-boundary); a bucket policy, access point or notification for a bucket no stack of the plan defines; App termination protection turned off; a gated-context change; an unused export removed; a retained resource orphaned | owner, with `--owner-approved <sha>` at an interactive terminal |
 | App-only | everything else, in the App stack only | after review, with `--reviewed <sha>` |
 
 **3. Deploy** the reviewed plan, from `origin/main`. After the PR merges, check out the updated `main` and plan again: an identical diff keeps the approved sha256.
@@ -195,14 +195,16 @@ References: [S3 origin access control](https://docs.aws.amazon.com/AmazonCloudFr
 
 ## Storage buckets
 
-The Data stack holds four buckets, one per retention class ([ADR-0021](../docs/adr/0021-storage-classes-and-retention.md), roadmap §4.9 and §5.6). Each one is retained, private, TLS-only and bucket-owner enforced (no ACLs), is encrypted with the `DataKey` (with an S3 bucket key) and sends no S3 notifications. Roadmap PR-11 creates `Workspace`, `FiscalArchive` and `Backups` without granting access to anyone: the PRs that write to them (PR-20, PR-21, PR-31, PR-42, PR-43, PR-45) add their own narrow grants.
+The Data stack holds four buckets, one per retention class ([ADR-0021](../docs/adr/0021-storage-classes-and-retention.md), roadmap §4.9 and §5.6). Each one is retained, private, TLS-only and bucket-owner enforced (no ACLs), is encrypted with the `DataKey` (with an S3 bucket key) and sends no S3 notifications. Roadmap PR-11 creates `Workspace`, `FiscalArchive` and `Backups` without granting access to anyone: the PRs that write to them (PR-20, PR-21, PR-31, PR-42, PR-43, PR-45) add their own narrow grants. A new App grant on `FiscalArchive` or the `DataKey` needs the owner ([deploy rule 4](../docs/deployment.md#deploy-boundary)), and only the Data stack may give a protected bucket a policy, an access point or notifications.
 
 | Bucket | Holds | Protection | Lifecycle |
 | --- | --- | --- | --- |
-| `Artifacts` | the version-pinned SdI TEST trust store, never tenant data | versioned; **frozen**: the preflight blocks any change to the bucket or its policy, even with owner approval | none |
+| `Artifacts` | the version-pinned SdI TEST trust store, never tenant data | versioned; **frozen**: once deployed, the preflight blocks any change to the bucket or its policy, even with owner approval | none |
 | `Workspace` | test-mode artifacts (`test/`), canonical renders (`renders/`), prepared files (`prepared/`), imports, exports (`downloads/`); `kyc/` is reserved | unversioned; CORS allows only `POST` (presigned POST) from `https://<domainName>` | `test/` 90 days; `renders/` and `prepared/` 400 days; `imports/` 30 days; `downloads/` 7 days; incomplete multipart uploads 1 day |
-| `FiscalArchive` | live fiscal originals and receipts, copied at the terminal SdI outcome; received invoices; `rejected/`; `audit/` | versioned; Object Lock with **no default retention**: writers set governance retention per object; only the break-glass role may bypass it; compliance mode is denied | none |
+| `FiscalArchive` | live fiscal originals and receipts, copied at the terminal SdI outcome; received invoices; `rejected/`; `audit/` | versioned; Object Lock with **no default retention**: writers set governance retention per object; the bucket policy denies any other lock mode, legal holds, a default rule and replication; only the break-glass role may bypass a lock | none |
 | `Backups` | the weekly DynamoDB exports (PR-45) | versioned | current versions 90 days, noncurrent versions 1 more day; incomplete multipart uploads 1 day |
+
+**Uploads come from the canonical origin only.** The `Workspace` CORS rule admits `https://<domainName>`, the only origin the Data stack knows (the App's `cloudfront.net` host would be a reference from Data to App, a cycle). A browser on the `*.cloudfront.net` host, which the App still serves and accepts as a sign-in origin, gets a CORS error on a presigned POST, and a stack without a custom domain (dev, self-hosted) has no CORS rule at all, so browser uploads fail there. PR-42 must redirect the `cloudfront.net` host to the domain, or show a clear error, before it ships the upload UI.
 
 Find a bucket's name from its logical ID (`Workspace2F8C78CC`, `FiscalArchiveF2BE8571`, `Backups9A29A52D`). The Data stack also exports each name and ARN for the App stack.
 
@@ -221,23 +223,84 @@ aws s3api get-bucket-cors --bucket "$WS"                     # POST from https:/
 aws s3api get-bucket-versioning --bucket "$WS"               # empty output: versioning was never enabled
 ```
 
-**Break-glass erasure.** Governance retention can be lifted only where the law requires erasure of a locked object (roadmap §5.6). Only the owner does this, one documented case at a time:
+The `FiscalArchive` policy denies `s3:PutBucketObjectLockConfiguration` to everyone except CloudFormation's execution role (`cdk-hnb659fds-cfn-exec-role-<account>-eu-south-1`), so that a CloudFormation update of the bucket can never fail on it; for CloudFormation itself, the preflight is what keeps a rule out of the template.
 
-1. Record the legal basis, the object keys and the person in the operator log. From PR-21 on, this record is an `AUD#` break-glass entry.
-2. Give that person a temporary inline policy that allows `sts:AssumeRole` on `openfatture-prod-fiscal-archive-break-glass`. By default nobody holds this permission: the role's trust policy names only this account, and an infra test fails if any stack grants the role.
-3. Assume the role (sessions last at most one hour), then delete the versions with the bypass header. The role can list versions, read and shorten retention, and delete. It cannot read the content.
+Never add a default retention rule to `FiscalArchive`: it would lock test, unsent and rejected documents (SEC-10), and S3 applies it to uploads that send no lock headers, which the bucket policy cannot see. The preflight blocks it in a template, and the bucket policy denies the API call to every principal except CloudFormation's execution role. Never use compliance mode: nobody, not even the root user, can lift it, and the bucket policy denies any lock mode other than `GOVERNANCE`. `FiscalArchive` is not *conservazione a norma*: point users to the free Agenzia delle Entrate service. An export in `Backups` disappears about 91 days after it is written: 90 days as the current version, then 1 day as a noncurrent one. S3 applies lifecycle rules at midnight UTC and asynchronously, so the exact day can vary.
+
+### Break-glass erasure
+
+Governance retention can be lifted only where the law requires erasure of a locked object (roadmap §5.6). The bucket policy lets only `openfatture-prod-fiscal-archive-break-glass` bypass a lock. That role trusts only the role `openfatture-prod-erasure-operator`, with a session name `erasure-<case>`, and **the operator role does not exist**. An administrator with `sts:AssumeRole` on `*` therefore cannot assume the break-glass role directly: reaching it takes an IAM write (creating the operator role, or editing the trust), which CloudTrail records. This account has no CloudTrail trail [R:aws-live-state R8], so the record is the 90-day event history only. An administrator can still change any IAM or bucket policy: the condition makes access deliberate and visible, not impossible. The infra test that scans for `sts:AssumeRole` grants covers the OpenFatture templates only, not the account's other IAM policies.
+
+The break-glass role can list versions, read and shorten retention, clear a legal hold, bypass governance retention and delete objects and versions. It cannot read the content or use the key. Sessions last at most one hour. Only the owner runs this, one documented case at a time, from a terminal with administrator credentials (profile `<admin>` below):
+
+1. **Record** the legal basis, the exact object keys and the person in the operator log. From PR-21 on, this record is an `AUD#` break-glass entry.
+2. **Grant** temporary access: create the operator role for that one person.
 
    ```sh
-   aws sts assume-role --role-arn arn:aws:iam::<account>:role/openfatture-prod-fiscal-archive-break-glass --role-session-name erasure-<case>
-   aws s3api list-object-versions --bucket "$FA" --prefix <key>
-   aws s3api delete-object --bucket "$FA" --key <key> --version-id <version> --bypass-governance-retention
+   ACCOUNT=$(aws --profile <admin> sts get-caller-identity --query Account --output text)
+   OPERATOR=openfatture-prod-erasure-operator
+   BREAK_GLASS=arn:aws:iam::$ACCOUNT:role/openfatture-prod-fiscal-archive-break-glass
+   aws --profile <admin> iam create-role --role-name "$OPERATOR" --max-session-duration 3600 \
+     --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"<person ARN>"},"Action":"sts:AssumeRole"}]}'
+   aws --profile <admin> iam put-role-policy --role-name "$OPERATOR" --policy-name assume-break-glass \
+     --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Resource\":\"$BREAK_GLASS\"}]}"
    ```
 
-4. Remove the temporary policy. CloudTrail records the `AssumeRole` call. Object-level deletes appear in CloudTrail only if S3 data events are enabled for the bucket, which is an account-level decision (roadmap §4.9).
+3. **Erase.** The person configures a profile that chains their own profile, the operator role and the break-glass role, and checks the identity before any delete. `aws sts assume-role` alone only prints credentials: the commands after it would still run as the caller, and the bucket policy would deny the bypass.
 
-Never add a default retention rule to `FiscalArchive`: it would lock test, unsent and rejected documents (SEC-10). Never use compliance mode: nobody can lift it, and the bucket policy denies it. `FiscalArchive` is not *conservazione a norma*: point users to the free Agenzia delle Entrate service. An export in `Backups` disappears about 91 days after it is written: 90 days as the current version, then 1 day as a noncurrent one. S3 applies lifecycle rules at midnight UTC and asynchronously, so the exact day can vary.
+   ```sh
+   aws configure set profile.of-erasure-operator.role_arn "arn:aws:iam::$ACCOUNT:role/$OPERATOR"
+   aws configure set profile.of-erasure-operator.source_profile <your profile>
+   aws configure set profile.of-break-glass.role_arn "$BREAK_GLASS"
+   aws configure set profile.of-break-glass.source_profile of-erasure-operator
+   aws configure set profile.of-break-glass.role_session_name erasure-<case>
+   aws configure set profile.of-break-glass.region eu-south-1
+   aws --profile of-break-glass sts get-caller-identity   # Arn must end in assumed-role/openfatture-prod-fiscal-archive-break-glass/erasure-<case>
+   ```
 
-**In italiano.** Lo stack Data contiene un bucket per ogni classe di conservazione, tutti conservati (`Retain`), privati, solo TLS e cifrati con la `DataKey`. `Artifacts` contiene solo il trust store SdI di TEST ed è congelato: il preflight blocca ogni modifica al bucket e alla sua policy. `Workspace` non ha versioning. Le sue scadenze sono `test/` 90 giorni, `renders/` e `prepared/` 400 giorni, `imports/` 30 giorni e `downloads/` 7 giorni, e il CORS ammette solo `POST` da `https://openfatture.com`. `FiscalArchive` ha l'Object Lock attivo dalla creazione, **senza retention predefinita**: chi scrive imposta la retention `GOVERNANCE` per singolo oggetto, e la modalità `COMPLIANCE` è vietata. Solo il ruolo di emergenza `openfatture-prod-fiscal-archive-break-glass` può superare la retention, e nessuno può assumerlo finché il titolare non concede un permesso temporaneo per una cancellazione documentata, imposta dalla legge. In `Backups` le versioni correnti scadono dopo 90 giorni e quelle non correnti un giorno dopo. Dopo il deploy, verifica i bucket con i comandi in sola lettura qui sopra. `FiscalArchive` non è conservazione a norma.
+   For each key, list every version and delete marker of that exact key (`--prefix` also matches longer keys, so the query filters on `Key`), then delete each one with the bypass header. `$FA` is the bucket name found above with the administrator profile: the break-glass role cannot read CloudFormation.
+
+   ```sh
+   KEY='<key>'
+   VERSIONS=$(aws --profile of-break-glass s3api list-object-versions --bucket "$FA" --prefix "$KEY" \
+     --query "[Versions[?Key=='$KEY'].VersionId, DeleteMarkers[?Key=='$KEY'].VersionId][]" --output text)
+   for VERSION in $VERSIONS; do
+     aws --profile of-break-glass s3api delete-object --bucket "$FA" --key "$KEY" --version-id "$VERSION" --bypass-governance-retention
+   done
+   aws --profile of-break-glass s3api list-object-versions --bucket "$FA" --prefix "$KEY" --query "[Versions[?Key=='$KEY'], DeleteMarkers[?Key=='$KEY']][]"   # must print []
+   ```
+
+   The bucket policy lets only the break-glass role set a legal hold, so a version should never carry one. If a delete still fails because of one, clear it first: `aws --profile of-break-glass s3api put-object-legal-hold --bucket "$FA" --key "$KEY" --version-id "$VERSION" --legal-hold Status=OFF`.
+4. **Revoke**: delete the operator role and the local profiles, then record the outcome in the operator log.
+
+   ```sh
+   aws --profile <admin> iam delete-role-policy --role-name "$OPERATOR" --policy-name assume-break-glass
+   aws --profile <admin> iam delete-role --role-name "$OPERATOR"
+   ```
+
+   Then delete the `[profile of-erasure-operator]` and `[profile of-break-glass]` sections from `~/.aws/config`.
+
+CloudTrail event history shows the `CreateRole`, `AssumeRole` and `DeleteRole` calls. Object-level deletes appear in CloudTrail only if S3 data events are enabled for the bucket, which is an account-level decision (roadmap §4.9).
+
+### In italiano
+
+Lo stack Data contiene un bucket per ogni classe di archiviazione. Tutti restano anche se lo stack viene eliminato (`Retain`), sono privati, accettano solo TLS e sono cifrati con la `DataKey`. Solo lo stack Data può dare a un bucket protetto una policy, un access point o delle notifiche. Un nuovo permesso dello stack App su `FiscalArchive` o sulla `DataKey` richiede il titolare ([regola 4](../docs/deployment.md#deploy-boundary)).
+
+- **`Artifacts`** contiene solo il trust store SdI di TEST ed è congelato: una volta rilasciato, il preflight blocca ogni modifica al bucket e alla sua policy.
+- **`Workspace`** non ha versioning. Le scadenze sono `test/` 90 giorni, `renders/` e `prepared/` 400 giorni, `imports/` 30 giorni e `downloads/` 7 giorni. Il CORS ammette solo `POST` da `https://<domainName>`, cioè `https://openfatture.com` in produzione. Un browser sull'host `*.cloudfront.net` riceve un errore CORS sugli upload, e senza dominio personalizzato non c'è alcuna regola CORS: la PR-42 deve reindirizzare l'host `cloudfront.net` al dominio, o mostrare un errore chiaro, prima di pubblicare l'interfaccia di upload.
+- **`FiscalArchive`** ha l'Object Lock attivo dalla creazione, **senza retention predefinita**: chi scrive imposta la retention `GOVERNANCE` per singolo oggetto. La bucket policy vieta ogni altra modalità (anche `COMPLIANCE`, che nessuno potrebbe più togliere), i legal hold, una regola predefinita e la replica. Il preflight blocca una regola predefinita. `FiscalArchive` non è conservazione a norma.
+- **`Backups`**: le versioni correnti scadono dopo 90 giorni e quelle non correnti un giorno dopo, quindi un export sparisce circa 91 giorni dopo la scrittura.
+
+Dopo il deploy, verifica i bucket con i comandi in sola lettura qui sopra.
+
+**Cancellazione di emergenza (break-glass).** Solo il ruolo `openfatture-prod-fiscal-archive-break-glass` può superare la retention. Il ruolo si può assumere solo dal ruolo `openfatture-prod-erasure-operator`, con una sessione `erasure-<caso>`, e il ruolo operatore normalmente non esiste. Un amministratore con `sts:AssumeRole` su `*` non può quindi assumerlo direttamente: deve prima fare una modifica IAM, che CloudTrail registra (solo nella cronologia eventi di 90 giorni, perché l'account non ha un trail). Un amministratore può comunque cambiare qualunque policy: la condizione rende l'accesso deliberato e visibile, non impossibile. Il test infra copre solo i template di OpenFatture. La procedura, eseguita solo dal titolare e un caso documentato alla volta, usa i comandi della sezione inglese:
+
+1. **Registra** la base giuridica, le chiavi esatte degli oggetti e la persona nel registro operativo (dalla PR-21, una voce `AUD#` di tipo break-glass).
+2. **Concedi** l'accesso temporaneo: crea il ruolo operatore per quella sola persona (`iam create-role` e `iam put-role-policy`).
+3. **Cancella.** La persona configura un profilo che concatena il proprio profilo, il ruolo operatore e il ruolo break-glass, e verifica l'identità con `sts get-caller-identity` prima di cancellare. `aws sts assume-role` da solo stampa le credenziali ma non le usa: i comandi successivi girerebbero con l'identità di chi chiama e la bucket policy negherebbe il bypass. Per ogni chiave elenca tutte le versioni e i delete marker di quella chiave esatta (`--prefix` trova anche le chiavi più lunghe) e cancella ognuno con `--bypass-governance-retention`. Le sessioni durano al massimo un'ora. Se un legal hold blocca la cancellazione, toglilo prima con `put-object-legal-hold ... Status=OFF`.
+4. **Revoca** il permesso: elimina il ruolo operatore e i profili locali, poi registra l'esito.
+
+Le cancellazioni dei singoli oggetti compaiono in CloudTrail solo se gli eventi dati S3 sono attivi per il bucket, una scelta a livello di account (roadmap §4.9).
 
 ## Alarms and expiry monitor
 

@@ -55,7 +55,8 @@ Every production change follows these rules ([roadmap §8.0](roadmap.md#80-proce
 1. **One path to production.** Deploy only with `npm run deploy:prod`, from a frozen `cdk synth`, after a `cdk diff` saved and attached to the PR. Never use `--hotswap` or `--express`. The script and its preflight arrive with roadmap PR-02; until then, follow [the interim path](#until-pr-02-merges).
 2. **The preflight refuses** a diff that:
    - replaces or deletes a protected logical ID: `Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox` or the SES identity, and in `Openfatture-prod-SdiTest` the retained `InboxKey`, `Inbox` and `IngressLogs`;
-   - changes the frozen `Artifacts` bucket (the SdI TEST trust store) or its policy, tags aside (roadmap PR-11, [ADR-0021](adr/0021-storage-classes-and-retention.md));
+   - changes the frozen `Artifacts` bucket (the SdI TEST trust store) or its policy once it is deployed, tags aside (roadmap PR-11, [ADR-0021](adr/0021-storage-classes-and-retention.md)); a stack that was never deployed creates it;
+   - gives a protected bucket a policy, an access point or notifications from outside its own construct, in any stack, or gives it an Object Lock default retention rule;
    - removes a stack export that another stack still imports;
    - changes the custom-domain context (the three domain values), including the `Workspace` upload origin;
    - creates a cross-stack dependency cycle.
@@ -64,7 +65,7 @@ Every production change follows these rules ([roadmap §8.0](roadmap.md#80-proce
    - any change to the Data, Identity or SdiTest stacks;
    - any Route 53 record and any Cognito setting;
    - any change to the sign-up gate;
-   - any App diff that CDK flags as security-broadening and that touches a fiscal-credential resource: the `openfatture/<stage>/aruba/<env>/*` secrets (Aruba Premium credentials and callback key), `openfatture/<stage>/session-cookie-key`, their resource policies, and grants on `DataKey` or `FiscalArchive`;
+   - any App diff that CDK flags as security-broadening and that touches a fiscal-credential resource: the `openfatture/<stage>/aruba/<env>/*` secrets (Aruba Premium credentials and callback key), `openfatture/<stage>/session-cookie-key`, their resource policies, and grants on `DataKey` or `FiscalArchive`. The preflight enforces the grants part (rule `protected-data-grant`, roadmap PR-11), which also covers `Artifacts` and any S3 or KMS grant on every bucket or key: an App PR that adds such a grant needs the owner even when its roadmap entry says agent-deployable. The secret items are enforced by review;
    - every change to `arubaEnabled` or to a live-transport endpoint or configuration, including re-enabling after a disable, not only the first enablement.
 5. **Stateful changes deploy alone.** A PR that adds a DynamoDB global secondary index deploys by itself, and the next Data-stack deploy waits until the index is `ACTIVE`. Data-stack deploys are serial, in the order PR-05 → PR-11 → PR-14 → PR-18 → PR-26 → PR-51.
 6. **Retained resources never change identity.** Construct IDs of stateful resources, DynamoDB key schemas and immutable Cognito attributes of an existing pool are never changed. A different design means a new resource, as with the `UsersV2` pool ([ADR-0004](adr/0004-identity-stack-and-cognito-pool-v2.md)), and the preflight refuses any replacement.
