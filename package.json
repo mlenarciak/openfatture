@@ -35,15 +35,22 @@
     "provision": "npm run provision -w @openfatture/api --",
     "membership": "npm run membership -w @openfatture/api --",
     "codes:gen": "npm run codes:gen -w @openfatture/domain",
-    "codes:check": "npm run codes:check -w @openfatture/domain"
+    "codes:check": "npm run codes:check -w @openfatture/domain",
+    "openapi:gen": "tsx apps/api/scripts/openapi.ts",
+    "openapi:check": "tsx apps/api/scripts/openapi.ts --check",
+    "openapi:lint": "spectral lint openapi/openapi.v1.yaml --ruleset openapi/.spectral.yaml --fail-severity=warn"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@playwright/test": "^1.56.0",
+    "@stoplight/spectral-cli": "^6.17.1",
     "@types/node": "^22.0.0",
     "concurrently": "^9.2.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^5.1.0"
+  },
+  "scarfSettings": {
+    "enabled": false
   }
 }

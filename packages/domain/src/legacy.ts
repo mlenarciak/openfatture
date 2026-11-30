@@ -75,7 +75,7 @@ export const sdiOperatorReadinessSchema = z.object({
 /** @deprecated Kept for the legacy `/api`; use the operator console contract (PR-34). */
 export type SdiOperatorReadiness = z.infer<typeof sdiOperatorReadinessSchema>;
 /** @deprecated Kept for the legacy `/api`; use the `/v1` company readiness resources. */
-export type Integration = { id: 'sdi-channel' | 'sdicoop' | 'fatture-in-cloud' | 'conservation'; name: string; status: 'not_configured' | 'configured' | 'unavailable'; description: string; capabilities: string[]; operatorReadiness?: SdiOperatorReadiness };
+export type Integration = { id: 'sdi-channel' | 'sdicoop' | 'conservation'; name: string; status: 'not_configured' | 'configured' | 'unavailable'; description: string; capabilities: string[]; operatorReadiness?: SdiOperatorReadiness };
 /** @deprecated Kept for the legacy `/api`; use the `/v1` summary endpoints. */
 export type Dashboard = { metrics: { revenueCents: number; outstandingCents: number; overdueCents: number; draftCount: number; documentCount: number; clientCount: number }; monthly: { month: string; invoicedCents: number; collectedCents: number }[]; recentDocuments: Document[]; upcomingPayments: Document[]; activity: { id: string; label: string; date: string; type: 'document' | 'payment' | 'bulk' }[] };
 /** @deprecated Kept for the legacy `/api`; use the key-value repositories (PR-14). */

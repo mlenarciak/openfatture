@@ -46,3 +46,44 @@ jobs:
         with:
           name: playwright-report
           path: playwright-report/
+  openapi:
+    # The /v1 contract gates (plan §2.2 "Contract", PR-10): the committed document matches the code, the Spectral house
+    # ruleset passes, and oasdiff finds no breaking change against the pull request's base. oasdiff runs from a
+    # checksum-pinned release binary; nothing is uploaded (no third-party action, no review upload).
+    name: OpenAPI contract (diff, Spectral, oasdiff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: The committed openapi/openapi.v1.yaml matches the code
+        run: npm run openapi:check
+      - name: Spectral house ruleset (fails on warnings)
+        run: npm run openapi:lint
+      - name: Base document
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .openapi-base
+          sparse-checkout: openapi
+          persist-credentials: false
+      - name: oasdiff breaking against the base (bootstrap mode while the base has no document)
+        if: github.event_name == 'pull_request'
+        env:
+          OASDIFF_VERSION: 1.37.0
+          OASDIFF_SHA256: eac87307d31d08c36800c58a409c247f1c5db37fbb72e2544402f22a87cbca3c
+        run: |
+          if [ ! -f .openapi-base/openapi/openapi.v1.yaml ]; then
+            echo "::notice::oasdiff bootstrap mode: the base branch has no openapi/openapi.v1.yaml yet, so there is no contract to break."
+            exit 0
+          fi
+          curl -sSfL -o "$RUNNER_TEMP/oasdiff.tar.gz" "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
+          "$RUNNER_TEMP/oasdiff" breaking .openapi-base/openapi/openapi.v1.yaml openapi/openapi.v1.yaml --fail-on ERR

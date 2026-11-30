@@ -10,5 +10,5 @@ const api = `http://127.0.0.1:${Number(process.env.API_PORT || 3001)}`;
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  server: { port: webPort, strictPort: true, proxy: { '/api': api, '/health': api } },
+  server: { port: webPort, strictPort: true, proxy: { '/api': api, '/v1': api, '/health': api } },
 });

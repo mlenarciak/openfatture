@@ -24,7 +24,7 @@ A code is assigned by SdI. OpenFatture cannot generate one. A channel enabled on
 
 ## Route A: self-host with an existing provider
 
-1. Ask your chosen accredited provider for its seven-character recipient code and its connection requirements. Confirm that it supports your intended API workflow. The included Fatture in Cloud adapter currently only reads the company list.
+1. Ask your chosen accredited provider for its seven-character recipient code and its connection requirements. Confirm that it supports your intended API workflow. OpenFatture has no provider connector yet. Fatture in Cloud is not a provider route: OpenFatture never calls its API ([ADR-0012](adr/0012-no-fatture-in-cloud-api.md)), and migration from it is file-based only.
 2. Ask the person authorized for your company to sign in to [Fatture e Corrispettivi](https://ivaservizi.agenziaentrate.gov.it/). Use the company's authorized access role and select the correct company or represented taxpayer.
 3. Open the service named **Registrazione dell'indirizzo telematico dove ricevere tutte le fatture elettroniche**. It is associated with the invoicing area; the location can change.
 4. Choose **Codice destinatario**, enter the code supplied by the provider, and confirm/save the registration. Check the success message and keep a record of the selection.

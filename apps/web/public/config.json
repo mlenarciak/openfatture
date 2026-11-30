@@ -1,1 +1,1 @@
-{"apiBaseUrl":"","features":{"multiTenant":true,"publicDemo":true},"auth":{"mode":"demo","domain":"","clientId":"","redirectUri":"","logoutUri":""}}
+{"apiBaseUrl":"","apiV1BaseUrl":"/v1","features":{"multiTenant":true,"publicDemo":true},"auth":{"mode":"demo","domain":"","clientId":"","redirectUri":"","logoutUri":""}}

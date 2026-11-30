@@ -2,7 +2,7 @@
 
 For the current test decision, company prerequisites and executable offline checks, read [Before testing the SdI integration](sdi-integration-testing.md).
 
-Reviewed 12 November 2026. OpenFatture is an independent implementation; Fatture in Cloud is a feature reference and optional provider, not an affiliation.
+Reviewed 12 November 2026. OpenFatture is an independent implementation. Fatture in Cloud is a feature reference only, neither an affiliation nor a provider: OpenFatture never calls its API ([ADR-0012](adr/0012-no-fatture-in-cloud-api.md)), and migration from it is file-based only.
 
 ## Agenzia delle Entrate: SMTS v1.5
 
@@ -22,7 +22,7 @@ The [e-invoice management guide](https://developers.fattureincloud.it/docs/guide
 
 The [authentication guide](https://developers.fattureincloud.it/docs/basics/authentication/) recommends authorization-code OAuth for public applications; confidential credentials belong on the backend. Scopes and actual company permissions both matter. See [scopes](https://developers.fattureincloud.it/docs/basics/scopes/), [company-scoped methods](https://developers.fattureincloud.it/docs/basics/company-scoped-methods/) and the [official TypeScript SDK](https://github.com/fattureincloud/fattureincloud-ts-sdk).
 
-The [limits guide](https://developers.fattureincloud.it/docs/basics/limits-and-quotas/) distinguishes company/app quotas, 403 quota exhaustion and 429 short-term throttling. An integration must respect Retry-After, use bounded retries with jitter and reconcile provider identifiers before retrying writes. Public-app OAuth, token rotation, webhook verification and write synchronization remain future work.
+The [limits guide](https://developers.fattureincloud.it/docs/basics/limits-and-quotas/) distinguishes company/app quotas, 403 quota exhaustion and 429 short-term throttling. An integration must respect Retry-After, use bounded retries with jitter and reconcile provider identifiers before retrying writes. OpenFatture applies these lessons to its own API and to its providers; it builds no Fatture in Cloud integration.
 
 The [scadenzario guide](https://help.fattureincloud.it/help/articolo/145-scadenzario-scadenzario-plus) informed due-date tracking. The [prima nota guide](https://help-center.fattureincloud.it/help/articolo/47-prima-nota) informed payment records. These features are management aids; the app is not a complete accounting system.
 
@@ -34,7 +34,7 @@ The [scadenzario guide](https://help.fattureincloud.it/help/articolo/145-scadenz
 | Documents | Draft creation, fixed-point totals, local preparation, draft XML export | Full current FatturaPA XSD/business validation and provider submission |
 | Payments | Due dates, partial/full payment recording, dashboard updates | Bank reconciliation, reminders and payment-provider integration |
 | SMTS | Persistent request drafts with truthful connector status | Qualified signing, consent/delegation evidence, SOAP transport, polling, archive verification |
-| Fatture in Cloud | Server-side adapter foundation and readiness | Per-company OAuth, encrypted token lifecycle, mapping, webhooks and reconciliation |
+| Fatture in Cloud | Feature reference only; the read-only company-list adapter was removed (ADR-0012) | None: no API calls. Migration is file-based only (its ZIP export, SdI XML and p7m files) |
 | AWS | Deployed CDK application, authenticated API, durable data, object/queue foundations | Authenticated operational acceptance, fiscal adapter and recovery drills |
 | Conservation | Explicitly unconfigured | Contracted compliant conservation service; S3 retention alone is insufficient |
 

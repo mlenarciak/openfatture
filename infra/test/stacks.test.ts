@@ -95,7 +95,9 @@ test('custom domain attaches TLS and A plus AAAA aliases and keeps auth and API 
   template.hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({ Aliases: ['openfatture.it'], IPV6Enabled: true, ViewerCertificate: Match.objectLike({ AcmCertificateArn: certificateArn, SslSupportMethod: 'sni-only' }) }) });
   for (const type of ['A', 'AAAA']) template.hasResourceProperties('AWS::Route53::RecordSet', { HostedZoneId: 'Z1234567890', Name: 'openfatture.it.', Type: type, AliasTarget: Match.objectLike({ HostedZoneId: Match.anyValue(), DNSName: { 'Fn::GetAtt': [Match.stringLikeRegexp('^WebDistribution'), 'DomainName'] } }) });
   template.resourceCountIs('AWS::Route53::HostedZone', 0);
-  template.resourceCountIs('AWS::CertificateManager::Certificate', 0);
+  // The only certificate created in-stack is the regional api.<domain> one (PR-10); CloudFront's stays imported.
+  template.resourceCountIs('AWS::CertificateManager::Certificate', 1);
+  template.hasResourceProperties('AWS::CertificateManager::Certificate', { DomainName: 'api.openfatture.it', ValidationMethod: 'DNS', DomainValidationOptions: [{ DomainName: 'api.openfatture.it', HostedZoneId: 'Z1234567890' }] });
   template.hasResourceProperties('AWS::Cognito::UserPoolClient', { CallbackURLs: Match.arrayWith(['https://openfatture.it/auth/callback']), LogoutURLs: Match.arrayWith(['https://openfatture.it/']) });
   template.hasResourceProperties('AWS::ApiGatewayV2::Api', { CorsConfiguration: { AllowOrigins: Match.arrayWith(['https://openfatture.it']) } });
   template.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ CORS_ORIGINS: Match.anyValue() }) } });
