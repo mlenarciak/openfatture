@@ -41,13 +41,48 @@ test('replacing or deleting a protected resource is blocked, even with owner app
   const replaced = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.KeySchema[1].AttributeName = 'sort'; });
   assert.deepEqual(rules(replaced, 'blocked'), ['protected-resource', 'key-schema']);
   assert.equal(decide(replaced, SHA, { ownerApproved: SHA }).deploy, false);
-  assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.Artifacts82DD59A1; }), 'blocked'), ['protected-resource']);
+  assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.Artifacts82DD59A1; }), 'blocked'), ['protected-resource', 'frozen-resource']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.DeletionPolicy = 'Delete'; }), 'blocked'), ['protected-retain']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.DeletionPolicy = 'RetainExceptOnCreate'; })), ['data-stack'], 'RetainExceptOnCreate never deletes a created resource');
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.UpdateReplacePolicy = 'RetainExceptOnCreate'; }), 'blocked'), ['protected-retain']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.LedgerB7379752.Type = 'AWS::DynamoDB::GlobalTable'; }), 'blocked'), ['protected-resource']);
   const moved = preflight(after => { const ledger = after[DATA].Resources!.LedgerB7379752; delete after[DATA].Resources!.LedgerB7379752; after[DATA].Resources!.TablesLedger1234ABCD = { ...ledger, Metadata: { 'aws:cdk:path': `${DATA}/Tables/Ledger/Resource` } }; });
   assert.ok(rules(moved, 'blocked').includes('protected-resource'), 'a moved construct path deletes the deployed resource');
+});
+
+test('the frozen Artifacts bucket and everything under its construct stay as deployed, tags aside (PR-11)', () => {
+  const artifacts = (after: Record<string, CfnTemplate>) => after[DATA].Resources!.Artifacts82DD59A1;
+  const lifecycle = preflight(after => { artifacts(after).Properties!.LifecycleConfiguration = { Rules: [{ Status: 'Enabled', ExpirationInDays: 1 }] }; });
+  assert.deepEqual(rules(lifecycle, 'blocked'), ['frozen-resource']);
+  assert.match(lifecycle.findings[0].message, /Artifacts is frozen \(it holds the version-pinned SdI TEST trust store.*\): AWS::S3::Bucket would be changed/);
+  assert.equal(decide(lifecycle, SHA, { ownerApproved: SHA }).deploy, false, 'not even the owner deploys it');
+  const policy = { Type: 'AWS::S3::BucketPolicy', Properties: { Bucket: { Ref: 'Artifacts82DD59A1' }, PolicyDocument: { Statement: [] } }, Metadata: { 'aws:cdk:path': `${DATA}/Artifacts/Policy/Resource` } };
+  const withPolicy = { [DATA]: { ...load('data.template.json') }, [APP]: load('app.template.json') };
+  withPolicy[DATA].Resources = { ...withPolicy[DATA].Resources, ArtifactsPolicy6E9058CC: policy };
+  assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.ArtifactsPolicy6E9058CC.Properties!.PolicyDocument.Statement.push({ Effect: 'Allow' }); }, {}, withPolicy), 'blocked'), ['frozen-resource'], 'its bucket policy is frozen too');
+  assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.ArtifactsPolicy6E9058CC; }, {}, withPolicy), 'blocked'), ['frozen-resource']);
+  const notification = preflight(after => { after[DATA].Resources!.ArtifactsNotifications1234ABCD = { Type: 'Custom::S3BucketNotifications', Properties: {}, Metadata: { 'aws:cdk:path': `${DATA}/Artifacts/Notifications/Resource` } }; });
+  assert.deepEqual(rules(notification, 'blocked'), ['frozen-resource'], 'a resource added under the construct changes it');
+  const pathless = preflight(after => { after[DATA].Resources!.ArtifactsPolicy6E9058CC = { Type: 'AWS::S3::BucketPolicy', Properties: {} }; });
+  assert.deepEqual(rules(pathless, 'blocked'), ['frozen-resource'], 'without path metadata the logical ID decides');
+  const sibling = preflight(after => { after[DATA].Resources!.ArtifactsReader1234ABCD = { Type: 'AWS::IAM::Role', Properties: {}, Metadata: { 'aws:cdk:path': `${DATA}/ArtifactsReader/Resource` } }; });
+  assert.deepEqual(rules(sibling, 'blocked'), [], 'a sibling construct with a similar name is not frozen');
+  const tagged = preflight(after => { artifacts(after).Properties!.Tags = [{ Key: 'CostCentre', Value: 'pilot' }]; });
+  assert.deepEqual(rules(tagged), ['data-stack'], 'a stack-wide tag needs the owner, like any Data change, but is not blocked');
+  const workspace = preflight(after => {
+    after[DATA].Resources!.Workspace2F8C78CC = { Type: 'AWS::S3::Bucket', Properties: { CorsConfiguration: { CorsRules: [{ AllowedMethods: ['POST'], AllowedOrigins: ['https://openfatture.com'] }] } }, DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain', Metadata: { 'aws:cdk:path': `${DATA}/Workspace/Resource` } };
+  });
+  assert.deepEqual(rules(workspace), ['data-stack'], 'a new bucket next to Artifacts is an owner-approved Data addition');
+});
+
+test('the Workspace upload origin is domain context: changing it needs --allow-domain-change (PR-11)', () => {
+  const workspace = { Type: 'AWS::S3::Bucket', Properties: { CorsConfiguration: { CorsRules: [{ AllowedMethods: ['POST'], AllowedOrigins: ['https://openfatture.com'] }] } }, DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain', Metadata: { 'aws:cdk:path': `${DATA}/Workspace/Resource` } };
+  const before = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') };
+  before[DATA].Resources = { ...before[DATA].Resources, Workspace2F8C78CC: workspace };
+  const dropped = preflight(after => { delete after[DATA].Resources!.Workspace2F8C78CC.Properties!.CorsConfiguration; }, {}, before);
+  assert.deepEqual(rules(dropped), ['domain-context', 'data-stack']);
+  assert.equal(decide(dropped, SHA, { ownerApproved: SHA }).deploy, false);
+  assert.equal(decide(dropped, SHA, { ownerApproved: SHA, allowDomainChange: true }).deploy, true);
 });
 
 test('the saved cdk diff markers are enforced too', () => {

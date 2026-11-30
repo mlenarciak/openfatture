@@ -14,12 +14,17 @@ export interface ProtectedResource {
   deployedLogicalId?: string;
   /** Not synthesized yet: the PR that introduces it. */
   plannedIn?: string;
+  /**
+   * Frozen: the resource and everything under its construct (a bucket's policy, for example) must stay exactly as
+   * deployed, tags aside. The preflight blocks any other change; unfreezing is a reviewed edit of this list.
+   */
+  frozen?: { reason: string };
 }
 
 export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
   { id: 'Ledger', stack: 'Data', type: 'AWS::DynamoDB::Table', deployedLogicalId: 'LedgerB7379752' },
   { id: 'DataKey', stack: 'Data', type: 'AWS::KMS::Key', deployedLogicalId: 'DataKey17AFBB84' },
-  { id: 'Artifacts', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Artifacts82DD59A1' },
+  { id: 'Artifacts', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Artifacts82DD59A1', frozen: { reason: 'it holds the version-pinned SdI TEST trust store and never tenant data (plan §4.9, SEC-11)' } },
   { id: 'Outbox', stack: 'Data', type: 'AWS::SQS::Queue', deployedLogicalId: 'Outbox27BBF20A' },
   { id: 'OutboxDeadLetters', stack: 'Data', type: 'AWS::SQS::Queue', deployedLogicalId: 'OutboxDeadLettersA73F12D9' },
   { id: 'Users', stack: 'Data', type: 'AWS::Cognito::UserPool', deployedLogicalId: 'Users0A0EEA89' },
@@ -61,4 +66,17 @@ export function protectedEntry(stackName: string, logicalId: string, resource: T
   if (entry) return entry;
   if (resource.Type && PROTECTED_TYPES.includes(resource.Type)) return { id: logicalId, type: resource.Type };
   return undefined;
+}
+
+/**
+ * The frozen entry a template resource falls under: the protected resource itself or any resource below its
+ * construct, such as `Artifacts/Policy`. Matched by construct path, or, when path metadata is absent, by a
+ * logical ID that starts with the construct ID (which may also catch an unrelated sibling: the safe direction).
+ */
+export function frozenEntry(stackName: string, logicalId: string, resource: TemplateResource): ProtectedResource | undefined {
+  const role = stackRole(stackName);
+  const path = resource.Metadata?.['aws:cdk:path'];
+  return PROTECTED_RESOURCES.find(item => item.frozen && item.stack === role && (typeof path === 'string'
+    ? path.startsWith(`${stackName}/${item.id}/`)
+    : new RegExp(`^${item.id}(?:[A-Z][A-Za-z0-9]*)?[0-9A-F]{8}$`).test(logicalId)));
 }

@@ -1,10 +1,10 @@
-import { GATED_CONTEXT_METADATA, protectedEntry, stackRole } from '../../infra/src/protected.js';
+import { frozenEntry, GATED_CONTEXT_METADATA, protectedEntry, stackRole } from '../../infra/src/protected.js';
 import { importedExports } from '../../infra/src/stack-graph.js';
 
 /**
  * The deploy preflight guard (plan §8.0, ROAD-04). It compares each deployed template with the synthesized
  * one, cross-checks the saved `cdk diff`, and classifies every change:
- * - blocked: never deployable (protected resource replaced or deleted, export in use removed, Cognito
+ * - blocked: never deployable (protected resource replaced or deleted, frozen resource changed, export in use removed, Cognito
  *   immutable, key schema, GSI rules, termination protection off, cross-stack cycle, undeployed or pending
  *   dependency of a --stacks plan, context drift);
  * - domain: the domain context changes (needs the owner and an explicit --allow-domain-change);
@@ -69,6 +69,8 @@ const DOMAIN_SURFACES: Record<string, string[]> = {
   'AWS::ApiGateway::DomainName': ['DomainName', 'RegionalCertificateArn', 'CertificateArn'],
   'AWS::ApiGatewayV2::DomainName': ['DomainName', 'DomainNameConfigurations'],
   'AWS::Lambda::Function': ['Environment.Variables.CORS_ORIGINS'],
+  // Workspace admits presigned POST uploads from https://<domainName> only (PR-11).
+  'AWS::S3::Bucket': ['CorsConfiguration'],
 };
 const DNS_TYPES = new Set(['AWS::Route53::RecordSet', 'AWS::Route53::RecordSetGroup', 'AWS::Route53::HostedZone']);
 const IGNORED_TYPES = new Set(['AWS::CDK::Metadata']);
@@ -125,6 +127,11 @@ const indexesOf = (table: CfnResource) => new Map<string, any>((table.Properties
  */
 export const retains = (policy: unknown) => policy === 'Retain' || policy === 'RetainExceptOnCreate';
 const list = (value: unknown): unknown[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
+/** A resource without its tags: a stack-wide tag change does not unfreeze anything. */
+const untagged = (resource: CfnResource): CfnResource => {
+  const { Tags: _tags, ...properties } = resource.Properties ?? {};
+  return { ...resource, Properties: resource.Properties && properties };
+};
 
 /** True when an IAM action pattern can grant something outside the data-plane allowlist of a control-plane service. */
 export function controlPlaneAction(action: string): boolean {
@@ -234,6 +241,10 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         add('blocked', 'protected-retain', stack.name, `protected ${entry.id} must keep DeletionPolicy Retain (or RetainExceptOnCreate) and UpdateReplacePolicy Retain`, id);
       } else if (!entry && retains(old?.DeletionPolicy) && (removed || replaced)) {
         add('owner', 'retained-resource', stack.name, `retained ${type} would be ${removed ? 'removed' : 'replaced'} and the old one orphaned`, id);
+      }
+      const frozen = (old && frozenEntry(stack.name, id, old)) || (next && frozenEntry(stack.name, id, next));
+      if (frozen && (!old || !next || marker?.impact || RESOURCE_FIELDS.some(field => !same(untagged(old)[field], untagged(next)[field])))) {
+        add('blocked', 'frozen-resource', stack.name, `${frozen.id} is frozen (${frozen.frozen!.reason}): ${type} would be ${!old ? 'added' : removed ? 'removed' : 'changed'}`, id);
       }
       if (type.startsWith('AWS::Cognito::')) {
         add('owner', 'cognito', stack.name, `Cognito setting changes (${type})`, id);
