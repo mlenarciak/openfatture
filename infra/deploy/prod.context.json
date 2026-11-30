@@ -18,6 +18,7 @@
     "sdiTestPeerSha256": "61d7b06c3abbac6ebe6163461705208ea1478581cb66e09a11a1a6c4220a0bbb",
     "sdiTestPeerNotAfter": "61d7b06c3abbac6ebe6163461705208ea1478581cb66e09a11a1a6c4220a0bbb=2026-12-05T10:24:02Z",
     "sdiProviderContext": "dlt-viaggi",
+    "sdiReceiverDesiredCount": "1",
     "sdiOperatorTenantId": "dlt-viaggi"
   },
   "environmentContext": {

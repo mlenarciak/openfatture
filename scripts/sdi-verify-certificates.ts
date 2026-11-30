@@ -11,6 +11,8 @@ export interface CertificateInputs {
   client: string; clientKey: string; server: string; serverKey: string;
   productionCa: string; testCa: string; testPeer: string; taxCode: string; hostname: string;
   testPeerCn?: string; testPeerSha256?: string;
+  /** Expected TEST CA common name, for a reviewed replacement CA from the kit (default `CA Agenzia delle Entrate Test`). */
+  testCaCn?: string;
 }
 interface Check { id: string; ok: boolean; message: string }
 interface PublicCertificate {
@@ -101,7 +103,7 @@ export function verifySdiCertificates(input: CertificateInputs, now = new Date()
     check(`${id}.selfSignature`, cert.checkIssued(cert) && cert.verify(cert.publicKey), 'Trust anchor self-signature and self-issued identity must verify');
   }
   check('roots.distinct', sha256(complete.productionCa) !== sha256(complete.testCa), 'Production and TEST trust anchors must be distinct');
-  check('testCa.identity', commonName(complete.testCa) === expectedTestCaCn, 'TEST anchor common name must match the expected Agenzia test CA');
+  check('testCa.identity', commonName(complete.testCa) === (input.testCaCn ?? expectedTestCaCn), 'TEST anchor common name must match the explicitly expected Agenzia test CA');
   for (const id of ['client', 'server', 'testPeer'] as const) check(`${id}.notCa`, !complete[id].ca, 'TLS peer identity must be a leaf, not a CA');
   const clientPublicKey = complete.client.publicKey.export({ type: 'spki', format: 'der' });
   const serverPublicKey = complete.server.publicKey.export({ type: 'spki', format: 'der' });
@@ -141,7 +143,7 @@ export function verifySdiCertificates(input: CertificateInputs, now = new Date()
 }
 
 const requiredFlags = ['--client', '--client-key', '--server', '--server-key', '--production-ca', '--test-ca', '--test-peer', '--tax-code', '--hostname'] as const;
-const optionalFlags = ['--test-peer-cn', '--test-peer-sha256'] as const;
+const optionalFlags = ['--test-peer-cn', '--test-peer-sha256', '--test-ca-cn'] as const;
 export function runCertificateCli(args: string[]) {
   if (args.length === 1 && args[0] === '--help') {
     process.stdout.write(JSON.stringify({ usage: 'node --import tsx scripts/sdi-verify-certificates.ts [options]', requiredFlags, optionalFlags, expectedTestPeerCn: defaultTestPeerCn, expectedTestCaCn, sourceFilesUnchanged: true, temporaryFiles: 'Normalized PUBLIC certificates only; removed after verification', network: false }) + '\n'); return 0;
@@ -157,7 +159,7 @@ export function runCertificateCli(args: string[]) {
     process.stdout.write(JSON.stringify({ ok: false, error: 'INVALID_ARGUMENTS', message: 'Supply all required named options once; use --help for the public argument list' }) + '\n'); return 2;
   }
   try {
-    const report = verifySdiCertificates({ client: values['--client'], clientKey: values['--client-key'], server: values['--server'], serverKey: values['--server-key'], productionCa: values['--production-ca'], testCa: values['--test-ca'], testPeer: values['--test-peer'], taxCode: values['--tax-code'], hostname: values['--hostname'], testPeerCn: values['--test-peer-cn'], testPeerSha256: values['--test-peer-sha256'] });
+    const report = verifySdiCertificates({ client: values['--client'], clientKey: values['--client-key'], server: values['--server'], serverKey: values['--server-key'], productionCa: values['--production-ca'], testCa: values['--test-ca'], testPeer: values['--test-peer'], taxCode: values['--tax-code'], hostname: values['--hostname'], testPeerCn: values['--test-peer-cn'], testPeerSha256: values['--test-peer-sha256'], testCaCn: values['--test-ca-cn'] });
     process.stdout.write(JSON.stringify(report) + '\n'); return report.ok ? 0 : 1;
   } catch {
     process.stdout.write(JSON.stringify({ ok: false, error: 'VERIFICATION_FAILED', message: 'Verification could not complete; input contents, private keys and paths are suppressed' }) + '\n'); return 1;

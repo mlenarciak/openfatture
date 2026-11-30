@@ -19,6 +19,7 @@ import { GATED_CONTEXT_METADATA, OWNER_GATED_CONTEXT_KEYS, stackRole } from '../
 import { dependencyProblems, stackDependencies } from '../infra/src/stack-graph.js';
 import { checkBaseline } from './baseline.js';
 import { awsCli, awsReader, gateProblems, unstableStatus, type AwsReader } from './deploy/aws.js';
+import { peerPinCheck } from './deploy/peer-pins.js';
 import { approvalClass, approvalFlags, decide, runPreflight, type CfnTemplate, type PreflightReport, type StackState } from './deploy/preflight.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,6 +44,8 @@ export interface DeployIo {
   /** One line typed at an interactive terminal; undefined when stdin or stdout is not a TTY. */
   ask(question: string): string | undefined;
   log(line: string): void;
+  /** The clock of the plan-time pin check (default: the system clock). */
+  now?(): Date;
 }
 
 export function usage(root = repoRoot): string {
@@ -103,9 +106,9 @@ export function stackDiffSection(output: string): string {
 }
 
 /**
- * The assembly directory. Inside the repository only infra/cdk.out/<name> is allowed: anything else would be
- * copied into the SdI gateway image build context while CDK stages it (recursively, into itself) and would
- * dirty the working tree that deploys must match.
+ * The assembly directory. Inside the repository only infra/cdk.out/<name> is allowed: anything else would
+ * dirty the working tree that deploys must match. (The SdI gateway image context is an allowlist, so the
+ * assembly is never staged into it either.)
  */
 export function resolveOutDir(root: string, requested: string = DEFAULT_OUT): string {
   const out = path.resolve(root, requested);
@@ -181,7 +184,12 @@ function analyse(io: DeployIo, out: string, evidence: string, profile: DeployPro
     diffText, importers, gatedContext, dependencies, domainName: names.some(name => name.endsWith('-App')) ? profile.context.domainName : undefined,
     dependencyProblems: dependencyProblems(graph),
   });
+  const now = io.now?.() ?? new Date();
   for (const name of names) {
+    // The SdI TEST pin list against the clock and the deployed list: synthesis itself stays clock-independent.
+    const pins = peerPinCheck(name, deployed[name]?.template ?? null, after[name] ?? null, now);
+    report.findings.push(...pins.findings);
+    if (pins.notices.length) (report.notices ??= []).push(...pins.notices);
     if (!profile.stacks.includes(name)) report.findings.push({ severity: 'blocked', rule: 'profile-stacks', stack: name, message: 'synthesized but not listed in the deploy profile' });
     if (!after[name] && !deployed[name]) report.findings.push({ severity: 'blocked', rule: 'profile-stacks', stack: name, message: 'listed in the deploy profile but neither synthesized nor deployed' });
     const status = deployed[name]?.status;
@@ -196,6 +204,7 @@ function printReport(io: DeployIo, label: string, file: string, report: Prefligh
   io.log(`Changed stacks: ${report.changedStacks.join(', ') || 'none'}${report.appOnly ? ' (App-only: agent-deployable after review)' : ''}`);
   for (const finding of report.findings) io.log(`  [${finding.severity}] ${finding.rule} ${finding.stack}${finding.logicalId ? `/${finding.logicalId}` : ''}: ${finding.message}`);
   for (const gate of report.gates) io.log(`  [gate] ${gate.kind} ${gate.stack}`);
+  for (const notice of report.notices ?? []) io.log(`  [notice] ${notice}`);
 }
 
 /** The next step, derived from the same approval class decide() applies. Returns the exit code of the plan. */

@@ -5,6 +5,9 @@ import { OPERATIONS } from '../src/soap.js';
 import { RECEIVE_NS, SOAP_NS, type GatewayRequest, type ImmutableObject, type InboxStore, type Service } from '../src/types.js';
 export const peer = readFileSync(fileURLToPath(new URL('./peer-fixture.pem', import.meta.url)), 'utf8');
 export const peerPin = createHash('sha256').update(new (await import('node:crypto')).X509Certificate(peer).raw).digest('hex');
+/** A second synthetic, self-signed public certificate (private key discarded): the "replacement" peer in rotation tests. */
+export const nextPeer = readFileSync(fileURLToPath(new URL('./peer-fixture-next.pem', import.meta.url)), 'utf8');
+export const nextPeerPin = createHash('sha256').update(new (await import('node:crypto')).X509Certificate(nextPeer).raw).digest('hex');
 export const file = Buffer.from('<SyntheticInvoice>This is test data only</SyntheticInvoice>');
 export const metadata = Buffer.from('<SyntheticMetadata>Only an opaque test attachment</SyntheticMetadata>');
 export const name = 'IT00000000000_00001.xml';

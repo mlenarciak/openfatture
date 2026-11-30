@@ -38,6 +38,8 @@ interface World {
   logs: string[];
   /** Log groups whose kmsKeyId is the key being deployed (logs describe-log-groups). */
   keyLogGroups?: string[];
+  /** The plan's clock (default: the system clock). */
+  now?: Date;
 }
 
 /** A clone of a local origin whose main holds the checked-in profile and .gitignore; the deployed state equals the synth. */
@@ -100,6 +102,7 @@ function io(w: World): DeployIo {
     build: () => { w.builds += 1; },
     ask: () => w.answer,
     log: line => { w.logs.push(line); },
+    now: () => w.now ?? new Date(),
   };
 }
 
@@ -246,6 +249,29 @@ test('the next-step hint matches the diff: nothing to deploy, domain changes and
   region.environment = `aws://${ACCOUNT}/us-east-1`;
   assert.throws(() => run(region), /synthesized for aws:\/\/509581811464\/us-east-1, the profile deploys to aws:\/\/509581811464\/eu-south-1/);
   assert.equal(region.calls.find(args => args[0] === 'synth')!.length > 0, true);
+});
+
+test('the plan checks the SdI TEST pin list against its clock and the deployed list (PR-06)', () => {
+  // Synthetic fingerprints; the clock is the plan's, so synthesis and CI never depend on it.
+  const [old, next] = ['ab', 'cd'].map(byte => byte.repeat(32));
+  const receiver = (pins: string, count = 1) => ({ Receiver: { Type: 'AWS::ECS::Service', Properties: { DesiredCount: count } }, ReceiverTask117FD5BA: { Type: 'AWS::ECS::TaskDefinition', Properties: { ContainerDefinitions: [{ Environment: [{ Name: 'SDI_TEST_PEER_SHA256', Value: pins }] }] } } });
+  const typo = world();
+  typo.deployed[SDI]!.template.Resources = receiver(old);
+  typo.synth[SDI].Resources = receiver(`${old}@2026-12-05T10:24:02Z,${next}@2025-11-27T03:34:47Z`);
+  typo.now = new Date('2026-12-01T00:00:00Z');
+  assert.equal(run(typo), 1);
+  assert.ok(typo.logs.includes(`  [blocked] sdi-peer-pins ${SDI}: sdiTestPeerSha256 entry 2 is new in this plan but already past its notAfter: check its date against the certificate's validUntil`));
+  assert.equal(typo.logs.at(-1), '\nPreflight FAILED: this diff cannot be deployed.');
+
+  const retire = world();
+  const overlap = `${old}@2026-12-05T10:24:02Z,${next}@2029-11-27T03:34:47Z`;
+  retire.deployed[SDI]!.template.Resources = receiver(overlap);
+  retire.synth[SDI].Resources = receiver(overlap, 0);
+  retire.now = new Date('2026-12-06T00:00:00Z');
+  assert.equal(run(retire), 0, 'a scale-to-zero deploy with a stale entry stays deployable');
+  assert.ok(retire.logs.includes('  [notice] sdiTestPeerSha256 entry 1 is past its notAfter and no longer authorizes its certificate: retire it in a reviewed PR (infra/SDI-TEST-GATEWAY.md#rotating-the-sdi-test-peer-pin)'));
+  assert.ok(retire.logs.some(line => line.startsWith('Only the owner may deploy this')));
+  assert.deepEqual(JSON.parse(readFileSync(path.join(out(retire), 'preflight.json'), 'utf8')).report.notices, [retire.logs.find(line => line.includes('[notice]'))!.replace('  [notice] ', '')]);
 });
 
 test('plans need a clean tree on top of origin/main, deploys run from origin/main, and --out stays out of the image context', () => {

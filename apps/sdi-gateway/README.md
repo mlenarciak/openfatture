@@ -25,14 +25,14 @@ Production URLs always fail closed. Unknown paths and methods do not receive a s
 
 ## Deployment
 
-The full-size deployment uses an ALB HTTPS listener in **mTLS VERIFY** mode and a dedicated Fargate task. The task security group must allow port 8080 **only from the ALB security group**, and the task has no public application ingress. The ALB terminates TLS and injects its verified client leaf certificate. The application accepts that header only when `SDI_PROXY_MODE=alb`, rejects duplicate or concatenated certificates, checks the leaf's exact SHA-256 pin, and independently checks its validity dates.
+The full-size deployment uses an ALB HTTPS listener in **mTLS VERIFY** mode and a dedicated Fargate task. The task security group must allow port 8080 **only from the ALB security group**, and the task has no public application ingress. The ALB terminates TLS and injects its verified client leaf certificate. The application accepts that header only when `SDI_PROXY_MODE=alb`, rejects duplicate or concatenated certificates, checks the leaf's exact SHA-256 pin (and that pin's optional `notAfter`), and independently checks its validity dates.
 
-A direct public HTTP deployment with `SDI_PROXY_MODE=alb` would let callers forge the header. Never use this mode outside the restricted ALB VERIFY architecture. Pinning is an additional check; it does not replace the listener's trust-chain verification. Our own server/client certificates do not authenticate an incoming SdI peer. Use the SdI TEST peer identity obtained and verified through the accreditation kit; keep its expiry and rotation under review.
+A direct public HTTP deployment with `SDI_PROXY_MODE=alb` would let callers forge the header. Never use this mode outside the restricted ALB VERIFY architecture. Pinning is an additional check; it does not replace the listener's trust-chain verification. Our own server/client certificates do not authenticate an incoming SdI peer. Use the SdI TEST peer identity obtained and verified through the accreditation kit; keep its expiry and rotation under review. The rotation procedure is in the [gateway runbook](../../infra/SDI-TEST-GATEWAY.md#rotating-the-sdi-test-peer-pin).
 
 | Variable | Purpose |
 | --- | --- |
 | `SDI_PROVIDER_CONTEXT` | Fixed server-side provider/channel slug, 1–80 letters, digits, `_` or `-` |
-| `SDI_TEST_PEER_SHA256` | Comma-separated approved SdI TEST leaf fingerprints, 64 hex characters each; empty list blocks all deliveries |
+| `SDI_TEST_PEER_SHA256` | Comma-separated approved SdI TEST leaf fingerprints, at most 4, so a rotation can overlap the old and the new leaf. Each entry is 64 hex characters (any case, optional `:` separators), optionally followed by `@YYYY-MM-DDTHH:MM:SSZ`; after that UTC instant the entry no longer authorizes its certificate. A malformed list (empty entry, fifth entry, repeated fingerprint, other format) stops the process at boot, and the Lambda adapter at init; an empty or unset value blocks all deliveries. At boot the receiver logs one `sdi.peer_pins` JSON line (entry and active counts, expired positions, never a fingerprint), at `error` level when no entry is active |
 | `SDI_ARTIFACTS_BUCKET` | Dedicated private TEST inbox S3 bucket |
 | `SDI_KMS_KEY_ID` | Required customer-managed KMS key for every object write |
 | `SDI_PROXY_MODE` | `alb` for the restricted ALB VERIFY deployment; other values cannot authenticate forwarded certificates |
@@ -41,7 +41,7 @@ A direct public HTTP deployment with `SDI_PROXY_MODE=alb` would let callers forg
 
 Build the container from the monorepo root with `apps/sdi-gateway/Dockerfile`. Both build and runtime use an immutable digest of the official Node 24 image. Runtime uses the unprivileged `node` user, a bundled application, and no filesystem writes; a read-only root filesystem is supported. No certificates, keys, credentials, document data, or unrelated application source are copied into the runtime image.
 
-The optional Lambda adapter uses only API Gateway's `requestContext.authentication.clientCert`, never forwarded certificate headers. Buffered Lambda invocation events are limited to 6 MB, so this adapter is unsuitable for the full SdI payload range. The ALB/Fargate server is the full-size target.
+The optional Lambda adapter uses only API Gateway's `requestContext.authentication.clientCert`, never forwarded certificate headers. Its handler is built while the module loads, so a configuration error fails the Lambda init instead of a request. Buffered Lambda invocation events are limited to 6 MB, so this adapter is unsuitable for the full SdI payload range. The ALB/Fargate server is the full-size target.
 
 ## Safe parsing and storage
 
@@ -63,4 +63,4 @@ npm run test -w @openfatture/sdi-gateway
 npm run build -w @openfatture/sdi-gateway
 ```
 
-Tests use invented XML and an explicitly synthetic public peer certificate whose private key was discarded. They cover all eight operations, official source hashes, full-size inline/MTOM deliveries, binary integrity, duplicate retries, partial failures, namespace/entity/XML attacks, payload limits, pinned peer dates, restricted ALB and API Gateway identity paths, and SSE-KMS conditional writes. These offline checks do not constitute SdI interoperability testing or successful accreditation.
+Tests use invented XML and two explicitly synthetic public peer certificates whose private keys were discarded. They cover all eight operations, official source hashes, full-size inline/MTOM deliveries, binary integrity, duplicate retries, partial failures, namespace/entity/XML attacks, payload limits, pinned peer dates, overlapping pins with `notAfter` bounds, boot-time rejection of a malformed pin list, restricted ALB and API Gateway identity paths, and SSE-KMS conditional writes. These offline checks do not constitute SdI interoperability testing or successful accreditation.

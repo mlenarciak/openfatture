@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,4 +47,11 @@ export function synthProfile(mutate?: (stacks: ReturnType<typeof buildOpenfattur
   const assembly = app.synth();
   const templates = Object.fromEntries(assembly.stacks.map(stack => [stack.stackName, stack.template]));
   return { profile, assembly, templates };
+}
+
+/** The SdiTest container asset of a synthesized assembly: its source hash and staged build context. */
+export function sdiImageAsset(outdir: string) {
+  const assets = JSON.parse(readFileSync(path.join(outdir, 'Openfatture-prod-SdiTest.assets.json'), 'utf8'));
+  const [hash, image] = Object.entries<any>(assets.dockerImages)[0]!;
+  return { hash, context: path.join(outdir, image.source.directory) };
 }
