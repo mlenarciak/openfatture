@@ -91,3 +91,12 @@ describe('local invoicing behavior', () => {
     await expect(demoRequest('/api/integrations/fatture-in-cloud/companies')).rejects.toMatchObject({ status: 503 });
   });
 });
+describe('Europe/Rome civil dates in the browser demo', () => {
+  it('accepts a payment dated "today" in Italy just after Italian midnight (23:30 UTC)', async () => {
+    vi.setSystemTime(new Date('2026-11-30T23:30:00.000Z')); // 00:30 on 1 December in Italy
+    const document = await createInvoice(); await demoRequest(`/api/documents/${document.id}/issue`, { method: 'POST' });
+    const payment = { documentId: document.id, amountCents: 1, method: 'bank_transfer', reference: '' };
+    await expect(demoRequest<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({ ...payment, date: '2026-12-01' }) })).resolves.toMatchObject({ date: '2026-12-01' });
+    await expect(demoRequest('/api/payments', { method: 'POST', body: JSON.stringify({ ...payment, date: '2026-12-02' }) })).rejects.toMatchObject({ code: 'FUTURE_PAYMENT' });
+  });
+});
