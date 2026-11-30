@@ -4,13 +4,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { App } from 'aws-cdk-lib';
+import { cx_api } from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { buildOpenfattureApp } from '../src/build-app.js';
 import { PERMISSIONS_POLICY } from '../src/application-stack.js';
-import { RESERVED_CONCURRENCY, RESERVED_CONCURRENCY_CEILING } from '../src/operations.js';
+import { IMMUTABLE_CACHE_CONTROL, assetCacheHeadersCode } from '../src/asset-cache.js';
+import { DEFAULT_MONTHLY_BUDGET_USD, METRIC_NAMESPACE, MISSED_RUN_HOURS, RESERVED_CONCURRENCY, RESERVED_CONCURRENCY_CEILING } from '../src/operations.js';
 import { deploymentAlarmEmail, deploymentExpiryChecks } from '../src/ops-context.js';
 import { deploymentSdiGateway } from '../src/sdi-gateway-config.js';
 import { runDailyChecks } from '../../apps/api/src/ops/daily.js';
+import { reservedConcurrency, reservedConcurrencyViolations } from './support/reserved-concurrency.js';
 import { inlineCode, synthProfile } from './support/synth-profile.js';
 
 type Resources = Record<string, { Type: string; Properties?: any; Metadata?: Record<string, unknown> }>;
@@ -18,7 +21,6 @@ const APP = 'Openfatture-prod-App';
 const { assembly, templates } = synthProfile();
 const app = (templates[APP] as { Resources: Resources }).Resources;
 const ofType = (resources: Resources, type: string) => Object.entries(resources).filter(([, resource]) => resource.Type === type);
-const CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6';
 const CACHING_DISABLED = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad';
 const PIN = '61d7b06c3abbac6ebe6163461705208ea1478581cb66e09a11a1a6c4220a0bbb';
 
@@ -30,22 +32,67 @@ test('the production App stack has termination protection and every alarm notifi
   assert.deepEqual(subscription.Properties, { Endpoint: 'alarms@example.invalid', Protocol: 'email', TopicArn: { Ref: topicId } });
   assert.doesNotMatch(subscriptionId, /example|invalid/i, 'the address never reaches a logical ID, which saved diffs do not redact');
   const alarms = Object.values(templates).flatMap(template => ofType((template as { Resources: Resources }).Resources, 'AWS::CloudWatch::Alarm'));
-  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'CostForecast', 'CostMonthToDate', 'HttpServerErrors', 'OpsErrors', 'OutboxDeadLetters']);
+  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'CostForecast', 'CostMonthToDate', 'HttpServerErrors', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters']);
   for (const [id, alarm] of alarms) {
     assert.deepEqual(alarm.Properties.AlarmActions, [{ Ref: topicId }], `${id} has an alarm action`);
     assert.deepEqual(alarm.Properties.OKActions, [{ Ref: topicId }], `${id} reports its recovery`);
-    assert.match(alarm.Properties.AlarmDescription, /^IT: .+ EN: .+/, `${id} tells the operator what happened in Italian and English`);
+    const [, italian, english] = /^IT: (.+) EN: (.+)$/.exec(alarm.Properties.AlarmDescription) ?? [];
+    assert.ok(italian && english, `${id} tells the operator what happened in Italian and English`);
+    assert.match(italian, /\b(leggi|ispeziona|apri|controlla)\b/, `${id} says where to look (IT)`);
+    assert.match(english, /\b(read|inspect|open|check)\b/, `${id} says where to look (EN)`);
   }
+  const byId = Object.fromEntries(alarms.map(([id, alarm]) => [id.replace(/[0-9A-F]{8}$/, ''), alarm.Properties]));
+  // The alarms added by PR-04 have readable names; the three existing ones keep theirs (a new name would replace them).
+  assert.deepEqual(['ApiThrottles', 'OpsErrors', 'OpsMissedRun', 'CostMonthToDate', 'CostForecast'].map(id => byId[id].AlarmName),
+    ['openfatture-prod-api-throttles', 'openfatture-prod-ops-errors', 'openfatture-prod-ops-missed-run', 'openfatture-prod-cost-month-to-date', 'openfatture-prod-cost-forecast']);
+  for (const id of ['ApiErrors', 'HttpServerErrors', 'OutboxDeadLetters']) assert.equal(byId[id].AlarmName, undefined, id);
+  assert.match(byId.ApiThrottles.AlarmDescription, new RegExp(`\\(${RESERVED_CONCURRENCY.api}\\)`));
 });
 
-test('hashed assets are cached at the edge and immutable in browsers; every other path revalidates', () => {
+test('the cost alarms watch exactly the metrics the ops Lambda emits, at 80% and 100% of the budget', () => {
+  const alarms = Object.fromEntries(ofType(app, 'AWS::CloudWatch::Alarm').map(([id, alarm]) => [id.replace(/[0-9A-F]{8}$/, ''), alarm.Properties]));
+  const watched = (id: string) => (({ Namespace, MetricName, Dimensions, Statistic, Period, Threshold, ComparisonOperator, TreatMissingData }) => ({ Namespace, MetricName, Dimensions, Statistic, Period, Threshold, ComparisonOperator, TreatMissingData }))(alarms[id]);
+  const common = { Namespace: METRIC_NAMESPACE, Dimensions: [{ Name: 'Stage', Value: 'prod' }], Statistic: 'Maximum', Period: 86_400, ComparisonOperator: 'GreaterThanOrEqualToThreshold', TreatMissingData: 'ignore' };
+  assert.deepEqual(watched('CostMonthToDate'), { ...common, MetricName: 'CostMonthToDateUsd', Threshold: DEFAULT_MONTHLY_BUDGET_USD * 0.8 });
+  assert.deepEqual(watched('CostForecast'), { ...common, MetricName: 'CostForecastUsd', Threshold: DEFAULT_MONTHLY_BUDGET_USD });
+});
+
+test('a monitor that stops running alarms: OpsMissedRun breaches on missing invocations over 25 hours', () => {
+  const [[opsId]] = ofType(app, 'AWS::Lambda::Function').filter(([id]) => id.startsWith('Ops'));
+  const [[, missed]] = ofType(app, 'AWS::CloudWatch::Alarm').filter(([id]) => id.startsWith('OpsMissedRun'));
+  assert.deepEqual((({ Namespace, MetricName, Dimensions, Statistic, Period, EvaluationPeriods, DatapointsToAlarm, Threshold, ComparisonOperator, TreatMissingData }) => ({ Namespace, MetricName, Dimensions, Statistic, Period, EvaluationPeriods, DatapointsToAlarm, Threshold, ComparisonOperator, TreatMissingData }))(missed.Properties), {
+    Namespace: 'AWS/Lambda', MetricName: 'Invocations', Dimensions: [{ Name: 'FunctionName', Value: { Ref: opsId } }], Statistic: 'Sum', Period: 3600,
+    EvaluationPeriods: MISSED_RUN_HOURS, DatapointsToAlarm: MISSED_RUN_HOURS, Threshold: 1, ComparisonOperator: 'LessThanThreshold', TreatMissingData: 'breaching',
+  });
+  // CloudWatch allows up to 7 days of evaluation for periods of an hour or more; the window must outlast one day.
+  assert.ok(MISSED_RUN_HOURS * 3600 > 86_400 && MISSED_RUN_HOURS * 3600 <= 604_800);
+});
+
+test('objects stay no-cache; only successful hashed responses become immutable, and the edge caches assets for a year', () => {
   const [[, distribution]] = ofType(app, 'AWS::CloudFront::Distribution');
   const config = distribution.Properties.DistributionConfig;
   assert.equal(config.DefaultCacheBehavior.CachePolicyId, CACHING_DISABLED);
-  assert.deepEqual(config.CacheBehaviors.map((behavior: any) => [behavior.PathPattern, behavior.CachePolicyId, behavior.Compress, behavior.TargetOriginId]),
-    [['/assets/*', CACHING_OPTIMIZED, true, config.DefaultCacheBehavior.TargetOriginId], ['/fonts/*', CACHING_OPTIMIZED, true, config.DefaultCacheBehavior.TargetOriginId]]);
+  // Fail-safe: the S3 objects (index.html and config.json included) carry no-cache; a revert or a new behaviour stays safe.
   const [[, bucketDeployment]] = ofType(app, 'Custom::CDKBucketDeployment');
-  assert.deepEqual(bucketDeployment.Properties.SystemMetadata, { 'cache-control': 'public, max-age=31536000, immutable' });
+  assert.deepEqual(bucketDeployment.Properties.SystemMetadata, { 'cache-control': 'no-cache' });
+  const [[cacheId, cache]] = ofType(app, 'AWS::CloudFront::CachePolicy');
+  const ttl = cache.Properties.CachePolicyConfig;
+  assert.deepEqual([ttl.MinTTL, ttl.DefaultTTL, ttl.MaxTTL], [31_536_000, 31_536_000, 31_536_000], 'a minimum TTL above 0 caches despite the no-cache object metadata');
+  assert.deepEqual(ttl.ParametersInCacheKeyAndForwardedToOrigin, {
+    CookiesConfig: { CookieBehavior: 'none' }, HeadersConfig: { HeaderBehavior: 'none' }, QueryStringsConfig: { QueryStringBehavior: 'none' },
+    EnableAcceptEncodingGzip: true, EnableAcceptEncodingBrotli: true,
+  });
+  assert.deepEqual(config.CacheBehaviors.map((behavior: any) => [behavior.PathPattern, behavior.CachePolicyId, behavior.Compress, behavior.TargetOriginId]),
+    [['/assets/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/fonts/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId]]);
+  const [assets, fonts] = config.CacheBehaviors;
+  const functions = Object.fromEntries(ofType(app, 'AWS::CloudFront::Function'));
+  assert.deepEqual(assets.FunctionAssociations.map((association: any) => association.EventType), ['viewer-response']);
+  const immutable = functions[assets.FunctionAssociations[0].FunctionARN['Fn::GetAtt'][0]];
+  assert.equal(immutable.Properties.FunctionCode, assetCacheHeadersCode());
+  assert.equal(fonts.FunctionAssociations, undefined);
+  // The function runs only on what it is meant to: a 200 (or 304) becomes immutable, an error keeps the origin header.
+  const run = (statusCode: number) => new Function('event', `${assetCacheHeadersCode()}\nreturn handler(event);`)({ response: { statusCode, headers: { 'cache-control': { value: 'no-cache' } } } }).headers['cache-control'].value;
+  assert.deepEqual([200, 304, 403, 404, 500].map(run), [IMMUTABLE_CACHE_CONTROL, IMMUTABLE_CACHE_CONTROL, 'no-cache', 'no-cache', 'no-cache']);
   const policies = Object.fromEntries(ofType(app, 'AWS::CloudFront::ResponseHeadersPolicy').map(([id, policy]) => [id, policy.Properties.ResponseHeadersPolicyConfig]));
   const custom = (ref: { Ref: string }) => Object.fromEntries(policies[ref.Ref].CustomHeadersConfig.Items.map((item: any) => [item.Header, [item.Value, item.Override]]));
   for (const behavior of [config.DefaultCacheBehavior, ...config.CacheBehaviors]) {
@@ -53,9 +100,9 @@ test('hashed assets are cached at the edge and immutable in browsers; every othe
     assert.deepEqual(headers['Permissions-Policy'], [PERMISSIONS_POLICY, true]);
     assert.deepEqual(headers['Cross-Origin-Opener-Policy'], ['same-origin', true]);
     assert.equal(policies[behavior.ResponseHeadersPolicyId.Ref].SecurityHeadersConfig.ContentTypeOptions.Override, true);
-    // Custom headers reach error responses too: only the hashed-asset policy may pass the origin's immutable header through.
+    // Custom headers reach error responses too: the hashed-asset policy never sets Cache-Control, the function does.
     if (behavior.PathPattern === '/assets/*') assert.equal(headers['Cache-Control'], undefined);
-    else assert.deepEqual(headers['Cache-Control'], ['no-cache', true], `${behavior.PathPattern ?? 'default'} overrides the immutable object metadata`);
+    else assert.deepEqual(headers['Cache-Control'], ['no-cache', true], `${behavior.PathPattern ?? 'default'} keeps no-cache as defence in depth`);
   }
   assert.doesNotMatch(PERMISSIONS_POLICY, /clipboard/, 'the SdI readiness page copies URLs to the clipboard');
 });
@@ -70,13 +117,27 @@ test('every App Lambda, the asset deployer included, logs to a group with retent
 });
 
 test('reserved concurrency: API 60, ops 2, and at most 150 across every OpenFatture function (SEC-05)', () => {
-  const functions = Object.values(templates).flatMap(template => ofType((template as { Resources: Resources }).Resources, 'AWS::Lambda::Function'));
-  const reserved = Object.fromEntries(functions.map(([id, fn]) => [id.replace(/[0-9A-F]{8}$/, ''), fn.Properties.ReservedConcurrentExecutions]));
-  assert.equal(reserved.Api, RESERVED_CONCURRENCY.api);
-  assert.equal(reserved.Ops, RESERVED_CONCURRENCY.ops);
-  assert.ok(Object.values(reserved).reduce((sum, value) => sum + (value ?? 0), 0) <= RESERVED_CONCURRENCY_CEILING);
-  // Only CDK's own deploy-time providers (the asset deployer, the default security group restriction) run unreserved.
-  for (const [id, value] of Object.entries(reserved)) if (value === undefined) assert.match(id, /^Custom/, `${id} needs reserved concurrency (plan §4.9)`);
+  const { functions, total, unreserved } = reservedConcurrency(templates as any);
+  const byKey = Object.fromEntries(functions.map(fn => [fn.key.replace(/[0-9A-F]{8}$/, ''), fn.reserved]));
+  assert.equal(byKey[`${APP}/Api`], RESERVED_CONCURRENCY.api);
+  assert.equal(byKey[`${APP}/Ops`], RESERVED_CONCURRENCY.ops);
+  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.ops);
+  assert.deepEqual(unreserved, []);
+  assert.deepEqual(reservedConcurrencyViolations(templates as any, RESERVED_CONCURRENCY_CEILING), []);
+});
+
+test('the SEC-05 check counts same-named functions in different stacks and exempts only the CDK providers', () => {
+  const fn = (reserved?: number) => ({ Type: 'AWS::Lambda::Function', Properties: reserved === undefined ? {} : { ReservedConcurrentExecutions: reserved } });
+  const stacks = (identityWorker: number) => ({
+    'Openfatture-prod-Identity': { Resources: { WorkerA1B2C3D4: fn(identityWorker) } },
+    'Openfatture-prod-App': { Resources: { WorkerA1B2C3D4: fn(identityWorker), ApiF70053CD: fn(60), CustomCDKBucketDeployment8693BB64968944B69AAFB0CC9EB8756C81C01536: fn() } },
+  });
+  assert.equal(reservedConcurrency(stacks(50)).total, 160, 'the same logical ID in two stacks counts twice');
+  assert.deepEqual(reservedConcurrencyViolations(stacks(50), RESERVED_CONCURRENCY_CEILING), ['reserved concurrency 160 exceeds 150']);
+  assert.deepEqual(reservedConcurrencyViolations({ App: { Resources: { A: fn(91), B: fn(60) } } }, RESERVED_CONCURRENCY_CEILING), ['reserved concurrency 151 exceeds 150']);
+  assert.deepEqual(reservedConcurrencyViolations({ App: { Resources: { A: fn(150) } } }, RESERVED_CONCURRENCY_CEILING), []);
+  assert.deepEqual(reservedConcurrencyViolations({ App: { Resources: { CustomersSyncE5F6A7B8: fn(), CustomCDKBucketDeploymentE5F6A7B8: fn(), CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E: fn() } } }, RESERVED_CONCURRENCY_CEILING),
+    ['App/CustomersSyncE5F6A7B8 needs reserved concurrency (plan §4.9)', 'App/CustomCDKBucketDeploymentE5F6A7B8 needs reserved concurrency (plan §4.9)']);
 });
 
 test('the ops Lambda runs daily with a read-only role and reports the SdI TEST pin expiry in a dry run', async () => {
@@ -88,19 +149,28 @@ test('the ops Lambda runs daily with a read-only role and reports the SdI TEST p
   assert.equal(invokeConfig.Properties.MaximumRetryAttempts, 0, 'a failed run does not publish its notices twice');
   const roleRef = ops.Properties.Role['Fn::GetAtt'][0];
   const statements = ofType(app, 'AWS::IAM::Policy').filter(([, policy]) => policy.Properties.Roles.some((role: any) => role.Ref === roleRef)).flatMap(([, policy]) => policy.Properties.PolicyDocument.Statement);
-  assert.deepEqual(statements.map((statement: any) => statement.Action).flat().sort(), ['acm:DescribeCertificate', 'ce:GetCostAndUsage', 'ce:GetCostForecast', 'sns:Publish']);
+  assert.deepEqual(statements.map((statement: any) => statement.Action).flat().sort(), ['acm:DescribeCertificate', 'ce:GetCostAndUsage', 'ce:GetCostForecast', 'ce:ListCostAllocationTags', 'sns:ListSubscriptionsByTopic', 'sns:Publish']);
+  const [[topicId]] = ofType(app, 'AWS::SNS::Topic');
+  for (const action of ['sns:Publish', 'sns:ListSubscriptionsByTopic']) assert.deepEqual(statements.find((statement: any) => statement.Action === action).Resource, { Ref: topicId }, `${action} only on the alarms topic`);
   const env = ops.Properties.Environment.Variables;
+  assert.deepEqual([env.COST_TAG_KEY, env.COST_TAG_VALUE, env.COST_STAGE_TAG_KEY, env.STAGE, env.ALARM_SUBSCRIPTION_EXPECTED], ['Application', 'openfatture', 'Environment', 'prod', 'true']);
+  assert.match(env.COST_ACCOUNT_ID, /^\d{12}$/, 'the budget counts this account only');
+  const filters: unknown[] = [];
   const report = await runDailyChecks({ dryRun: true, now: '2026-11-30T06:00:00Z' }, { ...env, ALARM_TOPIC_ARN: 'arn:aws:sns:eu-south-1:111111111111:x' }, {
     describeCertificate: async () => ({ notAfter: new Date('2027-05-29T23:59:59Z'), status: 'ISSUED' }),
-    costBetween: async () => 0, forecastBetween: async () => undefined,
+    costBetween: async (_start, _end, filter) => { filters.push(filter); return 0; }, forecastBetween: async () => undefined, inactiveCostTags: async () => [],
+    alarmSubscriptions: async () => ({ confirmed: 1, pending: 0 }),
     publish: async () => { throw new Error('a dry run never publishes'); }, emit: () => { throw new Error('a dry run never emits'); },
   });
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual((filters[0] as any).And.map((part: any) => part.Tags?.Values[0] ?? part.Dimensions.Values[0]), ['openfatture', 'prod', env.COST_ACCOUNT_ID]);
   assert.deepEqual(report.expiry.map(item => [item.kind, item.label]), [
     ['sdi-test-peer-pin', `SdI TEST peer pin ${PIN.slice(0, 12)}`],
     ['acm-certificate', 'openfatture.com (CloudFront, us-east-1)'],
     ['acm-certificate', 'sdi.openfatture.com (SdI TEST server, imported, eu-south-1)'],
   ]);
-  assert.deepEqual(report.expiry[0], { kind: 'sdi-test-peer-pin', label: `SdI TEST peer pin ${PIN.slice(0, 12)}`, id: PIN, notAfter: '2026-12-05T10:24:02Z', daysLeft: 5, level: 'critical', notify: true, detail: 'pinned in SDI_TEST_PEER_SHA256; rotate per infra/SDI-TEST-GATEWAY.md' });
+  assert.deepEqual({ ...report.expiry[0], detail: undefined }, { kind: 'sdi-test-peer-pin', label: `SdI TEST peer pin ${PIN.slice(0, 12)}`, id: PIN, notAfter: '2026-12-05T10:24:02Z', daysLeft: 5, level: 'critical', notify: true, detail: undefined });
+  assert.match(report.expiry[0].detail!, /^IT: .+infra\/SDI-TEST-GATEWAY\.md.+ EN: .+infra\/SDI-TEST-GATEWAY\.md/);
 });
 
 const gateway = { sdiGateway: 'true', domainName: 'openfatture.com', hostedZoneId: 'Z1234567890', sdiServerCertificateArn: 'arn:aws:acm:eu-south-1:111111111111:certificate/12345678-1234-1234-1234-123456789abc', sdiTruststoreBucketName: 'offline-reviewed-ca', sdiTruststoreKey: 'sdi/test/trust/ca.pem', sdiTruststoreVersion: 'v1', sdiTestPeerSha256: `${'ab'.repeat(32)},${'cd'.repeat(32)}`, sdiProviderContext: 'offline' };
@@ -114,7 +184,13 @@ test('pin expiry context names configured pins with UTC timestamps, and once one
   assert.deepEqual(checks({ ...gateway, sdiTestPeerNotAfter: both }).pins.map(pin => [pin.sha256.slice(0, 2), pin.notAfter]), [['ab', '2026-12-05T10:24:02Z'], ['cd', '2027-06-01T00:00:00Z']]);
   assert.deepEqual(checks(gateway).pins, [], 'without dates the pins are not monitored');
   assert.equal(checks(gateway).certificates[0].label, 'sdi.openfatture.com (SdI TEST server, imported, eu-south-1)');
-  assert.throws(() => checks({ ...gateway, sdiTestPeerNotAfter: `${'ab'.repeat(32)}=2026-12-05T10:24:02Z` }), /every pin .* needs a notAfter/);
+  // The context accepts upper-case certificate IDs; the Lambda and IAM get the lower-case ARN, never a runtime rejection.
+  const upper = checks({ ...gateway, sdiServerCertificateArn: gateway.sdiServerCertificateArn.replace('12345678-1234-1234-1234-123456789abc', '1CD10045-FA13-4A9E-8CC9-18E8B0DB43C4') });
+  assert.equal(upper.certificates[0].arn, 'arn:aws:acm:eu-south-1:111111111111:certificate/1cd10045-fa13-4a9e-8cc9-18e8b0db43c4');
+  assert.throws(() => checks({ ...gateway, sdiTestPeerNotAfter: `${'ab'.repeat(32)}=2026-12-05T10:24:02Z` }), /every pin .* needs a notAfter .*\(missing: cdcdcdcdcdcd…\)/);
+  // openssl x509 -fingerprint -sha256 prints colon-separated upper case: both keys accept it.
+  const openssl = (hex: string) => hex.toUpperCase().match(/../g)!.join(':');
+  assert.deepEqual(checks({ ...gateway, sdiTestPeerNotAfter: `${openssl('ab'.repeat(32))}=2026-12-05T10:24:02Z,${'cd'.repeat(32)}=2027-06-01T00:00:00Z` }).pins.map(pin => pin.sha256), ['ab'.repeat(32), 'cd'.repeat(32)]);
   assert.throws(() => checks({ ...gateway, sdiTestPeerNotAfter: `${both},${'ef'.repeat(32)}=2027-01-01T00:00:00Z` }), /not a pin in sdiTestPeerSha256/);
   for (const date of ['2026-12-05', '2026-13-05T10:24:02Z', '2026-12-05T10:24:02+01:00']) assert.throws(() => checks({ ...gateway, sdiTestPeerNotAfter: both.replace('2026-12-05T10:24:02Z', date) }), /UTC timestamp/);
   assert.throws(() => checks({ ...gateway, sdiTestPeerNotAfter: both.replace('=', '@') }), /<sha256>=<notAfter>/);
@@ -139,6 +215,11 @@ test('the alarms address is a single e-mail; dev synthesis needs none and keeps 
   dev.hasResourceProperties('AWS::SNS::Topic', { TopicName: 'openfatture-dev-alarms' });
   dev.resourceCountIs('AWS::SNS::Subscription', 0);
   dev.resourceCountIs('AWS::Events::Rule', 1);
+  // Not silent: synthesis prints that alarms reach nobody (an info, so `cdk synth --strict` still passes in CI).
+  const messages = devApp.synth().getStackArtifact(application.artifactId).messages;
+  assert.deepEqual(messages.filter(message => /alarmEmail/.test(String(message.entry.data))).map(message => [message.level, message.id]), [[cx_api.SynthesisMessageLevel.INFO, '/Openfatture-dev-App/Alarms']]);
   assert.equal(application.terminationProtection, false);
-  assert.deepEqual(JSON.parse(Object.values(dev.findResources('AWS::Lambda::Function')).find(fn => fn.Properties.Environment?.Variables?.EXPIRY_CHECKS)!.Properties.Environment.Variables.EXPIRY_CHECKS), { certificates: [], pins: [] });
+  const devEnv = Object.values(dev.findResources('AWS::Lambda::Function')).find(fn => fn.Properties.Environment?.Variables?.EXPIRY_CHECKS)!.Properties.Environment.Variables;
+  assert.deepEqual(JSON.parse(devEnv.EXPIRY_CHECKS), { certificates: [], pins: [] });
+  assert.deepEqual([devEnv.STAGE, devEnv.ALARM_SUBSCRIPTION_EXPECTED, devEnv.COST_ACCOUNT_ID], ['dev', 'false', '111111111111']);
 });

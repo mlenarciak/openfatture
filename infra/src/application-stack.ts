@@ -6,6 +6,7 @@ import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack.js';
 import { deploymentCustomDomain, type CustomDomain } from './custom-domain.js';
 import { spaRouterCode } from './spa-router.js';
+import { assetCacheHeadersCode } from './asset-cache.js';
 import { alarmsTopic, DEFAULT_MONTHLY_BUDGET_USD, notify, opsMonitor, RESERVED_CONCURRENCY } from './operations.js';
 import type { ExpiryChecks } from './ops-context.js';
 import type { SdiOperatorReadiness } from '../../packages/domain/src/index.js';
@@ -69,17 +70,29 @@ export class ApplicationStack extends Stack {
       { header: 'Permissions-Policy', value: PERMISSIONS_POLICY, override: true },
       { header: 'Cross-Origin-Opener-Policy', value: 'same-origin', override: true },
     ];
-    // Objects are uploaded as immutable for the hashed /assets/*; every other behaviour tells browsers to revalidate.
+    // Objects are uploaded as no-cache; this override is defence in depth for every behaviour but /assets/*.
     const headers = new cloudfront.ResponseHeadersPolicy(this, 'WebHeaders', {
       securityHeadersBehavior,
       customHeadersBehavior: { customHeaders: [...isolationHeaders, { header: 'Cache-Control', value: 'no-cache', override: true }] },
     });
     // No Cache-Control here: custom headers apply to error responses too, and a missing asset must not be cached for a year.
     const assetHeaders = new cloudfront.ResponseHeadersPolicy(this, 'AssetHeaders', { securityHeadersBehavior, customHeadersBehavior: { customHeaders: isolationHeaders } });
+    // The edge keeps hashed assets and fonts for a year although the objects say no-cache (a minimum TTL above 0 wins);
+    // each deploy invalidates /*. Origin errors keep CloudFront's 10-second error caching.
+    const assetCache = new cloudfront.CachePolicy(this, 'AssetCache', {
+      comment: 'OpenFatture hashed assets and fonts: one year at the edge; deploys invalidate /*',
+      minTtl: Duration.days(365), defaultTtl: Duration.days(365), maxTtl: Duration.days(365),
+      enableAcceptEncodingGzip: true, enableAcceptEncodingBrotli: true,
+      headerBehavior: cloudfront.CacheHeaderBehavior.none(), queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(), cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+    });
+    const immutableAssets = new cloudfront.Function(this, 'AssetCacheHeaders', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0, comment: 'Immutable Cache-Control on successful /assets/* responses only',
+      code: cloudfront.FunctionCode.fromInline(assetCacheHeadersCode()),
+    });
     const webOrigin = origins.S3BucketOrigin.withOriginAccessControl(web);
-    const cachedBehavior = (responseHeadersPolicy: cloudfront.IResponseHeadersPolicy): cloudfront.BehaviorOptions => ({
+    const cachedBehavior = (responseHeadersPolicy: cloudfront.IResponseHeadersPolicy, functionAssociations?: cloudfront.FunctionAssociation[]): cloudfront.BehaviorOptions => ({
       origin: webOrigin, viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-      cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED, responseHeadersPolicy, compress: true,
+      cachePolicy: assetCache, responseHeadersPolicy, compress: true, ...(functionAssociations ? { functionAssociations } : {}),
     });
     const distribution = new cloudfront.Distribution(this, 'WebDistribution', {
       defaultRootObject: 'index.html',
@@ -91,8 +104,11 @@ export class ApplicationStack extends Stack {
         responseHeadersPolicy: headers,
         functionAssociations: [{ eventType: cloudfront.FunctionEventType.VIEWER_REQUEST, function: routeRewrite }],
       },
-      // Vite's content-hashed bundles are immutable; /fonts/* is not hashed, so browsers revalidate it against the edge cache.
-      additionalBehaviors: { '/assets/*': cachedBehavior(assetHeaders), '/fonts/*': cachedBehavior(headers) },
+      // Vite's content-hashed bundles are immutable in browsers; /fonts/* is not hashed, so browsers revalidate it against the edge cache.
+      additionalBehaviors: {
+        '/assets/*': cachedBehavior(assetHeaders, [{ eventType: cloudfront.FunctionEventType.VIEWER_RESPONSE, function: immutableAssets }]),
+        '/fonts/*': cachedBehavior(headers),
+      },
     });
     const cloudFrontUrl = `https://${distribution.distributionDomainName}`;
     const webUrl = customDomain ? `https://${customDomain.domainName}` : cloudFrontUrl;
@@ -164,17 +180,17 @@ export class ApplicationStack extends Stack {
     notify(alarms,
       new cloudwatch.Alarm(this, 'HttpServerErrors', { metric: api.metricServerError(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: errori 5xx dell\'API HTTP, leggi AccessLogs e ApiLogs. EN: HTTP API 5xx errors, read AccessLogs and ApiLogs.' }),
       new cloudwatch.Alarm(this, 'ApiErrors', { metric: apiFunction.metricErrors(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: errori della Lambda API, leggi ApiLogs. EN: API Lambda errors, read ApiLogs.' }),
-      new cloudwatch.Alarm(this, 'OutboxDeadLetters', { metric: data.outboxDlq.metricApproximateNumberOfMessagesVisible(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: messaggi nella dead-letter queue dell\'outbox. EN: messages in the outbox dead-letter queue.' }),
+      new cloudwatch.Alarm(this, 'OutboxDeadLetters', { metric: data.outboxDlq.metricApproximateNumberOfMessagesVisible(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: messaggi nella dead-letter queue dell\'outbox; ispeziona il messaggio nella coda DLQ dalla console SQS, nessun consumer esiste ancora. EN: messages in the outbox dead-letter queue; inspect the message in the DLQ from the SQS console, no consumer exists yet.' }),
       // Reserved concurrency caps the API: reaching the cap is an incident, not a silent 429.
-      new cloudwatch.Alarm(this, 'ApiThrottles', { metric: apiFunction.metricThrottles(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: l\'API ha raggiunto la concorrenza riservata (60). EN: the API reached its reserved concurrency (60).' }),
+      new cloudwatch.Alarm(this, 'ApiThrottles', { alarmName: `openfatture-${stage}-api-throttles`, metric: apiFunction.metricThrottles(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: `IT: l'API ha raggiunto la concorrenza riservata (${RESERVED_CONCURRENCY.api}); leggi AccessLogs per un picco di richieste e alza la riserva solo nel limite di 150 (infra/README.md). EN: the API reached its reserved concurrency (${RESERVED_CONCURRENCY.api}); read AccessLogs for a request flood and raise the reservation only within the 150 limit (infra/README.md).` }),
     );
-    const ops = opsMonitor(this, { stage, data, topic: alarms, checks: props.expiryChecks ?? { certificates: [], pins: [] }, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
+    const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks: props.expiryChecks ?? { certificates: [], pins: [] }, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
     const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, auth: { mode: 'cognito', domain: domain.baseUrl(), clientId: client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
     new deployment.BucketDeployment(this, 'WebDeployment', {
       sources: [deployment.Source.asset(webDirectory), deployment.Source.jsonData('config.json', config)],
       destinationBucket: web, distribution, distributionPaths: ['/*'], prune: true,
-      // Only /assets/* passes this to browsers; the other behaviours override it with no-cache (WebHeaders).
-      cacheControl: [deployment.CacheControl.setPublic(), deployment.CacheControl.maxAge(Duration.days(365)), deployment.CacheControl.immutable()],
+      // Safe by default: only successful /assets/* responses become immutable, at the edge (infra/src/asset-cache.ts).
+      cacheControl: [deployment.CacheControl.noCache()],
       logGroup: new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN }),
     });
     new CfnOutput(this, 'WebUrl', { value: webUrl });
