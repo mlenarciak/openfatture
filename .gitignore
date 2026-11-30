@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 cdk.out/
 .env
@@ -23,3 +23,5 @@ __pycache__/
 *.der
 *.p12
 *.pfx
+# Synthetic, self-signed public test certificate required by the SdI gateway tests
+!apps/sdi-gateway/test/peer-fixture.pem

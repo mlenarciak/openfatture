@@ -1,7 +1,12 @@
 name: Check
 on:
   push:
+    branches: [main]
   pull_request:
+concurrency:
+  # PR runs share a group per PR (superseded runs cancel); every push to main gets its own group.
+  group: check-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:

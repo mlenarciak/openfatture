@@ -25,7 +25,7 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:5173**. The API listens on **http://127.0.0.1:3001**. The explicitly labeled demo has fictional company data and persists changes in `apps/api/.data/openfatture.json`. Stop the server and remove that local file to reset the demo.
+Open **http://localhost:5173**. The API listens on **http://127.0.0.1:3001**. Set `WEB_PORT` and `API_PORT` to run several checkouts side by side; Playwright uses `E2E_WEB_PORT` and `E2E_API_PORT` and fails fast if either port is taken. The explicitly labeled demo has fictional company data and persists changes in `apps/api/.data/openfatture.json`. Stop the server and remove that local file to reset the demo.
 
 Create customers and draft documents, search/filter invoices, prepare them locally, download draft XML, record payments and save mass-service request drafts. The dashboard updates from API records. API errors are displayed; the browser does not substitute sample data for a failed request.
 

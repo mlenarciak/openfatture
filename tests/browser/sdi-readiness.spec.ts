@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Company, Integration, SdiOperatorReadiness } from '@openfatture/domain';
 
 // Deliberately invented metadata and a tab-local mock token; no provider/account credentials are used.
-const origin = 'http://localhost:5173';
+const origin = `http://localhost:${process.env.E2E_WEB_PORT || 5173}`;
 const gateway = 'https://sdi-gateway.synthetic.invalid';
 const token = 'synthetic-operator-browser-token';
 const company: Company = {

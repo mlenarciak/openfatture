@@ -1,9 +1,10 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
+const origin = `http://localhost:${process.env.E2E_WEB_PORT || 5173}`;
 const config = {
   apiBaseUrl: 'https://api.openfatture.invalid', features: { publicDemo: true, multiTenant: true },
-  auth: { mode: 'cognito', domain: 'https://identity.openfatture.invalid', clientId: 'browser-test-client', redirectUri: 'http://localhost:5173/auth/callback', logoutUri: 'http://localhost:5173/' },
+  auth: { mode: 'cognito', domain: 'https://identity.openfatture.invalid', clientId: 'browser-test-client', redirectUri: `${origin}/auth/callback`, logoutUri: `${origin}/` },
 };
 async function publicConfig(page: Page, publicDemo = true) {
   await page.route('**/config.json', route => route.fulfill({ json: { ...config, features: { ...config.features, publicDemo } } }));
@@ -73,7 +74,7 @@ test('anonymous demo works without API traffic, survives reload, isolates visito
   try {
     const otherPage = await other.newPage();
     await publicConfig(otherPage);
-    await otherPage.goto('http://localhost:5173/demo');
+    await otherPage.goto(`${origin}/demo`);
     await otherPage.getByRole('link', { name: 'Clienti', exact: true }).click();
     await expect(otherPage.getByRole('heading', { name: 'Visitore Demo Test' })).toHaveCount(0);
   } finally { await other.close(); }
