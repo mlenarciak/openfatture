@@ -20,9 +20,12 @@ export const IDENTIFIER_SOURCES = Object.freeze({
   codice_fiscale: { rule: 'DM 23/12/1976, sistemi di codificazione dei soggetti da iscrivere nell\'anagrafe tributaria', source_url: 'https://telematici.agenziaentrate.gov.it/VerificaCF/Scegli.do?parameter=verificaCf' },
   iban: { rule: 'ISO 13616-1:2020, mod 97-10 (ISO 7064); CIN of the Italian BBAN', source_url: 'https://www.swift.com/standards/data-standards/iban-international-bank-account-number' },
   cap_province: { rule: 'FatturaPA XSD CAPType and ProvinciaType', source_url: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd' },
+  /** [S] Secondary source for the office codes in use; it only places the synthetic marker, never blocks. */
+  synthetic_office: { rule: 'Partita IVA office codes in use: 001–100 (provincial offices), 120, 121, 888, 999', source_url: 'https://it.wikipedia.org/wiki/Partita_IVA' },
 });
 
-export type IdentifierFailure = 'format' | 'checksum' | 'date' | 'length';
+/** `placeholder`: checksum-valid but never assigned, such as `00000000000` (SdI rejects it with 00305/00306). */
+export type IdentifierFailure = 'format' | 'checksum' | 'date' | 'length' | 'placeholder';
 export type IdentifierCheck<Extra = {}> =
   | ({ valid: true; normalized: string } & Extra)
   | { valid: false; normalized: string; reason: IdentifierFailure };
@@ -45,11 +48,16 @@ export function partitaIvaCheckDigit(first10: string): number {
   return (10 - (sum % 10)) % 10;
 }
 
-/** Validates an Italian Partita IVA (11 digits, no `IT` prefix; spaces are ignored). */
+/**
+ * Validates an Italian Partita IVA (11 digits, no `IT` prefix; spaces are ignored): 7-digit
+ * matricola, 3-digit office code, check digit. The matricola `0000000` is never assigned, so the
+ * common placeholder `00000000000`, whose check digit happens to be valid, gives `placeholder`.
+ */
 export function validatePartitaIva(value: unknown): IdentifierCheck {
   const normalized = normalize(value);
   if (!/^\d{11}$/.test(normalized)) return { valid: false, normalized, reason: 'format' };
   if (partitaIvaCheckDigit(normalized.slice(0, 10)) !== normalized.charCodeAt(10) - 48) return { valid: false, normalized, reason: 'checksum' };
+  if (normalized.startsWith('0000000')) return { valid: false, normalized, reason: 'placeholder' };
   return { valid: true, normalized };
 }
 export const isPartitaIva = (value: unknown) => validatePartitaIva(value).valid;
@@ -234,6 +242,13 @@ function mulberry32(seed: number) {
 
 /** Synthetic personal codes always start with the surname code `XXX`, which no real surname produces. */
 export const SYNTHETIC_CF_SURNAME = 'XXX';
+/**
+ * Office code (digits 8–10) of every synthetic Partita IVA and 11-digit codice fiscale. AdE assigns
+ * 001–100 (provincial offices), 120, 121, 888 and 999 (`IDENTIFIER_SOURCES.synthetic_office`, [S]),
+ * so a number with office `199` is not a registered one and cannot be a real sole trader's.
+ * Sandbox magic identifiers must use another code.
+ */
+export const SYNTHETIC_PIVA_OFFICE = '199';
 const CONSONANTS = 'BCDFGHJKLMNPQRSTVWZ';
 const SYNTHETIC_BELFIORE = ['A662', 'A944', 'D612', 'D969', 'F205', 'F839', 'G273', 'H501', 'L219', 'L736'] as const;
 
@@ -244,12 +259,19 @@ export interface SyntheticCodiceFiscaleOptions {
   omocodia?: number;
 }
 
+/** True for a valid Partita IVA (or 11-digit codice fiscale) that carries the synthetic office code. */
+export function isSyntheticPartitaIva(value: unknown): boolean {
+  const check = validatePartitaIva(value);
+  return check.valid && check.normalized.slice(7, 10) === SYNTHETIC_PIVA_OFFICE;
+}
+
 /**
  * Deterministic generator of checksum-valid identifiers for tests, docs and developer sandboxes.
  *
- * The values are **synthetic**: they pass every syntactic check but are not looked up anywhere.
- * A synthetic Partita IVA can coincide with a registered one, so synthetic identities stay in
- * test mode; live transmission is gated separately (VAT-ownership verification, plan §4.8).
+ * The values are **synthetic**: they pass every syntactic check, and carry a marker that keeps
+ * them apart from registered numbers (office code `SYNTHETIC_PIVA_OFFICE`, surname code
+ * `SYNTHETIC_CF_SURNAME`). Synthetic identities stay in test mode; live transmission is gated
+ * separately (VAT-ownership verification, plan §4.8).
  */
 export function createSyntheticIdentifiers(seed = 1) {
   const random = mulberry32(seed);
@@ -258,8 +280,8 @@ export function createSyntheticIdentifiers(seed = 1) {
   const pick = <T>(items: readonly T[]) => items[int(items.length)]!;
 
   const elevenDigits = () => {
-    // 7-digit serial + provincial office code 001–100 + check digit.
-    const first10 = digits(7) + String(1 + int(100)).padStart(3, '0');
+    // Matricola 0000001–9999999 (0000000 is a placeholder) + the synthetic office code + check digit.
+    const first10 = String(1 + int(9_999_999)).padStart(7, '0') + SYNTHETIC_PIVA_OFFICE;
     return first10 + partitaIvaCheckDigit(first10);
   };
 

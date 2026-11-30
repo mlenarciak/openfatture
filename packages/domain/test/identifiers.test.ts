@@ -1,8 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  codiceFiscaleCheckCharacter, createSyntheticIdentifiers, ibanCheckDigits, isCap, italianCin, OMOCODIA_LETTERS, partitaIvaCheckDigit, PROVINCE_CODES,
-  SYNTHETIC_CF_SURNAME, validateCodiceFiscale, validateIban, validatePartitaIva, validateProvince,
+  codiceFiscaleCheckCharacter, createSyntheticIdentifiers, ibanCheckDigits, isCap, isSyntheticPartitaIva, italianCin, OMOCODIA_LETTERS, partitaIvaCheckDigit,
+  PROVINCE_CODES, SYNTHETIC_CF_SURNAME, SYNTHETIC_PIVA_OFFICE, validateCodiceFiscale, validateIban, validatePartitaIva, validateProvince,
 } from '../src/index.js';
 
 // Synthetic vectors only: the `XXX` surname code cannot come from a real surname.
@@ -31,6 +31,16 @@ describe('Partita IVA', () => {
     for (const bad of ['1234567890', '123456789012', 'IT12345678903', '1234567890A', 12345678903, null]) expect(validatePartitaIva(bad).valid).toBe(false);
     expect(validatePartitaIva(' 123 4567 8903 ')).toEqual({ valid: true, normalized: '12345678903' });
     expect(partitaIvaCheckDigit('1234567890')).toBe(3);
+  });
+
+  it('rejects the checksum-valid all-zero placeholder (matricola 0000000)', () => {
+    expect(partitaIvaCheckDigit('0000000000')).toBe(0);
+    expect(validatePartitaIva('00000000000')).toEqual({ valid: false, normalized: '00000000000', reason: 'placeholder' });
+    expect(validateCodiceFiscale('00000000000')).toEqual({ valid: false, normalized: '00000000000', reason: 'placeholder' });
+    const first10 = `0000000${SYNTHETIC_PIVA_OFFICE}`;
+    expect(validatePartitaIva(first10 + partitaIvaCheckDigit(first10))).toMatchObject({ valid: false, reason: 'placeholder' });
+    const lowest = `0000001${SYNTHETIC_PIVA_OFFICE}`;
+    expect(validatePartitaIva(lowest + partitaIvaCheckDigit(lowest))).toMatchObject({ valid: true });
   });
 });
 
@@ -119,16 +129,29 @@ describe('synthetic identifiers', () => {
     expect(createSyntheticIdentifiers(43).partitaIva()).not.toBe(createSyntheticIdentifiers(42).partitaIva());
   });
 
-  it('property: every generated identifier passes validation, and personal codes carry the synthetic marker', () => {
+  it('property: every generated identifier passes validation and carries the synthetic marker', () => {
     fc.assert(fc.property(seeds, fc.integer({ min: 0, max: 7 }), (seed, omocodia) => {
       const generator = createSyntheticIdentifiers(seed);
-      expect(validatePartitaIva(generator.partitaIva()).valid).toBe(true);
-      expect(validateCodiceFiscale(generator.entityCodiceFiscale())).toMatchObject({ valid: true, kind: 'entity' });
+      const partitaIva = generator.partitaIva();
+      expect(validatePartitaIva(partitaIva).valid).toBe(true);
+      expect(partitaIva.slice(7, 10)).toBe(SYNTHETIC_PIVA_OFFICE);
+      expect(isSyntheticPartitaIva(partitaIva)).toBe(true);
+      const entity = generator.entityCodiceFiscale();
+      expect(validateCodiceFiscale(entity)).toMatchObject({ valid: true, kind: 'entity' });
+      expect(isSyntheticPartitaIva(entity)).toBe(true);
       const cf = generator.codiceFiscale({ omocodia });
       expect(cf.startsWith(SYNTHETIC_CF_SURNAME)).toBe(true);
       expect(validateCodiceFiscale(cf)).toMatchObject({ valid: true, omocodia });
       expect(validateIban(generator.iban())).toMatchObject({ valid: true, country: 'IT' });
     }));
+  });
+
+  it('the synthetic office code is outside the codes AdE assigns, and only synthetic numbers carry it', () => {
+    const office = Number(SYNTHETIC_PIVA_OFFICE);
+    expect(office > 100 && ![120, 121, 888, 999].includes(office)).toBe(true);
+    expect(isSyntheticPartitaIva('12345678903')).toBe(false); // valid, office 890
+    expect(isSyntheticPartitaIva('00000000000')).toBe(false);
+    expect(isSyntheticPartitaIva('not a number')).toBe(false);
   });
 
   it('honours the requested sex and birth date', () => {
