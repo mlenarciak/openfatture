@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
-  COCKPIT_FIELDS, companyFiscalProfileSchema, partySchema, createSyntheticIdentifiers, DOMAIN_ISSUES, domainIssueMessage, FORFETTARIO_DEFAULTS, forfettarioSettings, INVOICE_CRITICAL_FIELDS,
-  invoiceCriticalProfileSchema, legalFormEntry, legalFormList, legalForms, pendingCockpitCards, profileIssues, profileUncertainSettings,
+  attestStartupConditions, COCKPIT_FIELDS, companyFiscalProfileRequestSchema, companyFiscalProfileSchema, partySchema, createSyntheticIdentifiers, DOMAIN_ISSUES, domainIssueMessage,
+  FORFETTARIO_DEFAULTS, forfettarioSettings, healthQuestionPending, INVOICE_CRITICAL_FIELDS, invoiceCriticalProfileSchema, isDomainIssueCode, legalFormEntry, legalFormList, legalForms,
+  pendingCockpitCards, profileIssues, profileUncertainSettings, sanitizeProfileText, toDomainIssue,
   type CompanyFiscalProfileInput, type LegalForm,
 } from '../src/index.js';
 
@@ -105,10 +106,35 @@ describe('segment invariants', () => {
     ['F with ordinario settings', { ...forfettario(), ordinario: { vat_default_rate: '22.00', esigibilita_default: 'I' } }, ['profile.ordinario.not_applicable@ordinario']],
     ['O with forfettario settings', { ...ordinario(), forfettario: FORFETTARIO_DEFAULTS }, ['profile.forfettario.not_applicable@forfettario']],
     ['S with no VAT settings', societa('srl', { ordinario: undefined }), ['profile.ordinario.required@ordinario']],
+    ['an INPS recharge for a forfettario business', { ...forfettario(), activity_kind: 'business' }, ['profile.forfettario.inps_recharge_requires_professional@forfettario/inps_recharge/enabled']],
+    ['a cassa integrativo for a forfettario business', { ...forfettario(), activity_kind: 'business', social_security: { scheme: 'cassa', cassa: 'TC04' }, forfettario: { ...FORFETTARIO_DEFAULTS, cassa: { type: 'TC04', rate: '4.00' } } }, ['profile.cassa.requires_professional@forfettario/cassa']],
+    ['the ordinario INPS recharge at a rate other than 4%', { ...ordinario(), social_security: { scheme: 'gestione_separata' }, ordinario: { vat_default_rate: '22.00', esigibilita_default: 'I', cassa: { type: 'TC22', rate: '10.00', withholding_on_cassa: false } } }, ['profile.cassa.inps_rate@ordinario/cassa/rate']],
+    ['RT02 withholding for an individual', { ...ordinario(), ordinario: { ...ordinario().ordinario!, withholding: { type: 'RT02', rate: '20.00', causale: 'A' } } }, ['profile.withholding.type_mismatch@ordinario/withholding/type']],
+    ['an issuer name with both shapes', { ...ordinario(), identity: { vat_number: VAT, tax_code: PERSON_CF, name: { denomination: 'Studio Prova', first_name: 'Sandbox', last_name: 'Prova' } } }, ['invalid_name@identity/name', 'profile.identity.person_name_required@identity/name']],
+    ['an issuer name with no shape', { ...ordinario(), identity: { vat_number: VAT, tax_code: PERSON_CF, name: {} } }, ['invalid_name@identity/name']],
+    ['an issuer with no last name', { ...ordinario(), identity: { vat_number: VAT, tax_code: PERSON_CF, name: { first_name: 'Sandbox' } } }, ['required@identity/name/last_name']],
+    ['an issuer first name that is too long', { ...ordinario(), identity: { vat_number: VAT, tax_code: PERSON_CF, name: { first_name: 'S'.repeat(61), last_name: 'Prova' } } }, ['text_too_long@identity/name/first_name']],
+    ['a company name that is too long', societa('srl', { identity: { vat_number: VAT, tax_code: VAT, name: { denomination: 'A'.repeat(90) } } }), ['text_too_long@identity/name/denomination']],
+    ['a foreign-consumer placeholder that cannot fill CodiceFiscale', { ...ordinario(), foreign_consumer_placeholder: 'abc123' }, ['invalid_foreign_consumer_placeholder@foreign_consumer_placeholder']],
     ['two default bank accounts', { ...forfettario(), bank_accounts: [{ iban: ids.iban(), default: true }, { iban: ids.iban(), default: true }] }, ['profile.bank_accounts.single_default@bank_accounts']],
     ['no default bank account', { ...forfettario(), bank_accounts: [{ iban: ids.iban(), default: false }] }, ['profile.bank_accounts.single_default@bank_accounts']],
   ] as const)('refuses %s', (_name, input, expected) => {
     expect(codesOf(input)).toEqual(expected);
+  });
+
+  it('accepts RT01 or RT02 for a studio associato, whose practice the commercialista confirms', () => {
+    for (const type of ['RT01', 'RT02'] as const) {
+      expect(codesOf(societa('studio_associato', { ordinario: { vat_default_rate: '22.00', esigibilita_default: 'I', withholding: { type, rate: '20.00', causale: 'A' } } })), type).toEqual([]);
+    }
+  });
+
+  it('keeps only the chosen name shape in the output', () => {
+    expect(companyFiscalProfileSchema.parse({ ...ordinario(), identity: { vat_number: VAT, tax_code: PERSON_CF, name: { first_name: 'Sandbox', last_name: 'Prova', denomination: undefined } } }).identity.name).toStrictEqual({ first_name: 'Sandbox', last_name: 'Prova' });
+  });
+
+  it('accepts a 16-character foreign-consumer placeholder, normalised', () => {
+    expect(companyFiscalProfileSchema.parse({ ...ordinario(), foreign_consumer_placeholder: ' 9999 9999 999 ' }).foreign_consumer_placeholder).toBe('99999999999');
+    expect(companyFiscalProfileSchema.parse({ ...ordinario(), foreign_consumer_placeholder: 'abcd1234efgh5678' }).foreign_consumer_placeholder).toBe('ABCD1234EFGH5678');
   });
 
   it('accepts the INPS 4% recharge as a TC22 block for an ordinario professional in Gestione separata', () => {
@@ -137,27 +163,61 @@ describe('segment invariants', () => {
 });
 
 describe('the two tiers (UX-01)', () => {
-  const cockpit = { ateco2025: ['62.10.00'], ateco2007_for_coefficient: [{ code: '62.01.00', coefficient: '67.00', evidence: 'unique' }], start_date: '2026-03-01', startup_rate: '15', gs_rate: '26.07', health_professional: false, eligibility_flags: { employment_income_over_cap: false }, prior_collections_this_year: '1500.00', foreign_suppliers: true, vies_registered: 'unknown' } as const;
+  const cockpit = { ateco2025: ['62.10.00'], ateco2007_for_coefficient: [{ code: '62.01.00', coefficient: '67.00', evidence: 'unique' }], start_date: '2026-03-01', startup_rate: '15.00', gs_rate: '26.07', eligibility_flags: { employment_income_over_cap: false }, prior_collections_this_year: '1500.00', foreign_suppliers: true, vies_registered: 'unknown' } as const;
+  const answers = { no_activity_in_prior_three_years: true, not_mere_continuation: true, predecessor_revenue_within_limit: true };
+  const attestation = { attested_by: 'usr_01', attested_at: '2026-11-30T10:00:00+01:00', rules_version: 'it-2026.1', answers };
 
-  it('validates the invoice-critical tier alone, and refuses cockpit data there', () => {
+  it('validates the invoice-critical tier alone, health flag included, and refuses cockpit data there', () => {
     expect(codesOf(forfettario(), invoiceCriticalProfileSchema)).toEqual([]);
+    expect(codesOf({ ...forfettario(), health_professional: true }, invoiceCriticalProfileSchema)).toEqual([]);
     expect(codesOf({ ...forfettario(), cockpit }, invoiceCriticalProfileSchema)).toEqual(['Unrecognized key: "cockpit"@']);
     expect(codesOf({ ...forfettario(), cockpit })).toEqual([]);
     expect(INVOICE_CRITICAL_FIELDS).not.toContain('cockpit');
+    expect(INVOICE_CRITICAL_FIELDS).toContain('health_professional');
     expect(COCKPIT_FIELDS).toContain('ateco2025');
   });
 
   it('lists the cockpit cards still to complete, for forfettari only', () => {
     expect(pendingCockpitCards(companyFiscalProfileSchema.parse(forfettario()))).toEqual(['activity', 'rate', 'contributions', 'requirements', 'year_to_date', 'foreign_suppliers', 'health']);
-    expect(pendingCockpitCards(companyFiscalProfileSchema.parse({ ...forfettario(), cockpit }))).toEqual([]);
-    expect(pendingCockpitCards(companyFiscalProfileSchema.parse({ ...forfettario(), cockpit: { ...cockpit, startup_rate: '5' } }))).toEqual(['rate']);
+    expect(pendingCockpitCards(companyFiscalProfileSchema.parse({ ...forfettario(), health_professional: false, cockpit }))).toEqual([]);
+    expect(pendingCockpitCards(companyFiscalProfileSchema.parse({ ...forfettario(), health_professional: false, cockpit: { ...cockpit, startup_rate: '5.00' } }))).toEqual(['rate']);
+    expect(pendingCockpitCards(companyFiscalProfileSchema.parse({ ...forfettario(), health_professional: false, cockpit: { ...cockpit, startup_rate: '5.00', startup_attestation: attestation } }))).toEqual([]);
     expect(pendingCockpitCards(companyFiscalProfileSchema.parse(ordinario()))).toEqual([]);
   });
 
+  it('asks the contributions card for cassa members and unknown schemes too', () => {
+    const cassaMember = { ...forfettario(), health_professional: false, social_security: { scheme: 'cassa', cassa: 'TC21' }, forfettario: FORFETTARIO_DEFAULTS } as const;
+    expect(pendingCockpitCards(companyFiscalProfileSchema.parse({ ...cassaMember, cockpit }))).toEqual(['contributions']);
+    expect(pendingCockpitCards(companyFiscalProfileSchema.parse({ ...cassaMember, cockpit: { ...cockpit, cassa_contribution: { rate: '10.00', updated_at: '2026-01-01' } } }))).toEqual([]);
+    expect(pendingCockpitCards(companyFiscalProfileSchema.parse({ ...cassaMember, social_security: { scheme: 'unknown' }, cockpit }))).toEqual(['contributions']);
+  });
+
+  it('asks the health question for a health cassa in any segment (U-18)', () => {
+    const doctor = { ...ordinario(), social_security: { scheme: 'cassa', cassa: 'TC09' }, ordinario: { vat_default_rate: '22.00', esigibilita_default: 'I' } } as const;
+    expect(healthQuestionPending(companyFiscalProfileSchema.parse(doctor))).toBe(true);
+    expect(healthQuestionPending(companyFiscalProfileSchema.parse({ ...doctor, health_professional: true }))).toBe(false);
+    expect(healthQuestionPending(companyFiscalProfileSchema.parse(ordinario()))).toBe(false);
+  });
+
   it('stores the 5% start-up attestation with who, when, the answers and the rule pack', () => {
-    const attestation = { attested_by: 'usr_01', attested_at: '2026-11-30T10:00:00+01:00', rules_version: 'it-2026.1', answers: { no_activity_in_prior_three_years: true, not_mere_continuation: true, predecessor_revenue_within_limit: true } };
-    expect(codesOf({ ...forfettario(), cockpit: { ...cockpit, startup_rate: '5', startup_attestation: attestation } })).toEqual([]);
+    expect(codesOf({ ...forfettario(), cockpit: { ...cockpit, startup_rate: '5.00', startup_attestation: attestation } })).toEqual([]);
     expect(codesOf({ ...forfettario(), cockpit: { startup_attestation: { ...attestation, answers: { no_activity_in_prior_three_years: true } } } })).toHaveLength(2);
+  });
+
+  it('refuses the 5% rate when an attested condition is not met', () => {
+    const negative = { ...attestation, answers: { ...answers, not_mere_continuation: false } };
+    expect(codesOf({ ...forfettario(), cockpit: { ...cockpit, startup_rate: '5.00', startup_attestation: negative } })).toEqual(['profile.cockpit.startup_conditions_not_met@cockpit/startup_rate']);
+    expect(codesOf({ ...forfettario(), cockpit: { ...cockpit, startup_rate: '15.00', startup_attestation: negative } })).toEqual([]);
+    expect(codesOf({ ...forfettario(), cockpit: { ...cockpit, startup_rate: '5' } })).toEqual(['Invalid option: expected one of "5.00"|"15.00"|"unknown"@cockpit/startup_rate']);
+  });
+
+  it('takes only the answers from a request; the server sets who, when and the rule pack', () => {
+    expect(codesOf({ ...forfettario(), cockpit: { startup_rate: '5.00', startup_attestation: { answers } } }, companyFiscalProfileRequestSchema)).toEqual([]);
+    expect(codesOf({ ...forfettario(), cockpit: { startup_attestation: { ...attestation, attested_by: 'usr_someone_else', attested_at: '2020-01-01T00:00:00Z' } } }, companyFiscalProfileRequestSchema))
+      .toEqual(['Unrecognized keys: "attested_by", "attested_at", "rules_version"@cockpit/startup_attestation']);
+    const stored = attestStartupConditions({ answers }, { attested_by: 'usr_01', rules_version: 'it-2026.1', attested_at: '2026-11-30T09:00:00Z' });
+    expect(stored).toEqual({ attested_by: 'usr_01', attested_at: '2026-11-30T09:00:00Z', rules_version: 'it-2026.1', answers });
+    expect(() => attestStartupConditions({ answers: { no_activity_in_prior_three_years: true } } as never, { attested_by: 'usr_01', attested_at: '2026-11-30T09:00:00Z', rules_version: 'it-2026.1' })).toThrow();
   });
 });
 
@@ -165,13 +225,18 @@ describe('[U] settings', () => {
   it('fills forfettario defaults explicitly, with their register IDs', () => {
     const { settings, defaults_applied } = forfettarioSettings({ stamp_duty_policy: 'absorb' });
     expect(settings).toEqual({ ...FORFETTARIO_DEFAULTS, stamp_duty_policy: 'absorb' });
-    expect(defaults_applied).toEqual([
-      { pointer: '/forfettario/inps_recharge', value: { enabled: false, rate: '4.00' } },
-      { pointer: '/forfettario/eu_services_nature', value: 'N2.2', uncertainty: 'U-05' },
-      { pointer: '/forfettario/recharge_in_social_security_base', value: false, uncertainty: 'U-19' },
-      { pointer: '/forfettario/c67_on_business_invoices', value: true, uncertainty: 'U-23' },
-      { pointer: '/forfettario/eu_services_reverse_charge_note', value: true, uncertainty: 'U-20' },
+    expect(defaults_applied.map(({ pointer, value, confidence, uncertainty }) => ({ pointer, value, confidence, uncertainty }))).toEqual([
+      { pointer: '/forfettario/inps_recharge', value: { enabled: false, rate: '4.00' }, confidence: 'V', uncertainty: undefined },
+      { pointer: '/forfettario/eu_services_nature', value: 'N2.2', confidence: 'U', uncertainty: 'U-05' },
+      { pointer: '/forfettario/recharge_in_social_security_base', value: false, confidence: 'U', uncertainty: 'U-19' },
+      { pointer: '/forfettario/c67_on_business_invoices', value: true, confidence: 'U', uncertainty: 'U-23' },
+      { pointer: '/forfettario/eu_services_reverse_charge_note', value: true, confidence: 'U', uncertainty: 'U-20' },
     ]);
+    // The plan's defaults_applied contract (§3.4): pointer, rule, source_url, confidence.
+    for (const entry of defaults_applied) {
+      expect(entry.rule.it.length && entry.rule.en.length, entry.pointer).toBeTruthy();
+      expect(entry.source_url, entry.pointer).toMatch(/^https:\/\//);
+    }
   });
 
   it('reports every [U] setting in effect, and U-22 with no default', () => {
@@ -183,10 +248,29 @@ describe('[U] settings', () => {
       { id: 'U-23', pointer: '/forfettario/c67_on_business_invoices', value: true, is_default: true },
       { id: 'U-22', pointer: '/foreign_consumer_placeholder', value: undefined, is_default: false },
     ]);
-    expect(profileUncertainSettings(companyFiscalProfileSchema.parse({ ...ordinario(), foreign_consumer_placeholder: 'abc123' }))).toEqual([
+    expect(profileUncertainSettings(companyFiscalProfileSchema.parse({ ...ordinario(), foreign_consumer_placeholder: '99999999999' }))).toEqual([
       { id: 'U-13', pointer: '/ordinario/withholding/causale', value: 'A', is_default: true },
-      { id: 'U-22', pointer: '/foreign_consumer_placeholder', value: 'ABC123', is_default: false },
+      { id: 'U-22', pointer: '/foreign_consumer_placeholder', value: '99999999999', is_default: false },
     ]);
+  });
+
+  it('reports U-03 for an absorbed stamp duty and U-18 for the health flag', () => {
+    const profile = companyFiscalProfileSchema.parse({ ...forfettario(), health_professional: true, forfettario: { ...FORFETTARIO_DEFAULTS, inps_recharge: { enabled: true, rate: '4.00' }, stamp_duty_policy: 'absorb' } });
+    expect(profileUncertainSettings(profile).map(setting => [setting.id, setting.value])).toEqual([['U-05', 'N2.2'], ['U-19', false], ['U-20', true], ['U-23', true], ['U-03', 'absorb'], ['U-18', true], ['U-22', undefined]]);
+    const psychologist = companyFiscalProfileSchema.parse({ ...forfettario(), social_security: { scheme: 'cassa', cassa: 'TC21' }, forfettario: FORFETTARIO_DEFAULTS });
+    expect(profileUncertainSettings(psychologist).find(setting => setting.id === 'U-18')).toEqual({ id: 'U-18', pointer: '/health_professional', value: undefined, is_default: false });
+  });
+});
+
+describe('sanitizeProfileText', () => {
+  it('projects the issuer name and seat, with pointers into the profile', () => {
+    const profile = companyFiscalProfileSchema.parse(societa('srl', { identity: { vat_number: VAT, tax_code: VAT, name: { denomination: 'D\u2019Angelo SRL' } }, seat: { ...seat, street: 'Via dell\u2019Orso \u2013 3' } }));
+    const result = sanitizeProfileText(profile);
+    expect(result.value.identity.name).toEqual({ denomination: "D'Angelo SRL" });
+    expect(result.value.seat.street).toBe("Via dell'Orso - 3");
+    expect(result.changes.map(change => change.pointer)).toEqual(['/identity/name/denomination', '/seat/street', '/seat/street']);
+    expect(result.value.identity.vat_number).toBe(profile.identity.vat_number);
+    expect(sanitizeProfileText(companyFiscalProfileSchema.parse(ordinario()))).toMatchObject({ changed: false, changes: [], issues: [] });
   });
 });
 
@@ -196,7 +280,11 @@ describe('OpenAPI', () => {
       expect(JSON.stringify(z.toJSONSchema(partySchema, { io }))).toContain('it_entity');
       expect(JSON.stringify(z.toJSONSchema(companyFiscalProfileSchema, { io }))).toContain('cockpit');
       expect(JSON.stringify(z.toJSONSchema(invoiceCriticalProfileSchema, { io }))).not.toContain('cockpit');
+      expect(JSON.stringify(z.toJSONSchema(companyFiscalProfileRequestSchema, { io }))).not.toContain('attested_by');
     }
+    // The delivery and name choices keep their shape in the schema.
+    expect(JSON.stringify(z.toJSONSchema(partySchema))).toContain('"oneOf":[{"required":["recipient_code"]},{"required":["pec"]},{"required":["none"]}]');
+    expect(JSON.stringify(z.toJSONSchema(companyFiscalProfileSchema))).toContain('"required":["first_name","last_name"]');
   });
 });
 
@@ -211,10 +299,47 @@ describe('the issue catalogue', () => {
     expect(domainIssueMessage('unknown_code', 'en')).toBeUndefined();
   });
 
-  it('covers every code a profile or party schema can raise', () => {
-    const raised = new Set<string>();
-    const inputs = [{ ...forfettario(), tax_regime: 'RF02' }, { ...societa('srl'), rea: undefined, contacts: { email: 'x' } }, { ...ordinario(), segment: 'societa', activity_kind: 'business' }];
-    for (const input of inputs) for (const issue of companyFiscalProfileSchema.safeParse(input).error?.issues ?? []) raised.add(issue.message);
-    for (const code of raised) expect(DOMAIN_ISSUES, code).toHaveProperty([code]);
+  it('maps every issue a profile or party schema can raise onto the catalogue, in IT and EN', () => {
+    const f = forfettario();
+    const profiles: unknown[] = [
+      { ...f, tax_regime: 'RF02' }, { ...f, tax_regime: 'RF21' }, { ...f, tax_regime: 'XX99' }, { ...f, segment: 'nope', legal_form: 'llc', activity_kind: 'trader' },
+      { ...societa('srl'), rea: undefined, contacts: { email: 'x' } }, { ...ordinario(), segment: 'societa', activity_kind: 'business' }, { ...f, vatNumber: VAT }, { ...f, seat: undefined },
+      { ...f, bank_accounts: [{ iban: ids.iban(), label: '', default: 'yes' }] }, { ...f, bank_accounts: Array.from({ length: 11 }, () => ({ iban: ids.iban(), default: false })) },
+      { ...f, social_security: { scheme: 'inps', cassa: 'TC99' } }, { ...f, forfettario: { ...FORFETTARIO_DEFAULTS, inps_recharge: { enabled: 1, rate: '5.00' }, stamp_duty_policy: 'split', c67_on_business_invoices: undefined } },
+      societa('srl', { rea: { ...rea, share_capital: 1000, liquidation_status: 'LX' } as never }), { ...f, cockpit: { start_date: '2026-02-30', startup_rate: '5', gs_rate: '25.00', health: true, linked_parties: [{ relation: 'friend', name: '', customer: 'x' }], vies_registered: 'maybe' } },
+      { ...f, identity: { ...f.identity, name: 'Sandbox Prova' } }, { ...f, identity: { ...f.identity, country: 'DE' } }, { ...f, approval_required: 'no' },
+      { ...ordinario(), ordinario: { vat_default_rate: '21.00', esigibilita_default: 'S', withholding: { type: 'RT05', rate: '20', causale: 'AA' } } },
+    ];
+    const parties: unknown[] = [
+      { type: 'company' }, { type: 'it_business' }, { type: 'it_business', name: '', vat_number: 'IT1', address: { street: 1, postal_code: '1', city: '', province: 'Roma', country: 'DE' }, delivery: { recipient_code: 'XXXXXXX', none: true } },
+      { type: 'foreign_business', name: 'X', country: 'it', tax_id: ' ', address: { street: 'S', city: 'C', country: 'DEU', postal_code: '!!' }, email: 'a@b', courtesy_copy: 'yes' },
+      { type: 'foreign_individual', first_name: 'A', last_name: 'B', country: 'DE', address: { street: 'S', city: 'C', country: 'DE' }, extra: 1 },
+      { type: 'public_administration', name: 'P', tax_code: 'X', office_code: '1', address: {}, cig: '-', cup: '-' },
+    ];
+    const issues = [
+      ...profiles.flatMap(input => companyFiscalProfileSchema.safeParse(input).error?.issues ?? []),
+      ...parties.flatMap(input => partySchema.safeParse(input).error?.issues ?? []),
+    ];
+    expect(issues.length).toBeGreaterThan(60);
+    for (const issue of issues) {
+      if (issue.code === 'custom') expect(isDomainIssueCode(issue.message), issue.message).toBe(true);
+      const mapped = toDomainIssue(issue);
+      expect(isDomainIssueCode(mapped.code), JSON.stringify(issue)).toBe(true);
+      expect(mapped.message.it.length && mapped.message.en.length).toBeTruthy();
+      expect(mapped.pointer).toBe(issue.path.map(key => `/${String(key)}`).join(''));
+    }
+  });
+
+  it('maps structural issues to generic codes with their details', () => {
+    const [unknown] = partySchema.safeParse({ type: 'it_entity', name: 'X', tax_code: '12345678903', address: { street: 'S', postal_code: '00100', city: 'Roma', province: 'RM' }, vat_number: '1' }).error!.issues;
+    expect(toDomainIssue(unknown!)).toMatchObject({ code: 'unknown_field', pointer: '', params: { keys: ['vat_number'] } });
+    const [discriminator] = partySchema.safeParse({ type: 'company' }).error!.issues;
+    expect(toDomainIssue(discriminator!)).toMatchObject({ code: 'invalid_option', pointer: '/type', params: { field: 'type' } });
+    const [option] = companyFiscalProfileSchema.safeParse({ ...forfettario(), segment: 'nope' }).error!.issues;
+    expect(toDomainIssue(option!)).toMatchObject({ code: 'invalid_option', pointer: '/segment', params: { options: ['forfettario', 'ordinario', 'societa'] } });
+    const recipient = partySchema.safeParse({ type: 'it_entity', name: 'X', tax_code: '12345678903', address: { street: 'S', postal_code: '00100', city: 'Roma', province: 'RM' }, delivery: { recipient_code: '0000000' } }).error!.issues[0]!;
+    expect(toDomainIssue(recipient)).toMatchObject({ code: 'invalid_recipient_code', pointer: '/delivery/recipient_code', sdi_code: '00311', message: DOMAIN_ISSUES.invalid_recipient_code.reasons!.placeholder });
+    expect(domainIssueMessage('invalid_pec', 'en', 'sdi_mailbox')).toContain('sdiXX@pec.fatturapa.it');
+    expect(domainIssueMessage('invalid_pec', 'en', 'no_such_reason')).toBe(DOMAIN_ISSUES.invalid_pec.message.en);
   });
 });

@@ -8,14 +8,20 @@
  *
  * `sanitizeText` projects a string onto the field's charset and reports every change:
  * - one change per affected grapheme (`’` → `'`, `€` → `EUR`, `–` → `-`, NBSP → space, an emoji
- *   removed), plus one per whitespace run that is trimmed or collapsed;
+ *   removed, a decomposed accent composed by NFC), plus one per whitespace run that is trimmed or
+ *   collapsed. `changed` is true exactly when there is at least one change;
+ * - letters with no Latin equivalent (Cyrillic, Greek, CJK…) are removed with reason `unmappable`
+ *   and give a `text_unmappable` issue, unless `{ allow_unmappable: true }` (set after the user
+ *   confirmed) accepts the loss;
  * - **it never truncates on its own**: a value that is still too long gives a `text_too_long`
- *   issue, and only `{ truncate: true }` (set after the user confirmed) shortens it;
+ *   issue, and only `{ truncate: true }` (set after the user confirmed) shortens it, at a grapheme
+ *   boundary;
  * - **identifiers are never altered**: an identifier field (Numero, NumeroREA, IdCodice) is
  *   only checked, never projected or truncated.
  *
  * The projection is idempotent: `sanitize(sanitize(x)) = sanitize(x)` (a fast-check property).
- * Change offsets are UTF-16 offsets into the NFC form of the input.
+ * Change offsets are UTF-16 offsets into the input as given: `input.slice(index, index +
+ * original.length) === original` for every change, the truncation included.
  */
 
 export type SanitizeCharset = 'basic_latin' | 'latin1';
@@ -63,6 +69,7 @@ export type SanitizeReason =
   | 'whitespace' // a run of spaces trimmed or collapsed
   | 'diacritic' // a letter outside the charset, written without its mark (\u015B \u2192 s)
   | 'compatibility' // a compatibility form (\uFB01 \u2192 fi, fullwidth letters)
+  | 'normalized' // a canonical (NFC) composition: e + U+0301 \u2192 \u00E9, U+212B \u2192 \u00C5
   | 'invisible' // zero-width and other format characters, removed
   | 'control' // control characters, removed
   | 'emoji' // removed
@@ -72,7 +79,7 @@ export type SanitizeReason =
 export interface SanitizeChange {
   /** JSON pointer of the field (empty for a bare string). */
   readonly pointer: string;
-  /** UTF-16 offset in the NFC form of the input. */
+  /** UTF-16 offset in the input. */
   readonly index: number;
   readonly original: string;
   readonly replacement: string;
@@ -81,14 +88,19 @@ export interface SanitizeChange {
   readonly reason: SanitizeReason;
 }
 
-export type SanitizeIssueCode = 'text_empty' | 'text_too_long' | 'text_too_short' | 'identifier_invalid_characters' | 'identifier_too_long';
+export type SanitizeIssueCode = 'text_empty' | 'text_too_long' | 'text_too_short' | 'text_unmappable' | 'identifier_invalid_characters' | 'identifier_too_long';
 export interface SanitizeIssue {
   readonly pointer: string;
   readonly code: SanitizeIssueCode;
   readonly element?: string;
   readonly max_length?: number;
   readonly min_length?: number;
+  /** The length after sanitising (`text_too_long`, `text_too_short`). */
   readonly length?: number;
+  /** `text_too_long`: true when sanitising made the text longer (for example `€` → `EUR`). */
+  readonly expanded?: boolean;
+  /** `text_unmappable`: the code points that would be removed. */
+  readonly code_points?: readonly string[];
 }
 
 export interface SanitizeResult {
@@ -103,6 +115,8 @@ export interface SanitizeOptions {
   readonly pointer?: string;
   /** Cut text that is still too long (never identifiers). Set only after the user confirmed. */
   readonly truncate?: boolean;
+  /** Accept the removal of letters with no Latin equivalent. Set only after the user confirmed. */
+  readonly allow_unmappable?: boolean;
 }
 
 /** Explicit replacements, applied to a single code point that is outside the charset. */
@@ -173,7 +187,7 @@ function resolveSpec(spec: TextFieldSpec | SanitizeCharset): TextFieldSpec {
 
 function checkIdentifier(input: string, spec: TextFieldSpec, pointer: string): SanitizeResult {
   const issues: SanitizeIssue[] = [];
-  if (input.length === 0) issues.push({ pointer, code: 'text_empty', element: spec.element });
+  if (input.trim().length === 0) issues.push({ pointer, code: 'text_empty', element: spec.element });
   if (!isAllowed(input, spec.charset)) issues.push({ pointer, code: 'identifier_invalid_characters', element: spec.element });
   if (input.length > spec.max_length) issues.push({ pointer, code: 'identifier_too_long', element: spec.element, max_length: spec.max_length, length: input.length });
   return { value: input, changed: false, changes: [], issues };
@@ -188,10 +202,11 @@ export function sanitizeText(input: string, spec: TextFieldSpec | SanitizeCharse
   const pointer = options.pointer ?? '';
   if (field.identifier) return checkIdentifier(input, field, pointer);
 
-  const source = input.normalize('NFC');
-  const segments: Segment[] = graphemes(source).map(({ index, segment }) => {
-    if (isAllowed(segment, field.charset)) return { index, original: segment, output: segment };
-    const [output, reason] = project(segment, field.charset);
+  // Each grapheme of the input is put in NFC first; a composition that changes it is reported.
+  const segments: Segment[] = graphemes(input).map(({ index, segment }) => {
+    const composed = segment.normalize('NFC');
+    if (isAllowed(composed, field.charset)) return composed === segment ? { index, original: segment, output: segment } : { index, original: segment, output: composed, reason: 'normalized' };
+    const [output, reason] = project(composed, field.charset);
     return { index, original: segment, output, reason };
   });
 
@@ -206,10 +221,26 @@ export function sanitizeText(input: string, spec: TextFieldSpec | SanitizeCharse
     i = end;
   }
 
-  let value = segments.map(segment => segment.output).join('');
+  // Truncation (only when asked) cuts at a grapheme boundary and never leaves a trailing space.
+  const total = segments.reduce((sum, segment) => sum + segment.output.length, 0);
+  let kept = segments.length;
+  const truncate = total > field.max_length && options.truncate === true;
+  if (truncate) {
+    let length = 0;
+    kept = 0;
+    while (kept < segments.length && length + segments[kept]!.output.length <= field.max_length) length += segments[kept++]!.output.length;
+    for (let j = kept; ;) {
+      while (j > 0 && segments[j - 1]!.output === '') j--;
+      if (j > 0 && segments[j - 1]!.output === ' ') kept = j = j - 1;
+      else break;
+    }
+  }
+
   const changes: Array<SanitizeChange & { code_points: string[] }> = [];
-  for (const segment of segments) {
+  const unmappable: string[] = [];
+  for (const segment of segments.slice(0, kept)) {
     if (segment.output === segment.original) continue;
+    if (segment.reason === 'unmappable') unmappable.push(...codePoints(segment.original));
     const previous = changes[changes.length - 1];
     // Merge adjacent dropped whitespace into one entry (in place, so a long run stays linear).
     if (segment.reason === 'whitespace' && previous?.reason === 'whitespace' && previous.index + previous.original.length === segment.index) {
@@ -219,17 +250,16 @@ export function sanitizeText(input: string, spec: TextFieldSpec | SanitizeCharse
     }
     changes.push({ pointer, index: segment.index, original: segment.original, replacement: segment.output, code_points: codePoints(segment.original), reason: segment.reason ?? 'whitespace' });
   }
+  if (truncate) {
+    const index = segments[kept]?.index ?? input.length;
+    const original = input.slice(index);
+    changes.push({ pointer, index, original, replacement: '', code_points: codePoints(original), reason: 'truncated' });
+  }
+  const value = segments.slice(0, kept).map(segment => segment.output).join('');
 
   const issues: SanitizeIssue[] = [];
-  if (value.length > field.max_length) {
-    if (options.truncate) {
-      const kept = value.slice(0, field.max_length).trimEnd();
-      changes.push({ pointer, index: kept.length, original: value.slice(kept.length), replacement: '', code_points: [], reason: 'truncated' });
-      value = kept;
-    } else {
-      issues.push({ pointer, code: 'text_too_long', element: field.element, max_length: field.max_length, length: value.length });
-    }
-  }
+  if (unmappable.length > 0 && !options.allow_unmappable) issues.push({ pointer, code: 'text_unmappable', element: field.element, code_points: unmappable });
+  if (value.length > field.max_length) issues.push({ pointer, code: 'text_too_long', element: field.element, max_length: field.max_length, length: value.length, ...(changes.some(change => change.replacement.length > change.original.length) ? { expanded: true } : {}) });
   if (value.length === 0) issues.push({ pointer, code: 'text_empty', element: field.element });
   else if (field.min_length !== undefined && value.length < field.min_length) issues.push({ pointer, code: 'text_too_short', element: field.element, min_length: field.min_length, length: value.length });
   return { value, changed: value !== input, changes, issues };
@@ -239,4 +269,41 @@ export function sanitizeText(input: string, spec: TextFieldSpec | SanitizeCharse
 export function isSanitized(value: string, spec: TextFieldSpec | SanitizeCharset): boolean {
   const result = sanitizeText(value, spec);
   return !result.changed;
+}
+
+/** A text field inside an object: its path (`['address', 'street']`) and its FatturaPA element. */
+export type SanitizeFieldPath = readonly [path: readonly string[], field: FatturapaTextField];
+
+export interface SanitizedFields<T> {
+  readonly value: T;
+  /** True exactly when some field changed (then `changes` is not empty). */
+  readonly changed: boolean;
+  readonly changes: readonly SanitizeChange[];
+  readonly issues: readonly SanitizeIssue[];
+}
+
+/**
+ * Sanitises the text fields of `value` at `fields`, on a copy, with pointers relative to `value`
+ * (`/address/street`). Fields that are absent or not strings are skipped; nothing else is touched.
+ */
+export function sanitizeFields<T>(value: T, fields: readonly SanitizeFieldPath[], options: Omit<SanitizeOptions, 'pointer'> = {}): SanitizedFields<T> {
+  const copy = structuredClone(value) as Record<string, unknown>;
+  const changes: SanitizeChange[] = [];
+  const issues: SanitizeIssue[] = [];
+  let changed = false;
+  for (const [path, field] of fields) {
+    const parent = path.slice(0, -1).reduce<Record<string, unknown> | undefined>((node, key) => {
+      const next = node?.[key];
+      return typeof next === 'object' && next !== null ? next as Record<string, unknown> : undefined;
+    }, copy);
+    const key = path[path.length - 1]!;
+    const current = parent?.[key];
+    if (typeof current !== 'string') continue;
+    const result = sanitizeText(current, FATTURAPA_TEXT_FIELDS[field], { ...options, pointer: `/${path.join('/')}` });
+    parent![key] = result.value;
+    changed ||= result.changed;
+    changes.push(...result.changes);
+    issues.push(...result.issues);
+  }
+  return { value: copy as T, changed, changes, issues };
 }

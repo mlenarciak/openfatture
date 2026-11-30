@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createSyntheticIdentifiers, isForeignParty, isWithholdingAgent, partyDisplayName, partySchema, partyTypes, sanitizeParty, WITHHOLDING_AGENT_DEFAULTS,
-  type Party, type PartyInput,
+  courtesyCopyEnabled, createSyntheticIdentifiers, foreignConsumerCodiceFiscale, isForeignParty, isWithholdingAgent, partyDisplayName, partySchema, partyTypes, sanitizeParty,
+  WITHHOLDING_AGENT_DEFAULTS, type Party, type PartyInput,
 } from '../src/index.js';
 
 // Synthetic identifiers only (synthetic office code 199, surname code XXX).
@@ -67,20 +67,61 @@ describe('partySchema', () => {
     expect(issuesOf({ ...examples.public_administration, office_code: 'UFABCDE' })).toEqual([{ path: 'office_code', message: 'invalid_office_code', reason: 'format' }]);
   });
 
-  it('validates the delivery channel (00311, 00330)', () => {
-    expect(issuesOf({ ...examples.it_business, delivery: { recipient_code: '0000000' } })).toMatchObject([{ message: 'invalid_delivery' }]);
-    for (const [code, reason] of [['0000000', 'placeholder'], ['XXXXXXX', 'foreign_only'], ['ABC12', 'format']] as const) {
-      const result = partySchema.safeParse({ ...examples.it_business, delivery: { recipient_code: code } });
-      expect(JSON.stringify(result.error?.issues)).toContain(`"reason":"${reason}"`);
+  it('validates the delivery channel, reporting the field that is wrong (00311, 00330)', () => {
+    for (const [code, reason] of [['0000000', 'placeholder'], ['XXXXXXX', 'foreign_only'], ['ABC12', 'format'], ['', 'format']] as const) {
+      expect(issuesOf({ ...examples.it_business, delivery: { recipient_code: code } }), code).toEqual([{ path: 'delivery/recipient_code', message: 'invalid_recipient_code', reason }]);
     }
     const sdiMailbox = partySchema.safeParse({ ...examples.it_business, delivery: { pec: 'sdi01@pec.fatturapa.it' } });
-    expect(JSON.stringify(sdiMailbox.error?.issues)).toContain('"sdi_code":"00330"');
-    expect(issuesOf({ ...examples.it_business, delivery: { recipient_code: 'ABC1234', pec: 'a@pec.example.com' } })).toMatchObject([{ message: 'invalid_delivery' }]);
-    expect(partySchema.parse({ ...examples.it_entity, delivery: { recipient_code: 'ABC1234' } })).toMatchObject({ delivery: { recipient_code: 'ABC1234' } });
+    expect(sdiMailbox.error?.issues).toEqual([{ code: 'custom', message: 'invalid_pec', path: ['delivery', 'pec'], params: { reason: 'sdi_mailbox', sdi_code: '00330' } }]);
+    for (const delivery of [{}, { recipient_code: 'ABC1234', pec: 'a@pec.example.com' }, { recipient_code: 'ABC1234', none: true }]) {
+      expect(issuesOf({ ...examples.it_business, delivery }), JSON.stringify(delivery)).toEqual([{ path: 'delivery', message: 'invalid_delivery', reason: undefined }]);
+    }
+    expect(issuesOf({ ...examples.it_business, delivery: { none: false } })).toEqual([{ path: 'delivery/none', message: 'invalid_delivery', reason: undefined }]);
+    expect(partySchema.parse({ ...examples.it_entity, delivery: { recipient_code: 'ABC1234' } })).toEqual(expect.objectContaining({ delivery: { recipient_code: 'ABC1234' } }));
+    expect((partySchema.parse({ ...examples.it_entity, delivery: { pec: ' fatture@pec.example.com ', none: undefined } } as PartyInput) as Extract<Party, { type: 'it_entity' }>).delivery).toStrictEqual({ pec: 'fatture@pec.example.com' });
+  });
+
+  it.each([
+    '<fatture@pec.example.it>', 'fatture@pec.example.it.', 'fatt..ure@pec.example.it', '.fatture@pec.example.it', 'fatt\u00FCre@pec.example.it', 'a,b@pec.example.it',
+    'fatture@pec.citt\u00E0.it', 'info@example.com;', 'a(b)@x.it', 'fatture@localhost', 'fatture pec@example.it', `${'a'.repeat(250)}@pec.example.it`,
+  ])('refuses the PEC %j, which the XSD EmailType rejects (00200)', pec => {
+    expect(issuesOf({ ...examples.it_entity, delivery: { pec } })).toEqual([{ path: 'delivery/pec', message: 'invalid_pec', reason: 'format' }]);
+  });
+
+  it('accepts dot-atom PEC addresses, and refuses every spelling of an SdI mailbox (00330)', () => {
+    for (const pec of ["o'brien+fatture@pec.example.it", 'FATTURE@PEC.EXAMPLE.IT', 'a_b-c.d@pec.sub.example.it']) expect(issuesOf({ ...examples.it_entity, delivery: { pec } }), pec).toEqual([]);
+    expect(issuesOf({ ...examples.it_entity, delivery: { pec: 'SDI01@PEC.FatturaPA.it' } })).toEqual([{ path: 'delivery/pec', message: 'invalid_pec', reason: 'sdi_mailbox' }]);
+    expect(issuesOf({ ...examples.it_entity, delivery: { pec: 'sdi01@pec.fatturapa.it.' } })).toEqual([{ path: 'delivery/pec', message: 'invalid_pec', reason: 'format' }]);
+  });
+
+  it('checks contact emails against EmailContattiType (7 to 256 characters)', () => {
+    expect(issuesOf({ ...examples.it_individual, email: 'a@b.it' })).toEqual([{ path: 'email', message: 'invalid_email', reason: 'format' }]);
+    expect(issuesOf({ ...examples.it_individual, email: 'ab@c.it' })).toEqual([]);
+    expect(issuesOf({ ...examples.it_individual, email: 'no-at-sign.example.com' })).toEqual([{ path: 'email', message: 'invalid_email', reason: 'format' }]);
+  });
+
+  it('refuses an EU VAT number that repeats its country prefix', () => {
+    for (const [country, tax_id] of [['DE', 'DE123456789'], ['AT', 'ATU12345678'], ['GR', 'EL123456789'], ['GR', 'GR123456789'], ['FR', 'FRXX123456789']] as const) {
+      expect(issuesOf({ ...examples.foreign_business, country, tax_id, address: { ...foreignAddress, country } }), tax_id).toEqual([{ path: 'tax_id', message: 'invalid_tax_id', reason: 'country_prefix' }]);
+    }
+    // A French number without prefix may start with letters; a non-EU identifier is free-form.
+    for (const [country, tax_id] of [['FR', 'FR123456789'], ['FR', '12345678901'], ['CH', 'CHE123456789'], ['DE', '123456789']] as const) {
+      expect(issuesOf({ ...examples.foreign_business, country, tax_id, address: { ...foreignAddress, country } }), tax_id).toEqual([]);
+    }
   });
 
   it('rejects unknown keys, such as the legacy camelCase names', () => {
     expect(issuesOf({ ...examples.it_business, vatNumber: VAT })).toMatchObject([{ message: expect.stringContaining('vatNumber') }]);
+  });
+
+  it('refuses names that would lose letters with no Latin equivalent', () => {
+    expect(issuesOf({ ...examples.foreign_business, name: '\u041E\u041E\u041E \u0420\u043E\u043C\u0430\u0448\u043A\u0430 Trading' })).toEqual([{ path: 'name', message: 'text_unmappable', reason: undefined }]);
+    expect(issuesOf({ ...examples.foreign_business, address: { ...foreignAddress, street: '\u0443\u043B. \u0422\u0432\u0435\u0440\u0441\u043A\u0430\u044F 7' } })).toEqual([{ path: 'address/street', message: 'text_unmappable', reason: undefined }]);
+  });
+
+  it('reports a missing name as required, not as a wrong type', () => {
+    expect(issuesOf({ ...examples.it_business, name: undefined })).toEqual([{ path: 'name', message: 'required', reason: undefined }]);
+    expect(issuesOf({ ...examples.it_business, name: 42 })).toEqual([{ path: 'name', message: 'invalid_text', reason: undefined }]);
   });
 
   it('measures text after sanitising, so a stored name always fits its element', () => {
@@ -105,6 +146,21 @@ describe('withholding agents (FISC-03)', () => {
   });
 });
 
+describe('courtesy copies and foreign consumers', () => {
+  it('defaults the courtesy copy to on when SdI cannot reach a channel of the customer', () => {
+    expect(partyTypes.map(type => courtesyCopyEnabled(partySchema.parse(examples[type])))).toEqual([false, false, true, true, true, false]);
+    expect(courtesyCopyEnabled(partySchema.parse({ ...examples.it_business, delivery: { none: true }, email: 'amministrazione@example.com' }))).toBe(true);
+    expect(courtesyCopyEnabled(partySchema.parse({ ...examples.foreign_business, courtesy_copy: false }))).toBe(false);
+    expect(courtesyCopyEnabled(partySchema.parse({ ...examples.it_individual, courtesy_copy: false }))).toBe(false);
+  });
+
+  it('repeats IdCodice in CodiceFiscale only when it fits CodiceFiscaleType', () => {
+    expect(foreignConsumerCodiceFiscale('99999999999')).toBe('99999999999');
+    expect(foreignConsumerCodiceFiscale('DE12345678901')).toBe('DE12345678901');
+    for (const value of ['QQ123456C', '123-45-6789', 'N/A', 'X', 'A'.repeat(17)]) expect(foreignConsumerCodiceFiscale(value), value).toBeUndefined();
+  });
+});
+
 describe('party helpers', () => {
   it('names parties as Anagrafica does', () => {
     expect(partyDisplayName(partySchema.parse(examples.it_business))).toBe('Cliente Esempio SRL');
@@ -122,6 +178,21 @@ describe('party helpers', () => {
     expect(result.issues).toEqual([]);
     expect(partyDisplayName(party)).toBe('Caff\u00E8 dell\u2019Arte');
     expect(sanitizeParty(result.value)).toMatchObject({ changed: false, changes: [] });
+  });
+
+  it('reports a decomposed name as changed, so the stored projection is the one to use', () => {
+    const party = partySchema.parse({ ...examples.it_business, name: 'Societa\u0300 Prova' });
+    const result = sanitizeParty(party);
+    expect(result).toMatchObject({ changed: true, value: { name: 'Societ\u00E0 Prova' }, changes: [{ pointer: '/name', original: 'a\u0300', reason: 'normalized' }] });
+  });
+
+  it('leaves every identifier untouched, even with truncate', () => {
+    for (const type of partyTypes) {
+      const party = partySchema.parse(examples[type]);
+      const { value } = sanitizeParty({ ...party, ...('name' in party ? { name: `${'N'.repeat(90)}` } : {}) } as Party, { truncate: true });
+      for (const key of ['vat_number', 'tax_code', 'tax_id', 'country', 'office_code', 'cig', 'cup', 'delivery'] as const) expect((value as Record<string, unknown>)[key], `${type}.${key}`).toEqual((party as Record<string, unknown>)[key]);
+      expect(value.address.postal_code).toBe(party.address.postal_code);
+    }
   });
 
   it('reports a name that is still too long and cuts it only on request', () => {

@@ -4,7 +4,7 @@ import { FATTURAPA_TEXT_FIELDS, isSanitized, sanitizeText, type SanitizeCharset 
 
 const LATIN1_TEXT = /^[\x20-\x7E\xA1-\xAC\xAE-\xFF]*$/;
 const BASIC_TEXT = /^[\x20-\x7E]*$/;
-const { denominazione, numero, titolo, causale } = FATTURAPA_TEXT_FIELDS;
+const { denominazione, numero, numero_rea, id_codice, titolo, causale } = FATTURAPA_TEXT_FIELDS;
 
 describe('sanitizeText: the characters real invoices carry', () => {
   // The PR-08 acceptance: each of these is sanitised, with its own report entry.
@@ -38,9 +38,11 @@ describe('sanitizeText: the characters real invoices carry', () => {
     expect(sanitizeText('\u00A9 \u00AE \u2122', 'basic_latin').value).toBe('(C) (R) TM');
   });
 
-  it('treats a decomposed accent like the precomposed letter (NFC)', () => {
-    expect(sanitizeText('Citta\u0300', 'latin1')).toMatchObject({ value: 'Citt\u00E0', changes: [] });
-    expect(sanitizeText('Citta\u0300', 'basic_latin')).toMatchObject({ value: 'Citta', changes: [{ original: '\u00E0', replacement: 'a', reason: 'diacritic' }] });
+  it('composes a decomposed accent (NFC) and reports it, with offsets into the input as typed', () => {
+    expect(sanitizeText('Citta\u0300', 'latin1')).toEqual({ value: 'Citt\u00E0', changed: true, changes: [{ pointer: '', index: 4, original: 'a\u0300', replacement: '\u00E0', code_points: ['U+0061', 'U+0300'], reason: 'normalized' }], issues: [] });
+    expect(sanitizeText('Citta\u0300', 'basic_latin')).toMatchObject({ value: 'Citta', changes: [{ index: 4, original: 'a\u0300', replacement: 'a', reason: 'diacritic' }] });
+    // Canonical singletons: the Angstrom and Kelvin signs become \u00C5 and K.
+    expect(sanitizeText('\u212B \u212A', 'latin1')).toMatchObject({ value: '\u00C5 K', changed: true, changes: [{ index: 0, reason: 'normalized' }, { index: 2, reason: 'normalized' }] });
   });
 
   it('removes each emoji sequence as one entry', () => {
@@ -62,11 +64,26 @@ describe('sanitizeText: the characters real invoices carry', () => {
     ]);
   });
 
-  it('removes letters with no Latin equivalent, and says the field is now empty', () => {
+  it('removes letters with no Latin equivalent only after confirmation, and says when the field is now empty', () => {
     const result = sanitizeText('\u0418\u0432\u0430\u043D', denominazione);
     expect(result.value).toBe('');
     expect(result.changes.every(change => change.reason === 'unmappable')).toBe(true);
-    expect(result.issues).toEqual([{ pointer: '', code: 'text_empty', element: 'Denominazione' }]);
+    expect(result.issues).toEqual([
+      { pointer: '', code: 'text_unmappable', element: 'Denominazione', code_points: ['U+0418', 'U+0432', 'U+0430', 'U+043D'] },
+      { pointer: '', code: 'text_empty', element: 'Denominazione' },
+    ]);
+    expect(sanitizeText('\u0418\u0432\u0430\u043D', denominazione, { allow_unmappable: true }).issues).toEqual([{ pointer: '', code: 'text_empty', element: 'Denominazione' }]);
+  });
+
+  it.each([
+    ['Cyrillic', '\u041E\u041E\u041E \u0420\u043E\u043C\u0430\u0448\u043A\u0430 Trading', 'Trading'],
+    ['Greek', '\u0391\u03B8\u03AE\u03BD\u03B1 Travel', 'Travel'],
+    ['CJK', '\u5317\u4EAC Trading', 'Trading'],
+  ])('flags %s text that would lose its letters', (_name, input, projected) => {
+    const result = sanitizeText(input, denominazione);
+    expect(result.value).toBe(projected);
+    expect(result.issues.map(issue => issue.code)).toEqual(['text_unmappable']);
+    expect(sanitizeText(input, denominazione, { allow_unmappable: true }).issues).toEqual([]);
   });
 });
 
@@ -75,24 +92,45 @@ describe('sanitizeText: lengths and identifiers', () => {
     const long = `${'A'.repeat(79)}\u20AC`;
     const result = sanitizeText(long, denominazione);
     expect(result.value).toBe(`${'A'.repeat(79)}EUR`);
-    expect(result.issues).toEqual([{ pointer: '', code: 'text_too_long', element: 'Denominazione', max_length: 80, length: 82 }]);
+    expect(result.issues).toEqual([{ pointer: '', code: 'text_too_long', element: 'Denominazione', max_length: 80, length: 82, expanded: true }]);
+    expect(sanitizeText('A'.repeat(81), denominazione).issues).toEqual([{ pointer: '', code: 'text_too_long', element: 'Denominazione', max_length: 80, length: 81 }]);
   });
 
   it('truncates text only when asked, with a report entry, and never leaves a trailing space', () => {
     const result = sanitizeText(`${'A'.repeat(79)} BCD`, denominazione, { truncate: true });
     expect(result.value).toBe('A'.repeat(79));
     expect(result.issues).toEqual([]);
-    expect(result.changes).toEqual([{ pointer: '', index: 79, original: ' BCD', replacement: '', code_points: [], reason: 'truncated' }]);
+    expect(result.changes).toEqual([{ pointer: '', index: 79, original: ' BCD', replacement: '', code_points: ['U+0020', 'U+0042', 'U+0043', 'U+0044'], reason: 'truncated' }]);
   });
 
-  it('never alters or truncates identifiers', () => {
-    const tooLong = 'FV-2026/0000000000001';
-    for (const truncate of [false, true]) {
-      expect(sanitizeText(tooLong, numero, { truncate })).toEqual({ value: tooLong, changed: false, changes: [], issues: [{ pointer: '', code: 'identifier_too_long', element: 'Numero', max_length: 20, length: 21 }] });
-    }
-    expect(sanitizeText('FV\u20131', numero)).toMatchObject({ value: 'FV\u20131', changes: [], issues: [{ code: 'identifier_invalid_characters' }] });
-    expect(sanitizeText('FV-1/2026', numero)).toEqual({ value: 'FV-1/2026', changed: false, changes: [], issues: [] });
-    expect(sanitizeText(' ', FATTURAPA_TEXT_FIELDS.id_codice).issues).toEqual([]);
+  it('cuts at a grapheme boundary and reports the cut as an offset into the input', () => {
+    const input = '\u20AC\u20AC\u20ACAAAAAAAAAA';
+    const result = sanitizeText(input, { element: 'Test', charset: 'latin1', max_length: 12 }, { truncate: true });
+    expect(result.value).toBe('EUREUREURAAA');
+    const cut = result.changes.at(-1)!;
+    expect(cut).toMatchObject({ index: 6, original: 'AAAAAAA', reason: 'truncated' });
+    expect(input.slice(cut.index)).toBe(cut.original);
+    // A replacement is never split: EUR does not become EU.
+    expect(sanitizeText('AAAAAAAAAA\u20AC', { element: 'Test', charset: 'latin1', max_length: 12 }, { truncate: true }).value).toBe('AAAAAAAAAA');
+    // Changes past the cut are folded into the truncated entry.
+    expect(sanitizeText(`${'A'.repeat(10)} \u2019x\u2019`, { element: 'Test', charset: 'latin1', max_length: 10 }, { truncate: true }).changes).toEqual([
+      { pointer: '', index: 10, original: ' \u2019x\u2019', replacement: '', code_points: ['U+0020', 'U+2019', 'U+0078', 'U+2019'], reason: 'truncated' },
+    ]);
+  });
+
+  describe.each([
+    ['Numero', numero, 'FV-1/2026'],
+    ['NumeroREA', numero_rea, 'RM-1234567'],
+    ['IdCodice', id_codice, 'DE123456789'],
+  ] as const)('never alters or truncates identifiers: %s', (element, spec, valid) => {
+    it.each([false, true])('truncate: %s', truncate => {
+      const tooLong = `${valid}${'0'.repeat(spec.max_length)}`;
+      expect(sanitizeText(tooLong, spec, { truncate })).toEqual({ value: tooLong, changed: false, changes: [], issues: [{ pointer: '', code: 'identifier_too_long', element, max_length: spec.max_length, length: tooLong.length }] });
+      const typographic = `${valid}\u2013\u00E9`;
+      expect(sanitizeText(typographic, spec, { truncate })).toEqual({ value: typographic, changed: false, changes: [], issues: [{ pointer: '', code: 'identifier_invalid_characters', element }] });
+      expect(sanitizeText(valid, spec, { truncate })).toEqual({ value: valid, changed: false, changes: [], issues: [] });
+      for (const blank of ['', ' ', '  ']) expect(sanitizeText(blank, spec, { truncate }).issues, JSON.stringify(blank)).toEqual([{ pointer: '', code: 'text_empty', element }]);
+    });
   });
 
   it('stays fast on long hostile input', () => {
@@ -129,12 +167,16 @@ describe('sanitizeText properties', () => {
     }), { numRuns: 500 });
   });
 
-  it('points every change at the original text, and reports a change whenever the visible text changes', () => {
-    fc.assert(fc.property(inputs, charsets, (input, charset) => {
-      const source = input.normalize('NFC');
-      const result = sanitizeText(input, charset);
-      for (const change of result.changes) expect(source.slice(change.index, change.index + change.original.length)).toBe(change.original);
-      if (result.value !== source) expect(result.changes.length).toBeGreaterThan(0);
+  it('points every change at the input as typed, truncation included, and reports a change exactly when the value changes', () => {
+    fc.assert(fc.property(inputs, charsets, fc.boolean(), (input, charset, truncate) => {
+      const result = sanitizeText(input, { element: 'Test', charset, max_length: 25 }, { truncate });
+      for (const change of result.changes) {
+        expect(change.index).toBeLessThanOrEqual(input.length);
+        expect(input.slice(change.index, change.index + change.original.length)).toBe(change.original);
+        expect(change.code_points.length).toBe(Array.from(change.original).length);
+      }
+      expect(result.changed).toBe(result.value !== input);
+      expect(result.changed).toBe(result.changes.length > 0);
     }), { numRuns: 500 });
   });
 });
