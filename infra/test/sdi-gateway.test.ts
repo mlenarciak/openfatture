@@ -5,8 +5,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { App, aws_ecs as ecs } from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
-import { deploymentSdiGateway, deploymentSdiOperator } from '../src/sdi-gateway-config.js';
+import { deploymentSdiGateway, deploymentSdiOperator, sdiReceiverDesiredCount } from '../src/sdi-gateway-config.js';
 import { SdiTestGatewayStack } from '../src/sdi-gateway-stack.js';
+import { synthProfile } from './support/synth-profile.js';
 
 // Synthetic identifiers are deliberately confined to offline tests. They must never be deployed.
 const env = { account: '111111111111', region: 'eu-south-1' };
@@ -19,6 +20,17 @@ const context = {
 function parse(changes: Record<string, unknown> = {}, region = env.region, account = env.account) {
   const values: Record<string, unknown> = { ...context, ...changes };
   return deploymentSdiGateway(name => values[name], region, account);
+}
+const offlineImage = () => ecs.ContainerImage.fromRegistry(`example.invalid/sdi-gateway@sha256:${'c'.repeat(64)}`);
+/** The receiver's task definition and service, synthesized offline from the given context changes. */
+function receiver(changes: Record<string, unknown> = {}) {
+  const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-receiver-')) });
+  const t = Template.fromStack(new SdiTestGatewayStack(app, 'OfflineSdiTest', { env, config: parse(changes)!, containerImage: offlineImage() }));
+  const [taskDefinition, ...extraTasks] = Object.entries(t.findResources('AWS::ECS::TaskDefinition'));
+  const [service] = Object.values(t.findResources('AWS::ECS::Service'));
+  assert.equal(extraTasks.length, 0);
+  const environment = Object.fromEntries((taskDefinition![1].Properties.ContainerDefinitions[0].Environment as { Name: string; Value: unknown }[]).map(e => [e.Name, e.Value]));
+  return { taskDefinition: taskDefinition!, service: service!, environment };
 }
 
 test('SdI gateway defaults off and requires versioned TEST trust, peer pins and the regional server certificate', () => {
@@ -39,6 +51,50 @@ test('SdI gateway defaults off and requires versioned TEST trust, peer pins and 
   assert.throws(() => parse({ domainName: 'example.com' }), /openfatture.com/);
   assert.equal(parse()!.hostname, 'sdi.openfatture.com');
   assert.deepEqual(parse({ sdiTestPeerSha256: Array(32).fill('AB').join(':') })!.testPeerSha256, ['ab'.repeat(32)]);
+});
+
+test('sdiTestPeerSha256 accepts up to four exact pins, each with an optional notAfter, in the receiver grammar (PR-06)', () => {
+  const [a, b, c, d, e] = ['ab', 'cd', 'ef', '01', '23'].map(byte => byte.repeat(32));
+  assert.deepEqual(parse({ sdiTestPeerSha256: `${a}@2026-12-05T10:24:02Z, ${b}` })!.testPeerSha256, [`${a}@2026-12-05T10:24:02Z`, b]);
+  assert.deepEqual(parse({ sdiTestPeerSha256: [a, b, c, d].join(',') })!.testPeerSha256, [a, b, c, d]);
+  assert.throws(() => parse({ sdiTestPeerSha256: [a, b, c, d, e].join(',') }), /sdiTestPeerSha256 accepts at most 4/);
+  assert.throws(() => parse({ sdiTestPeerSha256: `${a},${a.toUpperCase()}@2027-01-01T00:00:00Z` }), /sdiTestPeerSha256 lists the same fingerprint/);
+  for (const pin of [' ', `${a},,${b}`, `${a}@2026-12-05`, `${a}@2026-13-01T00:00:00Z`, `${a}@2026-12-05T10:24:02.000Z`, 'ops@example.invalid']) {
+    assert.throws(() => parse({ sdiTestPeerSha256: pin }), /sdiTestPeerSha256/, pin);
+  }
+});
+
+test('sdiReceiverDesiredCount defaults to 1, accepts 0 to 2 and needs the gateway (D-09)', () => {
+  assert.equal(parse()!.receiverDesiredCount, 1);
+  assert.equal(sdiReceiverDesiredCount(undefined), 1);
+  for (const [value, count] of [['0', 0], ['1', 1], ['2', 2], [0, 0], [2, 2]] as const) assert.equal(parse({ sdiReceiverDesiredCount: value })!.receiverDesiredCount, count);
+  for (const value of ['3', '-1', '1.5', '01', ' 1', '', 'one', 3, 1.5, -1, true, null]) assert.throws(() => parse({ sdiReceiverDesiredCount: value }), /sdiReceiverDesiredCount must be an integer from 0 to 2/, String(value));
+  assert.throws(() => deploymentSdiGateway(name => name === 'sdiReceiverDesiredCount' ? '0' : undefined, env.region, env.account), /explicit sdiGateway=true/);
+  for (const count of [0, 1, 2]) assert.equal(receiver({ sdiReceiverDesiredCount: String(count) }).service.Properties.DesiredCount, count);
+});
+
+test('an unchanged single pin and a desired-count change create no new task-definition revision', () => {
+  const pin = context.sdiTestPeerSha256;
+  const baseline = receiver();
+  // The single-pin value is the bare fingerprint, exactly as before overlapping pins were supported.
+  assert.equal(baseline.environment.SDI_TEST_PEER_SHA256, pin);
+  for (const changes of [{ sdiTestPeerSha256: pin.toUpperCase().match(/../g)!.join(':') }, { sdiTestPeerSha256: ` ${pin} ` }, { sdiReceiverDesiredCount: '0' }, { sdiReceiverDesiredCount: 2 }]) {
+    assert.deepEqual(receiver(changes).taskDefinition, baseline.taskDefinition, JSON.stringify(changes));
+  }
+  // Changing the pin list is the one deliberate task-definition change: it rolls a new revision under the circuit breaker.
+  const overlap = receiver({ sdiTestPeerSha256: `${pin}@2026-12-05T10:24:02Z,${'cd'.repeat(32)}` });
+  assert.equal(overlap.environment.SDI_TEST_PEER_SHA256, `${pin}@2026-12-05T10:24:02Z,${'cd'.repeat(32)}`);
+  assert.notDeepEqual(overlap.taskDefinition[1], baseline.taskDefinition[1]);
+  assert.deepEqual(overlap.service.Properties.DeploymentConfiguration, baseline.service.Properties.DeploymentConfiguration);
+});
+
+test('the production profile keeps its reviewed single pin and one receiver task', () => {
+  const { profile, templates } = synthProfile();
+  const sdi = Template.fromJSON(templates['Openfatture-prod-SdiTest']);
+  assert.equal(profile.context.sdiReceiverDesiredCount, '1', 'the profile states the deployed count explicitly');
+  sdi.hasResourceProperties('AWS::ECS::Service', { DesiredCount: 1, DeploymentConfiguration: Match.objectLike({ DeploymentCircuitBreaker: { Enable: true, Rollback: true } }) });
+  sdi.hasResourceProperties('AWS::ECS::TaskDefinition', { ContainerDefinitions: Match.arrayWith([Match.objectLike({ Environment: Match.arrayWith([{ Name: 'SDI_TEST_PEER_SHA256', Value: profile.context.sdiTestPeerSha256 }]) })]) });
+  sdi.hasResourceProperties('AWS::ElasticLoadBalancingV2::TrustStore', { CaCertificatesBundleS3ObjectVersion: profile.context.sdiTruststoreVersion });
 });
 
 test('SdI metadata requires paired tenant and an absolute schema-approved public JSON file', () => {
@@ -65,7 +121,7 @@ test('SdI metadata requires paired tenant and an absolute schema-approved public
 
 test('dedicated receiver verifies mTLS and forwards only test POST paths while preserving full-body container transport', () => {
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-stack-')) });
-  const stack = new SdiTestGatewayStack(app, 'OfflineSdiTest', { env, config: parse()!, containerImage: ecs.ContainerImage.fromRegistry(`example.invalid/sdi-gateway@sha256:${'c'.repeat(64)}`), terminationProtection: true });
+  const stack = new SdiTestGatewayStack(app, 'OfflineSdiTest', { env, config: parse()!, containerImage: offlineImage(), terminationProtection: true });
   const t = Template.fromStack(stack);
   t.resourceCountIs('AWS::ApiGatewayV2::Api', 0);
   t.resourceCountIs('AWS::DynamoDB::Table', 0);

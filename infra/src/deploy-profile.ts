@@ -36,7 +36,7 @@ export const PROFILE_MARKER = 'deployProfileSha';
 export const CONTEXT_KEYS = new Set([
   'stage', 'publicDemo', 'multiTenant', 'selfHostedCompanyId', 'domainName', 'hostedZoneId', 'certificateArn',
   'sdiGateway', 'sdiServerCertificateArn', 'sdiTruststoreBucketName', 'sdiTruststoreKey', 'sdiTruststoreVersion',
-  'sdiTestPeerSha256', 'sdiProviderContext', 'sdiOperatorTenantId', 'sdiReadinessFile', 'alarmEmail', ...OWNER_GATED_CONTEXT_KEYS,
+  'sdiTestPeerSha256', 'sdiProviderContext', 'sdiReceiverDesiredCount', 'sdiOperatorTenantId', 'sdiReadinessFile', 'alarmEmail', ...OWNER_GATED_CONTEXT_KEYS,
   'sdiTestPeerNotAfter',
 ]);
 /** Keys that identify a person or a workstation: only ever supplied through the environment. */
@@ -60,7 +60,8 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
     if (!CONTEXT_KEYS.has(key)) fail(`unknown context key ${key}`);
     if (PRIVATE_KEYS.has(key)) fail(`${key} must come from environmentContext, never from the committed file`);
     if (typeof value !== 'string' && typeof value !== 'boolean') fail(`${key} must be a string or a boolean`);
-    if (typeof value === 'string' && /@|-----BEGIN|PRIVATE KEY/.test(value)) fail(`${key} looks like an e-mail address or key material; supply it through environmentContext`);
+    // A pin list uses '@' before a notAfter instant (fingerprint@YYYY-MM-DDTHH:MM:SSZ); deploymentSdiGateway below parses it strictly.
+    if (typeof value === 'string' && (key === 'sdiTestPeerSha256' ? /-----BEGIN|PRIVATE KEY/ : /@|-----BEGIN|PRIVATE KEY/).test(value)) fail(`${key} looks like an e-mail address or key material; supply it through environmentContext`);
     resolved[key] = String(value);
   }
   for (const [key, source] of Object.entries(environmentContext)) {

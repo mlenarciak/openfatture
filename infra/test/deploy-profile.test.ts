@@ -58,6 +58,18 @@ test('private values come only from the environment and are redacted from saved 
   assert.throws(() => loadDeployProfile(variant(p => { p.environmentContext.alarmEmail.variable = 'HOME'; }), env), /OPENFATTURE_/);
 });
 
+test('an overlapping pin list and a desired count are valid profile values, and pins survive diff redaction (PR-06)', () => {
+  const pins = `${original.context.sdiTestPeerSha256}@2026-12-05T10:24:02Z,${'cd'.repeat(32)}`;
+  const profile = loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = pins; p.context.sdiReceiverDesiredCount = '0'; }), env);
+  assert.equal(profile.context.sdiTestPeerSha256, pins);
+  assert.equal(profile.context.sdiReceiverDesiredCount, '0');
+  assert.ok(contextArguments(profile).join(' ').includes(`-c sdiTestPeerSha256=${pins}`));
+  assert.equal(redact(`SDI_TEST_PEER_SHA256: ${pins}`, profile), `SDI_TEST_PEER_SHA256: ${pins}`);
+  // Only the pin list may carry '@', and only in the strict fingerprint@instant form.
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = 'ops@example.invalid'; }), env), /sdiTestPeerSha256 entry 1/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiProviderContext = 'ops@example.invalid'; }), env), /e-mail address or key material/);
+});
+
 test('the loader rejects drifted or incomplete profiles before any AWS call', () => {
   assert.throws(() => loadDeployProfile(variant(p => { p.context.publicDemo = 'yes'; }), env), /publicDemo must be true or false/);
   assert.throws(() => loadDeployProfile(variant(p => { delete p.context.certificateArn; }), env), /supplied together/);
@@ -67,6 +79,8 @@ test('the loader rejects drifted or incomplete profiles before any AWS call', ()
   assert.throws(() => loadDeployProfile(variant(p => { p.account = '1234'; }), env), /12-digit/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.stage = 'staging'; }), env), /stage must be dev or prod/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = 'not-a-pin'; }), env), /sdiTestPeerSha256/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiReceiverDesiredCount = '3'; }), env), /sdiReceiverDesiredCount/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiReceiverDesiredCount = 0; }), env), /must be a string or a boolean/);
   assert.throws(() => loadDeployProfile(variant(p => { p.ownerPrincipalArns = ['owner']; }), env), /ownerPrincipalArns/);
   assert.deepEqual(loadDeployProfile(variant(p => { p.ownerPrincipalArns = ['arn:aws:sts::509581811464:assumed-role/Owner/']; }), env).ownerPrincipalArns, ['arn:aws:sts::509581811464:assumed-role/Owner/']);
 });

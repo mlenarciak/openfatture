@@ -71,13 +71,15 @@ export class SdiTestGatewayStack extends Stack {
       environment: {
         NODE_ENV: 'production', PORT: '8080', AWS_REGION: this.region, SDI_PROXY_MODE: 'alb',
         SDI_ARTIFACTS_BUCKET: inbox.bucketName, SDI_KMS_KEY_ID: inboxKey.keyArn,
+        // Canonical list: an unchanged single pin keeps the same value, so it creates no new task-definition revision.
         SDI_TEST_PEER_SHA256: config.testPeerSha256.join(','), SDI_PROVIDER_CONTEXT: config.providerContext,
       },
       portMappings: [{ containerPort: 8080, protocol: ecs.Protocol.TCP }],
       stopTimeout: Duration.seconds(30),
     });
     const service = new ecs.FargateService(this, 'ReceiverService', {
-      cluster, taskDefinition: task, desiredCount: 1, assignPublicIp: true,
+      // The desired count is configuration (sdiReceiverDesiredCount), never an `aws ecs update-service` by hand.
+      cluster, taskDefinition: task, desiredCount: config.receiverDesiredCount, assignPublicIp: true,
       vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC }, securityGroups: [taskSecurityGroup],
       platformVersion: ecs.FargatePlatformVersion.VERSION1_4,
       circuitBreaker: { rollback: true }, minHealthyPercent: 100, maxHealthyPercent: 200,

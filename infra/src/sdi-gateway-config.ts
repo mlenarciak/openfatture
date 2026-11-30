@@ -1,27 +1,43 @@
 import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { sdiOperatorReadinessSchema, type SdiOperatorReadiness } from '../../packages/domain/src/index.js';
+// The receiver's own parser: synthesis accepts exactly the pin lists the receiver accepts at boot.
+import { formatPeerPin, parsePeerPins, splitPeerPinList } from '../../apps/sdi-gateway/src/peer-pins.js';
 
 export interface SdiGatewayConfig {
   serverCertificateArn: string;
   truststoreBucketName: string;
   truststoreKey: string;
   truststoreVersion: string;
+  /** Canonical pin-list entries (`<sha256>[@<notAfter>]`): 1 to 4, so old and new SdI TEST leaves can overlap. */
   testPeerSha256: string[];
   providerContext: string;
+  /** ECS desired count of the receiver: 1 by default, 0 outside interoperability windows (D-09). */
+  receiverDesiredCount: number;
   hostedZoneId: string;
   hostname: 'sdi.openfatture.com';
 }
 
 type ContextReader = (name: string) => unknown;
 const gatewayContextNames = ['sdiServerCertificateArn', 'sdiTruststoreBucketName', 'sdiTruststoreKey', 'sdiTruststoreVersion', 'sdiTestPeerSha256', 'sdiProviderContext'] as const;
+const optionalGatewayContextNames = ['sdiReceiverDesiredCount'] as const;
+/** One receiver task per availability zone at most; 0 stops the task and leaves the ALB, trust store and inbox in place. */
+export const MAX_SDI_RECEIVER_DESIRED_COUNT = 2;
+
+/** `sdiReceiverDesiredCount`: an integer 0–2 (a string from `-c` or the deploy profile, or a number), default 1. */
+export function sdiReceiverDesiredCount(value: unknown): number {
+  if (value === undefined) return 1;
+  const count = typeof value === 'number' ? value : typeof value === 'string' && /^[0-9]$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isInteger(count) || count < 0 || count > MAX_SDI_RECEIVER_DESIRED_COUNT) throw new Error(`sdiReceiverDesiredCount must be an integer from 0 to ${MAX_SDI_RECEIVER_DESIRED_COUNT}`);
+  return count;
+}
 
 /** Enabling infrastructure requires a complete, explicitly reviewed TEST trust configuration. */
 export function deploymentSdiGateway(context: ContextReader, region: string, account?: string): SdiGatewayConfig | undefined {
   const enabled = context('sdiGateway');
   if (enabled !== undefined && enabled !== true && enabled !== false && enabled !== 'true' && enabled !== 'false') throw new Error('sdiGateway must be true or false');
   if (enabled !== true && enabled !== 'true') {
-    if (gatewayContextNames.some(name => context(name) !== undefined)) throw new Error('SdI gateway context requires explicit sdiGateway=true');
+    if ([...gatewayContextNames, ...optionalGatewayContextNames].some(name => context(name) !== undefined)) throw new Error('SdI gateway context requires explicit sdiGateway=true');
     return undefined;
   }
   if (region !== 'eu-south-1') throw new Error('The dedicated SdI TEST gateway must be deployed in eu-south-1');
@@ -37,13 +53,14 @@ export function deploymentSdiGateway(context: ContextReader, region: string, acc
   if (truststoreKey.length > 1024 || truststoreKey.startsWith('/') || truststoreKey.split('/').some(part => !part || part === '.' || part === '..') || /[\s\x00-\x1f\x7f]/.test(truststoreKey)) throw new Error('sdiTruststoreKey must be a safe nonempty S3 object key');
   const truststoreVersion = get('sdiTruststoreVersion');
   if (truststoreVersion.length > 1024 || truststoreVersion.toLowerCase() === 'null' || /\s/.test(truststoreVersion)) throw new Error('sdiTruststoreVersion must pin a real S3 version ID');
-  const testPeerSha256 = [...new Set(get('sdiTestPeerSha256').split(',').map(value => value.trim().replaceAll(':', '').toLowerCase()))];
-  if (testPeerSha256.length > 10 || testPeerSha256.some(pin => !/^[a-f0-9]{64}$/.test(pin))) throw new Error('sdiTestPeerSha256 requires exact SHA256 fingerprints of verified SdI TEST caller certificates');
+  const testPeerSha256 = parsePeerPins(splitPeerPinList(get('sdiTestPeerSha256')), 'sdiTestPeerSha256').map(formatPeerPin);
+  if (!testPeerSha256.length) throw new Error('sdiTestPeerSha256 requires exact SHA256 fingerprints of verified SdI TEST caller certificates');
   const providerContext = get('sdiProviderContext');
   if (!/^[a-zA-Z0-9_-]{1,80}$/.test(providerContext)) throw new Error('sdiProviderContext must contain 1-80 letters, digits, underscores or hyphens');
   const hostedZoneId = context('hostedZoneId');
   if (context('domainName') !== 'openfatture.com' || typeof hostedZoneId !== 'string' || !/^Z[A-Z0-9]{1,32}$/.test(hostedZoneId)) throw new Error('SdI TEST gateway requires the existing openfatture.com domainName and hostedZoneId');
-  return { serverCertificateArn, truststoreBucketName, truststoreKey, truststoreVersion, testPeerSha256, providerContext, hostedZoneId, hostname: 'sdi.openfatture.com' };
+  const receiverDesiredCount = sdiReceiverDesiredCount(context('sdiReceiverDesiredCount'));
+  return { serverCertificateArn, truststoreBucketName, truststoreKey, truststoreVersion, testPeerSha256, providerContext, receiverDesiredCount, hostedZoneId, hostname: 'sdi.openfatture.com' };
 }
 
 export interface SdiOperatorContext { sdiOperatorTenantId?: string; sdiOperatorReadiness?: SdiOperatorReadiness }
