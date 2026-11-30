@@ -10,6 +10,8 @@ sources:
   - https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/
   - https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1
   - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+  - https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf
   - https://www.fatturapa.gov.it/export/documenti/ws/trasmissione/v3.x/Istruzioni-per-il-servizio-SDICoop-Trasmissione-versione3.3.pdf
   - https://www.fatturapa.gov.it/export/documenti/ws/ricezione/v3.x/Istruzioni-per-il-servizio-SDICoop-Ricezione-versione3.3.pdf
   - https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf
@@ -136,8 +138,11 @@ From the repository root, after `npm ci`, using Python 3.10+:
 
 ```sh
 python3 scripts/sdi-preflight.py --json
-python3 -B -m unittest discover -s tests/integration -p 'test_sdi_preflight.py' -v
+python3 -B -m unittest discover -s tests/integration -p 'test_*.py' -v
+npm run fatturapa:oracle
 ```
+
+`npm run fatturapa:oracle` checks every fixture of `packages/fatturapa` (the golden renders, one bad file per SdI code, the RF21 and raw-text schema cases) against XSD 1.2.3 and 1.2.4 with lxml, and fails when a verdict differs from the one its manifest declares. The package's unit tests hold the WebAssembly validator to the same manifest.
 
 The baseline uses Python's standard library for hashes and WSDL inspection. **Actual XSD compilation/validation additionally requires `lxml`.** Use your approved Python environment and `python3 -m pip install -r scripts/sdi-requirements.txt` to install the pinned validator during setup if absent; the checker never installs or downloads anything. Without it, XSD checks are explicitly `not_run`, not passes. Run structural checks on the included fictional fixtures:
 
@@ -147,7 +152,7 @@ python3 scripts/sdi-preflight.py --xml tests/integration/fixtures/smts-input-val
 python3 scripts/sdi-preflight.py --require-sandbox-ready --json
 ```
 
-The final command deliberately exits **2** for the broader sender/SMTS integration-readiness gate. The offline checker does not inspect or attest to the deployed incoming TEST receiver, its portal registration or a real SdI delivery. Other exit codes: **0** means the requested offline checks passed; **1** means an offline check failed. `--xml` and `--schema` must be supplied together. The available profiles distinguish an invoice, SMTS inner input and SMTS outer envelope. Validate the inner XML separately before embedding it: checking a wrapper does not validate the base64-decoded inner payload. An envelope's schema permits an optional XML signature; this tool does not verify a signature or waive the service's qualified-signature requirement.
+The final command deliberately exits **2** for the broader sender/SMTS integration-readiness gate. The offline checker does not inspect or attest to the deployed incoming TEST receiver, its portal registration or a real SdI delivery. Other exit codes: **0** means the requested offline checks passed; **1** means an offline check failed. `--xml` and `--schema` must be supplied together. The available profiles distinguish an invoice (`invoice`, the docs copy of 1.2.3, or `fatturapa-1.2.3`, `fatturapa-1.2.4` and `fsm-1.0.3`), the SdI receipts (`receipts-pa-1.1`, `receipts-b2b-1.0`), SMTS inner input and SMTS outer envelope. Validate the inner XML separately before embedding it: checking a wrapper does not validate the base64-decoded inner payload. An envelope's schema permits an optional XML signature; this tool does not verify a signature or waive the service's qualified-signature requirement.
 
 No command above calls AWS, Fatture in Cloud or the Agenzia, reads credentials, signs a request or sends fiscal data. The optional validator rejects DTD/entity-bearing input, limits payload size, disables network access and resolves schema dependencies only from checksum-verified local files. The static invoice is a frozen synthetic example. The integration suite also invokes `scripts/sdi-export-fixture.ts` through the already-installed local TypeScript runner, exercising the actual exporter for TD01, TD04 and mixed-rate/fractional-quantity cases. It confirms that an overlong denomination fails the official schema and quotes are refused. These cases are not proof that all possible exports or fiscal business rules are valid.
 
@@ -180,8 +185,8 @@ Reviewed on **12 November 2026**. Agenzia pages that returned 403 in the researc
 
 | Contract | Current source reviewed | Repository evidence |
 | --- | --- | --- |
-| Ordinary invoice XML | XSD **1.2.3**, format specification **1.4** on [FatturaPA format page](https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/) | `docs/references/fatturapa/Schema_VFPR12_v1.2.3.xsd` and checksum manifest |
-| B2B process/business rules | [Allegato A **1.9.1**, 31 March 2026](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1) | Reviewed requirements; no implemented business-rule validator |
+| Ordinary invoice XML | XSD **1.2.3** (receptions until 10 January 2027) and **1.2.4** (from 11 January 2027, format specification **1.5**) on [FatturaPA format page](https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/); reviewed again on 30 November 2026 | `packages/fatturapa/references` (both XSDs, VFSM10 1.0.3, both receipt schemas) and checksum manifest; the docs copy of 1.2.3 stays byte-identical. The schema follows the expected reception date |
+| B2B process/business rules | [Allegato A **1.9.1**, 31 March 2026](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1); from 11 January 2027 [Allegato A **1.10**](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_) and [Elenco controlli **2.1**](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf) | The `packages/fatturapa` L1 validator covers the checks that need no Agenzia database (48 codes, checksum only for identifiers); registry lookups such as 00311, 00312 and 00320–00327 are not local |
 | SdI channel rules | **1.8.4**, current listing valid from **15 May 2026**, and controls **2.0** | [Official SdI listing](https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/); channel artifacts are not yet a complete vendored integration bundle |
 | Invoice WS interfaces | Transmission/reception manuals **3.3**; separately versioned WSDL/XSD | Receiver/notification WSDL and XSD bytes pinned in `apps/sdi-gateway/references/sources.json`; outgoing sender still unimplemented |
 | Accreditation | [SA guide **2.0**](https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf) and current portal process | Company/IT steps above |
