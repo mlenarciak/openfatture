@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { parsePeerPins, splitPeerPinList } from '../../apps/sdi-gateway/src/peer-pins.js';
 import { contextArguments, loadDeployProfile, redact } from '../src/deploy-profile.js';
 import { profileFile, syntheticProfileEnv } from './support/synth-profile.js';
 
@@ -36,6 +37,11 @@ test('the production profile carries the complete context of the deployment reco
   assert.equal(pin, profile.context.sdiTestPeerSha256);
   const date = new Date(notAfter);
   assert.ok(runbook.includes(`${date.getUTCDate()} ${date.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })} ${date.getUTCFullYear()} at ${notAfter.slice(11, 19)} UTC`), 'sdiTestPeerNotAfter matches infra/SDI-TEST-GATEWAY.md');
+  // The pin list is restated in one sentence only, so a rotation cannot leave a stale "authorized" fingerprint behind.
+  const fingerprints = (text: string) => [...new Set(text.match(/\b[0-9a-f]{64}\b/g) ?? [])].sort();
+  const current = /^The current list is .*$/m.exec(runbook)?.[0] ?? '';
+  assert.deepEqual(fingerprints(current), [...new Set(parsePeerPins(splitPeerPinList(String(profile.context.sdiTestPeerSha256)), 'sdiTestPeerSha256').map(pin => pin.sha256))].sort(), 'the runbook\'s current list names exactly the profile\'s pins');
+  assert.deepEqual(fingerprints(runbook.slice(runbook.indexOf('## Riepilogo in italiano'))), [], 'the Italian summary links to the current list instead of restating a fingerprint');
 });
 
 test('private values come only from the environment and are redacted from saved diffs', () => {
