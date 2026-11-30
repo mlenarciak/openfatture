@@ -22,6 +22,8 @@
     "sdi:check": "python3 -B scripts/sdi-preflight.py --json",
     "sdi:certificates": "tsx scripts/sdi-verify-certificates.ts",
     "test:integration": "python3 -B -m unittest discover -s tests/integration -p 'test_sdi_preflight.py' -v",
+    "docs:check": "tsx scripts/check-docs.ts",
+    "test:docs": "tsc -p scripts/tsconfig.docs.json && tsx --test scripts/check-docs.test.ts",
     "infra:synth": "npm run synth -w @openfatture/infra --",
     "infra:diff": "npm run diff -w @openfatture/infra --",
     "infra:deploy": "npm run deploy -w @openfatture/infra --",

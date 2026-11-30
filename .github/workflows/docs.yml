@@ -1,0 +1,26 @@
+name: Docs
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  # Same grouping as Check: PR runs cancel superseded runs; every push to main gets its own group.
+  group: docs-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  docs:
+    name: Markdown links and docs checks (non-blocking)
+    runs-on: ubuntu-latest
+    # Non-blocking by design (roadmap PR-01): a broken link is reported but never fails the run.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run test:docs
+      - run: npm run docs:check
