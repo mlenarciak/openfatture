@@ -35,7 +35,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   if (sdiGateway && stage !== 'prod') throw new Error('The shared sdi.openfatture.com TEST endpoint requires stage=prod');
   const alarmEmail = deploymentAlarmEmail(context('alarmEmail'));
   const expiryChecks = deploymentExpiryChecks(context, customDomain, sdiGateway);
-  const data = new DataStack(app, `Openfatture-${stage}-Data`, { env, terminationProtection: stage === 'prod', description: 'Openfatture retained company data and identities' });
+  const data = new DataStack(app, `Openfatture-${stage}-Data`, { env, stage, terminationProtection: stage === 'prod', description: 'Openfatture retained company data and identities' });
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
     env, data, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
     apiCode: overrides.apiCode, opsCode: overrides.opsCode, webDirectory: overrides.webDirectory,

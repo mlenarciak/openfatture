@@ -36,7 +36,10 @@ export interface PreflightInput {
 }
 export type Severity = 'blocked' | 'domain' | 'owner';
 export interface Finding { severity: Severity; rule: string; stack: string; logicalId?: string; message: string }
-export type Gate = { kind: 'ses-verified'; stack: string; identities: string[] } | { kind: 'indexes-active'; stack: string; tables: string[] };
+/** What an updated key policy lets CloudWatch Logs encrypt: every log group, or the `aws:logs:arn` patterns as synthesized. */
+export interface KeyLogGroups { logicalId: string; admits: 'all' | unknown[] }
+export type Gate = { kind: 'ses-verified'; stack: string; identities: string[] } | { kind: 'indexes-active'; stack: string; tables: string[] }
+  | { kind: 'key-log-groups'; stack: string; keys: KeyLogGroups[] };
 export interface PreflightReport { changedStacks: string[]; appOnly: boolean; findings: Finding[]; gates: Gate[] }
 
 /** Property changes that make CloudFormation replace these types (the subset that matters for stateful resources). */
@@ -88,6 +91,25 @@ const TEMPLATE_SECTIONS = ['Outputs', 'Conditions', 'Mappings', 'Transform', 'De
 const canonical = (value: unknown) => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : item);
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
+const LOGS_CONTEXT = 'kms:EncryptionContext:aws:logs:arn';
+
+/**
+ * Which log groups a key policy lets CloudWatch Logs use the key for (ADR-0027): the union of the
+ * `kms:EncryptionContext:aws:logs:arn` values of its Allow statements for a `logs.` service principal or a public
+ * principal, or `all` when such a statement does not narrow that context. No such statement admits none.
+ */
+export function logsAdmission(keyPolicy: unknown): KeyLogGroups['admits'] {
+  const statements = [(keyPolicy as { Statement?: unknown } | undefined)?.Statement ?? []].flat() as Array<Record<string, any>>;
+  const patterns: unknown[] = [];
+  for (const statement of statements) {
+    const principal = JSON.stringify(statement?.Principal ?? null);
+    if (statement?.Effect !== 'Allow' || !(statement.Principal === '*' || principal.includes('"*"') || principal.includes('logs.'))) continue;
+    const values = ['ArnLike', 'ArnEquals', 'StringLike', 'StringEquals'].map(operator => statement.Condition?.[operator]?.[LOGS_CONTEXT]).filter(value => value !== undefined);
+    if (!values.length) return 'all';
+    patterns.push(...values.flat());
+  }
+  return patterns;
+}
 const at = (value: any, path: string) => path.split('.').reduce((item, key) => item?.[key], value);
 const resourcesOf = (template: CfnTemplate | null) => Object.fromEntries(Object.entries(template?.Resources ?? {}).filter(([, resource]) => !IGNORED_TYPES.has(resource.Type)));
 const exportsOf = (template: CfnTemplate | null) => new Map(Object.values(template?.Outputs ?? {}).filter(output => output.Export).map(output => [typeof output.Export!.Name === 'string' ? output.Export!.Name : canonical(output.Export!.Name), canonical(output.Value)]));
@@ -256,6 +278,9 @@ export function runPreflight(input: PreflightInput): PreflightReport {
     if (!changed.has(stack.name)) continue;
     if (role !== 'App') add('owner', `${role.toLowerCase()}-stack`, stack.name, `${role} stack changes need the owner's approval of the saved diff`);
     if (role === 'Data' && stack.before) gates.push({ kind: 'indexes-active', stack: stack.name, tables: Object.keys(before).filter(id => before[id].Type === 'AWS::DynamoDB::Table') });
+    // A narrower key policy must still admit every log group that already uses the key, in any stack or none.
+    const keys = Object.keys(after).filter(id => after[id].Type === 'AWS::KMS::Key' && before[id]?.Type === 'AWS::KMS::Key' && !same(before[id].Properties?.KeyPolicy, after[id].Properties?.KeyPolicy));
+    if (keys.length) gates.push({ kind: 'key-log-groups', stack: stack.name, keys: keys.map(id => ({ logicalId: id, admits: logsAdmission(after[id].Properties?.KeyPolicy) })) });
     if (role === 'Identity' && poolChanged) {
       const identities = Object.values(before).filter(resource => resource.Type === 'AWS::SES::EmailIdentity').map(resource => String(resource.Properties?.EmailIdentity));
       if (identities.length) gates.push({ kind: 'ses-verified', stack: stack.name, identities });

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { approvalClass, approvalFlags, controlPlaneAction, decide, parseCdkDiff, runPreflight, type CfnTemplate, type PreflightInput, type StackState } from '../deploy/preflight.js';
+import { approvalClass, approvalFlags, controlPlaneAction, decide, logsAdmission, parseCdkDiff, runPreflight, type CfnTemplate, type PreflightInput, type StackState } from '../deploy/preflight.js';
 import { gateProblems, unstableStatus, type AwsReader } from '../deploy/aws.js';
 import { assemblyDigest, stackDiffSection } from '../deploy-prod.js';
 
@@ -97,7 +97,7 @@ test('a new Route 53 record needs owner approval; changing the domain context al
 test('Data changes need the owner and wait for ACTIVE indexes; GSIs deploy one at a time and alone', () => {
   const policy = preflight(after => { after[DATA].Resources!.DataKey17AFBB84.Properties!.KeyPolicy.Statement[0].Action = 'kms:Decrypt'; });
   assert.deepEqual(rules(policy), ['data-stack']);
-  assert.deepEqual(policy.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }]);
+  assert.deepEqual(policy.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }, { kind: 'key-log-groups', stack: DATA, keys: [{ logicalId: 'DataKey17AFBB84', admits: [] }] }]);
   const gsi = (name: string) => ({ IndexName: name, KeySchema: [{ AttributeName: `${name}pk`, KeyType: 'HASH' }], Projection: { ProjectionType: 'ALL' } });
   const one = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes = [gsi('GSI1')]; });
   assert.deepEqual(rules(one), ['data-stack']);
@@ -220,12 +220,45 @@ test('deploy gates query AWS read-only and refuse unverified SES or building ind
     caller: () => ({ account: '111111111111', arn: 'arn:aws:sts::111111111111:assumed-role/Test/session' }), deployedStack: () => null, listImports: () => [],
     physicalId: (stack, logicalId) => `${stack}-${logicalId}`, sendingVerified: () => verified,
     table: () => ({ status: 'ACTIVE', indexes: [{ name: 'GSI1', status: index }] }),
+    keyArn: () => { throw new Error('not called'); }, logGroupsUsingKey: () => { throw new Error('not called'); },
   });
   const gates = [{ kind: 'ses-verified' as const, stack: IDENTITY, identities: ['openfatture.com'] }, { kind: 'indexes-active' as const, stack: DATA, tables: ['LedgerB7379752'] }];
   assert.deepEqual(gateProblems(gates, aws(true, 'ACTIVE')), []);
   assert.equal(gateProblems(gates, aws(false, 'CREATING')).length, 2);
   for (const status of ['UPDATE_IN_PROGRESS', 'UPDATE_ROLLBACK_FAILED', 'ROLLBACK_COMPLETE']) assert.ok(unstableStatus(status), status);
   for (const status of ['CREATE_COMPLETE', 'UPDATE_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE']) assert.ok(!unstableStatus(status), status);
+});
+
+test('a key-policy change waits until every log group that uses the key is still admitted (ADR-0027)', () => {
+  const join = (tail: string) => ({ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:logs:eu-south-1:111111111111:log-group:${tail}`]] });
+  const logsStatement = (condition?: unknown) => ({ Effect: 'Allow', Principal: { Service: 'logs.eu-south-1.amazonaws.com' }, Action: ['kms:Encrypt*', 'kms:Decrypt*'], Resource: '*', ...(condition ? { Condition: condition } : {}) });
+  const narrowed = { ArnLike: { 'kms:EncryptionContext:aws:logs:arn': [join('Openfatture-prod-*'), join('/aws/lambda/Openfatture-prod-*')] } };
+  const report = preflight(after => { after[DATA].Resources!.DataKey17AFBB84.Properties!.KeyPolicy.Statement.push(logsStatement(narrowed)); });
+  assert.deepEqual(report.gates.find(gate => gate.kind === 'key-log-groups'), { kind: 'key-log-groups', stack: DATA, keys: [{ logicalId: 'DataKey17AFBB84', admits: [join('Openfatture-prod-*'), join('/aws/lambda/Openfatture-prod-*')] }] });
+  assert.equal(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.Properties!.EnableKeyRotation = false; }).gates.some(gate => gate.kind === 'key-log-groups'), false, 'only a key-policy change adds the gate');
+  assert.equal(logsAdmission({ Statement: [logsStatement()] }), 'all');
+  assert.equal(logsAdmission({ Statement: [{ ...logsStatement(), Principal: '*', Condition: { StringEquals: { 'kms:ViaService': 'logs.eu-south-1.amazonaws.com' } } }] }), 'all');
+  assert.deepEqual(logsAdmission({ Statement: [{ ...logsStatement(narrowed), Effect: 'Deny' }] }), []);
+
+  const calls: string[] = [];
+  const aws = (groups: string[]): AwsReader => ({
+    caller: () => ({ account: '111111111111', arn: 'arn:aws:sts::111111111111:assumed-role/Test/session' }), deployedStack: () => null, listImports: () => [],
+    physicalId: (stack, logicalId) => { calls.push(`physicalId ${stack} ${logicalId}`); return '0d1e2f30-0000-4000-8000-000000000000'; },
+    table: () => { throw new Error('not called'); }, sendingVerified: () => { throw new Error('not called'); },
+    keyArn: keyId => { calls.push(`keyArn ${keyId}`); return `arn:aws:kms:eu-south-1:111111111111:key/${keyId}`; },
+    logGroupsUsingKey: keyArn => { calls.push(`logGroupsUsingKey ${keyArn}`); return groups; },
+  });
+  const gate = report.gates.filter(item => item.kind === 'key-log-groups');
+  const ours = ['Openfatture-prod-App-ApiLogs3D05D88B-kjNo3gjk5zU1', 'Openfatture-prod-App-AccessLogs8B620ECA-CJZQ1LgfAL7m', '/aws/lambda/Openfatture-prod-App-ApiF70053CD-pYOi7oXyz1X9'];
+  assert.deepEqual(gateProblems(gate, aws(ours)), []);
+  assert.deepEqual(calls, ['physicalId Openfatture-prod-Data DataKey17AFBB84', 'keyArn 0d1e2f30-0000-4000-8000-000000000000', 'logGroupsUsingKey arn:aws:kms:eu-south-1:111111111111:key/0d1e2f30-0000-4000-8000-000000000000']);
+  const refused = gateProblems(gate, aws([...ours, 'other-workload-logs', '/aws/lambda/Openfatture-dev-App-Api']));
+  assert.equal(refused.length, 2);
+  assert.match(refused[0]!, /log group other-workload-logs is encrypted with DataKey17AFBB84, but the new key policy refuses it/);
+  assert.match(refused[1]!, /\/aws\/lambda\/Openfatture-dev-App-Api/);
+  assert.deepEqual(gateProblems([{ kind: 'key-log-groups', stack: DATA, keys: [{ logicalId: 'DataKey17AFBB84', admits: 'all' }] }], aws(['other-workload-logs'])), [], 'a policy that admits every log group refuses none');
+  assert.equal(gateProblems([{ kind: 'key-log-groups', stack: DATA, keys: [{ logicalId: 'DataKey17AFBB84', admits: [] }] }], aws(ours)).length, 3, 'a policy without a logs statement refuses every user');
+  assert.match(gateProblems([{ kind: 'key-log-groups', stack: DATA, keys: [{ logicalId: 'DataKey17AFBB84', admits: [{ 'Fn::ImportValue': 'x' }] }] }], aws(ours))[0]!, /cannot resolve the CloudWatch Logs condition/);
 });
 
 test('the saved diff keeps only deterministic CDK output and the assembly digest detects edits', () => {

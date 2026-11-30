@@ -30,10 +30,10 @@ function assertApiPreflightBoundary(template: Template) {
 test('cloud deployment retains company data, restricts API access and serves only private S3 origins', () => {
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-synth-test-')) });
   const env = { account: '111111111111', region: 'eu-south-1' };
-  const data = new DataStack(app, 'TestData', { env, terminationProtection: true });
+  const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod', terminationProtection: true });
   const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-infra-'));
   writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
-  const application = new ApplicationStack(app, 'TestApp', { env, data, stage: 'prod', multiTenant: false, selfHostedCompanyId: 'acme', publicDemo: true, webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
+  const application = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', multiTenant: false, selfHostedCompanyId: 'acme', publicDemo: true, webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
   const d = Template.fromStack(data);
   d.hasResource('AWS::DynamoDB::Table', { DeletionPolicy: 'Retain', Properties: Match.objectLike({ DeletionProtectionEnabled: true, PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true } }) });
   d.hasResourceProperties('AWS::Cognito::UserPool', { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
@@ -85,11 +85,11 @@ test('custom DNS requires all context values and an ACM certificate in us-east-1
 test('custom domain attaches TLS and A plus AAAA aliases and keeps auth and API origins aligned', () => {
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-domain-test-')) });
   const env = { account: '111111111111', region: 'eu-south-1' };
-  const data = new DataStack(app, 'DomainData', { env });
+  const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod' });
   const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-web-test-'));
   writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
   const customDomain = deploymentCustomDomain('openfatture.it', 'Z1234567890', certificateArn)!;
-  const application = new ApplicationStack(app, 'DomainApp', { env, data, stage: 'prod', customDomain, webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
+  const application = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
   const template = Template.fromStack(application);
   assertApiPreflightBoundary(template);
   template.hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({ Aliases: ['openfatture.it'], IPV6Enabled: true, ViewerCertificate: Match.objectLike({ AcmCertificateArn: certificateArn, SslSupportMethod: 'sni-only' }) }) });
