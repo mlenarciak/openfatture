@@ -25,6 +25,8 @@
 }
 .sl-markdown-content :is(.table-scroll, .code-table) :is(th, td) code {
   overflow-wrap: normal;
+  /* A path such as `docs/references/…` may otherwise break after a slash (UAX #14). */
+  white-space: nowrap;
 }
 .sl-markdown-content .code-table code {
   white-space: nowrap;
