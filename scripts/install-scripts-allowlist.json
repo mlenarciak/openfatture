@@ -1,0 +1,7 @@
+{
+  "$comment": "CI installs with `npm ci --ignore-scripts` (SEC-12). Every locked package that declares an install script must be listed here with a reason. `rebuild: true` makes CI run `npm rebuild <name>` for it; none needs that today.",
+  "packages": {
+    "esbuild": { "rebuild": false, "reason": "postinstall only checks and optimises the binary; the prebuilt binary ships in the @esbuild/<platform> optional dependency and is resolved at run time" },
+    "fsevents": { "rebuild": false, "reason": "macOS-only optional dependency with a prebuilt binary; not installed on Linux CI" }
+  }
+}
