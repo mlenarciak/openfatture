@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { App, aws_ecs as ecs } from 'aws-cdk-lib';
+import { fileURLToPath } from 'node:url';
+import { App, Stack, aws_ecr_assets as ecrAssets, aws_ecs as ecs } from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { deploymentSdiGateway, deploymentSdiOperator, sdiReceiverDesiredCount } from '../src/sdi-gateway-config.js';
-import { SdiTestGatewayStack } from '../src/sdi-gateway-stack.js';
-import { synthProfile } from './support/synth-profile.js';
+import { SDI_IMAGE_CONTEXT, SdiTestGatewayStack, sdiImageAssetOptions } from '../src/sdi-gateway-stack.js';
+import { sdiImageAsset, synthProfile } from './support/synth-profile.js';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 // Synthetic identifiers are deliberately confined to offline tests. They must never be deployed.
 const env = { account: '111111111111', region: 'eu-south-1' };
@@ -74,6 +77,7 @@ test('sdiReceiverDesiredCount defaults to 1, accepts 0 to 2 and needs the gatewa
 });
 
 test('an unchanged single pin and a desired-count change create no new task-definition revision', () => {
+  // A fixed image isolates the template; the image itself is covered by the build-context tests below.
   const pin = context.sdiTestPeerSha256;
   const baseline = receiver();
   // The single-pin value is the bare fingerprint, exactly as before overlapping pins were supported.
@@ -88,13 +92,54 @@ test('an unchanged single pin and a desired-count change create no new task-defi
   assert.deepEqual(overlap.service.Properties.DeploymentConfiguration, baseline.service.Properties.DeploymentConfiguration);
 });
 
-test('the production profile keeps its reviewed single pin and one receiver task', () => {
+test('the production profile states its reviewed pin list and receiver count, and the SdiTest stack carries both', () => {
   const { profile, templates } = synthProfile();
   const sdi = Template.fromJSON(templates['Openfatture-prod-SdiTest']);
-  assert.equal(profile.context.sdiReceiverDesiredCount, '1', 'the profile states the deployed count explicitly');
-  sdi.hasResourceProperties('AWS::ECS::Service', { DesiredCount: 1, DeploymentConfiguration: Match.objectLike({ DeploymentCircuitBreaker: { Enable: true, Rollback: true } }) });
+  // Follows the profile instead of pinning a value: the D-09 toggle (0 outside test windows, 1 before one) is a profile-only PR.
+  assert.match(String(profile.context.sdiReceiverDesiredCount), /^[0-2]$/, 'the profile states the deployed count explicitly');
+  sdi.hasResourceProperties('AWS::ECS::Service', { DesiredCount: Number(profile.context.sdiReceiverDesiredCount), DeploymentConfiguration: Match.objectLike({ DeploymentCircuitBreaker: { Enable: true, Rollback: true } }) });
   sdi.hasResourceProperties('AWS::ECS::TaskDefinition', { ContainerDefinitions: Match.arrayWith([Match.objectLike({ Environment: Match.arrayWith([{ Name: 'SDI_TEST_PEER_SHA256', Value: profile.context.sdiTestPeerSha256 }]) })]) });
   sdi.hasResourceProperties('AWS::ElasticLoadBalancingV2::TrustStore', { CaCertificatesBundleS3ObjectVersion: profile.context.sdiTruststoreVersion });
+});
+
+/** Relative paths of every file under `directory` (or under its `prefix` subdirectory), sorted. */
+function filesUnder(directory: string, prefix = ''): string[] {
+  return readdirSync(path.join(directory, prefix), { withFileTypes: true })
+    .flatMap(entry => entry.isDirectory() ? filesUnder(directory, path.posix.join(prefix, entry.name)) : [path.posix.join(prefix, entry.name)]).sort();
+}
+/** The sources of the Dockerfile's COPY instructions; copies from an earlier build stage are not build-context inputs. */
+function dockerfileCopySources(): string[] {
+  return readFileSync(path.join(repoRoot, 'apps/sdi-gateway/Dockerfile'), 'utf8').split('\n')
+    .filter(line => /^COPY\s/.test(line) && !/\s--from=/.test(line))
+    .flatMap(line => line.trim().split(/\s+/).slice(1).filter(token => !token.startsWith('--')).slice(0, -1));
+}
+
+test('the SdI image build context is exactly what its Dockerfile copies (real Docker asset staging, no build) (PR-06)', () => {
+  assert.deepEqual([...SDI_IMAGE_CONTEXT].sort(), [...dockerfileCopySources(), 'apps/sdi-gateway/Dockerfile'].sort(), 'SDI_IMAGE_CONTEXT is the Dockerfile plus its COPY sources');
+  const outdir = mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-context-'));
+  synthProfile(undefined, { outdir, realSdiImage: true });
+  const expected = [...SDI_IMAGE_CONTEXT.flatMap(entry => statSync(path.join(repoRoot, entry)).isDirectory() ? filesUnder(repoRoot, entry) : [entry]), '.dockerignore'].sort();
+  // Nothing else reaches the image: not the deploy profile, other workspaces' sources, docs, tests or the assembly.
+  assert.deepEqual(filesUnder(sdiImageAsset(outdir).context), expected);
+});
+
+test('a deploy-profile edit never changes the SdI image, so a desired-count or pin change rolls no new image (PR-06)', () => {
+  // The image inputs plus files outside the allowlist, fingerprinted with the stack's own asset options.
+  const tree = mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-tree-'));
+  const outside = ['infra/deploy/prod.context.json', 'infra/src/sdi-gateway-stack.ts', 'packages/domain/src/index.ts', 'apps/api/src/app.ts', 'infra/SDI-TEST-GATEWAY.md'];
+  for (const entry of [...SDI_IMAGE_CONTEXT, '.dockerignore', ...outside]) cpSync(path.join(repoRoot, entry), path.join(tree, entry), { recursive: true });
+  const imageHash = () => new ecrAssets.DockerImageAsset(new Stack(new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-hash-')) }), 'Context'), 'Image', { directory: tree, ...sdiImageAssetOptions() }).assetHash;
+  const baseline = imageHash();
+  const edit = (file: string, change: (text: string) => string) => { const before = readFileSync(path.join(tree, file), 'utf8'); const after = change(before); assert.notEqual(after, before, file); writeFileSync(path.join(tree, file), after); };
+  const profile = (change: (context: Record<string, unknown>) => void) => edit('infra/deploy/prod.context.json', text => { const json = JSON.parse(text); change(json.context); return JSON.stringify(json, null, 2); });
+  profile(context => { context.sdiReceiverDesiredCount = context.sdiReceiverDesiredCount === '0' ? '1' : '0'; });
+  assert.equal(imageHash(), baseline, 'a desired-count change leaves the image unchanged');
+  profile(context => { context.sdiTestPeerSha256 = `${context.sdiTestPeerSha256}@2026-12-05T10:24:02Z,${'cd'.repeat(32)}`; });
+  assert.equal(imageHash(), baseline, 'a pin-list change changes only the task environment, not the image');
+  for (const file of outside.slice(1)) edit(file, text => `${text}\n// unrelated change\n`);
+  assert.equal(imageHash(), baseline, 'infrastructure, domain, API and docs changes leave the image unchanged');
+  edit('apps/sdi-gateway/src/peer-pins.ts', text => `${text}\n// gateway change\n`);
+  assert.notEqual(imageHash(), baseline, 'a gateway source change rolls a new image');
 });
 
 test('SdI metadata requires paired tenant and an absolute schema-approved public JSON file', () => {

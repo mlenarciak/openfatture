@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -8,7 +8,7 @@ import { App } from 'aws-cdk-lib';
 import { buildOpenfattureApp } from '../src/build-app.js';
 import { loadDeployProfile, PROFILE_MARKER, profileDigest } from '../src/deploy-profile.js';
 import { DEFAULT_OUT, resolveOutDir } from '../../scripts/deploy-prod.js';
-import { inlineCode, profileFile, synthProfile, syntheticProfileEnv } from './support/synth-profile.js';
+import { inlineCode, profileFile, sdiImageAsset, synthProfile, syntheticProfileEnv } from './support/synth-profile.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = { account: '509581811464', region: 'eu-south-1' };
@@ -26,13 +26,6 @@ test('stage=prod synthesizes only with the checked-in profile and the deploy:pro
   assert.doesNotThrow(() => buildOpenfattureApp(new App({ context: { stage: 'dev' } }), env, { webDirectory, apiCode: inlineCode(), opsCode: inlineCode() }), 'dev and CI synthesis are unchanged');
 });
 
-/** The SdiTest container asset: its source hash and staged build context. */
-function sdiImage(outdir: string) {
-  const assets = JSON.parse(readFileSync(path.join(outdir, 'Openfatture-prod-SdiTest.assets.json'), 'utf8'));
-  const [hash, image] = Object.entries<any>(assets.dockerImages)[0];
-  return { hash, context: path.join(outdir, image.source.directory) };
-}
-
 test('the deploy:prod assembly directory stays out of the SdI image build context (real Docker asset staging, no build)', () => {
   assert.equal(resolveOutDir(repoRoot), path.join(repoRoot, DEFAULT_OUT));
   // A sibling of the default directory: when the default leaves the excluded tree, this synth recurses into itself.
@@ -41,7 +34,7 @@ test('the deploy:prod assembly directory stays out of the SdI image build contex
   try {
     synthProfile(undefined, { outdir: inRepo, realSdiImage: true });
     synthProfile(undefined, { outdir: outside, realSdiImage: true });
-    const staged = sdiImage(inRepo), reference = sdiImage(outside);
+    const staged = sdiImageAsset(inRepo), reference = sdiImageAsset(outside);
     assert.equal(staged.hash, reference.hash, 'the image hash does not depend on the assembly directory or its contents');
     assert.ok(existsSync(path.join(staged.context, 'apps/sdi-gateway/Dockerfile')));
     assert.ok(!existsSync(path.join(staged.context, 'infra/cdk.out')), 'the assembly is not copied into its own image context');

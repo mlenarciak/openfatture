@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  CfnOutput, Duration, Fn, RemovalPolicy, Stack, type StackProps,
+  CfnOutput, Duration, Fn, IgnoreMode, RemovalPolicy, Stack, type StackProps,
   aws_certificatemanager as acm, aws_ec2 as ec2, aws_ecs as ecs,
   aws_ecr_assets as ecrAssets, aws_elasticloadbalancingv2 as elbv2,
   aws_iam as iam, aws_kms as kms, aws_logs as logs,
@@ -9,6 +9,29 @@ import {
 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import type { SdiGatewayConfig } from './sdi-gateway-config.js';
+
+/**
+ * The SdI image's build context is an allowlist: exactly the files `apps/sdi-gateway/Dockerfile` copies. Nothing else
+ * in the repository (the deploy profile, other workspaces' sources, docs, tests) reaches the image asset hash, so a
+ * profile edit such as `sdiReceiverDesiredCount` never rolls a new image or task-definition revision. Keep this list
+ * in step with the Dockerfile's COPY lines: infra/test/sdi-gateway.test.ts compares the staged context with them.
+ */
+export const SDI_IMAGE_CONTEXT = [
+  'package.json', 'package-lock.json',
+  'apps/api/package.json', 'apps/web/package.json', 'packages/domain/package.json', 'infra/package.json',
+  'apps/sdi-gateway/package.json', 'apps/sdi-gateway/src', 'apps/sdi-gateway/Dockerfile',
+] as const;
+
+/** Asset options of the SdI image, shared by the stack and its build-context tests (a fresh object: CDK appends to `exclude`). */
+export function sdiImageAssetOptions(): ecs.AssetImageProps {
+  return {
+    file: 'apps/sdi-gateway/Dockerfile', platform: ecrAssets.Platform.LINUX_AMD64, ignoreMode: IgnoreMode.DOCKER,
+    // Docker ignore syntax, where a later pattern wins: exclude everything, then re-include exactly the Dockerfile's inputs.
+    exclude: ['*', ...SDI_IMAGE_CONTEXT.map(entry => `!${entry}`),
+      // Never inside the allowed sources either: private keys, issued certificates, environment files, dependencies, outputs.
+      '**/node_modules', '**/dist', '**/.env*', '**/*.pem', '**/*.key', '**/*.cer', '**/*.crt', '**/*.csr', '**/*.der', '**/*.p12', '**/*.pfx', '**/*.log'],
+  };
+}
 
 export interface SdiTestGatewayStackProps extends StackProps {
   config: SdiGatewayConfig;
@@ -59,11 +82,8 @@ export class SdiTestGatewayStack extends Stack {
     task.addToTaskRolePolicy(new iam.PolicyStatement({ actions: ['kms:Encrypt', 'kms:GenerateDataKey', 'kms:Decrypt'], resources: [inboxKey.keyArn], conditions: { StringEquals: { 'kms:ViaService': `s3.${this.region}.amazonaws.com` }, StringLike: { 'kms:EncryptionContext:aws:s3:arn': inbox.arnForObjects(prefix) } } }));
 
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-    const image = props.containerImage ?? ecs.ContainerImage.fromAsset(repoRoot, {
-      file: 'apps/sdi-gateway/Dockerfile', platform: ecrAssets.Platform.LINUX_AMD64,
-      // Build context contains application sources only. Private keys and issued certificates stay outside Git and the image.
-      exclude: ['.git', '.git/**', 'node_modules', '**/node_modules/**', '**/.data/**', '**/.venv/**', 'infra/src/**', 'infra/test/**', 'infra/cdk.out/**', 'infra/cdk.context.json', 'docs', 'docs/**', 'scripts', 'scripts/**', 'apps/web/src/**', 'apps/web/public/**', 'apps/web/test/**', 'apps/api/src/**', 'apps/api/test/**', '**/test/**', 'tests/**', '**/references/**', 'playwright-report/**', '**/test-results/**', '**/dist/**', '**/coverage/**', '**/*.md', '.env', '**/.env*', '**/*.pem', '**/*.key', '**/*.cer', '**/*.crt', '**/*.csr', '**/*.der', '**/*.p12', '**/*.pfx', '**/*.log'],
-    });
+    // Private keys and issued certificates stay outside Git, the build context and the image.
+    const image = props.containerImage ?? ecs.ContainerImage.fromAsset(repoRoot, sdiImageAssetOptions());
     const container = task.addContainer('Receiver', {
       image, user: '1000:1000', readonlyRootFilesystem: true, privileged: false,
       versionConsistency: ecs.VersionConsistency.ENABLED,
