@@ -90,13 +90,12 @@ describe('multiple authorized companies', () => {
     const foreignPayment = await api.inject({ method: 'POST', url: '/api/payments', headers: { 'x-company-id': 'company_demo' }, payload: { documentId: document.id, amountCents: 1, date: '2026-11-12', method: 'bank_transfer' } });
     expect(foreignPayment.statusCode).toBe(400);
   });
-  it('reveals FIC configured status only to the company that owns the server token', async () => {
-    const state = demoState(now()); const other = structuredClone(state); other.company.id = 'other';
-    const store = new MemoryStore({ company_demo: state, other }, { demo: [{ tenantId: 'company_demo', role: 'admin' }, { tenantId: 'other', role: 'admin' }] });
-    const api = buildApp({ store, env: { AUTH_MODE: 'demo', FIC_ACCESS_TOKEN: 'test-token-never-used', FIC_TENANT_ID: 'other' } }); apps.push(api);
-    expect((await api.inject('/api/integrations')).json().find((i: { id: string }) => i.id === 'fatture-in-cloud').status).toBe('not_configured');
-    expect((await api.inject({ url: '/api/integrations', headers: { 'x-company-id': 'other' } })).json().find((i: { id: string }) => i.id === 'fatture-in-cloud').status).toBe('configured');
-    expect((await api.inject('/api/integrations/fatture-in-cloud/companies')).statusCode).toBe(503);
+  it('no longer offers the Fatture in Cloud proxy or reads FIC_* settings (ADR-0012)', async () => {
+    const store = new MemoryStore({ company_demo: demoState(now()) });
+    const api = buildApp({ store, env: { AUTH_MODE: 'demo', FIC_ACCESS_TOKEN: 'test-token-never-used', FIC_TENANT_ID: 'company_demo' } }); apps.push(api);
+    expect((await api.inject('/api/integrations')).json().map((i: { id: string }) => i.id)).toEqual(['sdi-channel', 'sdicoop', 'conservation']);
+    const removed = await api.inject('/api/integrations/fatture-in-cloud/companies');
+    expect(removed.statusCode).toBe(404); expect(removed.json().error.code).toBe('NOT_FOUND');
   });
 });
 

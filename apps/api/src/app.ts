@@ -140,17 +140,8 @@ export function buildApp(options: AppOptions = {}) {
       ...(env.AUTH_MODE === 'cognito' && request.membership?.role === 'admin' && request.membership.tenantId === sdiOperatorTenantId && sdiReadiness ? { operatorReadiness: sdiReadiness } : {}),
     },
     { id: 'sdicoop', name: 'Agenzia delle Entrate · SMTS', status: 'not_configured', description: 'Servizi massivi: richieste locali, nessun collegamento al canale accreditato.', capabilities: ['Download fatture', 'Corrispettivi', 'Elenchi bollo A/B'] },
-    { id: 'fatture-in-cloud', name: 'Fatture in Cloud', status: env.FIC_ACCESS_TOKEN && env.FIC_TENANT_ID === request.membership?.tenantId ? 'configured' : 'not_configured', description: 'Adapter server di sola lettura per elenco aziende. Nessuna sincronizzazione automatica.', capabilities: ['Elenco aziende (sola lettura)'] },
     { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione.', capabilities: [] },
   ]);
-  app.get('/api/integrations/fatture-in-cloud/companies', async request => {
-    if (request.membership?.role !== 'admin') throw new HttpError(403, 'ADMIN_REQUIRED', 'Administrator membership required');
-    // A server-wide token must never be shared across unrelated tenants. Pin it to one configured tenant.
-    if (!env.FIC_ACCESS_TOKEN || env.FIC_TENANT_ID !== request.membership.tenantId) throw new HttpError(503, 'INTEGRATION_NOT_CONFIGURED', 'Configure a server-side FIC token scoped to this tenant');
-    const response = await fetch('https://api-v2.fattureincloud.it/user/companies', { headers: { Authorization: `Bearer ${env.FIC_ACCESS_TOKEN}`, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new HttpError(502, 'PROVIDER_ERROR', 'Fatture in Cloud could not complete the request');
-    return response.json();
-  });
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   return app;
 }

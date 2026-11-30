@@ -77,7 +77,6 @@ function save(snapshot: Snapshot, tenant: TenantState) { tenant.version += 1; wr
 const disabledIntegrations: Integration[] = [
   { id: 'sdi-channel', name: 'Canale SdI · Ambiente di test', status: 'not_configured', description: 'Solo simulazione. Certificati operatore ed endpoint riservati non sono disponibili nella demo; nessun invio o ricezione fiscale.', capabilities: ['Ricezione e notifiche (simulazione)', 'Produzione disabilitata'] },
   { id: 'sdicoop', name: 'Agenzia delle Entrate · SMTS', status: 'not_configured', description: 'Demo senza collegamento all’Agenzia. Le richieste restano in questa scheda.', capabilities: ['Download fatture (simulazione locale)', 'Corrispettivi (simulazione locale)', 'Elenchi bollo A/B (simulazione locale)'] },
-  { id: 'fatture-in-cloud', name: 'Fatture in Cloud', status: 'not_configured', description: 'Integrazione disattivata nella demo. Nessuna credenziale richiesta.', capabilities: [] },
   { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non disponibile nella demo.', capabilities: [] },
 ];
 
@@ -140,7 +139,6 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
       tenant.bulkJobs.unshift(job); result = job; save(snapshot, tenant); break;
     }
     case 'GET /api/integrations': result = disabledIntegrations; break;
-    case 'GET /api/integrations/fatture-in-cloud/companies': throw new DemoError(503, 'INTEGRATION_NOT_CONFIGURED', 'Fatture in Cloud è disattivato nella demo pubblica.');
     default: {
       const match = url.pathname.match(/^\/api\/documents\/([^/]+)(?:\/(issue|xml))?$/);
       if (!match) throw new DemoError(404, 'NOT_FOUND', 'Operazione non disponibile nella demo.');

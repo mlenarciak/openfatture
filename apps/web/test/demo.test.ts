@@ -88,7 +88,9 @@ describe('local invoicing behavior', () => {
     const job = await demoRequest<{ status: string; records: number; message: string }>('/api/bulk-jobs', { method: 'POST', body: JSON.stringify({ type: 'invoice_download', dateFrom: '2026-10-01', dateTo: '2026-11-01' }) });
     expect(job).toMatchObject({ status: 'awaiting_configuration', records: 0 }); expect(job.message).toContain('Nessun invio');
     const integrations = await demoRequest<{ status: string }[]>('/api/integrations'); expect(integrations.every(integration => integration.status !== 'configured')).toBe(true);
-    await expect(demoRequest('/api/integrations/fatture-in-cloud/companies')).rejects.toMatchObject({ status: 503 });
+    expect(integrations.map(integration => (integration as { id?: string }).id)).not.toContain('fatture-in-cloud');
+    // The Fatture in Cloud proxy is removed (ADR-0012): the demo answers 404 like the API.
+    await expect(demoRequest('/api/integrations/fatture-in-cloud/companies')).rejects.toMatchObject({ status: 404 });
   });
 });
 describe('Europe/Rome civil dates in the browser demo', () => {
