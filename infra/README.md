@@ -36,19 +36,7 @@ Use `-c stage=prod` for separate production stacks; the production data stack en
 
 The public product entry is `/`, the invited company sign-in entry is `/login`, and the optional anonymous browser demo is `/demo`. Set `-c publicDemo=true` consistently for synthesis, diff and deployment to expose **Prova la demo**. This flag defaults to `false`, accepts only strict booleans, and is independent of `multiTenant`. It configures only browser behavior: generated runtime authentication remains `cognito`, API routes still require JWTs, and no demonstration data is inserted in DynamoDB. Demo documents, payments and clients live in tab-local `sessionStorage`; reset/exit controls are available throughout the demo. The local development API's `AUTH_MODE=demo` remains prohibited in Lambda/production.
 
-For the public OpenFatture deployment at `openfatture.com`, run from the repository root with the complete context below. Keep the domain context on subsequent deployments so the aliases, certificate and Cognito callbacks remain configured. The certificate must be issued before the first custom-domain deployment:
-
-```bash
-OPENFATTURE_PROD_CONTEXT=(
-  -c stage=prod -c publicDemo=true -c multiTenant=true
-  -c domainName=openfatture.com
-  -c hostedZoneId=Z0205029353SA9C8BO1GN
-  -c certificateArn=arn:aws:acm:us-east-1:509581811464:certificate/1cd10045-fa13-4a9e-8cc9-18e8b0db43c4
-)
-AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:synth -- "${OPENFATTURE_PROD_CONTEXT[@]}"
-AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:diff -- "${OPENFATTURE_PROD_CONTEXT[@]}"
-AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:deploy -- "${OPENFATTURE_PROD_CONTEXT[@]}"
-```
+The public OpenFatture deployment at `openfatture.com` keeps its complete context (stage, demo and tenant flags, the domain trio, the SdI TEST gateway and operator metadata) in [`infra/deploy/prod.context.json`](deploy/prod.context.json) and deploys **only** through `npm run deploy:prod`; see [Production deploy profile and preflight](#production-deploy-profile-and-preflight). Do not deploy production with hand-typed `-c` flags: omitting one silently reverts the aliases, CORS origins, Cognito callbacks or operator metadata.
 
 The pool disables public self-registration. Replace `USER_POOL_ID` with the deployment output and the example address with an independently verified operator address. Explicitly select email delivery because the [CLI defaults to SMS](https://docs.aws.amazon.com/cli/latest/reference/cognito-idp/admin-create-user.html). Set `email_verified=true` only after verifying ownership of that address:
 
@@ -65,6 +53,55 @@ aws cognito-idp admin-get-user --profile dlt --region eu-south-1 \
 Cognito sends a temporary password; the operator chooses a permanent password at first login. Use the returned `sub` and the API provisioning command documented in [apps/api/README.md](../apps/api/README.md) to create a company and grant membership. Do not use browser-supplied tenant claims as membership evidence.
 
 The inspected Roles Anywhere identity is constrained by source IP. Run deployment from an authorized workstation, or establish a separate narrowly scoped GitHub OIDC deployment role. Do not copy this host's certificate or configure static AWS access keys in CI. This repository's CI validates and synthesizes offline; it does not deploy.
+
+## Production deploy profile and preflight
+
+Production changes go through one command, `npm run deploy:prod` (`scripts/deploy-prod.ts`), in two steps: a **plan**, which only reads AWS, and a **deploy** of exactly the reviewed plan. There is no `--hotswap`, `--express` or pass-through of extra CDK flags.
+
+**The profile.** [`infra/deploy/prod.context.json`](deploy/prod.context.json) holds the account, Region, expected stacks and the non-secret context, copied from the deployment records. The loader (`infra/src/deploy-profile.ts`) rejects unknown keys, booleans that are not booleans, an incomplete domain trio, SdI context the gateway parser refuses, and any value that looks like an e-mail address or key material. Private values are never committed; `environmentContext` names the variable that supplies them, and they are replaced by `<VARIABLE>` in the saved diff:
+
+| Variable | Context key | Required |
+| --- | --- | --- |
+| `OPENFATTURE_SDI_READINESS_FILE` | `sdiReadinessFile` (absolute path to the public readiness JSON) | yes |
+| `OPENFATTURE_ALARM_EMAIL` | `alarmEmail` (read by the alarms topic from PR-04) | no |
+
+A new context key is added to the profile, to the allowlist in `infra/src/deploy-profile.ts` and, when it is owner-gated (`signupGate`, `arubaEnabled`), recorded by the stack that consumes it with `stack.templateOptions.metadata = { 'OpenFatture::GatedContext': { key: value } }` so the preflight sees its change. The preflight blocks a gated key that no template records.
+
+**1. Plan** (read-only; credentials for the profile's account, checked with `sts get-caller-identity`):
+
+```sh
+npm run baseline
+AWS_PROFILE=dlt OPENFATTURE_SDI_READINESS_FILE=/absolute/private/path/operator-readiness.json npm run deploy:prod
+# or only some stacks: npm run deploy:prod -- plan --stacks App
+```
+
+It refuses a dirty working tree, builds, synthesizes `infra/cdk.out.prod` with `cdk synth --strict`, saves each deployed template (`cloudformation get-template`) under `deployed/`, writes the per-stack `cdk diff` against those templates to `diff.txt`, runs the preflight and records the commit, the profile digest, the assembly digest and the diff sha256 in `preflight.json`. Attach `diff.txt` and the printed summary to the PR. The other read-only calls are `describe-stacks`, `list-imports`, and, for the gates, `describe-stack-resource`, `dynamodb describe-table` and `sesv2 get-email-identity`. No call reads a secret.
+
+**2. Preflight classes** (`scripts/deploy/preflight.ts`; the protected list is `infra/src/protected.ts`):
+
+| Class | Triggers | Deployable |
+| --- | --- | --- |
+| Blocked | replacement, deletion or loss of `Retain` of a protected resource (`Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, any SES identity), including a `replace`/`destroy`/`orphan` marker in the saved diff; removal or change of an export in use; Cognito immutables (`UsernameAttributes`, `AliasAttributes`, `UsernameConfiguration`, `Schema`, client `GenerateSecret`, domain prefix); any DynamoDB key-schema change, more than one new GSI, a changed GSI, or a new GSI deployed with anything else; a cross-stack cycle or an edge against Data → Identity → App; the web distribution no longer serving the profile's `domainName`; a user pool before its SES identity exists; a stack in an unstable state; profile and assembly stacks that disagree | never |
+| Domain | a modified or deleted Route 53 record; changed CloudFront aliases or certificate, Cognito callback or logout URLs, API CORS origins, `CORS_ORIGINS`, API custom domains | owner, with `--owner-approved <sha> --allow-domain-change` |
+| Owner | any Data, Identity or SdiTest change; any Route 53 addition; any Cognito change in any stack; a gated-context change; an unused export removed; a retained resource orphaned | owner, with `--owner-approved <sha>` |
+| App-only | everything else, in the App stack only | after review, with `--reviewed <sha>` |
+
+**3. Deploy** the reviewed plan, from the same commit and the same `infra/cdk.out.prod`:
+
+```sh
+npm run deploy:prod -- deploy --reviewed <sha256 of diff.txt>          # App-only
+npm run deploy:prod -- deploy --owner-approved <sha256 of diff.txt>    # owner-gated
+```
+
+It refuses when the commit, the profile values or the frozen assembly changed, re-reads the deployed templates and refuses when the diff no longer hashes to the approved sha256 (somebody deployed in between), applies the table above, then the gates: `VerifiedForSendingStatus=true` for every SES identity before an Identity deploy that touches a user pool, and `TableStatus` and every `IndexStatus` `ACTIVE` before a Data deploy. Only then it runs `cdk deploy <planned stacks> --app infra/cdk.out.prod --exclusively --method change-set`. For App-only diffs it passes `--require-approval never` (the script answers CloudFormation's broadening prompt, as §8.0 allows); every other deploy keeps `--require-approval broadening`, so the owner answers it in a terminal.
+
+Today the SdiTest container image is built from the repository root, so most repository changes alter its asset hash and the full plan shows a SdiTest task-definition replacement (owner-gated). Plan App-only changes with `--stacks App`.
+
+**Baseline.** `npm run baseline` fetches `origin/main` and fails when `HEAD` does not descend from it or the working tree has uncommitted or untracked files. Run it when starting a PR and before a plan.
+
+**CI supply chain.** Actions are pinned to commit SHAs, `npm ci --ignore-scripts` installs without lifecycle scripts, `npm run deps:install-scripts` fails on a locked package with an install script that is not in `scripts/install-scripts-allowlist.json` (and rebuilds the allowlisted ones marked `rebuild`), and `npm audit --omit=dev` reports without failing the job.
+
+**Riepilogo in italiano.** I deploy di produzione passano solo da `npm run deploy:prod`: il *plan* legge AWS in sola lettura, salva `diff.txt` e verifica le risorse protette, le export in uso, gli attributi immutabili di Cognito e il contesto di dominio; il *deploy* esegue esattamente il piano approvato. Le modifiche ai soli stack App richiedono `--reviewed <sha>`; Data, Identity, SdiTest, DNS e Cognito richiedono `--owner-approved <sha>`. I valori privati (e-mail, percorsi locali) arrivano da variabili d'ambiente e non vengono mai salvati nel repository. La guida completa in italiano arriva con PR-59.
 
 ## Operations and limits
 

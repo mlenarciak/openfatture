@@ -51,6 +51,8 @@ CDK publishes the container under a content-derived tag in the existing bootstra
 
 ## Synthesis, review and deployment
 
+Production plans and deploys of this stack go through `npm run deploy:prod -- plan --stacks SdiTest` (see the [deploy profile](README.md#production-deploy-profile-and-preflight)); `infra/deploy/prod.context.json` carries the context below, and SdiTest changes always need the owner's approval of the saved diff. The commands in this section document what that script runs.
+
 Supply the complete existing production context on every review/deployment, plus the gateway context below. Use real reviewed resource identifiers; the tests use deliberately fictional identifiers that must never be deployed.
 
 ```bash

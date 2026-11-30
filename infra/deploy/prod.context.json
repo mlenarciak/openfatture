@@ -1,5 +1,5 @@
 {
-  "$comment": "Non-secret production deploy profile, read only by `npm run deploy:prod` (see infra/README.md#production-deploy-profile). Values are copied from the deployment records in docs/deployment.md and infra/SDI-TEST-GATEWAY.md. Never add secrets, e-mail addresses, private paths or key material: environmentContext names the environment variable that supplies a private value.",
+  "$comment": "Non-secret production deploy profile, read only by `npm run deploy:prod` (see infra/README.md#production-deploy-profile-and-preflight). Values are copied from the deployment records in docs/deployment.md and infra/SDI-TEST-GATEWAY.md. Never add secrets, e-mail addresses, private paths or key material: environmentContext names the environment variable that supplies a private value.",
   "account": "509581811464",
   "region": "eu-south-1",
   "stacks": ["Openfatture-prod-Data", "Openfatture-prod-App", "Openfatture-prod-SdiTest"],
