@@ -22,7 +22,7 @@ The root `npm run build` and `npm run check` build the docs too. `tsx scripts/do
 - A page that exists in one language only gets a short page in the other one, with `translation_pending: true` and `translation_issue: <GitHub issue URL>` in its frontmatter. That page summarises the original and links to it. `npm run docs:site` fails on any page with no counterpart and no pending flag, and on a pending flag with no issue.
 - Link to other pages by site path, `/docs/<locale>/...`. The repository's Markdown check skips these pages; `npm run docs:site` resolves every link and `#anchor` of the build.
 - `migrated_from` records the repository file a page was moved from. A migrated page that still needs a rewrite carries a "Da aggiornare" banner (`banner.content`).
-- Wide tables reflow to the page width (`src/styles/docs.css`) instead of scrolling: a scrolling region would have to take keyboard focus.
+- Wide tables reflow to the page width (`src/styles/docs.css`) and code blocks wrap long lines, instead of scrolling: a scrolling region would have to take keyboard focus.
 
 ## Generated pages
 

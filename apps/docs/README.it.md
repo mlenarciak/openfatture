@@ -22,7 +22,7 @@ Anche `npm run build` e `npm run check` dalla radice costruiscono la documentazi
 - Una pagina che esiste in una sola lingua ne ha una breve nell'altra, con `translation_pending: true` e `translation_issue: <URL della issue GitHub>` nel frontmatter. Quella pagina riassume l'originale e vi rimanda. `npm run docs:site` fallisce per una pagina senza controparte e senza segnalazione, e per una segnalazione senza issue.
 - I link alle altre pagine usano il percorso del sito, `/docs/<lingua>/...`. Il controllo Markdown del repository salta queste pagine; `npm run docs:site` verifica ogni link e ogni `#ancora` della build.
 - `migrated_from` indica il file del repository da cui una pagina è stata spostata. Una pagina migrata da riscrivere porta l'avviso «Da aggiornare» (`banner.content`).
-- Le tabelle larghe si adattano alla larghezza della pagina (`src/styles/docs.css`) invece di scorrere: un'area scorrevole dovrebbe ricevere il focus da tastiera.
+- Le tabelle larghe si adattano alla larghezza della pagina (`src/styles/docs.css`) e i blocchi di codice vanno a capo, invece di scorrere: un'area scorrevole dovrebbe ricevere il focus da tastiera.
 
 ## Pagine generate
 
