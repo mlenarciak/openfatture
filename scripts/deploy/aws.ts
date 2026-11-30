@@ -54,9 +54,27 @@ export function awsReader(run: CliRunner): AwsReader {
       const table = json(['dynamodb', 'describe-table', '--table-name', name]).Table;
       return { status: table.TableStatus, indexes: (table.GlobalSecondaryIndexes ?? []).map((index: any) => ({ name: index.IndexName, status: index.IndexStatus })) };
     },
-    sendingVerified: identity => json(['sesv2', 'get-email-identity', '--email-identity', identity]).VerifiedForSendingStatus === true,
+    sendingVerified: identity => emailIdentityStatus(run, identity)?.verifiedForSending === true,
     keyArn: keyId => String(json(['kms', 'describe-key', '--key-id', keyId]).KeyMetadata.Arn),
     logGroupsUsingKey: keyArn => (json(['logs', 'describe-log-groups']).logGroups ?? []).filter((group: any) => group.kmsKeyId === keyArn).map((group: any) => String(group.logGroupName)),
+  };
+}
+
+/** What SES reports for an email identity (`sesv2 get-email-identity`), or null when it does not exist. */
+export interface EmailIdentityStatus { verifiedForSending: boolean; dkim: string; mailFromDomain?: string; mailFrom: string; configurationSet?: string }
+
+export function emailIdentityStatus(run: CliRunner, identity: string): EmailIdentityStatus | null {
+  let found;
+  try { found = JSON.parse(run(['sesv2', 'get-email-identity', '--email-identity', identity]) || '{}'); } catch (error) {
+    if (missing(error)) return null;
+    throw error;
+  }
+  return {
+    verifiedForSending: found.VerifiedForSendingStatus === true,
+    dkim: String(found.DkimAttributes?.Status ?? 'NOT_STARTED'),
+    ...(found.MailFromAttributes?.MailFromDomain ? { mailFromDomain: String(found.MailFromAttributes.MailFromDomain) } : {}),
+    mailFrom: String(found.MailFromAttributes?.MailFromDomainStatus ?? 'NOT_CONFIGURED'),
+    ...(found.ConfigurationSetName ? { configurationSet: String(found.ConfigurationSetName) } : {}),
   };
 }
 

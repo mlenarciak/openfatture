@@ -27,6 +27,7 @@
     "infra:diff": "npm run diff -w @openfatture/infra --",
     "infra:deploy": "npm run deploy -w @openfatture/infra --",
     "deploy:prod": "tsx scripts/deploy-prod.ts",
+    "mail:check": "tsx scripts/mail-check.ts",
     "baseline": "tsx scripts/baseline.ts",
     "deps:install-scripts": "tsx scripts/check-install-scripts.ts",
     "provision": "npm run provision -w @openfatture/api --",
