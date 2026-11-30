@@ -25,7 +25,7 @@ function leaf(id: string, commonName: string, issuer: string, purpose: 'clientAu
   writeFileSync(file(`${ca}.index`), '');
   writeFileSync(file(`${ca}.serial`), '01\n');
   writeFileSync(file(`${ca}.cnf`), `[ca]\ndefault_ca=synthetic\n[synthetic]\ndatabase=${file(`${ca}.index`)}\nnew_certs_dir=${directory}\nserial=${file(`${ca}.serial`)}\ndefault_md=sha256\npolicy=any\nunique_subject=no\n[any]\ncommonName=supplied\ncountryName=optional\norganizationName=optional\n`);
-  openssl(['ca', '-batch', '-notext', '-config', file(`${ca}.cnf`), '-cert', file(`${issuer}.pem`), '-keyfile', file(`${issuer}.key`), '-in', file(`${id}.csr`), '-out', file(`${id}.pem`), '-startdate', '20200101000000Z', '-enddate', '20200102000000Z', '-extfile', file(`${id}.ext`)]);
+  openssl(['ca', '-batch', '-notext', '-preserveDN', '-config', file(`${ca}.cnf`), '-cert', file(`${issuer}.pem`), '-keyfile', file(`${issuer}.key`), '-in', file(`${id}.csr`), '-out', file(`${id}.pem`), '-startdate', '20200101000000Z', '-enddate', '20200102000000Z', '-extfile', file(`${id}.ext`)]);
 }
 function input(): CertificateInputs {
   return { client: file('client.pem'), clientKey: file('client.key'), server: file('server.pem'), serverKey: file('server.key'), productionCa: file('production.pem'), testCa: file('test.pem'), testPeer: file('peer.pem'), taxCode: '12345678901', hostname: 'sdi.synthetic.invalid' };

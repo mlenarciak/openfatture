@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const origin = `http://localhost:${process.env.E2E_WEB_PORT ?? 5173}`;
+const origin = `http://localhost:${process.env.E2E_WEB_PORT || 5173}`;
 const config = {
   apiBaseUrl: 'https://api.openfatture.invalid', features: { publicDemo: true, multiTenant: true },
   auth: { mode: 'cognito', domain: 'https://identity.openfatture.invalid', clientId: 'browser-test-client', redirectUri: `${origin}/auth/callback`, logoutUri: `${origin}/` },
