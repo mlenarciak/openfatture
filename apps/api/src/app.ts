@@ -9,9 +9,11 @@ import { authenticator, sessionVerifier, type Authenticate } from './auth.js';
 import { HttpError } from './errors.js';
 import { DynamoStore, LocalStore, type Membership, type Store } from './store.js';
 import { draftInvoiceXml } from './xml.js';
-import { isV1Path, V1_CORS, v1Routes } from './v1/index.js';
+import { isV1Path, stampV1, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
+import { sendProblem } from './v1/errors/problem.js';
+import { crossesGatewayRoute, type GatewayEvent } from './gateway.js';
 
 declare module 'fastify' { interface FastifyRequest { subject: string; membership: Membership | null; } }
 export type AppOptions = {
@@ -24,6 +26,13 @@ export type AppOptions = {
   openapi?: (app: FastifyInstance) => void;
 };
 const validCompanyId = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+/**
+ * The logged request URL: the path only, with any `of_test_`/`of_live_` key masked (plan §4.9 redaction). Query
+ * strings can carry personal data (a document search) or a key sent by mistake, which `/v1` refuses after logging.
+ */
+export function loggedUrl(url: string): string {
+  return (url.split('?')[0] ?? '').replace(/of(?:_|%5f)(?:test|live)(?:_|%5f)[0-9a-z%]*/gi, 'of_***');
+}
 export function buildApp(options: AppOptions = {}) {
   const env = options.env ?? process.env;
   if (Boolean(env.SDI_OPERATOR_TENANT_ID) !== Boolean(env.SDI_OPERATOR_READINESS_JSON)) throw new Error('Configure both SDI_OPERATOR_TENANT_ID and SDI_OPERATOR_READINESS_JSON');
@@ -38,12 +47,24 @@ export function buildApp(options: AppOptions = {}) {
   if (!options.store && (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) && !env.TABLE_NAME) throw new Error('TABLE_NAME is required in production');
   const store = options.store ?? (env.TABLE_NAME ? new DynamoStore(env.TABLE_NAME) : new LocalStore(env.DATA_FILE ?? '.data/openfatture.json'));
   const now = options.now ?? (() => new Date());
-  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 256 * 1024, genReqId: requestId, requestIdHeader: false });
+  const app = Fastify({
+    logger: options.logger ? { serializers: { req: request => ({ method: request.method, url: loggedUrl(request.url), host: request.host, remoteAddress: request.ip }) } } : false,
+    // /v1 request IDs are `req_` ULIDs; the legacy /api keeps its UUID X-Request-Id until PR-57.
+    bodyLimit: 256 * 1024, genReqId: request => isV1Path(request.url ?? '') ? requestId() : randomUUID(), requestIdHeader: false,
+  });
   app.decorateRequest('subject', '');
   app.decorateRequest('membership', null);
+  // First hook: under Lambda, Fastify must serve the route API Gateway matched (src/gateway.ts). Then the /v1
+  // headers for CORS preflights, which @fastify/cors answers at the root, outside the /v1 plugin.
+  app.addHook('onRequest', async (request, reply) => {
+    const event = (request as { awsLambda?: { event?: GatewayEvent } }).awsLambda?.event;
+    if (event && crossesGatewayRoute(event, request.url)) { stampV1(request, reply); return sendProblem(reply, request, 'route_not_found'); }
+    if (request.method === 'OPTIONS' && isV1Path(request.url)) stampV1(request, reply);
+  });
   const origin = (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map(s => s.trim());
   const legacyCors: FastifyCorsOptions = { origin, allowedHeaders: ['Content-Type', 'Authorization', 'X-Company-Id', 'Idempotency-Key'], exposedHeaders: ['X-Request-Id', 'Content-Disposition', 'X-OpenFatture-Draft'], methods: ['GET', 'POST', 'OPTIONS'] };
-  const v1Cors: FastifyCorsOptions = { origin, ...V1_CORS };
+  // Not strict: a /v1 OPTIONS without Origin or Access-Control-Request-Method gets a 204 rather than a text/plain 400.
+  const v1Cors: FastifyCorsOptions = { origin, ...V1_CORS, strictPreflight: false };
   app.register(cors, { delegator: (request, callback) => callback(null, isV1Path(request.url) ? v1Cors : legacyCors) });
   app.register(helmet, { contentSecurityPolicy: false });
   app.register(rateLimit, { max: 120, timeWindow: '1 minute' });

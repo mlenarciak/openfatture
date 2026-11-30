@@ -16,7 +16,7 @@ export class ProblemError extends Error {
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json; charset=utf-8';
 
 export const problemSchema = z.object({
-  type: z.url().describe('Docs page of this problem code: `https://openfatture.com/docs/errors/<code>`.'),
+  type: z.url().describe('Docs page of this problem code: `https://openfatture.com/docs/errors/<code>`. The URL is a stable identifier; the pages themselves are published with the docs site.'),
   title: z.string().describe('Short summary, localised by `Accept-Language`.'),
   status: z.int().min(400).max(599).describe('The HTTP status code, repeated for convenience.'),
   detail: z.string().describe('What happened and what to do, localised by `Accept-Language`.'),

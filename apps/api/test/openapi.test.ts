@@ -16,11 +16,30 @@ describe('the committed /v1 OpenAPI document', () => {
       expect(operation['x-openfatture-scopes']).toEqual([]);
       expect(operation.responses.default.content['application/problem+json'].schema.$ref).toBe('#/components/schemas/Problem');
     }
-    expect(document.paths['/v1/me'].get.security).toEqual([{ session: [] }]);
+    expect(document.paths['/v1/me'].get.security).toEqual([{ session: [] }, { api_key: [] }, { api_key_basic: [] }]);
+    expect(Object.keys(document.components.securitySchemes).sort()).toEqual(['api_key', 'api_key_basic', 'session']);
     expect(document.paths['/v1/meta/rules'].get.security).toEqual([]);
     expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'Me', 'Problem', 'RulePack', 'RulePackList']);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.
     expect(document.components.schemas.Problem.properties.code.enum).toBeUndefined();
     expect(Object.keys(PROBLEM_CATALOG).length).toBeGreaterThan(10);
+  });
+  it('keeps every response schema open, so additive /v1 changes never break a validating client', () => {
+    const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
+    const closed = (node: unknown, path: string): string[] => node && typeof node === 'object'
+      ? Object.entries(node).flatMap(([key, value]) => key === 'additionalProperties' && value === false ? [path] : closed(value, `${path}/${key}`))
+      : [];
+    expect(closed(document.components.schemas, '#/components/schemas')).toEqual([]);
+    expect(closed(document.paths, '#/paths')).toEqual([]);
+    expect(document.components.schemas.RulePackList.required).toEqual(expect.arrayContaining(['object', 'data', 'has_more', 'next_cursor']));
+  });
+  it('reads the same under YAML 1.1 parsers (PyYAML, js-yaml 3): date-like strings are quoted', () => {
+    const text = readFileSync(OPENAPI_FILE, 'utf8');
+    expect(parse(text, { version: '1.1' })).toEqual(parse(text));
+    const document = parse(text, { version: '1.1' });
+    expect(document.info.version).toBe('2026-12-01');
+    expect(document.components.parameters.OpenFattureVersion.schema.enum).toEqual(['2026-12-01']);
+    // The check is meaningful: an unquoted date is a Date under YAML 1.1.
+    expect(parse('version: 2026-12-01', { version: '1.1' }).version).toBeInstanceOf(Date);
   });
 });

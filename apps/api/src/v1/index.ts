@@ -2,7 +2,7 @@ import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { codeLists, type CodeListId } from '@openfatture/domain';
-import { authenticate, noApiKeys, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
+import { authenticate, noApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
 import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
 import type { Locale, ProblemCode } from './errors/catalog.js';
 import { itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
@@ -28,8 +28,19 @@ export const V1_CORS = {
   maxAge: 600,
 };
 
-/** `/v1` paths, including `/v1` itself; the legacy `/api` hooks skip them. */
-export const isV1Path = (url: string) => /^\/v1(?:[/?#]|$)/.test(url);
+/** Decodes percent-escapes of unreserved characters (RFC 3986 §2.3), as the router does before matching. */
+const unreserved = (url: string) => url.replace(/%([0-9a-f]{2})/gi, (escape, hex: string) => {
+  const char = String.fromCharCode(Number.parseInt(hex, 16));
+  return /[A-Za-z0-9._~-]/.test(char) ? char : escape;
+});
+/**
+ * `/v1` paths, including `/v1` itself; the legacy `/api` hooks skip them. The router decodes `/%76%31/me` to the
+ * `/v1/me` route, so the test does too: a path decides its namespace the same way for the router and for the hooks.
+ */
+export const isV1Path = (url: string) => /^\/v1(?:[/?#]|$)/.test(unreserved(url));
+
+/** The informational headers of the per-container safety-net limiter (plan §4.9): never part of the /v1 contract. */
+const CONTAINER_RATE_LIMIT_HEADERS = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
 
 /** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */
 function classify(error: FastifyError): { code: ProblemCode; errors?: ProblemItem[] } {
@@ -46,6 +57,8 @@ function classify(error: FastifyError): { code: ProblemCode; errors?: ProblemIte
   if (error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' || error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY' || error instanceof SyntaxError) return { code: 'invalid_json' };
   if (error.statusCode === 429) return { code: 'rate_limited' };
   if (error.statusCode === 404) return { code: 'route_not_found' };
+  if (error.statusCode === 401) return { code: 'authentication_required' };
+  if (error.statusCode === 403) return { code: 'permission_denied' };
   if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) return { code: 'invalid_request' };
   return { code: 'internal_error' };
 }
@@ -55,7 +68,7 @@ function classify(error: FastifyError): { code: ProblemCode; errors?: ProblemIte
  * rate limiter) reaches the error handler before the `/v1` hook has run. `Vary` is appended to, never replaced, so
  * the CORS plugin's `Vary: Origin` survives.
  */
-function stamp(request: FastifyRequest, reply: FastifyReply, version: string = CURRENT_API_VERSION) {
+export function stampV1(request: FastifyRequest, reply: FastifyReply, version: string = CURRENT_API_VERSION) {
   request.locale ??= negotiateLocale(request.headers['accept-language']);
   if (reply.getHeader('request-id') === undefined) reply.header('Request-Id', request.id);
   if (reply.getHeader('openfatture-version') === undefined) reply.header('OpenFatture-Version', version);
@@ -75,14 +88,22 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
 
   app.addHook('onRequest', async (request, reply) => {
     const version = requestedVersion(request.headers['openfatture-version']);
-    stamp(request, reply, version);
+    stampV1(request, reply, version);
     if (!version) throw new ProblemError('unsupported_version', { params: { supported: API_VERSIONS.join(', ') } });
+    // Before the public and not-found short cuts: a key in the URL or a malformed key is refused on every /v1 path.
+    if (request.method !== 'OPTIONS') preCheck(request);
     if (request.method === 'OPTIONS' || request.is404 || request.routeOptions.config?.public) return;
     request.principal = await authenticate(request, options.verifySession, resolveApiKey);
   });
+  // The per-container counts mean nothing to a client across Lambda containers; the contract's RateLimit headers come
+  // with the per-key limiter (PR-36). A 429 keeps its Retry-After.
+  app.addHook('onSend', async (_request, reply, payload) => {
+    for (const header of CONTAINER_RATE_LIMIT_HEADERS) reply.removeHeader(header);
+    return payload;
+  });
 
   app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
-    stamp(request, reply);
+    stampV1(request, reply);
     if (error instanceof ProblemError) return sendProblem(reply, request, error.code, error.options);
     const { code, errors } = classify(error);
     if (code === 'internal_error') request.log.error({ err: error, requestId: request.id }, 'Request failed');
@@ -92,21 +113,21 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
       ...(code === 'rate_limited' && retryAfter === undefined ? { headers: { 'Retry-After': '60' } } : {}),
     });
   });
-  app.setNotFoundHandler((request, reply) => { stamp(request, reply); return sendProblem(reply, request, 'route_not_found'); });
+  app.setNotFoundHandler((request, reply) => { stampV1(request, reply); return sendProblem(reply, request, 'route_not_found'); });
 
   const api = app.withTypeProvider<ZodTypeProvider>();
   api.get('/me', {
     schema: {
       operationId: 'retrieveMe', summary: 'Retrieve the current credential', tags: ['Me'],
       description: 'Returns who the request authenticates as. Use it to check a session token or an API key.',
-      security: [{ session: [] }], 'x-openfatture-scopes': [],
+      security: [{ session: [] }, { api_key: [] }, { api_key_basic: [] }], 'x-openfatture-scopes': [],
       response: { 200: json('The credential of the request.', meSchema), ...problemResponses },
     },
   }, async request => {
     const principal = request.principal!;
     return principal.type === 'session'
       ? { object: 'me' as const, credential: { type: 'session' as const }, user: { subject: principal.subject }, locale: request.locale! }
-      : { object: 'me' as const, credential: { type: 'api_key' as const, mode: principal.mode }, user: null, locale: request.locale! };
+      : { object: 'me' as const, credential: { type: 'api_key' as const, livemode: principal.mode === 'live' }, user: null, locale: request.locale! };
   });
 
   api.get('/meta/rules', {
@@ -117,7 +138,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
       security: [], 'x-openfatture-scopes': [],
       response: { 200: json('The rule packs.', rulePackListSchema), ...problemResponses },
     },
-  }, async () => ({ object: 'list' as const, data: [], has_more: false }));
+  }, async () => ({ object: 'list' as const, data: [], has_more: false, next_cursor: null }));
 
   const listIds = Object.keys(codeLists) as CodeListId[];
   api.get('/meta/codes/:list', {

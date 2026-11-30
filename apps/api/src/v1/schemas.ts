@@ -45,17 +45,18 @@ export const rulePackListSchema = z.object({
   object: z.literal('list'),
   data: z.array(rulePackSchema),
   has_more: z.boolean(),
+  next_cursor: z.string().nullable().describe('The cursor of the next page; null on the last page.'),
 }).meta({
   id: 'RulePackList',
   description: 'The fiscal rule packs this deployment applies, versioned separately from the API. Empty until the first rule pack ships.',
-  examples: [{ object: 'list', data: [], has_more: false }],
+  examples: [{ object: 'list', data: [], has_more: false, next_cursor: null }],
 });
 
 export const meSchema = z.object({
   object: z.literal('me'),
   credential: z.object({
     type: z.enum(['session', 'api_key']).describe('How the request authenticated.'),
-    mode: z.enum(['test', 'live']).optional().describe('For API keys: the mode of the key.'),
+    livemode: z.boolean().optional().describe('For API keys: true for an `of_live_` key, false for an `of_test_` key. A session has no mode of its own.'),
   }),
   user: z.object({ subject: z.string().describe('The identity provider subject of the signed-in user.') }).nullable().describe('The signed-in user; null for API keys, which belong to a company or account.'),
   locale: z.enum(['en', 'it']).describe('The language negotiated from `Accept-Language`, used for problem messages.'),

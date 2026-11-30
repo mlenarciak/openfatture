@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { buildApp, type AppOptions } from '../src/app.js';
+import { buildApp, loggedUrl, type AppOptions } from '../src/app.js';
 import { DynamoStore, MemoryStore } from '../src/store.js';
 import { apiKeyChecksum, generateApiKey, parseApiKey } from '../src/v1/api-key-format.js';
 import { negotiateLocale, ulid } from '../src/v1/context.js';
@@ -74,6 +74,31 @@ describe('/v1 problems, request IDs, languages and versions', () => {
     expect(expectProblem(limited, 'rate_limited').title).toBe('Troppe richieste');
     expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
     expect(limited.headers['openfatture-version']).toBe('2026-12-01');
+    expect(Object.keys(limited.headers).filter(name => name.startsWith('x-ratelimit-')), 'no per-container counts on /v1').toEqual([]);
+  });
+  it('keeps the per-container x-ratelimit-* headers off /v1 responses', async () => {
+    const response = await v1().inject('/v1/meta/codes/natura');
+    expect(response.statusCode).toBe(200);
+    expect(Object.keys(response.headers).filter(name => name.startsWith('x-ratelimit-'))).toEqual([]);
+  });
+  it('gives /v1 req_ request IDs and keeps the legacy UUID X-Request-Id', async () => {
+    const api = v1();
+    expect((await api.inject('/v1/meta/rules')).headers['request-id']).toMatch(REQUEST_ID);
+    const legacy = await api.inject('/api/companies');
+    expect(legacy.headers['x-request-id']).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(legacy.headers['request-id']).toBeUndefined();
+  });
+  it('treats a percent-encoded /v1 prefix as /v1, as the router does: no legacy hook, no membership read', async () => {
+    const store = new MemoryStore();
+    const memberships = vi.spyOn(store, 'memberships');
+    const api = v1({ store });
+    expect((await api.inject('/%76%31/meta/rules')).statusCode).toBe(200);
+    expectProblem(await api.inject('/%76%31/me'), 'authentication_required');
+    const me = await api.inject({ url: '/%76%31/me', headers: { authorization: 'Bearer valid.session.token' } });
+    expect(me.statusCode).toBe(200);
+    expect(me.headers['request-id']).toMatch(REQUEST_ID);
+    expectProblem(await api.inject('/v%31/nothing'), 'route_not_found');
+    expect(memberships).not.toHaveBeenCalled();
   });
   it('never leaks the message of an unexpected error', async () => {
     const api = v1({ resolveApiKey: async () => { throw new Error('secret internals'); } });
@@ -115,15 +140,38 @@ describe('/v1 API key shape pre-check', () => {
   it('accepts a key the resolver knows', async () => {
     const api = v1({ resolveApiKey: async key => ({ type: 'api_key', mode: key.mode, keyId: 'key_01' }) });
     const response = await api.inject({ url: '/v1/me', headers: { authorization: `Bearer ${generateApiKey('live')}` } });
-    expect(response.json()).toEqual({ object: 'me', credential: { type: 'api_key', mode: 'live' }, user: null, locale: 'en' });
+    expect(response.json()).toEqual({ object: 'me', credential: { type: 'api_key', livemode: true }, user: null, locale: 'en' });
   });
-  it('refuses a key in the query string before reading any credential', async () => {
+  it('refuses a key in the URL before reading any credential, on every /v1 path', async () => {
     const resolveApiKey = vi.fn(async () => undefined);
     const key = generateApiKey('live');
-    for (const query of [`?api_key=${key}`, `?x=1&token=${encodeURIComponent(key)}`, `?${key}`]) {
-      expectProblem(await v1({ resolveApiKey }).inject({ url: `/v1/me${query}`, headers: { authorization: 'Bearer valid.session.token' } }), 'api_key_in_query');
+    const api = v1({ resolveApiKey });
+    const queries = [`?api_key=${key}`, `?x=1&token=${encodeURIComponent(key)}`, `?${key}`, '?q=x,of_live_abc', '?q=of%255Flive%255Fabc', '?key=OF_TEST_abc'];
+    for (const path of ['/v1/me', '/v1/meta/rules', '/v1/meta/codes/natura', '/v1/nothing-here']) {
+      for (const query of queries) expectProblem(await api.inject({ url: `${path}${query}`, headers: { authorization: 'Bearer valid.session.token' } }), 'api_key_in_query');
+    }
+    expectProblem(await api.inject(`/v1/keys/${key}`), 'api_key_in_query');
+    expect(resolveApiKey).not.toHaveBeenCalled();
+    expect(verifySession).not.toHaveBeenCalled();
+    // Not keys: an ID that merely contains the letters, and a query without a key.
+    expect((await api.inject('/v1/meta/rules?q=proof_test_')).statusCode).toBe(200);
+    expectProblem(await api.inject('/v1/prof_test_x'), 'route_not_found');
+  });
+  it('refuses a malformed key on public and unknown /v1 paths too, still without a lookup', async () => {
+    const resolveApiKey = vi.fn(async () => undefined);
+    const api = v1({ resolveApiKey });
+    for (const url of ['/v1/meta/rules', '/v1/meta/codes/natura', '/v1/nothing-here']) {
+      expectProblem(await api.inject({ url, headers: { authorization: 'Bearer of_live_bad' } }), 'api_key_malformed');
     }
     expect(resolveApiKey).not.toHaveBeenCalled();
+    // A public route ignores a well-formed credential: it is not looked up.
+    expect((await api.inject({ url: '/v1/meta/rules', headers: { authorization: `Bearer ${generateApiKey('test')}` } })).statusCode).toBe(200);
+    expect(resolveApiKey).not.toHaveBeenCalled();
+  });
+  it('masks keys and drops the query string in the logged request URL', () => {
+    expect(loggedUrl('/v1/me?api_key=of_live_abc&search=Rossi')).toBe('/v1/me');
+    expect(loggedUrl('/v1/keys/of_test_0123456789abcdefghijABCDEFGHIJ2vRT99')).toBe('/v1/keys/of_***');
+    expect(loggedUrl('/v1/keys/of%5Flive%5Fabc')).toBe('/v1/keys/of_***');
   });
   it('formats keys with a CRC-32 checksum that catches typos offline', () => {
     const picks = Array.from({ length: 32 }, (_, i) => (i * 7) % 62);
@@ -150,6 +198,16 @@ describe('/v1 CORS', () => {
     expect(String(response.headers['access-control-allow-methods']).split(/, */)).toEqual(expect.arrayContaining(['PATCH', 'DELETE']));
     expect(String(response.headers['access-control-allow-headers'])).toMatch(/Idempotency-Key.*OpenFatture-Version.*OpenFatture-Company.*OpenFatture-Mode/);
     expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+    expect(response.headers['request-id']).toMatch(REQUEST_ID);
+    expect(response.headers['openfatture-version']).toBe('2026-12-01');
+  });
+  it('answers an incomplete /v1 preflight with a 204, never a text/plain 400', async () => {
+    const api = v1();
+    for (const headers of [{ origin: ORIGIN }, {}]) {
+      const response = await api.inject({ method: 'OPTIONS', url: '/v1/me', headers });
+      expect(response.statusCode).toBe(204);
+      expect(response.headers['request-id']).toMatch(REQUEST_ID);
+    }
   });
   it('exposes the rate-limit, idempotency and request headers, and ignores other origins', async () => {
     const api = v1();
@@ -173,7 +231,7 @@ describe('/v1/meta', () => {
     expect(list.statusCode).toBe(200);
     expect(list.json()).toMatchObject({ object: 'code_list', id: 'natura', fatturapa_element: expect.any(String) });
     expect(list.json().entries.some((entry: { code: string }) => entry.code === 'N2.2')).toBe(true);
-    expect((await api.inject('/v1/meta/rules')).json()).toEqual({ object: 'list', data: [], has_more: false });
+    expect((await api.inject('/v1/meta/rules')).json()).toEqual({ object: 'list', data: [], has_more: false, next_cursor: null });
     expect(verifySession).not.toHaveBeenCalled();
   });
   it('answers an unknown list with 404 and an invalid list ID with 400, both with errors[] in the caller’s language', async () => {

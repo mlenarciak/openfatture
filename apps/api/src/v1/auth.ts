@@ -30,18 +30,39 @@ export function readCredential(header: string | undefined): Credential {
   return { kind: 'unsupported' };
 }
 
-const KEY_IN_QUERY = /(?:^|[?&=])of_(?:test|live)_/i;
-function decoded(query: string): string {
-  try { return decodeURIComponent(query.replace(/\+/g, ' ')); } catch { return query; }
+/** A key anywhere in the query string, or as a whole path segment word (`/v1/x/of_live_…`). */
+const KEY_IN_QUERY = /of_(?:test|live)_[0-9a-z]/i;
+const KEY_IN_PATH = /(?:^|[^0-9a-z])of_(?:test|live)_[0-9a-z]/i;
+/** Percent-decodes up to three times (double encoding included) and never fails on a malformed escape. */
+function decoded(text: string): string {
+  let current = text;
+  for (let pass = 0; pass < 3; pass++) {
+    const next = current.replace(/\+/g, ' ').replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+/** True when the URL carries an `of_test_`/`of_live_` key: URLs end up in logs, proxies and browser history. */
+export function keyInUrl(url: string): boolean {
+  const queryStart = url.indexOf('?');
+  const path = queryStart < 0 ? url : url.slice(0, queryStart);
+  return KEY_IN_PATH.test(decoded(path)) || (queryStart >= 0 && KEY_IN_QUERY.test(decoded(url.slice(queryStart + 1))));
 }
 
 /**
- * The `/v1` authentication step (plan §2.2 "Auth", §4.9 "Edge", SEC-05). Order matters: a key in the URL is refused,
- * then a malformed `of_` credential fails on its checksum alone, so typos and garbage never cost a storage read.
+ * The offline pre-check of every `/v1` request, public routes and unknown paths included (plan §2.2 "Auth", §5.3,
+ * SEC-05): a key in the URL is refused, and an `of_` credential with a bad shape or checksum fails before any lookup
+ * or storage read, so typos and garbage never cost a read.
  */
+export function preCheck(request: FastifyRequest): void {
+  if (keyInUrl(request.url)) throw new ProblemError('api_key_in_query');
+  const credential = readCredential(request.headers.authorization);
+  if (credential.kind === 'api_key' && !parseApiKey(credential.value)) throw new ProblemError('api_key_malformed');
+}
+
+/** The `/v1` authentication step of a non-public route; the `/v1` hook runs `preCheck` first. */
 export async function authenticate(request: FastifyRequest, verifySession: VerifySession, resolveApiKey: ResolveApiKey): Promise<Principal> {
-  const queryStart = request.url.indexOf('?');
-  if (queryStart >= 0 && KEY_IN_QUERY.test(decoded(request.url.slice(queryStart)))) throw new ProblemError('api_key_in_query');
   const credential = readCredential(request.headers.authorization);
   if (credential.kind === 'none' || credential.kind === 'unsupported') throw new ProblemError('authentication_required');
   if (credential.kind === 'api_key') {

@@ -22,7 +22,9 @@ export async function generateOpenApi(): Promise<string> {
   try {
     await app.ready();
     const document = finishDocument(structuredClone(app.swagger()) as Record<string, any>);
-    return HEADER + stringify(document, { lineWidth: 0, aliasDuplicateObjects: false });
+    // YAML 1.1 quoting: a 1.1 parser (PyYAML, js-yaml 3, which swagger-ui and many generators use) reads a plain
+    // `2026-12-01` as a date, so date-like strings such as info.version must be quoted.
+    return HEADER + stringify(document, { lineWidth: 0, aliasDuplicateObjects: false, version: '1.1' });
   } finally {
     await app.close();
   }

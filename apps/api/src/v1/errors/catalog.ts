@@ -123,8 +123,8 @@ export const PROBLEM_CATALOG = {
   },
   provider_unavailable: {
     status: 503, retryable: true,
-    title: { en: 'Provider unavailable', it: 'Fornitore non disponibile' },
-    detail: { en: 'The transmission provider is temporarily unavailable. Retry after the number of seconds in the Retry-After header.', it: 'Il fornitore di trasmissione è temporaneamente non disponibile. Riprova dopo i secondi indicati nell’intestazione Retry-After.' },
+    title: { en: 'Provider unavailable', it: 'Servizio di trasmissione non disponibile' },
+    detail: { en: 'The transmission provider is temporarily unavailable. Retry after the number of seconds in the Retry-After header.', it: 'Il servizio di trasmissione (intermediario SdI) è temporaneamente non disponibile. Riprova dopo i secondi indicati nell’intestazione Retry-After.' },
   },
   gateway_timeout: {
     status: 504, retryable: true,
