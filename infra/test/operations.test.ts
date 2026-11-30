@@ -32,7 +32,7 @@ test('the production App stack has termination protection and every alarm notifi
   assert.deepEqual(subscription.Properties, { Endpoint: 'alarms@example.invalid', Protocol: 'email', TopicArn: { Ref: topicId } });
   assert.doesNotMatch(subscriptionId, /example|invalid/i, 'the address never reaches a logical ID, which saved diffs do not redact');
   const alarms = Object.entries(templates).flatMap(([stack, template]) => ofType((template as { Resources: Resources }).Resources, 'AWS::CloudWatch::Alarm').map(([id, alarm]) => [id, alarm, stack] as const));
-  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'CostForecast', 'CostMonthToDate', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters']);
+  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'ApiV1ServerErrors', 'CostForecast', 'CostMonthToDate', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters']);
   // The App alarms reference the topic; the Identity alarms (PR-07) reach it by its fixed name, never by a cross-stack reference.
   const target = (stack: string) => (stack === APP ? { Ref: topicId } : { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:${profile.region}:${profile.account}:openfatture-prod-alarms`]] });
   for (const [id, alarm, stack] of alarms) {
@@ -45,8 +45,8 @@ test('the production App stack has termination protection and every alarm notifi
   }
   const byId = Object.fromEntries(alarms.map(([id, alarm]) => [id.replace(/[0-9A-F]{8}$/, ''), alarm.Properties]));
   // The alarms added by PR-04 have readable names; the three existing ones keep theirs (a new name would replace them).
-  assert.deepEqual(['ApiThrottles', 'OpsErrors', 'OpsMissedRun', 'CostMonthToDate', 'CostForecast'].map(id => byId[id].AlarmName),
-    ['openfatture-prod-api-throttles', 'openfatture-prod-ops-errors', 'openfatture-prod-ops-missed-run', 'openfatture-prod-cost-month-to-date', 'openfatture-prod-cost-forecast']);
+  assert.deepEqual(['ApiThrottles', 'OpsErrors', 'OpsMissedRun', 'CostMonthToDate', 'CostForecast', 'ApiV1ServerErrors'].map(id => byId[id].AlarmName),
+    ['openfatture-prod-api-throttles', 'openfatture-prod-ops-errors', 'openfatture-prod-ops-missed-run', 'openfatture-prod-cost-month-to-date', 'openfatture-prod-cost-forecast', 'openfatture-prod-api-v1-server-errors']);
   for (const id of ['ApiErrors', 'HttpServerErrors', 'OutboxDeadLetters']) assert.equal(byId[id].AlarmName, undefined, id);
   assert.match(byId.ApiThrottles.AlarmDescription, new RegExp(`\\(${RESERVED_CONCURRENCY.api}\\)`));
 });
@@ -154,7 +154,12 @@ test('the ops Lambda runs daily with a read-only role and reports the SdI TEST p
   assert.deepEqual(statements.map((statement: any) => statement.Action).flat().sort(), ['acm:DescribeCertificate', 'ce:GetCostAndUsage', 'ce:GetCostForecast', 'ce:ListCostAllocationTags', 'sns:ListSubscriptionsByTopic', 'sns:Publish']);
   const [[topicId]] = ofType(app, 'AWS::SNS::Topic');
   for (const action of ['sns:Publish', 'sns:ListSubscriptionsByTopic']) assert.deepEqual(statements.find((statement: any) => statement.Action === action).Resource, { Ref: topicId }, `${action} only on the alarms topic`);
-  const env = ops.Properties.Environment.Variables;
+  // The api.<domain> certificate is created in-stack (PR-10): its ARN reaches EXPIRY_CHECKS as a reference.
+  const [[certificateId]] = ofType(app, 'AWS::CertificateManager::Certificate');
+  const API_CERTIFICATE = 'arn:aws:acm:eu-south-1:111111111111:certificate/00000000-0000-4000-8000-000000000000';
+  const joined = ops.Properties.Environment.Variables.EXPIRY_CHECKS['Fn::Join'];
+  assert.deepEqual(joined[1].filter((part: unknown) => typeof part !== 'string'), [{ Ref: certificateId }]);
+  const env = { ...ops.Properties.Environment.Variables, EXPIRY_CHECKS: joined[1].map((part: unknown) => typeof part === 'string' ? part : API_CERTIFICATE).join(joined[0]) };
   assert.deepEqual([env.COST_TAG_KEY, env.COST_TAG_VALUE, env.COST_STAGE_TAG_KEY, env.STAGE, env.ALARM_SUBSCRIPTION_EXPECTED], ['Application', 'openfatture', 'Environment', 'prod', 'true']);
   assert.match(env.COST_ACCOUNT_ID, /^\d{12}$/, 'the budget counts this account only');
   const filters: unknown[] = [];
@@ -170,6 +175,7 @@ test('the ops Lambda runs daily with a read-only role and reports the SdI TEST p
     ['sdi-test-peer-pin', `SdI TEST peer pin ${PIN.slice(0, 12)}`],
     ['acm-certificate', 'openfatture.com (CloudFront, us-east-1)'],
     ['acm-certificate', 'sdi.openfatture.com (SdI TEST server, imported, eu-south-1)'],
+    ['acm-certificate', 'api.openfatture.com (API Gateway, eu-south-1)'],
   ]);
   assert.deepEqual({ ...report.expiry[0], detail: undefined }, { kind: 'sdi-test-peer-pin', label: `SdI TEST peer pin ${PIN.slice(0, 12)}`, id: PIN, notAfter: '2026-12-05T10:24:02Z', daysLeft: 5, level: 'critical', notify: true, detail: undefined });
   assert.match(report.expiry[0].detail!, /^IT: .+infra\/SDI-TEST-GATEWAY\.md.+ EN: .+infra\/SDI-TEST-GATEWAY\.md/);
