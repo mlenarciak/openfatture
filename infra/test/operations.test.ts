@@ -34,6 +34,7 @@ test('the production App stack has termination protection and every alarm notifi
   for (const [id, alarm] of alarms) {
     assert.deepEqual(alarm.Properties.AlarmActions, [{ Ref: topicId }], `${id} has an alarm action`);
     assert.deepEqual(alarm.Properties.OKActions, [{ Ref: topicId }], `${id} reports its recovery`);
+    assert.match(alarm.Properties.AlarmDescription, /^IT: .+ EN: .+/, `${id} tells the operator what happened in Italian and English`);
   }
 });
 

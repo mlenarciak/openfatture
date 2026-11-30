@@ -74,10 +74,10 @@ export function opsMonitor(scope: Stack, props: OpsMonitorProps): lambda.Functio
   const cost = (metricName: string) => new cloudwatch.Metric({ namespace: METRIC_NAMESPACE, metricName, dimensionsMap: { Stage: stage }, statistic: cloudwatch.Stats.MAXIMUM, period: Duration.days(1) });
   const daily = { evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD };
   notify(topic,
-    new cloudwatch.Alarm(scope, 'OpsErrors', { ...daily, metric: fn.metricErrors({ period: Duration.days(1) }), threshold: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'The daily ops checks failed: read the OpsLogs log group' }),
+    new cloudwatch.Alarm(scope, 'OpsErrors', { ...daily, metric: fn.metricErrors({ period: Duration.days(1) }), threshold: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: i controlli ops giornalieri sono falliti, leggi OpsLogs. EN: the daily ops checks failed, read OpsLogs.' }),
     // Cost metrics arrive once a day; a missing day keeps the state instead of resetting it.
-    new cloudwatch.Alarm(scope, 'CostMonthToDate', { ...daily, metric: cost('CostMonthToDateUsd'), threshold: budgetUsd * 0.8, treatMissingData: cloudwatch.TreatMissingData.IGNORE, alarmDescription: `Application=openfatture month-to-date cost reached 80% of the ${budgetUsd} USD monthly budget` }),
-    new cloudwatch.Alarm(scope, 'CostForecast', { ...daily, metric: cost('CostForecastUsd'), threshold: budgetUsd, treatMissingData: cloudwatch.TreatMissingData.IGNORE, alarmDescription: `Application=openfatture forecast cost exceeds the ${budgetUsd} USD monthly budget` }),
+    new cloudwatch.Alarm(scope, 'CostMonthToDate', { ...daily, metric: cost('CostMonthToDateUsd'), threshold: budgetUsd * 0.8, treatMissingData: cloudwatch.TreatMissingData.IGNORE, alarmDescription: `IT: costo del mese all'80% del budget di ${budgetUsd} USD. EN: Application=openfatture month-to-date cost reached 80% of the ${budgetUsd} USD monthly budget.` }),
+    new cloudwatch.Alarm(scope, 'CostForecast', { ...daily, metric: cost('CostForecastUsd'), threshold: budgetUsd, treatMissingData: cloudwatch.TreatMissingData.IGNORE, alarmDescription: `IT: la previsione del mese supera il budget di ${budgetUsd} USD. EN: Application=openfatture forecast cost exceeds the ${budgetUsd} USD monthly budget.` }),
   );
   return fn;
 }
