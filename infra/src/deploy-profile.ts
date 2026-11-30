@@ -7,6 +7,7 @@ import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentFeatures, publicDemoFeature } from './features.js';
 import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
 import { OWNER_GATED_CONTEXT_KEYS, stackRole } from './protected.js';
+import { deploymentAlarmEmail, deploymentExpiryChecks } from './ops-context.js';
 
 /**
  * A checked-in, non-secret deploy profile (infra/deploy/<stage>.context.json). It removes context drift (R9):
@@ -36,6 +37,7 @@ export const CONTEXT_KEYS = new Set([
   'stage', 'publicDemo', 'multiTenant', 'selfHostedCompanyId', 'domainName', 'hostedZoneId', 'certificateArn',
   'sdiGateway', 'sdiServerCertificateArn', 'sdiTruststoreBucketName', 'sdiTruststoreKey', 'sdiTruststoreVersion',
   'sdiTestPeerSha256', 'sdiProviderContext', 'sdiOperatorTenantId', 'sdiReadinessFile', 'alarmEmail', ...OWNER_GATED_CONTEXT_KEYS,
+  'sdiTestPeerNotAfter',
 ]);
 /** Keys that identify a person or a workstation: only ever supplied through the environment. */
 const PRIVATE_KEYS = new Set(['sdiReadinessFile', 'alarmEmail']);
@@ -75,9 +77,11 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
   const read = (name: string) => resolved[name];
   deploymentFeatures(read('multiTenant'), read('selfHostedCompanyId'));
   publicDemoFeature(read('publicDemo'));
-  deploymentCustomDomain(read('domainName'), read('hostedZoneId'), read('certificateArn'));
+  const customDomain = deploymentCustomDomain(read('domainName'), read('hostedZoneId'), read('certificateArn'));
   deploymentSdiOperator(read('sdiOperatorTenantId'), read('sdiReadinessFile'));
   const sdiGateway = deploymentSdiGateway(read, region as string, account as string);
+  deploymentAlarmEmail(read('alarmEmail'));
+  deploymentExpiryChecks(read, customDomain, sdiGateway);
   const expected = [`Openfatture-${stage}-Data`, `Openfatture-${stage}-App`, ...(sdiGateway ? [`Openfatture-${stage}-SdiTest`] : [])];
   if (!Array.isArray(stacks) || stacks.some(name => typeof name !== 'string' || !stackRole(name) || !name.startsWith(`Openfatture-${stage}-`))) fail(`stacks must list Openfatture-${stage}-* stacks`);
   for (const name of expected) if (!(stacks as string[]).includes(name)) fail(`stacks must include ${name}`);

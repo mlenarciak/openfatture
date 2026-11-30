@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { contextArguments, loadDeployProfile, redact } from '../src/deploy-profile.js';
-import { profileFile, syntheticReadinessFile } from './support/synth-profile.js';
+import { profileFile, syntheticProfileEnv } from './support/synth-profile.js';
 
-const readiness = syntheticReadinessFile();
-const env = { OPENFATTURE_SDI_READINESS_FILE: readiness };
+const env = syntheticProfileEnv();
+const readiness = env.OPENFATTURE_SDI_READINESS_FILE;
 const original = JSON.parse(readFileSync(profileFile, 'utf8'));
 function variant(change: (profile: any) => void) {
   const profile = structuredClone(original);
@@ -23,17 +23,26 @@ test('the production profile carries the complete context of the deployment reco
   assert.deepEqual(profile.stacks, ['Openfatture-prod-Data', 'Openfatture-prod-App', 'Openfatture-prod-SdiTest']);
   for (const key of ['publicDemo', 'multiTenant', 'domainName', 'hostedZoneId', 'certificateArn', 'sdiGateway', 'sdiOperatorTenantId']) assert.ok(profile.context[key], key);
   assert.equal(profile.context.sdiReadinessFile, readiness);
-  assert.equal(profile.context.alarmEmail, undefined, 'optional environment values are omitted when unset');
+  assert.equal(profile.context.alarmEmail, 'alarms@example.invalid', 'the alarms topic always has its subscription (PR-04)');
+  const optional = variant(p => { p.environmentContext.alarmEmail.required = false; });
+  assert.equal(loadDeployProfile(optional, { OPENFATTURE_SDI_READINESS_FILE: readiness }).context.alarmEmail, undefined, 'optional environment values are omitted when unset');
   const args = contextArguments(profile);
   assert.ok(args.join(' ').includes('-c stage=prod') && args.join(' ').includes('-c publicDemo=true') && args.join(' ').includes('-c domainName=openfatture.com'));
   // The SdI TEST trust stays exactly as reviewed in the runbook; PR-06 changes both together.
   const runbook = readFileSync(path.resolve(path.dirname(profileFile), '../SDI-TEST-GATEWAY.md'), 'utf8');
   for (const key of ['sdiTestPeerSha256', 'sdiTruststoreVersion', 'sdiServerCertificateArn', 'sdiTruststoreBucketName']) assert.ok(runbook.includes(profile.context[key]), `${key} matches infra/SDI-TEST-GATEWAY.md`);
+  // The expiry monitor's pin date (PR-04) is the one the runbook records for that pin.
+  const [pin, notAfter] = profile.context.sdiTestPeerNotAfter.split('=');
+  assert.equal(pin, profile.context.sdiTestPeerSha256);
+  const date = new Date(notAfter);
+  assert.ok(runbook.includes(`${date.getUTCDate()} ${date.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })} ${date.getUTCFullYear()} at ${notAfter.slice(11, 19)} UTC`), 'sdiTestPeerNotAfter matches infra/SDI-TEST-GATEWAY.md');
 });
 
 test('private values come only from the environment and are redacted from saved diffs', () => {
   assert.throws(() => loadDeployProfile(profileFile, {}), /OPENFATTURE_SDI_READINESS_FILE/);
-  const profile = loadDeployProfile(profileFile, { ...env, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' });
+  assert.throws(() => loadDeployProfile(profileFile, { OPENFATTURE_SDI_READINESS_FILE: readiness }), /set OPENFATTURE_ALARM_EMAIL \(alarmEmail\)/);
+  assert.throws(() => loadDeployProfile(profileFile, { ...env, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid, other@example.invalid' }), /single e-mail address/);
+  const profile = loadDeployProfile(profileFile, env);
   assert.equal(profile.context.alarmEmail, 'alarms@example.invalid');
   assert.equal(redact('Endpoint: alarms@example.invalid', profile), 'Endpoint: <OPENFATTURE_ALARM_EMAIL>');
   // An earlier value still in the deployed template is not in the environment any more: patterns catch it.
@@ -42,7 +51,7 @@ test('private values come only from the environment and are redacted from saved 
   assert.equal(redact('image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root', profile), 'image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root');
   assert.deepEqual(profile.environment, [
     { key: 'sdiReadinessFile', variable: 'OPENFATTURE_SDI_READINESS_FILE', required: true, set: true },
-    { key: 'alarmEmail', variable: 'OPENFATTURE_ALARM_EMAIL', required: false, set: true },
+    { key: 'alarmEmail', variable: 'OPENFATTURE_ALARM_EMAIL', required: true, set: true },
   ]);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.alarmEmail = 'x'; }), env), /must come from environmentContext/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiOperatorTenantId = 'ops@example.invalid'; }), env), /e-mail address or key material/);
