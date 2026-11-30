@@ -185,7 +185,7 @@ export function runPreflight(input: PreflightInput): PreflightReport {
     }
   }
   for (const [key, value] of Object.entries(input.gatedContext ?? {})) {
-    if (!input.stacks.some(stack => same(stack.after?.Metadata?.[GATED_CONTEXT_METADATA]?.[key], value))) add('blocked', 'gated-context-unrecorded', '*', `${key} is set in the profile but no template records it under ${GATED_CONTEXT_METADATA}, so its change could not be detected`);
+    if (!input.stacks.some(stack => String(stack.after?.Metadata?.[GATED_CONTEXT_METADATA]?.[key]) === value)) add('blocked', 'gated-context-unrecorded', '*', `${key} is set in the profile but no template records it under ${GATED_CONTEXT_METADATA}, so its change could not be detected`);
   }
   const changedStacks = input.stacks.map(stack => stack.name).filter(name => changed.has(name));
   const appOnly = changedStacks.length > 0 && changedStacks.every(name => stackRole(name) === 'App') && findings.length === 0;
