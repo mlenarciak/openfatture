@@ -23,5 +23,6 @@ __pycache__/
 *.der
 *.p12
 *.pfx
-# Synthetic, self-signed public test certificate required by the SdI gateway tests
+# Synthetic, self-signed public test certificates required by the SdI gateway tests (private keys discarded)
 !apps/sdi-gateway/test/peer-fixture.pem
+!apps/sdi-gateway/test/peer-fixture-next.pem
