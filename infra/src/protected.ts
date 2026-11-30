@@ -1,0 +1,61 @@
+/**
+ * The single list of stateful resources that must never be replaced or deleted (plan §8.0, hard rule 3).
+ * The deploy preflight (scripts/deploy/preflight.ts) enforces it; infra/test/protected.test.ts checks it
+ * against the synthesized stacks, so renaming a construct ID or dropping a Retain policy fails CI.
+ */
+export type StackRole = 'Data' | 'Identity' | 'App' | 'SdiTest';
+
+export interface ProtectedResource {
+  /** Construct ID directly under the stack. */
+  id: string;
+  stack: StackRole;
+  type: string;
+  /** Logical ID already deployed in production; a different value means the construct path moved. */
+  deployedLogicalId?: string;
+  /** Not synthesized yet: the PR that introduces it. */
+  plannedIn?: string;
+}
+
+export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
+  { id: 'Ledger', stack: 'Data', type: 'AWS::DynamoDB::Table', deployedLogicalId: 'LedgerB7379752' },
+  { id: 'DataKey', stack: 'Data', type: 'AWS::KMS::Key', deployedLogicalId: 'DataKey17AFBB84' },
+  { id: 'Artifacts', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Artifacts82DD59A1' },
+  { id: 'Outbox', stack: 'Data', type: 'AWS::SQS::Queue', deployedLogicalId: 'Outbox27BBF20A' },
+  { id: 'OutboxDeadLetters', stack: 'Data', type: 'AWS::SQS::Queue', deployedLogicalId: 'OutboxDeadLettersA73F12D9' },
+  { id: 'Users', stack: 'Data', type: 'AWS::Cognito::UserPool', deployedLogicalId: 'Users0A0EEA89' },
+  { id: 'UsersV2', stack: 'Identity', type: 'AWS::Cognito::UserPool', plannedIn: 'PR-15' },
+  { id: 'Workspace', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-11' },
+  { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-11' },
+  { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-11' },
+  { id: 'ProviderInbox', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-51' },
+];
+
+/** Protected wherever they appear, whatever their construct ID ("the SES identity", PR-07). */
+export const PROTECTED_TYPES: readonly string[] = ['AWS::SES::EmailIdentity'];
+
+/**
+ * Context keys whose change needs owner approval (plan §8.0: the sign-up gate, first enablement of a live
+ * transport). A stack that consumes one records its value in template metadata under this key, so the
+ * preflight can compare the deployed value with the new one.
+ */
+export const GATED_CONTEXT_METADATA = 'OpenFatture::GatedContext';
+export const OWNER_GATED_CONTEXT_KEYS: readonly string[] = ['signupGate', 'arubaEnabled'];
+
+/** Allowed dependency direction: Data → Identity → App. SdiTest is independent of every other stack. */
+export const STACK_LAYERS: Record<StackRole, number | undefined> = { Data: 0, Identity: 1, App: 2, SdiTest: undefined };
+
+export function stackRole(stackName: string): StackRole | undefined {
+  return /^Openfatture-(?:dev|prod)-(Data|Identity|App|SdiTest)$/.exec(stackName)?.[1] as StackRole | undefined;
+}
+
+type TemplateResource = { Type?: string; Metadata?: Record<string, unknown> };
+
+/** Finds the protected entry a template resource belongs to, by construct path (or logical ID when path metadata is absent). */
+export function protectedEntry(stackName: string, logicalId: string, resource: TemplateResource): ProtectedResource | { id: string; type: string } | undefined {
+  if (resource.Type && PROTECTED_TYPES.includes(resource.Type)) return { id: logicalId, type: resource.Type };
+  const role = stackRole(stackName);
+  const path = resource.Metadata?.['aws:cdk:path'];
+  return PROTECTED_RESOURCES.find(entry => entry.stack === role && entry.type === resource.Type && (typeof path === 'string'
+    ? path === `${stackName}/${entry.id}/Resource`
+    : new RegExp(`^${entry.id}[0-9A-F]{8}$`).test(logicalId)));
+}
