@@ -5,7 +5,7 @@ import {
   companyFiscalProfileSchema, createPresetProfile, DERIVATION_RULES, derive, invoiceInputSchema, uncertaintyChoicesSchema, derivationFingerprint, invoiceToInput, isDerivationStale, rulePackFor, solveTargetTotal, splitCausale, sumAmounts, totalsAreConsistent, uncertaintyIds,
   type DeriveContext, type DeriveResult, type UncertaintyChoices,
 } from '../src/index.js';
-import { business, context, fee, foreignBusiness, foreignConsumer, forfettarioProfessional, forfettarioTrader, individual, invoice, srl, TODAY } from './fixtures/invoice.js';
+import { business, condominium, context, fee, foreignBusiness, foreignConsumer, forfettarioProfessional, forfettarioTrader, individual, invoice, rf01Professional, soleTrader, srl, studioAssociato, TODAY } from './fixtures/invoice.js';
 
 const codes = (result: DeriveResult, severity: 'errors' | 'warnings') => result[severity].map(issue => issue.code);
 const uncertainties = (result: DeriveResult) => [...new Set(result.defaults_applied.flatMap(entry => (entry.uncertainty ? [entry.uncertainty] : [])))].sort();
@@ -243,21 +243,13 @@ describe('derivation details', () => {
     expect(warnings.map(issue => issue.code)).toEqual(expect.arrayContaining(['line.expense_reimbursement_nature', 'line.expense_reimbursement_not_attested']));
   });
 
-  it('refuses RF01 withholding, cassa and reverse charge until PR-17 derives them', () => {
+  it('refuses any withholding on a forfettario invoice; RF01 withholding, cassa and N6.x are derived (PR-17, see invoice-rf01.test.ts)', () => {
     const withholding = { overrides: { withholding: [{ type: 'RT01', rate: '20.00', causale: 'A' }] } };
-    const pending = derive(invoice([fee('100.00')], withholding), context(srl()));
-    expect(pending.errors.map(issue => [issue.code, issue.pointer, issue.target])).toEqual([['derivation.feature_pending', '/overrides/withholding', 'input']]);
-    expect(pending.errors[0]!.message.en).toContain('Invoices with withholding under the standard regime cannot be issued yet');
     expect(codes(derive(invoice([fee('100.00')], withholding), context(forfettarioProfessional())), 'errors')).toEqual(['regime.rf19.withholding_forbidden']);
     const professional = derive(invoice([fee('100.00')]), context(createPresetProfile('rf01_professional')));
-    expect(professional.errors.map(issue => [issue.code, issue.pointer, issue.target, issue.params?.feature])).toEqual([['derivation.feature_pending', '/ordinario/cassa', 'profile', 'rf01_cassa'], ['derivation.feature_pending', '/ordinario/withholding', 'profile', 'rf01_withholding']]);
-    // N6.x reverse charge needs its annotation and the 00420 guard (plan §3.4): refused, with or without a reference.
-    for (const vat of [{ rate: '0.00', nature: 'N6.1' }, { rate: '0.00', nature: 'N6.3', legal_reference: 'Inversione contabile art. 17 c. 6 DPR 633/1972' }]) {
-      const reverse = derive(invoice([fee('100.00', { vat })]), context(srl()));
-      expect(reverse.errors).toEqual([expect.objectContaining({ code: 'derivation.feature_pending', pointer: '/lines/0/vat/nature', params: expect.objectContaining({ feature: 'rf01_reverse_charge', planned_in: 'PR-17' }) })]);
-    }
-    // To a private customer, who withholds nothing, only the cassa is pending.
-    expect(derive(invoice([fee('100.00')]), context(createPresetProfile('rf01_professional'), { customer: individual() })).errors.map(issue => issue.params?.feature)).toEqual(['rf01_cassa']);
+    expect(professional.errors).toEqual([]);
+    expect(professional.invoice!.withholding_taxes).toHaveLength(1);
+    expect(professional.invoice!.social_security).toHaveLength(1);
   });
 
   it('handles RF01 zero-rate lines: Natura required, legal reference recommended', () => {
@@ -384,7 +376,7 @@ describe('round trips and staleness (API-02, API-10a)', () => {
   it('is idempotent: derive(derive(x)) = derive(x), through the canonical input and the representation (fast-check)', () => {
     const amount = fc.integer({ min: -50_000, max: 500_000 }).map(cents => (cents / 100).toFixed(2));
     // Valid and refused VAT alike: a refused explicit value is kept, so the round trip raises the same error.
-    const vat = fc.constantFrom({ rate: '22.00' }, { rate: '10.00' }, { rate: '0.00', nature: 'N2.2' }, { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10' }, { rate: '0.00', nature: 'N1', legal_reference: 'Escluso art. 15' }, { rate: '0.00', nature: 'N2.1' }, { rate: '0.00', nature: 'N6.1' });
+    const vat = fc.constantFrom({ rate: '22.00' }, { rate: '10.00' }, { rate: '0.00', nature: 'N2.2' }, { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10' }, { rate: '0.00', nature: 'N1', legal_reference: 'Escluso art. 15' }, { rate: '0.00', nature: 'N2.1' }, { rate: '0.00', nature: 'N6.1' }, { rate: '0.00', nature: 'N6.3', legal_reference: 'Art. 17 c. 6 lett. a) DPR 633/1972' });
     const line = fc.record({
       unit_price: amount,
       quantity: fc.option(fc.constantFrom('1', '2', '0.5', '3.333'), { nil: undefined }),
@@ -393,21 +385,30 @@ describe('round trips and staleness (API-02, API-10a)', () => {
       vat: fc.option(vat, { nil: undefined }),
     });
     const note = fc.oneof(fc.constant('Pagamento a 30 giorni – “bonifico” €'), fc.constant(`Nota lunga ${'parola '.repeat(70)}`), fc.string({ maxLength: 60 }));
-    const profiles = [forfettarioProfessional(), forfettarioProfessional({ recharge_in_social_security_base: true }), forfettarioProfessional({ stamp_duty_policy: 'absorb' }), forfettarioTrader(), srl()];
+    const profiles = [
+      forfettarioProfessional(), forfettarioProfessional({ recharge_in_social_security_base: true }), forfettarioProfessional({ stamp_duty_policy: 'absorb' }), forfettarioProfessional({ eu_services_nature: 'N2.1', eu_services_reverse_charge_note: false }), forfettarioTrader(), srl(),
+      rf01Professional(), rf01Professional({ cassa: { type: 'TC22', rate: '4.00', withholding_on_cassa: true }, stamp_duty_policy: 'charge_customer' }, { social_security: { scheme: 'gestione_separata' } }), soleTrader(), studioAssociato(),
+    ];
     const choices: UncertaintyChoices[] = [{}, { 'U-06': { value: 'line' } }, { 'U-02': { value: 'N1' }, 'U-04': { value: 'exclude' } }, { 'U-14': { value: 'skip' } }];
-    const customers: unknown[] = ['cus_01SANDBOX', business(), individual(), foreignBusiness('CH'), foreignBusiness('DE')];
+    const customers: unknown[] = ['cus_01SANDBOX', business(), individual(), foreignBusiness('CH'), foreignBusiness('DE'), condominium(), business({ is_withholding_agent: false })];
+    const withholding = fc.option(fc.constantFrom([], [{ type: 'RT01', rate: '20.00', causale: 'A' }], [{ type: 'RT01', rate: '11.50', causale: 'R' }, { type: 'RT04', rate: '1.00', causale: 'R' }]), { nil: undefined });
     fc.assert(fc.property(
       fc.array(line, { minLength: 1, maxLength: 5 }), fc.nat(profiles.length - 1), fc.nat(choices.length - 1), fc.boolean(),
-      fc.option(fc.array(note, { maxLength: 20 }), { nil: undefined }), fc.nat(customers.length - 1), fc.boolean(),
-      (lines, p, c, credit, notes, k, undated) => {
+      fc.option(fc.array(note, { maxLength: 20 }), { nil: undefined }), fc.nat(customers.length - 1), fc.boolean(), withholding,
+      (lines, p, c, credit, notes, k, undated, withheld) => {
         const ctx: DeriveContext = context(profiles[p]!, { settings: choices[c] });
         const input = invoice(lines.map((entry, index) => ({ description: `Riga ${index + 1}`, ...Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined)) })), {
           ...(credit ? { type: 'credit_note', related_document: { number: '7', date: '2026-10-01' } } : {}),
-          ...(notes ? { notes } : {}), customer: customers[k], ...(undated ? { date: undefined } : {}),
+          ...(notes ? { notes } : {}), customer: customers[k], ...(undated ? { date: undefined } : {}), ...(withheld ? { overrides: { withholding: withheld } } : {}),
         });
         const first = derive(input, ctx);
         expect(first.invoice, JSON.stringify(first.errors)).toBeDefined();
         expect(totalsAreConsistent(first.invoice!.totals)).toBe(true);
+        // ImportoPagamento = ImportoTotaleDocumento − Σ ritenute; only the fees and a withheld cassa are in the base.
+        const doc = first.invoice!;
+        expect(sumAmounts([doc.totals.amount_payable, doc.totals.withholding])).toBe(doc.totals.document_total);
+        expect(doc.lines.every(line => line.withholding !== true || (!line.derived && line.counts_as_revenue && line.vat.nature !== 'N1'))).toBe(true);
+        if (doc.withholding_taxes.length === 0) expect(doc.lines.some(line => line.withholding) || doc.social_security.some(entry => entry.withholding)).toBe(false);
         for (const again of [invoiceToInput(first.invoice!), first.invoice!]) {
           const second = derive(again, ctx);
           expect(second.invoice).toEqual(first.invoice);

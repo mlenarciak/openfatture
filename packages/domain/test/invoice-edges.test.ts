@@ -109,15 +109,17 @@ describe('round trips keep the client\'s notes and fit the size cap', () => {
 });
 
 describe('fail closed where the engine does not derive yet', () => {
-  it('a forfettario invoice to an EU business is derivation.feature_pending (U-05, U-20), whatever the profile says', () => {
-    for (const profile of [forfettarioProfessional(), forfettarioProfessional({ eu_services_nature: 'N2.1', eu_services_reverse_charge_note: true })]) {
-      const result = derive(invoice([fee('1500.00')]), context(profile, { customer: foreignBusiness('DE') }));
-      expect(result.errors).toEqual([expect.objectContaining({ code: 'derivation.feature_pending', pointer: '/customer', target: 'input', uncertainty: 'U-05', params: expect.objectContaining({ feature: 'rf19_eu_b2b', planned_in: 'PR-17', uncertainties: ['U-05', 'U-20'] }) })]);
-    }
+  it('a business forfettario\'s invoice to an EU business is derivation.feature_pending (goods or services); a professional\'s is derived (PR-17)', () => {
+    const trader = derive(invoice([fee('1500.00')]), context(forfettarioTrader(), { customer: foreignBusiness('DE') }));
+    expect(trader.errors).toEqual([expect.objectContaining({ code: 'derivation.feature_pending', pointer: '/customer', target: 'input', params: { feature: 'rf19_eu_b2b_business', planned_in: 'backlog', country: 'DE' } })]);
+    expect(trader.errors[0]!.message.en).toContain('cannot tell them apart yet');
+    expect(derive(invoice([fee('1500.00')]), context(forfettarioProfessional(), { customer: foreignBusiness('DE') })).errors).toEqual([]);
     // Outside the EU there is no U-05 question: N2.2 and XXXXXXX.
     const swiss = derive(invoice([fee('1500.00')]), context(forfettarioProfessional(), { customer: foreignBusiness('CH') }));
     expect(swiss.errors).toEqual([]);
     expect(swiss.invoice).toMatchObject({ delivery: { recipient_code: 'XXXXXXX' }, lines: [expect.objectContaining({ vat: { rate: '0.00', nature: 'N2.2' } }), expect.anything()] });
+    expect(swiss.invoice!.notes.map(note => note.derived_by)).toEqual(['regime_wording', 'no_withholding_wording']);
+    expect(swiss.warnings.map(issue => issue.code)).not.toContain('eu_b2b.vies_registration');
     // An SRL to an EU business is not affected (its VAT rules are explicit on the lines).
     expect(derive(invoice([fee('100.00')]), context(srl(), { customer: foreignBusiness('DE') })).errors).toEqual([]);
   });
