@@ -12,4 +12,7 @@ export * from './identifiers.js';
 export * from './civil-date.js';
 
 // Parties, legal forms, two-tier fiscal profiles, developer presets and the sanitiser (PR-08).
+export * from './issues.js';
 export * from './sanitize.js';
+export * from './legal-forms.js';
+export * from './parties.js';
