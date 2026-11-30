@@ -53,7 +53,7 @@ Il piano conta **61 PR in 13 ondate**. Ogni PR lascia `main` verde e rilasciabil
 - **Branch e descrizione:** branch `feat/pr-NN-<slug>`, un worktree per PR. La descrizione contiene: obiettivo, ambito, fuori ambito, rilievi della revisione affrontati, fonti fiscali, prove dei test, **impatto sul deploy** (sintesi del diff CloudFormation, checklist delle risorse con stato, approvazione del proprietario sì/no), documentazione IT/EN.
 - **Dimensione:** obiettivo ≤ 800 righe modificate, esclusi file generati, fixture e lockfile.
 - **Prima del merge:** CI verde (`npm run check`, build Docker, `sdi:check`, `test:integration`, `infra:synth` con il test dei cicli tra stack, e2e, più i controlli che arrivano nel tempo) e una revisione avversariale completata e risolta. Finché il repository è privato questi controlli sono procedurali e obbligatori ([ADR-0011](adr/0011-procedural-merge-gating.md)).
-- **Lockfile:** i conflitti si risolvono con rebase e `npm install`, mai a mano. La CI usa `npm ci --ignore-scripts`.
+- **Lockfile:** i conflitti si risolvono con rebase e `npm install`, mai a mano. La CI usa `npm ci --ignore-scripts` (da PR-02 per il workflow principale).
 - **Feature flag:** ogni flusso visibile che attraversa più PR sta dietro un flag in `config.json`, così `main` non mostra mai un percorso a metà.
 - **Contenuti fiscali:** ogni regola ha una citazione nel codice (`source_url`) e un test; le voci [U] compaiono nel registro e nell'interfaccia.
 - **Accessibilità:** le PR web eseguono axe in entrambe le lingue; alcune richiedono anche un passaggio manuale con lettore di schermo.
