@@ -5,6 +5,7 @@ import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, aws_apigate
 import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack.js';
 import { deploymentCustomDomain, type CustomDomain } from './custom-domain.js';
+import { assertStackPrefix } from './log-groups.js';
 import { spaRouterCode } from './spa-router.js';
 import { assetCacheHeadersCode } from './asset-cache.js';
 import { alarmsTopic, DEFAULT_MONTHLY_BUDGET_USD, notify, opsMonitor, RESERVED_CONCURRENCY } from './operations.js';
@@ -39,6 +40,9 @@ export class ApplicationStack extends Stack {
   constructor(scope: Construct, id: string, props: ApplicationStackProps) {
     super(scope, id, props);
     const { data, stage } = props;
+    // Its log groups use the DataKey, which admits only generated names under this stage's prefix (ADR-0027).
+    assertStackPrefix(this.stackName, stage, 'ApplicationStack');
+    if (data.stage !== stage) throw new Error(`ApplicationStack ${this.stackName} (stage ${stage}) cannot use the ${data.stage} Data stack: its DataKey admits only ${data.stage} log groups (ADR-0027)`);
     const customDomain = deploymentCustomDomain(props.customDomain?.domainName, props.customDomain?.hostedZoneId, props.customDomain?.certificateArn);
     const multiTenant = props.multiTenant ?? true;
     if (Boolean(props.sdiOperatorTenantId) !== Boolean(props.sdiOperatorReadiness)) throw new Error('SdI operator tenant and readiness must be configured together');

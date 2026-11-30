@@ -36,6 +36,8 @@ interface World {
   answer?: string;
   env: NodeJS.ProcessEnv;
   logs: string[];
+  /** Log groups whose kmsKeyId is the key being deployed (logs describe-log-groups). */
+  keyLogGroups?: string[];
 }
 
 /** A clone of a local origin whose main holds the checked-in profile and .gitignore; the deployed state equals the synth. */
@@ -92,6 +94,7 @@ function io(w: World): DeployIo {
       deployedStack: name => structuredClone(w.deployed[name] ?? null),
       listImports: () => [], physicalId: (stack, id) => `${stack}-${id}`,
       table: () => ({ status: 'ACTIVE', indexes: [] }), sendingVerified: () => true,
+      keyArn: keyId => `arn:aws:kms:eu-south-1:${w.account}:key/${keyId}`, logGroupsUsingKey: () => w.keyLogGroups ?? [],
     }),
     cdk: args => fakeCdk(w, args),
     build: () => { w.builds += 1; },
@@ -192,6 +195,28 @@ test('owner-gated diffs need the owner at an interactive terminal and keep the b
   named.answer = 'anything';
   assert.equal(run(named), 0);
   assert.throws(() => run(named, 'deploy', '--owner-approved', diffSha(named)), /caller arn:aws:sts::509581811464:assumed-role\/Agent\/session is not one of the profile's ownerPrincipalArns/);
+});
+
+test('a narrower key policy is not deployed while a log group outside it uses the key (ADR-0027)', () => {
+  const w = world();
+  const logsStatement = (pattern: string) => ({ Effect: 'Allow', Principal: { Service: 'logs.eu-south-1.amazonaws.com' }, Action: ['kms:Encrypt*', 'kms:Decrypt*', 'kms:ReEncrypt*', 'kms:GenerateDataKey*', 'kms:Describe*'], Resource: '*', Condition: { ArnLike: { 'kms:EncryptionContext:aws:logs:arn': { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:logs:eu-south-1:${ACCOUNT}:log-group:${pattern}`]] } } } });
+  w.deployed[DATA]!.template.Resources!.DataKey17AFBB84.Properties!.KeyPolicy.Statement.push(logsStatement('*'));
+  w.synth[DATA].Resources!.DataKey17AFBB84.Properties!.KeyPolicy.Statement.push(logsStatement('Openfatture-prod-*'));
+  appChange(w);
+  w.synth[SDI].Resources!.Receiver.Properties!.DesiredCount = 2;
+  // The runbook plans Data alone: the pending App and SdiTest changes stay out of the diff and the deploy.
+  assert.equal(run(w, 'plan', '--stacks', 'Data'), 0);
+  assert.ok(w.logs.includes(`Changed stacks: ${DATA}`));
+  assert.ok(w.logs.includes(`  [gate] key-log-groups ${DATA}`));
+  assert.ok(!readFileSync(path.join(out(w), 'diff.txt'), 'utf8').includes(APP));
+  const sha = diffSha(w);
+  w.answer = `deploy ${sha.slice(0, 12)}`;
+  w.keyLogGroups = ['Openfatture-prod-App-ApiLogs3D05D88B-kjNo3gjk5zU1', 'other-workload-logs'];
+  assert.throws(() => run(w, 'deploy', '--owner-approved', sha), /deploy refused:\n {2}- log group other-workload-logs is encrypted with DataKey17AFBB84, but the new key policy refuses it/);
+  assert.deepEqual(deploys(w), []);
+  w.keyLogGroups = ['Openfatture-prod-App-ApiLogs3D05D88B-kjNo3gjk5zU1', 'Openfatture-prod-App-AccessLogs8B620ECA-CJZQ1LgfAL7m'];
+  assert.equal(run(w, 'deploy', '--owner-approved', sha), 0);
+  assert.deepEqual(deploys(w)[0].slice(0, 3), ['deploy', DATA, '--app']);
 });
 
 test('the next-step hint matches the diff: nothing to deploy, domain changes and blocked diffs', () => {

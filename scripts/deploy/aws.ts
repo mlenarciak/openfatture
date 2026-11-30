@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { arnLike } from '../../infra/src/log-groups.js';
 import type { CfnTemplate, Gate } from './preflight.js';
 
 /** Read-only AWS queries the deploy tooling needs. Never reads secret values. */
@@ -10,6 +11,10 @@ export interface AwsReader {
   physicalId(stack: string, logicalId: string): string;
   table(name: string): { status: string; indexes: Array<{ name: string; status: string }> };
   sendingVerified(identity: string): boolean;
+  /** kms describe-key: the key's ARN. */
+  keyArn(keyId: string): string;
+  /** logs describe-log-groups: names of the log groups whose `kmsKeyId` is this key (metadata only, never log events). */
+  logGroupsUsingKey(keyArn: string): string[];
 }
 
 export type CliRunner = (args: string[]) => string;
@@ -50,15 +55,45 @@ export function awsReader(run: CliRunner): AwsReader {
       return { status: table.TableStatus, indexes: (table.GlobalSecondaryIndexes ?? []).map((index: any) => ({ name: index.IndexName, status: index.IndexStatus })) };
     },
     sendingVerified: identity => json(['sesv2', 'get-email-identity', '--email-identity', identity]).VerifiedForSendingStatus === true,
+    keyArn: keyId => String(json(['kms', 'describe-key', '--key-id', keyId]).KeyMetadata.Arn),
+    logGroupsUsingKey: keyArn => (json(['logs', 'describe-log-groups']).logGroups ?? []).filter((group: any) => group.kmsKeyId === keyArn).map((group: any) => String(group.logGroupName)),
   };
 }
 
-/** Deploy-time gates (§4.7, §8.0): SES verified before an Identity-pool deploy; every index ACTIVE before a Data deploy. */
+/** A key-policy value built from pseudo parameters (`Fn::Join` of strings and `Ref AWS::…`); undefined otherwise. */
+function resolvePseudo(value: unknown, pseudo: Record<string, string>): string | undefined {
+  if (typeof value === 'string') return value;
+  const node = value as Record<string, any> | null;
+  if (node && typeof node.Ref === 'string') return pseudo[node.Ref];
+  if (node && Array.isArray(node['Fn::Join']) && Array.isArray(node['Fn::Join'][1])) {
+    const parts = (node['Fn::Join'][1] as unknown[]).map(part => resolvePseudo(part, pseudo));
+    return parts.every(part => part !== undefined) ? parts.join(String(node['Fn::Join'][0])) : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Deploy-time gates (§4.7, §8.0): SES verified before an Identity-pool deploy; every index ACTIVE before a Data
+ * deploy; and before a key-policy change, every log group already encrypted with the key still admitted (ADR-0027).
+ */
 export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
   const problems: string[] = [];
   for (const gate of gates) {
     if (gate.kind === 'ses-verified') {
       for (const identity of gate.identities) if (!aws.sendingVerified(identity)) problems.push(`SES identity ${identity} is not VerifiedForSendingStatus=true yet; deploy the user pool later`);
+    } else if (gate.kind === 'key-log-groups') {
+      for (const key of gate.keys) {
+        if (key.admits === 'all') continue;
+        const keyArn = aws.keyArn(aws.physicalId(gate.stack, key.logicalId));
+        const [, partition = '', , region = '', account = ''] = keyArn.split(':');
+        const patterns = key.admits.map(pattern => resolvePseudo(pattern, { 'AWS::Partition': partition, 'AWS::Region': region, 'AWS::AccountId': account }));
+        if (patterns.some(pattern => pattern === undefined)) { problems.push(`cannot resolve the CloudWatch Logs condition of ${key.logicalId} to check the log groups that use it`); continue; }
+        for (const name of aws.logGroupsUsingKey(keyArn)) {
+          if (!patterns.some(pattern => arnLike(pattern!, `arn:${partition}:logs:${region}:${account}:log-group:${name}`))) {
+            problems.push(`log group ${name} is encrypted with ${key.logicalId}, but the new key policy refuses it: it would stop ingesting and its events would become unreadable. Stop and ask the owner (ADR-0027)`);
+          }
+        }
+      }
     } else {
       for (const logicalId of gate.tables) {
         const table = aws.table(aws.physicalId(gate.stack, logicalId));

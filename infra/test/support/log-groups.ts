@@ -1,11 +1,13 @@
 /**
- * Offline model of the DataKey log-group condition (ARCH-08): IAM `ArnLike` matching and every log group a
- * synthesized template creates or writes to, with CloudFormation-generated names modelled from the stack name.
+ * Offline model of the DataKey log-group condition (ARCH-08): every log group a synthesized template creates or
+ * writes to, with CloudFormation-generated names modelled from the stack name, and the resolved key policy.
+ * IAM `ArnLike` matching lives in infra/src/log-groups.ts, shared with the deploy gate.
  */
 type Resource = { Type: string; Properties?: Record<string, any> };
 export type Template = { Resources?: Record<string, Resource> };
 export interface Env { account: string; region: string; partition?: string }
-export interface LogGroupUse { stack: string; source: string; name: string }
+/** `arn` is the log-group ARN the key's encryption context would carry (`…:log-group:<name>`, without `:*`). */
+export interface LogGroupUse { stack: string; source: string; name: string; arn: string }
 
 /** Wildcard part of a generated name: CloudFormation appends a random suffix (`-kjNo3gjk5zU1` in production). */
 const SUFFIX = 'GENERATED1234';
@@ -19,14 +21,8 @@ export function generatedName(stack: string, logicalId: string, maxLength: numbe
   return `${stack}-${logicalId.slice(0, room)}-${SUFFIX}`;
 }
 
-const glob = (part: string) => new RegExp(`^${part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`, 's');
-const arnParts = (value: string) => { const parts = value.split(':'); return parts.length < 6 ? undefined : [...parts.slice(0, 5), parts.slice(5).join(':')]; };
-
-/** IAM `ArnLike`: each of the six colon-delimited parts matches separately, case-sensitively, with `*` and `?`. */
-export function arnLike(pattern: string, arn: string): boolean {
-  const want = arnParts(pattern), got = arnParts(arn);
-  return !!want && !!got && want.every((part, index) => glob(part).test(got[index]!));
-}
+const isIntrinsic = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value)
+  && Object.keys(value).length === 1 && (Object.keys(value)[0] === 'Ref' || Object.keys(value)[0]!.startsWith('Fn::'));
 
 /** Resolves the intrinsic functions a log-group name or ARN is built from; anything else throws. */
 function resolver(stack: string, template: Template, env: Env) {
@@ -40,8 +36,8 @@ function resolver(stack: string, template: Template, env: Env) {
   };
   const resolve = (value: unknown): string => {
     if (typeof value === 'string') return value;
-    const node = value as Record<string, any>;
-    if (node && typeof node === 'object' && !Array.isArray(node) && Object.keys(node).length === 1) {
+    if (isIntrinsic(value)) {
+      const node = value;
       if ('Ref' in node) return pseudo[node.Ref] ?? nameOf(node.Ref);
       if ('Fn::Join' in node) return (node['Fn::Join'][1] as unknown[]).map(resolve).join(node['Fn::Join'][0]);
       if ('Fn::GetAtt' in node && resources[node['Fn::GetAtt'][0]]?.Type === 'AWS::Logs::LogGroup' && node['Fn::GetAtt'][1] === 'Arn') {
@@ -50,50 +46,88 @@ function resolver(stack: string, template: Template, env: Env) {
     }
     throw new Error(`${stack}: cannot resolve ${JSON.stringify(value)} to a log-group name; use a literal or a reference to a log group of the stack`);
   };
-  return resolve;
+  /** Does this value reference a log group: a log-group ARN text, or a Ref/GetAtt of an AWS::Logs::LogGroup? */
+  const mentionsLogGroup = (value: unknown): boolean => {
+    if (typeof value === 'string') return value.includes(':log-group:');
+    if (Array.isArray(value)) return value.some(mentionsLogGroup);
+    if (!value || typeof value !== 'object') return false;
+    const node = value as Record<string, any>;
+    const target = node.Ref ?? (Array.isArray(node['Fn::GetAtt']) ? node['Fn::GetAtt'][0] : undefined);
+    return (typeof target === 'string' && resources[target]?.Type === 'AWS::Logs::LogGroup') || Object.values(node).some(mentionsLogGroup);
+  };
+  /** Resolves every intrinsic inside a value (a key-policy statement, for example). */
+  const resolveDeep = (value: unknown): unknown => {
+    if (isIntrinsic(value)) return resolve(value);
+    if (Array.isArray(value)) return value.map(resolveDeep);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveDeep(item)]));
+    return value;
+  };
+  return { resolve, mentionsLogGroup, resolveDeep };
 }
 
-/** A log-group name from either a name or a log-group ARN (`…:log-group:<name>` or `…:log-group:<name>:*`). */
-const groupName = (value: string) => (value.startsWith('arn:') ? value.replace(/^(?:[^:]*:){5}log-group:/, '').replace(/:\*$/, '') : value);
-/** Properties that name a log group a resource writes to (Lambda LoggingConfig, ECS awslogs, LogRetention, flow logs, …). */
-const LOG_GROUP_KEYS = new Set(['LogGroup', 'LogGroupName', 'LogGroupArn', 'CloudWatchLogsLogGroupArn', 'awslogs-group']);
+const LOG_GROUP_ARN = /^arn:[^:]+:logs:[^:]*:[^:]*:log-group:/;
+/** Properties whose value names a log group, as a name or an ARN (Lambda LoggingConfig, ECS awslogs and ECS Exec, LogRetention, metric and subscription filters, CloudTrail, …). */
+const LOG_GROUP_KEYS = new Set(['LogGroup', 'LogGroupName', 'LogGroupArn', 'CloudWatchLogsLogGroupArn', 'CloudWatchLogGroupName', 'awslogs-group']);
+/** CodeBuild `LogsConfig.CloudWatchLogs.GroupName`: `GroupName` alone also names IAM groups and security groups. */
+const PARENT_LOG_GROUP_KEYS: Partial<Record<string, string>> = { GroupName: 'CloudWatchLogs' };
+/** Policy documents name log groups they grant on, not log groups anything writes to. */
+const POLICY_KEYS = new Set(['PolicyDocument', 'AssumeRolePolicyDocument', 'KeyPolicy']);
 
 /**
- * Every log group a template creates or writes to: each `AWS::Logs::LogGroup` (explicit or generated name), each
- * log-group property of any other resource, and the implicit `/aws/lambda/<function name>` group of every Lambda
- * function without an explicit `LoggingConfig.LogGroup`.
+ * Every log group a template creates or writes to: each `AWS::Logs::LogGroup` (explicit or generated name); each
+ * log-group property of any other resource; any other property value that is, or resolves to, a log-group ARN
+ * (`AccessLogSettings.DestinationArn`, flow-log `LogDestination`, …), outside policy documents; and the implicit
+ * `/aws/lambda/<function name>` group of every Lambda function without an explicit `LoggingConfig.LogGroup`.
  */
 export function logGroupUses(stack: string, template: Template, env: Env): LogGroupUse[] {
-  const resolve = resolver(stack, template, env);
+  const { resolve, mentionsLogGroup } = resolver(stack, template, env);
   const uses: LogGroupUse[] = [];
-  const scan = (value: unknown, source: string): void => {
-    if (Array.isArray(value)) { value.forEach(item => scan(item, source)); return; }
+  const add = (source: string, value: string) => {
+    if (LOG_GROUP_ARN.test(value)) {
+      const arn = value.replace(/:\*$/, '');
+      uses.push({ stack, source, name: arn.replace(/^(?:[^:]*:){5}log-group:/, ''), arn });
+    } else {
+      uses.push({ stack, source, name: value, arn: `arn:${env.partition ?? 'aws'}:logs:${env.region}:${env.account}:log-group:${value}` });
+    }
+  };
+  const scan = (value: unknown, source: string, parent?: string): void => {
+    if (Array.isArray(value)) { value.forEach(item => scan(item, source, parent)); return; }
+    if (isIntrinsic(value) || typeof value === 'string') {
+      if (mentionsLogGroup(value)) { const resolved = resolve(value); if (LOG_GROUP_ARN.test(resolved)) add(source, resolved); }
+      return;
+    }
     if (!value || typeof value !== 'object') return;
     for (const [key, item] of Object.entries(value)) {
-      if (LOG_GROUP_KEYS.has(key)) uses.push({ stack, source: `${source}.${key}`, name: groupName(resolve(item)) });
-      else scan(item, source);
+      if (POLICY_KEYS.has(key)) continue;
+      if (LOG_GROUP_KEYS.has(key) || (parent !== undefined && PARENT_LOG_GROUP_KEYS[key] === parent)) add(`${source}.${key}`, resolve(item));
+      else scan(item, `${source}.${key}`, key);
     }
   };
   for (const [logicalId, resource] of Object.entries(template.Resources ?? {})) {
     if (resource.Type === 'AWS::Logs::LogGroup') {
-      uses.push({ stack, source: logicalId, name: resource.Properties?.LogGroupName !== undefined ? resolve(resource.Properties.LogGroupName) : generatedName(stack, logicalId, 512) });
+      add(logicalId, resource.Properties?.LogGroupName !== undefined ? resolve(resource.Properties.LogGroupName) : generatedName(stack, logicalId, 512));
       continue;
     }
     scan(resource.Properties, logicalId);
     if (resource.Type === 'AWS::Lambda::Function' && resource.Properties?.LoggingConfig?.LogGroup === undefined) {
       const functionName = resource.Properties?.FunctionName !== undefined ? resolve(resource.Properties.FunctionName) : generatedName(stack, logicalId, 64);
-      uses.push({ stack, source: `${logicalId} (implicit Lambda group)`, name: `/aws/lambda/${functionName}` });
+      add(`${logicalId} (implicit Lambda group)`, `/aws/lambda/${functionName}`);
     }
   }
   return uses;
 }
 
-/** The `kms:EncryptionContext:aws:logs:arn` patterns of the CloudWatch Logs statements in a key policy, resolved. */
-export function logsKeyPolicyPatterns(stack: string, template: Template, keyLogicalId: string, env: Env): { patterns: string[]; statements: any[] } {
+/**
+ * The resolved key policy of a KMS key, and the statements that concern CloudWatch Logs: a `logs.` service
+ * principal, a public principal, or a condition that mentions CloudWatch Logs (`kms:ViaService`, the
+ * `aws:logs:arn` encryption context). `patterns` are the `kms:EncryptionContext:aws:logs:arn` ArnLike values.
+ */
+export function dataKeyPolicy(stack: string, template: Template, keyLogicalId: string, env: Env): { statements: any[]; logsStatements: any[]; patterns: string[] } {
   const key = template.Resources?.[keyLogicalId];
   if (key?.Type !== 'AWS::KMS::Key') throw new Error(`${stack}: ${keyLogicalId} is not a KMS key`);
-  const resolve = resolver(stack, template, env);
-  const statements = (key.Properties?.KeyPolicy?.Statement ?? []).filter((statement: any) => JSON.stringify(statement.Principal ?? {}).includes('logs.'));
-  const patterns = statements.flatMap((statement: any) => [statement.Condition?.ArnLike?.['kms:EncryptionContext:aws:logs:arn'] ?? []].flat().map(resolve));
-  return { patterns, statements };
+  const statements = resolver(stack, template, env).resolveDeep(key.Properties?.KeyPolicy?.Statement ?? []) as any[];
+  const publicPrincipal = (principal: unknown) => principal === '*' || JSON.stringify(principal ?? null).includes('"*"');
+  const logsStatements = statements.filter(statement => JSON.stringify(statement.Principal ?? {}).includes('logs.') || publicPrincipal(statement.Principal) || /logs[.:]/.test(JSON.stringify(statement.Condition ?? {})));
+  const patterns = logsStatements.flatMap(statement => [statement.Condition?.ArnLike?.['kms:EncryptionContext:aws:logs:arn'] ?? []].flat() as string[]);
+  return { statements, logsStatements, patterns };
 }
