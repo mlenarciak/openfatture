@@ -4,17 +4,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { App, aws_lambda as lambda } from 'aws-cdk-lib';
+import { App } from 'aws-cdk-lib';
 import { buildOpenfattureApp } from '../src/build-app.js';
 import { loadDeployProfile, PROFILE_MARKER, profileDigest } from '../src/deploy-profile.js';
 import { DEFAULT_OUT, resolveOutDir } from '../../scripts/deploy-prod.js';
-import { profileFile, synthProfile, syntheticReadinessFile } from './support/synth-profile.js';
+import { inlineCode, profileFile, synthProfile, syntheticProfileEnv } from './support/synth-profile.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = { account: '509581811464', region: 'eu-south-1' };
 
 test('stage=prod synthesizes only with the checked-in profile and the deploy:prod marker (no hand-typed prod deploys)', () => {
-  const profileEnv = { OPENFATTURE_SDI_READINESS_FILE: syntheticReadinessFile() };
+  const profileEnv = syntheticProfileEnv();
   const profile = loadDeployProfile(profileFile, profileEnv);
   const build = (context: Record<string, string>) => buildOpenfattureApp(new App({ context }), env, { profileEnv });
   assert.throws(() => build({ stage: 'prod' }), /stage=prod is synthesized only by `npm run deploy:prod`.*context publicDemo differs/);
@@ -23,7 +23,7 @@ test('stage=prod synthesizes only with the checked-in profile and the deploy:pro
   assert.throws(() => build({ ...profile.context, sdiOperatorTenantId: 'other', [PROFILE_MARKER]: profileDigest(profile) }), /context sdiOperatorTenantId differs/);
   const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-dev-web-'));
   writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
-  assert.doesNotThrow(() => buildOpenfattureApp(new App({ context: { stage: 'dev' } }), env, { webDirectory, apiCode: lambda.Code.fromInline('exports.handler=async()=>({})') }), 'dev and CI synthesis are unchanged');
+  assert.doesNotThrow(() => buildOpenfattureApp(new App({ context: { stage: 'dev' } }), env, { webDirectory, apiCode: inlineCode(), opsCode: inlineCode() }), 'dev and CI synthesis are unchanged');
 });
 
 /** The SdiTest container asset: its source hash and staged build context. */

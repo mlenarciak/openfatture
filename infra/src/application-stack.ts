@@ -6,9 +6,14 @@ import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack.js';
 import { deploymentCustomDomain, type CustomDomain } from './custom-domain.js';
 import { spaRouterCode } from './spa-router.js';
+import { assetCacheHeadersCode } from './asset-cache.js';
+import { alarmsTopic, DEFAULT_MONTHLY_BUDGET_USD, notify, opsMonitor, RESERVED_CONCURRENCY } from './operations.js';
+import type { ExpiryChecks } from './ops-context.js';
 import type { SdiOperatorReadiness } from '../../packages/domain/src/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+/** Powerful browser features the app never uses (it uses the clipboard, which stays allowed for itself). */
+export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), browsing-topics=()';
 interface ApplicationStackProps extends StackProps {
   data: DataStack;
   stage: 'dev' | 'prod';
@@ -19,8 +24,14 @@ interface ApplicationStackProps extends StackProps {
   customDomain?: CustomDomain;
   sdiOperatorTenantId?: string;
   sdiOperatorReadiness?: SdiOperatorReadiness;
-  /** Unit tests supply tiny local assets; production always bundles the real handler. */
+  /** Subscribed to the alarms topic; supplied only through the environment (OPENFATTURE_ALARM_EMAIL). */
+  alarmEmail?: string;
+  /** Certificates and SdI TEST pins the daily ops Lambda watches (infra/src/ops-context.ts). */
+  expiryChecks?: ExpiryChecks;
+  monthlyBudgetUsd?: number;
+  /** Unit tests supply tiny local assets; production always bundles the real handlers. */
   apiCode?: lambda.Code;
+  opsCode?: lambda.Code;
   webDirectory?: string;
 }
 
@@ -44,27 +55,59 @@ export class ApplicationStack extends Stack {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       code: cloudfront.FunctionCode.fromInline(spaRouterCode(customDomain?.domainName)),
     });
-    const headers = new cloudfront.ResponseHeadersPolicy(this, 'WebHeaders', {
-      securityHeadersBehavior: {
-        contentTypeOptions: { override: true },
-        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
-        referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN, override: true },
-        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
-        contentSecurityPolicy: {
-          contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.amazoncognito.com",
-          override: true,
-        },
+    const securityHeadersBehavior: cloudfront.ResponseSecurityHeadersBehavior = {
+      contentTypeOptions: { override: true },
+      frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
+      referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN, override: true },
+      strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
+      contentSecurityPolicy: {
+        contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.amazoncognito.com",
+        override: true,
       },
+    };
+    // Sign-in is a full-page redirect, so same-origin COOP breaks no flow; the app uses only the clipboard among powerful features.
+    const isolationHeaders: cloudfront.ResponseCustomHeader[] = [
+      { header: 'Permissions-Policy', value: PERMISSIONS_POLICY, override: true },
+      { header: 'Cross-Origin-Opener-Policy', value: 'same-origin', override: true },
+    ];
+    // Objects are uploaded as no-cache; this override is defence in depth for every behaviour but /assets/*.
+    const headers = new cloudfront.ResponseHeadersPolicy(this, 'WebHeaders', {
+      securityHeadersBehavior,
+      customHeadersBehavior: { customHeaders: [...isolationHeaders, { header: 'Cache-Control', value: 'no-cache', override: true }] },
+    });
+    // No Cache-Control here: custom headers apply to error responses too, and a missing asset must not be cached for a year.
+    const assetHeaders = new cloudfront.ResponseHeadersPolicy(this, 'AssetHeaders', { securityHeadersBehavior, customHeadersBehavior: { customHeaders: isolationHeaders } });
+    // The edge keeps hashed assets and fonts for a year although the objects say no-cache (a minimum TTL above 0 wins);
+    // each deploy invalidates /*. Origin errors keep CloudFront's 10-second error caching.
+    const assetCache = new cloudfront.CachePolicy(this, 'AssetCache', {
+      comment: 'OpenFatture hashed assets and fonts: one year at the edge; deploys invalidate /*',
+      minTtl: Duration.days(365), defaultTtl: Duration.days(365), maxTtl: Duration.days(365),
+      enableAcceptEncodingGzip: true, enableAcceptEncodingBrotli: true,
+      headerBehavior: cloudfront.CacheHeaderBehavior.none(), queryStringBehavior: cloudfront.CacheQueryStringBehavior.none(), cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+    });
+    const immutableAssets = new cloudfront.Function(this, 'AssetCacheHeaders', {
+      runtime: cloudfront.FunctionRuntime.JS_2_0, comment: 'Immutable Cache-Control on successful /assets/* responses only',
+      code: cloudfront.FunctionCode.fromInline(assetCacheHeadersCode()),
+    });
+    const webOrigin = origins.S3BucketOrigin.withOriginAccessControl(web);
+    const cachedBehavior = (responseHeadersPolicy: cloudfront.IResponseHeadersPolicy, functionAssociations?: cloudfront.FunctionAssociation[]): cloudfront.BehaviorOptions => ({
+      origin: webOrigin, viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      cachePolicy: assetCache, responseHeadersPolicy, compress: true, ...(functionAssociations ? { functionAssociations } : {}),
     });
     const distribution = new cloudfront.Distribution(this, 'WebDistribution', {
       defaultRootObject: 'index.html',
       ...(customDomain ? { domainNames: [customDomain.domainName], certificate: acm.Certificate.fromCertificateArn(this, 'WebCertificate', customDomain.certificateArn) } : {}),
       defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(web),
+        origin: webOrigin,
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
         responseHeadersPolicy: headers,
         functionAssociations: [{ eventType: cloudfront.FunctionEventType.VIEWER_REQUEST, function: routeRewrite }],
+      },
+      // Vite's content-hashed bundles are immutable in browsers; /fonts/* is not hashed, so browsers revalidate it against the edge cache.
+      additionalBehaviors: {
+        '/assets/*': cachedBehavior(assetHeaders, [{ eventType: cloudfront.FunctionEventType.VIEWER_RESPONSE, function: immutableAssets }]),
+        '/fonts/*': cachedBehavior(headers),
       },
     });
     const cloudFrontUrl = `https://${distribution.distributionDomainName}`;
@@ -98,7 +141,7 @@ export class ApplicationStack extends Stack {
     const functionProps: Omit<lambda.FunctionProps, 'code' | 'handler'> = {
       runtime: lambda.Runtime.NODEJS_24_X, architecture: lambda.Architecture.ARM_64,
       memorySize: 512, timeout: Duration.seconds(29), logGroup: apiLogs,
-      tracing: lambda.Tracing.ACTIVE,
+      tracing: lambda.Tracing.ACTIVE, reservedConcurrentExecutions: RESERVED_CONCURRENCY.api,
       environment: {
         NODE_ENV: 'production', AUTH_MODE: 'cognito', TABLE_NAME: data.table.tableName,
         COGNITO_USER_POOL_ID: data.userPool.userPoolId, COGNITO_CLIENT_ID: client.userPoolClientId,
@@ -133,14 +176,22 @@ export class ApplicationStack extends Stack {
       throttle: { burstLimit: 50, rateLimit: 25 },
       accessLogSettings: { destination: new apigw.LogGroupLogDestination(accessLogs), format: restapigw.AccessLogFormat.custom(JSON.stringify({ requestId: '$context.requestId', status: '$context.status', route: '$context.routeKey', latency: '$context.responseLatency', integrationStatus: '$context.integrationStatus' })) },
     });
-    new cloudwatch.Alarm(this, 'HttpServerErrors', { metric: api.metricServerError(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING });
-    new cloudwatch.Alarm(this, 'ApiErrors', { metric: apiFunction.metricErrors(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING });
-    new cloudwatch.Alarm(this, 'OutboxDeadLetters', { metric: data.outboxDlq.metricApproximateNumberOfMessagesVisible(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING });
+    const alarms = alarmsTopic(this, stage, props.alarmEmail);
+    notify(alarms,
+      new cloudwatch.Alarm(this, 'HttpServerErrors', { metric: api.metricServerError(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: errori 5xx dell\'API HTTP, leggi AccessLogs e ApiLogs. EN: HTTP API 5xx errors, read AccessLogs and ApiLogs.' }),
+      new cloudwatch.Alarm(this, 'ApiErrors', { metric: apiFunction.metricErrors(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: errori della Lambda API, leggi ApiLogs. EN: API Lambda errors, read ApiLogs.' }),
+      new cloudwatch.Alarm(this, 'OutboxDeadLetters', { metric: data.outboxDlq.metricApproximateNumberOfMessagesVisible(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: messaggi nella dead-letter queue dell\'outbox; ispeziona il messaggio nella coda DLQ dalla console SQS, nessun consumer esiste ancora. EN: messages in the outbox dead-letter queue; inspect the message in the DLQ from the SQS console, no consumer exists yet.' }),
+      // Reserved concurrency caps the API: reaching the cap is an incident, not a silent 429.
+      new cloudwatch.Alarm(this, 'ApiThrottles', { alarmName: `openfatture-${stage}-api-throttles`, metric: apiFunction.metricThrottles(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: `IT: l'API ha raggiunto la concorrenza riservata (${RESERVED_CONCURRENCY.api}); leggi AccessLogs per un picco di richieste e alza la riserva solo nel limite di 150 (infra/README.md). EN: the API reached its reserved concurrency (${RESERVED_CONCURRENCY.api}); read AccessLogs for a request flood and raise the reservation only within the 150 limit (infra/README.md).` }),
+    );
+    const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks: props.expiryChecks ?? { certificates: [], pins: [] }, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
     const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, auth: { mode: 'cognito', domain: domain.baseUrl(), clientId: client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
     new deployment.BucketDeployment(this, 'WebDeployment', {
       sources: [deployment.Source.asset(webDirectory), deployment.Source.jsonData('config.json', config)],
       destinationBucket: web, distribution, distributionPaths: ['/*'], prune: true,
+      // Safe by default: only successful /assets/* responses become immutable, at the edge (infra/src/asset-cache.ts).
       cacheControl: [deployment.CacheControl.noCache()],
+      logGroup: new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN }),
     });
     new CfnOutput(this, 'WebUrl', { value: webUrl });
     if (customDomain) new CfnOutput(this, 'CloudFrontUrl', { value: cloudFrontUrl });
@@ -151,5 +202,7 @@ export class ApplicationStack extends Stack {
     new CfnOutput(this, 'TableName', { value: data.table.tableName });
     new CfnOutput(this, 'ArtifactsBucket', { value: data.artifacts.bucketName });
     new CfnOutput(this, 'OutboxQueueUrl', { value: data.outbox.queueUrl });
+    new CfnOutput(this, 'AlarmTopicArn', { value: alarms.topicArn });
+    new CfnOutput(this, 'OpsFunctionName', { value: ops.functionName });
   }
 }

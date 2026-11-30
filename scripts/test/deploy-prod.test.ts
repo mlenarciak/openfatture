@@ -53,7 +53,7 @@ function world(): World {
   const synth = { [DATA]: load('data.template.json'), [APP]: load('app.template.json'), [SDI]: { Resources: { Receiver: { Type: 'AWS::ECS::Service', Properties: { DesiredCount: 1 } } } } as CfnTemplate };
   const protection: Record<string, boolean> = { [DATA]: true, [APP]: false, [SDI]: true };
   const deployed = Object.fromEntries(Object.entries(synth).map(([name, template]) => [name, { template: structuredClone(template), status: 'UPDATE_COMPLETE', terminationProtection: protection[name] }]));
-  return { root, synth, protection, environment: `aws://${ACCOUNT}/eu-south-1`, deployed, calls: [], builds: 0, account: ACCOUNT, arn: `arn:aws:sts::${ACCOUNT}:assumed-role/Agent/session`, env: { OPENFATTURE_SDI_READINESS_FILE: readiness }, logs: [] };
+  return { root, synth, protection, environment: `aws://${ACCOUNT}/eu-south-1`, deployed, calls: [], builds: 0, account: ACCOUNT, arn: `arn:aws:sts::${ACCOUNT}:assumed-role/Agent/session`, env: { OPENFATTURE_SDI_READINESS_FILE: readiness, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' }, logs: [] };
 }
 
 const option = (args: string[], name: string) => args[args.indexOf(name) + 1];
@@ -118,7 +118,7 @@ test('plan writes its evidence under infra/cdk.out/prod; an App-only diff deploy
   const sha = diffSha(w);
   assert.match(readFileSync(path.join(out(w), 'diff.txt'), 'utf8'), /\[~\] AWS::Lambda::Function ApiF70053CD/);
   assert.ok(w.logs.includes(`  npm run deploy:prod -- deploy --reviewed ${sha}`), w.logs.join('\n'));
-  assert.ok(w.logs.some(line => line.includes('OPENFATTURE_SDI_READINESS_FILE set to the same value, OPENFATTURE_ALARM_EMAIL unset')));
+  assert.ok(w.logs.some(line => line.includes('OPENFATTURE_SDI_READINESS_FILE set to the same value, OPENFATTURE_ALARM_EMAIL set to the same value')));
   const planned = readFileSync(path.join(out(w), 'diff.txt'), 'utf8');
 
   assert.equal(run(w, 'deploy', '--reviewed', sha), 0);
@@ -136,8 +136,11 @@ test('deploy refuses a wrong sha, a changed commit, assembly, environment or dep
   assert.throws(() => run(w, 'plan', '--reviewed', sha), /--reviewed is not a plan option/);
   assert.throws(() => run(w, 'deploy', '--reviewed', 'b'.repeat(64)), /--reviewed does not match/);
   assert.throws(() => run(w, 'deploy', '--owner-approved', 'b'.repeat(64)), /--owner-approved does not match/);
-  w.env = { ...w.env, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' };
-  assert.throws(() => run(w, 'deploy', '--reviewed', sha), /same OPENFATTURE_SDI_READINESS_FILE and OPENFATTURE_ALARM_EMAIL/);
+  // Both variables are required (PR-04 made the alarms address required), so neither can be dropped between plan and deploy.
+  const { OPENFATTURE_ALARM_EMAIL: alarms, ...withoutAlarms } = w.env;
+  w.env = withoutAlarms;
+  assert.throws(() => run(w, 'deploy', '--reviewed', sha), /set OPENFATTURE_ALARM_EMAIL \(alarmEmail\)/);
+  w.env = { ...withoutAlarms, OPENFATTURE_ALARM_EMAIL: alarms };
   w.account = '111111111111';
   assert.throws(() => run(w, 'deploy', '--reviewed', sha), /credentials are for account 111111111111/);
 

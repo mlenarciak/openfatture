@@ -6,10 +6,12 @@ import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
 import { SdiTestGatewayStack } from './sdi-gateway-stack.js';
 import { assertProfileContext } from './deploy-profile.js';
+import { deploymentAlarmEmail, deploymentExpiryChecks } from './ops-context.js';
 
 /** Offline tests replace bundled code, built web assets and the Docker image; deployments never pass these. */
 export interface BuildOverrides {
   apiCode?: lambda.Code;
+  opsCode?: lambda.Code;
   webDirectory?: string;
   sdiContainerImage?: ecs.ContainerImage;
   /** The environment the prod profile's private values are read from (default process.env). */
@@ -31,8 +33,14 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   const sdiOperator = deploymentSdiOperator(context('sdiOperatorTenantId'), context('sdiReadinessFile'));
   const sdiGateway = deploymentSdiGateway(context, env.region ?? 'eu-south-1', env.account);
   if (sdiGateway && stage !== 'prod') throw new Error('The shared sdi.openfatture.com TEST endpoint requires stage=prod');
+  const alarmEmail = deploymentAlarmEmail(context('alarmEmail'));
+  const expiryChecks = deploymentExpiryChecks(context, customDomain, sdiGateway);
   const data = new DataStack(app, `Openfatture-${stage}-Data`, { env, terminationProtection: stage === 'prod', description: 'Openfatture retained company data and identities' });
-  const application = new ApplicationStack(app, `Openfatture-${stage}-App`, { env, data, stage, ...features, ...sdiOperator, publicDemo, customDomain, apiCode: overrides.apiCode, webDirectory: overrides.webDirectory, description: 'Openfatture web application and protected API' });
+  const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
+    env, data, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
+    apiCode: overrides.apiCode, opsCode: overrides.opsCode, webDirectory: overrides.webDirectory,
+    terminationProtection: stage === 'prod', description: 'Openfatture web application and protected API',
+  });
   const sdiTest = sdiGateway ? new SdiTestGatewayStack(app, `Openfatture-${stage}-SdiTest`, { env, config: sdiGateway, containerImage: overrides.sdiContainerImage, terminationProtection: true, description: 'Openfatture isolated SdI TEST-only mTLS SOAP inbox' }) : undefined;
   Tags.of(app).add('Application', 'openfatture');
   Tags.of(app).add('Environment', stage);

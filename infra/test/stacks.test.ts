@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { App, aws_lambda as lambda } from 'aws-cdk-lib';
+import { App } from 'aws-cdk-lib';
 import { Template, Match } from 'aws-cdk-lib/assertions';
 import { DataStack } from '../src/data-stack.js';
 import { deploymentFeatures, publicDemoFeature } from '../src/features.js';
@@ -11,6 +11,7 @@ import { ApplicationStack } from '../src/application-stack.js';
 import { deploymentCustomDomain } from '../src/custom-domain.js';
 import { spaRouterCode } from '../src/spa-router.js';
 import { runInNewContext } from 'node:vm';
+import { inlineCode } from './support/synth-profile.js';
 
 function assertApiPreflightBoundary(template: Template) {
   template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
@@ -32,7 +33,7 @@ test('cloud deployment retains company data, restricts API access and serves onl
   const data = new DataStack(app, 'TestData', { env, terminationProtection: true });
   const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-infra-'));
   writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
-  const application = new ApplicationStack(app, 'TestApp', { env, data, stage: 'prod', multiTenant: false, selfHostedCompanyId: 'acme', publicDemo: true, webDirectory, apiCode: lambda.Code.fromInline('exports.handler=async()=>({statusCode:200,body:"ok"})') });
+  const application = new ApplicationStack(app, 'TestApp', { env, data, stage: 'prod', multiTenant: false, selfHostedCompanyId: 'acme', publicDemo: true, webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
   const d = Template.fromStack(data);
   d.hasResource('AWS::DynamoDB::Table', { DeletionPolicy: 'Retain', Properties: Match.objectLike({ DeletionProtectionEnabled: true, PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true } }) });
   d.hasResourceProperties('AWS::Cognito::UserPool', { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
@@ -88,7 +89,7 @@ test('custom domain attaches TLS and A plus AAAA aliases and keeps auth and API 
   const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-web-test-'));
   writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
   const customDomain = deploymentCustomDomain('openfatture.it', 'Z1234567890', certificateArn)!;
-  const application = new ApplicationStack(app, 'DomainApp', { env, data, stage: 'prod', customDomain, webDirectory, apiCode: lambda.Code.fromInline('exports.handler=async()=>({statusCode:200,body:"ok"})') });
+  const application = new ApplicationStack(app, 'DomainApp', { env, data, stage: 'prod', customDomain, webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
   const template = Template.fromStack(application);
   assertApiPreflightBoundary(template);
   template.hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({ Aliases: ['openfatture.it'], IPV6Enabled: true, ViewerCertificate: Match.objectLike({ AcmCertificateArn: certificateArn, SslSupportMethod: 'sni-only' }) }) });
