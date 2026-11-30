@@ -30,7 +30,7 @@ function assertApiPreflightBoundary(template: Template) {
 test('cloud deployment retains company data, restricts API access and serves only private S3 origins', () => {
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-synth-test-')) });
   const env = { account: '111111111111', region: 'eu-south-1' };
-  const data = new DataStack(app, 'TestData', { env, terminationProtection: true });
+  const data = new DataStack(app, 'TestData', { env, stage: 'prod', terminationProtection: true });
   const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-infra-'));
   writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
   const application = new ApplicationStack(app, 'TestApp', { env, data, stage: 'prod', multiTenant: false, selfHostedCompanyId: 'acme', publicDemo: true, webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
@@ -85,7 +85,7 @@ test('custom DNS requires all context values and an ACM certificate in us-east-1
 test('custom domain attaches TLS and A plus AAAA aliases and keeps auth and API origins aligned', () => {
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-domain-test-')) });
   const env = { account: '111111111111', region: 'eu-south-1' };
-  const data = new DataStack(app, 'DomainData', { env });
+  const data = new DataStack(app, 'DomainData', { env, stage: 'prod' });
   const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-web-test-'));
   writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
   const customDomain = deploymentCustomDomain('openfatture.it', 'Z1234567890', certificateArn)!;
