@@ -17,7 +17,7 @@ import type { CfnTemplate } from '../deploy/preflight.js';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const fixtures = path.join(repo, 'scripts/test/fixtures');
 const load = (name: string): CfnTemplate => JSON.parse(readFileSync(path.join(fixtures, name), 'utf8'));
-const DATA = 'Openfatture-prod-Data', APP = 'Openfatture-prod-App', SDI = 'Openfatture-prod-SdiTest';
+const DATA = 'Openfatture-prod-Data', IDENTITY = 'Openfatture-prod-Identity', APP = 'Openfatture-prod-App', SDI = 'Openfatture-prod-SdiTest';
 const ACCOUNT = '509581811464';
 const readiness = syntheticReadinessFile();
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Deploy Test', '-c', 'user.email=deploy@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
@@ -42,6 +42,12 @@ interface World {
   now?: Date;
 }
 
+/** The PR-07 Identity stack, reduced to its SES identity and one DNS record. */
+const identityTemplate = (): CfnTemplate => ({ Resources: {
+  SesIdentity3ED17C37: { Type: 'AWS::SES::EmailIdentity', Properties: { EmailIdentity: 'openfatture.com' }, DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain', Metadata: { 'aws:cdk:path': `${IDENTITY}/SesIdentity/Resource` } },
+  Dmarc65510571: { Type: 'AWS::Route53::RecordSet', Properties: { Name: '_dmarc.openfatture.com.', Type: 'TXT', ResourceRecords: ['"v=DMARC1; p=reject"'] } },
+} });
+
 /** A clone of a local origin whose main holds the checked-in profile and .gitignore; the deployed state equals the synth. */
 function world(): World {
   const base = mkdtempSync(path.join(os.tmpdir(), 'openfatture-deploy-'));
@@ -54,8 +60,8 @@ function world(): World {
   copyFileSync(path.join(repo, 'infra/deploy/prod.context.json'), path.join(root, 'infra/deploy/prod.context.json'));
   copyFileSync(path.join(repo, '.gitignore'), path.join(root, '.gitignore'));
   git(root, 'add', '.'); git(root, 'commit', '--quiet', '-m', 'profile'); git(root, 'push', '--quiet', '-u', 'origin', 'main');
-  const synth = { [DATA]: load('data.template.json'), [APP]: load('app.template.json'), [SDI]: { Resources: { Receiver: { Type: 'AWS::ECS::Service', Properties: { DesiredCount: 1 } } } } as CfnTemplate };
-  const protection: Record<string, boolean> = { [DATA]: true, [APP]: false, [SDI]: true };
+  const synth = { [DATA]: load('data.template.json'), [IDENTITY]: identityTemplate(), [APP]: load('app.template.json'), [SDI]: { Resources: { Receiver: { Type: 'AWS::ECS::Service', Properties: { DesiredCount: 1 } } } } as CfnTemplate };
+  const protection: Record<string, boolean> = { [DATA]: true, [IDENTITY]: true, [APP]: false, [SDI]: true };
   const deployed = Object.fromEntries(Object.entries(synth).map(([name, template]) => [name, { template: structuredClone(template), status: 'UPDATE_COMPLETE', terminationProtection: protection[name] }]));
   return { root, synth, protection, environment: `aws://${ACCOUNT}/eu-south-1`, deployed, calls: [], builds: 0, account: ACCOUNT, arn: `arn:aws:sts::${ACCOUNT}:assumed-role/Agent/session`, env: { OPENFATTURE_SDI_READINESS_FILE: readiness, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' }, logs: [] };
 }
@@ -297,7 +303,7 @@ test('--stacks takes roles or stack names, dedupes them, and blocks when a left-
   assert.equal(run(w, '--stacks', 'app,Openfatture-prod-App'), 0);
   assert.deepEqual(JSON.parse(readFileSync(path.join(out(w), 'preflight.json'), 'utf8')).selection, [APP]);
   assert.equal(readFileSync(path.join(out(w), 'diff.txt'), 'utf8').match(/^Stack /gm)!.length, 1);
-  assert.throws(() => run(w, '--stacks', 'Foo'), /--stacks: Foo is not a stack of the deploy profile \(valid: Data, App, SdiTest/);
+  assert.throws(() => run(w, '--stacks', 'Foo'), /--stacks: Foo is not a stack of the deploy profile \(valid: Data, Identity, App, SdiTest/);
   w.synth[DATA].Resources!.Workspace1234ABCD = { Type: 'AWS::S3::Bucket', DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' };
   assert.equal(run(w, '--stacks', 'App'), 1);
   assert.ok(w.logs.some(line => line.includes(`[blocked] dependency-pending ${DATA}`)), w.logs.join('\n'));

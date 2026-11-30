@@ -2,7 +2,7 @@
   "$comment": "Non-secret production deploy profile, read only by `npm run deploy:prod` (see infra/README.md#production-deploy-profile-and-preflight). Values are copied from the deployment records in docs/deployment.md and infra/SDI-TEST-GATEWAY.md. Never add secrets, e-mail addresses, private paths or key material: environmentContext names the environment variable that supplies a private value.",
   "account": "509581811464",
   "region": "eu-south-1",
-  "stacks": ["Openfatture-prod-Data", "Openfatture-prod-App", "Openfatture-prod-SdiTest"],
+  "stacks": ["Openfatture-prod-Data", "Openfatture-prod-Identity", "Openfatture-prod-App", "Openfatture-prod-SdiTest"],
   "context": {
     "stage": "prod",
     "publicDemo": true,
@@ -10,6 +10,7 @@
     "domainName": "openfatture.com",
     "hostedZoneId": "Z0205029353SA9C8BO1GN",
     "certificateArn": "arn:aws:acm:us-east-1:509581811464:certificate/1cd10045-fa13-4a9e-8cc9-18e8b0db43c4",
+    "mailDomain": "openfatture.com",
     "sdiGateway": true,
     "sdiServerCertificateArn": "arn:aws:acm:eu-south-1:509581811464:certificate/3c4ef5e2-2edb-4755-94a4-a361c57a5055",
     "sdiTruststoreBucketName": "openfatture-prod-data-artifacts82dd59a1-sfgvyr7v8iwc",

@@ -1,5 +1,7 @@
 import { Tags, type App, type Environment, type aws_ecs as ecs, type aws_lambda as lambda } from 'aws-cdk-lib';
 import { DataStack } from './data-stack.js';
+import { IdentityStack } from './identity-stack.js';
+import { deploymentMail } from './mail-config.js';
 import { ApplicationStack } from './application-stack.js';
 import { deploymentFeatures, publicDemoFeature } from './features.js';
 import { deploymentCustomDomain } from './custom-domain.js';
@@ -32,10 +34,13 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   const customDomain = deploymentCustomDomain(context('domainName'), context('hostedZoneId'), context('certificateArn'));
   const sdiOperator = deploymentSdiOperator(context('sdiOperatorTenantId'), context('sdiReadinessFile'));
   const sdiGateway = deploymentSdiGateway(context, env.region ?? 'eu-south-1', env.account);
+  const mail = deploymentMail(context);
   if (sdiGateway && stage !== 'prod') throw new Error('The shared sdi.openfatture.com TEST endpoint requires stage=prod');
   const alarmEmail = deploymentAlarmEmail(context('alarmEmail'));
   const expiryChecks = deploymentExpiryChecks(context, customDomain, sdiGateway);
   const data = new DataStack(app, `Openfatture-${stage}-Data`, { env, stage, terminationProtection: stage === 'prod', description: 'Openfatture retained company data and identities' });
+  // Identity references no other stack yet (PR-15 adds Data reads); App and Data never reference Identity's mail resources.
+  const identity = mail ? new IdentityStack(app, `Openfatture-${stage}-Identity`, { env, stage, mail, terminationProtection: stage === 'prod', description: 'Openfatture sending identity: SES domain, DKIM, MAIL FROM, configuration set, SPF and DMARC' }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
     env, data, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
     apiCode: overrides.apiCode, opsCode: overrides.opsCode, webDirectory: overrides.webDirectory,
@@ -45,5 +50,5 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   Tags.of(app).add('Application', 'openfatture');
   Tags.of(app).add('Environment', stage);
   Tags.of(app).add('ManagedBy', 'cdk');
-  return { data, application, sdiTest };
+  return { data, identity, application, sdiTest };
 }

@@ -15,11 +15,12 @@ function problems(mutate?: Parameters<typeof synthProfile>[0]): string[] {
   }
 }
 
-test('all production stacks synthesize without a cross-stack cycle and keep the Data → App order (ARCH-01)', () => {
+test('all production stacks synthesize without a cross-stack cycle and keep the Data → Identity → App order (ARCH-01)', () => {
   const { assembly, templates } = synthProfile();
   const graph = stackDependencies(assembly.manifest, templates);
-  assert.deepEqual([...graph.keys()].sort(), ['Openfatture-prod-App', 'Openfatture-prod-Data', 'Openfatture-prod-SdiTest']);
+  assert.deepEqual([...graph.keys()].sort(), ['Openfatture-prod-App', 'Openfatture-prod-Data', 'Openfatture-prod-Identity', 'Openfatture-prod-SdiTest']);
   assert.deepEqual([...graph.get('Openfatture-prod-App')!], ['Openfatture-prod-Data']);
+  assert.deepEqual([...graph.get('Openfatture-prod-Identity')!], [], 'the mail identity references no other stack (PR-07)');
   assert.equal(graph.get('Openfatture-prod-SdiTest')!.size, 0, 'the SdI TEST gateway stands alone');
   assert.deepEqual(dependencyProblems(graph), []);
 });
