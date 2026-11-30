@@ -68,3 +68,4 @@ export function formatMoney(cents: number) { return new Intl.NumberFormat('it-IT
 // Domain core (PR-03): code lists, decimal-string money, identifiers and Europe/Rome civil dates.
 export * from './civil-date.js';
 export * from './money.js';
+export * from './identifiers.js';
