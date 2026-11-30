@@ -3,15 +3,20 @@
  * `npm run openapi:web` generates from openapi/openapi.v1.yaml, so paths, parameters and bodies are checked by `tsc`.
  *
  * Every request carries the pinned `OpenFatture-Version`, the page's language as `Accept-Language` (problem messages
- * come back in it) and, when there is one, the session access token. A non-2xx answer becomes a `V1ProblemError`
- * holding the RFC 9457 problem.
+ * come back in it), the selected company as `OpenFatture-Company` and the session's `OpenFatture-Mode` when there are
+ * ones (plan §2.2, API-08), and the session access token. A non-2xx answer, or a request that never got an answer,
+ * becomes a `V1ProblemError` holding an RFC 9457 problem.
+ *
+ * In the public browser demo nothing leaves the page (auth.ts): the app's client refuses to send, with a
+ * `demo_offline` problem, before `fetch` runs.
  *
  * The screens still use the legacy `/api` (api.ts); they move to this client with the session token handler (PR-19)
  * and the new flows. Nothing imports it yet, so it adds nothing to the bundle until then.
  */
 import createClient from 'openapi-fetch';
 import { getConfig } from '../config';
-import { getToken } from '../auth';
+import { getToken, isPublicDemo } from '../auth';
+import { selectedCompany } from '../api';
 import { getLocale, t, type Locale } from '../i18n';
 import type { components, paths } from './v1-schema';
 
@@ -53,11 +58,27 @@ export function problemFrom(error: unknown, response: Response): Problem {
   };
 }
 
+/** A problem for a request that got no HTTP answer: offline, DNS, CORS or an aborted connection. */
+export function networkProblem(): Problem {
+  return { type: 'about:blank', title: 'Network error', status: 0, detail: t('errors.network'), code: 'network_error', request_id: '', retryable: true };
+}
+
+/** The problem the demo guard throws: the public browser demo never sends a request to the API. */
+export function demoOfflineProblem(): Problem {
+  return { type: 'about:blank', title: 'Browser demo', status: 0, detail: t('errors.demoOffline'), code: 'demo_offline', request_id: '', retryable: false };
+}
+
 export interface V1ClientOptions {
   /** `config.json` `apiV1BaseUrl`: `https://api.openfatture.com/v1`, or `/v1` on the same origin. */
   baseUrl: string;
   getToken?: () => string | undefined;
   getLocale?: () => Locale;
+  /** The selected company, sent as `OpenFatture-Company` (every session call needs it: plan §2.2, API-08). */
+  getCompany?: () => string | undefined;
+  /** The session's mode, sent as `OpenFatture-Mode` (plan §2.2 "Mode"); API keys carry theirs in the prefix. */
+  getMode?: () => 'test' | 'live' | undefined;
+  /** When it returns true, every request is refused with a `demo_offline` problem before `fetch` runs. */
+  offline?: () => boolean;
   fetch?: (request: Request) => Promise<Response>;
 }
 
@@ -65,8 +86,13 @@ export function createV1Client(options: V1ClientOptions): V1Client {
   const client = createClient<paths>({ baseUrl: v1Origin(options.baseUrl), ...(options.fetch ? { fetch: options.fetch } : {}) });
   client.use({
     onRequest({ request }) {
+      if (options.offline?.()) throw new V1ProblemError(demoOfflineProblem());
       request.headers.set('OpenFatture-Version', API_VERSION);
       if (options.getLocale) request.headers.set('Accept-Language', options.getLocale());
+      const company = options.getCompany?.();
+      if (company) request.headers.set('OpenFatture-Company', company);
+      const mode = options.getMode?.();
+      if (mode) request.headers.set('OpenFatture-Mode', mode);
       const token = options.getToken?.();
       if (token) request.headers.set('Authorization', `Bearer ${token}`);
       return request;
@@ -75,16 +101,28 @@ export function createV1Client(options: V1ClientOptions): V1Client {
   return client;
 }
 
-/** The data of a successful call, or a thrown `V1ProblemError`: `const me = await unwrap(v1().GET('/v1/me'))`. */
+/**
+ * The data of a successful call, or a thrown `V1ProblemError`: `const me = await unwrap(v1().GET('/v1/me'))`.
+ * A request that got no answer (the network failed) throws one too, with the `network_error` code.
+ */
 export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
-  const { data, error, response } = await call;
+  let result: { data?: T; error?: unknown; response: Response };
+  try { result = await call; }
+  catch (failure) {
+    if (failure instanceof V1ProblemError) throw failure;
+    throw new V1ProblemError(networkProblem());
+  }
+  const { data, error, response } = result;
   if (!response.ok || error !== undefined) throw new V1ProblemError(problemFrom(error, response));
   return data as T;
 }
 
 let shared: V1Client | undefined;
-/** The app's client, built on first use from the loaded `config.json`, the session token and the page's language. */
+/**
+ * The app's client, built on first use from the loaded `config.json`: the session token, the page's language and the
+ * workspace's selected company. In the public browser demo it sends nothing (`offline`).
+ */
 export function v1(): V1Client {
-  shared ??= createV1Client({ baseUrl: getConfig().apiV1BaseUrl ?? '/v1', getToken, getLocale });
+  shared ??= createV1Client({ baseUrl: getConfig().apiV1BaseUrl ?? '/v1', getToken, getLocale, getCompany: selectedCompany, offline: isPublicDemo });
   return shared;
 }
