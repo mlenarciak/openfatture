@@ -20,7 +20,7 @@ Per ora la guida completa esiste solo in inglese: <a href="/docs/en/guides/self-
 
 La guida in inglese spiega:
 
-- **quale strada scegliere:** usare il codice di un fornitore accreditato, gestire un proprio canale SdI oppure offrire l'applicazione a più aziende;
+- **quale strada scegliere:** usare il codice di un fornitore accreditato, gestire un proprio canale SdI oppure offrire l'applicazione a più aziende. OpenFatture non ha ancora un connettore verso un fornitore e non chiama mai l'API di Fatture in Cloud ([ADR-0012](https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md)): la migrazione da Fatture in Cloud avviene solo tramite file;
 - **la differenza tra partita IVA, codice destinatario B2B e codice ufficio della Pubblica Amministrazione;**
 - **i passaggi sui portali:** Fatture e Corrispettivi per registrare l'indirizzo telematico, Sistema di Accreditamento per un proprio canale;
 - **la configurazione di OpenFatture** per una sola azienda o in modalità multi-azienda;

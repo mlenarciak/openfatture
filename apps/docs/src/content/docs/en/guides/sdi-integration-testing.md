@@ -16,7 +16,6 @@ sources:
   - https://www.fatturapa.gov.it/it/SistemaAccreditamento/processo-per-nuovo-accreditamento/
   - https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop
   - https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/
-  - https://developers.fattureincloud.it/docs/guides/e-invoice-management/
 ---
 **Decision on 12 November 2026: GO for offline checks; NO-GO for outgoing invoice submission, SMTS remote operations or fiscal production traffic.** OpenFatture never calls the Fatture in Cloud API ([ADR-0012](https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md)); migration from Fatture in Cloud is file-based only. A separate **incoming TEST receiver is implemented and deployed** in the reviewed operator environment. Register/review its test EPRs through the authorized accreditation operator, review the revocation gap, then coordinate the prescribed incoming SdI test. Interoperability is **not performed**; deployment is not channel accreditation, taxpayer authorization or fiscal correctness.
 

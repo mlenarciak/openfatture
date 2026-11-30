@@ -15,17 +15,16 @@ sources:
   - https://www.fatturapa.gov.it/it/SistemaAccreditamento/processo-per-nuovo-accreditamento/
   - https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop
   - https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/
-  - https://developers.fattureincloud.it/docs/guides/e-invoice-management/
 ---
 :::note[Traduzione in corso]
 Per ora la checklist completa esiste solo in inglese: <a href="/docs/en/guides/sdi-integration-testing/" hreflang="en" lang="en">Before testing the SdI integration</a>. Questa pagina ne riassume il contenuto. La traduzione è seguita nella [issue #11](https://github.com/mlenarciak/openfatture/issues/11).
 :::
 
-**Decisione del 12 novembre 2026:** sì ai controlli offline; no all'invio di fatture, alle operazioni remote SMTS e a qualsiasi traffico fiscale di produzione. Il ricevitore SdI di **test** in ingresso è pubblicato nell'ambiente dell'operatore, ma l'interoperabilità non è stata eseguita.
+**Decisione del 12 novembre 2026:** sì ai controlli offline; no all'invio di fatture, alle operazioni remote SMTS e a qualsiasi traffico fiscale di produzione. OpenFatture non chiama mai l'API di Fatture in Cloud ([ADR-0012](https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md)): la migrazione da Fatture in Cloud avviene solo tramite file. Il ricevitore SdI di **test** in ingresso è pubblicato nell'ambiente dell'operatore, ma l'interoperabilità non è stata eseguita.
 
 La checklist in inglese contiene:
 
-- le strade di integrazione (SdICoop in trasmissione e in ricezione, SMTS, fornitore accreditato) e cosa OpenFatture implementa oggi per ciascuna;
+- le strade di integrazione (SdICoop in trasmissione e in ricezione, SMTS, API di un fornitore accreditato) e cosa OpenFatture implementa oggi per ciascuna: non esiste ancora un connettore verso un fornitore;
 - cosa deve fare l'azienda, con un fornitore o con un proprio canale;
 - le credenziali e gli endpoint da tenere distinti;
 - i blocchi da chiudere prima di un invio reale;
