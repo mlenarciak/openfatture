@@ -313,7 +313,10 @@ export function deployProd(argv: string[], io: DeployIo = processIo()): number {
   if (decision.requireApproval === 'broadening') confirmOwner(io, profile, caller.arn, report, diffSha);
   const args = ['deploy', ...report.changedStacks, '--app', out, '--exclusively', '--method', 'change-set', '--require-approval', decision.requireApproval, '--no-notices', '--outputs-file', path.join(root, 'infra/cdk-outputs.json')];
   io.log(`\ncdk ${args.join(' ')}`);
-  return io.cdk(args, env, false).status ?? 1;
+  const status = io.cdk(args, env, false).status ?? 1;
+  // SES verifies the domain after CloudFormation finishes (DKIM can take hours); PR-15 waits for it (plan §4.7).
+  if (status === 0 && report.changedStacks.some(name => stackRole(name) === 'Identity')) io.log('\nSES verifies the mail identity asynchronously. Wait for it: npm run mail:check -- --wait 60');
+  return status;
 }
 
 function askTerminal(question: string): string | undefined {

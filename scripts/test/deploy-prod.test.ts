@@ -228,6 +228,20 @@ test('a narrower key policy is not deployed while a log group outside it uses th
   assert.deepEqual(deploys(w)[0].slice(0, 3), ['deploy', DATA, '--app']);
 });
 
+test('the first Identity deploy is owner-gated, deploys only that stack and points to npm run mail:check', () => {
+  const w = world();
+  w.deployed[IDENTITY] = null;
+  assert.equal(run(w), 0);
+  const report = JSON.parse(readFileSync(path.join(out(w), 'preflight.json'), 'utf8')).report;
+  assert.deepEqual(report.changedStacks, [IDENTITY]);
+  assert.deepEqual(report.findings.map((finding: { rule: string }) => finding.rule).sort(), ['dns', 'identity-stack']);
+  assert.deepEqual(report.gates, []);
+  w.answer = `deploy ${diffSha(w).slice(0, 12)}`;
+  assert.equal(run(w, 'deploy', '--owner-approved', diffSha(w)), 0);
+  assert.deepEqual(deploys(w)[0].slice(0, 2), ['deploy', IDENTITY]);
+  assert.equal(w.logs.at(-1), '\nSES verifies the mail identity asynchronously. Wait for it: npm run mail:check -- --wait 60');
+});
+
 test('the next-step hint matches the diff: nothing to deploy, domain changes and blocked diffs', () => {
   const same = world();
   assert.equal(run(same), 0);
