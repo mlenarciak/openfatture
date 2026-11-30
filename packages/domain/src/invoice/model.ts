@@ -13,6 +13,16 @@
  *   `derive()` strips derived lines and notes (with a warning) and the output-only fields
  *   (`INVOICE_OUTPUT_FIELDS`, `LINE_OUTPUT_FIELDS`), so `derive(derive(x)) = derive(x)`.
  *
+ * `invoiceInputSchema` (and its JSON Schema, from which the SDK types are generated) is the canonical
+ * input only, and it stays strict. The request body is the canonical input **or** an `Invoice`: an API
+ * handler passes the raw body to `derive()`, which strips the output-only fields before it applies the
+ * schema. A route must not validate the body with `invoiceInputSchema` itself, or a representation sent
+ * back is refused.
+ *
+ * A draft whose date follows today (`date_source: 'today'`) stays floating only while that date is
+ * today: sent back on a later day, its date is kept and fixed, with the `date.pinned` warning, while
+ * `invoiceToInput()` leaves the date out, so the canonical input is dated the new today.
+ *
  * A value the client sends always wins: the markers `vat_source` and `date_source` only keep a
  * `vat` or date that still equals the engine's default floating, never override a different value.
  */
@@ -117,7 +127,7 @@ export const invoiceLineInputSchema = z.strictObject({
 }).superRefine((line, ctx) => {
   if (line.traceable_payment !== undefined && line.kind !== 'expense_reimbursement_analytic') ctx.addIssue({ code: 'custom', message: 'line.traceable_payment_kind', path: ['traceable_payment'], input: line.traceable_payment });
   if (line.period && line.period.from > line.period.to) ctx.addIssue({ code: 'custom', message: 'line.period_order', path: ['period'], input: line.period });
-}).meta({ description: 'An invoice line. Amounts are decimal strings; `unit_price` may be negative. The output-only fields of a derived line (`number`, `amount`, `counts_as_revenue`, `derived: false`) are accepted and ignored.' });
+}).meta({ description: 'An invoice line as a client writes it (canonical input). Amounts are decimal strings; `unit_price` may be negative. The output-only fields (`number`, `amount`, `counts_as_revenue`, `derived`, `derived_by`) and the derived-only kinds are not part of this schema: when a line of an `Invoice` is sent back, `derive()` removes them before validating it.' });
 export type InvoiceLineInput = z.output<typeof invoiceLineInputSchema>;
 
 /** The customer: a saved customer (`cus_…`) resolved by the caller, or an inline party. */
@@ -216,7 +226,7 @@ export const invoiceInputSchema = z.strictObject({
     const text = noteText(note);
     if (text.length > INVOICE_LIMITS.max_note_length) ctx.addIssue({ code: 'custom', message: 'text_too_long', path: ['notes', index], input: text, params: { element: 'Causale', max_length: INVOICE_LIMITS.max_note_length, length: text.length } });
   }
-}).overwrite(dropUndefinedKeys).meta({ description: 'An invoice, credit note or debit note as a client writes it. A derived invoice is accepted too: derived lines and notes (`derived: true`) are stripped with a warning, and its output-only fields are ignored.' });
+}).overwrite(dropUndefinedKeys).meta({ description: 'An invoice, credit note or debit note as a client writes it: the canonical input, as `invoiceToInput()` returns it. This schema is strict. The API also accepts an `Invoice` representation sent back: `derive()` first strips its derived lines and notes (with a warning) and its output-only fields, then validates the rest with this schema. So the request body is this schema or an `Invoice`.' });
 
 /** Top-level fields of `Invoice` that only `derive()` writes: `derive()` ignores them on input, so a representation can be sent back. */
 export const INVOICE_OUTPUT_FIELDS = Object.freeze([
@@ -387,7 +397,9 @@ export interface Invoice {
  * The canonical input that derives `invoice` again (API-02): the fields a client writes, with the
  * derived lines and notes left out, a defaulted `vat` left out (so it follows the profile), and the
  * date left out when it was today's. `expected_total` is a request-only check and is not part of it.
- * Apply a JSON Merge Patch to this, or send the `Invoice` itself back: both derive to the same invoice.
+ * Apply a JSON Merge Patch to this, or send the `Invoice` itself back: both derive to the same invoice,
+ * except for a floating date on a later day (the representation keeps its date, with `date.pinned`;
+ * this input takes the new today).
  */
 export function invoiceToInput(invoice: Invoice): Record<string, unknown> {
   const lines = invoice.lines.filter(line => !line.derived).map(line => dropUndefinedKeys({

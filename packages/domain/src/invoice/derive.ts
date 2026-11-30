@@ -320,20 +320,23 @@ function explicitVat(line: InvoiceInput['lines'][number], defaultVat: LineVat): 
   return line.vat;
 }
 
+/** Runs a step that sums amounts: a value beyond the 11 integer digits of an amount is `totals.amount_out_of_range`, never a thrown error. */
+function withinAmountRange<T>(run: Derivation, step: () => T): T | undefined {
+  try {
+    return step();
+  } catch (error) {
+    if (!(error instanceof DecimalError)) throw error;
+    run.error('totals.amount_out_of_range', '/lines', { reason: error.reason });
+    return undefined;
+  }
+}
+
 export function derive(raw: unknown, context: DeriveContext): DeriveResult {
   const parsed = parseInput(raw);
   if (!parsed.ok) return { defaults_applied: [], warnings: [], errors: parsed.errors };
   const run = new Derivation(context, parsed.origins);
   for (const pointer of parsed.stripped) run.warn('line.derived_stripped', pointer);
-  let invoice: Invoice | undefined;
-  try {
-    invoice = deriveParsed(parsed.input, run);
-  } catch (error) {
-    // A total beyond the 11 integer digits of an amount: an issue, never a thrown error.
-    if (!(error instanceof DecimalError)) throw error;
-    run.error('totals.amount_out_of_range', '/lines', { reason: error.reason });
-    invoice = undefined;
-  }
+  let invoice = withinAmountRange(run, () => deriveParsed(parsed.input, run));
   const tooLarge = invoice ? checkInvoiceSize(invoiceToInput(invoice)) : undefined;
   if (tooLarge) return { defaults_applied: [], warnings: [], errors: [tooLarge] };
   if (invoice) {
@@ -344,7 +347,11 @@ export function derive(raw: unknown, context: DeriveContext): DeriveResult {
       if (!match || Number(match[1]) >= clientLines) return issue;
       return { ...issue, pointer: `${run.linePointer(Number(match[1]))}${match[2] ?? ''}`, target: 'input' };
     };
-    run.warnings.push(...validateL3(invoice, run.defaults, { ...context, rules: run.rules }).map(toInput));
+    // L3 sums without a limit; the guard keeps the contract if a future advisory forgets to.
+    const derived = invoice;
+    const advisories = withinAmountRange(run, () => validateL3(derived, run.defaults, { ...context, rules: run.rules }));
+    if (advisories) run.warnings.push(...advisories.map(toInput));
+    else invoice = undefined;
   }
   return { ...(invoice ? { invoice } : {}), defaults_applied: run.defaults, warnings: run.warnings.filter(issue => issue.severity === 'warning'), errors: [...run.errors, ...run.warnings.filter(issue => issue.severity === 'error')] };
 }
@@ -363,6 +370,8 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   const dateFromToday = input.date === undefined || (input.date_source === 'today' && input.date === today);
   const date = dateFromToday ? today : input.date!;
   if (dateFromToday) run.apply('invoice.date_today', '/date', { value: date });
+  // A floating draft sent back on a later day keeps the date it was sent with (it may be an edit), never silently.
+  else if (input.date_source === 'today') run.warn('date.pinned', '/date', { date, today });
   const rules = resolveRulePack(run.context.rules, date);
   if (!rules) {
     const packs = Array.isArray(run.context.rules) ? run.context.rules as readonly RulePack[] : [run.context.rules as RulePack];

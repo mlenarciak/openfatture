@@ -2476,6 +2476,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `invoices` CRUD on drafts:
     - JSON Merge Patch with `If-Match` on the version;
     - **derived lines stripped** on write (with a warning);
+    - the request body is the canonical input (`invoiceInputSchema`, which the OpenAPI and SDK request types follow) or an `Invoice` sent back. The handler passes the raw body to PR-09's `derive()`, which strips the output-only fields before it applies the schema, and does not validate the body with `invoiceInputSchema` itself (amended in PR-09);
     - `derivation_stale` on read;
     - the `type`/`document_type` fields and the line and size limits;
     - `XCI#` index items;

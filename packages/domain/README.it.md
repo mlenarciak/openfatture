@@ -142,7 +142,7 @@ Il motore che conosce il regime fiscale, usato da bozze, anteprime e finalizzazi
 
 ### Modello (`model.ts`)
 
-- `invoiceInputSchema` è ciò che inviano i client:
+- `invoiceInputSchema` è l'**input canonico**, ciò che scrive un client (e ciò che restituisce `invoiceToInput`). È rigido, e dal suo JSON Schema vengono i tipi di richiesta di OpenAPI e degli SDK. Il corpo della richiesta può essere anche una `Invoice` rimandata indietro (vedi Andata e ritorno): `derive()` toglie i campi solo in uscita prima di applicare lo schema, quindi un handler dell'API passa il corpo così com'è a `derive()` e non lo valida mai da sé con `invoiceInputSchema`. L'input canonico ha:
   - `type` (`invoice`, `credit_note`, `debit_note`) e `document_type` (TD01, TD24, TD04, TD05);
   - il cliente (un `cus_…` salvato o un soggetto completo), `date`, `series` (da 1 a 10 lettere, cifre, `_` o `-`) e `lines`;
   - le scelte per singola fattura in `overrides`: `stamp_duty.charge_customer`, `social_security.recharge` e una `withholding` esplicita (la stessa forma di `Invoice.overrides`);
@@ -161,6 +161,7 @@ Il motore che conosce il regime fiscale, usato da bozze, anteprime e finalizzazi
 - È accettata anche la stessa `Invoice` (la rappresentazione di una GET, o una Merge Patch applicata a essa). `derive()` toglie le righe e le note derivate con l'avviso `line.derived_stripped`, e ignora i campi solo in uscita (`INVOICE_OUTPUT_FIELDS`, `LINE_OUTPUT_FIELDS`, il `causale` di una nota, `payment.amount`). Un `amount` o un `counts_as_revenue` di riga diverso da quello calcolato riceve `line.output_field_ignored`.
 - **Il valore che invii vince sempre.** Un `vat` o una `date` sono espliciti, salvo che il loro marcatore (`vat_source: 'default' | 'regime'`, `date_source: 'today'`) dica che erano predefiniti e siano ancora uguali al valore predefinito. Così un'aliquota o una data modificate non sono mai sostituite, e un'IVA rifiutata (per esempio il 22% su una riga del forfettario) resta, e viene rifiutata di nuovo.
 - Le due strade danno la stessa fattura: `derive(derive(x)) = derive(x)`, verificato da una proprietà fast-check.
+- **Salvo una data che segue oggi, in un giorno successivo.** Una bozza datata oggi (`date_source: 'today'`) segue la data del giorno solo finché la sua data è ancora quella di oggi. Rimandata in un giorno successivo, la rappresentazione tiene la sua vecchia data, ora fissa (`date_source: 'input'`), con l'avviso `date.pinned`, perché una vecchia data non toccata e una data modificata dal client non si distinguono. `invoiceToInput()` non include la data, quindi l'input canonico prende la data del nuovo giorno. Per una bozza che segue sempre la data del giorno, modifica l'input canonico, o togli `date` dalla rappresentazione.
 
 ### Totali (`totals.ts`)
 
@@ -227,7 +228,8 @@ const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context)
   - il blocco sanitario;
   - l'avviso delle diciture 2027;
   - ogni altro valore predefinito [U] o scelta diversa da quella predefinita (per esempio U-01 `dual_citation` o U-04 `exclude`), finché il commercialista non la segna come verificata. Solo il valore predefinito di U-04, la cui tutela è la spiegazione, resta senza avviso salvo che decida l'esito;
-  - le soglie dei ricavi contano il contributo integrativo secondo U-07.
+  - le soglie dei ricavi contano il contributo integrativo secondo U-07;
+  - le somme degli avvisi (la base del bollo sulle righe, i ricavi di questa fattura, gli incassi dell'anno) sono esatte e senza il limite di 11 cifre, perché non sono campi FatturaPA, quindi `validateL3` non lancia mai eccezioni su una fattura derivata. I loro `params` possono essere più lunghi di un importo.
 - Ogni voce di `defaults_applied` ha `pointer`, `rule`, una spiegazione IT/EN (`explanation`), `source_url` e `confidence`. Un valore predefinito [U] ha anche l'ID del registro e l'impostazione in vigore (`setting`: `value`, `is_default`, `verified_by_accountant`), e la sua spiegazione è quella dell'opzione in vigore, così una scelta diversa da quella predefinita non è mai spiegata come predefinita. `explainDefaults(voci, lingua)` le stampa.
 
 ### Registro delle incertezze (`uncertainty.ts`)

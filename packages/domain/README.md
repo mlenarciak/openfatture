@@ -142,7 +142,7 @@ The regime-aware engine behind drafts, previews and finalize (PR-09). It is pure
 
 ### Model (`model.ts`)
 
-- `invoiceInputSchema` is what clients send:
+- `invoiceInputSchema` is the **canonical input**, what a client writes (and what `invoiceToInput` returns). It is strict, and its JSON Schema is the one the OpenAPI and SDK request types come from. The request body may also be an `Invoice` sent back (see Round trips): `derive()` strips its output-only fields before it applies the schema, so an API handler passes the raw body to `derive()` and never validates it with `invoiceInputSchema` itself. The canonical input has:
   - `type` (`invoice`, `credit_note`, `debit_note`) and `document_type` (TD01, TD24, TD04, TD05);
   - the customer (a saved `cus_…` or an inline party), `date`, `series` (1 to 10 letters, digits, `_` or `-`) and `lines`;
   - the per-invoice `overrides`: `stamp_duty.charge_customer`, `social_security.recharge` and an explicit `withholding` (the same shape as `Invoice.overrides`);
@@ -161,6 +161,7 @@ The regime-aware engine behind drafts, previews and finalize (PR-09). It is pure
 - The `Invoice` itself is accepted too (a GET representation, or a Merge Patch applied to it). `derive()` strips derived lines and notes with a `line.derived_stripped` warning, and ignores the output-only fields (`INVOICE_OUTPUT_FIELDS`, `LINE_OUTPUT_FIELDS`, a note's `causale`, `payment.amount`). A line's `amount` or `counts_as_revenue` that differs from the computed one gets `line.output_field_ignored`.
 - **A value you send always wins.** A `vat` or `date` is explicit, unless its round-trip marker (`vat_source: 'default' | 'regime'`, `date_source: 'today'`) says it was defaulted and it still equals the default. So an edited VAT rate or date is never replaced, and a refused VAT (for example 22% on a forfettario line) is kept, so it is refused again.
 - Both ways derive to the same invoice: `derive(derive(x)) = derive(x)`, checked by a fast-check property.
+- **Except for a floating date on a later day.** A draft dated today (`date_source: 'today'`) follows today only while its date is still today. Sent back on a later day, the representation keeps its old date, now fixed (`date_source: 'input'`), with a `date.pinned` warning, because an unchanged old date and a date the client edited look the same. `invoiceToInput()` leaves the date out, so the canonical input is dated the new today. To keep a draft floating, patch the canonical input, or remove `date` from the representation.
 
 ### Totals (`totals.ts`)
 
@@ -227,7 +228,8 @@ const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context)
   - the health block;
   - the 2027 wording banner;
   - every other [U] default or non-default choice (for example U-01 `dual_citation` or U-04 `exclude`), until the commercialista marks it verified. Only U-04's default, whose guard is the explanation, stays quiet unless it decides the outcome;
-  - the revenue thresholds count the cassa integrativo per U-07.
+  - the revenue thresholds count the cassa integrativo per U-07;
+  - the advisory sums (the stamp-duty line base, this invoice's revenue, the year's collections) are exact and have no 11-digit limit, since they are not FatturaPA fields, so `validateL3` never throws on a derived invoice. Their `params` can be longer than an amount.
 - Every entry of `defaults_applied` has `pointer`, `rule`, an IT/EN `explanation`, `source_url` and `confidence`. A [U] default also has its register ID and the `setting` in effect (`value`, `is_default`, `verified_by_accountant`), and its explanation is the one of the option in effect, so a non-default choice is never explained as the default. `explainDefaults(defaults, locale)` prints them.
 
 ### Uncertainty register (`uncertainty.ts`)

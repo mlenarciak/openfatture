@@ -4,7 +4,7 @@ import {
   COEFFICIENT_GROUPS, companyFiscalProfileSchema, DERIVATION_RULES, derive, INVOICE_LIMITS, invoiceInputSchema, invoiceToInput, isDerivationStale, IT_2026, IT_2027, IT_RULE_PACKS,
   rulePackFor, solveTargetTotal, UNCERTAINTY_REGISTER, type DeriveResult,
 } from '../src/index.js';
-import { context, fee, foreignBusiness, foreignConsumer, forfettarioProfessional, individual, invoice, srl, TODAY } from './fixtures/invoice.js';
+import { context, fee, foreignBusiness, foreignConsumer, forfettarioProfessional, forfettarioTrader, individual, invoice, srl, TODAY } from './fixtures/invoice.js';
 
 const codes = (result: DeriveResult, severity: 'errors' | 'warnings') => result[severity].map(issue => issue.code);
 const clone = <T>(value: T): T => structuredClone(value);
@@ -45,6 +45,24 @@ describe('explicit values win over round-trip markers (API-02)', () => {
     const patched = { ...clone(draft), date: '2026-11-28' };
     expect(derive(patched, context(srl())).invoice).toMatchObject({ date: '2026-11-28', date_source: 'input' });
     expect(derive({ ...invoiceToInput(draft), date: '2026-11-28' }, context(srl())).invoice).toMatchObject({ date: '2026-11-28', date_source: 'input' });
+  });
+
+  it('a floating draft sent back on a later day keeps its old date with date.pinned; the canonical input takes the new today', () => {
+    const draft = derive({ customer: 'cus_01SANDBOX', lines: [fee('100.00')] }, context(srl())).invoice!;
+    const tomorrow = context(srl(), { today: '2026-12-02' });
+    const representation = derive(draft, tomorrow);
+    expect(representation.invoice).toMatchObject({ date: TODAY, date_source: 'input' });
+    expect(representation.warnings.filter(issue => issue.code === 'date.pinned')).toEqual([
+      expect.objectContaining({ pointer: '/date', target: 'input', params: { date: TODAY, today: '2026-12-02' }, fatturapa_path: 'FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Data' }),
+    ]);
+    const canonical = derive(invoiceToInput(draft), tomorrow);
+    expect(canonical.invoice).toMatchObject({ date: '2026-12-02', date_source: 'today' });
+    expect(codes(canonical, 'warnings')).not.toContain('date.pinned');
+    // Once fixed, the date stays fixed without a further warning; the same day, a floating draft gets none.
+    expect(codes(derive(representation.invoice!, tomorrow), 'warnings')).not.toContain('date.pinned');
+    expect(codes(derive(draft, context(srl())), 'warnings')).not.toContain('date.pinned');
+    // An edit on the representation is fixed too, and says so.
+    expect(codes(derive({ ...clone(draft), date: '2026-11-28' }, context(srl())), 'warnings')).toContain('date.pinned');
   });
 
   it('expected_total is a request-only check: it is not stored, and a later edit without it does not fail', () => {
@@ -156,6 +174,31 @@ describe('totals never throw (amounts at the 11-digit limit)', () => {
     expect(line.errors).toContainEqual(expect.objectContaining({ code: 'line.amount_out_of_range', pointer: '/lines/0' }));
   });
 
+  it('the advisories never throw either: the forfettario thresholds sum without a limit once cockpit.prior_collections_this_year is set', () => {
+    const withPrior = (profile: ReturnType<typeof srl>, prior: string) => companyFiscalProfileSchema.parse({ ...profile, cockpit: { ...profile.cockpit, prior_collections_this_year: prior } });
+    // The invoice fits (total 99,999,950,002.00); the year's collections go past 11 integer digits.
+    const trader = context(withPrior(forfettarioTrader(), '50001.00'));
+    let result: DeriveResult | undefined;
+    expect(() => { result = derive(invoice([fee('99999950000.00')]), trader); }).not.toThrow();
+    expect(result!.errors).toEqual([]);
+    expect(result!.invoice!.totals.document_total).toBe('99999950002.00');
+    expect(result!.warnings).toContainEqual(expect.objectContaining({
+      code: 'forfettario.threshold_immediate_exit',
+      params: { prior_collections: '50001.00', invoice_revenue: '99999950002.00', after: '100000000003.00', threshold: '100000.00' },
+    }));
+    // The revenue subset overflows while the totals fit: a traceable reimbursement offsets the fee (revenue: fee, recharge 4% and the 2 euro).
+    const professional = context(withPrior(forfettarioProfessional(), '0.00'));
+    const offset = invoice([fee('99999999999.00'), fee('-99999999999.00', { kind: 'expense_reimbursement_analytic', traceable_payment: true })]);
+    expect(() => { result = derive(offset, professional); }).not.toThrow();
+    expect(result!.invoice).toBeDefined();
+    expect(codes(result!, 'errors')).not.toContain('totals.amount_out_of_range');
+    expect(result!.warnings).toContainEqual(expect.objectContaining({ code: 'forfettario.threshold_immediate_exit', params: expect.objectContaining({ invoice_revenue: '104000000000.96', after: '104000000000.96' }) }));
+    // The solver derives in full through the same path.
+    let solved: ReturnType<typeof solveTargetTotal> | undefined;
+    expect(() => { solved = solveTargetTotal(invoice([fee('1.00')]), trader, '99999950002.00'); }).not.toThrow();
+    expect(solved).toMatchObject({ ok: true, unit_price: '99999950000.00' });
+  });
+
   it('solveTargetTotal never throws, validates the target, and is ok only for an issuable result', () => {
     expect(() => solveTargetTotal(invoice([fee('1.00')]), context(srl()), '99999999999.99')).not.toThrow();
     expect(() => solveTargetTotal(invoice([fee('1.00')]), context(forfettarioProfessional()), '99999999999.00')).not.toThrow();
@@ -240,6 +283,15 @@ describe('input fields that only derive() writes', () => {
     expect(line.properties.kind.enum).toEqual(['standard', 'expense_reimbursement_analytic', 'expense_reimbursement_flat']);
     for (const field of ['stamp_duty', 'social_security', 'withholding', 'customer_details', 'totals']) expect(Object.keys(schema.properties)).not.toContain(field);
     expect(Object.keys(schema.properties.overrides.properties)).toEqual(['stamp_duty', 'social_security', 'withholding']);
+    // The schema is the canonical input and says so: a representation goes through derive(), which strips it first.
+    expect(line.additionalProperties).toBe(false);
+    expect(line.description).not.toContain('accepted and ignored');
+    expect(line.description).toContain('`derive()` removes them');
+    expect(schema.description).toContain('the request body is this schema or an `Invoice`');
+    const representation = derive(invoice([fee('100.00')]), context(srl())).invoice!;
+    expect(invoiceInputSchema.safeParse(representation).success).toBe(false);
+    expect(invoiceInputSchema.safeParse(invoiceToInput(representation)).success).toBe(true);
+    expect(derive(representation, context(srl())).errors).toEqual([]);
     expect(codes(derive(invoice([fee('2.00', { kind: 'social_security_recharge' })]), context(srl())), 'errors')).toEqual(['line.kind_derived_only']);
   });
 

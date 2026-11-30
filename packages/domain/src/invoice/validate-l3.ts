@@ -10,6 +10,9 @@
  *   N1 lines, paper documents.
  * - Forfettario: the revenue-cap and immediate-exit thresholds, from `cockpit.prior_collections_this_year`
  *   (the cassa integrativo counted per U-07).
+ * - Advisory sums (the stamp-duty line base, this invoice's revenue, the year's collections) are not
+ *   FatturaPA fields: they are exact BigInt sums with no 11-digit limit, so `validateL3` never throws on
+ *   a derived invoice, and their `params` may exceed the range of an amount.
  * - Every [U] default or choice the derivation used warns with its register ID until the
  *   commercialista verifies it: through its own advisory when that fired, else the generic
  *   `fiscal.uncertain_default`. Only U-04's default, whose guard is the explanation, stays quiet
@@ -18,7 +21,7 @@
  * Pointers into the invoice have `target: 'invoice'`; `derive()` maps a client line's back to the request.
  */
 import { addDays, formatCivilDate, parseCivilDate, type CivilDate } from '../civil-date.js';
-import { compareDecimals, sumAmounts } from '../money.js';
+import { compareDecimals, decimalToUnits, type Decimal } from '../money.js';
 import type { RulePack } from '../rule-pack.js';
 import type { DeriveContext } from './derive.js';
 import type { DefaultApplied } from './explain.js';
@@ -27,6 +30,14 @@ import type { Invoice } from './model.js';
 import { isVerifiedByAccountant, resolveRegisterSetting, uncertaintyItem, type UncertaintyId } from './uncertainty.js';
 
 export type L3Context = Pick<DeriveContext, 'profile' | 'today' | 'settings' | 'adapter' | 'series'> & { readonly rules: RulePack };
+
+/** An advisory sum: exact, in cents, with no 11-digit limit (it is not a FatturaPA field). */
+const sumUnits = (values: readonly Decimal[]): bigint => values.reduce((total, value) => total + decimalToUnits(value, 'amount'), 0n);
+/** An advisory sum as a canonical decimal string (`"100000000001.00"`); unlike `unitsToDecimal`, it never throws. */
+function advisoryAmount(units: bigint): Decimal {
+  const digits = (units < 0n ? -units : units).toString().padStart(3, '0');
+  return `${units < 0n ? '-' : ''}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
 
 /** Register items whose guard is the explanation alone: their default does not warn (plan §3.9). A non-default choice still does. */
 const EXPLANATION_ONLY_DEFAULTS: readonly UncertaintyId[] = ['U-04'];
@@ -80,8 +91,8 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
   if (stamp_duty.applies && !verified('U-04')) {
     // What AdE's automation sums: the lines' PrezzoTotale with a non-VAT Natura, a recharge line (U-06) included.
     const natures = rules.stamp_duty.natures.value as readonly string[];
-    const lineBase = sumAmounts(invoice.lines.filter(line => (!line.derived || line.derived_by === 'social_security') && line.vat.nature !== undefined && natures.includes(line.vat.nature)).map(line => line.amount));
-    if (compareDecimals(lineBase, stamp_duty.threshold, 'amount') <= 0) warn('stamp_duty.social_security_decisive', '/stamp_duty/trigger_base', { params: { line_base: lineBase, trigger_base: stamp_duty.trigger_base, threshold: stamp_duty.threshold }, uncertainty: 'U-04' });
+    const lineBase = sumUnits(invoice.lines.filter(line => (!line.derived || line.derived_by === 'social_security') && line.vat.nature !== undefined && natures.includes(line.vat.nature)).map(line => line.amount));
+    if (lineBase <= decimalToUnits(stamp_duty.threshold, 'amount')) warn('stamp_duty.social_security_decisive', '/stamp_duty/trigger_base', { params: { line_base: advisoryAmount(lineBase), trigger_base: stamp_duty.trigger_base, threshold: stamp_duty.threshold }, uncertainty: 'U-04' });
   }
   const n1 = invoice.lines.findIndex(line => !line.derived && line.vat.nature === 'N1');
   if (n1 >= 0) warn('stamp_duty.verify_n1', `/lines/${n1}/vat/nature`);
@@ -115,18 +126,19 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
     // Revenue: lines that count as revenue and the INPS recharge; the cassa integrativo per U-07 (default: left out).
     const u07 = resolveRegisterSetting('U-07', settings);
     const cassa = invoice.social_security.filter(entry => entry.type !== 'TC22');
-    const revenue = sumAmounts([
+    // Exact and unbounded: past the 11 digits of an amount the year's collections are still above every threshold.
+    const revenue = sumUnits([
       ...invoice.lines.filter(line => line.counts_as_revenue && line.derived_by !== 'social_security').map(line => line.amount),
       ...invoice.social_security.filter(entry => entry.type === 'TC22').map(entry => entry.amount),
       ...(u07.value === 'include' ? cassa.map(entry => entry.amount) : []),
     ]);
-    const after = sumAmounts([prior, revenue]);
+    const after = decimalToUnits(prior, 'amount') + revenue;
     const exit = rules.forfettario.immediate_exit.value;
     const cap = rules.forfettario.revenue_cap.value;
-    const params = { prior_collections: prior, invoice_revenue: revenue, after, ...(cassa.length > 0 ? { cassa_integrativo: u07.value } : {}) };
+    const params = { prior_collections: prior, invoice_revenue: advisoryAmount(revenue), after: advisoryAmount(after), ...(cassa.length > 0 ? { cassa_integrativo: u07.value } : {}) };
     const u07Extra = cassa.length > 0 && !u07.verified_by_accountant ? { uncertainty: 'U-07' as const } : {};
-    if (compareDecimals(after, exit, 'amount') > 0) warn('forfettario.threshold_immediate_exit', '/totals/document_total', { params: { ...params, threshold: exit }, ...u07Extra });
-    else if (compareDecimals(after, cap, 'amount') > 0) warn('forfettario.threshold_revenue_cap', '/totals/document_total', { params: { ...params, threshold: cap }, ...u07Extra });
+    if (after > decimalToUnits(exit, 'amount')) warn('forfettario.threshold_immediate_exit', '/totals/document_total', { params: { ...params, threshold: exit }, ...u07Extra });
+    else if (after > decimalToUnits(cap, 'amount')) warn('forfettario.threshold_revenue_cap', '/totals/document_total', { params: { ...params, threshold: cap }, ...u07Extra });
   }
 
   // Every other [U] default or choice, once per item, until the commercialista verifies it
