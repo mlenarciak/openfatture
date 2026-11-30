@@ -101,6 +101,6 @@ export function compareCivilDates(a: CivilDate, b: CivilDate): -1 | 0 | 1 {
 }
 
 /** Zod schema for a fiscal date (`YYYY-MM-DD`, a real calendar day). */
-export const civilDateSchema = z.string()
+export const civilDateSchema = z.string({ error: 'invalid_date' })
   .refine(isCivilDate, { error: 'invalid_date' })
   .meta({ description: 'Calendar date YYYY-MM-DD in Europe/Rome.', examples: ['2026-12-01'], format: 'date' }) as unknown as z.ZodType<CivilDate, string>;

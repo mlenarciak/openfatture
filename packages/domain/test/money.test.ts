@@ -1,9 +1,9 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  amountSchema, applyPercentage, canonicalizeDecimal, DECIMAL_PATTERNS, DECIMAL_SCALE, decimalToUnits, DecimalError, formatDecimal, formatEuro,
-  multiplyUnits, parseDecimal, parseLocalizedDecimal, percentageSchema, quantitySchema, rescale, roundToAmount, sumAmounts, unitPriceSchema,
-  unitsToDecimal, type DecimalKind,
+  amountSchema, applyPercentage, canonicalizeDecimal, civilDateSchema, DECIMAL_PATTERNS, DECIMAL_SCALE, decimalToUnits, DecimalError, formatDecimal, formatEuro,
+  isDecimal, isValidDecimal, MAX_LOCALIZED_DECIMAL_LENGTH, multiplyUnits, parseDecimal, parseLocalizedDecimal, percentageSchema, quantitySchema, rescale,
+  roundToAmount, sumAmounts, unitPriceSchema, unitsToDecimal, type DecimalKind,
 } from '../src/index.js';
 
 const KINDS: DecimalKind[] = ['amount', 'unit_price', 'quantity', 'percentage'];
@@ -44,6 +44,31 @@ describe('strict wire parser (plan §2.2)', () => {
     expect(canonicalizeDecimal('-12.5', 'unit_price')).toBe('-12.50');
     expect(canonicalizeDecimal('3', 'quantity')).toBe('3.00');
     expect(() => canonicalizeDecimal(15, 'amount')).toThrow(DecimalError);
+  });
+
+  it('reports too_many_decimals and out_of_range like the UI parser, and pattern for anything else', () => {
+    const reason = (input: string, kind: DecimalKind) => { const result = parseDecimal(input, kind); return result.ok ? 'ok' : result.error.reason; };
+    expect(reason('1.123456789', 'unit_price')).toBe('too_many_decimals');
+    expect(reason('1500.000', 'amount')).toBe('too_many_decimals');
+    expect(reason('123456789012.00', 'amount')).toBe('out_of_range');
+    expect(reason('-1.5', 'quantity')).toBe('out_of_range');
+    expect(reason('000000000001.00', 'amount')).toBe('pattern'); // leading zeros, not a range problem
+    for (const input of ['1500', '1500.0', '1,500.00', '1e3', '', '.5', '-0', '9'.repeat(100)]) expect(reason(input, 'amount'), input).toBe('pattern');
+  });
+
+  it('isDecimal narrows only canonical values; isValidDecimal accepts every wire form', () => {
+    expect(isValidDecimal('01500.0', 'unit_price')).toBe(true);
+    expect(isDecimal('01500.0', 'unit_price')).toBe(false);
+    expect(isDecimal('1500', 'unit_price')).toBe(false);
+    expect(isDecimal('1500.00', 'unit_price')).toBe(true);
+    expect(isDecimal('-0.00', 'amount')).toBe(false);
+    expect(isDecimal(1500, 'amount') || isValidDecimal(1500, 'amount')).toBe(false);
+    fc.assert(fc.property(decimalOf('unit_price'), value => { expect(isDecimal(value, 'unit_price')).toBe(canonicalizeDecimal(value, 'unit_price') === value); }));
+  });
+
+  it('civilDateSchema reports invalid_date for non-strings too', () => {
+    expect(civilDateSchema.safeParse(20261201).error?.issues[0]?.message).toBe('invalid_date');
+    expect(civilDateSchema.safeParse('2026-02-30').error?.issues[0]?.message).toBe('invalid_date');
   });
 
   it('Zod schemas canonicalise without changing the string type', () => {
@@ -146,11 +171,62 @@ describe('localised formatting and the UI parser', () => {
     expect(it_('−5,00', 'unit_price')).toEqual({ ok: true, value: '-5.00' });
     expect(it_('0,12345678', 'unit_price')).toEqual({ ok: true, value: '0.12345678' });
     expect(parseLocalizedDecimal('1,500.25', 'amount', 'en')).toEqual({ ok: true, value: '1500.25' });
-    for (const bad of ['1.50.0', '12.34,5', '1,2,3', '', 'abc', ',5', '1.2.3,4']) expect(it_(bad).ok).toBe(false);
+    for (const bad of ['1.50.0', '12.34,5', '1,2,3', '', 'abc', ',5', '1.2.3,4', '€', '-', '€-€5', '€5€']) expect(it_(bad).ok, bad).toBe(false);
     expect(it_('1,234')).toEqual({ ok: false, error: { code: 'invalid_decimal', kind: 'amount', reason: 'too_many_decimals' } });
     expect(it_('-1', 'quantity')).toEqual({ ok: false, error: { code: 'invalid_decimal', kind: 'quantity', reason: 'out_of_range' } });
     expect(it_('100,01', 'percentage').ok).toBe(false);
     expect(parseLocalizedDecimal(12, 'amount')).toEqual({ ok: false, error: { code: 'invalid_decimal', kind: 'amount', reason: 'not_a_string' } });
+  });
+
+  it('never reads a leading-zero group as thousands grouping', () => {
+    const it_ = (input: string, kind: DecimalKind = 'amount') => parseLocalizedDecimal(input, kind, 'it');
+    const en = (input: string, kind: DecimalKind = 'amount') => parseLocalizedDecimal(input, kind, 'en');
+    expect(it_('0.500')).toEqual({ ok: true, value: '0.50' });
+    expect(it_('0.125', 'unit_price')).toEqual({ ok: true, value: '0.125' });
+    expect(it_('00.125', 'unit_price')).toEqual({ ok: true, value: '0.125' });
+    expect(it_('0.001', 'quantity')).toEqual({ ok: true, value: '0.001' });
+    expect(it_('0.500,00').ok).toBe(false);
+    expect(it_('000.500', 'unit_price')).toEqual({ ok: true, value: '0.50' });
+    expect(en('0,500')).toEqual({ ok: true, value: '0.50' });
+    expect(en('0,125', 'unit_price')).toEqual({ ok: true, value: '0.125' });
+    expect(en('0,500.00').ok).toBe(false);
+  });
+
+  it('a single d.ddd group without a decimal separator is ambiguous for unit prices and quantities', () => {
+    const it_ = (input: string, kind: DecimalKind) => parseLocalizedDecimal(input, kind, 'it');
+    const ambiguous = (kind: DecimalKind, grouped: string, decimal: string) => ({ ok: false, error: { code: 'invalid_decimal', kind, reason: 'ambiguous', candidates: [grouped, decimal] } });
+    expect(it_('1.5', 'unit_price')).toEqual({ ok: true, value: '1.50' });
+    expect(it_('1.50', 'unit_price')).toEqual({ ok: true, value: '1.50' });
+    expect(it_('1.500', 'unit_price')).toEqual(ambiguous('unit_price', '1500.00', '1.50'));
+    expect(it_('1.5000', 'unit_price')).toEqual({ ok: true, value: '1.50' });
+    expect(it_('1.849', 'unit_price')).toEqual(ambiguous('unit_price', '1849.00', '1.849'));
+    expect(it_('12.345', 'quantity')).toEqual(ambiguous('quantity', '12345.00', '12.345'));
+    expect(it_('-1.789', 'unit_price')).toEqual(ambiguous('unit_price', '-1789.00', '-1.789'));
+    expect(parseLocalizedDecimal('1,500', 'quantity', 'en')).toEqual(ambiguous('quantity', '1500.00', '1.50'));
+    // Unambiguous: several groups, a decimal separator, or a kind with only 2 decimals.
+    expect(it_('1.234.567', 'unit_price')).toEqual({ ok: true, value: '1234567.00' });
+    expect(it_('1.500,000', 'unit_price')).toEqual({ ok: true, value: '1500.00' });
+    expect(it_('1.500', 'amount')).toEqual({ ok: true, value: '1500.00' });
+    expect(it_('-1.500', 'quantity')).toMatchObject({ ok: false, error: { reason: 'out_of_range' } });
+  });
+
+  it('reads the sign and the euro sign in either order, so formatEuro output parses back', () => {
+    expect(parseLocalizedDecimal('-€2.50', 'amount', 'en')).toEqual({ ok: true, value: '-2.50' });
+    expect(parseLocalizedDecimal('-€1,500.00', 'amount', 'en')).toEqual({ ok: true, value: '-1500.00' });
+    expect(parseLocalizedDecimal('€-0.50', 'amount', 'en')).toEqual({ ok: true, value: '-0.50' });
+    expect(parseLocalizedDecimal('-€5,00', 'amount', 'it')).toEqual({ ok: true, value: '-5.00' });
+    expect(parseLocalizedDecimal('-5,00 €', 'unit_price', 'it')).toEqual({ ok: true, value: '-5.00' });
+    expect(parseLocalizedDecimal('EUR -5', 'amount', 'it')).toEqual({ ok: true, value: '-5.00' });
+  });
+
+  it('rejects over-long input in linear time (no ReDoS)', () => {
+    const hostile = `1,${'0'.repeat(100_000)}1`;
+    const started = performance.now();
+    expect(parseLocalizedDecimal(hostile, 'unit_price')).toEqual({ ok: false, error: { code: 'invalid_decimal', kind: 'unit_price', reason: 'too_long' } });
+    expect(parseDecimal(`1.${'0'.repeat(100_000)}1`, 'unit_price').ok).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+    expect(parseLocalizedDecimal(`1,${'0'.repeat(MAX_LOCALIZED_DECIMAL_LENGTH - 3)}1`, 'unit_price').ok).toBe(false); // within the bound: too_many_decimals
+    expect(parseLocalizedDecimal(`1,5${'0'.repeat(MAX_LOCALIZED_DECIMAL_LENGTH - 3)}`, 'unit_price')).toEqual({ ok: true, value: '1.50' });
   });
 
   it('property: format → parse round-trips in both locales', () => {
@@ -159,6 +235,18 @@ describe('localised formatting and the UI parser', () => {
         fc.assert(fc.property(decimalOf(kind), value => {
           const canonical = canonicalizeDecimal(value, kind);
           expect(parseLocalizedDecimal(formatDecimal(canonical, locale), kind, locale)).toEqual({ ok: true, value: canonical });
+        }));
+      }
+    }
+  });
+
+  it('property: formatEuro → parse round-trips in both locales, negative values included', () => {
+    for (const kind of ['amount', 'unit_price'] as const) {
+      for (const locale of ['it', 'en'] as const) {
+        fc.assert(fc.property(decimalOf(kind), fc.boolean(), (value, negate) => {
+          const signed = negate && !value.startsWith('-') ? `-${value}` : value;
+          const canonical = canonicalizeDecimal(signed, kind);
+          expect(parseLocalizedDecimal(formatEuro(canonical, locale), kind, locale)).toEqual({ ok: true, value: canonical });
         }));
       }
     }

@@ -34,6 +34,12 @@ const MIN_FRACTION: Readonly<Record<DecimalKind, number>> = { amount: 2, unit_pr
 const MAX_INTEGER_DIGITS: Readonly<Record<DecimalKind, number>> = { amount: 11, unit_price: 11, quantity: 12, percentage: 3 };
 /** XSD `RateType` has `maxInclusive 100.00`. */
 const MAX_PERCENTAGE_UNITS = 10000n;
+/**
+ * Longest input the UI parser reads. Every valid value is far shorter (12 integer digits, 3 group
+ * separators, 8 decimals, sign, currency and spaces), and the bound keeps the parser linear on
+ * hostile input before any regular expression runs.
+ */
+export const MAX_LOCALIZED_DECIMAL_LENGTH = 64;
 
 /** Sources: the XSD numeric types and the SdI rounding rule ("per difetto se la terza cifra < 5, per eccesso se ≥ 5"). */
 export const MONEY_SOURCES = Object.freeze({
@@ -41,8 +47,19 @@ export const MONEY_SOURCES = Object.freeze({
   rounding: { rule: 'Elenco controlli 2.1, errors 00421/00423 (half-up at the cent; mirrored for negative values, API-05)', source_url: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf' },
 });
 
-export type DecimalErrorReason = 'not_a_string' | 'pattern' | 'out_of_range' | 'too_many_decimals';
-export interface DecimalIssue { code: 'invalid_decimal'; kind: DecimalKind; reason: DecimalErrorReason }
+/**
+ * - `ambiguous` (UI parser only): a single `1.500` group with no decimal separator, for a kind with
+ *   more than 2 decimals; `candidates` holds both readings so the UI can ask;
+ * - `too_long` (UI parser only): longer than `MAX_LOCALIZED_DECIMAL_LENGTH`.
+ */
+export type DecimalErrorReason = 'not_a_string' | 'pattern' | 'out_of_range' | 'too_many_decimals' | 'ambiguous' | 'too_long';
+export interface DecimalIssue {
+  code: 'invalid_decimal';
+  kind: DecimalKind;
+  reason: DecimalErrorReason;
+  /** Only for `ambiguous`: the thousands-grouping reading, then the decimal-point reading. */
+  candidates?: readonly [grouped: Decimal, decimal: Decimal];
+}
 export type DecimalResult = { ok: true; value: Decimal } | { ok: false; error: DecimalIssue };
 
 export class DecimalError extends Error {
@@ -55,23 +72,46 @@ export class DecimalError extends Error {
 
 const fail = (kind: DecimalKind, reason: DecimalErrorReason): DecimalResult => ({ ok: false, error: { code: 'invalid_decimal', kind, reason } });
 
+/** Linear (no backtracking) removal of trailing zeros. */
+function stripTrailingZeros(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 48) end--;
+  return text.slice(0, end);
+}
+
 /** Builds the canonical string from a sign, integer digits and fraction digits that are already valid. */
 function canonicalFromParts(negative: boolean, integer: string, fraction: string, kind: DecimalKind): Decimal {
   const int = integer.replace(/^0+(?=\d)/, '');
-  let frac = fraction.replace(/0+$/, '');
+  let frac = stripTrailingZeros(fraction);
   if (frac.length < MIN_FRACTION[kind]) frac = frac.padEnd(MIN_FRACTION[kind], '0');
   const isZero = /^0+$/.test(int) && /^0*$/.test(frac);
   return `${negative && !isZero ? '-' : ''}${int}.${frac}`;
 }
 
+const MAX_WIRE_FRACTION: Readonly<Record<DecimalKind, number>> = { amount: 2, unit_price: 8, quantity: 8, percentage: 2 };
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+/** Why a string fails the strict pattern, with the same reasons as the UI parser where they apply. */
+function strictFailure(input: string, kind: DecimalKind): DecimalErrorReason {
+  if (input.length > MAX_LOCALIZED_DECIMAL_LENGTH || !PLAIN_NUMBER.test(input)) return 'pattern';
+  const negative = input.startsWith('-');
+  const [integer, fraction = ''] = (negative ? input.slice(1) : input).split('.');
+  const trimmed = integer!.replace(/^0+(?=\d)/, '');
+  if (trimmed.length > MAX_INTEGER_DIGITS[kind]) return 'out_of_range';
+  if (negative && (kind === 'quantity' || kind === 'percentage') && !/^[0.]+$/.test(input.slice(1))) return 'out_of_range';
+  if (fraction.length > MAX_WIRE_FRACTION[kind]) return 'too_many_decimals';
+  return 'pattern';
+}
+
 /**
  * Strict wire parser: accepts only a string matching the §2.2 pattern of `kind` and returns its
  * canonical form. Never throws; JSON numbers, `null`, objects and anything else give
- * `{ ok: false, error: { code: 'invalid_decimal' } }`.
+ * `{ ok: false, error: { code: 'invalid_decimal' } }`. A well-formed number that breaks a limit
+ * reports `too_many_decimals` or `out_of_range`, like the UI parser; anything else is `pattern`.
  */
 export function parseDecimal(input: unknown, kind: DecimalKind): DecimalResult {
   if (typeof input !== 'string') return fail(kind, 'not_a_string');
-  if (!DECIMAL_PATTERNS[kind].test(input)) return fail(kind, 'pattern');
+  if (!DECIMAL_PATTERNS[kind].test(input)) return fail(kind, strictFailure(input, kind));
   const negative = input.startsWith('-');
   const [integer, fraction = ''] = (negative ? input.slice(1) : input).split('.');
   const value = canonicalFromParts(negative, integer!, fraction, kind);
@@ -79,8 +119,18 @@ export function parseDecimal(input: unknown, kind: DecimalKind): DecimalResult {
   return { ok: true, value };
 }
 
-export function isDecimal(input: unknown, kind: DecimalKind): input is Decimal {
+/**
+ * True when `input` is accepted on the wire for `kind`. It may still need canonicalising
+ * (`"01500.0"` is valid), so fingerprint or store `canonicalizeDecimal(input, kind)`, never `input`.
+ */
+export function isValidDecimal(input: unknown, kind: DecimalKind): input is string {
   return parseDecimal(input, kind).ok;
+}
+
+/** True only for a valid value already in canonical form (`"1500.00"`, not `"1500"`), so the `Decimal` narrowing is safe to fingerprint. */
+export function isDecimal(input: unknown, kind: DecimalKind): input is Decimal {
+  const result = parseDecimal(input, kind);
+  return result.ok && result.value === input;
 }
 
 /**
@@ -206,48 +256,68 @@ export function formatEuro(value: string, locale: DecimalLocale = 'it'): string 
   return text.startsWith('-') ? `-€${text.slice(1)}` : `€${text}`;
 }
 
-const SPACES = /[\s   ]/g;
+const SPACES = /[\s\u00a0\u202f\u2009]/g;
+/** Optional currency, sign, optional currency, body, optional currency (at most one currency is allowed). */
+const SIGN_AND_CURRENCY = /^(€|EUR)?([-−])?(€|EUR)?(.*?)(€|EUR)?$/i;
+
+/** Validates the digit runs of one reading and returns the canonical value. */
+function fromDigits(negative: boolean, integer: string, fraction: string, kind: DecimalKind): DecimalResult {
+  if (!/^\d+$/.test(integer) || !/^\d*$/.test(fraction)) return fail(kind, 'pattern');
+  const significant = stripTrailingZeros(fraction);
+  if (significant.length > DECIMAL_SCALE[kind]) return fail(kind, 'too_many_decimals');
+  const trimmedInteger = integer.replace(/^0+(?=\d)/, '');
+  if (trimmedInteger.length > MAX_INTEGER_DIGITS[kind]) return fail(kind, 'out_of_range');
+  if (negative && (kind === 'quantity' || kind === 'percentage') && !(/^0+$/.test(trimmedInteger) && significant === '')) return fail(kind, 'out_of_range');
+  return parseDecimal(canonicalFromParts(negative, trimmedInteger, significant, kind), kind);
+}
 
 /**
  * Lenient parser for what people type in the web app. It returns the same canonical string as
  * `parseDecimal`, or `invalid_decimal`; it never rounds (too many decimals is an error).
  *
  * Rules, for `it` (decimal comma, dot grouping); `en` swaps the two characters:
- * - spaces, NBSP and a leading or trailing `€`/`EUR` are ignored; `-` and `−` mark a negative value;
- * - with a decimal comma, dots may only group the integer part in threes (`1.500,25`);
- * - without a comma, `d.ddd(.ddd)*` is read as grouping (`1.500` is one thousand five hundred);
- *   any other single dot is read as a decimal point (`1500.25`, `1.5`), so pasted machine values work;
- * - amounts and percentages accept 0–2 decimals and are padded (`1500` → `1500.00`).
+ * - spaces, NBSP and one `€`/`EUR` before or after the sign, or at the end, are ignored;
+ *   `-` and `−` mark a negative value, so `-€2.50`, `€-2.50` and `-2,50 €` all parse;
+ * - grouping is a first group of 1–3 digits that does not start with `0`, then groups of exactly
+ *   three: `1.500`, `12.345.678`. `0.500` is never grouping;
+ * - with a decimal comma, dots may only group the integer part (`1.500,25`; `0.500,00` is an error);
+ * - without a comma, two or more groups are grouping (`1.234.567`). A single group (`1.500`) is
+ *   grouping for amounts and percentages, which have 2 decimals; for unit prices and quantities,
+ *   which may have 3 or more, it is `ambiguous` and both readings are returned, so the UI can ask
+ *   (`1.500` could be 1500 or a pasted 1.5). Any other single dot is a decimal point (`1.5`, `1500.25`);
+ * - amounts and percentages accept 0–2 decimals and are padded (`1500` → `1500.00`);
+ * - input longer than `MAX_LOCALIZED_DECIMAL_LENGTH` is `too_long`.
  */
 export function parseLocalizedDecimal(input: unknown, kind: DecimalKind, locale: DecimalLocale = 'it'): DecimalResult {
   if (typeof input !== 'string') return fail(kind, 'not_a_string');
-  let text = input.replace(SPACES, '').replace(/^(€|EUR)/i, '').replace(/(€|EUR)$/i, '');
-  let negative = false;
-  if (/^[-−]/.test(text)) { negative = true; text = text.slice(1); }
+  if (input.length > MAX_LOCALIZED_DECIMAL_LENGTH) return fail(kind, 'too_long');
+  const [, before, sign, after, body = '', trailing] = SIGN_AND_CURRENCY.exec(input.replace(SPACES, ''))!;
+  if ([before, after, trailing].filter(Boolean).length > 1) return fail(kind, 'pattern');
+  const negative = sign !== undefined;
   const { decimal, group } = SEPARATORS[locale];
-  const groupRe = new RegExp(`^\\d{1,3}(\\${group}\\d{3})+$`);
-  let integer: string;
-  let fraction = '';
-  if (text.includes(decimal)) {
-    const parts = text.split(decimal);
+  const grouping = new RegExp(`^[1-9]\\d{0,2}(\\${group}\\d{3})+$`);
+  if (body.includes(decimal)) {
+    const parts = body.split(decimal);
     if (parts.length !== 2) return fail(kind, 'pattern');
-    [integer, fraction] = parts as [string, string];
-    if (integer.includes(group)) { if (!groupRe.test(integer)) return fail(kind, 'pattern'); integer = integer.split(group).join(''); }
-  } else if (text.includes(group)) {
-    if (groupRe.test(text)) integer = text.split(group).join('');
-    else {
-      const parts = text.split(group);
-      if (parts.length !== 2) return fail(kind, 'pattern');
-      [integer, fraction] = parts as [string, string];
+    let [integer, fraction] = parts as [string, string];
+    if (integer.includes(group)) {
+      if (!grouping.test(integer)) return fail(kind, 'pattern');
+      integer = integer.split(group).join('');
     }
-  } else integer = text;
-  if (!/^\d+$/.test(integer) || !/^\d*$/.test(fraction)) return fail(kind, 'pattern');
-  if (fraction.replace(/0+$/, '').length > DECIMAL_SCALE[kind]) return fail(kind, 'too_many_decimals');
-  const trimmedInteger = integer.replace(/^0+(?=\d)/, '');
-  if (trimmedInteger.length > MAX_INTEGER_DIGITS[kind]) return fail(kind, 'out_of_range');
-  if (negative && (kind === 'quantity' || kind === 'percentage') && !(/^0+$/.test(trimmedInteger) && /^0*$/.test(fraction))) return fail(kind, 'out_of_range');
-  const value = canonicalFromParts(negative, trimmedInteger, fraction.replace(/0+$/, ''), kind);
-  return parseDecimal(value, kind);
+    return fromDigits(negative, integer, fraction, kind);
+  }
+  if (!body.includes(group)) return fromDigits(negative, body, '', kind);
+  const parts = body.split(group);
+  if (grouping.test(body)) {
+    const grouped = fromDigits(negative, parts.join(''), '', kind);
+    if (parts.length === 2 && DECIMAL_SCALE[kind] > 2) {
+      const pointed = fromDigits(negative, parts[0]!, parts[1]!, kind);
+      if (grouped.ok && pointed.ok) return { ok: false, error: { code: 'invalid_decimal', kind, reason: 'ambiguous', candidates: [grouped.value, pointed.value] } };
+    }
+    return grouped;
+  }
+  if (parts.length !== 2) return fail(kind, 'pattern');
+  return fromDigits(negative, parts[0]!, parts[1]!, kind);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -266,6 +336,10 @@ const EXAMPLES: Readonly<Record<DecimalKind, string>> = { amount: '1500.00', uni
  * A Zod string schema for `kind`: it rejects non-strings and non-matching strings with the
  * message `invalid_decimal`, and rewrites valid input to its canonical form (input and output
  * types are both `string`, so the OpenAPI shape is the same in both directions).
+ *
+ * Every issue has the message `invalid_decimal`. A string issue is `custom` with
+ * `params: { kind, reason }`; a non-string is Zod's `invalid_type` (Zod 4 lets an error customizer
+ * set only the message), which the problem+json mapper reads as reason `not_a_string`.
  */
 export function decimalSchema(kind: DecimalKind) {
   return z.string({ error: 'invalid_decimal' })
