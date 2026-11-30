@@ -64,7 +64,7 @@ Deploys the checked-in production profile ${PROFILE}; see infra/README.md#produc
   deploy          Deploy exactly the saved plan: from origin/main, same commit, same environment, approved diff sha256.
 
 Plan options
-  --stacks <list>         Comma-separated roles or stack names (Data, App, SdiTest). Default: every profile stack.
+  --stacks <list>         Comma-separated roles or stack names (Data, Identity, App, SdiTest). Default: every profile stack.
   --skip-build            Reuse the existing build outputs. For review only: such a plan cannot be deployed.
 Deploy options
   --reviewed <sha256>     App-only diff approved by a reviewer (agents may run this).

@@ -2,7 +2,7 @@
 
 The default target is the DLT account through profile `dlt`, Region `eu-south-1` (Milan). This creates an isolated application. It does not modify the existing DLT VPC, MySQL RDS, frontends, or the Robytour account.
 
-Two stacks separate retained company records and identities from application code. DynamoDB has point-in-time recovery and deletion protection. S3 artifacts are private, encrypted with a rotating KMS key and versioned. SQS and a dead-letter queue are reserved for a future accredited transport adapter; this release does not consume them or claim successful SdI delivery. API mutations persist to DynamoDB with optimistic concurrency; the current bounded per-company document is a starter storage model, not a high-volume ledger.
+Two stacks separate retained company records and identities from application code; an optional third, `Openfatture-<stage>-Identity`, holds the [mail identity](#mail-identity). DynamoDB has point-in-time recovery and deletion protection. S3 artifacts are private, encrypted with a rotating KMS key and versioned. SQS and a dead-letter queue are reserved for a future accredited transport adapter; this release does not consume them or claim successful SdI delivery. API mutations persist to DynamoDB with optimistic concurrency; the current bounded per-company document is a starter storage model, not a high-volume ledger.
 
 An optional, separate [SdI TEST gateway](SDI-TEST-GATEWAY.md) uses ALB mTLS VERIFY and Fargate to receive full-size test SOAP messages into an isolated inbox. It defaults off, requires reviewed certificate/CA/peer-pin context, creates always-on billable resources, and keeps production transport disabled. Public operator readiness metadata is a separate paired context documented in that runbook.
 
@@ -81,7 +81,7 @@ npm run deploy:prod -- plan --stacks App
 
 It fetches `origin/main` and refuses a dirty working tree (listing the paths) or a `HEAD` behind `origin/main`. It then builds, synthesizes `infra/cdk.out/prod` with `cdk synth --strict` and checks that every stack targets the profile's account and Region (the CDK CLI otherwise takes the Region from the AWS profile). It saves each deployed template (`cloudformation get-template`) under `deployed/` and writes the per-stack `cdk diff` against those templates to `diff.txt`, adding any termination-protection change, which `cdk diff` does not show. Finally it runs the preflight and records the commit, the profile digest, the assembly digest and the diff sha256 in `preflight.json`. Attach `diff.txt` and the printed summary to the PR. The plan prints the exact deploy command for its class, or `No differences: nothing to deploy`. The other read-only calls are `describe-stacks`, `list-imports`, and, for the gates, `describe-stack-resource`, `dynamodb describe-table`, `sesv2 get-email-identity`, `kms describe-key` and `logs describe-log-groups` (metadata only, never log events). No call reads a secret.
 
-Options: `--stacks` takes roles or stack names (`Data`, `App`, `SdiTest`). `--out <dir>` must stay under `infra/cdk.out/` or outside the repository: that directory is ignored by Git and excluded from the SdI image build context. `--skip-build` reuses existing build outputs for a quick review, and such a plan cannot be deployed.
+Options: `--stacks` takes roles or stack names (`Data`, `Identity`, `App`, `SdiTest`). `--out <dir>` must stay under `infra/cdk.out/` or outside the repository: that directory is ignored by Git and excluded from the SdI image build context. `--skip-build` reuses existing build outputs for a quick review, and such a plan cannot be deployed.
 
 **2. Preflight classes** (`scripts/deploy/preflight.ts`; the protected list is `infra/src/protected.ts`):
 
@@ -112,6 +112,57 @@ The SdiTest container image's build context holds only the files its Dockerfile 
 **CI supply chain.** Actions are pinned to commit SHAs, `npm ci --ignore-scripts` installs without lifecycle scripts, `npm run deps:install-scripts` fails on a locked package with an install script that is not in `scripts/install-scripts-allowlist.json` (and rebuilds the allowlisted ones marked `rebuild`), and `npm audit --omit=dev` reports without failing the job.
 
 **Riepilogo in italiano.** I deploy di produzione passano solo da `npm run deploy:prod` (`npm run deploy:prod -- --help` elenca le opzioni); un synth `stage=prod` scritto a mano viene rifiutato. Prima del *plan* esegui `npm run baseline`. Il *plan* legge AWS in sola lettura, salva `diff.txt` in `infra/cdk.out/prod` e verifica le risorse protette, gli export in uso, gli attributi immutabili di Cognito, le risorse personalizzate, i permessi IAM privilegiati e il contesto di dominio. Il *deploy* esegue esattamente il piano approvato, da `origin/main`: dopo il merge fai di nuovo il plan su `main`, e un diff identico mantiene lo stesso sha256. Plan e deploy vanno eseguiti dallo stesso commit, con lo stesso account AWS e con le stesse variabili `OPENFATTURE_*` (vedi tabella): esportale una volta sola. Le modifiche al solo stack App richiedono `--reviewed <sha>`. Data, Identity, SdiTest, DNS, Cognito, risorse personalizzate e permessi IAM privilegiati richiedono `--owner-approved <sha>`, eseguito dal titolare in un terminale interattivo. Le modifiche al contesto di dominio richiedono anche `--allow-domain-change`, e solo il titolare può eseguirle. Le modifiche bloccate non sono mai distribuibili. Gli stack Data e App di produzione (e SdiTest) hanno la protezione dalla terminazione: disattivarla su App richiede il titolare, su Data e SdiTest è bloccato. Prima di cambiare la policy di una chiave KMS, il deploy verifica che ogni gruppo di log già cifrato con quella chiave resti ammesso. Usa `--stacks App` solo quando lo stack Data non ha modifiche in sospeso. I valori privati (e-mail, percorsi locali) arrivano da variabili d'ambiente e non vengono mai salvati nel repository. La guida completa in italiano arriva con PR-59.
+
+## Mail identity
+
+`Openfatture-<stage>-Identity` (`infra/src/identity-stack.ts`, plan PR-07 and §4.7, ADR-0004) gives the stage a verified sending identity **one deploy before** the user pool that sends through it (PR-15). It is built only when `mailDomain` is set, because its SPF and DMARC records reject every other sender of that domain; the production profile sets `mailDomain=openfatture.com`. It references no other stack, and nothing in Data or App changes.
+
+| Resource | Value for `openfatture.com` |
+| --- | --- |
+| SES domain identity `SesIdentity` (eu-south-1, the Region Cognito in Milan requires) | `openfatture.com`, Easy DKIM with 2048-bit keys, email feedback forwarding off, default configuration set below. **Retained and protected**: the preflight blocks its replacement or deletion |
+| DKIM | three `CNAME` records `<token>._domainkey.openfatture.com` → `<token>.dkim.amazonses.com` |
+| MAIL FROM `mail.openfatture.com` | `MX 10 feedback-smtp.eu-south-1.amazonses.com` and `TXT "v=spf1 include:amazonses.com -all"`. If the MX disappears SES falls back to `amazonses.com`: SPF no longer aligns, DKIM still does, so DMARC still passes |
+| Domain SPF | `TXT "v=spf1 -all"` at `openfatture.com`: no server sends with the bare domain as envelope sender |
+| DMARC | `TXT "v=DMARC1; p=reject"` at `_dmarc.openfatture.com` (subdomains inherit `p=reject`) |
+| Configuration set `openfatture-<stage>` | reputation metrics on, sending on, bounces and complaints suppressed for this set; bounce and complaint events to the SNS topic `openfatture-<stage>-mail-feedback` (publish allowed to SES for this account and set only; its consumer arrives with PR-38) |
+| Alarms | `Reputation.BounceRate` > 0.02 (2%) and `Reputation.ComplaintRate` > 0.0005 (0.05%) for the dimension `ses:configuration-set=openfatture-<stage>`, hourly average, missing data ignored |
+| Outputs | `MailIdentity`, `MailFromDomain`, `MailConfigurationSetName`, `MailFeedbackTopicArn` (no exports) |
+
+The alarms measure OpenFatture's own mail, not the account, which other workloads share (R:aws-live-state §2). SES places the **whole account** under review, and may pause it, above 10% bounces or 0.5% complaints, which bears on the account-placement decision of ADR-0001. They notify the alarms topic of the App stack by its fixed name, `openfatture-<stage>-alarms` (PR-04): a name, not a reference, so Identity never depends on App. CloudWatch does not validate alarm actions, so the alarms deploy first and notify once that topic exists and its e-mail subscription is confirmed.
+
+**Context** (in `infra/deploy/prod.context.json` for production, `-c` flags for a self-hosted `dev` stage):
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `mailDomain` | The SES identity and From domain. Requires the custom domain trio and must be `domainName` or one of its subdomains, so its records belong in `hostedZoneId` | unset: no Identity stack |
+| `dmarcReportMailbox` | Local part of the DMARC aggregate-report mailbox at `mailDomain`, for example `dmarc` → `rua=mailto:dmarc@openfatture.com`. Only the local part, so the profile holds no address and reports stay on our own domain | unset: no `rua`, until the mailbox exists |
+| `dnsCaa` | `true` publishes `CAA 0 issue "amazon.com"` at `mailDomain` | `false` **[U]** |
+
+**[U] CAA (R:aws-live-state R13).** A CAA record that names only Amazon stops every other public CA from issuing certificates for the domain. ACM issues the CloudFront and future API certificates, so they keep working. The `sdi.openfatture.com` certificate comes from the AdE TEST CA, a private CA that should not check CAA, but this is **unverified**. Leave `dnsCaa` off until it is checked; a synthesis with `dnsCaa=true` prints the reminder.
+
+**Existing records.** The stack owns every value of the apex `TXT` record set: a later TXT value at `openfatture.com` (a site verification, for example) is added in `identity-stack.ts`, never by hand. Route 53 refuses to create a record set that already exists, so a conflicting hand-made record fails the deploy instead of being overwritten. Changing a record later (for example adding `dmarcReportMailbox`) modifies an existing DNS record: the preflight classes it as a domain change, deployed with `--owner-approved <sha> --allow-domain-change`.
+
+**Deploy and verify (owner).** The first deploy is a new stack with Route 53 records, so the owner deploys it:
+
+```sh
+npm run deploy:prod -- plan --stacks Identity      # owner-gated: identity-stack and dns findings only
+npm run deploy:prod -- deploy --owner-approved <sha256 of diff.txt>
+npm run mail:check -- --wait 60                    # read-only; exits 0 once everything below holds
+```
+
+`npm run mail:check` (`scripts/mail-check.ts`) reads only the committed profile, `sts get-caller-identity` and `sesv2 get-email-identity`, plus DNS from the zone's authoritative name servers. It checks `VerifiedForSendingStatus=true`, DKIM `SUCCESS`, MAIL FROM `mail.openfatture.com` `SUCCESS`, the default configuration set, and the exact SPF, DMARC and MAIL FROM records. DKIM verification usually takes minutes with Route 53 and can take up to 72 hours. PR-15's user pool deploy is refused until `VerifiedForSendingStatus=true` (the preflight's `ses-verified` gate).
+
+Then the owner sends one test message from the identity to their own mailbox and inspects the headers. Nothing in the repository sends mail:
+
+```sh
+aws sesv2 send-email --region eu-south-1 --configuration-set-name openfatture-prod \
+  --from-email-address no-reply@openfatture.com --destination ToAddresses=OWNER_ADDRESS \
+  --content 'Simple={Subject={Data="OpenFatture SES test"},Body={Text={Data="SPF, DKIM and DMARC alignment test."}}}'
+```
+
+The received message's `Authentication-Results` header must show `spf=pass` for `smtp.mailfrom=…@mail.openfatture.com`, `dkim=pass` with `header.d=openfatture.com`, and `dmarc=pass` for `header.from=openfatture.com`. Record the result (not the address) in the PR.
+
+**Riepilogo in italiano.** Lo stack `Openfatture-<stage>-Identity` crea l'identità di invio verificata in SES (`openfatture.com`, regione eu-south-1) un deploy prima del pool utenti di PR-15: Easy DKIM (tre CNAME), dominio MAIL FROM `mail.openfatture.com` (MX e SPF verso amazonses.com), un configuration set dedicato `openfatture-<stage>` con metriche di reputazione, soppressione di mancati recapiti e segnalazioni, eventi verso il topic SNS `openfatture-<stage>-mail-feedback` e allarmi oltre il 2% di mancati recapiti e lo 0,05% di segnalazioni (notificati al topic `openfatture-<stage>-alarms` di PR-04). Pubblica anche `v=spf1 -all` sul dominio e `_dmarc` con `p=reject`, così nessun altro può inviare posta a nome di `openfatture.com`. Lo stack esiste solo se è impostato `mailDomain`; `dmarcReportMailbox` (solo la parte locale, per esempio `dmarc`) aggiunge `rua` quando la casella esiste; `dnsCaa` resta disattivato finché non si verifica l'effetto sul certificato SdI emesso dall'AdE **[U]**. L'identità SES è protetta e mantenuta. Il primo deploy lo esegue il titolare (`--owner-approved`); poi `npm run mail:check -- --wait 60` attende `VerifiedForSendingStatus=true` e DKIM `SUCCESS`, e un messaggio di prova verso la casella del titolare deve mostrare `spf=pass`, `dkim=pass` e `dmarc=pass` nelle intestazioni.
 
 ## Operations and limits
 

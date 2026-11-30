@@ -14,7 +14,10 @@ const DNS: Record<string, { txt?: string[]; mx?: string[] }> = {
 };
 
 /** SES and DNS answers in memory; `statuses` are returned one per check round (the last one repeats). */
-function fake(statuses: Array<EmailIdentityStatus | null>, dns = DNS, account = '509581811464') {
+/** Account-portable (ADR-0001): the account comes from the committed profile. */
+const ACCOUNT = JSON.parse(readFileSync(PROFILE, 'utf8')).account as string;
+
+function fake(statuses: Array<EmailIdentityStatus | null>, dns = DNS, account = ACCOUNT) {
   const logs: string[] = [];
   let clock = 0, round = 0;
   const io: MailCheckIo & { logs: string[]; sleeps: number } = {
@@ -32,7 +35,7 @@ function fake(statuses: Array<EmailIdentityStatus | null>, dns = DNS, account = 
 
 test('the expectation comes from the committed profile: openfatture.com, mail.openfatture.com, openfatture-prod, DMARC p=reject', () => {
   assert.deepEqual(mailExpectation(), {
-    account: '509581811464', region: 'eu-south-1', domain: 'openfatture.com', mailFromDomain: 'mail.openfatture.com',
+    account: ACCOUNT, region: 'eu-south-1', domain: 'openfatture.com', mailFromDomain: 'mail.openfatture.com',
     configurationSet: 'openfatture-prod', dmarc: 'v=DMARC1; p=reject', mx: '10 feedback-smtp.eu-south-1.amazonses.com',
   });
   const profile = JSON.parse(readFileSync(PROFILE, 'utf8'));

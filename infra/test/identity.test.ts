@@ -12,8 +12,9 @@ import { approvalClass, runPreflight, type CfnTemplate } from '../../scripts/dep
 import { synthProfile } from './support/synth-profile.js';
 
 const IDENTITY = 'Openfatture-prod-Identity';
-const ZONE = 'Z0205029353SA9C8BO1GN';
-const { assembly, templates } = synthProfile();
+const { assembly, templates, profile } = synthProfile();
+// Account-portable (ADR-0001): the account and zone come from the profile, never from the test.
+const ACCOUNT = profile.account, ZONE = profile.context.hostedZoneId;
 const identity = Template.fromJSON(templates[IDENTITY] as Record<string, unknown>);
 const record = (name: string, type: string) => Object.values(identity.findResources('AWS::Route53::RecordSet', { Properties: { Name: name, Type: type } }));
 
@@ -59,7 +60,7 @@ test('the configuration set publishes reputation metrics, suppresses bounces and
   // SES may publish only for this account and configuration set (confused-deputy guard).
   identity.hasResourceProperties('AWS::SNS::TopicPolicy', { PolicyDocument: { Statement: [Match.objectLike({
     Action: 'sns:Publish', Effect: 'Allow', Principal: { Service: 'ses.amazonaws.com' },
-    Condition: { StringEquals: { 'AWS:SourceAccount': '509581811464', 'AWS:SourceArn': Match.anyValue() } },
+    Condition: { StringEquals: { 'AWS:SourceAccount': ACCOUNT, 'AWS:SourceArn': Match.anyValue() } },
   })] } });
 });
 
@@ -73,7 +74,7 @@ test('reputation alarms fire above 2% bounces and 0.05% complaints of the config
     assert.equal(alarm.Namespace, 'AWS/SES');
     assert.deepEqual(alarm.Dimensions, [{ Name: 'ses:configuration-set', Value: 'openfatture-prod' }], 'the dedicated set, not the shared account-level rate');
     assert.equal(alarm.TreatMissingData, 'ignore');
-    assert.deepEqual(alarm.AlarmActions, [{ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':sns:eu-south-1:509581811464:openfatture-prod-alarms']] }]);
+    assert.deepEqual(alarm.AlarmActions, [{ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:eu-south-1:${ACCOUNT}:openfatture-prod-alarms`]] }]);
     assert.match(alarm.AlarmDescription, /OpenFatture mail .* \/ Posta OpenFatture: /, 'English and Italian');
   }
   // Contract with PR-04: when the App stack defines the alarms topic, it uses the same fixed name.
