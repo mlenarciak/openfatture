@@ -30,9 +30,9 @@ export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
   { id: 'Users', stack: 'Data', type: 'AWS::Cognito::UserPool', deployedLogicalId: 'Users0A0EEA89' },
   { id: 'SesIdentity', stack: 'Identity', type: 'AWS::SES::EmailIdentity', deployedLogicalId: 'SesIdentity3ED17C37' },
   { id: 'UsersV2', stack: 'Identity', type: 'AWS::Cognito::UserPool', plannedIn: 'PR-15' },
-  { id: 'Workspace', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-11' },
-  { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-11' },
-  { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-11' },
+  { id: 'Workspace', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Workspace2F8C78CC' },
+  { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'FiscalArchiveF2BE8571' },
+  { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Backups9A29A52D' },
   { id: 'ProviderInbox', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-51' },
 ];
 
