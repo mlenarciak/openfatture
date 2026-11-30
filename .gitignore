@@ -25,4 +25,3 @@ __pycache__/
 *.pfx
 # Synthetic, self-signed public test certificate required by the SdI gateway tests
 !apps/sdi-gateway/test/peer-fixture.pem
-cdk.out.prod/

@@ -36,6 +36,14 @@ test('private values come only from the environment and are redacted from saved 
   const profile = loadDeployProfile(profileFile, { ...env, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' });
   assert.equal(profile.context.alarmEmail, 'alarms@example.invalid');
   assert.equal(redact('Endpoint: alarms@example.invalid', profile), 'Endpoint: <OPENFATTURE_ALARM_EMAIL>');
+  // An earlier value still in the deployed template is not in the environment any more: patterns catch it.
+  assert.equal(redact('[-] Endpoint: previous.owner@example.invalid', profile), '[-] Endpoint: <redacted e-mail>');
+  assert.equal(redact('file /home/alice/readiness.json and /root/ops/readiness.json', profile, '/root'), 'file <home>/readiness.json and <home>/ops/readiness.json');
+  assert.equal(redact('image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root', profile), 'image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root');
+  assert.deepEqual(profile.environment, [
+    { key: 'sdiReadinessFile', variable: 'OPENFATTURE_SDI_READINESS_FILE', required: true, set: true },
+    { key: 'alarmEmail', variable: 'OPENFATTURE_ALARM_EMAIL', required: false, set: true },
+  ]);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.alarmEmail = 'x'; }), env), /must come from environmentContext/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiOperatorTenantId = 'ops@example.invalid'; }), env), /e-mail address or key material/);
   assert.throws(() => loadDeployProfile(variant(p => { p.environmentContext.alarmEmail.variable = 'HOME'; }), env), /OPENFATTURE_/);
@@ -50,4 +58,6 @@ test('the loader rejects drifted or incomplete profiles before any AWS call', ()
   assert.throws(() => loadDeployProfile(variant(p => { p.account = '1234'; }), env), /12-digit/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.stage = 'staging'; }), env), /stage must be dev or prod/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = 'not-a-pin'; }), env), /sdiTestPeerSha256/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.ownerPrincipalArns = ['owner']; }), env), /ownerPrincipalArns/);
+  assert.deepEqual(loadDeployProfile(variant(p => { p.ownerPrincipalArns = ['arn:aws:sts::509581811464:assumed-role/Owner/']; }), env).ownerPrincipalArns, ['arn:aws:sts::509581811464:assumed-role/Owner/']);
 });

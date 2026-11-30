@@ -5,12 +5,15 @@ import { deploymentFeatures, publicDemoFeature } from './features.js';
 import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
 import { SdiTestGatewayStack } from './sdi-gateway-stack.js';
+import { assertProfileContext } from './deploy-profile.js';
 
 /** Offline tests replace bundled code, built web assets and the Docker image; deployments never pass these. */
 export interface BuildOverrides {
   apiCode?: lambda.Code;
   webDirectory?: string;
   sdiContainerImage?: ecs.ContainerImage;
+  /** The environment the prod profile's private values are read from (default process.env). */
+  profileEnv?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -21,6 +24,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   const context = (name: string) => app.node.tryGetContext(name);
   const stage = context('stage') ?? 'dev';
   if (!['dev', 'prod'].includes(stage)) throw new Error('stage must be dev or prod');
+  assertProfileContext(stage, context, overrides.profileEnv);
   const features = deploymentFeatures(context('multiTenant'), context('selfHostedCompanyId'));
   const publicDemo = publicDemoFeature(context('publicDemo'));
   const customDomain = deploymentCustomDomain(context('domainName'), context('hostedZoneId'), context('certificateArn'));

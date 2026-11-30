@@ -5,14 +5,20 @@ import { importedExports } from '../../infra/src/stack-graph.js';
  * The deploy preflight guard (plan §8.0, ROAD-04). It compares each deployed template with the synthesized
  * one, cross-checks the saved `cdk diff`, and classifies every change:
  * - blocked: never deployable (protected resource replaced or deleted, export in use removed, Cognito
- *   immutable, key schema, GSI rules, cross-stack cycle, context drift);
+ *   immutable, key schema, GSI rules, termination protection off, cross-stack cycle, undeployed or pending
+ *   dependency of a --stacks plan, context drift);
  * - domain: the domain context changes (needs the owner and an explicit --allow-domain-change);
- * - owner: Data, Identity, SdiTest, DNS, Cognito or gated-context change (needs --owner-approved <sha>).
+ * - owner: Data, Identity, SdiTest, DNS, Cognito, custom-resource, privileged IAM or gated-context change
+ *   (needs --owner-approved <sha>).
  * Anything else is an App-only diff, which an agent may deploy after the saved diff is reviewed.
  */
 export interface CfnResource { Type: string; Properties?: Record<string, any>; DeletionPolicy?: string; UpdateReplacePolicy?: string; Metadata?: Record<string, unknown>; [key: string]: unknown }
 export interface CfnTemplate { Resources?: Record<string, CfnResource>; Outputs?: Record<string, { Value?: unknown; Export?: { Name?: unknown } }>; Metadata?: Record<string, any>; [section: string]: unknown }
-export interface StackState { name: string; before: CfnTemplate | null; after: CfnTemplate | null }
+export interface StackState {
+  name: string; before: CfnTemplate | null; after: CfnTemplate | null;
+  /** `EnableTerminationProtection` of the deployed stack and `terminationProtection` of the assembly artifact. */
+  terminationProtection?: { before: boolean; after: boolean };
+}
 export interface PreflightInput {
   stacks: StackState[];
   /** The saved `cdk diff` text; its replacement and destroy markers are enforced too. */
@@ -25,6 +31,8 @@ export interface PreflightInput {
   domainName?: string;
   /** Owner-gated context values in the profile; each must be recorded in a template. */
   gatedContext?: Record<string, string>;
+  /** A --stacks plan: the stacks the selection depends on but leaves out (deployed and synthesized templates). */
+  dependencies?: StackState[];
 }
 export type Severity = 'blocked' | 'domain' | 'owner';
 export interface Finding { severity: Severity; rule: string; stack: string; logicalId?: string; message: string }
@@ -57,6 +65,23 @@ const DOMAIN_SURFACES: Record<string, string[]> = {
 };
 const DNS_TYPES = new Set(['AWS::Route53::RecordSet', 'AWS::Route53::RecordSetGroup', 'AWS::Route53::HostedZone']);
 const IGNORED_TYPES = new Set(['AWS::CDK::Metadata']);
+/**
+ * Actions an App-only diff may newly grant (data plane of the imported Data resources). Any other action of these
+ * services, any action of the control-plane services below, `*`, a service wildcard or an Allow with NotAction
+ * changes Cognito settings, Data resources, DNS or IAM indirectly, so it needs the owner (plan §8.0).
+ */
+const DATA_PLANE: Record<string, string[]> = {
+  dynamodb: ['BatchGetItem', 'BatchWriteItem', 'ConditionCheckItem', 'DeleteItem', 'DescribeTable', 'DescribeStream', 'DescribeTimeToLive', 'GetItem', 'GetRecords', 'GetShardIterator', 'ListStreams', 'PartiQL*', 'PutItem', 'Query', 'Scan', 'UpdateItem'],
+  kms: ['Decrypt', 'DescribeKey', 'Encrypt', 'GenerateDataKey*', 'ReEncrypt*'],
+  s3: ['Abort*', 'DeleteObject*', 'GetBucket*', 'GetObject*', 'List*', 'PutObject', 'PutObjectLegalHold', 'PutObjectRetention', 'PutObjectTagging', 'PutObjectVersionTagging'],
+  ses: ['SendBulkEmail', 'SendEmail', 'SendRawEmail', 'SendTemplatedEmail'],
+  sts: ['GetCallerIdentity'],
+};
+const CONTROL_PLANE = new Set(['cloudformation', 'cognito-identity', 'cognito-idp', 'iam', 'organizations', 'route53', 'route53domains', ...Object.keys(DATA_PLANE)]);
+/** Managed policies a new Lambda role may attach without the owner. */
+const ROUTINE_MANAGED_POLICY = /:iam::aws:policy\/service-role\/AWSLambda(?:Basic|VPCAccess)ExecutionRole"[\]}]*$/;
+/** Custom resources run arbitrary handler code at deploy time; only the web asset deployment is routine. */
+const ROUTINE_CUSTOM_RESOURCES = new Set(['Custom::CDKBucketDeployment']);
 const RESOURCE_FIELDS = ['Type', 'Properties', 'DeletionPolicy', 'UpdateReplacePolicy', 'Condition', 'DependsOn'];
 const TEMPLATE_SECTIONS = ['Outputs', 'Conditions', 'Mappings', 'Transform', 'Description', 'Metadata'];
 
@@ -67,6 +92,56 @@ const at = (value: any, path: string) => path.split('.').reduce((item, key) => i
 const resourcesOf = (template: CfnTemplate | null) => Object.fromEntries(Object.entries(template?.Resources ?? {}).filter(([, resource]) => !IGNORED_TYPES.has(resource.Type)));
 const exportsOf = (template: CfnTemplate | null) => new Map(Object.values(template?.Outputs ?? {}).filter(output => output.Export).map(output => [typeof output.Export!.Name === 'string' ? output.Export!.Name : canonical(output.Export!.Name), canonical(output.Value)]));
 const indexesOf = (table: CfnResource) => new Map<string, any>((table.Properties?.GlobalSecondaryIndexes ?? []).map((index: any) => [index.IndexName, index]));
+const list = (value: unknown): unknown[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
+
+/** True when an IAM action pattern can grant something outside the data-plane allowlist of a control-plane service. */
+export function controlPlaneAction(action: string): boolean {
+  if (action === '*') return true;
+  const [service = '', name = ''] = action.toLowerCase().split(':');
+  if (/[*?]/.test(service)) return true;
+  if (!CONTROL_PLANE.has(service)) return false;
+  return !(DATA_PLANE[service] ?? []).some(allowed => {
+    const pattern = allowed.toLowerCase();
+    return pattern.endsWith('*') ? name.startsWith(pattern.slice(0, -1)) : name === pattern;
+  });
+}
+
+/**
+ * Privileged grants carried by a resource: Allow statements (identity or resource policies, anywhere in its
+ * properties) with a control-plane action, NotAction, a non-routine managed policy, or a role trust that is not a
+ * service principal. Each grant is a canonical string, so a changed resource, principal or condition counts too.
+ */
+export function privilegedGrants(resource: CfnResource | undefined): Set<string> {
+  const grants = new Set<string>();
+  const statements = (value: unknown, trust = false): void => {
+    if (Array.isArray(value)) { for (const item of value) statements(item, trust); return; }
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (key === 'AssumeRolePolicyDocument') statements(item, true);
+      else if (key === 'Statement') {
+        for (const statement of list(item) as Array<Record<string, unknown>>) {
+          if (!statement || statement.Effect !== 'Allow') continue;
+          const scope = { Resource: statement.Resource, NotResource: statement.NotResource, Principal: statement.Principal, NotPrincipal: statement.NotPrincipal, Condition: statement.Condition };
+          if (trust) {
+            const principal = statement.Principal as Record<string, unknown> | undefined;
+            if (!principal || typeof principal !== 'object' || Object.keys(principal).some(kind => kind !== 'Service')) grants.add(`trust ${canonical(scope)}`);
+          } else if (statement.NotAction !== undefined) grants.add(`NotAction ${canonical(statement.NotAction)} ${canonical(scope)}`);
+          else for (const action of list(statement.Action)) if (typeof action !== 'string' || controlPlaneAction(action)) grants.add(`${typeof action === 'string' ? action : canonical(action)} ${canonical(scope)}`);
+        }
+      } else statements(item, trust);
+    }
+  };
+  statements(resource?.Properties);
+  for (const arn of list(resource?.Properties?.ManagedPolicyArns)) if (!ROUTINE_MANAGED_POLICY.test(canonical(arn))) grants.add(`managed policy ${canonical(arn)}`);
+  return grants;
+}
+
+/** Resources and template sections differ (CDK metadata aside). */
+export function templatesDiffer(before: CfnTemplate | null, after: CfnTemplate | null): boolean {
+  const old = resourcesOf(before), next = resourcesOf(after);
+  return Object.keys({ ...old, ...next }).some(id => !old[id] || !next[id] || RESOURCE_FIELDS.some(field => !same(old[id][field], next[id][field])))
+    || TEMPLATE_SECTIONS.some(section => !same(before?.[section], after?.[section]));
+}
 
 export type Impact = 'replace' | 'may be replaced' | 'destroy' | 'orphan';
 /** Resource lines of `cdk diff` output: stack → logical ID → change marker. */
@@ -98,7 +173,7 @@ export function runPreflight(input: PreflightInput): PreflightReport {
   for (const stack of input.stacks) for (const template of [stack.before, stack.after]) {
     for (const name of importedExports(template)) (importers.get(name) ?? importers.set(name, new Set()).get(name)!).add(stack.name);
   }
-  let resourceChanges = 0, newIndexes = 0;
+  let resourceChanges = 0, indexChanges = 0;
 
   for (const stack of input.stacks) {
     const role = stackRole(stack.name);
@@ -148,8 +223,16 @@ export function runPreflight(input: PreflightInput): PreflightReport {
           const updated = nextIndexes.get(name);
           if (updated && (!same(index.KeySchema, updated.KeySchema) || !same(index.Projection, updated.Projection))) add('blocked', 'gsi-modified', stack.name, `GSI ${name} cannot change its keys or projection in place`, id);
         }
-        newIndexes += [...nextIndexes.keys()].filter(name => !oldIndexes.has(name)).length;
+        // CloudFormation creates or deletes one GSI per table update; a renamed index is a delete plus a create.
+        indexChanges += [...nextIndexes.keys()].filter(name => !oldIndexes.has(name)).length + [...oldIndexes.keys()].filter(name => !nextIndexes.has(name)).length;
       }
+      if (type.startsWith('Custom::') || type === 'AWS::CloudFormation::CustomResource') {
+        const routine = !!old && !!next && ROUTINE_CUSTOM_RESOURCES.has(type) && old.Type === next.Type && same(old.Properties?.ServiceToken, next.Properties?.ServiceToken);
+        if (!routine) add('owner', 'custom-resource', stack.name, `custom resource ${type} ${old ? (removed ? 'removed' : 'changed') : 'added'}: its handler can change any resource, Cognito settings included`, id);
+      }
+      const oldGrants = privilegedGrants(old);
+      const granted = [...privilegedGrants(next)].filter(grant => !oldGrants.has(grant));
+      if (granted.length) add('owner', 'iam-privileged', stack.name, `new privileged grant: ${granted.slice(0, 3).join('; ')}${granted.length > 3 ? ` (+${granted.length - 3} more)` : ''}`, id);
     }
 
     const oldExports = exportsOf(stack.before), newExports = exportsOf(stack.after);
@@ -165,6 +248,11 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       if (!same(oldGated[key], newGated[key])) add('owner', 'gated-context', stack.name, `${key} changes from ${canonical(oldGated[key])} to ${canonical(newGated[key])}`);
     }
     if (TEMPLATE_SECTIONS.some(section => !same(stack.before?.[section], stack.after![section]))) changed.add(stack.name);
+    const protection = stack.terminationProtection;
+    if (stack.before && protection && protection.before !== protection.after) {
+      changed.add(stack.name);
+      if (protection.before) add(role === 'App' ? 'owner' : 'blocked', 'termination-protection', stack.name, 'termination protection would be turned off');
+    }
     if (!changed.has(stack.name)) continue;
     if (role !== 'App') add('owner', `${role.toLowerCase()}-stack`, stack.name, `${role} stack changes need the owner's approval of the saved diff`);
     if (role === 'Data' && stack.before) gates.push({ kind: 'indexes-active', stack: stack.name, tables: Object.keys(before).filter(id => before[id].Type === 'AWS::DynamoDB::Table') });
@@ -175,9 +263,20 @@ export function runPreflight(input: PreflightInput): PreflightReport {
     }
   }
 
-  if (newIndexes > 1) add('blocked', 'gsi-count', '*', `${newIndexes} new GSIs: at most one new GSI per deploy`);
-  if (newIndexes === 1 && resourceChanges > 1) add('blocked', 'gsi-alone', '*', 'a deploy that adds a GSI must contain no other resource change');
+  if (indexChanges > 1) add('blocked', 'gsi-count', '*', `${indexChanges} GSI creations or deletions: at most one per deploy (a rename is both)`);
+  if (indexChanges === 1 && resourceChanges > 1) add('blocked', 'gsi-alone', '*', 'a deploy that creates or deletes a GSI must contain no other resource change');
   for (const problem of input.dependencyProblems ?? []) add('blocked', 'stack-dependencies', '*', problem);
+  if (input.dependencies) {
+    // A --stacks plan: what the selection imports must already be deployed, and the stacks it leaves out must be current.
+    for (const dependency of input.dependencies) {
+      if (!dependency.before) add('blocked', 'dependency-undeployed', dependency.name, `the selected stacks depend on ${dependency.name}, which is not deployed: plan it first`);
+      else if (templatesDiffer(dependency.before, dependency.after)) add('blocked', 'dependency-pending', dependency.name, `the selected stacks depend on ${dependency.name}, which has undeployed changes: plan ${dependency.name} first, or plan without --stacks`);
+    }
+    const available = new Set([...input.dependencies.flatMap(dependency => [...exportsOf(dependency.before).keys()]), ...input.stacks.flatMap(stack => [...exportsOf(stack.after).keys()])]);
+    for (const stack of input.stacks) for (const name of importedExports(stack.after)) {
+      if (!available.has(name)) add('blocked', 'dependency-undeployed', stack.name, `imports ${name}, which no deployed stack exports yet: plan its stack first`);
+    }
+  }
   if (input.domainName) {
     for (const stack of input.stacks.filter(item => stackRole(item.name) === 'App' && item.after)) {
       const aliases = Object.values(resourcesOf(stack.after)).filter(resource => resource.Type === 'AWS::CloudFront::Distribution').flatMap(resource => resource.Properties?.DistributionConfig?.Aliases ?? []);
@@ -192,21 +291,38 @@ export function runPreflight(input: PreflightInput): PreflightReport {
   return { changedStacks, appOnly, findings, gates };
 }
 
+export type ApprovalClass = 'nothing' | 'blocked' | 'reviewed' | 'owner' | 'owner-domain';
+/** The approval a report needs; the plan's next-step hint and decide() both derive from it. */
+export function approvalClass(report: PreflightReport): ApprovalClass {
+  const has = (severity: Severity) => report.findings.some(finding => finding.severity === severity);
+  if (has('blocked')) return 'blocked';
+  if (report.changedStacks.length === 0) return 'nothing';
+  if (has('domain')) return 'owner-domain';
+  return report.appOnly ? 'reviewed' : 'owner';
+}
+/** The deploy flags that satisfy an approval class. */
+export function approvalFlags(kind: ApprovalClass, diffSha: string): string[] {
+  if (kind === 'reviewed') return ['--reviewed', diffSha];
+  if (kind === 'owner') return ['--owner-approved', diffSha];
+  if (kind === 'owner-domain') return ['--owner-approved', diffSha, '--allow-domain-change'];
+  return [];
+}
+
 export interface Approval { reviewed?: string; ownerApproved?: string; allowDomainChange?: boolean }
 export interface Decision { deploy: boolean; requireApproval: 'never' | 'broadening'; reasons: string[] }
 
 /** Applies §8.0's approval rules to a preflight report and the sha256 of the saved diff. */
 export function decide(report: PreflightReport, diffSha: string, approval: Approval): Decision {
   const reasons: string[] = [];
-  const has = (severity: Severity) => report.findings.some(finding => finding.severity === severity);
+  const kind = approvalClass(report);
   const owner = approval.ownerApproved === diffSha;
   const reviewed = owner || approval.reviewed === diffSha;
   if (report.changedStacks.length === 0) reasons.push('no stack has changes: nothing to deploy');
   for (const finding of report.findings.filter(item => item.severity === 'blocked')) reasons.push(`blocked: ${finding.stack}${finding.logicalId ? `/${finding.logicalId}` : ''}: ${finding.message}`);
   if (approval.ownerApproved && !owner) reasons.push('--owner-approved does not match the sha256 of the saved diff');
   if (approval.reviewed && approval.reviewed !== diffSha) reasons.push('--reviewed does not match the sha256 of the saved diff');
-  if (has('domain') && !(owner && approval.allowDomainChange)) reasons.push('the domain context changes: only the owner may deploy it, with --owner-approved <sha> --allow-domain-change');
-  if (has('owner') && !owner) reasons.push('owner approval of the saved diff is required: --owner-approved <sha>');
+  if (kind === 'owner-domain' && !(owner && approval.allowDomainChange)) reasons.push('the domain context changes: only the owner may deploy it, with --owner-approved <sha> --allow-domain-change');
+  if (kind === 'owner' && !owner) reasons.push('owner approval of the saved diff is required: --owner-approved <sha>');
   if (!reviewed) reasons.push('a reviewer must approve the saved diff: --reviewed <sha>');
-  return { deploy: reasons.length === 0, requireApproval: report.appOnly ? 'never' : 'broadening', reasons };
+  return { deploy: reasons.length === 0, requireApproval: kind === 'reviewed' ? 'never' : 'broadening', reasons };
 }

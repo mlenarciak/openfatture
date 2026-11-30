@@ -3,8 +3,9 @@ import type { CfnTemplate, Gate } from './preflight.js';
 
 /** Read-only AWS queries the deploy tooling needs. Never reads secret values. */
 export interface AwsReader {
-  callerAccount(): string;
-  deployedStack(name: string): { template: CfnTemplate; status: string } | null;
+  /** sts get-caller-identity. */
+  caller(): { account: string; arn: string };
+  deployedStack(name: string): { template: CfnTemplate; status: string; terminationProtection: boolean } | null;
   listImports(exportName: string): string[];
   physicalId(stack: string, logicalId: string): string;
   table(name: string): { status: string; indexes: Array<{ name: string; status: string }> };
@@ -23,12 +24,15 @@ const missing = (error: unknown) => /does not exist|not imported|NotFoundExcepti
 export function awsReader(run: CliRunner): AwsReader {
   const json = (args: string[]) => JSON.parse(run(args) || '{}');
   return {
-    callerAccount: () => json(['sts', 'get-caller-identity']).Account,
+    caller() {
+      const identity = json(['sts', 'get-caller-identity']);
+      return { account: String(identity.Account), arn: String(identity.Arn) };
+    },
     deployedStack(name) {
       try {
-        const status = json(['cloudformation', 'describe-stacks', '--stack-name', name]).Stacks[0].StackStatus as string;
+        const stack = json(['cloudformation', 'describe-stacks', '--stack-name', name]).Stacks[0];
         const body = json(['cloudformation', 'get-template', '--stack-name', name, '--template-stage', 'Original']).TemplateBody;
-        return { status, template: typeof body === 'string' ? JSON.parse(body) : body };
+        return { status: stack.StackStatus as string, terminationProtection: stack.EnableTerminationProtection === true, template: typeof body === 'string' ? JSON.parse(body) : body };
       } catch (error) {
         if (missing(error)) return null;
         throw error;

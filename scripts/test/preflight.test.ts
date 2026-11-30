@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { decide, parseCdkDiff, runPreflight, type CfnTemplate, type PreflightInput, type StackState } from '../deploy/preflight.js';
+import { approvalClass, approvalFlags, controlPlaneAction, decide, parseCdkDiff, runPreflight, type CfnTemplate, type PreflightInput, type StackState } from '../deploy/preflight.js';
 import { gateProblems, unstableStatus, type AwsReader } from '../deploy/aws.js';
 import { assemblyDigest, stackDiffSection } from '../deploy-prod.js';
 
@@ -109,6 +109,90 @@ test('Data changes need the owner and wait for ACTIVE indexes; GSIs deploy one a
   base.Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes = [gsi('GSI1')];
   const modified = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes[0].Projection = { ProjectionType: 'KEYS_ONLY' }; }, {}, { [DATA]: base, [APP]: load('app.template.json') });
   assert.ok(rules(modified, 'blocked').includes('gsi-modified'));
+  const withGsi = { [DATA]: base, [APP]: load('app.template.json') };
+  const renamed = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes = [gsi('GSI1v2')]; }, {}, withGsi);
+  assert.ok(rules(renamed, 'blocked').includes('gsi-count'), 'a rename is a delete plus a create');
+  const dropped = preflight(after => { delete after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes; after[DATA].Resources!.DataKey17AFBB84.Properties!.EnableKeyRotation = false; }, {}, withGsi);
+  assert.ok(rules(dropped, 'blocked').includes('gsi-alone'), 'a GSI deletion deploys alone too');
+  assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes; }, {}, withGsi)), ['data-stack']);
+});
+
+test('App changes through custom resources or privileged IAM grants need the owner (Cognito settings, Data control plane)', () => {
+  const role = { Type: 'AWS::IAM::Role', Properties: { AssumeRolePolicyDocument: { Statement: [{ Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' } }] }, ManagedPolicyArns: [{ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':iam::aws:policy/service-role/AWSLambdaBasicExecutionRole']] }] } };
+  const policy = (actions: string[], resource: unknown = '*') => ({ Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [{ Ref: 'FnRole' }], PolicyDocument: { Statement: [{ Effect: 'Allow', Action: actions, Resource: resource }] } } });
+  const ledger = { 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputRefLedgerB73797523D89D608' };
+  const routine = preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: policy(['dynamodb:GetItem', 'dynamodb:Query', 'kms:Decrypt', 'kms:GenerateDataKey*', 's3:GetObject*', 'xray:PutTraceSegments'], ledger) }); });
+  assert.deepEqual(rules(routine), [], 'a new Lambda role with data-plane grants stays App-only');
+  assert.equal(routine.appOnly, true);
+  const cognito = preflight(after => {
+    Object.assign(after[APP].Resources!, {
+      FnRole: role, FnPolicy: policy(['cognito-idp:UpdateUserPool']),
+      OpenSignUp: { Type: 'Custom::AWS', Properties: { ServiceToken: { 'Fn::GetAtt': ['AwsHandler', 'Arn'] }, Create: '{"service":"CognitoIdentityServiceProvider","action":"updateUserPool","parameters":{"AdminCreateUserConfig":{"AllowAdminCreateUserOnly":false}}}' } },
+    });
+  });
+  assert.deepEqual(rules(cognito).sort(), ['custom-resource', 'iam-privileged']);
+  assert.equal(cognito.appOnly, false);
+  assert.equal(decide(cognito, SHA, { reviewed: SHA }).deploy, false);
+  assert.deepEqual(decide(cognito, SHA, { ownerApproved: SHA }), { deploy: true, requireApproval: 'broadening', reasons: [] });
+  for (const actions of [['dynamodb:UpdateTable'], ['dynamodb:DeleteTable'], ['kms:ScheduleKeyDeletion'], ['kms:PutKeyPolicy'], ['kms:CreateGrant'], ['s3:PutBucketPolicy'], ['route53:ChangeResourceRecordSets'], ['iam:PassRole'], ['*'], ['dynamodb:*'], ['s3:Put*']]) {
+    assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: policy(actions, ledger) }); })), ['iam-privileged'], actions.join());
+  }
+  const widened = preflight(after => { Object.assign(after[APP].Resources!, { FnRole: { ...role, Properties: { ...role.Properties, ManagedPolicyArns: ['arn:aws:iam::aws:policy/AdministratorAccess'] } } }); });
+  assert.deepEqual(rules(widened), ['iam-privileged'], 'a non-routine managed policy');
+  const sub = preflight(after => { Object.assign(after[APP].Resources!, { FnRole: { ...role, Properties: { ...role.Properties, ManagedPolicyArns: [{ 'Fn::Sub': 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole' }, 'arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole'] } } }); });
+  assert.deepEqual(rules(sub), [], 'the Lambda execution policies in any ARN form are routine');
+  const trust = preflight(after => { Object.assign(after[APP].Resources!, { FnRole: { ...role, Properties: { ...role.Properties, AssumeRolePolicyDocument: { Statement: [{ Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { AWS: '*' } }] } } } }); });
+  assert.deepEqual(rules(trust), ['iam-privileged'], 'a role assumable by an account principal');
+  const deployment = { Type: 'Custom::CDKBucketDeployment', Properties: { ServiceToken: { 'Fn::GetAtt': ['Handler', 'Arn'] }, SourceObjectKeys: ['1.zip'] } };
+  const assets = preflight(after => { after[APP].Resources!.WebDeployment.Properties!.SourceObjectKeys = ['2.zip']; }, {}, { [APP]: { Resources: { ...load('app.template.json').Resources, WebDeployment: deployment } } });
+  assert.equal(assets.appOnly, true, 'new web assets through the existing bucket deployment are routine');
+  const handler = preflight(after => { after[APP].Resources!.WebDeployment.Properties!.ServiceToken = 'arn:aws:lambda:eu-south-1:111111111111:function:other'; }, {}, { [APP]: { Resources: { ...load('app.template.json').Resources, WebDeployment: deployment } } });
+  assert.deepEqual(rules(handler), ['custom-resource']);
+  assert.ok(controlPlaneAction('cognito-idp:AdminCreateUser') && controlPlaneAction('Dynamodb:Update*') && controlPlaneAction('*:*'));
+  assert.ok(!controlPlaneAction('dynamodb:GetItem') && !controlPlaneAction('s3:PutObject') && !controlPlaneAction('lambda:InvokeFunction') && !controlPlaneAction('ses:SendEmail'));
+});
+
+test('termination protection cannot be switched off silently', () => {
+  const off = (name: string) => runPreflight({ stacks: [{ name, before: load(name === DATA ? 'data.template.json' : 'app.template.json'), after: load(name === DATA ? 'data.template.json' : 'app.template.json'), terminationProtection: { before: true, after: false } }] });
+  assert.deepEqual(rules(off(DATA), 'blocked'), ['termination-protection']);
+  assert.deepEqual(rules(off(APP)), ['termination-protection']);
+  assert.equal(off(APP).findings[0].severity, 'owner');
+  const on = runPreflight({ stacks: [{ name: APP, before: load('app.template.json'), after: load('app.template.json'), terminationProtection: { before: false, after: true } }] });
+  assert.deepEqual(on.changedStacks, [APP], 'enabling it is a change that cdk deploy applies');
+});
+
+test('a --stacks plan blocks when the stacks it leaves out are not deployed or not current', () => {
+  const app = load('app.template.json'), data = load('data.template.json');
+  const changedApp = structuredClone(app);
+  changedApp.Resources!.ApiF70053CD.Properties!.Code.S3Key = '2222.zip';
+  const appOnly = (dependency: StackState) => runPreflight({ stacks: [{ name: APP, before: app, after: changedApp }], dependencies: [dependency], domainName: 'openfatture.com' });
+  assert.equal(appOnly({ name: DATA, before: data, after: data }).appOnly, true, 'Data deployed and current');
+  const pendingData = structuredClone(data);
+  pendingData.Resources!.Workspace1234ABCD = { Type: 'AWS::S3::Bucket', DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' };
+  assert.deepEqual(rules(appOnly({ name: DATA, before: data, after: pendingData })), ['dependency-pending']);
+  assert.ok(rules(appOnly({ name: DATA, before: null, after: data })).includes('dependency-undeployed'));
+  const importing = structuredClone(changedApp);
+  importing.Resources!.ApiF70053CD.Properties!.Environment.Variables.WORKSPACE = { 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputRefWorkspace' };
+  const missing = runPreflight({ stacks: [{ name: APP, before: app, after: importing }], dependencies: [{ name: DATA, before: data, after: data }], domainName: 'openfatture.com' });
+  assert.deepEqual(rules(missing), ['dependency-undeployed']);
+  assert.match(missing.findings[0].message, /ExportsOutputRefWorkspace/);
+});
+
+test('the plan suggests exactly the flags decide() accepts for each approval class', () => {
+  const cases = {
+    nothing: preflight(),
+    reviewed: preflight(after => { after[APP].Resources!.ApiF70053CD.Properties!.Code.S3Key = '2222.zip'; }),
+    owner: preflight(after => { after[DATA].Resources!.DataKey17AFBB84.Properties!.EnableKeyRotation = false; }),
+    'owner-domain': preflight(after => { after[APP].Resources!.ApiF70053CD.Properties!.Environment.Variables.CORS_ORIGINS = 'https://d111.cloudfront.net'; }),
+    blocked: preflight(after => { delete after[DATA].Resources!.Artifacts82DD59A1; }),
+  };
+  for (const [kind, report] of Object.entries(cases)) {
+    assert.equal(approvalClass(report), kind);
+    const flags = approvalFlags(approvalClass(report), SHA);
+    const approval = { reviewed: flags[0] === '--reviewed' ? SHA : undefined, ownerApproved: flags[0] === '--owner-approved' ? SHA : undefined, allowDomainChange: flags.includes('--allow-domain-change') };
+    assert.equal(decide(report, SHA, approval).deploy, ['reviewed', 'owner', 'owner-domain'].includes(kind), kind);
+    if (kind === 'owner-domain') assert.equal(decide(report, SHA, { ownerApproved: SHA }).deploy, false, 'the owner flag alone is not enough');
+  }
 });
 
 test('the user pool deploys only after the SES identity exists; gated context and cycles are enforced', () => {
@@ -133,7 +217,7 @@ test('the user pool deploys only after the SES identity exists; gated context an
 
 test('deploy gates query AWS read-only and refuse unverified SES or building indexes', () => {
   const aws = (verified: boolean, index: string): AwsReader => ({
-    callerAccount: () => '111111111111', deployedStack: () => null, listImports: () => [],
+    caller: () => ({ account: '111111111111', arn: 'arn:aws:sts::111111111111:assumed-role/Test/session' }), deployedStack: () => null, listImports: () => [],
     physicalId: (stack, logicalId) => `${stack}-${logicalId}`, sendingVerified: () => verified,
     table: () => ({ status: 'ACTIVE', indexes: [{ name: 'GSI1', status: index }] }),
   });
