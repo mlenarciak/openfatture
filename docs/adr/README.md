@@ -43,6 +43,7 @@ Each record captures one decision of the [roadmap](../roadmap.md#91-decisions-ra
 | [ADR-0024](0024-cli-binary-name.md) | The CLI binary is `ofa` (working name) | **Proposed: owner decision** |
 | [ADR-0025](0025-pilot-pricing.md) | Free during the pilot; the operator bears the Aruba per-cedente cost | **Proposed: owner decision** |
 | [ADR-0026](0026-self-host-v1.md) | Self-host v1 is one Docker image with OIDC and the sandbox, manual and PEC adapters | Accepted |
+| [ADR-0027](0027-datakey-log-group-name-pattern.md) | Narrow the DataKey log-group condition by name pattern | Accepted |
 
 ## Adding or changing a decision
 
