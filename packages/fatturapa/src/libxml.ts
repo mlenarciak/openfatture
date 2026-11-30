@@ -55,10 +55,10 @@ export class XmlInputError extends Error {
 const encoder = new TextEncoder();
 export const toBytes = (xml: string | Uint8Array) => (typeof xml === 'string' ? encoder.encode(xml) : xml);
 
-/** True when the bytes carry a DOCTYPE, in UTF-8/Latin-1 or in UTF-16 (where every other byte is 0). */
+const latin1 = new TextDecoder('latin1');
+/** True when the bytes carry a DOCTYPE or an entity declaration, in any ASCII-compatible encoding or in UTF-16 (NUL bytes dropped). */
 function hasDoctype(bytes: Uint8Array): boolean {
-  const ascii = Array.from(bytes.subarray(0, Math.min(bytes.length, 1 << 20)), byte => (byte === 0 ? '' : String.fromCharCode(byte))).join('');
-  return /<!DOCTYPE|<!ENTITY/i.test(ascii);
+  return /<!(?:DOCTYPE|ENTITY)/i.test(latin1.decode(bytes).replace(/\0/g, ''));
 }
 
 /** Parses an instance document safely. The caller disposes the result. */
@@ -68,7 +68,8 @@ export async function parseDocument(xml: string | Uint8Array, maxBytes = MAX_INV
   if (hasDoctype(bytes)) throw new XmlInputError('doctype');
   const lib = await libxml();
   try {
-    return lib.XmlDocument.fromBuffer(bytes, { option: lib.ParseOption.XML_PARSE_NONET | lib.ParseOption.XML_PARSE_NO_XXE });
+    // A JavaScript string is Unicode: its bytes are UTF-8 whatever its declaration says.
+    return lib.XmlDocument.fromBuffer(bytes, { option: lib.ParseOption.XML_PARSE_NONET | lib.ParseOption.XML_PARSE_NO_XXE, ...(typeof xml === 'string' ? { encoding: 'UTF-8' } : {}) });
   } catch (error) {
     const detail = error instanceof lib.XmlLibError ? error.details[0] : undefined;
     throw new XmlInputError('not_well_formed', detail?.line, detail?.col, detail?.message.trim());

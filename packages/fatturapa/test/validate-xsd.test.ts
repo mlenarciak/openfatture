@@ -86,6 +86,17 @@ describe('the libxml2 WebAssembly validator', () => {
     await expect(compileSchemaForTest(usingSignature('file:///etc/passwd'))).rejects.toThrow();
   });
 
+  it('reads an ISO-8859-1 file by its declaration, and a JavaScript string as Unicode whatever it declares', async () => {
+    const utf8 = readFileSync(path.join(FIXTURES_DIR, 'golden/srl-full.xml'), 'utf8');
+    expect(utf8).toContain('attività');
+    const declared = utf8.replace('encoding="UTF-8"', 'encoding="ISO-8859-1"');
+    const latin1 = Uint8Array.from(Buffer.from(declared, 'latin1'));
+    for (const input of [latin1, declared]) {
+      expect((await validateXsd(input, 'fatturapa-1.2.4')).valid).toBe(true);
+      expect(JSON.stringify(await parseXml(input))).toContain('attività');
+    }
+  });
+
   it('stops after 50 format errors with 00201, as SdI does', async () => {
     const xml = readFileSync(path.join(FIXTURES_DIR, 'l1/00201.xml'));
     const result = await validateXsd(xml, 'fatturapa-1.2.4');
