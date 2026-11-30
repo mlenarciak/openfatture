@@ -119,3 +119,17 @@ describe('reliable mutation boundaries', () => {
     expect(response.statusCode).toBe(422); expect(response.json().error.code).toBe('DOCUMENT_LIMIT_EXCEEDED');
   });
 });
+describe('Europe/Rome civil dates', () => {
+  it('uses the Italian date for "today" just after Italian midnight (23:30 UTC)', async () => {
+    const lateNight = () => new Date('2026-11-30T23:30:00.000Z'); // 00:30 on 1 December in Italy
+    const api = buildApp({ store: new MemoryStore({ company_demo: demoState(lateNight()) }), env: { AUTH_MODE: 'demo' }, now: lateNight }); apps.push(api);
+    const document = (await api.inject({ method: 'POST', url: '/api/documents', payload: { ...documentInput, date: '2026-11-30', dueDate: '2026-12-30' } })).json();
+    await api.inject({ method: 'POST', url: `/api/documents/${document.id}/issue` });
+    const payment = { documentId: document.id, amountCents: 100, method: 'bank_transfer', reference: '' };
+    expect((await api.inject({ method: 'POST', url: '/api/payments', payload: { ...payment, date: '2026-12-01' } })).statusCode).toBe(201);
+    const future = await api.inject({ method: 'POST', url: '/api/payments', payload: { ...payment, date: '2026-12-02' } });
+    expect(future.statusCode).toBe(400); expect(future.json().error.code).toBe('FUTURE_PAYMENT');
+    const monthly = (await api.inject('/api/dashboard')).json().monthly.map((entry: { month: string }) => entry.month);
+    expect(monthly).toEqual(['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+  });
+});

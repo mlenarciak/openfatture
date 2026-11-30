@@ -4,7 +4,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { z, ZodError } from 'zod';
-import { bulkJobInputSchema, calculateTotals, clientInputSchema, documentInputSchema, paymentInputSchema, sdiOperatorReadinessSchema, type Dashboard, type Integration, type TenantState } from '@openfatture/domain';
+import { addMonths, bulkJobInputSchema, calculateTotals, clientInputSchema, documentInputSchema, paymentInputSchema, sdiOperatorReadinessSchema, todayInRome, type CivilDate, type Dashboard, type Integration, type TenantState } from '@openfatture/domain';
 import { authenticator, type Authenticate } from './auth.js';
 import { HttpError } from './errors.js';
 import { DynamoStore, LocalStore, type Membership, type Store } from './store.js';
@@ -123,7 +123,7 @@ export function buildApp(options: AppOptions = {}) {
     if (!document) throw new HttpError(400, 'INVALID_DOCUMENT', 'Select a document belonging to this company');
     if (document.kind !== 'invoice' || ['draft', 'rejected'].includes(document.status)) throw new HttpError(409, 'DOCUMENT_NOT_PAYABLE', 'Payments require a ready or delivered invoice');
     if (input.amountCents > document.totalCents - document.paidCents) throw new HttpError(409, 'OVERPAYMENT', 'Payment exceeds the outstanding amount');
-    if (input.date > now().toISOString().slice(0, 10)) throw new HttpError(400, 'FUTURE_PAYMENT', 'Recorded payments cannot have a future date');
+    if (input.date > todayInRome(now())) throw new HttpError(400, 'FUTURE_PAYMENT', 'Recorded payments cannot have a future date');
     const payment = { ...input, id: paymentId, documentNumber: document.number, clientName: document.clientName, createdAt: now().toISOString() };
     document.paidCents += input.amountCents; if (document.paidCents === document.totalCents) document.status = 'paid';
     document.updatedAt = payment.createdAt; document.version += 1;
@@ -155,12 +155,13 @@ export function buildApp(options: AppOptions = {}) {
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {
-  const today = now.toISOString().slice(0, 10);
+  // Fiscal "today" is the Europe/Rome civil date, not the UTC date [R:repo-map P1.15].
+  const today = todayInRome(now);
   const issued = state.documents.filter(d => d.kind !== 'quote' && !['draft', 'rejected'].includes(d.status));
   const invoices = issued.filter(d => d.kind === 'invoice');
   const signedNet = (d: TenantState['documents'][number]) => d.kind === 'credit_note' ? -d.netCents : d.netCents;
   const outstanding = invoices.filter(d => d.totalCents > d.paidCents);
-  const months = Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1)).toISOString().slice(0, 7));
+  const months = Array.from({ length: 6 }, (_, i) => addMonths(`${today.slice(0, 7)}-01` as CivilDate, i - 5).slice(0, 7));
   const activity = [
     ...state.documents.map(d => ({ id: d.id, label: `${d.status === 'draft' ? 'Bozza creata' : 'Documento'} · ${d.number} · ${d.clientName}`, date: d.updatedAt, type: 'document' as const })),
     ...state.payments.map(p => ({ id: p.id, label: `Pagamento registrato · ${p.documentNumber}`, date: p.createdAt, type: 'payment' as const })),

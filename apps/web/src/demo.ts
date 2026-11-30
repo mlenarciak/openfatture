@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
-  bulkJobInputSchema, calculateTotals, clientInputSchema, documentInputSchema, documentStatuses,
-  paymentInputSchema, type Dashboard, type Integration, type TenantState,
+  addMonths, bulkJobInputSchema, calculateTotals, clientInputSchema, documentInputSchema, documentStatuses,
+  paymentInputSchema, todayInRome, type CivilDate, type Dashboard, type Integration, type TenantState,
 } from '@openfatture/domain';
 import { createDemoTenants, demoCompanyIds } from './demo-fixtures';
 import { createDemoXml } from './demo-xml';
@@ -128,7 +128,7 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
       if (!document) throw new DemoError(400, 'INVALID_DOCUMENT', 'Documento non disponibile in questa azienda demo.');
       if (document.kind !== 'invoice' || ['draft', 'rejected'].includes(document.status)) throw new DemoError(409, 'DOCUMENT_NOT_PAYABLE', 'Segna la fattura come pronta prima di registrare un incasso.');
       if (input.amountCents > document.totalCents - document.paidCents) throw new DemoError(409, 'OVERPAYMENT', 'L’incasso supera l’importo ancora da saldare.');
-      if (input.date > new Date().toISOString().slice(0, 10)) throw new DemoError(400, 'FUTURE_PAYMENT', 'La data dell’incasso non può essere futura.');
+      if (input.date > todayInRome()) throw new DemoError(400, 'FUTURE_PAYMENT', 'La data dell’incasso non può essere futura.');
       const payment = { ...input, id: paymentId, documentNumber: document.number, clientName: document.clientName, createdAt: new Date().toISOString() };
       document.paidCents += input.amountCents; if (document.paidCents === document.totalCents) document.status = 'paid'; document.version += 1; document.updatedAt = payment.createdAt;
       tenant.payments.unshift(payment); result = payment; save(snapshot, tenant); break;
@@ -165,11 +165,11 @@ function xmlFor(tenant: TenantState, id: string): string {
 export function demoXml(id: string, companyId?: string): string { return xmlFor(selected(read(), companyId), id); }
 export function resetDemoWorkspace(): void { write({ schemaVersion: storageVersion, tenants: createDemoTenants() }); }
 function dashboard(tenant: TenantState): Dashboard {
-  const today = new Date().toISOString().slice(0, 10); const now = new Date();
+  const today = todayInRome(); // Europe/Rome civil date, not the UTC date
   const issued = tenant.documents.filter(document => document.kind !== 'quote' && !['draft', 'rejected'].includes(document.status));
   const outstanding = issued.filter(document => document.kind === 'invoice' && document.totalCents > document.paidCents);
   const signedNet = (document: TenantState['documents'][number]) => document.kind === 'credit_note' ? -document.netCents : document.netCents;
-  const months = Array.from({ length: 6 }, (_, index) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + index, 1)).toISOString().slice(0, 7));
+  const months = Array.from({ length: 6 }, (_, index) => addMonths(`${today.slice(0, 7)}-01` as CivilDate, index - 5).slice(0, 7));
   return {
     metrics: { revenueCents: issued.filter(document => document.date.startsWith(today.slice(0, 4))).reduce((sum, document) => sum + signedNet(document), 0), outstandingCents: outstanding.reduce((sum, document) => sum + document.totalCents - document.paidCents, 0), overdueCents: outstanding.filter(document => document.dueDate < today).reduce((sum, document) => sum + document.totalCents - document.paidCents, 0), draftCount: tenant.documents.filter(document => document.status === 'draft').length, documentCount: tenant.documents.length, clientCount: tenant.clients.length },
     monthly: months.map(month => ({ month, invoicedCents: issued.filter(document => document.date.startsWith(month)).reduce((sum, document) => sum + signedNet(document), 0), collectedCents: tenant.payments.filter(payment => payment.date.startsWith(month)).reduce((sum, payment) => sum + payment.amountCents, 0) })),
