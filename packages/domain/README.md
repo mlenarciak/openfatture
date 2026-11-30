@@ -2,7 +2,7 @@
 
 [Italiano](README.it.md)
 
-The fiscal vocabulary of OpenFatture: pure TypeScript with no I/O, usable in the browser and in Node. This page covers the domain core (PR-03) and the parties, legal forms, fiscal profiles, developer presets and sanitiser (PR-08). The older cents-based invoice helpers now live in `src/legacy.ts`. They still back the current `/api` and the demo, are re-exported unchanged from the package root, and are marked `@deprecated`.
+The fiscal vocabulary of OpenFatture: pure TypeScript with no I/O, usable in the browser and in Node. This page covers the domain core (PR-03), the parties, legal forms, fiscal profiles, developer presets and sanitiser (PR-08), and the invoice engine, rule packs and uncertainty register (PR-09). The older cents-based invoice helpers now live in `src/legacy.ts`. They still back the current `/api` and the demo, are re-exported unchanged from the package root, and are marked `@deprecated`.
 
 ## Code lists (`src/codes`)
 
@@ -135,10 +135,94 @@ The [U] settings have no hidden defaults:
 - **Identifiers are never changed** (Numero, NumeroREA, IdCodice): they are only checked.
 - It is idempotent: a fast-check property checks `sanitize(sanitize(x)) = sanitize(x)` and that the result always fits the charset.
 
+## Invoices (`src/invoice`)
+
+The regime-aware engine behind drafts, previews and finalize (PR-09). It is pure and deterministic: the API, the SDK preview, the CLI and the browser demo run the same code.
+
+### Model (`model.ts`)
+
+- `invoiceInputSchema` is what clients send: `type` (`invoice`, `credit_note`, `debit_note`) and `document_type` (TD01, TD24, TD04, TD05), the customer (a saved `cus_…` or an inline party), `date`, `lines`, the per-invoice overrides `stamp_duty.charge_customer` and `social_security.recharge`, `expected_total`, `payment`, `notes`, `related_document`, the typed `references` and `altri_dati_gestionali`, and `fatturapa_overrides`, an allowlist (any other block is `override_path_not_allowed`).
+- Amounts are decimal strings. `unit_price` may be negative (an advance deduction or a discount line). A zero-rate line needs a Natura (00400), and a positive rate refuses one (00401).
+- Limits: at most 500 lines and 256 KB of JSON, else `invoice_too_large`.
+- `Invoice` is the derived document. Each line has its `PrezzoTotale` (`amount`), `vat_source` and `counts_as_revenue`, and derived lines carry `derived: true` and `derived_by`. The invoice also has `social_security[]`, `stamp_duty`, `notes[]` (Causale elements of at most 200 characters), `vat_summary[]`, `totals` with the signed `revenue_effect`, `delivery`, `customer_tax_ids`, `sdi_blocked`, `rules_version` and `derivation_fingerprint`.
+- `invoiceToInput(invoice)` gives back an input that derives to the same invoice. Use it for JSON Merge Patch round-trips: derived lines and notes come back with `derived: true`, and `derive()` strips them with a `line.derived_stripped` warning.
+
+### Totals (`totals.ts`)
+
+These are the SdI algorithms, with zero tolerance:
+
+- `lineTotal` applies the discount blocks in order on the running unit price. An amount is subtracted, a percentage cascades, and a block with both counts only its amount. The arithmetic is exact BigInt, and the result is rounded once, half away from zero. It reproduces the three worked examples of the Elenco controlli 2.1.
+- `summarizeVat` groups by (rate, Natura, esigibilità) and computes Imposta.
+- `invoiceTotals` adds the stamp duty once (through its derived line) and never subtracts withholding from the total.
+
+### Derivation (`derive.ts`)
+
+`derive(input, { profile, customer, rules, today, settings, adapter, series })` returns `{ invoice, defaults_applied, warnings, errors }`. It runs a fixed evaluation order:
+
+1. lines and their totals;
+2. social security on the lines;
+3. the stamp-duty trigger, which adds the social security from step 2 when U-04 includes it;
+4. the recharge line;
+5. the final social security, which includes the recharge line when U-19 says so;
+6. riepilogo and totals;
+7. withholding;
+8. the `expected_total` check (`total_mismatch` with the breakdown).
+
+What it derives:
+
+- **Forfettario (RF19):** every line is 0% with Natura N2.2.
+  - Natura N2.1 and N1 are accepted when given explicitly. A positive VAT rate is `regime.rf19.vat_forbidden`, and any withholding is `regime.rf19.withholding_forbidden`.
+  - The wording comes from the rule pack by invoice date. The c. 67 wording goes on professionals' invoices, and on business invoices too unless U-23 is off. From 2027-01-01, the U-01 choice keeps the 2026 wording by default, with a single company banner.
+  - The INPS 4% recharge is a TC22 cassa block, or a line with U-06. A cassa integrativo uses the profile rate.
+  - The stamp duty: a recharge line in N2.2 (N1 with U-02), or absorbed (U-03: not in the total).
+  - Analytic reimbursements stay out of the recharge base. When paid by traceable means, they stay out of revenue too.
+  - A health professional invoicing a private patient gets `sdi_blocked` (`paper_health`).
+  - A foreign consumer with no tax ID gets the company's U-22 placeholder.
+  - Delivery codes: a channel code, `0000000` or `XXXXXXX`.
+- **RF01:** the profile's default rate and esigibilità, Natura on zero-rate lines, and the stamp duty absorbed unless the invoice charges it (N1 recharge line). Withholding and the cassa of professionals arrive with PR-17. Until then, an invoice that needs them gets `derivation.feature_pending`.
+- A TD01 or TD24 total must be greater than 0 (`total_not_positive`).
+- `solveTargetTotal(input, context, target)` solves for the unit price of a single-line draft (the reverse calculator). Otherwise it returns `target_total_unreachable` with the nearest totals.
+- `isDerivationStale(invoice, context)` is true when the profile, customer, rule pack or register choices changed since the derivation.
+
+### Advisories and explanations (`validate-l3.ts`, `explain.ts`)
+
+- `validateL3` gives errors for a date in the future (00403), a date in another year than the series, and a credit or debit note with no related invoice. It gives warnings for:
+  - `numbering.date_order` (U-24);
+  - transmission deadlines, counted from today plus the adapter's latency allowance;
+  - an absorbed or social-security-triggered stamp duty;
+  - N1 lines;
+  - the forfettario revenue-cap and immediate-exit thresholds;
+  - the health block;
+  - the 2027 wording banner;
+  - every other [U] default, until the commercialista marks it verified.
+- Every entry of `defaults_applied` has `pointer`, `rule`, an IT/EN `explanation`, `source_url` and `confidence`. A [U] default also has its register ID and the `setting` in effect (`value`, `is_default`, `verified_by_accountant`). `explainDefaults(defaults, locale)` prints them.
+
+### Uncertainty register (`uncertainty.ts`)
+
+`UNCERTAINTY_REGISTER` is the plan's §3.9 as data: U-01 to U-25. Each item has an IT/EN title, default and guard, the setting, who can settle it, and the sources.
+
+- A setting lives either in the fiscal profile (for example U-19 at `/forfettario/recharge_in_social_security_base`) or in the company's register choices (U-01, U-02, U-04, U-06, U-07, U-10, U-14, U-24).
+- `uncertaintyChoicesSchema` validates the choices and the "verificato dal commercialista" toggles. `resolveRegisterSetting` gives the value in effect.
+
+## Rule packs (`rules/IT`, `src/rule-pack.ts`)
+
+`IT_2026` and `IT_2027` are typed data. Each parameter has `value`, `effective_from`, `effective_to`, `source_url`, `confidence` (V, S, U, or P for pending) and `last_reviewed`. `rulePackFor(date)` picks the pack by invoice date.
+
+- The packs hold:
+  - the forfettario thresholds, tax rates, ATECO 2007 coefficient groups (`coefficientGroupFor`) and F24 codes;
+  - the 2026 INPS rates and amounts;
+  - the stamp duty: 2 euro above 77.47, the trigger natures, the excluded document types, the quarter deadlines, the 5,000 euro deferral and the F24 codes;
+  - the wording by date;
+  - the SdI rule set and XSD by expected reception date (`sdiRuleSetFor`: 1.8.5 and XSD 1.2.4 from 2027-01-11);
+  - the adapter latency allowances (Aruba 2 days, PEC 1, manual 0);
+  - the deadline calendar.
+- The 2027 pack has the law in force: an employment-income cap of 30,000 euro and the TUIR references. The DDL Bilancio 2027 values are **absent**: they are listed under `pending` (U-16) with no value, until publication in the Gazzetta Ufficiale. INPS 2027 amounts are absent until INPS publishes them.
+- A change to a pack is a rule-pack PR, never a hot-fix (ADR-0014).
+
 ## Issue messages (`src/issues.ts`)
 
-`DOMAIN_ISSUES` holds an IT and an EN message for every rule code that parties, profiles and the sanitiser raise, with the source and the SdI error where there is one, plus generic codes for structural problems (`required`, `unknown_field`, `invalid_option`, `invalid_type`, …) and the PR-03 codes (`invalid_decimal`, `invalid_code`, `code_not_issuable`, `code_retired`, `invalid_date`). Some codes have a more precise message per `params.reason`. `toDomainIssue(zodIssue)` turns any issue of these schemas into `{ code, pointer, message, params, source_url, sdi_code }`, so no raw Zod text reaches a user; `domainIssueMessage(code, locale, reason)` looks a message up.
+`DOMAIN_ISSUES` holds an IT and an EN message for every rule code that parties, profiles and the sanitiser raise, with the source and the SdI error where there is one, plus generic codes for structural problems (`required`, `unknown_field`, `invalid_option`, `invalid_type`, …) and the PR-03 codes (`invalid_decimal`, `invalid_code`, `code_not_issuable`, `code_retired`, `invalid_date`), and the invoice engine's codes (PR-09). Some codes have a more precise message per `params.reason`. `toDomainIssue(zodIssue)` turns any issue of these schemas into `{ code, pointer, message, params, source_url, sdi_code }`, so no raw Zod text reaches a user; `domainIssueMessage(code, locale, reason)` looks a message up.
 
 ## Tests
 
-Run `npm test -w @openfatture/domain`. The suite uses vitest, plus fast-check properties for money round-trips, canonicalisation idempotence, rounding symmetry, synthetic identifiers, the EU summer-time rule, sanitiser idempotence and the developer presets.
+Run `npm test -w @openfatture/domain`. The suite uses vitest, plus fast-check properties for money round-trips, canonicalisation idempotence, rounding symmetry, synthetic identifiers, the EU summer-time rule, sanitiser idempotence and the developer presets. The invoice engine has golden tables for the plan's acceptance cases, a `defaults_applied` snapshot, and fast-check properties for derivation idempotence (`derive(derive(x)) = derive(x)`), the riepilogo sums (00421/00422) and the rounding symmetry of negative lines.
