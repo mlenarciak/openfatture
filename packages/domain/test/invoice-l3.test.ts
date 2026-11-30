@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { derive, explainDefaults, rulePackFor } from '../src/index.js';
-import { context, fee, forfettarioProfessional, invoice, srl } from './fixtures/invoice.js';
+import { companyFiscalProfileSchema, derive, explainDefaults, rulePackFor } from '../src/index.js';
+import { context, fee, forfettarioProfessional, forfettarioTrader, invoice, srl } from './fixtures/invoice.js';
 
 const issue = (code: string) => expect.objectContaining({ code });
 
@@ -57,5 +57,56 @@ describe('L3 advisories (plan §3.5)', () => {
     const result = derive(invoice([fee('100.00')], { date: day }), context(srl(), { rules: rulePackFor(day), today: day }));
     expect(result.errors).toEqual([]);
     expect(result.invoice!.rules_version).toBe('it-2027.1+sdi-1.8.5');
+  });
+
+  it('warns about a non-default [U] choice until it is verified: U-01 dual citation and U-04 exclude', () => {
+    const day = '2027-01-02';
+    const dual = derive(invoice([fee('1500.00')], { date: day }), context(forfettarioProfessional(), { rules: rulePackFor(day), today: day, settings: { 'U-01': { value: 'dual_citation' } } }));
+    expect(dual.warnings.filter(issue => issue.display === 'company_banner')).toEqual([]);
+    expect(dual.warnings).toContainEqual(expect.objectContaining({ code: 'fiscal.uncertain_default', uncertainty: 'U-01', params: expect.objectContaining({ value: 'dual_citation', is_default: false }) }));
+    for (const entry of dual.defaults_applied.filter(item => item.uncertainty === 'U-01')) expect(entry.explanation.en).toContain('It is our own text');
+    const excluded = derive(invoice([fee('76.00')]), context(forfettarioProfessional(), { settings: { 'U-04': { value: 'exclude' } } }));
+    expect(excluded.invoice!.stamp_duty.applies).toBe(false);
+    expect(excluded.warnings).toContainEqual(expect.objectContaining({ code: 'fiscal.uncertain_default', uncertainty: 'U-04', params: expect.objectContaining({ value: 'exclude' }) }));
+    expect(excluded.defaults_applied.find(entry => entry.uncertainty === 'U-04')!.explanation.en).toContain('penalties may follow');
+    // Verified, both are quiet.
+    expect(derive(invoice([fee('76.00')]), context(forfettarioProfessional(), { settings: { 'U-04': { value: 'exclude', verified_by_accountant: true } } })).warnings.map(issue => issue.uncertainty)).not.toContain('U-04');
+  });
+
+  it('counts a recharge line (U-06 = line) toward the stamp duty whatever U-04 says, as AdE elenco B does', () => {
+    const result = derive(invoice([fee('76.00')]), context(forfettarioProfessional(), { settings: { 'U-06': { value: 'line' }, 'U-04': { value: 'exclude' } } }));
+    expect(result.invoice!.stamp_duty).toMatchObject({ applies: true, trigger_base: '79.04' });
+    expect(result.invoice!.totals.document_total).toBe('81.04');
+    expect(result.defaults_applied.map(entry => entry.uncertainty)).not.toContain('U-04');
+    expect(result.defaults_applied).toContainEqual(expect.objectContaining({ rule: 'stamp_duty.trigger_includes_social_security_line', value: '3.04' }));
+    expect(result.warnings.map(issue => issue.code)).not.toContain('stamp_duty.social_security_decisive');
+  });
+
+  it('records U-23 switched off, and counts the cassa integrativo toward the thresholds per U-07', () => {
+    const off = forfettarioTrader();
+    const without = derive(invoice([fee('500.00')]), context({ ...off, forfettario: { ...off.forfettario!, c67_on_business_invoices: false } }));
+    expect(without.defaults_applied).toContainEqual(expect.objectContaining({ rule: 'regime.rf19.no_withholding_wording_business', pointer: '/notes', uncertainty: 'U-23', setting: { value: false, is_default: false, verified_by_accountant: false } }));
+    expect(without.warnings).toContainEqual(expect.objectContaining({ code: 'fiscal.uncertain_default', uncertainty: 'U-23' }));
+    const base = forfettarioProfessional();
+    const psychologist = (prior: string) => companyFiscalProfileSchema.parse({ ...base, social_security: { scheme: 'cassa', cassa: 'TC21' }, forfettario: { ...base.forfettario!, inps_recharge: { enabled: false, rate: '4.00' }, cassa: { type: 'TC21', rate: '2.00' } }, cockpit: { prior_collections_this_year: prior } });
+    const at = (settings = {}) => derive(invoice([fee('1000.00')]), context(psychologist('83990.00'), { settings })).warnings;
+    // 1,000 + 2 (stamp duty) = 1,002 brings 83,990 to 84,992; with the 20.00 integrativo it is 85,012.
+    expect(at().map(issue => issue.code)).not.toContain('forfettario.threshold_revenue_cap');
+    expect(at({ 'U-07': { value: 'include' } })).toContainEqual(expect.objectContaining({ code: 'forfettario.threshold_revenue_cap', uncertainty: 'U-07', params: expect.objectContaining({ invoice_revenue: '1022.00', cassa_integrativo: 'include' }) }));
+  });
+
+  it('explains a non-default choice as the choice in effect (snapshot)', () => {
+    const settings = { 'U-02': { value: 'N1' }, 'U-06': { value: 'line' }, 'U-14': { value: 'skip' } } as const;
+    const result = derive(invoice([fee('1500.00')]), context(forfettarioProfessional({ recharge_in_social_security_base: true }), { settings }));
+    const chosen = result.defaults_applied.filter(entry => entry.setting && !entry.setting.is_default);
+    expect(chosen.map(entry => entry.uncertainty)).toEqual(['U-06', 'U-19', 'U-02']);
+    expect(explainDefaults(chosen, 'en')).toMatchSnapshot();
+    expect(explainDefaults(chosen, 'it')).toMatchSnapshot();
+  });
+
+  it('words the transmission deadline with its 12 days', () => {
+    const late = derive(invoice([fee('100.00')], { date: '2026-11-20' }), context(srl(), { adapter: 'aruba' })).warnings.find(issue => issue.code === 'deadline.transmission_late')!;
+    expect(late.message.it).toContain('entro 12 giorni');
+    expect(late.message.en).toContain('within 12 days');
   });
 });

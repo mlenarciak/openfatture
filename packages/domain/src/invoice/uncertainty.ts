@@ -15,6 +15,7 @@
 import { z } from 'zod';
 import type { BilingualText } from '../codes/code-list.js';
 import { civilDateSchema, type CivilDate } from '../civil-date.js';
+import { deepFreeze } from '../deep-freeze.js';
 
 export const uncertaintyIds = [
   'U-01', 'U-02', 'U-03', 'U-04', 'U-05', 'U-06', 'U-07', 'U-08', 'U-09', 'U-10', 'U-11', 'U-12', 'U-13',
@@ -76,7 +77,9 @@ const items: readonly UncertaintyItem[] = [
     id: 'U-03', title: t('Bollo a carico dell\'emittente: i 2 euro entrano nell\'importo totale del documento?', 'Absorbed stamp duty: are the 2 euro part of the document total?'),
     default: t('Non inclusi.', 'Not included.'),
     guard: t('Avviso.', 'Warning.'),
-    setting: { location: 'profile', profile_pointer: '/forfettario/stamp_duty_policy', options: ['charge_customer', 'absorb'], default: 'charge_customer' },
+    // The question is whether an absorbed duty is in ImportoTotaleDocumento; only "not included" is implemented.
+    // Who bears the duty is the profile's stamp_duty_policy (forfettario or ordinario) or the per-invoice override, not this item.
+    setting: { location: 'register', options: ['not_included'], default: 'not_included' },
     ask: 'commercialista', status: 'active', used_by: ['derivation'], findings: ['API-02'], sources: ['R:forfettario §7.1', 'R:fatturapa-sdi-rules §6'],
   },
   {
@@ -211,7 +214,7 @@ const items: readonly UncertaintyItem[] = [
 ];
 
 /** The register, in ID order. */
-export const UNCERTAINTY_REGISTER: readonly UncertaintyItem[] = Object.freeze(items.map(item => Object.freeze(item)));
+export const UNCERTAINTY_REGISTER: readonly UncertaintyItem[] = deepFreeze(items);
 
 export function uncertaintyItem(id: UncertaintyId): UncertaintyItem {
   const item = UNCERTAINTY_REGISTER.find(entry => entry.id === id);

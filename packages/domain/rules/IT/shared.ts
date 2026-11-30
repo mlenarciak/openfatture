@@ -3,9 +3,10 @@
  * package never fetches anything.
  */
 import type { BilingualText } from '../../src/codes/code-list.js';
+import { deepFreeze } from '../../src/deep-freeze.js';
 import type { CoefficientGroup, SdiRuleSet } from '../../src/rule-pack.js';
 
-export const SOURCES = Object.freeze({
+export const SOURCES = deepFreeze({
   L_190_2014: 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2014-12-23;190',
   TUIR_2026: 'https://www.normattiva.it/eli/id/2026/07/03/26G00131/ORIGINAL',
   TU_IVA_2026: 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2026-01-19;10',
@@ -42,7 +43,7 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
  * The coefficient groups of Allegato 4 L. 190/2014 (as replaced by Allegato 2 L. 145/2018), keyed on
  * ATECO 2007 [V: R:forfettario §4.2]. They stay on ATECO 2007 in 2027 too (TUIR art. 235 c. 6).
  */
-export const COEFFICIENT_GROUPS: readonly CoefficientGroup[] = Object.freeze([
+export const COEFFICIENT_GROUPS: readonly CoefficientGroup[] = deepFreeze([
   { id: 'food_industry', label: t('Industrie alimentari e delle bevande', 'Food and beverage industries'), coefficient: '40.00', ateco_2007_prefixes: ['10', '11'] },
   { id: 'trade', label: t('Commercio all\'ingrosso e al dettaglio', 'Wholesale and retail trade'), coefficient: '40.00', ateco_2007_prefixes: ['45', '46.2', '46.3', '46.4', '46.5', '46.6', '46.7', '46.8', '46.9', '47.1', '47.2', '47.3', '47.4', '47.5', '47.6', '47.7', '47.9'] },
   { id: 'street_trade_food', label: t('Commercio ambulante di prodotti alimentari e bevande', 'Street trade in food and beverages'), coefficient: '40.00', ateco_2007_prefixes: ['47.81'] },
@@ -52,10 +53,10 @@ export const COEFFICIENT_GROUPS: readonly CoefficientGroup[] = Object.freeze([
   { id: 'accommodation_food_services', label: t('Attività dei servizi di alloggio e di ristorazione', 'Accommodation and food services'), coefficient: '40.00', ateco_2007_prefixes: ['55', '56'] },
   { id: 'professional', label: t('Attività professionali, scientifiche, tecniche, sanitarie, di istruzione, servizi finanziari e assicurativi', 'Professional, scientific, technical, health, education, financial and insurance activities'), coefficient: '78.00', ateco_2007_prefixes: ['64', '65', '66', ...range(69, 75), '85', '86', '87', '88'] },
   { id: 'other', label: t('Altre attività economiche', 'All other activities'), coefficient: '67.00', ateco_2007_prefixes: [...range(1, 3), ...range(5, 9), ...range(12, 33), '35', ...range(36, 39), ...range(49, 53), ...range(58, 63), ...range(77, 82), '84', ...range(90, 99)] },
-].map(group => Object.freeze(group)));
+]);
 
 /** SdI rule sets and XSD by reception date [V: R:fatturapa-sdi-rules §1]. */
-export const SDI_RULE_SETS: readonly SdiRuleSet[] = Object.freeze([
+export const SDI_RULE_SETS: readonly SdiRuleSet[] = deepFreeze([
   { id: 'sdi-1.8.4', xsd_version: '1.2.3', from: '2026-05-15', to: '2027-01-10', source_url: SOURCES.SDI_1_8_4 },
   { id: 'sdi-1.8.5', xsd_version: '1.2.4', from: '2027-01-11', source_url: SOURCES.SDI_1_8_5 },
 ] as const);

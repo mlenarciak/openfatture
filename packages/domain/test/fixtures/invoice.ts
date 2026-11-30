@@ -12,6 +12,7 @@ const ADDRESS = { street: 'Via di Prova', street_number: '2', postal_code: '2012
 
 export const business = (extra: Partial<PartyInput> = {}) => partySchema.parse({ type: 'it_business', name: 'Cliente Sandbox SRL', vat_number: CUSTOMER_VAT, address: ADDRESS, delivery: { recipient_code: 'RC00000' }, ...extra });
 export const individual = () => partySchema.parse({ type: 'it_individual', first_name: 'Paziente', last_name: 'Sandbox', tax_code: PATIENT_TAX_CODE, address: ADDRESS });
+export const foreignBusiness = (country = 'DE') => partySchema.parse({ type: 'foreign_business', name: 'Sandbox GmbH', country, tax_id: '123456789', address: { street: 'Teststrasse', street_number: '1', postal_code: '10115', city: 'Berlin', country } });
 export const foreignConsumer = (tax_id?: string) => partySchema.parse({ type: 'foreign_individual', first_name: 'Jane', last_name: 'Sandbox', country: 'DE', ...(tax_id ? { tax_id } : {}), address: { street: 'Teststrasse', street_number: '1', postal_code: '10115', city: 'Berlin', country: 'DE' } });
 
 /** A forfettario professional in Gestione separata with the 4% INPS recharge (the owner's journey, plan §7). */

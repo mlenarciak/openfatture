@@ -116,8 +116,9 @@ The profile has two tiers (UX-01):
 
 The [U] settings have no hidden defaults:
 
-- `forfettarioSettings(partial)` fills the forfettario settings and lists each default it applied as a `defaults_applied` entry (`pointer`, `rule` in IT/EN, `source_url`, `confidence`, plus the `value` and the register ID): U-05 `eu_services_nature`, U-19 `recharge_in_social_security_base`, U-20 `eu_services_reverse_charge_note`, U-23 `c67_on_business_invoices`;
-- `profileUncertainSettings(profile)` lists every [U] setting in effect: U-03 (an absorbed stamp duty), U-13 (withholding causale), U-18 (the health flag) and U-22 (`foreign_consumer_placeholder`, which has no default) included.
+- `forfettarioSettings(partial)` fills the forfettario settings and lists each default it applied as a `defaults_applied` entry, in the package's one `DefaultApplied` shape (`pointer`, a stable `rule` ID such as `profile.forfettario.eu_services_nature`, the IT/EN `explanation`, `source_url`, `confidence`, plus the `value` and the register ID): U-05 `eu_services_nature`, U-19 `recharge_in_social_security_base`, U-20 `eu_services_reverse_charge_note`, U-23 `c67_on_business_invoices`;
+- `profileUncertainSettings(profile)` lists every [U] setting in effect: U-03 (an absorbed stamp duty, forfettario or ordinario), U-13 (withholding causale), U-18 (the health flag) and U-22 (`foreign_consumer_placeholder`, which has no default) included.
+- The ordinario settings have an optional `stamp_duty_policy` (`absorb` by default, or `charge_customer` for an N1 recharge line on exempt sales).
 - `sanitizeProfileText(profile)` projects the issuer's name and seat (CedentePrestatore) like `sanitizeParty`, with pointers such as `/identity/name/denomination`.
 
 ## Developer presets (`src/presets.ts`)
@@ -141,11 +142,25 @@ The regime-aware engine behind drafts, previews and finalize (PR-09). It is pure
 
 ### Model (`model.ts`)
 
-- `invoiceInputSchema` is what clients send: `type` (`invoice`, `credit_note`, `debit_note`) and `document_type` (TD01, TD24, TD04, TD05), the customer (a saved `cus_…` or an inline party), `date`, `lines`, the per-invoice overrides `stamp_duty.charge_customer` and `social_security.recharge`, `expected_total`, `payment`, `notes`, `related_document`, the typed `references` and `altri_dati_gestionali`, and `fatturapa_overrides`, an allowlist (any other block is `override_path_not_allowed`).
+- `invoiceInputSchema` is what clients send:
+  - `type` (`invoice`, `credit_note`, `debit_note`) and `document_type` (TD01, TD24, TD04, TD05);
+  - the customer (a saved `cus_…` or an inline party), `date`, `series` (1 to 10 letters, digits, `_` or `-`) and `lines`;
+  - the per-invoice `overrides`: `stamp_duty.charge_customer`, `social_security.recharge` and an explicit `withholding` (the same shape as `Invoice.overrides`);
+  - `expected_total` (a request-only check, never stored), `payment`, `notes`, `related_document`, the typed `references` and `altri_dati_gestionali`;
+  - `fatturapa_overrides`, an allowlist (any other block is `override_path_not_allowed`). The blocks are typed with the XML renderer (PR-13); until then a block is refused with `derivation.feature_pending`.
 - Amounts are decimal strings. `unit_price` may be negative (an advance deduction or a discount line). A zero-rate line needs a Natura (00400), and a positive rate refuses one (00401).
-- Limits: at most 500 lines and 256 KB of JSON, else `invoice_too_large`.
-- `Invoice` is the derived document. Each line has its `PrezzoTotale` (`amount`), `vat_source` and `counts_as_revenue`, and derived lines carry `derived: true` and `derived_by`. The invoice also has `social_security[]`, `stamp_duty`, `notes[]` (Causale elements of at most 200 characters), `vat_summary[]`, `totals` with the signed `revenue_effect`, `delivery`, `customer_tax_ids`, `sdi_blocked`, `rules_version` and `derivation_fingerprint`.
-- `invoiceToInput(invoice)` gives back an input that derives to the same invoice. Use it for JSON Merge Patch round-trips: derived lines and notes come back with `derived: true`, and `derive()` strips them with a `line.derived_stripped` warning.
+- Limits: at most 500 lines, and 256 KB of JSON for the document (its canonical input), else `invoice_too_large`. A request is refused before parsing above 512 KB.
+- `Invoice` is the derived document.
+  - Each line has its `PrezzoTotale` (`amount`), `vat_source` and `counts_as_revenue`. Derived lines carry `derived: true` and `derived_by`.
+  - `notes[]` holds the derived diciture, then the client's notes as written; each note has its `causale` elements (sanitised to Latin-1, at most 200 characters each).
+  - The invoice also has `customer` (as the input gave it) and `customer_details`, `social_security[]`, `stamp_duty`, `vat_summary[]`, `totals` with the signed `revenue_effect`, `delivery`, `customer_tax_ids`, `sdi_blocked`, `overrides`, `rules_version` and `derivation_fingerprint`.
+
+#### Round trips (JSON Merge Patch, API-02)
+
+- `invoiceToInput(invoice)` gives the **canonical input**: only what a client writes. Derived lines and notes are left out, a defaulted `vat` is left out (so it follows a profile change), and the date is left out when it was today's. Apply a Merge Patch to it.
+- The `Invoice` itself is accepted too (a GET representation, or a Merge Patch applied to it). `derive()` strips derived lines and notes with a `line.derived_stripped` warning, and ignores the output-only fields (`INVOICE_OUTPUT_FIELDS`, `LINE_OUTPUT_FIELDS`, a note's `causale`, `payment.amount`). A line's `amount` or `counts_as_revenue` that differs from the computed one gets `line.output_field_ignored`.
+- **A value you send always wins.** A `vat` or `date` is explicit, unless its round-trip marker (`vat_source: 'default' | 'regime'`, `date_source: 'today'`) says it was defaulted and it still equals the default. So an edited VAT rate or date is never replaced, and a refused VAT (for example 22% on a forfettario line) is kept, so it is refused again.
+- Both ways derive to the same invoice: `derive(derive(x)) = derive(x)`, checked by a fast-check property.
 
 ### Totals (`totals.ts`)
 
@@ -157,12 +172,12 @@ These are the SdI algorithms, with zero tolerance:
 
 ### Derivation (`derive.ts`)
 
-`derive(input, { profile, customer, rules, today, settings, adapter, series })` returns `{ invoice, defaults_applied, warnings, errors }`. It runs a fixed evaluation order:
+`derive(input, { profile, customer, rules, today, settings, adapter, series })` returns `{ invoice, defaults_applied, warnings, errors }`. `rules` is `IT_RULE_PACKS` (or one pack): `derive()` uses the pack covering the date it derives. It runs a fixed evaluation order:
 
 1. lines and their totals;
-2. social security on the lines;
-3. the stamp-duty trigger, which adds the social security from step 2 when U-04 includes it;
-4. the recharge line;
+2. social security on the lines that are revenue (a traceable analytic reimbursement is not);
+3. the stamp-duty trigger. A recharge line (U-06) always counts, as in AdE's elenco B; a cassa block counts when U-04 includes it;
+4. the recharge line (never by default on a credit note: every amount there is a credit to the customer, so the note's own duty stays with the issuer, U-14);
 5. the final social security, which includes the recharge line when U-19 says so;
 6. riepilogo and totals;
 7. withholding;
@@ -171,18 +186,35 @@ These are the SdI algorithms, with zero tolerance:
 What it derives:
 
 - **Forfettario (RF19):** every line is 0% with Natura N2.2.
-  - Natura N2.1 and N1 are accepted when given explicitly. A positive VAT rate is `regime.rf19.vat_forbidden`, and any withholding is `regime.rf19.withholding_forbidden`.
-  - The wording comes from the rule pack by invoice date. The c. 67 wording goes on professionals' invoices, and on business invoices too unless U-23 is off. From 2027-01-01, the U-01 choice keeps the 2026 wording by default, with a single company banner.
+  - An explicit N1 (with its legal reference) is kept, and N2.1 for a foreign customer. N2.1 for an Italian customer is `regime.rf19.nature_requires_foreign_customer`. A positive VAT rate is `regime.rf19.vat_forbidden`, and any withholding is `regime.rf19.withholding_forbidden`.
+  - The wording comes from the rule pack by invoice date. The c. 67 wording goes on professionals' invoices, and on business invoices too unless U-23 is off (recorded either way). From 2027-01-01, the U-01 choice keeps the 2026 wording by default, with a single company banner.
   - The INPS 4% recharge is a TC22 cassa block, or a line with U-06. A cassa integrativo uses the profile rate.
   - The stamp duty: a recharge line in N2.2 (N1 with U-02), or absorbed (U-03: not in the total).
-  - Analytic reimbursements stay out of the recharge base. When paid by traceable means, they stay out of revenue too.
-  - A health professional invoicing a private patient gets `sdi_blocked` (`paper_health`).
+  - Analytic reimbursements paid by traceable means stay out of revenue and of the recharge base.
+  - A health professional invoicing a private patient gets `sdi_blocked` (`paper_health`). With a health cassa and the health question unanswered, an invoice to a private patient is `delivery.health_question_pending` (U-18).
   - A foreign consumer with no tax ID gets the company's U-22 placeholder.
   - Delivery codes: a channel code, `0000000` or `XXXXXXX`.
-- **RF01:** the profile's default rate and esigibilità, Natura on zero-rate lines, and the stamp duty absorbed unless the invoice charges it (N1 recharge line). Withholding and the cassa of professionals arrive with PR-17. Until then, an invoice that needs them gets `derivation.feature_pending`.
-- A TD01 or TD24 total must be greater than 0 (`total_not_positive`).
-- `solveTargetTotal(input, context, target)` solves for the unit price of a single-line draft (the reverse calculator). Otherwise it returns `target_total_unreachable` with the nearest totals.
-- `isDerivationStale(invoice, context)` is true when the profile, customer, rule pack or register choices changed since the derivation.
+- **RF01:** the profile's default rate and esigibilità, Natura on zero-rate lines, and the stamp duty per the profile's `stamp_duty_policy` (absorbed by default; an N1 recharge line when charged).
+- **Not derived yet, refused with `derivation.feature_pending`** (`params.feature`, `params.planned_in`): RF01 withholding, cassa and N6.x reverse charge, and forfettario invoices to EU businesses (U-05, U-20), all PR-17; verbatim `fatturapa_overrides` (PR-13).
+- A TD01 or TD24 total must be greater than 0 (`total_not_positive`). A total beyond 11 integer digits is `totals.amount_out_of_range`: `derive()` never throws on a schema-valid input.
+- `solveTargetTotal(input, context, target)` solves for the unit price of a single-line draft (the reverse calculator). It parses the input once and probes only the totals; `ok` is true only when the solved invoice has no errors. Otherwise it returns `target_total_unreachable` with the nearest totals, or the first error.
+- `isDerivationStale(invoice, context)` is true when the profile, customer, rule pack, register choices or `rules_version` (the SdI rule set of today plus the adapter's allowance) changed since the derivation, or when a draft dated today is read on a later day.
+
+#### Using `derive()`
+
+```ts
+import { derive, invoiceToInput, IT_RULE_PACKS, todayInRome } from '@openfatture/domain';
+
+const context = { profile, customer, rules: IT_RULE_PACKS, today: todayInRome(), settings, adapter: 'aruba' as const };
+const { invoice, errors, warnings, defaults_applied } = derive(request, context);
+if (errors.length > 0) { /* 422: errors[] with code, message {it, en}, pointer, target, params */ }
+// A later edit: apply the Merge Patch to the canonical input (or to the invoice itself) and derive again.
+const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context);
+```
+
+- Each issue has `pointer` into `target`: `input` (the request, with the client's own line and note indices, derived ones included), `invoice` (derived output such as `/stamp_duty/applies`) or `profile` (for example `/ordinario/withholding`). An input issue whose fix is in the profile names it in `params.profile_pointer`. Rules with a FatturaPA element carry `fatturapa_path`.
+- `display: 'company_banner'` (the 2027 wording, U-01) is shown once per company and dismissible, never on each invoice; every other issue is `inline`.
+- `defaults_applied` pointers point into the invoice.
 
 ### Advisories and explanations (`validate-l3.ts`, `explain.ts`)
 
@@ -194,14 +226,15 @@ What it derives:
   - the forfettario revenue-cap and immediate-exit thresholds;
   - the health block;
   - the 2027 wording banner;
-  - every other [U] default, until the commercialista marks it verified.
-- Every entry of `defaults_applied` has `pointer`, `rule`, an IT/EN `explanation`, `source_url` and `confidence`. A [U] default also has its register ID and the `setting` in effect (`value`, `is_default`, `verified_by_accountant`). `explainDefaults(defaults, locale)` prints them.
+  - every other [U] default or non-default choice (for example U-01 `dual_citation` or U-04 `exclude`), until the commercialista marks it verified. Only U-04's default, whose guard is the explanation, stays quiet unless it decides the outcome;
+  - the revenue thresholds count the cassa integrativo per U-07.
+- Every entry of `defaults_applied` has `pointer`, `rule`, an IT/EN `explanation`, `source_url` and `confidence`. A [U] default also has its register ID and the `setting` in effect (`value`, `is_default`, `verified_by_accountant`), and its explanation is the one of the option in effect, so a non-default choice is never explained as the default. `explainDefaults(defaults, locale)` prints them.
 
 ### Uncertainty register (`uncertainty.ts`)
 
 `UNCERTAINTY_REGISTER` is the plan's §3.9 as data: U-01 to U-25. Each item has an IT/EN title, default and guard, the setting, who can settle it, and the sources.
 
-- A setting lives either in the fiscal profile (for example U-19 at `/forfettario/recharge_in_social_security_base`) or in the company's register choices (U-01, U-02, U-04, U-06, U-07, U-10, U-14, U-24).
+- A setting lives either in the fiscal profile (for example U-19 at `/forfettario/recharge_in_social_security_base`) or in the company's register choices (U-01, U-02, U-03, U-04, U-06, U-07, U-10, U-14, U-24). U-03 asks whether an absorbed duty is in the total: only `not_included` is implemented, and who bears the duty is the profile's `stamp_duty_policy`.
 - `uncertaintyChoicesSchema` validates the choices and the "verificato dal commercialista" toggles. `resolveRegisterSetting` gives the value in effect.
 
 ## Rule packs (`rules/IT`, `src/rule-pack.ts`)

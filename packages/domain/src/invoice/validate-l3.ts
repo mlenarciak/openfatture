@@ -4,40 +4,51 @@
  *
  * - `numbering.date_order` is a **warning** (FISC-01, U-24); a date in the future (00403) or in
  *   another year than the series is an error.
- * - Deadline hints (immediate invoices and debit notes in 12 days, TD24 by the 15th) use today **plus
- *   the adapter's latency allowance** (FISC-10).
+ * - Deadline hints (12 days for TD01 and TD05, TD24 by the 15th) use today **plus the adapter's
+ *   latency allowance** (FISC-10).
  * - Stamp duty: an absorbed duty (U-03), a duty due only because of the social security (U-04),
  *   N1 lines, paper documents.
- * - Forfettario: the revenue-cap and immediate-exit thresholds, from `cockpit.prior_collections_this_year`.
- * - Every [U] default the derivation used warns with its register ID, until the commercialista verifies it.
+ * - Forfettario: the revenue-cap and immediate-exit thresholds, from `cockpit.prior_collections_this_year`
+ *   (the cassa integrativo counted per U-07).
+ * - Every [U] default or choice the derivation used warns with its register ID until the
+ *   commercialista verifies it: through its own advisory when that fired, else the generic
+ *   `fiscal.uncertain_default`. Only U-04's default, whose guard is the explanation, stays quiet
+ *   unless it decides the outcome.
+ *
+ * Pointers into the invoice have `target: 'invoice'`; `derive()` maps a client line's back to the request.
  */
-import { addDays, formatCivilDate, parseCivilDate } from '../civil-date.js';
+import { addDays, formatCivilDate, parseCivilDate, type CivilDate } from '../civil-date.js';
 import { compareDecimals, sumAmounts } from '../money.js';
+import type { RulePack } from '../rule-pack.js';
 import type { DeriveContext } from './derive.js';
 import type { DefaultApplied } from './explain.js';
-import { invoiceIssue, type InvoiceIssue } from './issues.js';
+import { invoiceIssue, type InvoiceIssue, type InvoiceIssueExtra } from './issues.js';
 import type { Invoice } from './model.js';
 import { isVerifiedByAccountant, resolveRegisterSetting, uncertaintyItem, type UncertaintyId } from './uncertainty.js';
 
-export type L3Context = Pick<DeriveContext, 'profile' | 'rules' | 'today' | 'settings' | 'adapter' | 'series'>;
+export type L3Context = Pick<DeriveContext, 'profile' | 'today' | 'settings' | 'adapter' | 'series'> & { readonly rules: RulePack };
 
-/** The register items with their own advisory; the others get the generic `fiscal.uncertain_default`. */
-const SPECIFIC_ADVISORIES: readonly UncertaintyId[] = ['U-01', 'U-03', 'U-04', 'U-18', 'U-22'];
+/** Register items whose guard is the explanation alone: their default does not warn (plan §3.9). A non-default choice still does. */
+const EXPLANATION_ONLY_DEFAULTS: readonly UncertaintyId[] = ['U-04'];
 
 export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[], context: L3Context): InvoiceIssue[] {
   const issues: InvoiceIssue[] = [];
+  const advised = new Set<UncertaintyId>();
   const { rules, today, settings } = context;
   const verified = (id: UncertaintyId) => isVerifiedByAccountant(id, settings);
   const error = (code: InvoiceIssue['code'], pointer: string, params?: Record<string, unknown>) => issues.push(invoiceIssue(code, 'error', pointer, params ? { params } : {}));
-  const warn = (code: InvoiceIssue['code'], pointer: string, params?: Record<string, unknown>, uncertainty?: UncertaintyId, display?: 'company_banner') =>
-    issues.push(invoiceIssue(code, 'warning', pointer, { ...(params ? { params } : {}), ...(uncertainty ? { uncertainty } : {}), ...(display ? { display } : {}) }));
+  /** A warning; `target` defaults to the invoice, since most advisories are about derived output. */
+  const warn = (code: InvoiceIssue['code'], pointer: string, extra: InvoiceIssueExtra = {}) => {
+    if (extra.uncertainty) advised.add(extra.uncertainty);
+    issues.push(invoiceIssue(code, 'warning', pointer, { target: 'invoice', ...extra }));
+  };
 
   // Dates and numbering (FISC-01)
   if (invoice.date > today) error('date.in_future', '/date', { date: invoice.date, today });
   const series = context.series;
   if (series?.year !== undefined && parseCivilDate(invoice.date).year !== series.year) error('numbering.date_other_year', '/date', { date: invoice.date, series_year: series.year });
   if (series?.last_finalized_date !== undefined && invoice.date < series.last_finalized_date && resolveRegisterSetting('U-24', settings).value !== 'off') {
-    warn('numbering.date_order', '/date', { date: invoice.date, last_finalized_date: series.last_finalized_date }, 'U-24');
+    warn('numbering.date_order', '/date', { target: 'input', params: { date: invoice.date, last_finalized_date: series.last_finalized_date }, ...(verified('U-24') ? {} : { uncertainty: 'U-24' }) });
   }
 
   // Deadlines, with the adapter's latency allowance (FISC-10)
@@ -48,11 +59,11 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
     if (invoice.document_type === 'TD24') {
       const { year, month } = parseCivilDate(invoice.date);
       const deadline = formatCivilDate(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, rules.deadlines.deferred_invoice_day.value);
-      if (expected > deadline) warn('deadline.deferred_late', '/date', { deadline, adapter, allowance_days });
+      if (expected > deadline) warn('deadline.deferred_late', '/date', { target: 'input', params: { deadline, adapter, allowance_days } });
     } else if (invoice.document_type === 'TD01' || invoice.document_type === 'TD05') {
       const days = rules.deadlines.immediate_invoice_days.value;
-      const deadline = addDays(invoice.date, days);
-      if (expected > deadline) warn('deadline.transmission_late', '/date', { deadline, days, adapter, allowance_days });
+      const deadline: CivilDate = addDays(invoice.date, days);
+      if (expected > deadline) warn('deadline.transmission_late', '/date', { target: 'input', params: { deadline, days, adapter, allowance_days } });
     }
   }
 
@@ -65,27 +76,32 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
 
   // Stamp duty
   const { stamp_duty } = invoice;
-  if (stamp_duty.applies && !stamp_duty.charged_to_customer && !verified('U-03')) warn('stamp_duty.absorbed', '/stamp_duty/charged_to_customer', { amount: stamp_duty.amount }, 'U-03');
+  if (stamp_duty.applies && !stamp_duty.charged_to_customer && !verified('U-03')) warn('stamp_duty.absorbed', '/stamp_duty/charged_to_customer', { params: { amount: stamp_duty.amount }, uncertainty: 'U-03' });
   if (stamp_duty.applies && !verified('U-04')) {
+    // What AdE's automation sums: the lines' PrezzoTotale with a non-VAT Natura, a recharge line (U-06) included.
     const natures = rules.stamp_duty.natures.value as readonly string[];
-    const lineBase = sumAmounts(invoice.lines.filter(line => !line.derived && line.vat.nature !== undefined && natures.includes(line.vat.nature)).map(line => line.amount));
-    if (compareDecimals(lineBase, stamp_duty.threshold, 'amount') <= 0) warn('stamp_duty.social_security_decisive', '/stamp_duty/trigger_base', { line_base: lineBase, trigger_base: stamp_duty.trigger_base, threshold: stamp_duty.threshold }, 'U-04');
+    const lineBase = sumAmounts(invoice.lines.filter(line => (!line.derived || line.derived_by === 'social_security') && line.vat.nature !== undefined && natures.includes(line.vat.nature)).map(line => line.amount));
+    if (compareDecimals(lineBase, stamp_duty.threshold, 'amount') <= 0) warn('stamp_duty.social_security_decisive', '/stamp_duty/trigger_base', { params: { line_base: lineBase, trigger_base: stamp_duty.trigger_base, threshold: stamp_duty.threshold }, uncertainty: 'U-04' });
   }
   const n1 = invoice.lines.findIndex(line => !line.derived && line.vat.nature === 'N1');
   if (n1 >= 0) warn('stamp_duty.verify_n1', `/lines/${n1}/vat/nature`);
   if (stamp_duty.applies && invoice.sdi_blocked) warn('stamp_duty.paper_document', '/stamp_duty/virtual');
 
   // Delivery
-  if (invoice.sdi_blocked) warn('delivery.sdi_blocked_health', '/sdi_blocked', undefined, 'U-18');
-  if (invoice.customer_details.type === 'public_administration') warn('delivery.public_administration_disabled', '/delivery');
-  for (const entry of defaults) if (entry.rule === 'customer.foreign_consumer_placeholder') warn('customer.foreign_consumer_placeholder', entry.pointer, { placeholder: entry.value }, 'U-22');
+  if (invoice.sdi_blocked) warn('delivery.sdi_blocked_health', '/sdi_blocked', verified('U-18') ? {} : { uncertainty: 'U-18' });
+  if (invoice.customer_details.type === 'public_administration') warn('delivery.public_administration_disabled', '/customer', { target: 'input' });
+  for (const entry of defaults) if (entry.rule === 'customer.foreign_consumer_placeholder') warn('customer.foreign_consumer_placeholder', entry.pointer, { params: { placeholder: entry.value }, uncertainty: 'U-22' });
 
   // The 2027 wording: one dismissible banner per company, never a badge on each invoice (FISC-06)
-  if (defaults.some(entry => entry.uncertainty === 'U-01' && entry.setting?.is_default) && !verified('U-01')) warn('regime.rf19.wording_2027', '/notes/0', undefined, 'U-01', 'company_banner');
+  if (defaults.some(entry => entry.uncertainty === 'U-01' && entry.setting?.is_default) && !verified('U-01')) warn('regime.rf19.wording_2027', '/notes/0', { uncertainty: 'U-01', display: 'company_banner' });
 
-  // VAT
+  // VAT: point at the first line of the group, where the reference is given
   if (invoice.tax_regime === 'RF01') {
-    for (const [index, group] of invoice.vat_summary.entries()) if (group.nature !== undefined && group.legal_reference === undefined) warn('vat.nature_reference_missing', `/vat_summary/${index}/legal_reference`, { nature: group.nature });
+    for (const [index, group] of invoice.vat_summary.entries()) {
+      if (group.nature === undefined || group.legal_reference !== undefined) continue;
+      const line = invoice.lines.findIndex(entry => !entry.derived && entry.vat.nature === group.nature && compareDecimals(entry.vat.rate, group.rate, 'percentage') === 0);
+      warn('vat.nature_reference_missing', line >= 0 ? `/lines/${line}/vat/legal_reference` : `/vat_summary/${index}/legal_reference`, { params: { nature: group.nature } });
+    }
   }
 
   // Expense reimbursements (Risposta 213/2026)
@@ -96,23 +112,32 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
   // Forfettario thresholds: hard warnings plus the commercialista's advice
   const prior = context.profile.cockpit?.prior_collections_this_year;
   if (invoice.tax_regime === 'RF19' && prior !== undefined && invoice.type !== 'credit_note') {
-    // Revenue: lines that count as revenue and the INPS recharge; the cassa integrativo is left out (U-07 default).
-    const revenue = sumAmounts([...invoice.lines.filter(line => line.counts_as_revenue && line.derived_by !== 'social_security').map(line => line.amount), ...invoice.social_security.filter(entry => entry.type === 'TC22').map(entry => entry.amount)]);
+    // Revenue: lines that count as revenue and the INPS recharge; the cassa integrativo per U-07 (default: left out).
+    const u07 = resolveRegisterSetting('U-07', settings);
+    const cassa = invoice.social_security.filter(entry => entry.type !== 'TC22');
+    const revenue = sumAmounts([
+      ...invoice.lines.filter(line => line.counts_as_revenue && line.derived_by !== 'social_security').map(line => line.amount),
+      ...invoice.social_security.filter(entry => entry.type === 'TC22').map(entry => entry.amount),
+      ...(u07.value === 'include' ? cassa.map(entry => entry.amount) : []),
+    ]);
     const after = sumAmounts([prior, revenue]);
     const exit = rules.forfettario.immediate_exit.value;
     const cap = rules.forfettario.revenue_cap.value;
-    if (compareDecimals(after, exit, 'amount') > 0) warn('forfettario.threshold_immediate_exit', '/totals/document_total', { prior_collections: prior, invoice_revenue: revenue, after, threshold: exit });
-    else if (compareDecimals(after, cap, 'amount') > 0) warn('forfettario.threshold_revenue_cap', '/totals/document_total', { prior_collections: prior, invoice_revenue: revenue, after, threshold: cap });
+    const params = { prior_collections: prior, invoice_revenue: revenue, after, ...(cassa.length > 0 ? { cassa_integrativo: u07.value } : {}) };
+    const u07Extra = cassa.length > 0 && !u07.verified_by_accountant ? { uncertainty: 'U-07' as const } : {};
+    if (compareDecimals(after, exit, 'amount') > 0) warn('forfettario.threshold_immediate_exit', '/totals/document_total', { params: { ...params, threshold: exit }, ...u07Extra });
+    else if (compareDecimals(after, cap, 'amount') > 0) warn('forfettario.threshold_revenue_cap', '/totals/document_total', { params: { ...params, threshold: cap }, ...u07Extra });
   }
 
-  // Every other [U] default, once per item, until the commercialista verifies it
+  // Every other [U] default or choice, once per item, until the commercialista verifies it
   const seen = new Set<UncertaintyId>();
   for (const entry of defaults) {
     const id = entry.uncertainty;
-    if (!id || seen.has(id) || SPECIFIC_ADVISORIES.includes(id) || entry.setting?.verified_by_accountant || verified(id)) continue;
+    if (!id || seen.has(id) || advised.has(id) || entry.setting?.verified_by_accountant || verified(id)) continue;
+    if (EXPLANATION_ONLY_DEFAULTS.includes(id) && entry.setting?.is_default !== false) continue;
     seen.add(id);
     const item = uncertaintyItem(id);
-    warn('fiscal.uncertain_default', entry.pointer, { title: item.title, default: item.default, value: entry.setting?.value ?? entry.value }, id);
+    warn('fiscal.uncertain_default', entry.pointer, { params: { title: item.title, default: item.default, value: entry.setting?.value ?? entry.value, is_default: entry.setting?.is_default ?? true }, uncertainty: id });
   }
   return issues;
 }

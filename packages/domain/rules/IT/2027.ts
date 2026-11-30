@@ -11,6 +11,7 @@
  * - XSD 1.2.4 and the SdI rules 1.8.5 apply to files received from 2027-01-11 (`sdi`).
  */
 import type { CivilDate } from '../../src/civil-date.js';
+import { deepFreeze } from '../../src/deep-freeze.js';
 import type { RuleConfidence, RuleParameter, RulePack } from '../../src/rule-pack.js';
 import { COEFFICIENT_GROUPS, LAST_REVIEWED, SDI_RULE_SETS, SOURCES, WORDING_2026, WORDING_2027_DUAL_CITATION } from './shared.js';
 
@@ -23,7 +24,7 @@ function p<T>(value: T, source_url: string, confidence: RuleConfidence, extra: P
 
 const U01_NOTE = { it: 'Scelta del commercialista (U-01): la dicitura 2026 resta predefinita finché l\'Agenzia non pubblica quella nuova.', en: 'The commercialista\'s choice (U-01): the 2026 wording stays the default until the Agenzia publishes new wording.' };
 
-export const IT_2027: RulePack = Object.freeze({
+export const IT_2027: RulePack = deepFreeze({
   version: 'it-2027.1',
   country: 'IT',
   year: 2027,

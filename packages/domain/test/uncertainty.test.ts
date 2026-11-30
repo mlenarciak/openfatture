@@ -40,7 +40,8 @@ describe('the uncertainty register (plan §3.9)', () => {
     profileDefault('U-19', 'recharge_in_social_security_base');
     profileDefault('U-20', 'eu_services_reverse_charge_note');
     profileDefault('U-23', 'c67_on_business_invoices');
-    expect(uncertaintyItem('U-03').setting).toMatchObject({ default: FORFETTARIO_DEFAULTS.stamp_duty_policy });
+    // U-03 asks whether an absorbed duty is in the total: its own register option, never a /forfettario pointer.
+    expect(uncertaintyItem('U-03').setting).toEqual({ location: 'register', options: ['not_included'], default: 'not_included' });
   });
 
   it('resolves register settings: the choice, else the regime default, with the verified flag', () => {

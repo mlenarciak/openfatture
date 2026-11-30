@@ -2,26 +2,41 @@
  * Explainability (plan §3.4 "Explainability and overrides"): every field `derive()` fills appends
  * `{ pointer, rule, source_url, confidence }` to `defaults_applied`, with an IT/EN explanation, the
  * value, and, when the rule is a [U] default, its register ID and the setting in effect.
+ *
+ * `DefaultApplied` is the one `defaults_applied` shape of the package: the invoice engine uses it
+ * with `DerivationRuleId`, and the profile helpers of PR-08 (`forfettarioSettings`) with their own
+ * rule IDs.
  */
 import type { BilingualText, Locale } from '../codes/code-list.js';
+import { deepFreeze } from '../deep-freeze.js';
 import type { RuleConfidence } from '../rule-pack.js';
 import { uncertaintyItem, type UncertaintyId, type UncertaintyValue } from './uncertainty.js';
 
-export interface DefaultApplied {
-  /** JSON pointer into the derived invoice. */
+/** For a [U] rule: the setting in effect, whether it is the default, and whether the commercialista verified it. */
+export interface DefaultAppliedSetting { readonly value: UncertaintyValue | null; readonly is_default: boolean; readonly verified_by_accountant: boolean }
+
+export interface DefaultApplied<R extends string = DerivationRuleId> {
+  /** JSON pointer into the derived invoice (or the profile, for the profile helpers). */
   readonly pointer: string;
-  /** Stable rule ID, a key of `DERIVATION_RULES`. */
-  readonly rule: DerivationRuleId;
+  /** Stable rule ID: a key of `DERIVATION_RULES` for invoices, `profile.forfettario.<key>` for profiles. */
+  readonly rule: R;
+  /** Why, in IT and EN, for the value in effect. */
   readonly explanation: BilingualText;
   readonly source_url: string;
   readonly confidence: RuleConfidence;
   readonly value?: unknown;
   readonly uncertainty?: UncertaintyId;
-  /** For a [U] rule: the setting in effect, whether it is the default, and whether the commercialista verified it. */
-  readonly setting?: { readonly value: UncertaintyValue | null; readonly is_default: boolean; readonly verified_by_accountant: boolean };
+  readonly setting?: DefaultAppliedSetting;
 }
 
-interface RuleDefinition { readonly explanation: BilingualText; readonly source_url: string; readonly confidence: RuleConfidence; readonly uncertainty?: UncertaintyId }
+interface RuleDefinition {
+  readonly explanation: BilingualText;
+  /** For a [U] rule with options: the explanation of each option (keyed by `String(setting.value)`), so a non-default choice is never explained as the default. */
+  readonly by_value?: Readonly<Record<string, BilingualText>>;
+  readonly source_url: string;
+  readonly confidence: RuleConfidence;
+  readonly uncertainty?: UncertaintyId;
+}
 
 const GUIDA_FE = 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025';
 const GUIDA_BOLLO = 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/l-imposta_di_bollo_sulle_fatture_elettronichegiugno2026';
@@ -37,35 +52,62 @@ const DLGS_81_2025_ART_2 = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato
 const XSD = 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd';
 const TUIR_2026 = 'https://www.normattiva.it/eli/id/2026/07/03/26G00131/ORIGINAL';
 
-const rule = (it: string, en: string, source_url: string, confidence: RuleConfidence, uncertainty?: UncertaintyId): RuleDefinition =>
-  Object.freeze({ explanation: Object.freeze({ it, en }), source_url, confidence, ...(uncertainty ? { uncertainty } : {}) });
+const rule = (it: string, en: string, source_url: string, confidence: RuleConfidence, uncertainty?: UncertaintyId, by_value?: Record<string, BilingualText>): RuleDefinition =>
+  ({ explanation: { it, en }, source_url, confidence, ...(uncertainty ? { uncertainty } : {}), ...(by_value ? { by_value } : {}) });
+const t = (it: string, en: string): BilingualText => ({ it, en });
 
 /** Every rule `derive()` applies, with its explanation, source and confidence. */
-export const DERIVATION_RULES = Object.freeze({
+export const DERIVATION_RULES = deepFreeze({
   'invoice.date_today': rule('Data della fattura: oggi (ora italiana), perché non è stata indicata. La data di emissione è quella del campo Data.', 'Invoice date: today (Italian time), because none was given. The issue date is the one in the Data field.', CIRC_13E_2018, 'V'),
   'regime.rf19.vat_not_applicable': rule('Regime forfettario: aliquota IVA 0% e Natura N2.2 "Non soggette - altri casi" su ogni riga.', 'Flat-rate scheme: 0% VAT and Natura N2.2 "not subject - other cases" on every line.', GUIDA_FE, 'V'),
   'regime.rf19.wording': rule('Dicitura obbligatoria del regime forfettario nella Causale, nel testo pubblicato dall\'Agenzia delle Entrate.', 'The mandatory flat-rate wording in the Causale, in the text published by the Agenzia delle Entrate.', GUIDA_FE, 'V'),
-  'regime.rf19.wording_2027': rule('Dal 2027 il regime è nel nuovo TUIR (artt. 232-243): finché il commercialista non sceglie, resta la dicitura 2026 dell\'Agenzia delle Entrate.', 'From 2027 the scheme is in the new TUIR (arts. 232-243): until the commercialista chooses, the 2026 Agenzia delle Entrate wording stays.', TUIR_2026, 'U', 'U-01'),
-  'regime.rf19.no_withholding_wording': rule('Il professionista forfettario non subisce la ritenuta d\'acconto: seconda Causale ai sensi del c. 67.', 'A flat-rate professional suffers no withholding: a second Causale under c. 67.', GUIDA_FE, 'V'),
-  'regime.rf19.no_withholding_wording_business': rule('La dicitura del c. 67 (nessuna ritenuta) è stampata anche per l\'attività d\'impresa: non nuoce e copre gli agenti di commercio.', 'The c. 67 wording (no withholding) is printed for business activity too: it is harmless and covers commercial agents.', L_190_2014, 'U', 'U-23'),
+  'regime.rf19.wording_2027': rule('Dal 2027 il regime è nel nuovo TUIR (artt. 232-243): finché il commercialista non sceglie, resta la dicitura 2026 dell\'Agenzia delle Entrate.', 'From 2027 the scheme is in the new TUIR (arts. 232-243): until the commercialista chooses, the 2026 Agenzia delle Entrate wording stays.', TUIR_2026, 'U', 'U-01', {
+    keep_2026_wording: t('Dal 2027 il regime è nel nuovo TUIR (artt. 232-243): finché il commercialista non sceglie, resta la dicitura 2026 dell\'Agenzia delle Entrate.', 'From 2027 the scheme is in the new TUIR (arts. 232-243): until the commercialista chooses, the 2026 Agenzia delle Entrate wording stays.'),
+    dual_citation: t('Dal 2027 il regime è nel nuovo TUIR (artt. 232-243): su scelta dell\'azienda la dicitura cita i nuovi articoli e i vecchi riferimenti. È un testo nostro, non dell\'Agenzia delle Entrate.', 'From 2027 the scheme is in the new TUIR (arts. 232-243): as the company chose, the wording cites the new articles and the old references. It is our own text, not the Agenzia delle Entrate\'s.'),
+  }),
+  'regime.rf19.no_withholding_wording': rule('Il professionista forfettario non è soggetto a ritenuta d\'acconto: seconda Causale ai sensi del c. 67.', 'A flat-rate professional is not subject to withholding: a second Causale under c. 67.', GUIDA_FE, 'V'),
+  'regime.rf19.no_withholding_wording_business': rule('La dicitura del c. 67 (nessuna ritenuta) è stampata anche per l\'attività d\'impresa: non nuoce e copre gli agenti di commercio.', 'The c. 67 wording (no withholding) is printed for business activity too: it is harmless and covers commercial agents.', L_190_2014, 'U', 'U-23', {
+    true: t('La dicitura del c. 67 (nessuna ritenuta) è stampata anche per l\'attività d\'impresa: non nuoce e copre gli agenti di commercio.', 'The c. 67 wording (no withholding) is printed for business activity too: it is harmless and covers commercial agents.'),
+    false: t('Su scelta dell\'azienda la dicitura del c. 67 (nessuna ritenuta) non è stampata sulle fatture per attività d\'impresa.', 'As the company chose, the c. 67 wording (no withholding) is not printed on business-activity invoices.'),
+  }),
   'regime.rf19.riferimento_normativo': rule('Riferimento normativo del riepilogo senza IVA: il regime forfettario.', 'Legal reference of the non-VAT summary line: the flat-rate scheme.', GUIDA_FE, 'S'),
   'regime.rf01.vat_default_rate': rule('Aliquota IVA predefinita del profilo aziendale.', 'The default VAT rate of the company profile.', 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art16', 'V'),
   'regime.rf01.esigibilita_default': rule('Esigibilità IVA predefinita del profilo aziendale (immediata o differita).', 'The default VAT chargeability of the company profile (immediate or deferred).', XSD, 'V'),
   'social_security.inps_recharge': rule('Rivalsa INPS 4% della Gestione separata, addebitata al cliente come previsto dal profilo, senza IVA (N2.2).', 'The 4% Gestione separata INPS recharge, charged to the customer as the profile says, without VAT (N2.2).', L_662_1996_ART_1, 'S'),
   'social_security.cassa': rule('Contributo integrativo della cassa professionale, con l\'aliquota indicata nel profilo (da verificare con la cassa).', 'The professional fund\'s integrativo contribution, at the rate in the profile (to check with the fund).', L_190_2014, 'S'),
-  'social_security.encoding': rule('La rivalsa INPS è indicata nel blocco Dati cassa previdenziale (TC22), come nello strumento web dell\'Agenzia; in alternativa come riga.', 'The INPS recharge goes in the pension-fund block (TC22), as in the Agenzia web tool; alternatively as a line.', GUIDA_FE, 'U', 'U-06'),
-  'social_security.base': rule('Base della rivalsa: i compensi. Il bollo addebitato al cliente è escluso, salvo diversa scelta.', 'Recharge base: the fees. The stamp duty recharged to the customer is excluded unless chosen otherwise.', L_662_1996_ART_1, 'U', 'U-19'),
-  'social_security.base_excludes_reimbursements': rule('I rimborsi spese analitici non sono compensi: restano fuori dalla base della rivalsa o della cassa.', 'Analytic expense reimbursements are not fees: they stay out of the recharge or cassa base.', DPR_633_1972_ART_15, 'S'),
+  'social_security.encoding': rule('La rivalsa INPS è indicata nel blocco Dati cassa previdenziale (TC22), come nello strumento web dell\'Agenzia; in alternativa come riga.', 'The INPS recharge goes in the pension-fund block (TC22), as in the Agenzia web tool; alternatively as a line.', GUIDA_FE, 'U', 'U-06', {
+    cassa_block: t('La rivalsa INPS è indicata nel blocco Dati cassa previdenziale (TC22), come nello strumento web dell\'Agenzia.', 'The INPS recharge goes in the pension-fund block (TC22), as in the Agenzia web tool.'),
+    line: t('Su scelta dell\'azienda la rivalsa INPS è una riga della fattura (senza IVA, N2.2) invece del blocco cassa TC22.', 'As the company chose, the INPS recharge is an invoice line (no VAT, N2.2) instead of the TC22 cassa block.'),
+  }),
+  'social_security.base': rule('Base della rivalsa: i compensi. Il bollo addebitato al cliente è escluso, salvo diversa scelta.', 'Recharge base: the fees. The stamp duty recharged to the customer is excluded unless chosen otherwise.', L_662_1996_ART_1, 'U', 'U-19', {
+    false: t('Base della rivalsa: i compensi. Il bollo addebitato al cliente è escluso.', 'Recharge base: the fees. The stamp duty recharged to the customer is excluded.'),
+    true: t('Su scelta dell\'azienda la base della rivalsa comprende anche il bollo addebitato al cliente.', 'As the company chose, the recharge base includes the stamp duty recharged to the customer.'),
+  }),
+  'social_security.base_excludes_reimbursements': rule('I rimborsi spese analitici pagati con mezzi tracciabili non sono compensi né ricavi: restano fuori dalla base della rivalsa o della cassa. Quelli senza pagamento tracciabile contano come compensi.', 'Analytic expense reimbursements paid by traceable means are neither fees nor revenue: they stay out of the recharge or cassa base. Those without traceable payment count as fees.', RISPOSTA_213_2026, 'S'),
   'social_security.override': rule('Rivalsa o cassa impostata per questa fattura.', 'Recharge or cassa set for this invoice.', L_662_1996_ART_1, 'V'),
-  'stamp_duty.trigger': rule('Imposta di bollo sulle fatture con importi senza IVA oltre la soglia del rule pack (righe aggiunte automaticamente escluse).', 'Stamp duty on invoices whose non-VAT amounts exceed the rule-pack threshold (derived lines excluded).', DPR_642_1972, 'V'),
-  'stamp_duty.trigger_includes_social_security': rule('Per prudenza la rivalsa o la cassa senza IVA contano per la soglia del bollo.', 'As a conservative reading, a non-VAT recharge or cassa counts toward the stamp-duty threshold.', GUIDA_BOLLO, 'U', 'U-04'),
-  'stamp_duty.credit_note': rule('Sulla nota di credito il bollo si applica oltre la soglia, come sulle fatture.', 'On a credit note the stamp duty applies above the threshold, as on invoices.', GUIDA_BOLLO, 'U', 'U-14'),
+  'stamp_duty.trigger': rule('Imposta di bollo di 2 euro sulle fatture con importi senza IVA oltre 77,47 euro (la riga di rimborso del bollo esclusa).', 'A 2 euro stamp duty on invoices whose non-VAT amounts exceed 77.47 euro (the stamp-duty recharge line excluded).', DPR_642_1972, 'V'),
+  'stamp_duty.trigger_includes_social_security': rule('Per prudenza la rivalsa o la cassa senza IVA contano per la soglia del bollo.', 'As a conservative reading, a non-VAT recharge or cassa counts toward the stamp-duty threshold.', GUIDA_BOLLO, 'U', 'U-04', {
+    include: t('Per prudenza la rivalsa o la cassa senza IVA contano per la soglia del bollo.', 'As a conservative reading, a non-VAT recharge or cassa counts toward the stamp-duty threshold.'),
+    exclude: t('Su scelta dell\'azienda la rivalsa o la cassa non contano per la soglia del bollo, come nel controllo automatico dell\'Agenzia: se il bollo è dovuto e manca, si rischiano sanzioni.', 'As the company chose, the recharge or cassa does not count toward the stamp-duty threshold, as in the Agenzia\'s automatic check: if the duty is due and missing, penalties may follow.'),
+  }),
+  'stamp_duty.trigger_includes_social_security_line': rule('La rivalsa indicata come riga senza IVA è una riga della fattura: conta per la soglia del bollo, come nel controllo automatico dell\'Agenzia.', 'A recharge given as a non-VAT line is an invoice line: it counts toward the stamp-duty threshold, as in the Agenzia\'s automatic check.', GUIDA_BOLLO, 'S'),
+  'stamp_duty.credit_note': rule('Sulla nota di credito il bollo si applica oltre la soglia, come sulle fatture.', 'On a credit note the stamp duty applies above the threshold, as on invoices.', GUIDA_BOLLO, 'U', 'U-14', {
+    apply: t('Sulla nota di credito il bollo si applica oltre la soglia, come sulle fatture.', 'On a credit note the stamp duty applies above the threshold, as on invoices.'),
+    skip: t('Su scelta dell\'azienda il bollo non è indicato sulle note di credito.', 'As the company chose, the stamp duty is not given on credit notes.'),
+  }),
+  'stamp_duty.credit_note_recharge': rule('Sulla nota di credito ogni importo è un accredito al cliente: il bollo della nota resta a tuo carico e non è accreditato al cliente, salvo diversa scelta per questa nota.', 'On a credit note every amount is a credit to the customer: the note\'s stamp duty stays with you and is not credited to the customer, unless chosen otherwise for this note.', GUIDA_BOLLO, 'U', 'U-14', {
+    false: t('Sulla nota di credito ogni importo è un accredito al cliente: il bollo della nota resta a tuo carico e non è accreditato al cliente.', 'On a credit note every amount is a credit to the customer: the note\'s stamp duty stays with you and is not credited to the customer.'),
+    true: t('Su scelta per questa nota, i 2 euro del bollo sono accreditati al cliente con una riga di rimborso (per esempio per stornare il bollo addebitato sulla fattura).', 'As chosen for this note, the 2 euro stamp duty is credited to the customer with a recharge line (for example to reverse the duty charged on the invoice).'),
+  }),
   'stamp_duty.virtual': rule('Bollo virtuale (BolloVirtuale = SI): l\'Agenzia lo calcola per trimestre e si paga online o con F24.', 'Virtual stamp duty (BolloVirtuale = SI): the Agenzia totals it per quarter and it is paid online or by F24.', GUIDA_BOLLO, 'V'),
   'stamp_duty.paper_document': rule('Documento fuori SdI: il bollo si assolve con un contrassegno fisico o con l\'autorizzazione al bollo virtuale, non con il pagamento trimestrale delle fatture elettroniche.', 'Document outside SdI: the stamp duty is paid with a physical stamp or under a virtual-stamp authorisation, not through the e-invoice quarterly payment.', DPR_642_1972, 'S'),
   'stamp_duty.policy': rule('Bollo addebitato al cliente come previsto dal profilo.', 'Stamp duty charged to the customer, as the profile says.', RISPOSTA_428_2022, 'V'),
   'stamp_duty.override': rule('Addebito del bollo impostato per questa fattura.', 'Stamp-duty charge set for this invoice.', RISPOSTA_428_2022, 'V'),
   'stamp_duty.recharge_line': rule('Riga "Rimborso imposta di bollo": l\'importo del bollo entra nel totale del documento ed è un ricavo.', 'A "Rimborso imposta di bollo" line: the stamp duty is in the document total and is revenue.', GUIDA_FE, 'V'),
-  'stamp_duty.recharge_nature': rule('Natura della riga di rimborso del bollo: N2.2 per il forfettario, N1 (art. 15) per il regime ordinario, salvo diversa scelta.', 'Natura of the stamp-duty recharge line: N2.2 for the flat-rate scheme, N1 (art. 15) for the standard regime, unless chosen otherwise.', DPR_633_1972_ART_15, 'U', 'U-02'),
+  'stamp_duty.recharge_nature': rule('Natura della riga di rimborso del bollo: N2.2 per il forfettario, N1 (art. 15) per il regime ordinario, salvo diversa scelta.', 'Natura of the stamp-duty recharge line: N2.2 for the flat-rate scheme, N1 (art. 15) for the standard regime, unless chosen otherwise.', DPR_633_1972_ART_15, 'U', 'U-02', {
+    'N2.2': t('Natura della riga di rimborso del bollo: N2.2 (non soggetta), come le altre righe del forfettario.', 'Natura of the stamp-duty recharge line: N2.2 (not subject), as for the other flat-rate lines.'),
+    N1: t('Natura della riga di rimborso del bollo: N1, somma esclusa dalla base imponibile (art. 15 DPR 633/1972).', 'Natura of the stamp-duty recharge line: N1, an amount excluded from the VAT base (art. 15 DPR 633/1972).'),
+  }),
   'stamp_duty.absorbed': rule('Bollo a carico tuo: nessuna riga di rimborso, e il bollo non è nel totale del documento. Resta comunque dovuto.', 'Stamp duty borne by you: no recharge line, and the duty is not in the document total. It is still due.', GUIDA_FE, 'U', 'U-03'),
   'vat.excluded_legal_reference': rule('Somme escluse dalla base imponibile (N1): riferimento all\'art. 15 DPR 633/1972.', 'Amounts excluded from the VAT base (N1): reference to art. 15 DPR 633/1972.', DPR_633_1972_ART_15, 'S'),
   'line.expense_reimbursement_analytic': rule('Rimborso spese analitico: fuori dai ricavi e dalle soglie solo se la spesa è stata pagata con mezzi tracciabili.', 'Analytic expense reimbursement: outside revenue and the thresholds only when the expense was paid by traceable means.', RISPOSTA_213_2026, 'V'),
@@ -75,12 +117,18 @@ export const DERIVATION_RULES = Object.freeze({
 } satisfies Record<string, RuleDefinition>);
 export type DerivationRuleId = keyof typeof DERIVATION_RULES;
 
+/** The explanation of a rule for a value: the option's own text when the rule has one, else the rule's. */
+export function ruleExplanation(definition: RuleDefinition, value: unknown): BilingualText {
+  const key = typeof value === 'string' || typeof value === 'boolean' ? String(value) : undefined;
+  return (key !== undefined ? definition.by_value?.[key] : undefined) ?? definition.explanation;
+}
+
 /** Builds a `defaults_applied` entry from the rule catalogue. */
-export function defaultApplied(ruleId: DerivationRuleId, pointer: string, extra: { value?: unknown; setting?: DefaultApplied['setting']; uncertainty?: UncertaintyId } = {}): DefaultApplied {
+export function defaultApplied(ruleId: DerivationRuleId, pointer: string, extra: { value?: unknown; setting?: DefaultAppliedSetting; uncertainty?: UncertaintyId } = {}): DefaultApplied {
   const definition: RuleDefinition = DERIVATION_RULES[ruleId];
   const uncertainty = extra.uncertainty ?? definition.uncertainty;
   return {
-    pointer, rule: ruleId, explanation: definition.explanation, source_url: definition.source_url, confidence: definition.confidence,
+    pointer, rule: ruleId, explanation: ruleExplanation(definition, extra.setting ? extra.setting.value : extra.value), source_url: definition.source_url, confidence: definition.confidence,
     ...(extra.value !== undefined ? { value: extra.value } : {}),
     ...(uncertainty ? { uncertainty } : {}),
     ...(extra.setting ? { setting: extra.setting } : {}),
@@ -88,7 +136,7 @@ export function defaultApplied(ruleId: DerivationRuleId, pointer: string, extra:
 }
 
 /** One line per entry, for "Vedi perché" and the CLI: `pointer: explanation (U-19, da verificare)`. */
-export function explainDefaults(defaults: readonly DefaultApplied[], locale: Locale): string[] {
+export function explainDefaults(defaults: readonly DefaultApplied<string>[], locale: Locale): string[] {
   const unverified = locale === 'it' ? 'da verificare con il commercialista' : 'to confirm with the commercialista';
   return defaults.map(entry => {
     const tag = entry.uncertainty && !entry.setting?.verified_by_accountant ? ` (${entry.uncertainty}: ${uncertaintyItem(entry.uncertainty).title[locale]}; ${unverified})` : '';

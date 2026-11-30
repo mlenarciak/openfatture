@@ -3,6 +3,7 @@
  * reports [R:forfettario §1, §4-§7, §9.1; R:fatturapa-sdi-rules §1, §6, §13, §15].
  */
 import type { CivilDate } from '../../src/civil-date.js';
+import { deepFreeze } from '../../src/deep-freeze.js';
 import type { RuleConfidence, RuleParameter, RulePack } from '../../src/rule-pack.js';
 import { COEFFICIENT_GROUPS, LAST_REVIEWED, SDI_RULE_SETS, SOURCES, WORDING_2026 } from './shared.js';
 
@@ -13,7 +14,7 @@ function p<T>(value: T, source_url: string, confidence: RuleConfidence, extra: P
   return Object.freeze({ value, effective_from: FROM, source_url, confidence, last_reviewed: LAST_REVIEWED, ...extra });
 }
 
-export const IT_2026: RulePack = Object.freeze({
+export const IT_2026: RulePack = deepFreeze({
   version: 'it-2026.1',
   country: 'IT',
   year: 2026,

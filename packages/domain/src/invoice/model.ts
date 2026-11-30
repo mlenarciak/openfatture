@@ -6,9 +6,15 @@
  * `PrezzoTotale`, the derived lines (`derived: true`), the social-security and stamp-duty blocks,
  * the riepilogo and the totals with a signed `revenue_effect`.
  *
- * A derived invoice round-trips: `invoiceToInput(invoice)` gives an input that derives to the same
- * invoice. Derived lines and notes come back with `derived: true` and are stripped (with a warning);
- * a line whose `vat` was defaulted comes back with `vat_source` so it is defaulted again.
+ * A derived invoice round-trips two ways (API-02):
+ * - `invoiceToInput(invoice)` gives the canonical input: only what a client writes, with a defaulted
+ *   `vat` or date left out so it is defaulted again;
+ * - the `Invoice` itself (a GET representation, or a JSON Merge Patch applied to it) is accepted too:
+ *   `derive()` strips derived lines and notes (with a warning) and the output-only fields
+ *   (`INVOICE_OUTPUT_FIELDS`, `LINE_OUTPUT_FIELDS`), so `derive(derive(x)) = derive(x)`.
+ *
+ * A value the client sends always wins: the markers `vat_source` and `date_source` only keep a
+ * `vat` or date that still equals the engine's default floating, never override a different value.
  */
 import { z } from 'zod';
 import { causalePagamentoSchema, condizioniPagamentoSchema, modalitaPagamentoSchema, naturaSchema, tipoRitenutaSchema, type Natura, type TipoCassa, type TipoRitenuta, type CausalePagamento, type CondizioniPagamento, type ModalitaPagamento } from '../codes/index.js';
@@ -21,7 +27,10 @@ import { FATTURAPA_TEXT_FIELDS } from '../sanitize.js';
 /** Limits of one document (ARCH-05). Above them: `422 invoice_too_large`. */
 export const INVOICE_LIMITS = Object.freeze({
   max_lines: 500,
+  /** The document: its canonical input (`invoiceToInput`) as JSON. */
   max_json_bytes: 256 * 1024,
+  /** A request before parsing: a derived invoice sent back carries round-trip markers and output fields, so it may be larger than its document. */
+  max_request_bytes: 512 * 1024,
   max_discounts_per_line: 10,
   max_notes: 20,
   /** A note longer than one Causale (200 characters) is split over several. */
@@ -40,7 +49,7 @@ export type InvoiceDocumentType = (typeof invoiceDocumentTypes)[number];
 export const DOCUMENT_TYPES_BY_TYPE: Readonly<Record<(typeof invoiceTypes)[number], readonly InvoiceDocumentType[]>> = Object.freeze({ invoice: ['TD01', 'TD24'], credit_note: ['TD04'], debit_note: ['TD05'] });
 
 export const lineKinds = ['standard', 'expense_reimbursement_analytic', 'expense_reimbursement_flat'] as const;
-/** Kinds only `derive()` creates: a client sending one gets `line.kind_derived_only`. */
+/** Kinds only `derive()` creates: they are not in the input schema, and a client sending one on a non-derived line gets `line.kind_derived_only`. */
 export const derivedLineKinds = ['stamp_duty_recharge', 'social_security_recharge'] as const;
 export type LineKind = (typeof lineKinds)[number] | (typeof derivedLineKinds)[number];
 
@@ -90,27 +99,25 @@ export const invoiceLineInputSchema = z.strictObject({
   /** May be negative: an advance deduction or a discount line (API-05). */
   unit_price: unitPriceSchema,
   discounts: z.array(discountSchema).max(INVOICE_LIMITS.max_discounts_per_line).optional(),
-  /** Omit it to take the regime's or the profile's default. A forfettario line is always 0% (N2.2). */
+  /** Omit it to take the regime's or the profile's default. A forfettario line is always 0% (N2.2). A `vat` given here is explicit. */
   vat: lineVatSchema.optional(),
-  /** Round-trip marker: with `default` or `regime`, `vat` is derived again instead of being kept. */
-  vat_source: z.enum(['input', 'default', 'regime']).optional(),
-  kind: z.enum([...lineKinds, ...derivedLineKinds]).optional(),
+  /**
+   * Round-trip marker from a derived invoice. With `default` or `regime`, a `vat` equal to what the
+   * engine would default is defaulted again (it follows a profile change); a different `vat` is
+   * explicit, as if the marker were absent.
+   */
+  vat_source: z.enum(['input', 'default', 'regime']).optional().meta({ description: 'Round-trip marker: a `vat` that still equals the default stays defaulted; any other `vat` is explicit.' }),
+  kind: z.enum(lineKinds).optional(),
   /** For `expense_reimbursement_analytic`: the expense was paid by traceable means (Risposta 213/2026). */
   traceable_payment: z.boolean().optional(),
   period: z.strictObject({ from: civilDateSchema, to: civilDateSchema }).optional(),
   /** The ATECO code of the activity, for a forfettario with activities in several coefficient groups. */
   activity_ateco: atecoCode.optional(),
   item_code: normalizedIdentifierSchema('invalid_item_code', value => (/^[\x21-\x7E]{1,35}$/.test(value) ? undefined : 'format'), 'Article code (CodiceValore), at most 35 characters.', 'SKU-1042').optional(),
-  // Output-only fields, accepted so a derived invoice round-trips; they are recomputed.
-  number: z.number().int().positive().optional(),
-  amount: amountSchema.optional(),
-  derived: z.literal(false).optional(),
-  counts_as_revenue: z.boolean().optional(),
 }).superRefine((line, ctx) => {
   if (line.traceable_payment !== undefined && line.kind !== 'expense_reimbursement_analytic') ctx.addIssue({ code: 'custom', message: 'line.traceable_payment_kind', path: ['traceable_payment'], input: line.traceable_payment });
-  if (line.kind !== undefined && (derivedLineKinds as readonly string[]).includes(line.kind)) ctx.addIssue({ code: 'custom', message: 'line.kind_derived_only', path: ['kind'], input: line.kind });
   if (line.period && line.period.from > line.period.to) ctx.addIssue({ code: 'custom', message: 'line.period_order', path: ['period'], input: line.period });
-}).meta({ description: 'An invoice line. Amounts are decimal strings; `unit_price` may be negative.' });
+}).meta({ description: 'An invoice line. Amounts are decimal strings; `unit_price` may be negative. The output-only fields of a derived line (`number`, `amount`, `counts_as_revenue`, `derived: false`) are accepted and ignored.' });
 export type InvoiceLineInput = z.output<typeof invoiceLineInputSchema>;
 
 /** The customer: a saved customer (`cus_…`) resolved by the caller, or an inline party. */
@@ -122,8 +129,6 @@ export const paymentTermsSchema = z.strictObject({
   method: modalitaPagamentoSchema.optional(),
   due_date: civilDateSchema.optional(),
   iban: ibanSchema.optional(),
-  /** Output only (ImportoPagamento): recomputed. */
-  amount: amountSchema.optional(),
 });
 export type PaymentTerms = { terms?: CondizioniPagamento; method?: ModalitaPagamento; due_date?: CivilDate; iban?: string };
 
@@ -150,37 +155,48 @@ export const altriDatiGestionaliSchema = z.strictObject({
   date: civilDateSchema.optional(),
 });
 
-/** The FatturaPA blocks an expert may set verbatim (SEC-03). Anything else is `override_path_not_allowed`; the XSD typing of each block arrives with the renderer (PR-13). */
+/**
+ * The FatturaPA blocks an expert may set verbatim (SEC-03). Any other key is `override_path_not_allowed`.
+ * Each block is typed by its XSD fragment with the renderer (PR-13); until then `derive()` refuses a
+ * block with `derivation.feature_pending`, so no untyped content reaches an invoice.
+ */
 export const FATTURAPA_OVERRIDE_PATHS = Object.freeze(['DatiOrdineAcquisto', 'DatiContratto', 'DatiConvenzione', 'DatiRicezione', 'DatiDDT', 'DatiTrasporto', 'AltriDatiGestionali', 'Allegati', 'DatiVeicoli'] as const);
-export const fatturapaOverridesSchema = z.record(z.string(), z.unknown()).check(ctx => {
-  for (const key of Object.keys(ctx.value)) {
-    if (!(FATTURAPA_OVERRIDE_PATHS as readonly string[]).includes(key)) ctx.issues.push({ code: 'custom', message: 'override_path_not_allowed', path: [key], input: key, params: { allowed: [...FATTURAPA_OVERRIDE_PATHS] } });
-  }
-}).meta({ description: `Allowlisted FatturaPA blocks: ${FATTURAPA_OVERRIDE_PATHS.join(', ')}. Identity, regime, transmission data, number, date, totals and riepilogo can never be overridden.` });
+export const fatturapaOverridesSchema = z.strictObject(Object.fromEntries(FATTURAPA_OVERRIDE_PATHS.map(path => [path, z.unknown().optional()])) as Record<(typeof FATTURAPA_OVERRIDE_PATHS)[number], z.ZodOptional<z.ZodUnknown>>)
+  .meta({ description: `Allowlisted FatturaPA blocks: ${FATTURAPA_OVERRIDE_PATHS.join(', ')}. Identity, regime, transmission data, number, date, totals and riepilogo can never be overridden. The blocks are typed with the XML renderer (PR-13); until then a block is refused with \`derivation.feature_pending\`.` });
 
-/** A note: plain text, or a note object of a derived invoice (`derived: true` ones are stripped before parsing). */
-const noteInput = z.union([z.string(), z.strictObject({ text: z.string(), derived: z.literal(false).optional() })]);
+/** A note: plain text, or a client note object of a derived invoice (its output-only `causale` is ignored; `derived: true` notes are stripped). */
+const noteInput = z.union([z.string(), z.strictObject({ text: z.string() })]);
 export const noteText = (note: z.output<typeof noteInput>) => (typeof note === 'string' ? note : note.text);
 
 export const withholdingInputSchema = z.strictObject({ type: tipoRitenutaSchema, rate: percentageSchema, causale: causalePagamentoSchema });
+
+/** The per-invoice overrides (API-02), with the same shape as `Invoice.overrides`. */
+export const invoiceOverridesSchema = z.strictObject({
+  /** Override of the profile's stamp-duty policy. On a credit note, `true` credits the 2 euro back to the customer (U-14). */
+  stamp_duty: z.strictObject({ charge_customer: z.boolean().optional() }).optional(),
+  /** Override of the INPS recharge or the cassa. */
+  social_security: z.strictObject({ recharge: z.boolean().optional() }).optional(),
+  /** Explicit withholding (for example on agents' commissions). Forbidden for RF19; RF01 withholding arrives with PR-17. */
+  withholding: z.array(withholdingInputSchema).max(INVOICE_LIMITS.max_withholding).optional(),
+});
+
+/** Numbering series: a short identifier (it becomes part of Numero, at most 20 BasicLatin characters, and of a storage key). */
+export const seriesSchema = z.string({ error: 'invalid_series' }).trim().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,9}$/, { error: 'invalid_series' })
+  .meta({ description: 'Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit.', examples: ['FV'] });
 
 export const invoiceInputSchema = z.strictObject({
   type: z.enum(invoiceTypes).optional(),
   document_type: z.enum(invoiceDocumentTypes).optional(),
   customer: z.union([customerReferenceSchema, partySchema]),
-  /** The invoice `Data` (Europe/Rome). Absent: today. */
+  /** The invoice `Data` (Europe/Rome). Absent: today, on every derivation (a draft without a fixed date). A date given here is explicit. */
   date: civilDateSchema.optional(),
-  /** Round-trip marker: with `today`, the date is today again on every derivation (a draft without a fixed date). */
-  date_source: z.enum(['input', 'today']).optional(),
-  series: z.string().trim().min(1).max(64).optional(),
+  /** Round-trip marker from a derived invoice: with `today`, a `date` equal to today stays floating; any other date is explicit. */
+  date_source: z.enum(['input', 'today']).optional().meta({ description: 'Round-trip marker: a `date` equal to today stays floating; any other date is explicit.' }),
+  series: seriesSchema.optional(),
   lines: z.array(invoiceLineInputSchema).min(1).max(INVOICE_LIMITS.max_lines, { error: 'invoice_too_large' }),
-  /** Per-invoice override of the profile's stamp-duty policy (API-02). */
-  stamp_duty: z.strictObject({ charge_customer: z.boolean().optional() }).optional(),
-  /** Per-invoice override of the INPS recharge or cassa (API-02). */
-  social_security: z.strictObject({ recharge: z.boolean().optional() }).optional(),
-  /** Explicit withholding (for example on agents' commissions). Forbidden for RF19; RF01 withholding arrives with PR-17. */
-  withholding: z.array(withholdingInputSchema).max(INVOICE_LIMITS.max_withholding).optional(),
-  /** The total the client expects: a difference is `total_mismatch`, with the computed breakdown. */
+  /** Per-invoice overrides of the profile (API-02). */
+  overrides: invoiceOverridesSchema.optional(),
+  /** A request-only check: a different computed total is `total_mismatch`, with the breakdown. It is not stored on the invoice. */
   expected_total: amountSchema.optional(),
   payment: paymentTermsSchema.optional(),
   notes: z.array(noteInput).max(INVOICE_LIMITS.max_notes).optional(),
@@ -200,7 +216,15 @@ export const invoiceInputSchema = z.strictObject({
     const text = noteText(note);
     if (text.length > INVOICE_LIMITS.max_note_length) ctx.addIssue({ code: 'custom', message: 'text_too_long', path: ['notes', index], input: text, params: { element: 'Causale', max_length: INVOICE_LIMITS.max_note_length, length: text.length } });
   }
-}).overwrite(dropUndefinedKeys).meta({ description: 'An invoice, credit note or debit note as a client writes it. Derived lines and notes (`derived: true`) are stripped.' });
+}).overwrite(dropUndefinedKeys).meta({ description: 'An invoice, credit note or debit note as a client writes it. A derived invoice is accepted too: derived lines and notes (`derived: true`) are stripped with a warning, and its output-only fields are ignored.' });
+
+/** Top-level fields of `Invoice` that only `derive()` writes: `derive()` ignores them on input, so a representation can be sent back. */
+export const INVOICE_OUTPUT_FIELDS = Object.freeze([
+  'customer_details', 'customer_tax_ids', 'tax_regime', 'social_security', 'withholding_taxes', 'stamp_duty', 'vat_summary', 'totals',
+  'delivery', 'sdi_blocked', 'document_channel', 'rules_version', 'derivation_fingerprint',
+] as const);
+/** Line fields that only `derive()` writes. A provided `amount` or `counts_as_revenue` that differs from the computed one gets `line.output_field_ignored`. */
+export const LINE_OUTPUT_FIELDS = Object.freeze(['number', 'amount', 'counts_as_revenue', 'derived', 'derived_by'] as const);
 export type InvoiceInput = z.output<typeof invoiceInputSchema>;
 export type InvoiceInputPayload = z.input<typeof invoiceInputSchema>;
 
@@ -292,9 +316,12 @@ export interface InvoiceTotals {
 }
 
 export interface InvoiceNote {
+  /** The note as written (a derived wording, or the client's note as typed). */
   readonly text: string;
   readonly derived: boolean;
   readonly derived_by?: 'regime_wording' | 'no_withholding_wording';
+  /** The Causale elements of the note: sanitised to Latin-1 and split at 200 characters. Output only. */
+  readonly causale: readonly string[];
 }
 
 export interface DeliveryOutcome {
@@ -324,8 +351,8 @@ export interface Invoice {
   readonly date: CivilDate;
   readonly date_source: 'input' | 'today';
   readonly series?: string;
-  /** The saved customer's ID, when the input referenced one. */
-  readonly customer?: string;
+  /** The customer as the input gave it: a saved customer's ID, or the inline party. */
+  readonly customer: string | Party;
   /** Frozen snapshot of the customer. */
   readonly customer_details: Party;
   readonly customer_tax_ids: CustomerTaxIds;
@@ -334,7 +361,7 @@ export interface Invoice {
   readonly social_security: readonly SocialSecurityEntry[];
   readonly withholding_taxes: readonly WithholdingEntry[];
   readonly stamp_duty: StampDutyOutcome;
-  /** Causale elements, at most 200 characters each: the derived diciture first, then the client's notes. */
+  /** The derived diciture first, then the client's notes, each with its Causale elements (at most 200 characters each). */
   readonly notes: readonly InvoiceNote[];
   readonly vat_summary: readonly VatSummaryEntry[];
   readonly totals: InvoiceTotals;
@@ -344,7 +371,6 @@ export interface Invoice {
   readonly sdi_blocked: boolean;
   readonly document_channel: 'sdi' | 'paper_health';
   readonly overrides: InvoiceOverrides;
-  readonly expected_total?: Decimal;
   readonly related_document?: z.output<typeof relatedDocumentSchema>;
   readonly references?: z.output<typeof referencesSchema>;
   readonly altri_dati_gestionali?: readonly z.output<typeof altriDatiGestionaliSchema>[];
@@ -358,24 +384,26 @@ export interface Invoice {
 }
 
 /**
- * The input that derives `invoice` again (JSON Merge Patch round-trips, API-02): derived lines and
- * notes are kept with `derived: true` (they are stripped on derivation), defaulted VAT keeps its
- * `vat_source`, and the overrides come back as overrides.
+ * The canonical input that derives `invoice` again (API-02): the fields a client writes, with the
+ * derived lines and notes left out, a defaulted `vat` left out (so it follows the profile), and the
+ * date left out when it was today's. `expected_total` is a request-only check and is not part of it.
+ * Apply a JSON Merge Patch to this, or send the `Invoice` itself back: both derive to the same invoice.
  */
 export function invoiceToInput(invoice: Invoice): Record<string, unknown> {
-  const lines = invoice.lines.map(line => line.derived ? { ...line } : dropUndefinedKeys({
+  const lines = invoice.lines.filter(line => !line.derived).map(line => dropUndefinedKeys({
     description: line.description, quantity: line.quantity, unit: line.unit, unit_price: line.unit_price, discounts: line.discounts,
-    vat: line.vat, vat_source: line.vat_source, kind: line.kind, traceable_payment: line.traceable_payment, period: line.period,
-    activity_ateco: line.activity_ateco, item_code: line.item_code, number: line.number, amount: line.amount, counts_as_revenue: line.counts_as_revenue,
+    vat: line.vat_source === 'input' ? line.vat : undefined, kind: line.kind === 'standard' ? undefined : line.kind, traceable_payment: line.traceable_payment, period: line.period,
+    activity_ateco: line.activity_ateco, item_code: line.item_code,
   }));
   const payment = invoice.payment ? (({ amount: _amount, ...terms }) => terms)(invoice.payment) : undefined;
+  const notes = invoice.notes.filter(note => !note.derived).map(note => note.text);
   return dropUndefinedKeys({
-    type: invoice.type, document_type: invoice.document_type, date: invoice.date, date_source: invoice.date_source, series: invoice.series,
-    customer: invoice.customer ?? invoice.customer_details,
+    type: invoice.type, document_type: invoice.document_type, date: invoice.date_source === 'today' ? undefined : invoice.date, series: invoice.series,
+    customer: invoice.customer,
     lines,
-    stamp_duty: invoice.overrides.stamp_duty, social_security: invoice.overrides.social_security, withholding: invoice.overrides.withholding,
-    expected_total: invoice.expected_total, payment,
-    notes: invoice.notes.length > 0 ? invoice.notes.map(note => note.derived ? { ...note } : note.text) : undefined,
+    overrides: Object.keys(invoice.overrides).length > 0 ? invoice.overrides : undefined,
+    payment: payment && Object.keys(payment).length > 0 ? payment : undefined,
+    notes: notes.length > 0 ? notes : undefined,
     related_document: invoice.related_document, references: invoice.references, altri_dati_gestionali: invoice.altri_dati_gestionali,
     fatturapa_overrides: invoice.fatturapa_overrides, client_reference_id: invoice.client_reference_id, metadata: invoice.metadata,
   });

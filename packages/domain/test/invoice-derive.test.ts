@@ -5,7 +5,7 @@ import {
   companyFiscalProfileSchema, createPresetProfile, DERIVATION_RULES, derive, invoiceInputSchema, uncertaintyChoicesSchema, derivationFingerprint, invoiceToInput, isDerivationStale, rulePackFor, solveTargetTotal, splitCausale, sumAmounts, totalsAreConsistent, uncertaintyIds,
   type DeriveContext, type DeriveResult, type UncertaintyChoices,
 } from '../src/index.js';
-import { business, context, fee, foreignConsumer, forfettarioProfessional, forfettarioTrader, individual, invoice, srl, TODAY } from './fixtures/invoice.js';
+import { business, context, fee, foreignBusiness, foreignConsumer, forfettarioProfessional, forfettarioTrader, individual, invoice, srl, TODAY } from './fixtures/invoice.js';
 
 const codes = (result: DeriveResult, severity: 'errors' | 'warnings') => result[severity].map(issue => issue.code);
 const uncertainties = (result: DeriveResult) => [...new Set(result.defaults_applied.flatMap(entry => (entry.uncertainty ? [entry.uncertainty] : [])))].sort();
@@ -93,10 +93,11 @@ describe('golden cases (plan §8.2 PR-09)', () => {
     expect(result!.stamp_duty.applies).toBe(false);
   });
 
-  it('a forfettario line with 22% VAT is regime.rf19.vat_forbidden', () => {
+  it('a forfettario line with 22% VAT is regime.rf19.vat_forbidden, kept as given so a round trip refuses it again', () => {
     const result = derive(invoice([fee('1500.00', { vat: { rate: '22.00' } })]), context(forfettarioProfessional()));
-    expect(result.errors).toContainEqual(expect.objectContaining({ code: 'regime.rf19.vat_forbidden', pointer: '/lines/0/vat/rate' }));
-    expect(result.invoice!.lines[0]!.vat).toEqual({ rate: '0.00', nature: 'N2.2' });
+    expect(result.errors).toContainEqual(expect.objectContaining({ code: 'regime.rf19.vat_forbidden', pointer: '/lines/0/vat/rate', target: 'input' }));
+    expect(result.invoice!.lines[0]).toMatchObject({ vat: { rate: '22.00' }, vat_source: 'input' });
+    for (const again of [invoiceToInput(result.invoice!), result.invoice!]) expect(codes(derive(again, context(forfettarioProfessional())), 'errors')).toEqual(codes(result, 'errors'));
   });
 
   it('a health professional invoicing a private patient is sdi_blocked (paper_health)', () => {
@@ -170,13 +171,16 @@ describe('golden cases (plan §8.2 PR-09)', () => {
 });
 
 describe('derivation details', () => {
-  it('per-invoice overrides pin the stamp duty and the recharge (API-02)', () => {
-    expect(forfettario1500({}, { social_security: { recharge: false } }).invoice!.totals.document_total).toBe('1502.00');
-    const absorbed = forfettario1500({}, { stamp_duty: { charge_customer: false } });
+  it('per-invoice overrides pin the stamp duty and the recharge (API-02), under `overrides` as in the invoice', () => {
+    expect(forfettario1500({}, { overrides: { social_security: { recharge: false } } }).invoice!.totals.document_total).toBe('1502.00');
+    const absorbed = forfettario1500({}, { overrides: { stamp_duty: { charge_customer: false } } });
     expect(absorbed.invoice!.totals.document_total).toBe('1560.00');
     expect(absorbed.invoice!.overrides).toEqual({ stamp_duty: { charge_customer: false } });
-    const trader = derive(invoice([fee('500.00')], { social_security: { recharge: true } }), context(forfettarioTrader()));
-    expect(codes(trader, 'errors')).toEqual(['social_security.recharge_not_available']);
+    const trader = derive(invoice([fee('500.00')], { overrides: { social_security: { recharge: true } } }), context(forfettarioTrader()));
+    expect(trader.errors.map(issue => [issue.code, issue.pointer])).toEqual([['social_security.recharge_not_available', '/overrides/social_security/recharge']]);
+    // The plan's earlier top-level shape is refused, never silently ignored.
+    const old = forfettario1500({}, { stamp_duty: { charge_customer: false } });
+    expect(old.errors).toEqual([expect.objectContaining({ code: 'unknown_field', pointer: '/stamp_duty/charge_customer', params: { replaced_by: '/overrides/stamp_duty/charge_customer' } })]);
   });
 
   it('encodes the recharge as a line with U-06 = line, with the same totals', () => {
@@ -231,20 +235,27 @@ describe('derivation details', () => {
     expect(defaults_applied.map(entry => entry.uncertainty)).not.toContain('U-06');
   });
 
-  it('keeps analytic reimbursements out of the recharge base, and out of revenue when traceable', () => {
+  it('keeps traceable analytic reimbursements out of revenue and of the recharge base; untraceable ones are fees', () => {
     const { invoice: result, warnings } = derive(invoice([fee('1000.00'), fee('120.00', { description: 'Trasferta Milano', kind: 'expense_reimbursement_analytic', traceable_payment: true }), fee('30.00', { description: 'Taxi', kind: 'expense_reimbursement_analytic' })]), context(forfettarioProfessional()));
-    expect(result!.social_security[0]).toMatchObject({ base: '1000.00', amount: '40.00' });
+    expect(result!.social_security[0]).toMatchObject({ base: '1030.00', amount: '41.20' });
     expect(result!.lines.map(line => line.counts_as_revenue)).toEqual([true, false, true, true]);
-    expect(result!.stamp_duty.trigger_base).toBe('1190.00');
+    expect(result!.stamp_duty.trigger_base).toBe('1191.20');
     expect(warnings.map(issue => issue.code)).toEqual(expect.arrayContaining(['line.expense_reimbursement_nature', 'line.expense_reimbursement_not_attested']));
   });
 
-  it('refuses RF01 withholding and cassa until PR-17 derives them', () => {
-    const withholding = { withholding: [{ type: 'RT01', rate: '20.00', causale: 'A' }] };
-    expect(codes(derive(invoice([fee('100.00')], withholding), context(srl())), 'errors')).toEqual(['derivation.feature_pending']);
+  it('refuses RF01 withholding, cassa and reverse charge until PR-17 derives them', () => {
+    const withholding = { overrides: { withholding: [{ type: 'RT01', rate: '20.00', causale: 'A' }] } };
+    const pending = derive(invoice([fee('100.00')], withholding), context(srl()));
+    expect(pending.errors.map(issue => [issue.code, issue.pointer, issue.target])).toEqual([['derivation.feature_pending', '/overrides/withholding', 'input']]);
+    expect(pending.errors[0]!.message.en).toContain('Invoices with withholding under the standard regime cannot be issued yet');
     expect(codes(derive(invoice([fee('100.00')], withholding), context(forfettarioProfessional())), 'errors')).toEqual(['regime.rf19.withholding_forbidden']);
     const professional = derive(invoice([fee('100.00')]), context(createPresetProfile('rf01_professional')));
-    expect(professional.errors.map(issue => [issue.code, issue.pointer, issue.params?.feature])).toEqual([['derivation.feature_pending', '/social_security', 'rf01_cassa'], ['derivation.feature_pending', '/withholding_taxes', 'rf01_withholding']]);
+    expect(professional.errors.map(issue => [issue.code, issue.pointer, issue.target, issue.params?.feature])).toEqual([['derivation.feature_pending', '/ordinario/cassa', 'profile', 'rf01_cassa'], ['derivation.feature_pending', '/ordinario/withholding', 'profile', 'rf01_withholding']]);
+    // N6.x reverse charge needs its annotation and the 00420 guard (plan §3.4): refused, with or without a reference.
+    for (const vat of [{ rate: '0.00', nature: 'N6.1' }, { rate: '0.00', nature: 'N6.3', legal_reference: 'Inversione contabile art. 17 c. 6 DPR 633/1972' }]) {
+      const reverse = derive(invoice([fee('100.00', { vat })]), context(srl()));
+      expect(reverse.errors).toEqual([expect.objectContaining({ code: 'derivation.feature_pending', pointer: '/lines/0/vat/nature', params: expect.objectContaining({ feature: 'rf01_reverse_charge', planned_in: 'PR-17' }) })]);
+    }
     // To a private customer, who withholds nothing, only the cassa is pending.
     expect(derive(invoice([fee('100.00')]), context(createPresetProfile('rf01_professional'), { customer: individual() })).errors.map(issue => issue.params?.feature)).toEqual(['rf01_cassa']);
   });
@@ -256,17 +267,18 @@ describe('derivation details', () => {
     expect(exempt.invoice!.vat_summary).toEqual([{ rate: '0.00', nature: 'N4', taxable_amount: '100.00', vat_amount: '0.00' }]);
     expect(exempt.invoice!.stamp_duty).toMatchObject({ applies: true, charged_to_customer: false });
     expect(codes(exempt, 'warnings')).toEqual(expect.arrayContaining(['vat.nature_reference_missing', 'stamp_duty.absorbed']));
-    const charged = derive(invoice([fee('100.00', { vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 DPR 633/1972' } })], { stamp_duty: { charge_customer: true } }), context(srl()));
+    const charged = derive(invoice([fee('100.00', { vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 DPR 633/1972' } })], { overrides: { stamp_duty: { charge_customer: true } } }), context(srl()));
     expect(charged.invoice!.vat_summary.map(group => [group.nature, group.taxable_amount])).toEqual([['N4', '100.00'], ['N1', '2.00']]);
     expect(codes(charged, 'warnings')).not.toContain('vat.nature_reference_missing');
     expect(derive(invoice([fee('100.00', { vat: { rate: '10.00', nature: 'N4' } })]), context(srl())).errors).toEqual([expect.objectContaining({ code: 'vat.nature_forbidden', sdi_code: '00401' })]);
   });
 
-  it('computes credit notes with a negative revenue effect, and U-14 on their stamp duty', () => {
+  it('computes credit notes with a negative revenue effect, and U-14 on their stamp duty, never recharged by default', () => {
     const note = derive(invoice([fee('500.00')], { type: 'credit_note', related_document: { number: '12', date: '2026-11-02' } }), context(forfettarioProfessional()));
     expect(note.errors).toEqual([]);
-    expect(note.invoice).toMatchObject({ document_type: 'TD04', totals: { document_total: '522.00', revenue_effect: '-522.00' } });
+    expect(note.invoice).toMatchObject({ document_type: 'TD04', totals: { document_total: '520.00', revenue_effect: '-520.00' }, stamp_duty: { applies: true, charged_to_customer: false, included_in_total: false } });
     expect(note.defaults_applied).toContainEqual(expect.objectContaining({ rule: 'stamp_duty.credit_note', uncertainty: 'U-14' }));
+    expect(note.defaults_applied).toContainEqual(expect.objectContaining({ rule: 'stamp_duty.credit_note_recharge', uncertainty: 'U-14', value: false, setting: { value: false, is_default: true, verified_by_accountant: false } }));
     expect(codes(derive(invoice([fee('500.00')], { type: 'credit_note' }), context(forfettarioProfessional())), 'errors')).toEqual(['related_document.required']);
     expect(codes(derive(invoice([fee('500.00')], { type: 'credit_note', document_type: 'TD01' }), context(forfettarioProfessional())), 'errors')).toEqual(['document_type.type_mismatch']);
   });
@@ -283,16 +295,19 @@ describe('derivation details', () => {
     expect(codes(derive(invoice([fee('100.00')]), { ...context(srl()), customer: undefined }), 'errors')).toEqual(['customer.unresolved']);
   });
 
-  it('splits long notes into Causale elements of at most 200 sanitised characters', () => {
+  it('splits long notes into Causale elements of at most 200 sanitised characters, keeping the note as written', () => {
     const long = `Commessa n. 42 – l’attività di consulenza ${'sviluppo '.repeat(60)}€ fine`;
     const { invoice: result } = derive(invoice([fee('100.00')], { notes: [long] }), context(srl()));
-    expect(result!.notes.length).toBeGreaterThanOrEqual(3);
-    for (const note of result!.notes) {
-      expect(note.text.length).toBeLessThanOrEqual(200);
-      expect(note.text).toMatch(/^[\x20-\xFF]+$/);
+    expect(result!.notes).toHaveLength(1);
+    expect(result!.notes[0]!.text).toBe(long);
+    const causale = result!.notes[0]!.causale;
+    expect(causale.length).toBeGreaterThanOrEqual(3);
+    for (const element of causale) {
+      expect(element.length).toBeLessThanOrEqual(200);
+      expect(element).toMatch(/^[\x20-\xFF]+$/);
     }
-    expect(result!.notes[0]!.text).toContain('Commessa n. 42 - l\'attività');
-    expect(result!.notes.at(-1)!.text.endsWith('EUR fine')).toBe(true);
+    expect(causale[0]).toContain('Commessa n. 42 - l\'attività');
+    expect(causale.at(-1)!.endsWith('EUR fine')).toBe(true);
     // An unmappable note is reported at its position in the input, derived notes included.
     const cyrillic = derive({ ...invoiceToInput(forfettario1500().invoice!), notes: [{ text: 'x', derived: true }, 'Привет'] }, context(forfettarioProfessional()));
     expect(cyrillic.errors).toEqual([expect.objectContaining({ code: 'text_unmappable', pointer: '/notes/1' })]);
@@ -324,7 +339,10 @@ describe('input validation', () => {
   it('caps a document at 500 lines and 256 KB (invoice_too_large)', () => {
     expect(codes(derive(invoice(Array.from({ length: 501 }, () => fee('1.00'))), context(srl())), 'errors')).toEqual(['invoice_too_large']);
     expect(derive(invoice(Array.from({ length: 500 }, () => fee('1.00'))), context(srl())).errors).toEqual([]);
-    const big = derive(invoice([fee('1.00')], { metadata: { a: 'x'.repeat(300_000) } }), context(srl()));
+    // Above the request cap, before parsing; then the 256 KB cap of the document (its canonical input).
+    const huge = derive(invoice([fee('1.00')], { metadata: { a: 'x'.repeat(600_000) } }), context(srl()));
+    expect(huge.errors).toEqual([expect.objectContaining({ code: 'invoice_too_large', params: expect.objectContaining({ max_bytes: 524288 }) })]);
+    const big = derive(invoice(Array.from({ length: 500 }, (_, index) => fee('1.00', { description: `Riga ${index} ${'d'.repeat(600)}` }))), context(srl()));
     expect(big.errors).toEqual([expect.objectContaining({ code: 'invoice_too_large', params: expect.objectContaining({ max_bytes: 262144 }) })]);
   });
 });
@@ -343,10 +361,16 @@ describe('the schemas convert to JSON Schema for the OpenAPI pipeline (PR-10)', 
 describe('round trips and staleness (API-02, API-10a)', () => {
   it('strips a derived line sent back, with a warning, and never duplicates the stamp duty', () => {
     const first = forfettario1500();
-    const again = derive(invoiceToInput(first.invoice!), context(forfettarioProfessional()));
+    // The canonical input has no derived lines or notes; the invoice itself (a GET representation) has them.
+    const canonical = derive(invoiceToInput(first.invoice!), context(forfettarioProfessional()));
+    expect(canonical.invoice).toEqual(first.invoice);
+    expect(canonical.warnings).toEqual(first.warnings);
+    const again = derive(first.invoice, context(forfettarioProfessional()));
     expect(again.invoice).toEqual(first.invoice);
     expect(again.defaults_applied).toEqual(first.defaults_applied);
+    expect(again.errors).toEqual([]);
     expect(again.warnings.filter(issue => issue.code === 'line.derived_stripped').map(issue => issue.pointer)).toEqual(['/lines/1', '/notes/0', '/notes/1']);
+    expect(again.warnings.filter(issue => issue.code !== 'line.derived_stripped')).toEqual(first.warnings);
   });
 
   it('drops the recharge line when an edit takes the total under the threshold', () => {
@@ -357,30 +381,43 @@ describe('round trips and staleness (API-02, API-10a)', () => {
     expect(edited.invoice!.totals.document_total).toBe('52.00');
   });
 
-  it('is idempotent: derive(derive(x)) = derive(x) (fast-check)', () => {
+  it('is idempotent: derive(derive(x)) = derive(x), through the canonical input and the representation (fast-check)', () => {
     const amount = fc.integer({ min: -50_000, max: 500_000 }).map(cents => (cents / 100).toFixed(2));
+    // Valid and refused VAT alike: a refused explicit value is kept, so the round trip raises the same error.
+    const vat = fc.constantFrom({ rate: '22.00' }, { rate: '10.00' }, { rate: '0.00', nature: 'N2.2' }, { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10' }, { rate: '0.00', nature: 'N1', legal_reference: 'Escluso art. 15' }, { rate: '0.00', nature: 'N2.1' }, { rate: '0.00', nature: 'N6.1' });
     const line = fc.record({
       unit_price: amount,
       quantity: fc.option(fc.constantFrom('1', '2', '0.5', '3.333'), { nil: undefined }),
       discounts: fc.option(fc.array(fc.oneof(fc.record({ percent: fc.constantFrom('10.00', '5.15', '50.00') }), fc.record({ amount: fc.constantFrom('1.00', '0.33') })), { maxLength: 2 }), { nil: undefined }),
       kind: fc.constantFrom('standard', 'expense_reimbursement_flat', 'expense_reimbursement_analytic'),
+      vat: fc.option(vat, { nil: undefined }),
     });
+    const note = fc.oneof(fc.constant('Pagamento a 30 giorni – “bonifico” €'), fc.constant(`Nota lunga ${'parola '.repeat(70)}`), fc.string({ maxLength: 60 }));
     const profiles = [forfettarioProfessional(), forfettarioProfessional({ recharge_in_social_security_base: true }), forfettarioProfessional({ stamp_duty_policy: 'absorb' }), forfettarioTrader(), srl()];
-    const choices: UncertaintyChoices[] = [{}, { 'U-06': { value: 'line' } }, { 'U-02': { value: 'N1' }, 'U-04': { value: 'exclude' } }];
-    fc.assert(fc.property(fc.array(line, { minLength: 1, maxLength: 5 }), fc.nat(profiles.length - 1), fc.nat(choices.length - 1), fc.boolean(), (lines, p, c, credit) => {
-      const ctx: DeriveContext = context(profiles[p]!, { settings: choices[c] });
-      const input = invoice(lines.map((entry, index) => ({ description: `Riga ${index + 1}`, ...Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined)) })), credit ? { type: 'credit_note', related_document: { number: '7', date: '2026-10-01' } } : {});
-      const first = derive(input, ctx);
-      expect(first.invoice, JSON.stringify(first.errors)).toBeDefined();
-      expect(totalsAreConsistent(first.invoice!.totals)).toBe(true);
-      const second = derive(invoiceToInput(first.invoice!), ctx);
-      expect(second.invoice).toEqual(first.invoice);
-      expect(second.defaults_applied).toEqual(first.defaults_applied);
-      expect(second.errors).toEqual(first.errors);
-      expect(second.warnings.filter(issue => issue.code !== 'line.derived_stripped')).toEqual(first.warnings);
-      const third = derive(invoiceToInput(second.invoice!), ctx);
-      expect(third.invoice).toEqual(first.invoice);
-    }), { numRuns: 300 });
+    const choices: UncertaintyChoices[] = [{}, { 'U-06': { value: 'line' } }, { 'U-02': { value: 'N1' }, 'U-04': { value: 'exclude' } }, { 'U-14': { value: 'skip' } }];
+    const customers: unknown[] = ['cus_01SANDBOX', business(), individual(), foreignBusiness('CH'), foreignBusiness('DE')];
+    fc.assert(fc.property(
+      fc.array(line, { minLength: 1, maxLength: 5 }), fc.nat(profiles.length - 1), fc.nat(choices.length - 1), fc.boolean(),
+      fc.option(fc.array(note, { maxLength: 20 }), { nil: undefined }), fc.nat(customers.length - 1), fc.boolean(),
+      (lines, p, c, credit, notes, k, undated) => {
+        const ctx: DeriveContext = context(profiles[p]!, { settings: choices[c] });
+        const input = invoice(lines.map((entry, index) => ({ description: `Riga ${index + 1}`, ...Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== undefined)) })), {
+          ...(credit ? { type: 'credit_note', related_document: { number: '7', date: '2026-10-01' } } : {}),
+          ...(notes ? { notes } : {}), customer: customers[k], ...(undated ? { date: undefined } : {}),
+        });
+        const first = derive(input, ctx);
+        expect(first.invoice, JSON.stringify(first.errors)).toBeDefined();
+        expect(totalsAreConsistent(first.invoice!.totals)).toBe(true);
+        for (const again of [invoiceToInput(first.invoice!), first.invoice!]) {
+          const second = derive(again, ctx);
+          expect(second.invoice).toEqual(first.invoice);
+          expect(second.defaults_applied).toEqual(first.defaults_applied);
+          expect(second.errors).toEqual(first.errors);
+          expect(second.warnings.filter(issue => issue.code !== 'line.derived_stripped')).toEqual(first.warnings.filter(issue => issue.code !== 'line.derived_stripped'));
+          expect(derive(invoiceToInput(second.invoice!), ctx).invoice).toEqual(first.invoice);
+        }
+      },
+    ), { numRuns: 400 });
   });
 
   it('flags a draft as stale when the profile, customer, rule pack or register choices change', () => {
@@ -398,7 +435,8 @@ describe('round trips and staleness (API-02, API-10a)', () => {
     expect(isDerivationStale(result!, { ...ctx, rules: rulePackFor('2027-01-01') })).toBe(true);
     expect(isDerivationStale(result!, { ...ctx, settings: { 'U-19': { verified_by_accountant: true } } })).toBe(true);
     // The cockpit tier does not affect a derivation.
-    expect(derivationFingerprint({ ...ctx, profile: { ...ctx.profile, cockpit: { prior_collections_this_year: '1000.00' } } })).toBe(derivationFingerprint(ctx));
+    const pack = rulePackFor(TODAY);
+    expect(derivationFingerprint({ ...ctx, rules: pack, profile: { ...ctx.profile, cockpit: { prior_collections_this_year: '1000.00' } } })).toBe(derivationFingerprint({ ...ctx, rules: pack }));
   });
 });
 
