@@ -1,0 +1,97 @@
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { LISTS, XSD_FILE } from '../scripts/code-lists.source.js';
+import { readXsdEnumerations, REPO_ROOT, staleCodeFiles } from '../scripts/gen-codes.js';
+import {
+  altriDatiGestionaliList, causalePagamentoCodes, causalePagamentoList, codeLists, findCode, isCodeIssuableOn, issuableCodes, naturaAllCodes, naturaCodes,
+  naturaSchema, regimeFiscaleList, regimeFiscaleSchema, tipoDocumentoCodes, type CodeList,
+} from '../src/index.js';
+
+const { enums } = readXsdEnumerations();
+const lists = Object.values(codeLists) as CodeList[];
+
+describe('code lists vs the pinned XSD', () => {
+  it('the committed files are exactly what the generator produces (run `npm run codes:gen`)', () => {
+    expect(staleCodeFiles()).toEqual([]);
+  });
+
+  it('contain 100% of each XSD enumeration, in order, with no extras beyond declared newer-XSD additions', () => {
+    for (const source of LISTS.filter(list => list.xsdType)) {
+      const list = codeLists[source.id as keyof typeof codeLists] as CodeList;
+      const xsdValues = enums.get(source.xsdType!)!.map(entry => entry.value);
+      const fromXsd = list.entries.filter(entry => !entry.xsd_version_added).map(entry => entry.code);
+      expect(fromXsd, source.id).toEqual(xsdValues);
+      for (const added of list.entries.filter(entry => entry.xsd_version_added)) expect(xsdValues, `${source.id} ${added.code}`).not.toContain(added.code);
+    }
+  });
+
+  it('covers the lists of plan §3.2', () => {
+    expect(Object.keys(codeLists).sort()).toEqual(['altri_dati_gestionali', 'causale_pagamento', 'condizioni_pagamento', 'esigibilita_iva', 'modalita_pagamento', 'natura', 'regime_fiscale', 'socio_unico', 'stato_liquidazione', 'tipo_cassa', 'tipo_documento', 'tipo_ritenuta']);
+  });
+
+  it('has unique codes and non-empty bilingual labels everywhere', () => {
+    for (const list of lists) {
+      expect(new Set(list.entries.map(entry => entry.code)).size, list.id).toBe(list.entries.length);
+      for (const entry of list.entries) {
+        expect(entry.label.it.trim(), `${list.id} ${entry.code}`).not.toBe('');
+        expect(entry.label.en.trim(), `${list.id} ${entry.code}`).not.toBe('');
+      }
+      expect(list.title.it && list.title.en).toBeTruthy();
+      expect(list.sources.length).toBeGreaterThan(0);
+      for (const source of list.sources) expect(source.source_url).toMatch(/^https:\/\//);
+    }
+  });
+
+  it('refuses an XSD whose bytes do not match sources.json', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'openfatture-codes-'));
+    mkdirSync(path.join(root, path.dirname(XSD_FILE)), { recursive: true });
+    copyFileSync(path.join(REPO_ROOT, path.dirname(XSD_FILE), 'sources.json'), path.join(root, path.dirname(XSD_FILE), 'sources.json'));
+    writeFileSync(path.join(root, XSD_FILE), '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>');
+    try { expect(() => readXsdEnumerations(root)).toThrow(/does not match sources.json/); } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+});
+
+describe('product rules on the code lists', () => {
+  it('Natura: generic N2/N3/N6 are known (to read old files) but never issued (00445)', () => {
+    for (const generic of ['N2', 'N3', 'N6'] as const) {
+      expect(naturaAllCodes).toContain(generic);
+      expect(naturaCodes).not.toContain(generic);
+      expect(naturaSchema.safeParse(generic).success).toBe(false);
+      expect(findCode(codeLists.natura, generic)).toMatchObject({ status: 'retired', retired: { sdi_error: '00445', since: '2021-01-01' } });
+    }
+    expect(naturaCodes).toEqual(['N1', 'N2.1', 'N2.2', 'N3.1', 'N3.2', 'N3.3', 'N3.4', 'N3.5', 'N3.6', 'N4', 'N5', 'N6.1', 'N6.2', 'N6.3', 'N6.4', 'N6.5', 'N6.6', 'N6.7', 'N6.8', 'N6.9', 'N7']);
+  });
+
+  it('RegimeFiscale: RF03 is absent; RF21 is gated to reception from 2027-01-11 and restricted to third-sector entities', () => {
+    expect(regimeFiscaleSchema.safeParse('RF03').success).toBe(false);
+    const rf21 = findCode(regimeFiscaleList, 'RF21')!;
+    expect(rf21).toMatchObject({ available_from: '2027-01-11', restricted_to: 'third_sector_entity', xsd_version_added: '1.2.4' });
+    expect(isCodeIssuableOn(rf21, '2027-01-10')).toBe(false);
+    expect(isCodeIssuableOn(rf21, '2027-01-11')).toBe(true);
+    expect(issuableCodes(regimeFiscaleList, '2026-12-01')).not.toContain('RF21');
+    expect(issuableCodes(regimeFiscaleList, '2026-12-01')).toContain('RF19');
+    expect(findCode(regimeFiscaleList, 'RF19')!.restricted_to).toBeUndefined();
+  });
+
+  it('TipoDocumento: the FPR12 values only (no TD07–TD12)', () => {
+    for (const code of ['TD07', 'TD08', 'TD09', 'TD10', 'TD11', 'TD12']) expect(tipoDocumentoCodes).not.toContain(code);
+    expect(tipoDocumentoCodes).toContain('TD24');
+    expect(tipoDocumentoCodes).toContain('TD29');
+  });
+
+  it('CausalePagamento: Z is retired for invoices from 2021 and the descriptions are flagged uncertain', () => {
+    expect(causalePagamentoCodes).not.toContain('Z');
+    expect(causalePagamentoCodes).toContain('ZO');
+    expect(causalePagamentoList.label_confidence).toBe('U');
+    expect(causalePagamentoList.label_note?.it).toMatch(/verificare/);
+  });
+
+  it('AltriDatiGestionali: every TipoDato fits String10Type, with ENASARCO under CASSA-PREV', () => {
+    for (const entry of altriDatiGestionaliList.entries) expect(entry.code).toMatch(/^[\x20-\x7e]{1,10}$/);
+    expect(findCode(altriDatiGestionaliList, 'CASSA-PREV')).toBeDefined();
+    expect(findCode(codeLists.tipo_cassa, 'TC07')!.note?.en).toMatch(/CASSA-PREV/);
+    expect(altriDatiGestionaliList.sources.every(source => source.kind === 'specification')).toBe(true);
+  });
+});
