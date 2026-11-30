@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -11,16 +11,16 @@ import { deploymentCustomDomain } from '../src/custom-domain.js';
 import { API_V1_THROTTLE, EDGE_PROBLEMS, EDGE_RATE_LIMITS, edgeProblemTemplate, SESSION_PATH_TRANSFORMATIONS } from '../src/api-v1.js';
 import { PROBLEM_CATALOG } from '../../apps/api/src/v1/errors/catalog.js';
 import { inlineCode } from './support/synth-profile.js';
+import { siteFixture } from './support/site.js';
 
 const certificateArn = 'arn:aws:acm:us-east-1:111111111111:certificate/12345678-1234-1234-1234-123456789abc';
 function synth(withDomain: boolean) {
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-api-v1-')) });
   const env = { account: '111111111111', region: 'eu-south-1' };
   const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod' });
-  const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-api-v1-web-'));
-  writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
+  const site = siteFixture('api-v1');
   const customDomain = withDomain ? deploymentCustomDomain('openfatture.it', 'Z1234567890', certificateArn) : undefined;
-  const stack = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
+  const stack = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, ...site, apiCode: inlineCode(), opsCode: inlineCode() });
   return Template.fromStack(stack);
 }
 const only = (template: Template, type: string) => { const all = Object.entries(template.findResources(type)); assert.equal(all.length, 1, type); return all[0]!; };
