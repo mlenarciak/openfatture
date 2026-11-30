@@ -1,5 +1,6 @@
-import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, aws_cloudwatch as cloudwatch, aws_cloudwatch_actions as actions, aws_iam as iam, aws_route53 as route53, aws_ses as ses, aws_sns as sns } from 'aws-cdk-lib';
+import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, aws_cloudwatch as cloudwatch, aws_iam as iam, aws_route53 as route53, aws_ses as ses, aws_sns as sns } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
+import { notify } from './operations.js';
 import {
   alarmsTopicName, BOUNCE_RATE_THRESHOLD, COMPLAINT_RATE_THRESHOLD, configurationSetName, dmarcRecord, DOMAIN_SPF, MAIL_FROM_SPF, mailFromMx, type MailConfig,
 } from './mail-config.js';
@@ -75,20 +76,20 @@ export class IdentityStack extends Stack {
 
     // Reputation alarms on the configuration set's own metrics, to the fixed-name alarms topic of the App stack (PR-04).
     // A name, not a reference: Identity never depends on App. CloudWatch does not validate the action, so the alarms
-    // deploy before the topic exists and notify once it does.
+    // deploy before the topic exists and notify once it does. Like every PR-04 alarm, they notify when they fire and
+    // when they recover, and the description says what happened and where to look in Italian and English.
     const alarms = sns.Topic.fromTopicArn(this, 'AlarmsTopic', this.formatArn({ service: 'sns', resource: alarmsTopicName(stage) }));
-    const reputationAlarm = (id: string, metricName: string, threshold: number, en: string, it: string) => {
-      const alarm = new cloudwatch.Alarm(this, id, {
-        alarmDescription: `OpenFatture mail (${configurationSetName(stage)}): ${en}. See infra/README.md#mail-identity (When a reputation alarm fires). / Posta OpenFatture: ${it}. Vedi infra/README.md#mail-identity.`,
-        metric: new cloudwatch.Metric({ namespace: 'AWS/SES', metricName, dimensionsMap: { 'ses:configuration-set': configurationSetName(stage) }, statistic: 'Average', period: Duration.hours(1) }),
-        threshold, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD, evaluationPeriods: 1,
-        // SES publishes reputation rates only while mail is sent: no data keeps the last state (AWS guidance).
-        treatMissingData: cloudwatch.TreatMissingData.IGNORE,
-      });
-      alarm.addAlarmAction(new actions.SnsAction(alarms));
-    };
-    reputationAlarm('MailBounceRate', 'Reputation.BounceRate', BOUNCE_RATE_THRESHOLD, 'bounce rate above 2%', 'tasso di mancato recapito oltre il 2%');
-    reputationAlarm('MailComplaintRate', 'Reputation.ComplaintRate', COMPLAINT_RATE_THRESHOLD, 'complaint rate above 0.05%', 'tasso di segnalazioni di spam oltre lo 0,05%');
+    const set = configurationSetName(stage);
+    const runbook = { it: 'leggi infra/README.md#mail-identity (Quando scatta un allarme di reputazione) e controlla gli indirizzi soppressi', en: 'read infra/README.md#mail-identity (When a reputation alarm fires) and check the suppressed addresses' };
+    const reputationAlarm = (id: string, metricName: string, threshold: number, it: string, en: string) => notify(alarms, new cloudwatch.Alarm(this, id, {
+      alarmDescription: `IT: posta OpenFatture (configuration set ${set}), ${it}; ${runbook.it}. EN: OpenFatture mail (configuration set ${set}), ${en}; ${runbook.en}.`,
+      metric: new cloudwatch.Metric({ namespace: 'AWS/SES', metricName, dimensionsMap: { 'ses:configuration-set': set }, statistic: 'Average', period: Duration.hours(1) }),
+      threshold, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD, evaluationPeriods: 1,
+      // SES publishes reputation rates only while mail is sent: no data keeps the last state (AWS guidance).
+      treatMissingData: cloudwatch.TreatMissingData.IGNORE,
+    }));
+    reputationAlarm('MailBounceRate', 'Reputation.BounceRate', BOUNCE_RATE_THRESHOLD, 'tasso di mancato recapito oltre il 2%', 'bounce rate above 2%');
+    reputationAlarm('MailComplaintRate', 'Reputation.ComplaintRate', COMPLAINT_RATE_THRESHOLD, 'tasso di segnalazioni di spam oltre lo 0,05%', 'complaint rate above 0.05%');
 
     new CfnOutput(this, 'MailIdentity', { value: this.emailIdentity.emailIdentityName });
     new CfnOutput(this, 'MailFromDomain', { value: mail.mailFromDomain });

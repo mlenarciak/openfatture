@@ -247,6 +247,7 @@ test('a key-policy change waits until every log group that uses the key is still
     caller: () => ({ account: '111111111111', arn: 'arn:aws:sts::111111111111:assumed-role/Test/session' }), deployedStack: () => null, listImports: () => [],
     physicalId: (stack, logicalId) => { calls.push(`physicalId ${stack} ${logicalId}`); return '0d1e2f30-0000-4000-8000-000000000000'; },
     table: () => { throw new Error('not called'); }, sendingVerified: () => { throw new Error('not called'); },
+    emailIdentity: () => { throw new Error('not called'); }, recordSetExists: () => { throw new Error('not called'); },
     keyArn: keyId => { calls.push(`keyArn ${keyId}`); return `arn:aws:kms:eu-south-1:111111111111:key/${keyId}`; },
     logGroupsUsingKey: keyArn => { calls.push(`logGroupsUsingKey ${keyArn}`); return groups; },
   });

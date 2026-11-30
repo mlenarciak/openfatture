@@ -100,31 +100,41 @@ test('reputation alarms fire above 2% bounces and 0.05% complaints of the config
     assert.equal(alarm.Namespace, 'AWS/SES');
     assert.deepEqual(alarm.Dimensions, [{ Name: 'ses:configuration-set', Value: 'openfatture-prod' }], 'the dedicated set, not the shared account-level rate');
     assert.equal(alarm.TreatMissingData, 'ignore');
-    assert.deepEqual(alarm.AlarmActions, [{ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:eu-south-1:${ACCOUNT}:openfatture-prod-alarms`]] }]);
-    assert.match(alarm.AlarmDescription, /^OpenFatture mail .* See infra\/README\.md#mail-identity .* \/ Posta OpenFatture: .* Vedi infra\/README\.md#mail-identity\.$/, 'English and Italian, with the runbook');
+    const topic = { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:eu-south-1:${ACCOUNT}:openfatture-prod-alarms`]] };
+    assert.deepEqual(alarm.AlarmActions, [topic]);
+    assert.deepEqual(alarm.OKActions, [topic], 'reports its recovery, like every PR-04 alarm');
+    assert.match(alarm.AlarmDescription, /^IT: posta OpenFatture .*; leggi infra\/README\.md#mail-identity .*\. EN: OpenFatture mail .*; read infra\/README\.md#mail-identity .*\.$/, 'Italian and English, with the runbook');
   }
 });
 
 test('the App stack honours the alarms-topic contract, and the contract catches any other name or target', () => {
   const app = templates['Openfatture-prod-App'] as CfnTemplate;
   assert.deepEqual(alarmsTopicProblems(app, 'prod'), []);
-  // PR-04 adds the topic and wires the App alarms to it; until then the App stack has neither.
-  const alarmIds = Object.keys(app.Resources!).filter(id => app.Resources![id].Type === 'AWS::CloudWatch::Alarm');
-  const withTopic = (topicName: string | undefined, target = 'Alarms1234ABCD') => {
+  const resources = app.Resources!;
+  const [topicId] = Object.keys(resources).filter(id => resources[id].Type === 'AWS::SNS::Topic' && resources[id].Properties?.TopicName === alarmsTopicName('prod'));
+  const alarmIds = Object.keys(resources).filter(id => resources[id].Type === 'AWS::CloudWatch::Alarm');
+  assert.ok(topicId && alarmIds.length, 'PR-04 created the topic and wired the App alarms to it');
+  const renamed = (topicName: string | undefined) => {
     const copy = structuredClone(app);
-    copy.Resources!.Alarms1234ABCD = { Type: 'AWS::SNS::Topic', Properties: topicName ? { TopicName: topicName } : {} };
-    for (const id of alarmIds) copy.Resources![id].Properties!.AlarmActions = [{ Ref: target }];
+    copy.Resources![topicId].Properties = { ...copy.Resources![topicId].Properties, TopicName: topicName };
+    if (topicName === undefined) delete copy.Resources![topicId].Properties!.TopicName;
     return copy;
   };
-  assert.deepEqual(alarmsTopicProblems(withTopic(alarmsTopicName('prod')), 'prod'), []);
   for (const name of [undefined, 'openfatture-prod-alarm', 'openfatture-prod-alerts', 'openfatture-dev-alarms']) {
-    assert.match(alarmsTopicProblems(withTopic(name), 'prod').join('\n'), /exactly one SNS topic named openfatture-prod-alarms \(found 0\)/, String(name));
+    assert.match(alarmsTopicProblems(renamed(name), 'prod').join('\n'), /exactly one SNS topic named openfatture-prod-alarms \(found 0\)/, String(name));
   }
-  const elsewhere = withTopic(alarmsTopicName('prod'), 'OtherTopic5678EFAB');
+  const duplicated = structuredClone(app);
+  duplicated.Resources!.Alarms1234ABCD = { Type: 'AWS::SNS::Topic', Properties: { TopicName: alarmsTopicName('prod') } };
+  assert.match(alarmsTopicProblems(duplicated, 'prod').join('\n'), /\(found 2\)/, 'a second topic of that name is ambiguous');
+  const elsewhere = structuredClone(app);
+  for (const id of alarmIds) elsewhere.Resources![id].Properties!.AlarmActions = [{ Ref: 'OtherTopic5678EFAB' }];
   assert.equal(alarmsTopicProblems(elsewhere, 'prod').length, alarmIds.length, 'every App alarm notifies the alarms topic');
-  const actionsOnly = structuredClone(app);
-  actionsOnly.Resources![alarmIds[0]].Properties!.AlarmActions = ['arn:aws:sns:eu-south-1:111111111111:somewhere'];
-  assert.equal(alarmsTopicProblems(actionsOnly, 'prod').length, 1, 'an alarm action without the topic fails too');
+  const arn = structuredClone(app);
+  arn.Resources![alarmIds[0]].Properties!.OKActions = ['arn:aws:sns:eu-south-1:111111111111:somewhere'];
+  assert.equal(alarmsTopicProblems(arn, 'prod').length, 1, 'an OK action to anything else fails too');
+  const withoutTopic = structuredClone(app);
+  delete withoutTopic.Resources![topicId];
+  assert.match(alarmsTopicProblems(withoutTopic, 'prod').join('\n'), /\(found 0\)/, 'alarm actions without the topic fail');
 });
 
 test('Identity references no other stack, and its first deploy is owner-gated with no change to Data, App or SdiTest', () => {
