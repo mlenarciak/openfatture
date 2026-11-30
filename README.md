@@ -89,7 +89,10 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start API and web app together |
-| `npm run check` | Type-check, run unit/API/infra tests and build |
+| `npm run check` | Type-check, lint the web app, run unit/API/infra tests, build, and check the web bundle budget |
+| `npm run lint` | The web app's rule against hard-coded UI text: every string is in the IT/EN catalogues ([apps/web/README.md](apps/web/README.md#text-and-languages-iten)) |
+| `npm run web:budget` | Gzip size one visitor downloads against `apps/web/bundle-budget.json` (at most +15 KiB over main before PR-16); needs a web build |
+| `npm run openapi:web` | Regenerate the web app's typed `/v1` client types from `openapi/openapi.v1.yaml`; `openapi:web:check` runs in CI |
 | `npm run openapi:gen` | Regenerate the committed `/v1` contract, `openapi/openapi.v1.yaml`, from the route schemas; `openapi:check` and `openapi:lint` (Spectral house rules) run in CI ([apps/api/README.md](apps/api/README.md#v1-the-public-contract)) |
 | `npm run test:e2e` | Browser workflow tests; install Chromium with `npx playwright install chromium` first |
 | `npm run sdi:check` | Offline official-source checks and integration readiness report; never sends fiscal data |
