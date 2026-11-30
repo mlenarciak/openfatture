@@ -1,0 +1,666 @@
+{
+  "meta": {
+    "title": "Openfatture · Invoices, customers and payments",
+    "description": "Invoices, customers and payments in one open workspace. Try Openfatture with a free demo, no sign-up needed."
+  },
+  "locale": {
+    "it": "Italiano",
+    "en": "English"
+  },
+  "theme": {
+    "dark": "Switch to dark theme",
+    "light": "Switch to light theme"
+  },
+  "brand": {
+    "home": "Openfatture, home page"
+  },
+  "common": {
+    "skipToContent": "Skip to content",
+    "loadingWorkspace": "Loading your workspace",
+    "loadingWorkspaceEllipsis": "Loading your workspace…",
+    "retry": "Try again",
+    "signInAgain": "Sign in again",
+    "sessionExpired": "Your session has expired.",
+    "loadFailed": "We couldn't load the data.",
+    "cancel": "Cancel",
+    "close": "Close",
+    "closeDialog": "Close dialog",
+    "modalSubtitle": "Complete this step in your workspace.",
+    "officialDocs": "Official documentation",
+    "overdueSuffix": "· Overdue",
+    "notFound": {
+      "title": "Page not found",
+      "back": "Back to the overview"
+    }
+  },
+  "documentKind": {
+    "invoice": "Invoice",
+    "credit_note": "Credit note",
+    "quote": "Quote"
+  },
+  "documentStatus": {
+    "draft": "Draft",
+    "ready": "Ready",
+    "sent": "Sent",
+    "delivered": "Delivered",
+    "rejected": "Rejected",
+    "paid": "Paid"
+  },
+  "paymentMethod": {
+    "bank_transfer": "Bank transfer",
+    "bank_transfer_long": "Bank transfer",
+    "card": "Card",
+    "cash": "Cash"
+  },
+  "bulkType": {
+    "invoice_download": "Invoice download",
+    "receipt_download": "Daily receipts download",
+    "stamp_duty_lists": "Stamp duty lists"
+  },
+  "integrationStatus": {
+    "simulation": "Simulation",
+    "testPreparation": "Test preparation",
+    "toConfigure": "To configure",
+    "configured": "Configured",
+    "unavailable": "Unavailable"
+  },
+  "errors": {
+    "validation": "Check what you entered: required fields, dates and amounts must be valid.",
+    "requestFailed": "Request failed ({status})",
+    "xmlDownload": "Couldn't download the XML file."
+  },
+  "auth": {
+    "demoDisabled": "The public demo isn't active in this environment.",
+    "configUnavailable": "Application configuration unavailable.",
+    "configInvalid": "Invalid application configuration.",
+    "demoLocalhostOnly": "Demo mode is only available on localhost. Configure Cognito for this environment.",
+    "cognitoRequired": "Company sign-in needs a configured Cognito environment.",
+    "signInIncomplete": "Sign-in not completed. Go back to the home page and try again.",
+    "sessionNotFound": "Sign-in session not found. Sign in again.",
+    "sessionInvalid": "Invalid sign-in session. Sign in again.",
+    "sessionExpired": "Sign-in session expired or invalid. Sign in again.",
+    "tokenFailed": "Couldn't complete the sign-in. Try again.",
+    "tokenInvalid": "Invalid authentication response."
+  },
+  "public": {
+    "nav": {
+      "label": "Public navigation",
+      "product": "The product",
+      "howItWorks": "How it works",
+      "guide": "The guide",
+      "signIn": "Sign in"
+    },
+    "footer": {
+      "tagline": "Your work, in perspective.",
+      "guide": "Guide for companies",
+      "independent": "Independent project · Openfatture"
+    },
+    "demo": {
+      "try": "Try the demo",
+      "openFailed": "Couldn't open the demo. Allow browser storage and try again."
+    },
+    "hero": {
+      "badge": "YOUR SPACE FOR DOING BUSINESS",
+      "title": "Your work.<br/>The numbers,<br/><accent>finally clear.</accent>",
+      "lead": "Customers, documents and payments in one workspace. Fewer steps to run your business, more room to grow it.",
+      "signIn": "Sign in to the workspace",
+      "note": "Demo without sign-up. Sample data only."
+    },
+    "principles": {
+      "oneSpace": "One workspace",
+      "control": "Data and access under control",
+      "explicit": "Fiscal operations always explicit"
+    },
+    "product": {
+      "eyebrow": "WHAT MATTERS",
+      "title": "A good day<br/>starts with a clear view.",
+      "lead": "From the first quote to the last payment.<br/>Every detail finds its place."
+    },
+    "features": {
+      "documents": {
+        "title": "The value of your work.",
+        "copy": "Prepare invoices, quotes and credit notes. Find drafts and documents, check the amounts and export a draft XML."
+      },
+      "clients": {
+        "title": "Relationships, in order.",
+        "copy": "Manage customer records and billing details. Less searching, more continuity between a relationship and a document."
+      },
+      "payments": {
+        "title": "Every payment, in sight.",
+        "copy": "Keep an eye on due dates, record the payments you receive and follow invoice balances, with numbers that are always easy to read."
+      },
+      "inWorkspace": "In your workspace"
+    },
+    "workflow": {
+      "eyebrow": "FROM EXPLORING TO OPERATING",
+      "title": "Start calmly.<br/>Set up with care.",
+      "lead": "The demo shows how the product works. The company workspace connects your organisation, your data and your access.",
+      "guide": "Read the company guide",
+      "steps": {
+        "explore": {
+          "title": "Explore the demo",
+          "description": "Create a customer, prepare a draft, record a payment. The data stays in your browser and you can start over at any time."
+        },
+        "signIn": {
+          "title": "Sign in to your workspace",
+          "description": "The administrator invites members and assigns the company. You sign in with your company account."
+        },
+        "channels": {
+          "title": "Prepare the fiscal channels",
+          "description": "Sending to SdI, bulk services and legal archiving need their own setup and checks. The demo performs no fiscal operations."
+        }
+      }
+    },
+    "final": {
+      "eyebrow": "TRY IT, AT YOUR OWN PACE",
+      "title": "Make room for a<br/>clearer way of working.",
+      "lead": "No sign-up to explore. Nothing fiscal is sent from the demo."
+    },
+    "preview": {
+      "label": "Product preview with illustrative data",
+      "title": "Workspace preview",
+      "badge": "ILLUSTRATIVE DATA",
+      "company": "STUDIO AURORA",
+      "heading": "Your business. At a glance.",
+      "revenueDetail": "Ready documents · excluding VAT",
+      "outstandingDetail": "The balance of your invoices",
+      "foot": "The complete picture. You stay in control."
+    },
+    "login": {
+      "failed": "We couldn't open the company sign-in. Try again in a moment.",
+      "badge": "YOUR COMPANY WORKSPACE",
+      "title": "Welcome back.<br/>Let’s pick up<br/><accent>from here.</accent>",
+      "lead": "Your space to find documents, customers and upcoming payments. Every day, with a clearer view.",
+      "proofTitle": "Access reserved to your organisation.",
+      "proofDetail": "The administrator manages invitations and companies.",
+      "cardTitle": "Sign in to Openfatture",
+      "cardDescription": "Continue with the company account linked to your invitation.",
+      "continue": "Continue with your account",
+      "unavailable": "Sign-in unavailable",
+      "help": "Your temporary password comes with the invitation. You can choose a new one the first time you sign in. To recover your password, use the option on the company sign-in page.",
+      "noInviteTitle": "No invitation yet?",
+      "noInviteDetail": "Ask your administrator to assign you a company, or explore the product with sample data.",
+      "setupGuide": "How to set up your workspace"
+    },
+    "pending": {
+      "title": "Your account is ready. Your workspace isn't, yet.",
+      "description": "You signed in, but no company is assigned to your account yet.",
+      "detail": "Ask your administrator to complete the invitation and assign you a company. Meanwhile, you can read the guide or explore the demo.",
+      "openGuide": "Open the guide",
+      "signOut": "Sign out"
+    },
+    "authError": {
+      "title": "We couldn't complete the sign-in.",
+      "detail": "Sign in again with your company account. If the problem persists, check the invitation with your administrator.",
+      "back": "Back to sign-in"
+    }
+  },
+  "shell": {
+    "nav": {
+      "overview": "Overview",
+      "documents": "Documents",
+      "clients": "Customers",
+      "payments": "Payments and due dates",
+      "connections": "Channels and integrations"
+    },
+    "yourSpace": "YOUR WORKSPACE",
+    "company": "Company",
+    "navCaption": "WORKSPACE",
+    "mainNavigation": "Main navigation",
+    "apiBadge": "API",
+    "controlTitle": "You're in control.",
+    "controlDemo": "Sample data in this tab. Nothing is sent to the tax system.",
+    "controlWorkspace": "Your data, in your AWS environment. Nothing is sent to the tax system automatically.",
+    "exploreChannels": "Explore the channels",
+    "profile": {
+      "browserDemo": "Demo in your browser",
+      "localDemo": "Local demo",
+      "workspace": "Company workspace"
+    },
+    "signOut": "Sign out",
+    "sheetTitle": "Workspace navigation",
+    "sheetDescription": "Choose a section of your workspace.",
+    "openNavigation": "Open navigation",
+    "breadcrumbRoot": "Workspace",
+    "environment": {
+      "demo": "DEMO · SAMPLE DATA",
+      "workspace": "COMPANY WORKSPACE"
+    },
+    "footer": {
+      "tagline": "More time for what matters.",
+      "browserDemo": "Demo saved in this browser",
+      "localDemo": "Local demo workspace",
+      "connected": "Connected workspace"
+    },
+    "demoBanner": {
+      "title": "You're exploring the demo.",
+      "description": "Sample data saved only in your browser. No fiscal operations and no connection to company data.",
+      "reset": "Reset demo",
+      "exit": "Leave the demo",
+      "resetDone": "Demo reset. You can start again with the sample data.",
+      "resetFailed": "Couldn't reset the demo. Try again."
+    }
+  },
+  "overview": {
+    "eyebrow": "YOUR BUSINESS AT A GLANCE",
+    "title": "Ideas grow. The numbers stay under control.",
+    "welcome": "Welcome to your workspace, {company}. Here's how things are going.",
+    "banner": {
+      "title": "A clear view. A lighter day.",
+      "description": "Find documents, relationships and upcoming payments in one place.",
+      "link": "See due dates"
+    },
+    "metrics": {
+      "label": "Financial summary",
+      "revenue": "Revenue",
+      "revenueDetail": "Invoices and credit notes · excluding VAT",
+      "outstanding": "To collect",
+      "outstandingDetail": "Open balance of your invoices",
+      "overdue": "Overdue",
+      "overdueDetail": "A good moment to take stock",
+      "drafts": "Draft documents",
+      "documentCount": {
+        "one": "{count} document",
+        "other": "{count} documents"
+      },
+      "clientCount": {
+        "one": "{count} customer",
+        "other": "{count} customers"
+      }
+    },
+    "chart": {
+      "title": "The rhythm of your business",
+      "description": "Revenue and collected payments, month by month",
+      "period": "Chart period",
+      "lastMonths": {
+        "one": "Last month",
+        "other": "Last {count} months"
+      },
+      "noActivity": "No activity",
+      "label": "Monthly revenue: {months}",
+      "monthLabel": "{month} {invoiced}, collected {collected}",
+      "invoicedTitle": "Revenue {amount}",
+      "collectedTitle": "Collected {amount}",
+      "invoiced": "Revenue",
+      "collected": "Collected",
+      "footnote": "Revenue excluding VAT · Collected including VAT"
+    },
+    "due": {
+      "title": "Upcoming payments",
+      "description": "Due dates to keep an eye on",
+      "emptyTitle": "All in order",
+      "emptyDescription": "There are no open due dates.",
+      "all": "All due dates"
+    },
+    "recent": {
+      "title": "Latest documents",
+      "description": "Every detail in its place",
+      "all": "See all"
+    },
+    "activity": {
+      "title": "Activity log",
+      "description": "Your latest steps",
+      "empty": "Your next activity will appear here.",
+      "note": "Updated from your workspace"
+    }
+  },
+  "documents": {
+    "eyebrow": "DOCUMENTS",
+    "title": "Give your work its value.",
+    "description": "Invoices, quotes and credit notes. All in one tidy space.",
+    "new": "New document",
+    "exportCsv": "Export CSV",
+    "xmlFileName": "draft-invoice-{id}.xml",
+    "filters": {
+      "label": "Filter documents",
+      "all": "All documents",
+      "draft": "Drafts",
+      "ready": "Ready",
+      "paid": "Paid"
+    },
+    "search": {
+      "label": "Search documents",
+      "placeholder": "Search number or customer…"
+    },
+    "shown": {
+      "one": "{count} document shown",
+      "other": "{count} documents shown"
+    },
+    "amountsIncludeVat": "Amounts include VAT",
+    "readyNotice": "“Mark as ready” completes the internal preparation. Sending to the Sistema di Interscambio (SdI) needs a configured, accredited channel.",
+    "csv": {
+      "number": "Number",
+      "client": "Customer",
+      "date": "Date",
+      "dueDate": "Due date",
+      "status": "Status",
+      "total": "Total EUR",
+      "fileName": "documents-{date}.csv",
+      "downloaded": "Document export downloaded."
+    },
+    "table": {
+      "document": "Document",
+      "client": "Customer",
+      "date": "Date",
+      "status": "Status",
+      "amount": "Amount",
+      "open": "Open document {number}"
+    },
+    "empty": {
+      "title": "No documents to show",
+      "description": "Create a document or change the search filters."
+    },
+    "invoiceForm": {
+      "title": "A new document, a new opportunity.",
+      "subtitle": "Start from a draft. You can prepare it before anything is sent to the tax system.",
+      "saved": "Draft saved. Your new document is ready to complete.",
+      "dueBeforeDate": "The due date must be on or after the document date.",
+      "kind": "Document type",
+      "client": "Customer",
+      "selectClient": "Select a customer",
+      "date": "Document date",
+      "dueDate": "Due date",
+      "noClients": "Add a customer first, from the Customers page.",
+      "linesTitle": "The details of your work",
+      "linesHint": "Unit prices excluding VAT",
+      "notes": "Notes (optional)",
+      "notesPlaceholder": "A helpful detail for your customer…",
+      "save": "Save draft"
+    },
+    "line": {
+      "description": "Description",
+      "descriptionRow": "Description line {row}",
+      "descriptionPlaceholder": "Product or service",
+      "quantity": "Quantity",
+      "quantityRow": "Quantity line {row}",
+      "price": "Price (€)",
+      "priceRow": "Price line {row}",
+      "unitPrice": "Unit price",
+      "vat": "VAT",
+      "vatRow": "VAT line {row}",
+      "removeRow": "Remove line {row}",
+      "add": "Add line"
+    },
+    "totals": {
+      "net": "Taxable amount",
+      "vat": "VAT",
+      "documentTotal": "Document total",
+      "total": "Total"
+    },
+    "detail": {
+      "readyDone": "Document ready. No invoice was sent to SdI.",
+      "xmlDownloaded": "Draft XML downloaded. Validate it before sending anything.",
+      "createdOn": "Created on {date}",
+      "client": "Customer",
+      "date": "Document date",
+      "dueDate": "Due date",
+      "balance": "Balance due",
+      "noNotes": "No additional notes.",
+      "xmlNotice": "The XML is a technical draft. Internal preparation, official validation, sending to SdI and legal archiving are separate steps.",
+      "downloadXml": "Download draft XML",
+      "markReady": "Mark as ready"
+    }
+  },
+  "clients": {
+    "eyebrow": "YOUR RELATIONSHIPS",
+    "title": "Work starts with people.",
+    "description": "Your customers' details, always at hand.",
+    "new": "New customer",
+    "heading": "Customers",
+    "search": {
+      "label": "Search customers",
+      "placeholder": "Search name, VAT number or email…"
+    },
+    "card": {
+      "vatNumber": "VAT number",
+      "recipientCode": "Recipient code",
+      "location": "Location"
+    },
+    "empty": {
+      "title": "No customers found",
+      "description": "Add a new customer or change the search."
+    },
+    "form": {
+      "added": "Customer added to your address book.",
+      "title": "Let's meet your new customer.",
+      "subtitle": "Enter the details needed to prepare documents.",
+      "name": "Company name",
+      "namePlaceholder": "E.g. Studio Rossi S.r.l.",
+      "email": "Email",
+      "emailPlaceholder": "accounts@company.example",
+      "vatNumber": "VAT number",
+      "vatNumberPlaceholder": "11 digits",
+      "taxCode": "Tax code (codice fiscale, optional)",
+      "recipientCode": "Recipient code",
+      "street": "Address",
+      "streetPlaceholder": "Street and number",
+      "city": "City",
+      "postalCode": "Postcode (CAP)",
+      "province": "Province",
+      "provincePlaceholder": "MI",
+      "country": "Country",
+      "countryItaly": "Italy",
+      "submit": "Add customer"
+    }
+  },
+  "payments": {
+    "eyebrow": "YOUR CASH FLOW",
+    "title": "Every due date, one less thing on your mind.",
+    "description": "Follow what you collect and record the payments your customers make.",
+    "record": "Record payment",
+    "metrics": {
+      "recorded": "Recorded payments",
+      "recordedDetail": {
+        "one": "{count} payment recorded",
+        "other": "{count} payments recorded"
+      },
+      "outstanding": "To collect",
+      "outstandingDetail": {
+        "one": "{count} invoice with an open balance",
+        "other": "{count} invoices with an open balance"
+      },
+      "overdue": "Of which overdue",
+      "overdueDetail": "As of today"
+    },
+    "schedule": {
+      "title": "Due dates",
+      "filterLabel": "Filter due dates",
+      "all": "All",
+      "overdue": "Overdue",
+      "emptyTitle": "No open due dates",
+      "emptyDescription": "Prepared invoices appear here until they are paid in full.",
+      "clientDocument": "Customer / document",
+      "dueDate": "Due date",
+      "balance": "Balance to collect"
+    },
+    "history": {
+      "title": "Latest payments",
+      "description": "The record of payments received",
+      "client": "Customer",
+      "document": "Document",
+      "date": "Date",
+      "method": "Method",
+      "amount": "Amount",
+      "emptyTitle": "No payments recorded",
+      "emptyDescription": "Record a payment to update the invoice balance."
+    },
+    "form": {
+      "recorded": "Payment recorded. The document balance is up to date.",
+      "title": "A new payment. Well done.",
+      "amount": "Amount received (€)",
+      "date": "Payment date",
+      "method": "Payment method",
+      "reference": "Reference (optional)",
+      "referencePlaceholder": "E.g. the transfer's reference (CRO)"
+    }
+  },
+  "connections": {
+    "eyebrow": "A CONNECTED WORKSPACE",
+    "title": "The right connections. At your pace.",
+    "description": "Prepare the fiscal channels and find out what it takes to turn them on.",
+    "newBulk": "Prepare a bulk request",
+    "demoNote": {
+      "title": "Fiscal channels are simulated in the demo.",
+      "description": "No operator certificate, reserved endpoint (EPR) or company data is loaded in this tab. Bulk requests stay local and no invoice is sent to SdI."
+    },
+    "explainer": {
+      "title": "Bulk services: downloading, with the right delegations.",
+      "smts": "The Agenzia delle Entrate SMTS services accept asynchronous requests for bulk downloads of invoices, daily receipts (corrispettivi) and stamp duty data. They are separate from sending single invoices to the Sistema di Interscambio (SdI).",
+      "internal": "Openfatture saves an internal request. Transmitting it needs accreditation, delegations, a signature and a configured channel. Downloading as the buyer (cessionario) can count as taking notice of the invoice (presa visione).",
+      "specVersion": "Official specifications v1.5 · 16 March 2026",
+      "companyGuide": "Company setup guide",
+      "sdiChecklist": "SdI integration and testing checklist"
+    },
+    "jobs": {
+      "title": "Bulk download requests",
+      "description": "Internal drafts to complete before transmission",
+      "type": "Request type",
+      "period": "Period",
+      "status": "Status",
+      "details": "Details",
+      "emptyTitle": "Ready for your first request?",
+      "emptyDescription": "Prepare a draft with a download type and a period. No request is sent automatically."
+    },
+    "bulkForm": {
+      "saved": "Internal request saved. The channel must be configured before anything is sent.",
+      "title": "Prepare a bulk download.",
+      "subtitle": "Create an internal request. Transmission isn't active yet.",
+      "type": "Request type",
+      "from": "From",
+      "to": "To",
+      "notice": "In this MVP a request covers at most 90 days. Accreditation, delegations and the signature must be checked separately.",
+      "submit": "Save internal request"
+    }
+  },
+  "sdi": {
+    "notAvailable": "Not available",
+    "toVerify": "To be verified",
+    "title": "SdI channel · Test environment preparation",
+    "description": "Certificates, peer trust and endpoint publication are separate checks.",
+    "adminOnly": "Administrators only",
+    "endpoint": {
+      "copiedToast": "{label} URL copied.",
+      "copyUnavailable": "Copying isn't available. You can select and copy the address shown.",
+      "urlMissing": "URL not available in the operator configuration.",
+      "planned": "Planned path. Not published yet.",
+      "copyLabel": "Copy {label} URL",
+      "copied": "Copied",
+      "copy": "Copy URL"
+    },
+    "certificate": {
+      "title": "Identity and certificates",
+      "installed": "Server installed",
+      "received": "Received · To install",
+      "notConfigured": "To configure",
+      "keyMatchVerified": "Local match between certificates and keys verified.",
+      "keyMatchPending": "The match between certificates and keys is still to be verified.",
+      "installedDetail": "The server identity is installed on the service. The outbound client is verified but not used yet: the transmitter is not active.",
+      "installSeparate": "Installing on the service is a separate step from receiving the files."
+    },
+    "peer": {
+      "title": "Peer trust",
+      "expired": "Certificate expired",
+      "verified": "Verified",
+      "expiredDetail": "The configured expiry of the test peer has passed. Update and verify the authorised material before any connection test.",
+      "verifiedDetail": "The operator configuration records the verification of the authorised peer and its trust chain.",
+      "pendingDetail": "The trust chain and the identity of the authorised SdI peer still have to be verified. Holding your own certificate does not authenticate the caller."
+    },
+    "endpoints": {
+      "title": "Test endpoints",
+      "published": "Published",
+      "toPublish": "To publish",
+      "publishedDetail": "The operator configuration shows the endpoints as published. Reachability and the accreditation test cases must be verified separately.",
+      "plannedDetail": "The test gateway is being prepared. The proposed paths are not yet published or approved endpoints (EPR).",
+      "heading": "Test environment endpoints (EPR)",
+      "explanation": "RicezioneFatture receives invoices; TrasmissioneFatture receives the notifications about transmissions. No button in this view runs tests or sends documents."
+    },
+    "interoperability": {
+      "title": "Interoperability",
+      "passed": "Completed",
+      "inProgress": "In progress",
+      "notPerformed": "Not performed",
+      "passedDetail": "The operator configuration records the interoperability test cases as completed. Production activation remains separate.",
+      "pendingDetail": "No positive outcome can be inferred from certificates, publication or a health-check response. The prescribed test cases and their evidence are needed."
+    },
+    "metadata": {
+      "title": "Operator certificate metadata",
+      "client": "Client identity (CN)",
+      "server": "Server identity (CN)",
+      "validFrom": "Valid from",
+      "validUntil": "Valid until",
+      "notice": "Visible only to the company assigned to the channel. Private keys and certificate material are never shown."
+    },
+    "peerCertificate": {
+      "title": "Test SdI peer certificate",
+      "expiry": "Test peer expiry",
+      "inDays": {
+        "one": "in {count} day",
+        "other": "in {count} days"
+      },
+      "fingerprint": "SHA-256 fingerprint",
+      "expiredTitle": "The test peer certificate has expired.",
+      "expiringTitle": "The test peer certificate expires soon.",
+      "warning": "The expiry is read from the operator configuration. Check the updated test certificate with the Agenzia; verify the chain, expiry and fingerprint before updating the authorised peer. This notice concerns the test environment, not production activation."
+    },
+    "production": {
+      "disabledTitle": "Production disabled and not activated.",
+      "checkTitle": "Production configuration to be verified.",
+      "disabledDetail": "The paths <code>/prod/RicezioneFatture</code> and <code>/prod/TrasmissioneFatture</code> remain reserved and inactive. Test preparation does not authorise production fiscal traffic.",
+      "checkDetail": "The configuration received does not match the expected test scope. Check it with the operator before doing anything."
+    },
+    "footer": {
+      "readyIsInternal": "“Ready” is an internal document state, not an outcome of fiscal issuing or acceptance.",
+      "checklist": "Integration checklist"
+    }
+  },
+  "demo": {
+    "errors": {
+      "storageBlocked": "Allow the browser's session storage to try the demo.",
+      "capacity": "The demo has reached its local limit. Reset the sample data to continue.",
+      "storageFull": "Demo storage unavailable. Reset the sample data or allow session storage.",
+      "storageUnavailable": "Session storage isn't available.",
+      "companyForbidden": "This company doesn't belong to the demo.",
+      "checkInput": "Check what you entered.",
+      "invalidInput": "The data you entered isn't valid.",
+      "documentNotFound": "Document not found in the selected demo company.",
+      "pathUnavailable": "Demo path not available.",
+      "clientExists": "A customer with this VAT number already exists.",
+      "invalidClient": "Choose a customer of this demo company.",
+      "amountLimit": "The amount exceeds the supported limit.",
+      "idempotencyReused": "This key was already used for another payment.",
+      "invalidDocument": "Document not available in this demo company.",
+      "notPayable": "Mark the invoice as ready before recording a payment.",
+      "overpayment": "The payment exceeds the amount still due.",
+      "futurePayment": "The payment date can't be in the future.",
+      "operationUnavailable": "Operation not available in the demo.",
+      "onlyDraft": "Only a draft can be marked as ready.",
+      "quoteNoXml": "Quotes are not exported as invoice XML."
+    },
+    "bulkJobMessage": "DEMO: request saved only in this tab. Nothing sent to the Agenzia, no archive downloaded.",
+    "activity": {
+      "draftCreated": "Draft created · {number} · {client}",
+      "document": "Demo document · {number} · {client}",
+      "payment": "Demo payment recorded · {number}",
+      "bulk": "Demo request saved locally"
+    },
+    "integrations": {
+      "sdiChannel": {
+        "name": "SdI channel · Test environment",
+        "description": "Simulation only. Operator certificates and reserved endpoints are not available in the demo; nothing fiscal is sent or received.",
+        "receiving": "Receiving and notifications (simulation)",
+        "productionDisabled": "Production disabled"
+      },
+      "sdicoop": {
+        "name": "Agenzia delle Entrate · SMTS",
+        "description": "Demo with no connection to the Agenzia. Requests stay in this tab.",
+        "invoices": "Invoice download (local simulation)",
+        "receipts": "Daily receipts (local simulation)",
+        "stampDuty": "Stamp duty lists A/B (local simulation)"
+      },
+      "conservation": {
+        "name": "Digital archiving",
+        "description": "Legal archiving is not available in the demo."
+      }
+    }
+  }
+}

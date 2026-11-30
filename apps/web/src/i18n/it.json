@@ -1,0 +1,666 @@
+{
+  "meta": {
+    "title": "Openfatture · Fatture, clienti e incassi",
+    "description": "Fatture, clienti e incassi in uno spazio aperto. Prova Openfatture con una demo gratuita, senza registrazione."
+  },
+  "locale": {
+    "it": "Italiano",
+    "en": "English"
+  },
+  "theme": {
+    "dark": "Attiva tema scuro",
+    "light": "Attiva tema chiaro"
+  },
+  "brand": {
+    "home": "Openfatture, pagina iniziale"
+  },
+  "common": {
+    "skipToContent": "Vai al contenuto",
+    "loadingWorkspace": "Caricamento del tuo spazio",
+    "loadingWorkspaceEllipsis": "Caricamento del tuo spazio…",
+    "retry": "Riprova",
+    "signInAgain": "Accedi di nuovo",
+    "sessionExpired": "La sessione è scaduta.",
+    "loadFailed": "Non siamo riusciti a caricare i dati.",
+    "cancel": "Annulla",
+    "close": "Chiudi",
+    "closeDialog": "Chiudi finestra",
+    "modalSubtitle": "Completa questa operazione nel tuo workspace.",
+    "officialDocs": "Documentazione ufficiale",
+    "overdueSuffix": "· Scaduta",
+    "notFound": {
+      "title": "Pagina non trovata",
+      "back": "Torna alla panoramica"
+    }
+  },
+  "documentKind": {
+    "invoice": "Fattura",
+    "credit_note": "Nota di credito",
+    "quote": "Preventivo"
+  },
+  "documentStatus": {
+    "draft": "Bozza",
+    "ready": "Pronta",
+    "sent": "Inviata",
+    "delivered": "Consegnata",
+    "rejected": "Scartata",
+    "paid": "Pagata"
+  },
+  "paymentMethod": {
+    "bank_transfer": "Bonifico",
+    "bank_transfer_long": "Bonifico bancario",
+    "card": "Carta",
+    "cash": "Contanti"
+  },
+  "bulkType": {
+    "invoice_download": "Scarico fatture",
+    "receipt_download": "Scarico corrispettivi",
+    "stamp_duty_lists": "Elenchi imposta di bollo"
+  },
+  "integrationStatus": {
+    "simulation": "Simulazione",
+    "testPreparation": "Preparazione test",
+    "toConfigure": "Da configurare",
+    "configured": "Configurato",
+    "unavailable": "Non disponibile"
+  },
+  "errors": {
+    "validation": "Controlla i dati inseriti: campi obbligatori, date e importi devono essere validi.",
+    "requestFailed": "Richiesta non riuscita ({status})",
+    "xmlDownload": "Impossibile scaricare il file XML."
+  },
+  "auth": {
+    "demoDisabled": "La demo pubblica non è attiva in questo ambiente.",
+    "configUnavailable": "Configurazione applicazione non disponibile.",
+    "configInvalid": "Configurazione applicazione non valida.",
+    "demoLocalhostOnly": "La modalità demo è disponibile solo su localhost. Configurare Cognito per questo ambiente.",
+    "cognitoRequired": "L’accesso aziendale richiede un ambiente Cognito configurato.",
+    "signInIncomplete": "Accesso non completato. Tornare alla pagina principale e riprovare.",
+    "sessionNotFound": "Sessione di accesso non trovata. Ripetere l’accesso.",
+    "sessionInvalid": "Sessione di accesso non valida. Ripetere l’accesso.",
+    "sessionExpired": "Sessione di accesso scaduta o non valida. Ripetere l’accesso.",
+    "tokenFailed": "Impossibile completare l’accesso. Riprovare.",
+    "tokenInvalid": "Risposta di autenticazione non valida."
+  },
+  "public": {
+    "nav": {
+      "label": "Navigazione pubblica",
+      "product": "Il prodotto",
+      "howItWorks": "Come funziona",
+      "guide": "La guida",
+      "signIn": "Accedi"
+    },
+    "footer": {
+      "tagline": "Il tuo lavoro, in prospettiva.",
+      "guide": "Guida per le aziende",
+      "independent": "Progetto indipendente · Openfatture"
+    },
+    "demo": {
+      "try": "Prova la demo",
+      "openFailed": "Impossibile aprire la demo. Consenti l’archiviazione nel browser e riprova."
+    },
+    "hero": {
+      "badge": "IL TUO SPAZIO PER FARE IMPRESA",
+      "title": "Il tuo lavoro.<br/>I numeri,<br/><accent>finalmente chiari.</accent>",
+      "lead": "Clienti, documenti e incassi in un unico workspace. Meno passaggi per gestire l’attività, più spazio per farla crescere.",
+      "signIn": "Accedi al workspace",
+      "note": "Demo senza registrazione. Solo dati di esempio."
+    },
+    "principles": {
+      "oneSpace": "Un solo spazio di lavoro",
+      "control": "Dati e accessi sotto controllo",
+      "explicit": "Operazioni fiscali sempre esplicite"
+    },
+    "product": {
+      "eyebrow": "LE COSE CHE CONTANO",
+      "title": "Una buona giornata<br/>inizia da una visione chiara.",
+      "lead": "Dal primo preventivo all’ultimo incasso.<br/>Ogni dettaglio trova il proprio posto."
+    },
+    "features": {
+      "documents": {
+        "title": "Il valore del tuo lavoro.",
+        "copy": "Prepara fatture, preventivi e note di credito. Ritrova bozze e documenti, verifica gli importi ed esporta un XML di bozza."
+      },
+      "clients": {
+        "title": "Le relazioni, in ordine.",
+        "copy": "Gestisci le anagrafiche dei clienti e i dati di fatturazione. Meno ricerche, più continuità tra una relazione e un documento."
+      },
+      "payments": {
+        "title": "Ogni incasso, visibile.",
+        "copy": "Tieni d’occhio le scadenze, registra i pagamenti ricevuti e segui il saldo delle fatture, con numeri sempre leggibili."
+      },
+      "inWorkspace": "Nel tuo workspace"
+    },
+    "workflow": {
+      "eyebrow": "DALL’ESPLORAZIONE ALL’OPERATIVITÀ",
+      "title": "Inizia con calma.<br/>Configura con consapevolezza.",
+      "lead": "La demo mostra i flussi del prodotto. Il workspace aziendale collega la tua organizzazione, i tuoi dati e i tuoi accessi.",
+      "guide": "Leggi la guida aziendale",
+      "steps": {
+        "explore": {
+          "title": "Esplora la demo",
+          "description": "Crea un cliente, prepara una bozza, registra un incasso. I dati restano nel tuo browser e puoi ripartire in qualsiasi momento."
+        },
+        "signIn": {
+          "title": "Accedi al tuo spazio",
+          "description": "L’amministratore invita i membri e assegna l’azienda. L’accesso avviene tramite l’autenticazione aziendale."
+        },
+        "channels": {
+          "title": "Prepara i canali fiscali",
+          "description": "Invio SDI, servizi massivi e conservazione richiedono configurazione e verifiche dedicate. La demo non esegue operazioni fiscali."
+        }
+      }
+    },
+    "final": {
+      "eyebrow": "PROVALO, CON I TUOI TEMPI",
+      "title": "Fai spazio a un modo<br/>più chiaro di lavorare.",
+      "lead": "Nessuna registrazione per esplorare. Nessun invio fiscale dalla demo."
+    },
+    "preview": {
+      "label": "Anteprima del prodotto con dati illustrativi",
+      "title": "Anteprima workspace",
+      "badge": "DATI ILLUSTRATIVI",
+      "company": "STUDIO AURORA",
+      "heading": "La tua attività. A colpo d’occhio.",
+      "revenueDetail": "Documenti pronti · IVA esclusa",
+      "outstandingDetail": "Il saldo delle tue fatture",
+      "foot": "Una prospettiva completa. Il controllo resta tuo."
+    },
+    "login": {
+      "failed": "Non siamo riusciti ad aprire l’accesso aziendale. Riprova tra qualche istante.",
+      "badge": "IL TUO WORKSPACE AZIENDALE",
+      "title": "Bentornato.<br/>Ripartiamo<br/><accent>da qui.</accent>",
+      "lead": "Il tuo spazio per ritrovare documenti, clienti e prossimi incassi. Ogni giorno, con una visione più chiara.",
+      "proofTitle": "Accesso riservato alla tua organizzazione.",
+      "proofDetail": "Inviti e aziende gestiti dall’amministratore.",
+      "cardTitle": "Accedi a Openfatture",
+      "cardDescription": "Continua con l’account aziendale associato al tuo invito.",
+      "continue": "Continua con il tuo account",
+      "unavailable": "Accesso non disponibile",
+      "help": "La password temporanea arriva con l’invito. Al primo accesso potrai sceglierne una nuova. Per recuperare la password, usa l’opzione nella pagina di accesso aziendale.",
+      "noInviteTitle": "Non hai ancora un invito?",
+      "noInviteDetail": "Chiedi all’amministratore di assegnarti un’azienda, oppure esplora il prodotto con dati di esempio.",
+      "setupGuide": "Come configurare il tuo spazio"
+    },
+    "pending": {
+      "title": "Il tuo account è pronto. Manca il tuo spazio.",
+      "description": "L’accesso è riuscito, ma nessuna azienda è ancora assegnata al tuo account.",
+      "detail": "Chiedi all’amministratore di completare l’invito e assegnarti un’azienda. Puoi consultare la guida o esplorare la demo nel frattempo.",
+      "openGuide": "Apri la guida",
+      "signOut": "Esci dall’account"
+    },
+    "authError": {
+      "title": "Non siamo riusciti a completare l’accesso.",
+      "detail": "Ripeti l’accesso aziendale. Se il problema continua, verifica l’invito con il tuo amministratore.",
+      "back": "Torna all’accesso"
+    }
+  },
+  "shell": {
+    "nav": {
+      "overview": "Panoramica",
+      "documents": "Documenti",
+      "clients": "Clienti",
+      "payments": "Incassi e scadenze",
+      "connections": "Canali e integrazioni"
+    },
+    "yourSpace": "IL TUO SPAZIO",
+    "company": "Azienda",
+    "navCaption": "WORKSPACE",
+    "mainNavigation": "Navigazione principale",
+    "apiBadge": "API",
+    "controlTitle": "Il controllo è tuo.",
+    "controlDemo": "Dati di esempio in questa scheda. Nessun invio fiscale.",
+    "controlWorkspace": "I tuoi dati, nel tuo ambiente AWS. Nessun invio fiscale automatico.",
+    "exploreChannels": "Esplora i canali",
+    "profile": {
+      "browserDemo": "Demo nel tuo browser",
+      "localDemo": "Demo locale",
+      "workspace": "Workspace aziendale"
+    },
+    "signOut": "Esci",
+    "sheetTitle": "Navigazione workspace",
+    "sheetDescription": "Scegli una sezione del tuo spazio di lavoro.",
+    "openNavigation": "Apri navigazione",
+    "breadcrumbRoot": "Workspace",
+    "environment": {
+      "demo": "DEMO · DATI DI ESEMPIO",
+      "workspace": "WORKSPACE AZIENDALE"
+    },
+    "footer": {
+      "tagline": "Più tempo per ciò che conta.",
+      "browserDemo": "Demo salvata in questo browser",
+      "localDemo": "Workspace demo locale",
+      "connected": "Workspace connesso"
+    },
+    "demoBanner": {
+      "title": "Stai esplorando la demo.",
+      "description": "Dati di esempio salvati solo nel tuo browser. Nessuna operazione fiscale o connessione ai dati aziendali.",
+      "reset": "Ripristina demo",
+      "exit": "Esci dalla demo",
+      "resetDone": "Demo ripristinata. Puoi ricominciare con i dati di esempio.",
+      "resetFailed": "Impossibile ripristinare la demo. Riprova."
+    }
+  },
+  "overview": {
+    "eyebrow": "LA TUA ATTIVITÀ, A COLPO D’OCCHIO",
+    "title": "Le idee crescono. I numeri, sotto controllo.",
+    "welcome": "Benvenuto nel tuo spazio, {company}. Ecco come sta andando.",
+    "banner": {
+      "title": "Una visione chiara. Una giornata più leggera.",
+      "description": "Ritrova documenti, relazioni e prossimi incassi in un unico posto.",
+      "link": "Vedi le scadenze"
+    },
+    "metrics": {
+      "label": "Riepilogo finanziario",
+      "revenue": "Fatturato",
+      "revenueDetail": "Fatture e note di credito · IVA esclusa",
+      "outstanding": "Da incassare",
+      "outstandingDetail": "Saldo aperto delle fatture",
+      "overdue": "Scaduto",
+      "overdueDetail": "Un buon momento per fare il punto",
+      "drafts": "Documenti in bozza",
+      "documentCount": {
+        "one": "{count} documento",
+        "other": "{count} documenti"
+      },
+      "clientCount": {
+        "one": "{count} cliente",
+        "other": "{count} clienti"
+      }
+    },
+    "chart": {
+      "title": "Il ritmo della tua attività",
+      "description": "Fatturato e incassi, mese dopo mese",
+      "period": "Periodo grafico",
+      "lastMonths": {
+        "one": "Ultimo mese",
+        "other": "Ultimi {count} mesi"
+      },
+      "noActivity": "Nessun movimento",
+      "label": "Fatturato mensile: {months}",
+      "monthLabel": "{month} {invoiced}, incassato {collected}",
+      "invoicedTitle": "Fatturato {amount}",
+      "collectedTitle": "Incassi {amount}",
+      "invoiced": "Fatturato",
+      "collected": "Incassi",
+      "footnote": "Fatturato IVA esclusa · Incassi IVA inclusa"
+    },
+    "due": {
+      "title": "I prossimi incassi",
+      "description": "Le scadenze da tenere d’occhio",
+      "emptyTitle": "Tutto in ordine",
+      "emptyDescription": "Non ci sono scadenze aperte.",
+      "all": "Tutte le scadenze"
+    },
+    "recent": {
+      "title": "Gli ultimi documenti",
+      "description": "Ogni dettaglio, al posto giusto",
+      "all": "Vedi tutti"
+    },
+    "activity": {
+      "title": "Il diario dell’attività",
+      "description": "I tuoi ultimi passi",
+      "empty": "La tua prossima attività comparirà qui.",
+      "note": "Aggiornato dal tuo workspace"
+    }
+  },
+  "documents": {
+    "eyebrow": "DOCUMENTI",
+    "title": "Dai valore al tuo lavoro.",
+    "description": "Fatture, preventivi e note di credito. Tutto in uno spazio ordinato.",
+    "new": "Nuovo documento",
+    "exportCsv": "Esporta CSV",
+    "xmlFileName": "bozza-fattura-{id}.xml",
+    "filters": {
+      "label": "Filtra documenti",
+      "all": "Tutti i documenti",
+      "draft": "Bozze",
+      "ready": "Pronti",
+      "paid": "Pagati"
+    },
+    "search": {
+      "label": "Cerca documenti",
+      "placeholder": "Cerca numero o cliente…"
+    },
+    "shown": {
+      "one": "{count} documento visualizzato",
+      "other": "{count} documenti visualizzati"
+    },
+    "amountsIncludeVat": "Gli importi includono l’IVA",
+    "readyNotice": "Il pulsante “Pronta” completa la preparazione interna. L’invio al Sistema di Interscambio richiede un canale configurato e accreditato.",
+    "csv": {
+      "number": "Numero",
+      "client": "Cliente",
+      "date": "Data",
+      "dueDate": "Scadenza",
+      "status": "Stato",
+      "total": "Totale EUR",
+      "fileName": "documenti-{date}.csv",
+      "downloaded": "Esportazione documenti scaricata."
+    },
+    "table": {
+      "document": "Documento",
+      "client": "Cliente",
+      "date": "Data",
+      "status": "Stato",
+      "amount": "Importo",
+      "open": "Apri documento {number}"
+    },
+    "empty": {
+      "title": "Nessun documento da mostrare",
+      "description": "Crea un documento o modifica i filtri di ricerca."
+    },
+    "invoiceForm": {
+      "title": "Un nuovo documento, una nuova possibilità.",
+      "subtitle": "Inizia da una bozza. Puoi prepararla prima di qualsiasi invio fiscale.",
+      "saved": "Bozza salvata. Il tuo nuovo documento è pronto da completare.",
+      "dueBeforeDate": "La scadenza deve essere uguale o successiva alla data del documento.",
+      "kind": "Tipo di documento",
+      "client": "Cliente",
+      "selectClient": "Seleziona un cliente",
+      "date": "Data documento",
+      "dueDate": "Data scadenza",
+      "noClients": "Aggiungi prima un cliente dalla pagina Clienti.",
+      "linesTitle": "Il dettaglio del tuo lavoro",
+      "linesHint": "Prezzi unitari IVA esclusa",
+      "notes": "Note (facoltative)",
+      "notesPlaceholder": "Un dettaglio utile per il tuo cliente…",
+      "save": "Salva bozza"
+    },
+    "line": {
+      "description": "Descrizione",
+      "descriptionRow": "Descrizione riga {row}",
+      "descriptionPlaceholder": "Prodotto o servizio",
+      "quantity": "Quantità",
+      "quantityRow": "Quantità riga {row}",
+      "price": "Prezzo (€)",
+      "priceRow": "Prezzo riga {row}",
+      "unitPrice": "Prezzo unit.",
+      "vat": "IVA",
+      "vatRow": "IVA riga {row}",
+      "removeRow": "Rimuovi riga {row}",
+      "add": "Aggiungi riga"
+    },
+    "totals": {
+      "net": "Imponibile",
+      "vat": "IVA",
+      "documentTotal": "Totale documento",
+      "total": "Totale"
+    },
+    "detail": {
+      "readyDone": "Documento pronto. Nessuna fattura è stata inviata allo SDI.",
+      "xmlDownloaded": "XML di bozza scaricato. Da validare prima di qualsiasi invio.",
+      "createdOn": "Creato il {date}",
+      "client": "Cliente",
+      "date": "Data documento",
+      "dueDate": "Scadenza",
+      "balance": "Saldo residuo",
+      "noNotes": "Nessuna nota aggiuntiva.",
+      "xmlNotice": "L’XML è una bozza tecnica. Preparazione interna, validazione ufficiale, invio SDI e conservazione sono passaggi distinti.",
+      "downloadXml": "Scarica XML di bozza",
+      "markReady": "Segna come pronta"
+    }
+  },
+  "clients": {
+    "eyebrow": "LE TUE RELAZIONI",
+    "title": "Il lavoro parte dalle persone.",
+    "description": "Le anagrafiche dei tuoi clienti, sempre a portata di mano.",
+    "new": "Nuovo cliente",
+    "heading": "Clienti",
+    "search": {
+      "label": "Cerca clienti",
+      "placeholder": "Cerca nome, partita IVA o email…"
+    },
+    "card": {
+      "vatNumber": "Partita IVA",
+      "recipientCode": "Codice destinatario",
+      "location": "Sede"
+    },
+    "empty": {
+      "title": "Nessun cliente trovato",
+      "description": "Aggiungi un nuovo cliente o modifica la ricerca."
+    },
+    "form": {
+      "added": "Cliente aggiunto alla tua rubrica.",
+      "title": "Conosciamo il tuo nuovo cliente.",
+      "subtitle": "Inserisci i dati necessari per preparare i documenti.",
+      "name": "Ragione sociale",
+      "namePlaceholder": "Es. Studio Rossi S.r.l.",
+      "email": "Email",
+      "emailPlaceholder": "amministrazione@azienda.example",
+      "vatNumber": "Partita IVA",
+      "vatNumberPlaceholder": "11 cifre",
+      "taxCode": "Codice fiscale (facoltativo)",
+      "recipientCode": "Codice destinatario",
+      "street": "Indirizzo",
+      "streetPlaceholder": "Via e numero civico",
+      "city": "Città",
+      "postalCode": "CAP",
+      "province": "Provincia",
+      "provincePlaceholder": "MI",
+      "country": "Paese",
+      "countryItaly": "Italia",
+      "submit": "Aggiungi cliente"
+    }
+  },
+  "payments": {
+    "eyebrow": "IL TUO FLUSSO DI CASSA",
+    "title": "Ogni scadenza, una cosa in meno.",
+    "description": "Segui gli incassi e registra i pagamenti ricevuti dai tuoi clienti.",
+    "record": "Registra incasso",
+    "metrics": {
+      "recorded": "Incassi registrati",
+      "recordedDetail": {
+        "one": "{count} movimento registrato",
+        "other": "{count} movimenti registrati"
+      },
+      "outstanding": "Da incassare",
+      "outstandingDetail": {
+        "one": "{count} fattura con saldo aperto",
+        "other": "{count} fatture con saldo aperto"
+      },
+      "overdue": "Di cui scaduto",
+      "overdueDetail": "Rispetto alla data di oggi"
+    },
+    "schedule": {
+      "title": "Scadenziario",
+      "filterLabel": "Filtra scadenze",
+      "all": "Tutte",
+      "overdue": "Scadute",
+      "emptyTitle": "Nessuna scadenza aperta",
+      "emptyDescription": "Le fatture preparate appariranno qui fino al saldo.",
+      "clientDocument": "Cliente / documento",
+      "dueDate": "Scadenza",
+      "balance": "Saldo da incassare"
+    },
+    "history": {
+      "title": "Ultimi incassi",
+      "description": "Il registro dei pagamenti ricevuti",
+      "client": "Cliente",
+      "document": "Documento",
+      "date": "Data",
+      "method": "Metodo",
+      "amount": "Importo",
+      "emptyTitle": "Nessun incasso registrato",
+      "emptyDescription": "Registra un pagamento per aggiornare il saldo della fattura."
+    },
+    "form": {
+      "recorded": "Incasso registrato. Il saldo del documento è aggiornato.",
+      "title": "Un nuovo incasso. Bene così.",
+      "amount": "Importo ricevuto (€)",
+      "date": "Data di incasso",
+      "method": "Metodo di pagamento",
+      "reference": "Riferimento (facoltativo)",
+      "referencePlaceholder": "Es. CRO del bonifico"
+    }
+  },
+  "connections": {
+    "eyebrow": "UN WORKSPACE CONNESSO",
+    "title": "Le connessioni giuste. Al tuo ritmo.",
+    "description": "Prepara i canali fiscali e scopri cosa serve per attivarli.",
+    "newBulk": "Prepara richiesta massiva",
+    "demoNote": {
+      "title": "Canali fiscali simulati nella demo.",
+      "description": "Nessun certificato operatore, EPR riservato o dato aziendale viene caricato in questa scheda. Le richieste massive restano locali e nessuna fattura viene inviata allo SdI."
+    },
+    "explainer": {
+      "title": "Servizi massivi: scaricare, con le giuste deleghe.",
+      "smts": "I servizi SMTS di Agenzia delle Entrate consentono richieste asincrone per scarichi massivi di fatture, corrispettivi e dati del bollo. Sono distinti dall’invio delle singole fatture al Sistema di Interscambio.",
+      "internal": "Openfatture salva una richiesta interna. Per trasmetterla servono accreditamento, deleghe, firma e canale configurato. Il download come cessionario può avere effetto di presa visione.",
+      "specVersion": "Specifiche ufficiali v1.5 · 16 marzo 2026",
+      "companyGuide": "Guida alla configurazione aziendale",
+      "sdiChecklist": "Checklist di integrazione e test SDI (in inglese)"
+    },
+    "jobs": {
+      "title": "Richieste di scarico massivo",
+      "description": "Bozze interne da completare prima della trasmissione",
+      "type": "Tipo richiesta",
+      "period": "Periodo",
+      "status": "Stato",
+      "details": "Dettaglio",
+      "emptyTitle": "Pronto per la prima richiesta?",
+      "emptyDescription": "Prepara una bozza con tipo di scarico e periodo. Nessuna richiesta viene inviata automaticamente."
+    },
+    "bulkForm": {
+      "saved": "Richiesta interna salvata. Il canale deve essere configurato prima dell’invio.",
+      "title": "Prepara uno scarico massivo.",
+      "subtitle": "Crea una richiesta interna. La trasmissione non è ancora attiva.",
+      "type": "Tipo di richiesta",
+      "from": "Dal",
+      "to": "Al",
+      "notice": "Finestra operativa massima di 90 giorni per richiesta in questo MVP. Accreditamento, deleghe e firma devono essere verificati separatamente.",
+      "submit": "Salva richiesta interna"
+    }
+  },
+  "sdi": {
+    "notAvailable": "Non disponibile",
+    "toVerify": "Da verificare",
+    "title": "Canale SdI · Preparazione dell’ambiente di test",
+    "description": "Certificati, fiducia del peer e pubblicazione degli endpoint sono verifiche distinte.",
+    "adminOnly": "Solo amministratore",
+    "endpoint": {
+      "copiedToast": "URL {label} copiata.",
+      "copyUnavailable": "Copia non disponibile. Puoi selezionare e copiare l’indirizzo mostrato.",
+      "urlMissing": "URL non disponibile nella configurazione operatore.",
+      "planned": "Percorso pianificato. Non ancora pubblicato.",
+      "copyLabel": "Copia URL {label}",
+      "copied": "Copiata",
+      "copy": "Copia URL"
+    },
+    "certificate": {
+      "title": "Identità e certificati",
+      "installed": "Server installato",
+      "received": "Ricevuti · Da installare",
+      "notConfigured": "Da configurare",
+      "keyMatchVerified": "Corrispondenza locale tra certificati e chiavi verificata.",
+      "keyMatchPending": "Corrispondenza tra certificati e chiavi ancora da verificare.",
+      "installedDetail": "L’identità server è installata sul servizio. Il client in uscita è verificato ma non è ancora utilizzato: il trasmettitore non è attivo.",
+      "installSeparate": "L’installazione sul servizio è un passaggio separato dalla ricezione dei file."
+    },
+    "peer": {
+      "title": "Fiducia del peer",
+      "expired": "Certificato scaduto",
+      "verified": "Verificata",
+      "expiredDetail": "La scadenza configurata del peer di test è trascorsa. Aggiorna e verifica il materiale autorizzato prima di qualsiasi prova di collegamento.",
+      "verifiedDetail": "La configurazione operatore registra la verifica del peer autorizzato e della relativa catena di fiducia.",
+      "pendingDetail": "La catena di fiducia e l’identità del peer SdI autorizzato devono ancora essere verificate. Il possesso del proprio certificato non autentica il chiamante."
+    },
+    "endpoints": {
+      "title": "Endpoint di test",
+      "published": "Pubblicati",
+      "toPublish": "Da pubblicare",
+      "publishedDetail": "Gli endpoint risultano pubblicati nella configurazione operatore. La raggiungibilità e i casi previsti dall’accreditamento vanno verificati separatamente.",
+      "plannedDetail": "Il gateway di test è in preparazione. I percorsi proposti non rappresentano ancora EPR pubblicati o approvati.",
+      "heading": "EPR dell’ambiente di test",
+      "explanation": "RicezioneFatture riceve le fatture; TrasmissioneFatture riceve le notifiche relative alla trasmissione. Nessun pulsante di questa vista esegue test o invia documenti."
+    },
+    "interoperability": {
+      "title": "Interoperabilità",
+      "passed": "Completata",
+      "inProgress": "In corso",
+      "notPerformed": "Non eseguita",
+      "passedDetail": "La configurazione operatore registra il completamento dei casi di interoperabilità. L’attivazione in produzione rimane separata.",
+      "pendingDetail": "Nessun esito positivo può essere dedotto da certificati, pubblicazione o risposta del controllo di salute. Servono i casi prescritti e le relative evidenze."
+    },
+    "metadata": {
+      "title": "Metadati del certificato operatore",
+      "client": "Identità client (CN)",
+      "server": "Identità server (CN)",
+      "validFrom": "Valido dal",
+      "validUntil": "Valido fino al",
+      "notice": "Vista riservata all’azienda assegnata al canale. Le chiavi private e il materiale dei certificati non vengono mostrati."
+    },
+    "peerCertificate": {
+      "title": "Certificato del peer SdI di test",
+      "expiry": "Scadenza del peer di test",
+      "inDays": {
+        "one": "tra {count} giorno",
+        "other": "tra {count} giorni"
+      },
+      "fingerprint": "Impronta SHA-256",
+      "expiredTitle": "Il certificato del peer di test risulta scaduto.",
+      "expiringTitle": "Il certificato del peer di test scade a breve.",
+      "warning": "La scadenza è letta dalla configurazione operatore. Verifica con l’Agenzia il certificato di test aggiornato; controlla catena, scadenza e impronta prima di aggiornare il peer autorizzato. Questa indicazione riguarda l’ambiente di test, non l’attivazione in produzione."
+    },
+    "production": {
+      "disabledTitle": "Produzione disabilitata e non attivata.",
+      "checkTitle": "Configurazione di produzione da verificare.",
+      "disabledDetail": "I percorsi <code>/prod/RicezioneFatture</code> e <code>/prod/TrasmissioneFatture</code> restano riservati e non attivati. La preparazione del test non autorizza traffico fiscale di produzione.",
+      "checkDetail": "La configurazione ricevuta non corrisponde al perimetro di test previsto. Verificarla con l’operatore prima di qualsiasi operazione."
+    },
+    "footer": {
+      "readyIsInternal": "“Pronta” è uno stato interno del documento, non un esito di emissione o accettazione fiscale.",
+      "checklist": "Checklist di integrazione (in inglese)"
+    }
+  },
+  "demo": {
+    "errors": {
+      "storageBlocked": "Consenti la memoria di sessione del browser per provare la demo.",
+      "capacity": "La demo ha raggiunto il limite locale. Ripristina i dati di esempio per continuare.",
+      "storageFull": "Memoria della demo non disponibile. Ripristina i dati di esempio o consenti la memoria di sessione.",
+      "storageUnavailable": "La memoria di sessione non è disponibile.",
+      "companyForbidden": "Questa azienda non appartiene alla demo.",
+      "checkInput": "Controlla i dati inseriti.",
+      "invalidInput": "I dati inseriti non sono validi.",
+      "documentNotFound": "Documento non trovato nella demo selezionata.",
+      "pathUnavailable": "Percorso demo non disponibile.",
+      "clientExists": "Esiste già un cliente con questa partita IVA.",
+      "invalidClient": "Scegli un cliente di questa azienda demo.",
+      "amountLimit": "L’importo supera il limite supportato.",
+      "idempotencyReused": "Questa chiave è già stata usata per un altro pagamento.",
+      "invalidDocument": "Documento non disponibile in questa azienda demo.",
+      "notPayable": "Segna la fattura come pronta prima di registrare un incasso.",
+      "overpayment": "L’incasso supera l’importo ancora da saldare.",
+      "futurePayment": "La data dell’incasso non può essere futura.",
+      "operationUnavailable": "Operazione non disponibile nella demo.",
+      "onlyDraft": "Solo una bozza può essere segnata come pronta.",
+      "quoteNoXml": "I preventivi non vengono esportati come fattura XML."
+    },
+    "bulkJobMessage": "DEMO: richiesta salvata solo in questa scheda. Nessun invio all’Agenzia, nessun archivio scaricato.",
+    "activity": {
+      "draftCreated": "Bozza creata · {number} · {client}",
+      "document": "Documento demo · {number} · {client}",
+      "payment": "Incasso demo registrato · {number}",
+      "bulk": "Richiesta demo salvata localmente"
+    },
+    "integrations": {
+      "sdiChannel": {
+        "name": "Canale SdI · Ambiente di test",
+        "description": "Solo simulazione. Certificati operatore ed endpoint riservati non sono disponibili nella demo; nessun invio o ricezione fiscale.",
+        "receiving": "Ricezione e notifiche (simulazione)",
+        "productionDisabled": "Produzione disabilitata"
+      },
+      "sdicoop": {
+        "name": "Agenzia delle Entrate · SMTS",
+        "description": "Demo senza collegamento all’Agenzia. Le richieste restano in questa scheda.",
+        "invoices": "Download fatture (simulazione locale)",
+        "receipts": "Corrispettivi (simulazione locale)",
+        "stampDuty": "Elenchi bollo A/B (simulazione locale)"
+      },
+      "conservation": {
+        "name": "Conservazione digitale",
+        "description": "Conservazione a norma non disponibile nella demo."
+      }
+    }
+  }
+}
