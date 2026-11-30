@@ -51,44 +51,20 @@ CDK publishes the container under a content-derived tag in the existing bootstra
 
 ## Synthesis, review and deployment
 
-Production plans and deploys of this stack go through `npm run deploy:prod -- plan --stacks SdiTest` (see the [deploy profile](README.md#production-deploy-profile-and-preflight)); `infra/deploy/prod.context.json` carries the context below, and SdiTest changes always need the owner's approval of the saved diff. The commands in this section document what that script runs.
+Production plans and deploys of this stack go only through `npm run deploy:prod` (see the [deploy profile](README.md#production-deploy-profile-and-preflight)). [`infra/deploy/prod.context.json`](deploy/prod.context.json) carries the complete production context (stage, demo and tenant flags, domain trio) and the gateway context: `sdiGateway=true`, `sdiServerCertificateArn`, `sdiTruststoreBucketName`, `sdiTruststoreKey=sdi/test/trust/CAEntratetest.pem`, `sdiTruststoreVersion`, `sdiTestPeerSha256` and `sdiProviderContext=dlt-viaggi`. Those are the reviewed resource identifiers recorded above; the tests use deliberately fictional identifiers that must never be deployed. Do not run `cdk synth`, `cdk diff` or `cdk deploy` against production by hand: a hand-typed `stage=prod` synthesis is refused, and the tool's preflight, frozen assembly and approval checks would be skipped.
 
-Supply the complete existing production context on every review/deployment, plus the gateway context below. Use real reviewed resource identifiers; the tests use deliberately fictional identifiers that must never be deployed.
-
-```bash
-OPENFATTURE_PROD_CONTEXT=(
-  -c stage=prod -c publicDemo=true -c multiTenant=true
-  -c domainName=openfatture.com
-  -c hostedZoneId=Z0205029353SA9C8BO1GN
-  -c certificateArn=arn:aws:acm:us-east-1:509581811464:certificate/1cd10045-fa13-4a9e-8cc9-18e8b0db43c4
-)
-OPENFATTURE_SDI_CONTEXT=(
-  -c sdiGateway=true
-  -c sdiServerCertificateArn="$OPENFATTURE_SDI_SERVER_CERT_ARN"
-  -c sdiTruststoreBucketName="$OPENFATTURE_SDI_CA_BUCKET"
-  -c sdiTruststoreKey=sdi/test/trust/CAEntratetest.pem
-  -c sdiTruststoreVersion="$OPENFATTURE_SDI_CA_VERSION"
-  -c sdiTestPeerSha256=61d7b06c3abbac6ebe6163461705208ea1478581cb66e09a11a1a6c4220a0bbb
-  -c sdiProviderContext=dlt-viaggi
-)
-```
-
-The optional application metadata requires both `-c sdiOperatorTenantId=dlt-viaggi` and `-c sdiReadinessFile=/absolute/private/path/operator-readiness.json`. The file must satisfy `sdiOperatorReadinessSchema` in `packages/domain/src/index.ts`, contain only public metadata, and be at most 16 KiB. It must never contain PEM, credentials or private key paths. Strict parsing rejects unknown fields and production enablement. Keep both contexts on future application deployments; omitting both removes the operator metadata. Stored company membership is still required to see that company's readiness; setting metadata does not provision a company or grant access.
+The optional application metadata requires both `sdiOperatorTenantId=dlt-viaggi` (in the profile) and the readiness file, supplied as `OPENFATTURE_SDI_READINESS_FILE=/absolute/private/path/operator-readiness.json` and never committed. The file must satisfy `sdiOperatorReadinessSchema` in `packages/domain/src/index.ts`, contain only public metadata, and be at most 16 KiB. It must never contain PEM, credentials or private key paths. Strict parsing rejects unknown fields and production enablement. The profile keeps both values on every application deployment, and the deploy tooling requires the variable, so the operator metadata cannot be dropped by omission. Stored company membership is still required to see that company's readiness; setting metadata does not provision a company or grant access.
 
 ```bash
 npm run typecheck --workspace @openfatture/infra
 npm run test --workspace @openfatture/infra
-cd infra
-AWS_PROFILE=dlt AWS_REGION=eu-south-1 npx cdk synth '*' --strict \
-  "${OPENFATTURE_PROD_CONTEXT[@]}" "${OPENFATTURE_SDI_CONTEXT[@]}" \
-  --output /tmp/openfatture-sdi-reviewed
-AWS_PROFILE=dlt AWS_REGION=eu-south-1 npx cdk diff '*' \
-  --app /tmp/openfatture-sdi-reviewed --no-change-set
+export AWS_PROFILE=dlt OPENFATTURE_SDI_READINESS_FILE=/absolute/private/path/operator-readiness.json
+npm run deploy:prod -- plan --stacks SdiTest
 ```
 
-Check the frozen assembly and diff: the new TEST stack is expected; existing data resources must remain unchanged. Readiness metadata changes belong only to the existing API Lambda environment. Verify CA object provenance/version, server certificate hostname/chain/private-key match, peer fingerprint/current expiry and the absence of private material in Docker assets. Synthesis does not validate the remote CA object's contents or actual ACM status.
+Check the frozen assembly in `infra/cdk.out/prod` and the saved `diff.txt`. Existing data resources must remain unchanged; readiness metadata changes belong only to the existing API Lambda environment, in the App stack. Verify CA object provenance/version, server certificate hostname/chain/private-key match, peer fingerprint/current expiry and the absence of private material in the staged Docker asset (`infra/cdk.out/prod/asset.*`). Synthesis does not validate the remote CA object's contents or actual ACM status. SdiTest changes always need the owner's approval of the saved diff.
 
-Only after that review, deploy the same frozen assembly with the normal CloudFormation deployment path (`--hotswap` and `--express` are prohibited here). `cdk deploy '*' --app /tmp/openfatture-sdi-reviewed --outputs-file cdk-outputs.json` creates billable resources and publishes the reviewed container. No code in this guide registers the EPR in the SdI portal or activates a production channel.
+Only after that review does the owner deploy the same frozen assembly, from `origin/main` and at an interactive terminal: `npm run deploy:prod -- deploy --owner-approved <sha256 of diff.txt>`. The tool has no `--hotswap` or `--express`. Under the hood it runs `cdk deploy Openfatture-prod-SdiTest --app infra/cdk.out/prod --exclusively --method change-set --require-approval broadening`, which creates billable resources and publishes the reviewed container. No code in this guide registers the EPR in the SdI portal or activates a production channel.
 
 The two outputs to enter in the **test** channel configuration, after deployment and negative TLS checks, are:
 
@@ -106,7 +82,7 @@ Publication is established when the stack reaches `CREATE_COMPLETE`/`UPDATE_COMP
 3. Check valid TEST SOAP, wrong namespace/operation, malformed base64/MIME, full-size attachment, over-limit attachment, repeat delivery and S3 failure cases against [the integration matrix](../docs/sdi-integration-testing.md). A storage failure must never return a success ACK.
 4. Inspect the isolated test prefix for complete manifests and attachment hashes. Quarantine is intentional: no tenant invoice status or payment should change. Production path probes must return 403 for an otherwise authenticated TLS peer.
 5. Before **5 December 2026**, review the replacement SdI TEST client chain, validity and SHA256 through the official channel. Temporarily pin old and new exact leaf certificates only during an explicitly reviewed overlap. Keep the test CA bundle narrow; update its pinned version only if the reviewed CA changes. Remove the retired pin after the transition.
-6. Repeat strict synth, diff, frozen-assembly deployment and negative/positive TLS checks for every certificate, trust-store or peer-pin change. Imported ACM certificates and the existing CA bucket remain operator-managed. Termination/deletion protection and retained inbox/key/logs require a deliberate cleanup plan to stop recurring receiver costs without losing test evidence.
+6. Repeat the `npm run deploy:prod` plan, the owner-approved deploy of the frozen assembly and the negative/positive TLS checks for every certificate, trust-store or peer-pin change. Imported ACM certificates and the existing CA bucket remain operator-managed. Termination/deletion protection and retained inbox/key/logs require a deliberate cleanup plan to stop recurring receiver costs without losing test evidence.
 
 ## Cost estimate and sources
 
