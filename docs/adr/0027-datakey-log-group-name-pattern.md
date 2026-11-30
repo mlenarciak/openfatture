@@ -8,11 +8,11 @@
 
 ## Context
 
-The `DataKey` KMS key lives in `Openfatture-<stage>-Data`. It encrypts the Ledger table, the Artifacts bucket, the outbox queues and two log groups of the App stack: `ApiLogs` (the API Lambda) and `AccessLogs` (the HTTP API stage). For CloudWatch Logs to use the key, the key policy has a statement for the `logs.<region>.amazonaws.com` service principal. Its condition on `kms:EncryptionContext:aws:logs:arn` says which log groups may use the key.
+The `DataKey` KMS key lives in `Openfatture-<stage>-Data`. It encrypts the Ledger table, the Artifacts bucket, the outbox queues and the log groups of the App stack: `ApiLogs` (the API Lambda), `AccessLogs` (the HTTP API stage) and, since PR-04, `OpsLogs` (the daily ops Lambda) and `WebDeploymentLogs` (the web-asset deployer). For CloudWatch Logs to use the key, the key policy has a statement for the `logs.<region>.amazonaws.com` service principal. Its condition on `kms:EncryptionContext:aws:logs:arn` says which log groups may use the key.
 
 The deployed condition is `ArnLike` on `log-group:*`, so any log group in the account and Region may use the key. Three ways to narrow it were considered:
 
-- **The two log-group ARNs.** The key policy would reference App resources from the Data stack. The App stack already imports from Data, so this is a cross-stack cycle.
+- **The log-group ARNs.** The key policy would reference App resources from the Data stack. The App stack already imports from Data, so this is a cross-stack cycle.
 - **Fixed log-group names.** A new `LogGroupName` replaces a log group. `ApiLogs` and `AccessLogs` are retained, so the old groups would be orphaned and the history split.
 - **A name pattern.** CloudFormation generates physical names as `<stack name>-<logical ID>-<random suffix>`, and every stack is named `Openfatture-<stage>-<Role>`. So every generated log-group name, and every implicit Lambda group `/aws/lambda/<generated function name>`, starts with `Openfatture-<stage>-`. The pattern needs no reference and no rename, and it covers the Lambdas that later PRs add (router, deliverer, worker, ingest, scheduler, triggers).
 
@@ -36,7 +36,7 @@ The deployed condition is `ArnLike` on `log-group:*`, so any log group in the ac
 ## Consequences
 
 - The CloudFormation diff of the Data stack is one in-place update of the `DataKey` key policy: the condition values change. Nothing is replaced and no export changes. The deploy preflight classifies it as a Data change that the owner approves from the saved diff.
-- `ApiLogs` and `AccessLogs` keep their names and their key, and they still match the pattern. The receiver log group of the SdI TEST stack also matches the pattern, but it is not encrypted with the `DataKey`. The SdiTest stack keeps its own `InboxKey` for its inbox.
+- `ApiLogs` and `AccessLogs` keep their names and their key, and they still match the pattern. So do `OpsLogs` and `WebDeploymentLogs`, which PR-04 added with generated names. The receiver log group of the SdI TEST stack also matches the pattern, but it is not encrypted with the `DataKey`. The SdiTest stack keeps its own `InboxKey` for its inbox.
 - Before this change any log group in the account and Region could be associated with the key. The account is shared with other workloads (live-state inventory of 2026-11-30, account context). A group outside the pattern that uses the key would stop ingesting, and its events would become unreadable. The `key-log-groups` gate and the pre-approval check below stop the deploy in that case.
 - The pattern is a naming convention, not proof of ownership. Anyone allowed to create a log group named `Openfatture-<stage>-…` in the account, and to associate the key with it, can still use the key for that log group. IAM permissions on CloudWatch Logs stay the real boundary (see ADR-0001 on the account placement).
 - CloudFormation shortens long generated names by cutting the logical ID and keeping the stack name (production shows `Openfatture-prod-SdiTest-CustomVpcRestrictDefaultS…`). The stack names are short, and the test models this shortening.
@@ -60,7 +60,7 @@ The deployed condition is `ArnLike` on `log-group:*`, so any log group in the ac
    aws logs describe-log-groups --region eu-south-1 --query "logGroups[?kmsKeyId=='$KEY_ARN'].logGroupName" --output text
    ```
 
-   Every name must start with `Openfatture-prod-` or `/aws/lambda/Openfatture-prod-`. The 2026-11-30 inventory lists two: `ApiLogs` and `AccessLogs`. If any other name appears, stop and escalate to the owner. The deploy gate refuses that case too. Record the list (names only) in the PR or in the deploy evidence.
+   Every name must start with `Openfatture-prod-` or `/aws/lambda/Openfatture-prod-`. The 2026-11-30 inventory lists two: `ApiLogs` and `AccessLogs`. Once the PR-04 App stack is deployed, `OpsLogs` and `WebDeploymentLogs` (`Openfatture-prod-App-…`) appear too. If any other name appears, stop and escalate to the owner. The deploy gate refuses that case too. Record the list (names only) in the PR or in the deploy evidence.
 
 ### Verification after the deploy
 
@@ -88,7 +88,7 @@ The `filter-log-events` call prints timestamps only, never log content. Log inge
 
 ## Sintesi (IT)
 
-La chiave KMS `DataKey` dello stack Data cifra anche i gruppi di log `ApiLogs` e `AccessLogs` dello stack App. Finora la sua policy permetteva a CloudWatch Logs di usarla per **qualsiasi** gruppo di log dell'account e della Regione (`log-group:*`). Indicare i due ARN creerebbe un ciclo tra stack, e assegnare nomi fissi sostituirebbe gruppi di log conservati. Per questo la condizione si restringe **per nome**: `log-group:Openfatture-<stage>-*` e `log-group:/aws/lambda/Openfatture-<stage>-*`.
+La chiave KMS `DataKey` dello stack Data cifra anche i gruppi di log `ApiLogs` e `AccessLogs` dello stack App (e, da PR-04, `OpsLogs` e `WebDeploymentLogs`). Finora la sua policy permetteva a CloudWatch Logs di usarla per **qualsiasi** gruppo di log dell'account e della Regione (`log-group:*`). Indicare gli ARN dei gruppi creerebbe un ciclo tra stack, e assegnare nomi fissi sostituirebbe gruppi di log conservati. Per questo la condizione si restringe **per nome**: `log-group:Openfatture-<stage>-*` e `log-group:/aws/lambda/Openfatture-<stage>-*`.
 
 I nomi generati da CloudFormation iniziano sempre con il nome dello stack. Basta quindi lasciare i nomi generati oppure, per un nome esplicito, usare il prefisso `Openfatture-<stage>-` (o `/aws/lambda/Openfatture-<stage>-` per un gruppo Lambda). Gli stack Data e App rifiutano già al synth un nome senza questo prefisso. L'istruzione si trova ora accanto alla chiave in `infra/src/data-stack.ts`. Il test `infra/test/log-groups.test.ts` elenca ogni gruppo di log di ogni stack: le risorse di log, le proprietà che nominano un gruppo, ogni ARN di gruppo (per esempio la destinazione dei log di accesso) e i gruppi impliciti delle Lambda. Fallisce se un gruppo non rispetta lo schema, o se un'altra istruzione della policy raggiunge CloudWatch Logs.
 

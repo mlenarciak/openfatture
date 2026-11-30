@@ -21,7 +21,7 @@ writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Open
 /** The dev stage, synthesized from plain context (it has no deploy profile and no SdI TEST stack). */
 function synthDev(mutate?: (stacks: ReturnType<typeof buildOpenfattureApp>) => void) {
   const app = new App({ outdir: tmp('dev-synth'), context: { stage: 'dev' } });
-  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { webDirectory, apiCode: inlineApi() });
+  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { webDirectory, apiCode: inlineApi(), opsCode: inlineApi() });
   mutate?.(stacks);
   return Object.fromEntries(app.synth().stacks.map(stack => [stack.stackName, stack.template as Template]));
 }
@@ -92,7 +92,14 @@ for (const { stage, env, templates } of stages) {
     const kinds = uses.map(use => use.source);
     assert.ok(kinds.some(source => /^ApiLogs[0-9A-F]{8}$/.test(source)) && kinds.some(source => /^AccessLogs[0-9A-F]{8}$/.test(source)), 'the API and access log groups are enumerated');
     assert.ok(kinds.some(source => source.endsWith('AccessLogSettings.DestinationArn')), 'the access-log destination of the HTTP API stage is enumerated');
-    assert.ok(kinds.some(source => source.endsWith('(implicit Lambda group)')), 'implicit Lambda groups are enumerated');
+    // Every Lambda function's group is enumerated: its LoggingConfig.LogGroup, or else its implicit /aws/lambda/ group.
+    const functions = Object.entries(templates).flatMap(([stack, template]) => Object.entries(template.Resources ?? {}).filter(([, resource]) => resource.Type === 'AWS::Lambda::Function').map(([id]) => ({ stack, id })));
+    assert.ok(functions.length > 0, 'the stacks have Lambda functions');
+    for (const { stack, id } of functions) {
+      assert.ok(uses.some(use => use.stack === stack && (use.source === `${id}.LoggingConfig.LogGroup` || use.source === `${id} (implicit Lambda group)`)), `${stack}/${id}: its log group is enumerated`);
+    }
+    // The SdI TEST stack's CDK custom-resource provider writes to its implicit group (the dev stage has no such function).
+    if (stage === 'prod') assert.ok(kinds.some(source => source.endsWith('(implicit Lambda group)')), 'implicit Lambda groups are enumerated');
     if (stage === 'prod') assert.ok(kinds.some(source => /^ReceiverLogs[0-9A-F]{8}$/.test(source)) && kinds.some(source => source.endsWith('awslogs-group')), 'the SdI TEST receiver group is enumerated');
   });
 }
