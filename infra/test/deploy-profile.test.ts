@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { contextArguments, loadDeployProfile, redact } from '../src/deploy-profile.js';
+import { profileFile, syntheticReadinessFile } from './support/synth-profile.js';
+
+const readiness = syntheticReadinessFile();
+const env = { OPENFATTURE_SDI_READINESS_FILE: readiness };
+const original = JSON.parse(readFileSync(profileFile, 'utf8'));
+function variant(change: (profile: any) => void) {
+  const profile = structuredClone(original);
+  change(profile);
+  const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'openfatture-profile-')), 'profile.json');
+  writeFileSync(file, JSON.stringify(profile));
+  return file;
+}
+
+test('the production profile carries the complete context of the deployment records (R9)', () => {
+  const profile = loadDeployProfile(profileFile, env);
+  assert.equal(profile.stage, 'prod');
+  assert.deepEqual(profile.stacks, ['Openfatture-prod-Data', 'Openfatture-prod-App', 'Openfatture-prod-SdiTest']);
+  for (const key of ['publicDemo', 'multiTenant', 'domainName', 'hostedZoneId', 'certificateArn', 'sdiGateway', 'sdiOperatorTenantId']) assert.ok(profile.context[key], key);
+  assert.equal(profile.context.sdiReadinessFile, readiness);
+  assert.equal(profile.context.alarmEmail, undefined, 'optional environment values are omitted when unset');
+  const args = contextArguments(profile);
+  assert.ok(args.join(' ').includes('-c stage=prod') && args.join(' ').includes('-c publicDemo=true') && args.join(' ').includes('-c domainName=openfatture.com'));
+  // The SdI TEST trust stays exactly as reviewed in the runbook; PR-06 changes both together.
+  const runbook = readFileSync(path.resolve(path.dirname(profileFile), '../SDI-TEST-GATEWAY.md'), 'utf8');
+  for (const key of ['sdiTestPeerSha256', 'sdiTruststoreVersion', 'sdiServerCertificateArn', 'sdiTruststoreBucketName']) assert.ok(runbook.includes(profile.context[key]), `${key} matches infra/SDI-TEST-GATEWAY.md`);
+});
+
+test('private values come only from the environment and are redacted from saved diffs', () => {
+  assert.throws(() => loadDeployProfile(profileFile, {}), /OPENFATTURE_SDI_READINESS_FILE/);
+  const profile = loadDeployProfile(profileFile, { ...env, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' });
+  assert.equal(profile.context.alarmEmail, 'alarms@example.invalid');
+  assert.equal(redact('Endpoint: alarms@example.invalid', profile), 'Endpoint: <OPENFATTURE_ALARM_EMAIL>');
+  // An earlier value still in the deployed template is not in the environment any more: patterns catch it.
+  assert.equal(redact('[-] Endpoint: previous.owner@example.invalid', profile), '[-] Endpoint: <redacted e-mail>');
+  assert.equal(redact('file /home/alice/readiness.json and /root/ops/readiness.json', profile, '/root'), 'file <home>/readiness.json and <home>/ops/readiness.json');
+  assert.equal(redact('image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root', profile), 'image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root');
+  assert.deepEqual(profile.environment, [
+    { key: 'sdiReadinessFile', variable: 'OPENFATTURE_SDI_READINESS_FILE', required: true, set: true },
+    { key: 'alarmEmail', variable: 'OPENFATTURE_ALARM_EMAIL', required: false, set: true },
+  ]);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.alarmEmail = 'x'; }), env), /must come from environmentContext/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiOperatorTenantId = 'ops@example.invalid'; }), env), /e-mail address or key material/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.environmentContext.alarmEmail.variable = 'HOME'; }), env), /OPENFATTURE_/);
+});
+
+test('the loader rejects drifted or incomplete profiles before any AWS call', () => {
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.publicDemo = 'yes'; }), env), /publicDemo must be true or false/);
+  assert.throws(() => loadDeployProfile(variant(p => { delete p.context.certificateArn; }), env), /supplied together/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.unknownFlag = true; }), env), /unknown context key unknownFlag/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.stacks = ['Openfatture-prod-Data', 'Openfatture-prod-App']; }), env), /must include Openfatture-prod-SdiTest/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.stacks.push('OtherProject-Data'); }), env), /Openfatture-prod-\* stacks/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.account = '1234'; }), env), /12-digit/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.stage = 'staging'; }), env), /stage must be dev or prod/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = 'not-a-pin'; }), env), /sdiTestPeerSha256/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.ownerPrincipalArns = ['owner']; }), env), /ownerPrincipalArns/);
+  assert.deepEqual(loadDeployProfile(variant(p => { p.ownerPrincipalArns = ['arn:aws:sts::509581811464:assumed-role/Owner/']; }), env).ownerPrincipalArns, ['arn:aws:sts::509581811464:assumed-role/Owner/']);
+});

@@ -1,0 +1,23 @@
+Stack Openfatture-prod-Data
+Resources
+[~] AWS::DynamoDB::Table Ledger LedgerB7379752 replace
+ └─ [~] KeySchema (requires replacement)
+     └─ @@ -4,7 +4,7 @@
+        [ ]     "KeyType": "HASH"
+        [ ]   },
+        [ ]   {
+        [-]     "AttributeName": "sk2",
+        [+]     "AttributeName": "sk",
+        [ ]     "KeyType": "RANGE"
+        [ ]   }
+        [ ] ]
+[~] AWS::Cognito::UserPool Users Users0A0EEA89
+ └─ [-] UsernameConfiguration
+     └─ {"CaseSensitive":true}
+[-] AWS::S3::Bucket Artifacts Artifacts82DD59A1 orphan
+
+Outputs
+[+] Output Exports/Output{"Ref":"Outbox27BBF20A"} ExportsOutputRefOutbox27BBF20A8B5CB5A0: {"Value":{"Ref":"Outbox27BBF20A"},"Export":{"Name":"Openfatture-prod-Data:ExportsOutputRefOutbox27BBF20A8B5CB5A0"}}
+
+Stack Openfatture-prod-App
+There were no differences

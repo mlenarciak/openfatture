@@ -1,0 +1,15 @@
+{
+  "Description": "Synthetic Data stack (offline fixture; account 111111111111 is fictional)",
+  "Resources": {
+    "DataKey17AFBB84": { "Type": "AWS::KMS::Key", "Properties": { "EnableKeyRotation": true, "KeyPolicy": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "AWS": "arn:aws:iam::111111111111:root" }, "Action": "kms:*", "Resource": "*" }] } }, "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain", "Metadata": { "aws:cdk:path": "Openfatture-prod-Data/DataKey/Resource" } },
+    "LedgerB7379752": { "Type": "AWS::DynamoDB::Table", "Properties": { "AttributeDefinitions": [{ "AttributeName": "pk", "AttributeType": "S" }, { "AttributeName": "sk", "AttributeType": "S" }], "BillingMode": "PAY_PER_REQUEST", "DeletionProtectionEnabled": true, "KeySchema": [{ "AttributeName": "pk", "KeyType": "HASH" }, { "AttributeName": "sk", "KeyType": "RANGE" }] }, "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain", "Metadata": { "aws:cdk:path": "Openfatture-prod-Data/Ledger/Resource" } },
+    "Artifacts82DD59A1": { "Type": "AWS::S3::Bucket", "Properties": { "VersioningConfiguration": { "Status": "Enabled" } }, "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain", "Metadata": { "aws:cdk:path": "Openfatture-prod-Data/Artifacts/Resource" } },
+    "Users0A0EEA89": { "Type": "AWS::Cognito::UserPool", "Properties": { "UsernameAttributes": ["email"], "AdminCreateUserConfig": { "AllowAdminCreateUserOnly": true } }, "DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain", "Metadata": { "aws:cdk:path": "Openfatture-prod-Data/Users/Resource" } },
+    "CDKMetadata": { "Type": "AWS::CDK::Metadata", "Properties": { "Analytics": "v2:deflate64:fixture" } }
+  },
+  "Outputs": {
+    "ExportsOutputRefLedgerB73797523D89D608": { "Value": { "Ref": "LedgerB7379752" }, "Export": { "Name": "Openfatture-prod-Data:ExportsOutputRefLedgerB73797523D89D608" } },
+    "ExportsOutputRefUsers0A0EEA89A1309EA5": { "Value": { "Ref": "Users0A0EEA89" }, "Export": { "Name": "Openfatture-prod-Data:ExportsOutputRefUsers0A0EEA89A1309EA5" } },
+    "ExportsOutputRefArtifacts82DD59A14F4A635A": { "Value": { "Ref": "Artifacts82DD59A1" }, "Export": { "Name": "Openfatture-prod-Data:ExportsOutputRefArtifacts82DD59A14F4A635A" } }
+  }
+}

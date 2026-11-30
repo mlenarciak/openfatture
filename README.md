@@ -80,7 +80,7 @@ AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:deploy -- -c stage=dev
 
 The deployment outputs the web URL, API URL, user pool and table identifiers. Invite a Cognito user and provision an empty company linked to that user's `sub` using the [API onboarding instructions](apps/api/README.md). Do not seed production with demonstration invoice data.
 
-Enable the public browser demo with `-c publicDemo=true` on **synth, diff and deploy**. It defaults to disabled for self-hosted deployments and does not alter API authorization. Keep the flag on subsequent deployments of the public OpenFatture instance.
+Enable the public browser demo with `-c publicDemo=true` on **synth, diff and deploy**. It defaults to disabled for self-hosted deployments and does not alter API authorization. The public OpenFatture instance records it, with the rest of its context, in `infra/deploy/prod.context.json` and deploys only through `npm run deploy:prod` ([infra/README.md](infra/README.md#production-deploy-profile-and-preflight)); a hand-typed `-c stage=prod` deploy is refused.
 
 ## Commands and layout
 
