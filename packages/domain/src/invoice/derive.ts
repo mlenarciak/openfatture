@@ -6,7 +6,8 @@
  * back (a GET representation, or a JSON Merge Patch applied to it). It strips derived lines and notes
  * (with a warning) and the output-only fields first, so `derive(derive(x)) = derive(x)`. A value the
  * client sends always wins over a default: the round-trip markers `vat_source` and `date_source` only
- * keep a value that still equals the default floating.
+ * keep a value the engine could have defaulted floating (for RF19 a regime VAT of the customer the
+ * representation was derived for, or of today's, so a draft follows a customer or U-05 change).
  *
  * **Evaluation order** (FISC-02), fixed and tested:
  * 1. normalise lines and compute each `PrezzoTotale`;
@@ -28,7 +29,8 @@
  * Natura, esigibilità, the professional's cassa and withholding, REA, N6.x reverse charge; see
  * `derive-rf01.ts` and `advisories-eu.ts`). What is not derived yet fails closed with
  * `derivation.feature_pending`: a business forfettario's invoices to EU businesses (goods or
- * services), and verbatim `fatturapa_overrides` (PR-13). Every derived field appends a
+ * services, roadmap §8.3 BL-01), an RF01 line defaulted toward a business abroad (BL-02), and
+ * verbatim `fatturapa_overrides` (PR-13). Every derived field appends a
  * `defaults_applied` entry; `validateL3` adds the advisories.
  *
  * Issue pointers point into the request (`target: 'input'`, with the client's own line and note
@@ -38,13 +40,13 @@
 import { addDays, type CivilDate } from '../civil-date.js';
 import type { Natura } from '../codes/natura.js';
 import { DecimalError, amountSchema, applyPercentage, compareDecimals, decimalToUnits, sumAmounts, unitsToDecimal, type Decimal } from '../money.js';
-import { courtesyCopyEnabled, foreignConsumerCodiceFiscale, isForeignParty, partySchema, type Party } from '../parties.js';
+import { courtesyCopyEnabled, foreignConsumerCodiceFiscale, isForeignParty, isWithholdingAgent, partySchema, type Party } from '../parties.js';
 import { legalFormEntry } from '../legal-forms.js';
 import { FORFETTARIO_DEFAULTS, healthQuestionPending, WITHHOLDING_CAUSALE_DEFAULT, type CockpitProfile, type InvoiceCriticalProfile } from '../profile.js';
 import { findSdiRuleSet, type AdapterId, type RulePack, type WordingOption } from '../rule-pack.js';
 import { sanitizeText } from '../sanitize.js';
-import { euServicesSettings, isEuBusiness } from './advisories-eu.js';
-import { cassaGroups, decideWithholding, duplicateWithholdingTypes, isFeeLine, isReverseCharge, reaRequired, reverseChargeSplitPayment, withholdingTaxes, type CassaGroup } from './derive-rf01.js';
+import { euServicesSettings, isEuBusiness, isForfettarioEuServices } from './advisories-eu.js';
+import { cassaGroups, decideWithholding, duplicateWithholdingTypes, hasFees, isFeeLine, isReverseCharge, reaRequired, reverseChargeSplitPayment, withholdingTaxes, withholdingTypeCheck, type CassaGroup } from './derive-rf01.js';
 import { defaultApplied, type DefaultApplied, type DefaultAppliedSetting, type DerivationRuleId } from './explain.js';
 import { invoiceIssue, schemaIssue, type InvoiceIssue, type InvoiceIssueExtra } from './issues.js';
 import {
@@ -88,6 +90,8 @@ export interface DeriveResult {
 
 const ZERO: Decimal = '0.00';
 const RF19_NATURES: readonly Natura[] = ['N2.2', 'N2.1', 'N1'];
+/** The VATs an RF19 line can be defaulted to: N2.2, or N2.1 for an EU business per U-05. */
+const RF19_REGIME_VATS: readonly LineVat[] = Object.freeze([{ rate: '0.00', nature: 'N2.2' }, { rate: '0.00', nature: 'N2.1' }]);
 const isZeroRate = (rate: Decimal) => compareDecimals(rate, ZERO, 'percentage') === 0;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const sameVat = (a: LineVat, b: LineVat) => compareDecimals(a.rate, b.rate, 'percentage') === 0 && a.nature === b.nature && a.legal_reference === b.legal_reference;
@@ -109,7 +113,9 @@ export function rulesVersionFor(rules: RulePack, date: CivilDate, today: CivilDa
 interface Origins {
   readonly lines: readonly number[];
   readonly notes: readonly number[];
-  readonly provided: readonly { readonly amount?: unknown; readonly counts_as_revenue?: unknown }[];
+  readonly provided: readonly { readonly amount?: unknown; readonly counts_as_revenue?: unknown; readonly withholding?: unknown }[];
+  /** A representation's `customer_details` (output only): the customer it was derived for, which says what its regime VAT could have been. */
+  readonly previous_customer?: unknown;
 }
 const NO_ORIGINS: Origins = { lines: [], notes: [], provided: [] };
 
@@ -123,6 +129,8 @@ class Derivation {
   constructor(readonly context: DeriveContext, readonly origins: Origins = NO_ORIGINS) {}
 
   apply(rule: DerivationRuleId, pointer: string, extra: Parameters<typeof defaultApplied>[2] = {}) { this.defaults.push(defaultApplied(rule, pointer, extra)); }
+  /** The U-05 setting (a forfettario's Natura for services to an EU business), for `defaults_applied`. */
+  u05(nature: UncertaintyValue) { return this.profile('U-05', nature, FORFETTARIO_DEFAULTS.eu_services_nature); }
   error(code: InvoiceIssue['code'], pointer: string, params?: Record<string, unknown>, extra: Omit<InvoiceIssueExtra, 'params'> = {}) { this.errors.push(invoiceIssue(code, 'error', pointer, { ...extra, ...(params ? { params } : {}) })); }
   warn(code: InvoiceIssue['code'], pointer: string, params?: Record<string, unknown>, extra: Omit<InvoiceIssueExtra, 'params'> = {}) { this.warnings.push(invoiceIssue(code, 'warning', pointer, { ...extra, ...(params ? { params } : {}) })); }
   /** The request pointer of the parsed line at `index` (derived lines in the request count). */
@@ -162,8 +170,8 @@ function stripOutput(raw: unknown) {
   const errors: InvoiceIssue[] = [];
   const lines: number[] = [];
   const notes: number[] = [];
-  const provided: Array<{ amount?: unknown; counts_as_revenue?: unknown }> = [];
-  if (!isObject(raw)) return { payload: raw, stripped, errors, origins: { lines, notes, provided } };
+  const provided: Array<{ amount?: unknown; counts_as_revenue?: unknown; withholding?: unknown }> = [];
+  if (!isObject(raw)) return { payload: raw, stripped, errors, origins: { lines, notes, provided } as Origins };
   const payload: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) if (!(INVOICE_OUTPUT_FIELDS as readonly string[]).includes(key)) payload[key] = value;
   // The per-invoice overrides moved under `overrides`: an old-style field is refused, never ignored.
@@ -174,13 +182,13 @@ function stripOutput(raw: unknown) {
       if (isObject(line) && line.derived === true) { stripped.push(`/lines/${index}`); return []; }
       lines.push(index);
       if (!isObject(line)) { provided.push({}); return [line]; }
-      const { number: _number, amount, counts_as_revenue, withholding: _withholding, derived, derived_by: _derivedBy, ...rest } = line;
+      const { number: _number, amount, counts_as_revenue, withholding, derived, derived_by: _derivedBy, ...rest } = line;
       if (derived !== undefined && derived !== false) rest.derived = derived;
       if (typeof rest.kind === 'string' && (derivedLineKinds as readonly string[]).includes(rest.kind)) {
         errors.push(invoiceIssue('line.kind_derived_only', 'error', `/lines/${index}/kind`, { params: { kind: rest.kind } }));
         delete rest.kind;
       }
-      provided.push({ amount, counts_as_revenue });
+      provided.push({ amount, counts_as_revenue, withholding });
       return [rest];
     });
   }
@@ -194,7 +202,7 @@ function stripOutput(raw: unknown) {
     });
   }
   if (isObject(raw.payment) && 'amount' in raw.payment) payload.payment = (({ amount: _amount, ...terms }) => terms)(raw.payment);
-  return { payload, stripped, errors, origins: { lines, notes, provided } };
+  return { payload, stripped, errors, origins: { lines, notes, provided, ...(raw.customer_details !== undefined ? { previous_customer: raw.customer_details } : {}) } as Origins };
 }
 
 /** Strips, checks the size and parses an input once: what `derive()` and `solveTargetTotal()` share. */
@@ -283,47 +291,87 @@ function customerTaxIds(customer: Party, run: Derivation): CustomerTaxIds | unde
 interface SocialSecurityPlan {
   readonly type: SocialSecurityEntry['type'];
   readonly rate: Decimal;
-  /** RF19: one block in the regime's VAT. Absent for RF01: one block per VAT rate and Natura of the fees (`cassaGroups`). */
-  readonly vat?: LineVat;
   readonly encoding: 'cassa_block' | 'line';
   /** Ritenuta = SI on the block. */
   readonly withholding: boolean;
+  /** Records the plan's `defaults_applied` entries: only when the invoice has a block, that is a fee to charge it on. */
+  readonly record: () => void;
 }
 
-/** Step 2: which social-security contribution this invoice carries, if any. `withheld`: the invoice has a withholding (RF01). */
-function socialSecurityPlan(input: InvoiceInput, run: Derivation, regime: 'RF01' | 'RF19', regimeVat: LineVat, withheld: boolean): SocialSecurityPlan | undefined {
+/**
+ * Step 2: which social-security contribution this invoice carries, if any. `withheld`: the invoice has
+ * a withholding (RF01). The blocks come from the fees, one per VAT rate and Natura (`cassaGroups` for
+ * RF01, `forfettarioGroups` for RF19), so a block follows the VAT of the services it is charged on.
+ */
+function socialSecurityPlan(input: InvoiceInput, run: Derivation, regime: 'RF01' | 'RF19', withheld: boolean): SocialSecurityPlan | undefined {
   const { profile } = run.context;
   const { rules } = run;
   const override = input.overrides?.social_security?.recharge;
   if (override !== undefined) run.apply('social_security.override', '/social_security', { value: override });
   if (regime === 'RF01') {
     // The professional's cassa (or the 4% INPS recharge, TC22): only professional activity has one.
-    const cassa = profile.activity_kind === 'professional' ? profile.ordinario?.cassa : undefined;
+    const professional = profile.activity_kind === 'professional';
+    const cassa = professional ? profile.ordinario?.cassa : undefined;
     if (override === false) return undefined;
     if (!cassa) {
-      if (override === true) run.error('social_security.recharge_not_available', '/overrides/social_security/recharge');
+      // A professional adds the cassa or the 4% INPS recharge in the profile first; a business activity has none.
+      if (override === true) run.error('social_security.recharge_not_available', '/overrides/social_security/recharge', professional ? { reason: 'rf01_profile', regime, profile_pointer: '/ordinario/cassa' } : undefined);
       return undefined;
     }
-    run.apply('social_security.cassa_professional', '/social_security', { value: cassa });
-    return { type: cassa.type, rate: cassa.rate, encoding: 'cassa_block', withholding: cassa.withholding_on_cassa && withheld };
+    // The 4% INPS recharge is part of the fee, so its block is always in the withholding base [S: L. 662/1996
+    // art. 1 c. 212; R:forfettario §4.7]; an order cassa's contributo integrativo only when the profile says so.
+    const inpsRecharge = cassa.type === 'TC22';
+    return {
+      type: cassa.type, rate: cassa.rate, encoding: 'cassa_block', withholding: withheld && (inpsRecharge || cassa.withholding_on_cassa),
+      record: () => {
+        run.apply('social_security.cassa_professional', '/social_security', { value: cassa });
+        if (withheld && inpsRecharge && !cassa.withholding_on_cassa) run.apply('social_security.inps_recharge_withholding', '/social_security', { value: true });
+      },
+    };
   }
   const settings = profile.forfettario ?? FORFETTARIO_DEFAULTS;
   const inpsEligible = profile.activity_kind === 'professional' && profile.social_security?.scheme === 'gestione_separata';
   const configured = settings.cassa ? 'cassa' : settings.inps_recharge.enabled ? 'inps' : undefined;
   const kind = override === false ? undefined : configured ?? (override === true ? (inpsEligible ? 'inps' : undefined) : undefined);
   if (override === true && kind === undefined) { run.error('social_security.recharge_not_available', '/overrides/social_security/recharge'); return undefined; }
-  // A forfettario's recharge or cassa follows the Natura of the services (N2.2, or the U-05 choice for EU businesses).
   if (kind === 'cassa') {
-    run.apply('social_security.cassa', '/social_security/0', { value: settings.cassa });
-    return { type: settings.cassa!.type, rate: settings.cassa!.rate, vat: regimeVat, encoding: 'cassa_block', withholding: false };
+    const cassa = settings.cassa!;
+    return { type: cassa.type, rate: cassa.rate, encoding: 'cassa_block', withholding: false, record: () => run.apply('social_security.cassa', '/social_security/0', { value: cassa }) };
   }
   if (kind === 'inps') {
     const encoding = run.register('U-06', regime);
-    run.apply('social_security.inps_recharge', '/social_security/0', { value: rules.social_security.inps_recharge_rate.value });
-    run.apply('social_security.encoding', '/social_security/0/encoding', { value: encoding.value, setting: encoding.setting });
-    return { type: 'TC22', rate: rules.social_security.inps_recharge_rate.value, vat: regimeVat, encoding: encoding.value === 'line' ? 'line' : 'cassa_block', withholding: false };
+    const rate = rules.social_security.inps_recharge_rate.value;
+    return {
+      type: 'TC22', rate, encoding: encoding.value === 'line' ? 'line' : 'cassa_block', withholding: false,
+      record: () => {
+        run.apply('social_security.inps_recharge', '/social_security/0', { value: rate });
+        run.apply('social_security.encoding', '/social_security/0/encoding', { value: encoding.value, setting: encoding.setting });
+      },
+    };
   }
   return undefined;
+}
+
+type ClientLine = Omit<InvoiceDocumentLine, 'number' | 'withholding'>;
+
+/**
+ * RF19: the recharge or cassa base per Natura of the services it is charged on (N2.2, or N2.1), in
+ * order of first appearance, so a block never takes a Natura its services do not have. Another revenue
+ * line (an explicit N1) counts in the regime's group, as before. `from_regime`: the group's Natura is
+ * the regime's (a defaulted line), which for an EU business is the U-05 choice.
+ */
+function forfettarioGroups(lines: readonly ClientLine[], regimeVat: LineVat): Array<CassaGroup & { readonly from_regime: boolean }> {
+  const groups = new Map<string, { vat: LineVat; amounts: Decimal[]; from_regime: boolean }>();
+  for (const line of lines) {
+    if (!line.counts_as_revenue) continue;
+    const own = line.vat.nature === 'N2.1' || line.vat.nature === 'N2.2' ? line.vat.nature : undefined;
+    const nature = own ?? regimeVat.nature!;
+    const group = groups.get(nature) ?? { vat: { rate: ZERO, nature }, amounts: [], from_regime: false };
+    group.amounts.push(line.amount);
+    if (own === undefined || line.vat_source === 'regime') group.from_regime = true;
+    groups.set(nature, group);
+  }
+  return [...groups.values()].map(({ vat, amounts, from_regime }) => ({ vat, base: sumAmounts(amounts), from_regime }));
 }
 
 /** The wording variant in effect for the invoice date: from 2027 the commercialista's U-01 choice. */
@@ -333,11 +381,17 @@ function wordingOption(run: Derivation, hasDualCitation: boolean): { option: Wor
   return { option: choice.value === 'dual_citation' ? 'dual_citation' : 'keep_2026_wording', setting: choice.setting };
 }
 
-/** The VAT the client gave explicitly: any `vat`, unless its round-trip marker says it was defaulted and it still equals the default. */
-function explicitVat(line: InvoiceInput['lines'][number], defaultVat: LineVat): LineVat | undefined {
+/**
+ * The VAT the client gave explicitly: any `vat`, unless its round-trip marker says it was defaulted and
+ * it is one the engine could have defaulted (`floating`: for RF19 a regime VAT of the previous or the
+ * current customer, for RF01 the profile default), so a draft sent back follows a change of customer,
+ * profile or U-05 while an edited VAT stays explicit.
+ */
+function explicitVat(line: InvoiceInput['lines'][number], floating: readonly LineVat[]): LineVat | undefined {
   if (!line.vat) return undefined;
-  if ((line.vat_source === 'default' || line.vat_source === 'regime') && sameVat(line.vat, defaultVat)) return undefined;
-  return line.vat;
+  const vat = line.vat;
+  if ((line.vat_source === 'default' || line.vat_source === 'regime') && floating.some(candidate => sameVat(vat, candidate))) return undefined;
+  return vat;
 }
 
 /** Runs a step that sums amounts: a value beyond the 11 integer digits of an amount is `totals.amount_out_of_range`, never a thrown error. */
@@ -415,23 +469,31 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   if (healthBlocked) run.apply('delivery.sdi_blocked_health', '/sdi_blocked', { value: true, setting: run.profile('U-18', true, null) });
   else if (privateCustomer && healthQuestionPending(profile)) run.error('delivery.health_question_pending', '/customer', { profile_pointer: '/health_professional', cassa: profile.social_security?.cassa }, { uncertainty: 'U-18' });
   // A forfettario's services to an EU business (FISC-04): the U-05 Natura, the U-20 Causale and the
-  // VIES/Intrastat advisories. A business activity may sell goods instead, which it cannot tell apart yet.
+  // VIES/Intrastat advisories, for a professional only. A business activity may sell goods instead,
+  // which the engine cannot tell apart yet: refused, with none of the services' defaults (BL-01).
   const euCustomer = forfettario && isEuBusiness(customer) ? customer : undefined;
-  const eu = euCustomer ? euServicesSettings(profile.forfettario) : undefined;
-  if (euCustomer && profile.activity_kind !== 'professional') run.error('derivation.feature_pending', '/customer', { feature: 'rf19_eu_b2b_business', planned_in: 'backlog', country: euCustomer.country });
+  if (euCustomer && profile.activity_kind !== 'professional') run.error('derivation.feature_pending', '/customer', { feature: 'rf19_eu_b2b_business', planned_in: 'BL-01', country: euCustomer.country });
+  const eu = isForfettarioEuServices(profile, customer) ? euServicesSettings(profile.forfettario) : undefined;
+  // RF01 toward a business abroad: services are usually N2.1 and goods to the EU N3.2, never the profile rate (BL-02).
+  const foreignBusiness = !forfettario && customer.type === 'foreign_business' ? customer : undefined;
   const tax_ids = customerTaxIds(customer, run);
   // The withholding depends on the profile, the customer and the override only: decided here, computed at step 7.
   const withholding = forfettario ? undefined : decideWithholding(profile, customer, input.overrides?.withholding);
-  const withheld = (withholding?.terms.length ?? 0) > 0;
 
   // Step 1: lines
   const regimeVat: LineVat = { rate: ZERO, nature: eu?.nature ?? 'N2.2' };
   const defaultVat: LineVat = forfettario ? regimeVat : { rate: profile.ordinario?.vat_default_rate ?? rules.vat.rates.value[0]! };
-  const lines: Array<Omit<InvoiceDocumentLine, 'number'>> = [];
+  // A `vat_source: 'regime'` line sent back floats when its VAT is a regime VAT of the customer it was
+  // derived for (any U-05 choice, so N2.1 too for an EU business) or of today's: the draft follows a change
+  // of customer or U-05. Any other VAT is an edit and stays explicit, so it is checked.
+  const previous = forfettario && run.origins.previous_customer !== undefined ? partySchema.safeParse(run.origins.previous_customer) : undefined;
+  const previousEu = previous?.success === true && isEuBusiness(previous.data);
+  const floating: readonly LineVat[] = !forfettario ? [defaultVat] : previous?.success ? [regimeVat, ...RF19_REGIME_VATS.filter(vat => previousEu || vat.nature === 'N2.2')] : [regimeVat];
+  const lines: ClientLine[] = [];
   for (const [index, line] of input.lines.entries()) {
     const pointer = run.linePointer(index);
     const kind = line.kind ?? 'standard';
-    const explicit = explicitVat(line, defaultVat);
+    const explicit = explicitVat(line, floating);
     let vat: LineVat;
     let vat_source: VatSource;
     if (explicit) {
@@ -443,19 +505,24 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
         else if (explicit.nature && !RF19_NATURES.includes(explicit.nature)) run.error('regime.rf19.nature_not_allowed', `${pointer}/vat/nature`, { nature: explicit.nature, allowed: [...RF19_NATURES] });
         else if (explicit.nature === 'N2.1' && !isForeignParty(customer)) run.error('regime.rf19.nature_requires_foreign_customer', `${pointer}/vat/nature`, { nature: 'N2.1', customer_type: customer.type });
       } else {
-        // Reverse charge: the customer self-assesses the VAT under the norm the invoice cites (art. 17 c. 5 DPR 633/1972).
-        if (isReverseCharge(explicit.nature) && explicit.legal_reference === undefined) run.error('vat.reverse_charge_reference_required', `${pointer}/vat/legal_reference`, { nature: explicit.nature });
+        // Reverse charge: an Italian business self-assesses the VAT under the norm the invoice cites (art. 17 c. 5 DPR 633/1972).
+        if (isReverseCharge(explicit.nature)) {
+          const example = rules.vat.reverse_charge_reference_example.value;
+          if (explicit.legal_reference === undefined) run.error('vat.reverse_charge_reference_required', `${pointer}/vat/legal_reference`, { nature: explicit.nature, ...(example !== null ? { example } : { reason: 'tu_iva' }) });
+          if (customer.type !== 'it_business') run.error('vat.reverse_charge_customer_not_taxable', `${pointer}/vat/nature`, { nature: explicit.nature, customer_type: customer.type });
+        }
         if (!isZeroRate(vat.rate) && !rules.vat.rates.value.includes(vat.rate)) run.warn('vat.rate_unusual', `${pointer}/vat/rate`, { rate: vat.rate, rates: [...rules.vat.rates.value] });
       }
     } else if (forfettario) {
       vat = regimeVat;
       vat_source = 'regime';
-      if (eu) run.apply('regime.rf19.eu_services_nature', `/lines/${index}/vat`, { value: vat, setting: run.profile('U-05', eu.nature, FORFETTARIO_DEFAULTS.eu_services_nature) });
+      if (eu) run.apply('regime.rf19.eu_services_nature', `/lines/${index}/vat`, { value: vat, setting: run.u05(eu.nature) });
       else run.apply('regime.rf19.vat_not_applicable', `/lines/${index}/vat`, { value: vat });
     } else {
       vat = defaultVat;
       vat_source = 'default';
       run.apply('regime.rf01.vat_default_rate', `/lines/${index}/vat`, { value: vat });
+      if (foreignBusiness) run.error('derivation.feature_pending', `${pointer}/vat`, { feature: 'rf01_foreign_business_vat', planned_in: 'BL-02', country: foreignBusiness.country });
     }
     let amount: Decimal;
     try { amount = lineTotal(line); } catch (error) {
@@ -476,11 +543,22 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
     }));
   }
 
+  // An RF01 withholding needs a fee to withhold on: with none, no DatiRitenuta and no Ritenuta = SI.
+  const withheld = (withholding?.terms.length ?? 0) > 0 && hasFees(lines);
+
   // Step 2: social security on the lines (an expense that is not revenue is not a fee either; for
-  // RF01 neither is an excluded amount, N1). An RF01 cassa has one block per VAT rate and Natura.
-  const plan = socialSecurityPlan(input, run, regime, regimeVat, withheld);
+  // RF01 neither is an excluded amount, N1), one block per VAT rate and Natura of what it is charged on.
+  const plan = socialSecurityPlan(input, run, regime, withheld);
   const revenueLines = lines.filter(line => line.counts_as_revenue);
-  const groups: CassaGroup[] = !plan ? [] : plan.vat ? [{ vat: plan.vat, base: sumAmounts(revenueLines.map(line => line.amount)) }] : cassaGroups(lines);
+  const groups: Array<CassaGroup & { readonly from_regime?: boolean }> = !plan ? [] : forfettario ? forfettarioGroups(lines, regimeVat) : cassaGroups(lines);
+  if (plan && groups.length === 0) {
+    // No fee to charge it on (only excluded amounts or traceable reimbursements): no block, and a required one is refused.
+    if (input.overrides?.social_security?.recharge === true) run.error('social_security.recharge_not_available', '/overrides/social_security/recharge', { reason: 'no_fees' });
+  } else if (plan) {
+    plan.record();
+    // A block in the U-05 Natura records the choice too, so a [U] Natura is never silent (FISC-04).
+    if (eu) for (const [index, group] of groups.entries()) if (group.from_regime) run.apply('regime.rf19.eu_services_nature', `/social_security/${index}/vat`, { value: group.vat, setting: run.u05(eu.nature) });
+  }
   if (groups.length > 0 && revenueLines.length < lines.length) run.apply('social_security.base_excludes_reimbursements', '/social_security/0/base');
 
   // Step 3: the stamp-duty trigger
@@ -525,7 +603,7 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
     const u03 = run.register('U-03', regime);
     run.apply('stamp_duty.absorbed', '/stamp_duty/charged_to_customer', { value: false, setting: u03.setting });
   }
-  let recharge: Omit<InvoiceDocumentLine, 'number'> | undefined;
+  let recharge: ClientLine | undefined;
   if (charge) {
     const nature = run.register('U-02', regime);
     recharge = {
@@ -536,11 +614,14 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
 
   // Step 5: the final social security
   const social_security: SocialSecurityEntry[] = [];
-  let socialSecurityLine: Omit<InvoiceDocumentLine, 'number'> | undefined;
+  const socialSecurityLines: ClientLine[] = [];
+  // U-19: a forfettario's recharged stamp duty joins the base of the block in its Natura (else the first block).
+  const rechargeNature = forfettario ? recharge?.vat.nature : undefined;
+  const rechargeGroup = rechargeNature === undefined ? -1 : Math.max(0, groups.findIndex(group => group.vat.nature === rechargeNature));
   // `groups` is empty without a plan.
   for (const [index, group] of groups.entries()) {
     let base = group.base;
-    if (recharge && forfettario) {
+    if (recharge && index === rechargeGroup) {
       const included = profile.forfettario?.recharge_in_social_security_base ?? FORFETTARIO_DEFAULTS.recharge_in_social_security_base;
       run.apply('social_security.base', `/social_security/${index}/base`, { value: included, setting: run.profile('U-19', included, FORFETTARIO_DEFAULTS.recharge_in_social_security_base) });
       if (included) base = sumAmounts([group.base, recharge.amount]);
@@ -548,16 +629,21 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
     const amount = applyPercentage(base, plan!.rate);
     social_security.push({ type: plan!.type, rate: plan!.rate, base, amount, vat: group.vat, withholding: plan!.withholding, encoding: plan!.encoding });
     if (plan!.encoding === 'line') {
-      socialSecurityLine = {
+      socialSecurityLines.push({
         description: rules.social_security.inps_recharge_description.value, unit_price: amount, vat: group.vat, vat_source: 'regime',
         kind: 'social_security_recharge', amount, derived: true, derived_by: 'social_security', counts_as_revenue: true,
-      };
+      });
     }
   }
 
-  // DettaglioLinee/Ritenuta = SI on the fees when the invoice has a withholding (00411).
-  const allLines: InvoiceDocumentLine[] = [...lines, ...(socialSecurityLine ? [socialSecurityLine] : []), ...(recharge ? [recharge] : [])]
-    .map((line, index) => ({ number: index + 1, ...line, ...(withheld && isFeeLine(line) ? { withholding: true as const } : {}) }));
+  // DettaglioLinee/Ritenuta = SI on the fees when the invoice has a withholding (00411); false on every other line.
+  const allLines: InvoiceDocumentLine[] = [...lines, ...socialSecurityLines, ...(recharge ? [recharge] : [])]
+    .map((line, index) => ({ number: index + 1, ...line, withholding: withheld && isFeeLine(line) }));
+  // A `withholding` sent back that differs from the computed one is reported: the base is not editable per line (`overrides.withholding`).
+  for (const [index, line] of allLines.slice(0, lines.length).entries()) {
+    const sent = run.origins.provided[index]?.withholding;
+    if (sent !== undefined && sent !== line.withholding) run.warn('line.output_field_ignored', `${run.linePointer(index)}/withholding`, { field: 'withholding', sent, computed: line.withholding });
+  }
   if (recharge) {
     const at = `/lines/${allLines.length - 1}`;
     run.apply('stamp_duty.recharge_line', at, { value: recharge.amount });
@@ -569,9 +655,12 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   const option = forfettario ? wordingOption(run, rules.forfettario.wording.regime.value.dual_citation !== undefined) : undefined;
   const wordingRule: DerivationRuleId = option?.setting ? 'regime.rf19.wording_2027' : 'regime.rf19.wording';
   const esigibilita = forfettario ? undefined : profile.ordinario?.esigibilita_default ?? 'I';
-  // N1 is by definition an amount excluded under art. 15; a forfettario's other groups cite the regime.
+  // N1 is by definition an amount excluded under art. 15; a forfettario's N2.1 toward a business abroad is
+  // not territorial (art. 7-ter DPR 633/1972, U-05); a forfettario's other groups cite the regime.
+  const servicesAbroad = forfettario && customer.type === 'foreign_business';
   const legalReference = (vat: LineVat): string | undefined => {
     if (vat.nature === 'N1') return vat.legal_reference ?? stampRules.excluded_legal_reference.value;
+    if (servicesAbroad && vat.nature === 'N2.1') return rules.forfettario.eu_services_riferimento_normativo.value;
     if (forfettario) return rules.forfettario.wording.riferimento_normativo.value[option!.option];
     return vat.legal_reference;
   };
@@ -582,7 +671,9 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   const vat_summary = summarizeVat(items);
   for (const [index, group] of vat_summary.entries()) {
     if (group.nature === 'N1' && group.legal_reference === stampRules.excluded_legal_reference.value) run.apply('vat.excluded_legal_reference', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference });
-    if (forfettario && group.nature !== 'N1' && group.legal_reference) run.apply(wordingRule === 'regime.rf19.wording_2027' ? 'regime.rf19.wording_2027' : 'regime.rf19.riferimento_normativo', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference, ...(option?.setting ? { setting: option.setting } : {}) });
+    const servicesReference = rules.forfettario.eu_services_riferimento_normativo;
+    if (servicesAbroad && group.nature === 'N2.1') run.apply('regime.rf19.eu_services_riferimento_normativo', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference, source_url: servicesReference.source_url, ...(eu ? { uncertainty: 'U-05' as const, setting: run.u05(eu.nature) } : {}) });
+    else if (forfettario && group.nature !== 'N1' && group.legal_reference) run.apply(wordingRule === 'regime.rf19.wording_2027' ? 'regime.rf19.wording_2027' : 'regime.rf19.riferimento_normativo', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference, ...(option?.setting ? { setting: option.setting } : {}) });
     if (group.esigibilita) run.apply('regime.rf01.esigibilita_default', `/vat_summary/${index}/esigibilita`, { value: group.esigibilita });
   }
   // 00420: a reverse-charge group never has split-payment chargeability.
@@ -593,17 +684,27 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   if (forfettario) {
     if (input.overrides?.withholding?.length) run.error('regime.rf19.withholding_forbidden', '/overrides/withholding');
   } else if (withholding) {
+    withholding_taxes = withholdingTaxes(withholding.terms, allLines, social_security);
+    // Terms but no fee (only N1 amounts or traceable reimbursements): no DatiRitenuta with a zero base.
+    const noFees = withholding.terms.length > 0 && !withheld;
     switch (withholding.source) {
       case 'override': {
         run.apply('withholding.override', '/withholding_taxes', { value: withholding.terms });
         for (const index of duplicateWithholdingTypes(withholding.terms)) run.error('withholding.duplicate_type', `/overrides/withholding/${index}/type`, { type: withholding.terms[index]!.type });
-        // A natural person suffers RT01 (persone fisiche), never RT02 (as in the profile, PR-08).
-        if (legalFormEntry(profile.legal_form).natural_person) {
-          for (const [index, entry] of withholding.terms.entries()) if (entry.type === 'RT02') run.error('profile.withholding.type_mismatch', `/overrides/withholding/${index}/type`, { expected: 'RT01' });
+        // RT01 persone fisiche, RT02 persone giuridiche: the type fits the issuer (as in the profile, PR-08).
+        for (const [index, entry] of withholding.terms.entries()) {
+          const check = withholdingTypeCheck(profile.legal_form, entry.type);
+          const params = { type: entry.type, expected: check?.expected, legal_form: profile.legal_form };
+          if (check?.severity === 'error') run.error('withholding.type_mismatch', `/overrides/withholding/${index}/type`, { ...params, reason: check.reason });
+          else if (check) run.warn('withholding.type_unusual', `/overrides/withholding/${index}/type`, params);
         }
+        // A private person or a party abroad is not a withholding agent: nobody remits it, and the issuer is underpaid.
+        if (withholding.terms.length > 0 && !isWithholdingAgent(customer)) run.warn('withholding.override_customer_not_agent', '/overrides/withholding', { customer_type: customer.type });
+        if (noFees) run.warn('withholding.no_fees', '/overrides/withholding');
         break;
       }
       case 'profile': {
+        if (noFees) break;
         const [terms] = withholding.terms;
         run.apply('withholding.professional', '/withholding_taxes/0', { value: { type: terms!.type, rate: terms!.rate } });
         run.apply('withholding.causale', '/withholding_taxes/0/causale', { value: terms!.causale, setting: run.profile('U-13', terms!.causale, WITHHOLDING_CAUSALE_DEFAULT) });
@@ -618,11 +719,16 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
       case 'none':
         break;
     }
-    withholding_taxes = withholdingTaxes(withholding.terms, allLines, social_security);
+    if (noFees) run.apply('withholding.no_fees', '/withholding_taxes', { value: { base: ZERO } });
     if (withholding_taxes.length > 0) run.apply('withholding.base', '/withholding_taxes/0/base', { value: withholding_taxes[0]!.base });
   }
   const totals = invoiceTotals({ type, lines: allLines, social_security, vat_summary, withholding: withholding_taxes });
   if ((document_type === 'TD01' || document_type === 'TD24') && compareDecimals(totals.document_total, ZERO, 'amount') <= 0) run.error('total_not_positive', '/lines', { document_total: totals.document_total });
+  // ImportoPagamento = total − Σ ritenute is never negative.
+  if (withholding_taxes.length > 0 && compareDecimals(totals.withholding, totals.document_total, 'amount') > 0) {
+    const fromOverride = withholding?.source === 'override';
+    run.error('withholding.exceeds_total', fromOverride ? '/overrides/withholding' : '/withholding_taxes', { withholding: totals.withholding, document_total: totals.document_total }, fromOverride ? {} : { target: 'invoice' });
+  }
 
   // Step 8: expected_total (a request-only check)
   if (input.expected_total !== undefined && compareDecimals(input.expected_total, totals.document_total, 'amount') !== 0) {
@@ -660,7 +766,7 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   // An RF01 reverse-charge sale (N6.x): the "Inversione contabile" annotation; the norm is in the riepilogo.
   if (!forfettario && !options.probe && lines.some(line => isReverseCharge(line.vat.nature))) {
     notes.push(derivedNote(rules.vat.reverse_charge_annotation.value, 'reverse_charge_wording'));
-    run.apply('vat.reverse_charge_annotation', `/notes/${notes.length - 1}`, { value: notes[notes.length - 1]!.text });
+    run.apply('vat.reverse_charge_annotation', `/notes/${notes.length - 1}`, { value: notes[notes.length - 1]!.text, source_url: rules.vat.reverse_charge_annotation.source_url });
   }
   if (!options.probe) {
     for (const [index, note] of (input.notes ?? []).entries()) {
@@ -681,8 +787,9 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   };
   if (applies) run.apply(healthBlocked ? 'stamp_duty.paper_document' : 'stamp_duty.virtual', '/stamp_duty/virtual', { value: stamp_duty.virtual });
 
-  // IscrizioneREA: required for the legal forms in the Registro delle Imprese (art. 2250 c.c.); any other REA in the profile is carried.
-  const issuer_rea = profile.rea;
+  // IscrizioneREA: required for the legal forms in the Registro delle Imprese (art. 2250 c.c.); another REA in the
+  // profile is carried, except a studio associato's: it is not in the REA (UX-03; the profile refuses one too).
+  const issuer_rea = legalFormEntry(profile.legal_form).professional_only ? undefined : profile.rea;
   if (issuer_rea) run.apply('issuer.rea', '/issuer_rea', { value: issuer_rea });
   else if (reaRequired(profile)) run.error('profile.rea.required', '/rea', { legal_form: profile.legal_form }, { target: 'profile' });
 

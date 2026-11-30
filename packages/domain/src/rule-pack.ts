@@ -89,6 +89,11 @@ export interface RulePack {
     readonly coefficient_groups: RuleParameter<readonly CoefficientGroup[]>;
     readonly substitute_tax_f24_codes: RuleParameter<{ readonly first_advance: string; readonly second_advance: string; readonly balance: string }>;
     readonly advance_thresholds: RuleParameter<{ readonly none_below: Decimal; readonly single_payment_below: Decimal }>;
+    /**
+     * RiferimentoNormativo of a forfettario's N2.1 riepilogo group (services to a business abroad, not
+     * territorial: art. 7-ter DPR 633/1972) instead of the regime's (U-05).
+     */
+    readonly eu_services_riferimento_normativo: RuleParameter<string>;
     /** The Causale diciture and the riepilogo RiferimentoNormativo, by invoice `Data`. */
     readonly wording: {
       readonly regime: RuleParameter<Wording>;
@@ -142,6 +147,12 @@ export interface RulePack {
      * (art. 21 c. 6-bis). The norm itself goes in the riepilogo RiferimentoNormativo.
      */
     readonly reverse_charge_annotation: RuleParameter<string>;
+    /**
+     * The example norm `vat.reverse_charge_reference_required` suggests for `legal_reference`
+     * (construction subcontracting). `null` while the article in force for the invoice date is not
+     * verified (from 2027 the TU IVA renumbers DPR 633/1972): the message then gives no article.
+     */
+    readonly reverse_charge_reference_example: RuleParameter<string | null>;
   };
 
   /** Rule set and XSD by expected SdI reception date. */

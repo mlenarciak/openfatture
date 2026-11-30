@@ -408,7 +408,24 @@ describe('round trips and staleness (API-02, API-10a)', () => {
         const doc = first.invoice!;
         expect(sumAmounts([doc.totals.amount_payable, doc.totals.withholding])).toBe(doc.totals.document_total);
         expect(doc.lines.every(line => line.withholding !== true || (!line.derived && line.counts_as_revenue && line.vat.nature !== 'N1'))).toBe(true);
+        expect(doc.lines.every(line => typeof line.withholding === 'boolean')).toBe(true);
         if (doc.withholding_taxes.length === 0) expect(doc.lines.some(line => line.withholding) || doc.social_security.some(entry => entry.withholding)).toBe(false);
+        // And never a DatiRitenuta without a line with Ritenuta = SI (00411), nor a negative ImportoPagamento without an error.
+        else expect(doc.lines.some(line => line.withholding)).toBe(true);
+        if (doc.totals.amount_payable.startsWith('-') && doc.withholding_taxes.length > 0) expect(codes(first, 'errors')).toContain('withholding.exceeds_total');
+        // RF19: every N2.1 comes from the client's input or from U-05, recorded in defaults_applied (a [U] choice is never silent).
+        if (doc.tax_regime === 'RF19') {
+          const natures = [...doc.lines.map(entry => entry.vat.nature), ...doc.social_security.map(entry => entry.vat.nature), ...doc.vat_summary.map(group => group.nature)];
+          const fromInput = doc.lines.some(entry => !entry.derived && entry.vat.nature === 'N2.1' && entry.vat_source === 'input');
+          if (natures.includes('N2.1')) expect(fromInput || first.defaults_applied.some(entry => entry.uncertainty === 'U-05')).toBe(true);
+          // An N2.1 block is charged on services typed as N2.1, or its U-05 Natura is recorded on the block itself.
+          for (const [index, entry] of doc.social_security.entries()) {
+            if (entry.vat.nature !== 'N2.1') continue;
+            const typed = doc.lines.filter(line => !line.derived && line.vat.nature === 'N2.1');
+            const recorded = first.defaults_applied.some(item => item.uncertainty === 'U-05' && item.pointer === `/social_security/${index}/vat`);
+            expect(recorded || (typed.length > 0 && typed.every(line => line.vat_source === 'input'))).toBe(true);
+          }
+        }
         for (const again of [invoiceToInput(first.invoice!), first.invoice!]) {
           const second = derive(again, ctx);
           expect(second.invoice).toEqual(first.invoice);
@@ -419,6 +436,29 @@ describe('round trips and staleness (API-02, API-10a)', () => {
         }
       },
     ), { numRuns: 400 });
+  });
+
+  it('follows a change of customer or U-05 alike through the canonical input and the representation (fast-check)', () => {
+    const amount = fc.integer({ min: 1_00, max: 300_000 }).map(cents => (cents / 100).toFixed(2));
+    const vat = fc.option(fc.constantFrom({ rate: '0.00', nature: 'N2.2' }, { rate: '0.00', nature: 'N2.1' }, { rate: '0.00', nature: 'N1', legal_reference: 'Escluso art. 15' }, { rate: '22.00' }, { rate: '0.00', nature: 'N2.1', legal_reference: 'Art. 7-ter DPR 633/1972' }), { nil: undefined });
+    const profiles = [forfettarioProfessional(), forfettarioProfessional({ eu_services_nature: 'N2.1' }), rf01Professional(), srl()];
+    const customers = [business(), individual(), foreignBusiness('DE'), foreignBusiness('FR'), foreignBusiness('CH'), condominium()];
+    const choices: UncertaintyChoices[] = [{}, { 'U-06': { value: 'line' } }];
+    fc.assert(fc.property(
+      fc.array(fc.record({ unit_price: amount, vat }), { minLength: 1, maxLength: 4 }), fc.nat(profiles.length - 1), fc.nat(profiles.length - 1), fc.nat(customers.length - 1), fc.nat(customers.length - 1), fc.nat(choices.length - 1),
+      (lines, p1, p2, k1, k2, c) => {
+        // Same regime before and after (a regime change is a new company, not an edit).
+        if ((p1 < 2) !== (p2 < 2)) return;
+        const input = invoice(lines.map((entry, index) => ({ description: `Riga ${index + 1}`, unit_price: entry.unit_price, ...(entry.vat ? { vat: entry.vat } : {}) })));
+        const draft = derive(input, context(profiles[p1]!, { customer: customers[k1]!, settings: choices[c] })).invoice!;
+        const after = context(profiles[p2]!, { customer: customers[k2]!, settings: choices[c] });
+        const canonical = derive(invoiceToInput(draft), after);
+        const representation = derive(draft, after);
+        expect(representation.invoice).toEqual(canonical.invoice);
+        expect(representation.errors).toEqual(canonical.errors);
+        expect(representation.defaults_applied).toEqual(canonical.defaults_applied);
+      },
+    ), { numRuns: 300 });
   });
 
   it('flags a draft as stale when the profile, customer, rule pack or register choices change', () => {

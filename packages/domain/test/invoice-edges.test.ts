@@ -4,7 +4,7 @@ import {
   COEFFICIENT_GROUPS, companyFiscalProfileSchema, DERIVATION_RULES, derive, INVOICE_LIMITS, invoiceInputSchema, invoiceToInput, isDerivationStale, IT_2026, IT_2027, IT_RULE_PACKS,
   rulePackFor, solveTargetTotal, UNCERTAINTY_REGISTER, type DeriveResult,
 } from '../src/index.js';
-import { context, fee, foreignBusiness, foreignConsumer, forfettarioProfessional, forfettarioTrader, individual, invoice, srl, TODAY } from './fixtures/invoice.js';
+import { context, fee, foreignBusiness, foreignConsumer, forfettarioProfessional, forfettarioTrader, individual, invoice, rf01Professional, srl, TODAY } from './fixtures/invoice.js';
 
 const codes = (result: DeriveResult, severity: 'errors' | 'warnings') => result[severity].map(issue => issue.code);
 const clone = <T>(value: T): T => structuredClone(value);
@@ -111,8 +111,14 @@ describe('round trips keep the client\'s notes and fit the size cap', () => {
 describe('fail closed where the engine does not derive yet', () => {
   it('a business forfettario\'s invoice to an EU business is derivation.feature_pending (goods or services); a professional\'s is derived (PR-17)', () => {
     const trader = derive(invoice([fee('1500.00')]), context(forfettarioTrader(), { customer: foreignBusiness('DE') }));
-    expect(trader.errors).toEqual([expect.objectContaining({ code: 'derivation.feature_pending', pointer: '/customer', target: 'input', params: { feature: 'rf19_eu_b2b_business', planned_in: 'backlog', country: 'DE' } })]);
+    expect(trader.errors).toEqual([expect.objectContaining({ code: 'derivation.feature_pending', pointer: '/customer', target: 'input', params: { feature: 'rf19_eu_b2b_business', planned_in: 'BL-01', country: 'DE' } })]);
     expect(trader.errors[0]!.message.en).toContain('cannot tell them apart yet');
+    // Refused, with none of the services' defaults: no VIES or Intrastat advice, no U-05/U-20, no "Inversione contabile".
+    expect(trader.warnings.map(issue => issue.code).filter(code => code.startsWith('eu_b2b.'))).toEqual([]);
+    for (const id of ['U-05', 'U-20']) expect(trader.warnings.map(issue => issue.uncertainty), id).not.toContain(id);
+    expect(trader.defaults_applied.map(entry => entry.uncertainty)).not.toContain('U-05');
+    expect(trader.invoice!.notes.map(note => note.derived_by)).not.toContain('reverse_charge_wording');
+    expect(trader.invoice!.lines[0]!.vat).toEqual({ rate: '0.00', nature: 'N2.2' });
     expect(derive(invoice([fee('1500.00')]), context(forfettarioProfessional(), { customer: foreignBusiness('DE') })).errors).toEqual([]);
     // Outside the EU there is no U-05 question: N2.2 and XXXXXXX.
     const swiss = derive(invoice([fee('1500.00')]), context(forfettarioProfessional(), { customer: foreignBusiness('CH') }));
@@ -120,8 +126,17 @@ describe('fail closed where the engine does not derive yet', () => {
     expect(swiss.invoice).toMatchObject({ delivery: { recipient_code: 'XXXXXXX' }, lines: [expect.objectContaining({ vat: { rate: '0.00', nature: 'N2.2' } }), expect.anything()] });
     expect(swiss.invoice!.notes.map(note => note.derived_by)).toEqual(['regime_wording', 'no_withholding_wording']);
     expect(swiss.warnings.map(issue => issue.code)).not.toContain('eu_b2b.vies_registration');
-    // An SRL to an EU business is not affected (its VAT rules are explicit on the lines).
-    expect(derive(invoice([fee('100.00')]), context(srl(), { customer: foreignBusiness('DE') })).errors).toEqual([]);
+    // An RF01 line to a business abroad is never defaulted to the profile rate (services N2.1, goods N3.2: BL-02); an explicit VAT is derived.
+    for (const country of ['DE', 'US']) {
+      const defaulted = derive(invoice([fee('100.00'), fee('50.00', { vat: { rate: '0.00', nature: 'N2.1', legal_reference: 'Art. 7-ter DPR 633/1972' } })]), context(srl(), { customer: foreignBusiness(country) }));
+      expect(defaulted.errors).toEqual([expect.objectContaining({ code: 'derivation.feature_pending', pointer: '/lines/0/vat', params: { feature: 'rf01_foreign_business_vat', planned_in: 'BL-02', country } })]);
+      expect(defaulted.errors[0]!.message.en).toContain('give this line\'s VAT');
+    }
+    const services = derive(invoice([fee('1000.00', { vat: { rate: '0.00', nature: 'N2.1', legal_reference: 'Art. 7-ter DPR 633/1972' } })]), context(rf01Professional(), { customer: foreignBusiness('DE') }));
+    expect(services.errors).toEqual([]);
+    expect(services.invoice).toMatchObject({ withholding_taxes: [], social_security: [{ vat: { rate: '0.00', nature: 'N2.1' }, amount: '40.00' }], totals: { document_total: '1040.00', amount_payable: '1040.00' } });
+    // A consumer abroad keeps the profile rate (B2C services are territorial).
+    expect(derive(invoice([fee('100.00')]), context(srl(), { customer: foreignConsumer('DE1234567') })).errors).toEqual([]);
   });
 
   it('N2.1 needs a foreign customer; an explicit N1 keeps its legal reference; other natures are refused', () => {
