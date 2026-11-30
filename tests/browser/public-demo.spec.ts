@@ -10,7 +10,7 @@ async function publicConfig(page: Page, publicDemo = true) {
   await page.route('**/config.json', route => route.fulfill({ json: { ...config, features: { ...config.features, publicDemo } } }));
 }
 async function accessible(page: Page) {
-  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(result.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(node => ({ target: node.target, reason: node.failureSummary })) }))).toEqual([]);
 }
 

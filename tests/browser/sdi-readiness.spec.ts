@@ -48,7 +48,7 @@ async function mockOperator(page: Page, initialReadiness: SdiOperatorReadiness |
   return { requests, setReadiness: (next: SdiOperatorReadiness | undefined) => { readiness = next; } };
 }
 async function accessible(page: Page) {
-  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(result.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(node => ({ target: node.target, reason: node.failureSummary })) }))).toEqual([]);
 }
 
