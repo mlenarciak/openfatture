@@ -43,7 +43,7 @@ describe('the WASM validator reproduces the declared verdicts (the oracle: lxml 
       for (const issue of report.issues) {
         expect(issue.message.it.length).toBeGreaterThan(0);
         expect(issue.message.en.length).toBeGreaterThan(0);
-        if (!['00001', '00002', '00003'].includes(issue.code)) expect(issue.path, issue.code).toMatch(/^\/FatturaElettronica/);
+        if (!['00001', '00002', '00003'].includes(issue.code)) expect(issue.fatturapa_path, issue.code).toMatch(/^\/FatturaElettronica/);
       }
     });
   }

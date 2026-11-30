@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('sdi_preflight', ROOT / 'scripts/sdi-preflight.py')
@@ -63,7 +64,18 @@ class FatturapaOracleTests(unittest.TestCase):
             manifest = Path(directory) / 'manifest.json'
             manifest.write_text(json.dumps({'fixtures': [{'file': '../../etc/hostname', 'schemas': {'fatturapa-1.2.4': True}}]}))
             report = preflight.build_report(ROOT, fixtures=manifest)
-            self.assertEqual(report['status'], 'fail' if HAS_LXML else 'pass')
+            self.assertEqual(report['status'], 'fail')
+
+    def test_the_oracle_fails_without_lxml_instead_of_passing_unchecked(self):
+        report = preflight.build_report(ROOT, fixtures=MANIFEST)
+        oracle = [check for check in report['checks'] if check['id'].startswith('oracle:')]
+        fixtures = json.loads(MANIFEST.read_text())['fixtures']
+        self.assertEqual(len(oracle), sum(len(fixture['schemas']) for fixture in fixtures))
+        self.assertNotIn('not_run', {check['status'] for check in oracle})
+        with unittest.mock.patch.object(preflight.importlib.util, 'find_spec', lambda name, *args: None if name == 'lxml' else importlib.util.find_spec(name, *args)):
+            without = preflight.build_report(ROOT, fixtures=MANIFEST)
+        self.assertEqual(without['status'], 'fail')
+        self.assertIn({'id': 'oracle:golden/srl-22.xml:fatturapa-1.2.4', 'status': 'fail', 'detail': 'lxml is required for the oracle'}, without['checks'])
 
 
 if __name__ == '__main__':

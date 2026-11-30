@@ -236,6 +236,19 @@
       }
     },
     {
+      "file": "golden/srl-intento.xml",
+      "kind": "golden",
+      "description": "A declaration of intent (INTENTO) on the N3.5 line, where SdI reads it; another AltriDatiGestionali on line 1",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
       "file": "golden/forfettario-test-mode.xml",
       "kind": "golden",
       "description": "A test-mode render: the SEC-02 Causale marker comes first",

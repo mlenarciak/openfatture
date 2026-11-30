@@ -3,8 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { compileSchemaForTest } from '../src/libxml.js';
-import { loadReference, parseXml, REFERENCES, ReferenceIntegrityError, setReferenceLoader, sha256Hex, validateInvoiceXml, validateXsd, XmlInputError, MAX_INVOICE_FILE_BYTES } from '../src/index.js';
+import { fatturapaPathOf, loadReference, parseXml, redactXsdMessage, REFERENCES, ReferenceIntegrityError, renderInvoice, setReferenceLoader, sha256Hex, validateInvoiceXml, validateXsd, XmlInputError, XSD_REASONS, MAX_INVOICE_FILE_BYTES } from '../src/index.js';
 import { FIXTURES_DIR } from '../scripts/gen-fixtures.js';
+import { deriveCase, GOLDEN_CASES, PRIVATE_TAX_CODE } from './fixtures/cases.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const golden = readFileSync(path.join(FIXTURES_DIR, 'golden/srl-22.xml'), 'utf8');
@@ -95,6 +96,43 @@ describe('the libxml2 WebAssembly validator', () => {
       expect((await validateXsd(input, 'fatturapa-1.2.4')).valid).toBe(true);
       expect(JSON.stringify(await parseXml(input))).toContain('attività');
     }
+  });
+
+  it('gives L0, L1 and the renderer one path form, and maps every issue back to the field through the renderer\'s pointers', async () => {
+    const entry = GOLDEN_CASES.find(item => item.name === 'srl-mixed-rates')!;
+    const rendered = renderInvoice({ invoice: deriveCase(entry).invoice, issuer: entry.profile, number: entry.number, mode: 'live' });
+    if (!rendered.ok) throw new Error('render failed');
+    const line2 = '/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DettaglioLinee[2]/PrezzoTotale';
+    expect(rendered.pointers[line2]).toEqual({ target: 'invoice', pointer: '/lines/1/amount' });
+    const broken = rendered.xml.replace(/(<NumeroLinea>2<\/NumeroLinea>[\s\S]*?<PrezzoTotale>)[^<]+/, '$112,34').replace('<Data>2026-12-01</Data>', '<Data>2027-01-05</Data>');
+    const report = await validateInvoiceXml(broken, { schemas: ['fatturapa-1.2.3', 'fatturapa-1.2.4'], reception_date: '2026-12-31', pointers: rendered.pointers });
+    expect(report.issues.map(issue => [issue.code, issue.fatturapa_path, issue.pointer, issue.target])).toEqual([
+      ['00200', line2, '/lines/1/amount', 'invoice'],
+      ['00403', '/FatturaElettronica/FatturaElettronicaBody[1]/DatiGenerali/DatiGeneraliDocumento/Data', '/date', 'invoice'],
+    ]);
+    const [schemaIssue] = report.issues;
+    expect(schemaIssue).toMatchObject({ code: '00200', sdi_code: '00200', detail: XSD_REASONS.datatype, params: { reason: 'datatype', element: 'PrezzoTotale' } });
+    expect(JSON.stringify(schemaIssue)).not.toContain('12,34');
+    expect(fatturapaPathOf('/p:FatturaElettronica/FatturaElettronicaBody/DatiBeniServizi/DettaglioLinee[2]/AliquotaIVA')).toBe('/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DettaglioLinee[2]/AliquotaIVA');
+    expect(fatturapaPathOf('/p:FatturaElettronica/FatturaElettronicaBody[2]/DatiGenerali/DatiGeneraliDocumento/Causale')).toBe('/FatturaElettronica/FatturaElettronicaBody[2]/DatiGenerali/DatiGeneraliDocumento/Causale[1]');
+  });
+
+  it('never echoes a value of the document in an issue (plan §5.7)', async () => {
+    const name = `Mario Sandbox via di Prova 1 ${PRIVATE_TAX_CODE} \u2019`;
+    const report = await validateInvoiceXml(golden.replace(/<Denominazione>Cliente Sandbox SRL<\/Denominazione>/, `<Denominazione>${name}</Denominazione>`).replace('<CAP>20121</CAP>', `<CAP>${PRIVATE_TAX_CODE}</CAP>`), { schemas: ['fatturapa-1.2.4'], reception_date: '2026-12-31' });
+    expect(report.issues.map(issue => issue.params?.reason)).toEqual(['pattern', 'pattern']);
+    const text = JSON.stringify(report);
+    for (const secret of [PRIVATE_TAX_CODE, 'Mario Sandbox']) expect(text).not.toContain(secret);
+    expect(redactXsdMessage("Element 'Denominazione': [facet 'maxLength'] The value 'L'Officina' has a length of '81'; this exceeds the allowed maximum length of '80'.")).toBe("Element 'Denominazione': [facet 'maxLength'] The value has a length of '81'; this exceeds the allowed maximum length of '80'.");
+    expect(redactXsdMessage("Element 'Data': 'ieri' is not a valid value of the atomic type 'xs:date'.")).toBe("Element 'Data': the value is not a valid value of the atomic type 'xs:date'.");
+  });
+
+  it('explains a file that cannot be read in IT and EN, and is never valid without a schema verdict', async () => {
+    const doctype = await validateInvoiceXml('<!DOCTYPE x><x/>', { schemas: ['fatturapa-1.2.4'] });
+    expect(doctype.issues).toEqual([expect.objectContaining({ code: '00200', detail: XSD_REASONS.doctype, params: expect.objectContaining({ reason: 'doctype' }) })]);
+    expect(doctype.issues[0]!.fatturapa_path).toBeUndefined();
+    expect((await validateInvoiceXml('<a>', { schemas: ['fatturapa-1.2.4'] })).issues[0]!.detail).toEqual(XSD_REASONS.not_well_formed);
+    expect(await validateInvoiceXml(golden, { schemas: [], reception_date: '2026-12-31' })).toMatchObject({ valid: false, schemas: [], issues: [] });
   });
 
   it('stops after 50 format errors with 00201, as SdI does', async () => {

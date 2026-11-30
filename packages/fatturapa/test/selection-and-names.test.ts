@@ -1,7 +1,7 @@
 import { rulePackFor } from '@openfatture/domain';
 import { describe, expect, it } from 'vitest';
 import {
-  allocateFileName, expectedReceptionDate, fileNameGuardKey, fileNamePrefix, MemoryFileNameRegistry, needsRevalidation, parseFileName, selectSchema,
+  allocateFileName, cryptoRandomInt, expectedReceptionDate, fileNameGuardKey, fileNamePrefix, MemoryFileNameRegistry, needsRevalidation, parseFileName, selectSchema,
   FileNameExhaustedError, type RandomInt,
 } from '../src/index.js';
 
@@ -69,5 +69,15 @@ describe('file names (FISC-11)', () => {
     await expect(allocateFileName({ transmitter: { country: 'IT', id: '01234567890' }, registry, first_character: 'z', random: sequence, max_attempts: 3 })).rejects.toBeInstanceOf(FileNameExhaustedError);
     await expect(allocateFileName({ transmitter: { country: 'IT', id: '01234567890' }, registry, first_character: '_' })).rejects.toThrow(RangeError);
     expect(() => fileNamePrefix({ country: 'IT', id: '123' })).toThrow(RangeError);
+  });
+
+  it('draws uniform integers for any bound up to 2^32, and refuses a bound it cannot serve', () => {
+    for (const max of [1, 62, 256, 300, 100_000, 2 ** 32]) {
+      for (let i = 0; i < 50; i++) {
+        const value = cryptoRandomInt(max);
+        expect(Number.isInteger(value) && value >= 0 && value < max, String(max)).toBe(true);
+      }
+    }
+    for (const max of [0, -1, 1.5, 2 ** 32 + 1]) expect(() => cryptoRandomInt(max), String(max)).toThrow(RangeError);
   });
 });

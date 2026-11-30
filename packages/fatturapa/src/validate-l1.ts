@@ -2,44 +2,72 @@
  * L1, the SdI-equivalent content checks, and L2, the identifier checksums (plan §3.5): every check of
  * the Elenco controlli 2.1 and Allegato A 1.10 that needs no AdE database [R:fatturapa-sdi-rules §7].
  *
- * - The rule ID is the SdI error code; each issue carries the IT/EN description and fix of the rule
- *   (`SDI_RULES`) and the FatturaPA path of the element, with the index of repeated elements.
+ * - The rule ID is the SdI error code (`code` and `sdi_code` are equal); each issue carries the IT/EN
+ *   description and hint of the rule (`SDI_RULES`), the FatturaPA path of the element with the index of
+ *   repeated elements, and, when the caller passes the renderer's `pointers`, the JSON pointer of the field.
+ * - L2 checks the identifier **as written**: a valid number with spaces or lower-case letters fails, since
+ *   SdI looks the literal value up in the tax registry.
  * - The arithmetic checks mirror SdI's algorithms and tolerances exactly: 00423 and 00421 pass when the
  *   difference from the exact value is under 0.01, 00422 when it is under 1.00 per VAT rate. They compare
  *   with the exact (unrounded) value, in BigInt fixed point. OpenFatture **generates** with zero tolerance.
  * - 00471 uses the broader document-type list of Allegato A (plan §3.5), and checks what the file says:
  *   SdI also derives the customer's VAT number from the tax registry when only a codice fiscale is given.
- * - 00002 and 00404 need the files and invoices already sent: the caller passes its own registry.
+ * - 00002 and 00404 need the files and invoices already sent: the caller passes its own registry. The 00404
+ *   key is the supplier's, or the customer's for SoggettoEmittente CC and for TD16–TD20, TD22, TD23, TD28 and
+ *   TD29 (ordinary invoices), as Allegato A 1.10 §2.4 says.
  * - It reads ordinary (FPR12, FPA12) and simplified (FSM10) documents, and never throws on a document
- *   that fails the schema: a missing element simply skips the checks that need it.
+ *   that fails the schema: a missing or unreadable element simply skips the checks that need it, so a
+ *   schema error never produces a second, arithmetic one.
+ * - Every check is linear in the size of the document (the pipeline runs L1 on content the schema check may
+ *   not have covered), and numbers are read only in their XSD decimal shape.
  */
-import { todayInRome, validateCodiceFiscale, validatePartitaIva, type BilingualText, type CivilDate } from '@openfatture/domain';
+import { todayInRome, validateCodiceFiscale, validatePartitaIva, type BilingualText, type CivilDate, type IdentifierCheck } from '@openfatture/domain';
 import { parseFileName } from './filename.js';
 import { MAX_INVOICE_FILE_BYTES } from './libxml.js';
+import type { RenderTarget } from './render.js';
 import { sdiRule, type RuleLayer } from './rules.js';
 import { childAt, childrenOf, located, localName, textAt, type Located, type XmlElement } from './xml.js';
 
+/**
+ * One finding of L0, L1 or L2. Field names follow `RenderIssue` and the problem+json `errors[]` of the API
+ * (plan §2.2): `pointer`, `code`, `sdi_code`, `fatturapa_path`, `hint`.
+ */
 export interface ValidationIssue {
-  /** The SdI error code. */
+  /** The rule ID: the SdI error code, equal to `sdi_code`. */
   readonly code: string;
+  readonly sdi_code: string;
   readonly layer: RuleLayer;
   readonly severity: 'error';
-  /** The FatturaPA path of the element (`/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DettaglioLinee[2]/PrezzoTotale`). */
-  readonly path: string;
+  /**
+   * The FatturaPA path of the element (`/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DettaglioLinee[2]/PrezzoTotale`),
+   * indexed on every repeatable element. Absent for a file-level issue (00001–00003, a file that cannot be parsed).
+   */
+  readonly fatturapa_path?: string;
+  /** The JSON pointer of the field, when the caller passed the renderer's `pointers`; `target` says what it points into. */
+  readonly pointer?: string;
+  readonly target?: RenderTarget;
   readonly message: BilingualText;
-  readonly fix: BilingualText;
+  /** For a schema error, what exactly is wrong (`XSD_REASONS`), in IT and EN. */
+  readonly detail?: BilingualText;
+  readonly hint: BilingualText;
   readonly params?: Readonly<Record<string, unknown>>;
   readonly source_url: string;
 }
 
-/** The uniqueness key of 00404: supplier, number and year (or date with Art73), and whether it is a TD04. */
+/**
+ * The uniqueness key of 00404: the party that owns the numbering (supplier, or customer for CC and the
+ * self-invoice types), number and year (or date with Art73), and the document type.
+ */
 export interface InvoiceKey {
+  /** IdPaese + IdCodice of the party that owns the numbering. */
   readonly supplier: string;
   readonly number: string;
   readonly year: number;
   /** Set when Art73 = SI: the full date takes the place of the year. */
   readonly date?: string;
   readonly document_type: string;
+  /** A credit note (TD04, or TD08 in a simplified invoice) collides only with a document of its own type. */
+  readonly credit_note: boolean;
 }
 
 export interface L1Context {
@@ -53,9 +81,12 @@ export interface L1Context {
   readonly invoice_registered?: (key: InvoiceKey) => boolean;
 }
 
-export function validationIssue(code: string, path: string, params?: Record<string, unknown>): ValidationIssue {
+export function validationIssue(code: string, path: string | undefined, params?: Record<string, unknown>, detail?: BilingualText): ValidationIssue {
   const definition = sdiRule(code);
-  return { code, layer: definition.layer, severity: 'error', path, message: definition.description, fix: definition.fix, ...(params ? { params } : {}), source_url: definition.source_url };
+  return {
+    code, sdi_code: code, layer: definition.layer, severity: 'error', ...(path ? { fatturapa_path: path } : {}), message: definition.description, ...(detail ? { detail } : {}),
+    hint: definition.fix, ...(params ? { params } : {}), source_url: definition.source_url,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -67,10 +98,11 @@ const CENT = SCALE / 100n;
 const EURO = SCALE;
 const HUNDRED = 100n * SCALE;
 
+/** A decimal in the XSD shape of the FatturaPA amounts, quantities and rates (at most 12 integer digits and 8 decimals), or `undefined`. */
 function fixed(value: string | undefined): bigint | undefined {
-  const match = value === undefined ? null : /^\s*([-+]?)(\d+)(?:\.(\d+))?\s*$/.exec(value);
+  const match = value === undefined || value.length > 64 ? null : /^\s*([-+]?)(\d{1,12})(?:\.(\d{1,8}))?\s*$/.exec(value);
   if (!match) return undefined;
-  const units = BigInt(match[2]!) * SCALE + BigInt((match[3] ?? '').slice(0, 24).padEnd(24, '0'));
+  const units = BigInt(match[2]!) * SCALE + BigInt((match[3] ?? '').padEnd(24, '0'));
   return match[1] === '-' ? -units : units;
 }
 const mul = (a: bigint, b: bigint) => (a * b) / SCALE;
@@ -90,6 +122,8 @@ const MUST_DIFFER = new Set(['TD01', 'TD02', 'TD03', 'TD06', 'TD07', 'TD16', 'TD
 const MUST_EQUAL = new Set(['TD21', 'TD27']);
 const FOREIGN_SUPPLIER_ONLY = new Set(['TD17', 'TD18', 'TD19', 'TD28']);
 const CUSTOMER_VAT_REQUIRED = new Set(['TD16', 'TD17', 'TD18', 'TD19', 'TD20', 'TD22', 'TD23', 'TD28', 'TD29']);
+/** 00404 is keyed on the customer for these types (ordinary invoices only) [Allegato A 1.10 §2.4]. */
+const CUSTOMER_KEYED = CUSTOMER_VAT_REQUIRED;
 const GENERIC_NATURES = new Set(['N2', 'N3', 'N6']);
 const GENERIC_NATURES_SIMPLIFIED = new Set(['N2', 'N3']);
 const SDI_MAILBOX = /^sdi\d{2}@pec\.fatturapa\.it\.?$/i;
@@ -114,6 +148,14 @@ function identity(anagrafici: Located | undefined, vatHolder = anagrafici): Part
 }
 const vatKey = (party: Party) => (party.vat?.country && party.vat.id ? `${party.vat.country}${party.vat.id}` : undefined);
 
+/** L2: the identifier as written. A valid number with spaces or lower-case letters fails (`not_normalized`). */
+function identifierFailure(check: IdentifierCheck, raw: string | undefined): string | undefined {
+  if (!check.valid) return check.reason;
+  return check.normalized === raw ? undefined : 'not_normalized';
+}
+const vatFailure = (raw: string | undefined) => identifierFailure(validatePartitaIva(raw), raw);
+const taxCodeFailure = (raw: string | undefined) => identifierFailure(validateCodiceFiscale(raw), raw);
+
 /** Runs L1 and L2 on a FatturaPA document (`FatturaElettronica` or `FatturaElettronicaSemplificata`). */
 export function validateL1(root: XmlElement, context: L1Context = {}): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
@@ -123,10 +165,11 @@ export function validateL1(root: XmlElement, context: L1Context = {}): Validatio
   const reception = context.reception_date ?? todayInRome();
 
   // L0: the file (00001, 00002, 00003)
+  // The file name carries the transmitter's codice fiscale: only the reason is reported, never the name.
   if (context.file?.name !== undefined) {
     const parsed = parseFileName(context.file.name);
-    if (!parsed.valid) add('00001', '', { file_name: context.file.name, reason: parsed.reason });
-    else if (context.file_name_used?.(context.file.name)) add('00002', '', { file_name: context.file.name });
+    if (!parsed.valid) add('00001', '', { reason: parsed.reason });
+    else if (context.file_name_used?.(context.file.name)) add('00002', '');
   }
   if (context.file?.size !== undefined && context.file.size > (context.file.max_bytes ?? MAX_INVOICE_FILE_BYTES)) add('00003', '', { size: context.file.size, max_bytes: context.file.max_bytes ?? MAX_INVOICE_FILE_BYTES });
 
@@ -143,7 +186,8 @@ export function validateL1(root: XmlElement, context: L1Context = {}): Validatio
   const pec = childAt(transmission, 'PECDestinatario');
   if (pec?.node.text !== undefined && SDI_MAILBOX.test(pec.node.text.trim())) add('00330', pec.path);
   const transmitter = childAt(transmission, 'IdTrasmittente');
-  if (textAt(transmitter, 'IdPaese') === 'IT' && !validateCodiceFiscale(textAt(transmitter, 'IdCodice')).valid) add('00300', `${transmitter!.path}/IdCodice`);
+  const transmitterFailure = textAt(transmitter, 'IdPaese') === 'IT' ? taxCodeFailure(textAt(transmitter, 'IdCodice')) : undefined;
+  if (transmitterFailure) add('00300', `${transmitter!.path}/IdCodice`, { reason: transmitterFailure });
 
   const supplierNode = childAt(header, 'CedentePrestatore');
   const supplier = simplified ? identity(supplierNode) : identity(childAt(supplierNode, 'DatiAnagrafici'));
@@ -151,18 +195,19 @@ export function validateL1(root: XmlElement, context: L1Context = {}): Validatio
   const customer = simplified ? identity(childAt(customerNode, 'IdentificativiFiscali')) : identity(childAt(customerNode, 'DatiAnagrafici'));
   const regime = simplified ? textAt(supplierNode, 'RegimeFiscale') : textAt(supplierNode, 'DatiAnagrafici', 'RegimeFiscale');
 
-  // L2: identifier checksums (00301-00306); SdI also checks the tax registry
-  if (supplier.vat?.country === 'IT' && !validatePartitaIva(supplier.vat.id).valid) add('00301', `${supplier.vat.at.path}/IdCodice`);
-  if (supplier.tax_code && !validateCodiceFiscale(supplier.tax_code.value).valid) add('00302', supplier.tax_code.at.path);
+  // L2: identifier checksums (00301-00306), on the value as written; SdI also checks the tax registry
+  const l2 = (code: string, path: string, failure: string | undefined) => { if (failure) add(code, path, { reason: failure }); };
+  if (supplier.vat?.country === 'IT') l2('00301', `${supplier.vat.at.path}/IdCodice`, vatFailure(supplier.vat.id));
+  if (supplier.tax_code) l2('00302', supplier.tax_code.at.path, taxCodeFailure(supplier.tax_code.value));
   const representative = simplified ? childAt(supplierNode, 'RappresentanteFiscale') : childAt(header, 'RappresentanteFiscale', 'DatiAnagrafici');
   const representativeVat = childAt(representative, 'IdFiscaleIVA');
-  if (textAt(representativeVat, 'IdPaese') === 'IT' && !validatePartitaIva(textAt(representativeVat, 'IdCodice')).valid) add('00303', `${representativeVat!.path}/IdCodice`);
+  if (textAt(representativeVat, 'IdPaese') === 'IT') l2('00303', `${representativeVat!.path}/IdCodice`, vatFailure(textAt(representativeVat, 'IdCodice')));
   const customerRepresentativeVat = childAt(customerNode, simplified ? 'AltriDatiIdentificativi' : 'RappresentanteFiscale', ...(simplified ? ['RappresentanteFiscale', 'IdFiscaleIVA'] : ['IdFiscaleIVA']));
-  if (textAt(customerRepresentativeVat, 'IdPaese') === 'IT' && !validatePartitaIva(textAt(customerRepresentativeVat, 'IdCodice')).valid) add('00303', `${customerRepresentativeVat!.path}/IdCodice`);
+  if (textAt(customerRepresentativeVat, 'IdPaese') === 'IT') l2('00303', `${customerRepresentativeVat!.path}/IdCodice`, vatFailure(textAt(customerRepresentativeVat, 'IdCodice')));
   const representativeTaxCode = childAt(representative, 'CodiceFiscale');
-  if (representativeTaxCode?.node.text !== undefined && !validateCodiceFiscale(representativeTaxCode.node.text).valid) add('00304', representativeTaxCode.path);
-  if (customer.vat?.country === 'IT' && !validatePartitaIva(customer.vat.id).valid) add('00305', `${customer.vat.at.path}/IdCodice`);
-  if (!customer.vat && customer.tax_code && !validateCodiceFiscale(customer.tax_code.value).valid) add('00306', customer.tax_code.at.path);
+  if (representativeTaxCode?.node.text !== undefined) l2('00304', representativeTaxCode.path, taxCodeFailure(representativeTaxCode.node.text));
+  if (customer.vat?.country === 'IT') l2('00305', `${customer.vat.at.path}/IdCodice`, vatFailure(customer.vat.id));
+  if (!customer.vat && customer.tax_code) l2('00306', customer.tax_code.at.path, taxCodeFailure(customer.tax_code.value));
 
   // L1: parties
   if (customer.at && !customer.vat && !customer.tax_code) add('00417', customer.at.path);
@@ -170,7 +215,8 @@ export function validateL1(root: XmlElement, context: L1Context = {}): Validatio
   if (supplier.vat?.country && supplier.vat.country !== 'IT' && customer.vat?.country && customer.vat.country !== 'IT') add('00476', `${customer.vat.at.path}/IdPaese`);
 
   const bodies = childrenOf(doc, 'FatturaElettronicaBody');
-  const keys: Array<InvoiceKey & { at: Located }> = [];
+  const issuedByCustomer = textAt(header, 'SoggettoEmittente') === 'CC';
+  const batch = new BatchKeys();
   for (const body of bodies) {
     const general = childAt(body, 'DatiGenerali', 'DatiGeneraliDocumento');
     const type = textAt(general, 'TipoDocumento') ?? '';
@@ -179,10 +225,12 @@ export function validateL1(root: XmlElement, context: L1Context = {}): Validatio
     const number = numberAt?.node.text;
     if (date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date) && date > reception) add('00403', childAt(general, 'Data')!.path, { date, reception_date: reception });
     if (number !== undefined && !/\d/.test(number)) add('00425', numberAt!.path);
-    const supplierKey = vatKey(textAt(header, 'SoggettoEmittente') === 'CC' ? customer : supplier);
-    if (number !== undefined && date !== undefined && /^\d{4}/.test(date)) {
-      const key: InvoiceKey = { supplier: supplierKey ?? '', number, year: Number(date.slice(0, 4)), ...(textAt(general, 'Art73') === 'SI' ? { date } : {}), document_type: type };
-      keys.push({ ...key, at: numberAt! });
+    // 00404 is keyed on whoever owns the numbering: the customer for CC and the self-invoice types [Allegato A 1.10 §2.4].
+    const owner = issuedByCustomer || (!simplified && CUSTOMER_KEYED.has(type)) ? customer : supplier;
+    if (number !== undefined && date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const art73 = !simplified && textAt(general, 'Art73') === 'SI';
+      const key: InvoiceKey = { supplier: vatKey(owner) ?? '', number, year: Number(date.slice(0, 4)), ...(art73 ? { date } : {}), document_type: type, credit_note: type === (simplified ? 'TD08' : 'TD04') };
+      if (batch.duplicate(key)) add('00409', numberAt!.path, { number });
       if (context.invoice_registered?.(key)) add('00404', numberAt!.path, { number, year: key.year });
     }
 
@@ -196,33 +244,52 @@ export function validateL1(root: XmlElement, context: L1Context = {}): Validatio
     if (!simplified && supplier.vat?.country && ((FOREIGN_SUPPLIER_ONLY.has(type) && supplier.vat.country === 'IT') || (type === 'TD29' && supplier.vat.country !== 'IT'))) add('00473', `${supplier.vat.at.path}/IdPaese`, { document_type: type });
     if (!simplified && CUSTOMER_VAT_REQUIRED.has(type) && !customer.vat) add('00475', customer.at?.path ?? typeAt, { document_type: type });
 
-    if (simplified) checkSimplifiedBody(body, regime, add);
+    if (simplified) checkSimplifiedBody(body, general, regime, add);
     else checkOrdinaryBody(body, general, type, add);
-  }
-
-  // 00409: duplicates inside the batch (TD04 only collides with TD04)
-  for (let i = 0; i < keys.length; i++) {
-    for (let j = 0; j < i; j++) {
-      const [a, b] = [keys[i]!, keys[j]!];
-      const sameYearOrDate = a.date !== undefined || b.date !== undefined ? a.date === b.date : a.year === b.year;
-      const td04 = a.document_type === 'TD04' || b.document_type === 'TD04';
-      if (a.number === b.number && sameYearOrDate && (!td04 || a.document_type === b.document_type)) { add('00409', a.at.path, { number: a.number }); break; }
-    }
   }
   return issues;
 }
 
 type Add = (code: string, path: string, params?: Record<string, unknown>) => void;
 
-function checkSimplifiedBody(body: Located, regime: string | undefined, add: Add) {
+/**
+ * 00409, duplicates inside the batch, in one pass (Elenco controlli 2.1): two documents collide on the same
+ * number and year, or on the same number and date when **both** have Art73 = SI (a document without Art73 is
+ * always compared by year); a credit note (TD04, TD08 in a simplified invoice) collides only with its own type.
+ */
+class BatchKeys {
+  private readonly byYear = new Map<string, { readonly withoutArt73: boolean }>();
+  private readonly byDate = new Set<string>();
+
+  /** True when `key` collides with a document seen before; then records it. */
+  duplicate(key: InvoiceKey): boolean {
+    const group = `${key.credit_note ? key.document_type : '*'}|${key.number}`;
+    const yearKey = `${group}|${key.year}`;
+    const art73 = key.date !== undefined;
+    const before = this.byYear.get(yearKey);
+    const duplicate = (before !== undefined && (!art73 || before.withoutArt73)) || (art73 && this.byDate.has(`${group}|${key.date}`));
+    this.byYear.set(yearKey, { withoutArt73: (before?.withoutArt73 ?? false) || !art73 });
+    if (art73) this.byDate.add(`${group}|${key.date}`);
+    return duplicate;
+  }
+}
+
+function checkSimplifiedBody(body: Located, general: Located | undefined, regime: string | undefined, add: Add) {
   let total = 0n;
+  let readable = true;
   for (const item of childrenOf(body, 'DatiBeniServizi')) {
-    total += fixed(textAt(item, 'Importo')) ?? 0n;
+    const amount = fixed(textAt(item, 'Importo'));
+    if (amount === undefined) readable = false;
+    else total += amount;
     const nature = childAt(item, 'Natura');
     if (nature?.node.text !== undefined && GENERIC_NATURES_SIMPLIFIED.has(nature.node.text)) add('00445', nature.path, { natura: nature.node.text });
   }
+  // 00418: dated before the invoice it corrects (2.1.2.2 DataFR) [Allegato A 1.10]
+  const date = textAt(general, 'Data');
+  const correctedDate = childAt(body, 'DatiGenerali', 'DatiFatturaRettificata', 'DataFR');
+  if (date !== undefined && correctedDate?.node.text !== undefined && date < correctedDate.node.text) add('00418', correctedDate.path, { date, related_date: correctedDate.node.text });
   const corrected = childAt(body, 'DatiGenerali', 'DatiFatturaRettificata') !== undefined;
-  if (total > SIMPLIFIED_CEILING && !corrected && !SIMPLIFIED_CEILING_EXEMPT.has(regime ?? '')) add('00460', body.path, { total: show(total) });
+  if (readable && total > SIMPLIFIED_CEILING && !corrected && !SIMPLIFIED_CEILING_EXEMPT.has(regime ?? '')) add('00460', body.path, { total: show(total) });
 }
 
 interface RateEntry { readonly rate?: bigint; readonly nature?: string; readonly at: Located }
@@ -295,24 +362,41 @@ function checkOrdinaryBody(body: Located, general: Located | undefined, type: st
 
   // Summary coverage: 00419, 00443, 00444
   const used = [...cassaEntries, ...lineEntries];
-  const distinctRates = [...new Set(used.flatMap(item => (item.rate === undefined ? [] : [item.rate])))];
+  const distinctRates = new Set(used.flatMap(item => (item.rate === undefined ? [] : [item.rate])));
   const summaryRates = new Set(summaryEntries.flatMap(item => (item.rate === undefined ? [] : [item.rate])));
   const summaryNatures = new Set(summaryEntries.flatMap(item => (item.nature === undefined ? [] : [item.nature])));
-  if (goods && summaries.length < distinctRates.length) add('00419', goods.path, { rates: distinctRates.length, summaries: summaries.length });
+  if (goods && summaries.length < distinctRates.size) add('00419', goods.path, { rates: distinctRates.size, summaries: summaries.length });
   for (const item of used) {
     if (item.rate !== undefined && !summaryRates.has(item.rate)) add('00443', `${item.at.path}/AliquotaIVA`, { aliquota: show(item.rate) });
     if (item.nature !== undefined && !summaryNatures.has(item.nature)) add('00444', `${item.at.path}/Natura`, { natura: item.nature });
   }
 
-  // 00422: per distinct rate of the lines and the contributions, within 1.00
-  for (const rate of distinctRates) {
-    const sumOf = (nodes: readonly Located[], entries: readonly RateEntry[], element: string) => entries.reduce((sum, item, index) => (item.rate === rate ? sum + (fixed(textAt(nodes[index], element)) ?? 0n) : sum), 0n);
-    const declared = sumOf(summaries, summaryEntries, 'ImponibileImporto');
-    const expected = sumOf(lines, lineEntries, 'PrezzoTotale') + sumOf(cassa, cassaEntries, 'ImportoContributoCassa') + sumOf(summaries, summaryEntries, 'Arrotondamento');
-    if (abs(declared - expected) >= EURO) {
-      const first = summaryEntries.find(item => item.rate === rate);
-      add('00422', first ? `${first.at.path}/ImponibileImporto` : goods!.path, { aliquota: show(rate), expected: show(expected), found: show(declared) });
+  // 00422: per distinct rate of the lines and the contributions, within 1.00, in one pass over each list.
+  // A rate with an unreadable operand is skipped: the schema error already reports it.
+  const totals = new Map<bigint, { declared: bigint; expected: bigint; unreadable: boolean; first?: Located }>();
+  for (const rate of distinctRates) totals.set(rate, { declared: 0n, expected: 0n, unreadable: false });
+  const accumulate = (nodes: readonly Located[], entries: readonly RateEntry[], element: string, into: 'declared' | 'expected', optional = false) => {
+    for (const [index, item] of entries.entries()) {
+      const bucket = item.rate === undefined ? undefined : totals.get(item.rate);
+      if (!bucket) continue;
+      const raw = textAt(nodes[index], element);
+      if (raw === undefined && optional) continue;
+      const value = fixed(raw);
+      if (value === undefined) bucket.unreadable = true;
+      else bucket[into] += value;
     }
+  };
+  accumulate(lines, lineEntries, 'PrezzoTotale', 'expected');
+  accumulate(cassa, cassaEntries, 'ImportoContributoCassa', 'expected');
+  accumulate(summaries, summaryEntries, 'Arrotondamento', 'expected', true);
+  accumulate(summaries, summaryEntries, 'ImponibileImporto', 'declared');
+  for (const item of summaryEntries) {
+    const bucket = item.rate === undefined ? undefined : totals.get(item.rate);
+    if (bucket && !bucket.first) bucket.first = item.at;
+  }
+  for (const [rate, bucket] of totals) {
+    if (bucket.unreadable || abs(bucket.declared - bucket.expected) < EURO) continue;
+    add('00422', bucket.first ? `${bucket.first.path}/ImponibileImporto` : goods!.path, { aliquota: show(rate), expected: show(bucket.expected), found: show(bucket.declared) });
   }
 }
 
@@ -327,8 +411,12 @@ function checkLineTotal(line: Located, add: Add) {
   let price = unitPrice;
   for (const block of childrenOf(line, 'ScontoMaggiorazione')) {
     const kind = textAt(block, 'Tipo');
-    const amount = fixed(textAt(block, 'Importo'));
-    const percent = fixed(textAt(block, 'Percentuale'));
+    const amountText = textAt(block, 'Importo');
+    const percentText = textAt(block, 'Percentuale');
+    const amount = fixed(amountText);
+    const percent = fixed(percentText);
+    // An unreadable discount: the schema error reports it, and the expected total cannot be known.
+    if ((amountText !== undefined && amount === undefined) || (percentText !== undefined && percent === undefined)) return;
     // With both an amount and a percentage, only the amount counts.
     const change = amount !== undefined ? amount : percent !== undefined ? (price * percent) / HUNDRED : 0n;
     if (kind === 'SC') price -= change;

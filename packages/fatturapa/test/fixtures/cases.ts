@@ -83,6 +83,10 @@ export const GOLDEN_CASES: readonly GoldenCase[] = [
     altri_dati_gestionali: [{ type: 'NOTE', text: 'Riferimento interno sandbox', date: '2026-11-30' }],
     payment: { terms: 'TP02', method: 'MP05', due_date: '2026-12-31', iban: ids.iban() },
   }), profile: srl(), context: { customer: business({ name: 'L’Officina S.r.l.' }) }, number: 'FV-15/2026' },
+  { name: 'srl-intento', description: 'A declaration of intent (INTENTO) on the N3.5 line, where SdI reads it; another AltriDatiGestionali on line 1', input: doc([
+    fee('1000.00'),
+    fee('500.00', { description: 'Fornitura non imponibile', vat: { rate: '0.00', nature: 'N3.5', legal_reference: 'Non imponibile art. 8 c.1 lett. c DPR 633/1972' } }),
+  ], { altri_dati_gestionali: [{ type: 'INTENTO', text: '08060120341234567-000001', date: '2026-11-01' }, { type: 'NOTE', text: 'Riferimento interno sandbox' }] }), profile: srl(), number: 'FV-16/2026' },
   { name: 'forfettario-test-mode', description: 'A test-mode render: the SEC-02 Causale marker comes first', input: doc([fee('1500.00')]), profile: forfettario(), number: '12', mode: 'test' },
   { name: 'forfettario-aruba', description: 'The Aruba transmission profile (IdTrasmittente IT01879020517)', input: doc([fee('1500.00')]), profile: forfettario(), number: '13', transmission: { kind: 'aruba', progressivo_invio: 'OF0000013' } },
 ];

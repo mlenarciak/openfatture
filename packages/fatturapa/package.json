@@ -7,12 +7,16 @@
   "exports": {
     ".": "./src/index.ts",
     "./render": "./src/render.ts",
+    "./test-mode": "./src/test-mode.ts",
+    "./validate": "./src/validate.ts",
     "./validate-xsd": "./src/validate-xsd.ts",
     "./validate-l1": "./src/validate-l1.ts",
     "./schema-select": "./src/schema-select.ts",
     "./transmission-profile": "./src/transmission-profile.ts",
     "./filename": "./src/filename.ts",
     "./references": "./src/references.ts",
+    "./rules": "./src/rules.ts",
+    "./xml": "./src/xml.ts",
     "./references/*": "./references/*",
     "./catalogue/sdi-rules.json": "./catalogue/sdi-rules.json"
   },

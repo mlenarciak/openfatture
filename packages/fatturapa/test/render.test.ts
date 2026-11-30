@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FIXTURES_DIR } from '../scripts/gen-fixtures.js';
+import { DOMAIN_ISSUES } from '@openfatture/domain';
 import {
-  ARUBA_TRANSMITTER, hasTestModeMarker, located, parseXml, prepareXml, renderInvoice, rewriteDatiTrasmissione, serializeXml, TEST_MODE_CAUSALE, textAt, validateInvoiceXml,
-  type RenderInput, type XmlElement,
+  ARUBA_TRANSMITTER, el, hasTestModeMarker, located, parseXml, prepareXml, renderInvoice, rewriteDatiTrasmissione, serializeXml, TEST_MODE_CAUSALE, TEST_MODE_MARKERS, textAt,
+  TransmissionProfileError, validateInvoiceXml, type RenderInput, type XmlElement,
 } from '../src/index.js';
 import { deriveCase, forfettario, GOLDEN_CASES, srl, TODAY, type GoldenCase } from './fixtures/cases.js';
 
@@ -107,25 +108,43 @@ describe('renderInvoice: refusals and warnings', () => {
     const pa = { type: 'public_administration' as const, name: 'Comune Sandbox', tax_code: '00000000001', office_code: 'UFABCD', address: { street: 'Piazza di Prova', postal_code: '00100', city: 'Roma', province: 'RM', country: 'IT' as const } };
     expect(codes(renderInvoice({ invoice: { ...invoice, customer_details: pa }, issuer: srl(), number: '1', mode: 'live' }))).toContain('render.public_administration');
     expect(codes(renderInvoice({ invoice: { ...invoice, fatturapa_overrides: { DatiDDT: {} } }, issuer: srl(), number: '1', mode: 'live' }))).toEqual(['render.overrides_pending']);
-    for (const number of ['ABC', '', ' 1', 'N°1', '1'.repeat(21)]) expect(codes(renderInvoice({ invoice, issuer: srl(), number, mode: 'live' })), number).toEqual(['render.number_invalid']);
+    for (const number of ['ABC', '', ' 1', '1 ', 'N°1', '1'.repeat(21)]) expect(codes(renderInvoice({ invoice, issuer: srl(), number, mode: 'live' })), number).toEqual(['render.number_invalid']);
     expect(codes(renderInvoice({ invoice, issuer: forfettario(), number: '1', mode: 'live' }))).toEqual(['render.regime_mismatch']);
   });
 
-  it('refuses an amount that does not fit its XSD type rather than emit it', () => {
-    const result = renderInvoice({ invoice: { ...invoice, totals: { ...invoice.totals, document_total: '123456789012.00' } }, issuer: srl(), number: '1', mode: 'live' });
-    expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer])).toEqual([['render.value_out_of_range', '/totals/document_total']]);
+  it('says why a number is refused: no digit is 00425, a bad length, charset or surrounding space is 00200', () => {
+    const error = (number: string) => { const result = renderInvoice({ invoice, issuer: srl(), number, mode: 'live' }); return result.ok ? undefined : result.errors[0]; };
+    expect(error('ABC')).toMatchObject({ params: { reason: 'no_digit' }, sdi_code: '00425', message: { en: 'The invoice number must contain at least one digit.' } });
+    for (const number of ['1'.repeat(21), '1 ', ' 1', 'N°1']) expect(error(number), number).toMatchObject({ params: { reason: 'format' }, sdi_code: '00200' });
+    expect(error('1 ')!.message.it).toContain('spazi all\'inizio o alla fine');
   });
 
-  it('refuses a code outside its XSD pattern (CAP, Provincia, codice fiscale, recipient code) rather than emit it', () => {
+  it('refuses an amount that does not fit its XSD type rather than emit it, without echoing the value', () => {
+    const result = renderInvoice({ invoice: { ...invoice, totals: { ...invoice.totals, document_total: '123456789012.00' } }, issuer: srl(), number: '1', mode: 'live' });
+    expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer, error.params])).toEqual([['render.value_out_of_range', '/totals/document_total', { type: 'amount2' }]]);
+  });
+
+  it('refuses a code outside its XSD pattern (CAP, Provincia, codice fiscale, recipient code) with the field\'s own message, never echoing it', () => {
     const customer = invoice.customer_details as Extract<typeof invoice.customer_details, { type: 'it_business' }>;
     const tampered = { ...invoice, customer_details: { ...customer, address: { ...customer.address, postal_code: '2012', province: 'Mi' } }, customer_tax_ids: { ...invoice.customer_tax_ids, tax_code: 'abc' }, delivery: { ...invoice.delivery, recipient_code: '00000' } };
     const result = renderInvoice({ invoice: tampered, issuer: srl(), number: '1', mode: 'live' });
-    expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer])).toEqual([
-      ['render.value_out_of_range', '/delivery/recipient_code'],
-      ['render.value_out_of_range', '/customer_tax_ids/tax_code'],
-      ['render.value_out_of_range', '/customer_details/address/postal_code'],
-      ['render.value_out_of_range', '/customer_details/address/province'],
+    expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer, error.sdi_code])).toEqual([
+      ['invalid_recipient_code', '/delivery/recipient_code', '00200'],
+      ['invalid_tax_code', '/customer_tax_ids/tax_code', '00200'],
+      ['invalid_postal_code', '/customer_details/address/postal_code', '00200'],
+      ['invalid_province', '/customer_details/address/province', '00200'],
     ]);
+    if (!result.ok) {
+      for (const error of result.errors) expect(error.message, error.code).toEqual(DOMAIN_ISSUES[error.code as keyof typeof DOMAIN_ISSUES].message);
+      expect(JSON.stringify(result.errors)).not.toMatch(/2012|"Mi"|abc|"00000"/);
+    }
+  });
+
+  it('refuses an unknown mode instead of rendering an unmarked file (fail closed)', () => {
+    for (const mode of ['TEST', 'sandbox', undefined]) {
+      const result = renderInvoice({ invoice, issuer: srl(), number: '1', mode: mode as never });
+      expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer]), String(mode)).toEqual([['render.mode_invalid', '/mode']]);
+    }
   });
 
   it('leaves DatiPagamento out, with a warning, when the payment has no method', () => {
@@ -136,13 +155,60 @@ describe('renderInvoice: refusals and warnings', () => {
 });
 
 describe('test-mode marker (SEC-02)', () => {
-  it('puts the marker first in a test render and never in a live one', () => {
+  it('uses the text ADR-0005 and plan §2.1 fix', () => {
+    expect(TEST_MODE_CAUSALE).toBe('DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI');
+    expect(TEST_MODE_MARKERS[0]).toBe(TEST_MODE_CAUSALE);
+  });
+
+  it('puts the marker first in a test render and never in a live one, and points each Causale at its index', () => {
     const test = ok(render(golden('forfettario-1500'), { mode: 'test' }));
     const causali = (test.tree.children![1]!.children![0]!.children![0]!.children ?? []).filter(node => node.name === 'Causale').map(node => node.text);
     expect(causali[0]).toBe(TEST_MODE_CAUSALE);
     expect(TEST_MODE_CAUSALE.length).toBeLessThanOrEqual(200);
     expect(hasTestModeMarker(test.tree)).toBe(true);
     expect(hasTestModeMarker(ok(render(golden('forfettario-1500'), { mode: 'live' })).tree)).toBe(false);
+    const causale = (index: number) => test.pointers[`/FatturaElettronica/FatturaElettronicaBody[1]/DatiGenerali/DatiGeneraliDocumento/Causale[${index}]`];
+    expect(causale(1)).toEqual({ target: 'render', pointer: '/mode' });
+    expect(causale(2)).toEqual({ target: 'invoice', pointer: '/notes/0/causale/0' });
+    expect(causale(3)).toEqual({ target: 'invoice', pointer: '/notes/1/causale/0' });
+  });
+
+  it('is still found in the bytes a send would parse, and in every marker text ever written', async () => {
+    const test = ok(render(golden('forfettario-1500'), { mode: 'test' }));
+    expect(hasTestModeMarker(await parseXml(await prepareXml(test.xml, { kind: 'neutral' })))).toBe(true);
+    expect(hasTestModeMarker(await parseXml(new TextEncoder().encode(test.xml)))).toBe(true);
+    for (const marker of TEST_MODE_MARKERS) expect(hasTestModeMarker(el('Causale', ` ${marker} (copia)`)), marker).toBe(true);
+    expect(hasTestModeMarker(el('Causale', 'Documento di prova interno'))).toBe(false);
+  });
+
+  it('never gets a live channel\'s transmitter: prepareXml and the renderer refuse aruba and self on a test file', async () => {
+    const test = ok(render(golden('forfettario-1500'), { mode: 'test' }));
+    for (const profile of [{ kind: 'aruba', progressivo_invio: 'A1' }, { kind: 'self', transmitter_tax_code: forfettario().identity.tax_code, progressivo_invio: 'A1' }] as const) {
+      await expect(prepareXml(test.xml, profile), profile.kind).rejects.toMatchObject({ name: 'TransmissionProfileError', reason: 'test_mode' });
+      const result = render(golden('forfettario-1500'), { mode: 'test', transmission: profile });
+      expect(result.ok ? [] : result.errors.map(error => [error.code, error.params]), profile.kind).toEqual([['render.transmission_invalid', { reason: 'test_mode' }]]);
+    }
+    expect(() => rewriteDatiTrasmissione(test.tree, { kind: 'aruba', progressivo_invio: 'A1' })).toThrow(TransmissionProfileError);
+  });
+});
+
+describe('document-level AltriDatiGestionali', () => {
+  const intento = { type: 'INTENTO', text: '08060120341234567-000001', date: '2026-11-01' as const };
+
+  it('puts INTENTO on every N3.5 line, where SdI reads it, and the other types on line 1', () => {
+    const { tree, pointers } = ok(render(golden('srl-intento')));
+    const lines = located(tree);
+    const extras = (index: number) => (((lines.node.children![1]!.children![1]!.children ?? []).filter(node => node.name === 'DettaglioLinee')[index]!.children ?? [])
+      .filter(node => node.name === 'AltriDatiGestionali').map(node => node.children![0]!.text));
+    expect(extras(0)).toEqual(['NOTE']);
+    expect(extras(1)).toEqual(['INTENTO']);
+    expect(pointers['/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DettaglioLinee[2]/AltriDatiGestionali[1]/RiferimentoTesto']).toEqual({ target: 'invoice', pointer: '/altri_dati_gestionali/0/text' });
+  });
+
+  it('refuses INTENTO without an N3.5 line rather than misplace it', () => {
+    const { invoice } = deriveCase(golden('srl-22'));
+    const result = renderInvoice({ invoice: { ...invoice, altri_dati_gestionali: [intento] }, issuer: srl(), number: '1', mode: 'live' });
+    expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer, error.params])).toEqual([['render.altri_dati_line_specific', '/altri_dati_gestionali/0/type', { type: 'INTENTO', nature: 'N3.5' }]]);
   });
 });
 
@@ -160,10 +226,27 @@ describe('transmission profiles and the DatiTrasmissione rewrite', () => {
     expect(xml).not.toContain('ContattiTrasmittente');
   });
 
-  it('refuses an invalid transmitter or progressive with a pointer', () => {
-    const result = render(golden('srl-22'), { transmission: { kind: 'self', transmitter_tax_code: 'XXXXXX00X00X000X', progressivo_invio: '1' } });
-    expect(result.ok ? [] : result.errors.map(error => [error.code, error.pointer, error.params])).toEqual([['render.transmission_invalid', '/transmission', { reason: 'transmitter_tax_code' }]]);
-    expect(render(golden('srl-22'), { transmission: { kind: 'aruba', progressivo_invio: 'TOO-LONG-123' } }).ok).toBe(false);
+  it('refuses an invalid transmitter or progressive, pointing at the field to fix', () => {
+    const errors = (result: ReturnType<typeof renderInvoice>) => (result.ok ? [] : result.errors.map(error => [error.code, error.target, error.pointer, error.params, error.sdi_code]));
+    expect(errors(render(golden('srl-22'), { transmission: { kind: 'self', transmitter_tax_code: 'XXXXXX00X00X000X', progressivo_invio: '1' } }))).toEqual([['render.transmission_invalid', 'render', '/transmission/transmitter_tax_code', { reason: 'transmitter_tax_code' }, '00300']]);
+    const long = render(golden('srl-22'), { transmission: { kind: 'aruba', progressivo_invio: 'TOO-LONG-123' } });
+    expect(errors(long)).toEqual([['render.transmission_invalid', 'render', '/transmission/progressivo_invio', { reason: 'progressivo_invio' }, '00200']]);
+    if (!long.ok) expect(long.errors[0]!.message.en).toBe('ProgressivoInvio must be 1 to 10 characters without spaces.');
+    // Under the default neutral profile, a bad issuer codice fiscale points at the profile, not at an absent transmission input.
+    const { invoice } = deriveCase(golden('srl-22'));
+    const issuer = { ...srl(), identity: { ...srl().identity, tax_code: '12345678901' } };
+    expect(errors(renderInvoice({ invoice, issuer, number: '1', mode: 'live' }))).toEqual([['render.transmission_invalid', 'issuer', '/identity/tax_code', { reason: 'issuer_tax_code' }, '00302']]);
+  });
+
+  it('emits a codice fiscale exactly as given: one with spaces or lower case is refused, never normalised', async () => {
+    const taxCode = forfettario().identity.tax_code;
+    expect(taxCode).toMatch(/^[A-Z0-9]{16}$/);
+    const canonical = ok(render(golden('forfettario-1500'))).xml;
+    for (const variant of [` ${taxCode} `, taxCode.toLowerCase(), `${taxCode} `]) {
+      expect(render(golden('forfettario-1500'), { transmission: { kind: 'self', transmitter_tax_code: variant, progressivo_invio: '1' } }).ok, JSON.stringify(variant)).toBe(false);
+      await expect(prepareXml(canonical, { kind: 'self', transmitter_tax_code: variant, progressivo_invio: '1' })).rejects.toMatchObject({ reason: 'transmitter_tax_code' });
+    }
+    expect(await prepareXml(canonical, { kind: 'self', transmitter_tax_code: taxCode, progressivo_invio: '1' })).toContain(`<IdCodice>${taxCode}</IdCodice>`);
   });
 
   it('prepare() rewrites only IdTrasmittente and ProgressivoInvio, drops ContattiTrasmittente, and keeps every other byte', async () => {

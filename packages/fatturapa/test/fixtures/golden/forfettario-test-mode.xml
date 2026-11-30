@@ -72,7 +72,7 @@
           <Natura>N2.2</Natura>
         </DatiCassaPrevidenziale>
         <ImportoTotaleDocumento>1562.00</ImportoTotaleDocumento>
-        <Causale>TEST - documento di prova generato da OpenFatture in modalità test, non valido ai fini fiscali e da non trasmettere allo SdI</Causale>
+        <Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale>
         <Causale>Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni</Causale>
         <Causale>Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni</Causale>
       </DatiGeneraliDocumento>

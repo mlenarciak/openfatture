@@ -4,16 +4,22 @@
  * L3 fiscal advisories run on the model, in `@openfatture/domain` (`derive`, `validateL3`).
  *
  * SdI stops at the first failing layer; this pipeline still runs L1 on a schema-invalid document (L1
- * never throws on one), so a user sees every problem at once. It stops at L0 when the file cannot be
- * parsed (not well-formed, a DOCTYPE, over 5 MB) and after more than 50 format errors (00201).
+ * never throws on one, skips what it cannot read, and is linear in the size of the file), so a user sees
+ * every problem at once. It stops at L0 when the file cannot be parsed (not well-formed, a DOCTYPE, over
+ * 5 MB) and after more than 50 format errors (00201).
+ *
+ * Paths and pointers: every issue carries the FatturaPA path in one form across L0, L1 and the renderer.
+ * Pass the renderer's `pointers` (`renderInvoice(...).pointers`) and each issue also gets the JSON pointer of
+ * the invoice or profile field (the element's own, or its nearest mapped ancestor's).
  */
 import { libxml, MAX_INVOICE_FILE_BYTES, parseDocument, toTree, XmlInputError } from './libxml.js';
 import type { SchemaId } from './references.js';
+import type { RenderPointers } from './render.js';
 import { validateL1, validationIssue, type L1Context, type ValidationIssue } from './validate-l1.js';
-import { inputFailure, validateParsed, type XsdResult } from './validate-xsd.js';
+import { inputFailure, validateParsed, XSD_REASONS, type XsdResult } from './validate-xsd.js';
 
 export interface ValidationReport {
-  /** True when every schema and every L1/L2 rule passes. */
+  /** True when at least one schema ran, every schema passed and no L1/L2 rule failed. */
   readonly valid: boolean;
   readonly schemas: readonly XsdResult[];
   /** Every issue: L0 (00001-00003, 00200, 00201), L1 and L2, each format error once across schemas. */
@@ -23,10 +29,16 @@ export interface ValidationReport {
 export interface ValidateOptions extends L1Context {
   /** The schemas to validate against: `selectSchema(...).validate_with`. */
   readonly schemas: readonly SchemaId[];
+  /** The renderer's map from FatturaPA path to JSON pointer, for an OpenFatture render. */
+  readonly pointers?: RenderPointers;
 }
 
-/** The schema issues, each violation once across schemas; an issue with no element of its own points at `root`. */
-function schemaIssues(results: readonly XsdResult[], root = ''): ValidationIssue[] {
+/**
+ * The schema issues, each violation once across schemas; an issue with no element of its own points at `root`
+ * (none for a file that could not be parsed). `detail` explains the reason in IT and EN; `params.detail_raw`
+ * keeps libxml2's message, values removed, for developers.
+ */
+function schemaIssues(results: readonly XsdResult[], root?: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const seen = new Set<string>();
   for (const result of results) {
@@ -34,11 +46,26 @@ function schemaIssues(results: readonly XsdResult[], root = ''): ValidationIssue
       const key = `${issue.code}|${issue.path ?? ''}|${issue.message}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      issues.push(validationIssue(issue.code, issue.path ?? root, { schema: result.schema, detail: issue.message, ...(issue.line ? { line: issue.line, column: issue.column } : {}) }));
+      const params = { schema: result.schema, reason: issue.reason, ...(issue.element ? { element: issue.element } : {}), detail_raw: issue.message, ...(issue.line ? { line: issue.line, column: issue.column } : {}) };
+      issues.push(validationIssue(issue.code, issue.path ?? root, params, XSD_REASONS[issue.reason]));
     }
   }
   return issues;
 }
+
+/** The pointer of `path`, or of its nearest ancestor the renderer mapped. */
+function pointerOf(pointers: RenderPointers, path: string) {
+  for (let at = path; at.length > 0; at = at.slice(0, at.lastIndexOf('/'))) {
+    const found = pointers[at];
+    if (found) return found;
+  }
+  return undefined;
+}
+
+const withPointers = (issues: readonly ValidationIssue[], pointers: RenderPointers | undefined): ValidationIssue[] => issues.map(issue => {
+  const found = pointers && issue.fatturapa_path ? pointerOf(pointers, issue.fatturapa_path) : undefined;
+  return found ? { ...issue, pointer: found.pointer, target: found.target } : issue;
+});
 
 /** Validates FatturaPA bytes (or a string): L0 for each schema, then L1 and L2, on one parse. */
 export async function validateInvoiceXml(xml: string | Uint8Array, options: ValidateOptions): Promise<ValidationReport> {
@@ -55,7 +82,7 @@ export async function validateInvoiceXml(xml: string | Uint8Array, options: Vali
     const schemas = await validateParsed(document, options.schemas);
     const issues = schemaIssues(schemas, `/${document.root.name}`);
     if (!issues.some(issue => issue.code === '00201')) issues.push(...validateL1(toTree(lib, document.root), options));
-    return { valid: issues.length === 0, schemas, issues };
+    return { valid: schemas.length > 0 && schemas.every(result => result.valid) && issues.length === 0, schemas, issues: withPointers(issues, options.pointers) };
   } finally {
     document.dispose();
   }

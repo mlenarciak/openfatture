@@ -381,8 +381,8 @@
         "FSM10"
       ],
       "description": {
-        "it": "Fattura duplicata: stesso cedente, anno (o data con Art73), numero e tipo (le note di credito TD04 si confrontano solo con altre TD04) di un'altra non scartata.",
-        "en": "Duplicate invoice: same supplier, year (or date with Art73), number and type (TD04 credit notes compare only with other TD04) as another one that was not rejected."
+        "it": "Fattura duplicata: stesso cedente (il cessionario per SoggettoEmittente CC e per TD16–TD20, TD22, TD23, TD28, TD29), anno (o data con Art73) e numero di un'altra non scartata; le note di credito (TD04, TD08 nelle semplificate) si confrontano solo con lo stesso tipo.",
+        "en": "Duplicate invoice: same supplier (the customer for SoggettoEmittente CC and for TD16–TD20, TD22, TD23, TD28, TD29), year (or date with Art73) and number as another one that was not rejected; credit notes (TD04, TD08 in simplified invoices) compare only with their own type."
       },
       "fix": {
         "it": "Usa un nuovo numero, oppure verifica se la fattura era già stata inviata.",
@@ -391,9 +391,10 @@
       "fatturapa_paths": [
         "/FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Numero",
         "/FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Data",
-        "/FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/TipoDocumento"
+        "/FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/TipoDocumento",
+        "/FatturaElettronicaHeader/SoggettoEmittente"
       ],
-      "source_url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf"
+      "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_"
     },
     {
       "code": "00409",
@@ -405,8 +406,8 @@
         "FSM10"
       ],
       "description": {
-        "it": "Fattura duplicata nel lotto: due documenti del file hanno lo stesso numero, anno e tipo.",
-        "en": "Duplicate invoice in the batch: two documents in the file have the same number, year and type."
+        "it": "Fattura duplicata nel lotto: due documenti del file hanno lo stesso numero e anno (la stessa data se entrambi hanno Art73); una nota di credito (TD04, TD08 nelle semplificate) si confronta solo con lo stesso tipo.",
+        "en": "Duplicate invoice in the batch: two documents in the file have the same number and year (the same date when both have Art73); a credit note (TD04, TD08 in simplified invoices) compares only with its own type."
       },
       "fix": {
         "it": "Dai a ogni documento del lotto un numero diverso.",
@@ -533,11 +534,12 @@
       "coverage": "full",
       "formats": [
         "FPR12",
-        "FPA12"
+        "FPA12",
+        "FSM10"
       ],
       "description": {
-        "it": "La data della nota di credito (TD04) è precedente alla data della fattura collegata.",
-        "en": "The credit note (TD04) is dated before the invoice it refers to."
+        "it": "La data della nota di credito (TD04) è precedente alla data della fattura collegata; nelle semplificate, la data è precedente a quella della fattura rettificata (DataFR).",
+        "en": "The credit note (TD04) is dated before the invoice it refers to; in a simplified invoice, the date is before that of the corrected invoice (DataFR)."
       },
       "fix": {
         "it": "Correggi la data della nota o quella della fattura collegata.",
@@ -545,9 +547,10 @@
       },
       "fatturapa_paths": [
         "/FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Data",
-        "/FatturaElettronicaBody/DatiGenerali/DatiFattureCollegate/Data"
+        "/FatturaElettronicaBody/DatiGenerali/DatiFattureCollegate/Data",
+        "/FatturaElettronicaBody/DatiGenerali/DatiFatturaRettificata/DataFR"
       ],
-      "source_url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf"
+      "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_"
     },
     {
       "code": "00419",
@@ -615,7 +618,10 @@
         "/FatturaElettronicaBody/DatiBeniServizi/DatiRiepilogo/AliquotaIVA",
         "/FatturaElettronicaBody/DatiBeniServizi/DatiRiepilogo/ImponibileImporto"
       ],
-      "tolerance": "±0.01 (strictly less)",
+      "tolerance": {
+        "it": "±0,01 (strettamente inferiore)",
+        "en": "±0.01 (strictly less)"
+      },
       "source_url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf"
     },
     {
@@ -640,7 +646,10 @@
         "/FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/DatiCassaPrevidenziale/ImportoContributoCassa",
         "/FatturaElettronicaBody/DatiBeniServizi/DatiRiepilogo/Arrotondamento"
       ],
-      "tolerance": "±1.00 per rate (strictly less)",
+      "tolerance": {
+        "it": "±1,00 per aliquota (strettamente inferiore)",
+        "en": "±1.00 per rate (strictly less)"
+      },
       "source_url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf"
     },
     {
@@ -665,7 +674,10 @@
         "/FatturaElettronicaBody/DatiBeniServizi/DettaglioLinee/Quantita",
         "/FatturaElettronicaBody/DatiBeniServizi/DettaglioLinee/ScontoMaggiorazione"
       ],
-      "tolerance": "±0.01 (strictly less)",
+      "tolerance": {
+        "it": "±0,01 (strettamente inferiore)",
+        "en": "±0.01 (strictly less)"
+      },
       "source_url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf"
     },
     {

@@ -20,9 +20,10 @@ const pinned = new Map<string, Uint8Array>();
 /** The base URL of the vendored schemas, for their relative imports. Reserved TLD: never resolvable. */
 export const REFERENCE_BASE_URL = 'https://references.openfatture.invalid/fatturapa/';
 
-/** Loads the WebAssembly module once and registers the pinned input provider. */
+/** Loads the WebAssembly module once and registers the pinned input provider. A failed load is retried on the next call. */
 export function libxml(): Promise<Libxml> {
-  runtime ??= import('libxml2-wasm').then(module => {
+  if (runtime) return runtime;
+  const loading = import('libxml2-wasm').then(module => {
     const open = new Map<number, number>();
     module.xmlRegisterInputProvider({
       match: url => pinned.has(url),
@@ -38,7 +39,10 @@ export function libxml(): Promise<Libxml> {
     });
     return module;
   });
-  return runtime;
+  runtime = loading;
+  // A transient failure (a chunk that did not load in the browser) must not break every later call.
+  loading.catch(() => { if (runtime === loading) runtime = undefined; });
+  return loading;
 }
 
 /** Single-file SdI limit (00003): 5 MB per invoice or lotto file [R:fatturapa-sdi-rules §8.2]. */

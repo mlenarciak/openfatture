@@ -65,11 +65,14 @@ export class MemoryFileNameRegistry implements FileNameRegistry {
 
 /** A source of uniform random integers in `[0, max)`; defaults to `crypto.getRandomValues` with rejection sampling. */
 export type RandomInt = (max: number) => number;
+const UINT32 = 2 ** 32;
+/** Uniform in `[0, max)` for any integer `max` from 1 to 2^32: a 32-bit draw, rejecting the biased tail. */
 export const cryptoRandomInt: RandomInt = max => {
-  const limit = 256 - (256 % max);
-  const byte = new Uint8Array(1);
-  do globalThis.crypto.getRandomValues(byte); while (byte[0]! >= limit);
-  return byte[0]! % max;
+  if (!Number.isInteger(max) || max < 1 || max > UINT32) throw new RangeError('max must be an integer from 1 to 2^32');
+  const limit = UINT32 - (UINT32 % max);
+  const word = new Uint32Array(1);
+  do globalThis.crypto.getRandomValues(word); while (word[0]! >= limit);
+  return word[0]! % max;
 };
 
 export interface AllocateFileNameOptions {

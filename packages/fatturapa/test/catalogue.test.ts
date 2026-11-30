@@ -26,10 +26,18 @@ describe('the SdI rule catalogue (docs: one page per rejection code, PR-12 and P
     expect(() => sdiRule('00477')).toThrow(RangeError);
   });
 
-  it('gives every renderer issue an IT and an EN message', () => {
+  it('gives every renderer issue (and each of its reasons) an IT and an EN message', () => {
     for (const [code, definition] of Object.entries(RENDER_ISSUES)) {
-      expect(definition.message.it.length, code).toBeGreaterThan(10);
-      expect(definition.message.en.length, code).toBeGreaterThan(10);
+      for (const text of [definition.message, ...Object.values(definition.reasons ?? {}).map(reason => reason.message)]) {
+        expect(text.it.length, code).toBeGreaterThan(10);
+        expect(text.en.length, code).toBeGreaterThan(10);
+      }
     }
+  });
+
+  it('states every tolerance in IT and EN', () => {
+    const tolerances = SDI_RULES.filter(rule => rule.tolerance);
+    expect(tolerances.map(rule => rule.code)).toEqual(['00421', '00422', '00423']);
+    for (const rule of tolerances) expect(rule.tolerance!.it, rule.code).not.toBe(rule.tolerance!.en);
   });
 });

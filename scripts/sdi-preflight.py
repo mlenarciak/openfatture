@@ -124,8 +124,9 @@ def check_fixtures(manifest: Path, schemas, has_lxml: bool):
         file = (base / fixture['file']).resolve()
         for profile, expected in fixture['schemas'].items():
             check_id = f"oracle:{fixture['file']}:{profile}"
+            # The oracle exists only to compare engines: without lxml it has checked nothing, so it fails.
             if not has_lxml or profile not in schemas:
-                results.append({'id': check_id, 'status': 'not_run' if not has_lxml else 'fail', 'detail': 'lxml is not installed' if not has_lxml else 'Unknown schema profile'})
+                results.append({'id': check_id, 'status': 'fail', 'detail': 'lxml is required for the oracle' if not has_lxml else 'Unknown schema profile'})
                 continue
             try:
                 if not file.is_relative_to(base):

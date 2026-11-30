@@ -14,9 +14,14 @@
  * `ContattiTrasmittente` is never written, and the rewrite drops it: it must never carry the tenant's
  * contacts (Aruba 0094) [V: R:aruba-api §6.1]. FormatoTrasmissione, CodiceDestinatario and
  * PECDestinatario come from the document and are kept.
+ *
+ * A codice fiscale is emitted exactly as given, never normalised: one with spaces or lower-case letters is
+ * refused (SdI looks the literal IdCodice up in the tax registry, 00300). A file carrying the test-mode
+ * marker (SEC-02) is refused by every live profile (`aruba`, `self`): reason `test_mode`.
  */
 import { validateCodiceFiscale } from '@openfatture/domain';
 import { parseXml } from './libxml.js';
+import { hasTestModeMarker } from './test-mode.js';
 import { childAt, el, localName, serializeXml, textAt, type XmlElement } from './xml.js';
 
 export const ARUBA_TRANSMITTER = Object.freeze({
@@ -39,7 +44,7 @@ export interface TransmitterData {
 /** XSD `String10Type` restricted to printable ASCII without spaces. */
 export const PROGRESSIVO_INVIO = /^[\x21-\x7E]{1,10}$/;
 
-export type TransmissionFailure = 'transmitter_tax_code' | 'progressivo_invio' | 'issuer_tax_code';
+export type TransmissionFailure = 'transmitter_tax_code' | 'progressivo_invio' | 'issuer_tax_code' | 'test_mode';
 export class TransmissionProfileError extends Error {
   constructor(readonly reason: TransmissionFailure) {
     super(`Invalid transmission profile: ${reason}`);
@@ -50,14 +55,20 @@ export class TransmissionProfileError extends Error {
 /** The ProgressivoInvio of the neutral profile: the last 10 letters and digits of the number (`1` if none). */
 export const neutralProgressivo = (number: string) => number.replace(/[^A-Za-z0-9]/g, '').slice(-10) || '1';
 
+/** True for a valid codice fiscale written exactly in its normal form (no spaces, upper case). */
+const exactCodiceFiscale = (value: string) => {
+  const check = validateCodiceFiscale(value);
+  return check.valid && check.normalized === value;
+};
+
 /** The transmitter of a profile. Throws `TransmissionProfileError` on an invalid value (never emitted). */
 export function transmitterFor(profile: TransmissionProfile, document: { readonly issuer_tax_code: string; readonly number: string }): TransmitterData {
   switch (profile.kind) {
     case 'neutral':
-      if (!validateCodiceFiscale(document.issuer_tax_code).valid) throw new TransmissionProfileError('issuer_tax_code');
+      if (!exactCodiceFiscale(document.issuer_tax_code)) throw new TransmissionProfileError('issuer_tax_code');
       return { country: 'IT', id: document.issuer_tax_code, progressivo_invio: neutralProgressivo(document.number) };
     case 'self':
-      if (!validateCodiceFiscale(profile.transmitter_tax_code).valid) throw new TransmissionProfileError('transmitter_tax_code');
+      if (!exactCodiceFiscale(profile.transmitter_tax_code)) throw new TransmissionProfileError('transmitter_tax_code');
       if (!PROGRESSIVO_INVIO.test(profile.progressivo_invio)) throw new TransmissionProfileError('progressivo_invio');
       return { country: 'IT', id: profile.transmitter_tax_code, progressivo_invio: profile.progressivo_invio };
     case 'aruba':
@@ -77,8 +88,10 @@ const OWNED = new Set(['IdTrasmittente', 'ProgressivoInvio', 'ContattiTrasmitten
 /**
  * Rewrites `DatiTrasmissione` of a FatturaPA tree for `profile`: IdTrasmittente and ProgressivoInvio are
  * replaced, ContattiTrasmittente is removed, and everything else (in the block and outside it) is kept.
+ * A test-mode file (SEC-02) never gets a live profile: `TransmissionProfileError('test_mode')`.
  */
 export function rewriteDatiTrasmissione(root: XmlElement, profile: TransmissionProfile): XmlElement {
+  if (profile.kind !== 'neutral' && hasTestModeMarker(root)) throw new TransmissionProfileError('test_mode');
   const document = { node: root, path: `/${localName(root.name)}` };
   const issuerTaxCode = textAt(document, 'FatturaElettronicaHeader', 'CedentePrestatore', 'DatiAnagrafici', 'CodiceFiscale')
     ?? textAt(document, 'FatturaElettronicaHeader', 'CedentePrestatore', 'DatiAnagrafici', 'IdFiscaleIVA', 'IdCodice') ?? '';
