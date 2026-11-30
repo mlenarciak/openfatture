@@ -16,6 +16,9 @@ export default defineConfig({
       description: 'Fatturazione elettronica italiana open source e API-first / Open-source, API-first Italian e-invoicing',
       favicon: '/favicon.svg',
       customCss: ['./src/styles/docs.css'],
+      // Long lines wrap instead of scrolling: Expressive Code makes a scrolling block focusable only when its box
+      // resizes, which misses blocks that overflow once fonts load (axe "scrollable-region-focusable").
+      expressiveCode: { defaultProps: { wrap: true } },
       // /docs/ itself redirects by Accept-Language at the edge (infra/src/spa-router.ts).
       defaultLocale: 'it',
       locales: {

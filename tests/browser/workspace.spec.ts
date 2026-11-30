@@ -84,6 +84,7 @@ test('self-hosting guides moved to the docs site: readable without login and lin
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/guida.html');
   await expect(page).toHaveURL(/\/docs\/it\/guides\/guida-rapida-aziende\/$/);
+  await page.waitForLoadState('load'); // the meta refresh's target, styles included
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('La guida rapida per la tua azienda');
   expect(await page.locator('html').getAttribute('lang')).toBe('it');
   await page.keyboard.press('Tab');
