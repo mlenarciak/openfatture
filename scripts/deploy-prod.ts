@@ -63,7 +63,7 @@ function analyse(out: string, profile: DeployProfile, aws: AwsReader) {
     const file = path.join(out, 'deployed', `${name}.template.json`);
     writeFileSync(file, `${JSON.stringify(deployed[name]?.template ?? {}, null, 1)}\n`);
     if (!after[name]) { diffText += `Stack ${name}\nNOT SYNTHESIZED: the profile lists this stack but the assembly does not contain it\n\n`; continue; }
-    const result = spawnSync(cdk, ['diff', name, '--app', out, '--template', file, '--no-color', '--no-notices'], { cwd: infra, env: cdkEnv(profile), encoding: 'utf8' });
+    const result = spawnSync(cdk, ['diff', name, '--exclusively', '--app', out, '--template', file, '--no-color', '--no-notices'], { cwd: infra, env: cdkEnv(profile), encoding: 'utf8' });
     if (result.status !== 0) throw new Error(`cdk diff ${name} failed:\n${result.stderr}`);
     diffText += `${stackDiffSection(`${result.stdout}\n${result.stderr}`)}\n`;
   }
