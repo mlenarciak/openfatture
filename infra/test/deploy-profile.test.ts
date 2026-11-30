@@ -32,15 +32,18 @@ test('the production profile carries the complete context of the deployment reco
   // The SdI TEST trust stays exactly as reviewed in the runbook; PR-06 changes both together.
   const runbook = readFileSync(path.resolve(path.dirname(profileFile), '../SDI-TEST-GATEWAY.md'), 'utf8');
   for (const key of ['sdiTestPeerSha256', 'sdiTruststoreVersion', 'sdiServerCertificateArn', 'sdiTruststoreBucketName']) assert.ok(runbook.includes(profile.context[key]), `${key} matches infra/SDI-TEST-GATEWAY.md`);
-  // The expiry monitor's pin date (PR-04) is the one the runbook records for that pin.
-  const [pin, notAfter] = profile.context.sdiTestPeerNotAfter.split('=');
-  assert.equal(pin, profile.context.sdiTestPeerSha256);
-  const date = new Date(notAfter);
-  assert.ok(runbook.includes(`${date.getUTCDate()} ${date.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })} ${date.getUTCFullYear()} at ${notAfter.slice(11, 19)} UTC`), 'sdiTestPeerNotAfter matches infra/SDI-TEST-GATEWAY.md');
   // The pin list is restated in one sentence only, so a rotation cannot leave a stale "authorized" fingerprint behind.
   const fingerprints = (text: string) => [...new Set(text.match(/\b[0-9a-f]{64}\b/g) ?? [])].sort();
   const current = /^The current list is .*$/m.exec(runbook)?.[0] ?? '';
-  assert.deepEqual(fingerprints(current), [...new Set(parsePeerPins(splitPeerPinList(String(profile.context.sdiTestPeerSha256)), 'sdiTestPeerSha256').map(pin => pin.sha256))].sort(), 'the runbook\'s current list names exactly the profile\'s pins');
+  const pins = [...new Set(parsePeerPins(splitPeerPinList(String(profile.context.sdiTestPeerSha256)), 'sdiTestPeerSha256').map(pin => pin.sha256))].sort();
+  assert.deepEqual(fingerprints(current), pins, 'the runbook\'s current list names exactly the profile\'s pins');
+  // The expiry monitor's pin dates (PR-04) date exactly the configured pins, and the current list records each date.
+  const dated = profile.context.sdiTestPeerNotAfter.split(',').map(entry => entry.split('='));
+  assert.deepEqual(dated.map(([sha256]) => sha256.replaceAll(':', '').toLowerCase()).sort(), pins);
+  for (const [, notAfter] of dated) {
+    const date = new Date(notAfter);
+    assert.ok(current.includes(`${date.getUTCDate()} ${date.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' })} ${date.getUTCFullYear()} at ${notAfter.slice(11, 19)} UTC`), 'sdiTestPeerNotAfter matches the current list in infra/SDI-TEST-GATEWAY.md');
+  }
   assert.deepEqual(fingerprints(runbook.slice(runbook.indexOf('## Riepilogo in italiano'))), [], 'the Italian summary links to the current list instead of restating a fingerprint');
 });
 
@@ -65,12 +68,18 @@ test('private values come only from the environment and are redacted from saved 
 });
 
 test('an overlapping pin list and a desired count are valid profile values, and pins survive diff redaction (PR-06)', () => {
-  const pins = `${original.context.sdiTestPeerSha256}@2026-12-05T10:24:02Z,${'cd'.repeat(32)}`;
-  const profile = loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = pins; p.context.sdiReceiverDesiredCount = '0'; }), env);
+  const next = 'cd'.repeat(32);
+  const pins = `${original.context.sdiTestPeerSha256}@2026-12-05T10:24:02Z,${next}@2029-11-27T03:34:47Z`;
+  // The expiry monitor (PR-04) needs a date for every pin; the list's own @notAfter values must agree with sdiTestPeerNotAfter.
+  const notAfter = `${original.context.sdiTestPeerNotAfter},${next}=2029-11-27T03:34:47Z`;
+  const profile = loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = pins; p.context.sdiTestPeerNotAfter = notAfter; p.context.sdiReceiverDesiredCount = '0'; }), env);
   assert.equal(profile.context.sdiTestPeerSha256, pins);
   assert.equal(profile.context.sdiReceiverDesiredCount, '0');
   assert.ok(contextArguments(profile).join(' ').includes(`-c sdiTestPeerSha256=${pins}`));
   assert.equal(redact(`SDI_TEST_PEER_SHA256: ${pins}`, profile), `SDI_TEST_PEER_SHA256: ${pins}`);
+  // A new pin cannot go unmonitored, and the two keys cannot disagree on a date.
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = `${original.context.sdiTestPeerSha256},${next}`; }), env), /needs a notAfter in sdiTestPeerNotAfter \(missing: cdcdcdcdcdcd…\)/);
+  assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = pins; p.context.sdiTestPeerNotAfter = notAfter.replace('2029-11-27', '2029-11-28'); }), env), /conflicting notAfter/);
   // Only the pin list may carry '@', and only in the strict fingerprint@instant form.
   assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = 'ops@example.invalid'; }), env), /sdiTestPeerSha256 entry 1/);
   assert.throws(() => loadDeployProfile(variant(p => { p.context.sdiProviderContext = 'ops@example.invalid'; }), env), /e-mail address or key material/);
