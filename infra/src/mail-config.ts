@@ -2,8 +2,10 @@ import { deploymentCustomDomain } from './custom-domain.js';
 
 /**
  * The sending identity of a stage (plan PR-07, §4.7): an SES domain identity with Easy DKIM, a custom MAIL FROM
- * subdomain, a dedicated configuration set, and the SPF and DMARC records that stop anyone else from sending as the
- * domain. It is opt-in, because the SPF `-all` and DMARC `p=reject` records reject every other sender of the domain.
+ * subdomain, a dedicated configuration set, and the SPF and DMARC records that make receivers reject mail for the
+ * domain from any other host. They do not stop principals of the same AWS account: IAM `ses:SendEmail` on the verified
+ * identity is enough (infra/README.md#mail-identity). It is opt-in, because the SPF `-all` and DMARC `p=reject` records
+ * reject every other sender of the domain.
  */
 export interface MailConfig {
   /** The SES identity and the domain of every From address (for example `openfatture.com`). */
@@ -63,7 +65,10 @@ export const dmarcRecord = (mail: Pick<MailConfig, 'domain' | 'dmarcReportMailbo
   `v=DMARC1; p=reject${mail.dmarcReportMailbox ? `; rua=mailto:${mail.dmarcReportMailbox}@${mail.domain}` : ''}`;
 /** SES receives bounces and complaints for the MAIL FROM domain at this host. */
 export const mailFromMx = (region: string) => `feedback-smtp.${region}.amazonses.com`;
-/** The dedicated configuration set (ROAD-05) and the alarms topic PR-04 creates with a fixed name (plan §4.1). */
+/**
+ * The dedicated configuration set (ROAD-05) and the alarms topic PR-04 creates in the App stack with a fixed name (plan
+ * §4.1, §4.9). The Identity alarms reach that topic by this name; infra/test/identity.test.ts checks the App stack uses it.
+ */
 export const configurationSetName = (stage: string) => `openfatture-${stage}`;
 export const alarmsTopicName = (stage: string) => `openfatture-${stage}-alarms`;
 /** Reputation alarm thresholds (plan PR-07), as the fractions SES publishes: 2% bounces, 0.05% complaints. */

@@ -1,4 +1,4 @@
-import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, aws_cloudwatch as cloudwatch, aws_cloudwatch_actions as actions, aws_route53 as route53, aws_ses as ses, aws_sns as sns } from 'aws-cdk-lib';
+import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, aws_cloudwatch as cloudwatch, aws_cloudwatch_actions as actions, aws_iam as iam, aws_route53 as route53, aws_ses as ses, aws_sns as sns } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import {
   alarmsTopicName, BOUNCE_RATE_THRESHOLD, COMPLAINT_RATE_THRESHOLD, configurationSetName, dmarcRecord, DOMAIN_SPF, MAIL_FROM_SPF, mailFromMx, type MailConfig,
@@ -39,6 +39,11 @@ export class IdentityStack extends Stack {
       destination: ses.EventDestination.snsTopic(this.feedbackTopic),
       events: [ses.EmailSendingEvent.BOUNCE, ses.EmailSendingEvent.COMPLAINT],
     });
+    // The events carry recipient addresses: no principal of this shared account subscribes until PR-38 replaces this
+    // statement with its own consumer (and KMS encryption).
+    this.feedbackTopic.addToResourcePolicy(new iam.PolicyStatement({
+      sid: 'NoSubscriberUntilPr38', effect: iam.Effect.DENY, principals: [new iam.AnyPrincipal()], actions: ['sns:Subscribe'], resources: [this.feedbackTopic.topicArn],
+    }));
 
     this.emailIdentity = new ses.EmailIdentity(this, 'SesIdentity', {
       identity: ses.Identity.domain(mail.domain),
@@ -51,7 +56,9 @@ export class IdentityStack extends Stack {
       // Forwarded feedback would go to no-reply@<domain>, which has no mailbox; the event destination tracks it instead.
       feedbackForwarding: false,
     });
-    this.emailIdentity.applyRemovalPolicy(RemovalPolicy.RETAIN);
+    // DeletionPolicy RetainExceptOnCreate, UpdateReplacePolicy Retain: once created the identity is never deleted, but
+    // a failed first create rolls it back with its records instead of orphaning it (a retry would hit AlreadyExists).
+    this.emailIdentity.applyRemovalPolicy(RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE);
 
     // Easy DKIM: three CNAMEs to SES-managed 2048-bit keys, which SES rotates.
     this.emailIdentity.dkimRecords.forEach((record, index) => new route53.CfnRecordSet(this, `DkimRecord${index + 1}`, {
@@ -72,7 +79,7 @@ export class IdentityStack extends Stack {
     const alarms = sns.Topic.fromTopicArn(this, 'AlarmsTopic', this.formatArn({ service: 'sns', resource: alarmsTopicName(stage) }));
     const reputationAlarm = (id: string, metricName: string, threshold: number, en: string, it: string) => {
       const alarm = new cloudwatch.Alarm(this, id, {
-        alarmDescription: `OpenFatture mail (${configurationSetName(stage)}): ${en}. / Posta OpenFatture: ${it}.`,
+        alarmDescription: `OpenFatture mail (${configurationSetName(stage)}): ${en}. See infra/README.md#mail-identity (When a reputation alarm fires). / Posta OpenFatture: ${it}. Vedi infra/README.md#mail-identity.`,
         metric: new cloudwatch.Metric({ namespace: 'AWS/SES', metricName, dimensionsMap: { 'ses:configuration-set': configurationSetName(stage) }, statistic: 'Average', period: Duration.hours(1) }),
         threshold, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD, evaluationPeriods: 1,
         // SES publishes reputation rates only while mail is sent: no data keeps the last state (AWS guidance).

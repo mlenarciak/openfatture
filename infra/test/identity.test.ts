@@ -18,10 +18,26 @@ const ACCOUNT = profile.account, ZONE = profile.context.hostedZoneId;
 const identity = Template.fromJSON(templates[IDENTITY] as Record<string, unknown>);
 const record = (name: string, type: string) => Object.values(identity.findResources('AWS::Route53::RecordSet', { Properties: { Name: name, Type: type } }));
 
+/**
+ * The PR-04 contract (plan §4.9, "every alarm has an action"): once the App stack has an SNS topic or an alarm action,
+ * exactly one App topic is named alarmsTopicName(stage), and every App alarm action targets it. Returns the problems.
+ */
+function alarmsTopicProblems(app: CfnTemplate, stage: string): string[] {
+  const resources = Object.entries(app.Resources ?? {});
+  const topics = resources.filter(([, resource]) => resource.Type === 'AWS::SNS::Topic');
+  const actions = resources.filter(([, resource]) => resource.Type === 'AWS::CloudWatch::Alarm')
+    .flatMap(([id, resource]) => ['AlarmActions', 'OKActions', 'InsufficientDataActions'].flatMap(key => (resource.Properties?.[key] ?? []).map((action: unknown) => [id, action] as const)));
+  if (!topics.length && !actions.length) return [];
+  const named = topics.filter(([, resource]) => resource.Properties?.TopicName === alarmsTopicName(stage));
+  if (named.length !== 1) return [`the App stack needs exactly one SNS topic named ${alarmsTopicName(stage)} (found ${named.length}): the Identity alarms notify it by that name`];
+  return actions.filter(([, action]) => JSON.stringify(action) !== JSON.stringify({ Ref: named[0][0] })).map(([id, action]) => `App alarm ${id} notifies ${JSON.stringify(action)}, not ${alarmsTopicName(stage)}`);
+}
+
 test('the Identity stack verifies openfatture.com in SES with Easy DKIM, MAIL FROM and the dedicated configuration set, and retains it', () => {
   identity.resourceCountIs('AWS::SES::EmailIdentity', 1);
   identity.hasResource('AWS::SES::EmailIdentity', {
-    DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain',
+    // Retained once created; a failed first create deletes it instead of orphaning it (scripts/deploy/preflight.ts retains()).
+    DeletionPolicy: 'RetainExceptOnCreate', UpdateReplacePolicy: 'Retain',
     Properties: {
       EmailIdentity: 'openfatture.com',
       DkimAttributes: { SigningEnabled: true }, DkimSigningAttributes: { NextSigningKeyLength: 'RSA_2048_BIT' },
@@ -57,11 +73,21 @@ test('the configuration set publishes reputation metrics, suppresses bounces and
     EventDestination: { Enabled: true, MatchingEventTypes: ['bounce', 'complaint'], SnsDestination: { TopicARN: { Ref: Match.stringLikeRegexp('^MailFeedback') } } },
   });
   identity.hasResourceProperties('AWS::SNS::Topic', { TopicName: 'openfatture-prod-mail-feedback' });
-  // SES may publish only for this account and configuration set (confused-deputy guard).
-  identity.hasResourceProperties('AWS::SNS::TopicPolicy', { PolicyDocument: { Statement: [Match.objectLike({
-    Action: 'sns:Publish', Effect: 'Allow', Principal: { Service: 'ses.amazonaws.com' },
-    Condition: { StringEquals: { 'AWS:SourceAccount': ACCOUNT, 'AWS:SourceArn': Match.anyValue() } },
-  })] } });
+  // SES may publish only for this account and this configuration set (confused-deputy guard), and nobody subscribes
+  // until PR-38 adds the consumer: the events carry recipient addresses.
+  const [configurationSet] = Object.keys(identity.findResources('AWS::SES::ConfigurationSet'));
+  const [topic] = Object.keys(identity.findResources('AWS::SNS::Topic'));
+  const policies = Object.values(identity.findResources('AWS::SNS::TopicPolicy'));
+  assert.equal(policies.length, 1);
+  assert.deepEqual(policies[0].Properties.Topics, [{ Ref: topic }]);
+  assert.deepEqual(policies[0].Properties.PolicyDocument.Statement, [
+    {
+      Sid: '0', Effect: 'Allow', Principal: { Service: 'ses.amazonaws.com' }, Action: 'sns:Publish', Resource: { Ref: topic },
+      Condition: { StringEquals: { 'AWS:SourceAccount': ACCOUNT, 'AWS:SourceArn': { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:ses:eu-south-1:${ACCOUNT}:configuration-set/`, { Ref: configurationSet }]] } } },
+    },
+    { Sid: 'NoSubscriberUntilPr38', Effect: 'Deny', Principal: { AWS: '*' }, Action: 'sns:Subscribe', Resource: { Ref: topic } },
+  ]);
+  identity.resourceCountIs('AWS::SNS::Subscription', 0);
 });
 
 test('reputation alarms fire above 2% bounces and 0.05% complaints of the configuration set and notify the fixed-name alarms topic', () => {
@@ -75,11 +101,30 @@ test('reputation alarms fire above 2% bounces and 0.05% complaints of the config
     assert.deepEqual(alarm.Dimensions, [{ Name: 'ses:configuration-set', Value: 'openfatture-prod' }], 'the dedicated set, not the shared account-level rate');
     assert.equal(alarm.TreatMissingData, 'ignore');
     assert.deepEqual(alarm.AlarmActions, [{ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:eu-south-1:${ACCOUNT}:openfatture-prod-alarms`]] }]);
-    assert.match(alarm.AlarmDescription, /OpenFatture mail .* \/ Posta OpenFatture: /, 'English and Italian');
+    assert.match(alarm.AlarmDescription, /^OpenFatture mail .* See infra\/README\.md#mail-identity .* \/ Posta OpenFatture: .* Vedi infra\/README\.md#mail-identity\.$/, 'English and Italian, with the runbook');
   }
-  // Contract with PR-04: when the App stack defines the alarms topic, it uses the same fixed name.
-  const appTopics = Object.values((templates['Openfatture-prod-App'] as CfnTemplate).Resources ?? {}).filter(resource => resource.Type === 'AWS::SNS::Topic' && /-alarms$/.test(String(resource.Properties?.TopicName)));
-  for (const topic of appTopics) assert.equal(topic.Properties!.TopicName, alarmsTopicName('prod'));
+});
+
+test('the App stack honours the alarms-topic contract, and the contract catches any other name or target', () => {
+  const app = templates['Openfatture-prod-App'] as CfnTemplate;
+  assert.deepEqual(alarmsTopicProblems(app, 'prod'), []);
+  // PR-04 adds the topic and wires the App alarms to it; until then the App stack has neither.
+  const alarmIds = Object.keys(app.Resources!).filter(id => app.Resources![id].Type === 'AWS::CloudWatch::Alarm');
+  const withTopic = (topicName: string | undefined, target = 'Alarms1234ABCD') => {
+    const copy = structuredClone(app);
+    copy.Resources!.Alarms1234ABCD = { Type: 'AWS::SNS::Topic', Properties: topicName ? { TopicName: topicName } : {} };
+    for (const id of alarmIds) copy.Resources![id].Properties!.AlarmActions = [{ Ref: target }];
+    return copy;
+  };
+  assert.deepEqual(alarmsTopicProblems(withTopic(alarmsTopicName('prod')), 'prod'), []);
+  for (const name of [undefined, 'openfatture-prod-alarm', 'openfatture-prod-alerts', 'openfatture-dev-alarms']) {
+    assert.match(alarmsTopicProblems(withTopic(name), 'prod').join('\n'), /exactly one SNS topic named openfatture-prod-alarms \(found 0\)/, String(name));
+  }
+  const elsewhere = withTopic(alarmsTopicName('prod'), 'OtherTopic5678EFAB');
+  assert.equal(alarmsTopicProblems(elsewhere, 'prod').length, alarmIds.length, 'every App alarm notifies the alarms topic');
+  const actionsOnly = structuredClone(app);
+  actionsOnly.Resources![alarmIds[0]].Properties!.AlarmActions = ['arn:aws:sns:eu-south-1:111111111111:somewhere'];
+  assert.equal(alarmsTopicProblems(actionsOnly, 'prod').length, 1, 'an alarm action without the topic fails too');
 });
 
 test('Identity references no other stack, and its first deploy is owner-gated with no change to Data, App or SdiTest', () => {
