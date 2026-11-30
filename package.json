@@ -18,7 +18,9 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts/tsconfig.json",
     "test": "npm run test --workspaces --if-present && npm run test:scripts",
     "test:scripts": "tsx --test scripts/test/*.test.ts",
-    "check": "npm run typecheck && npm test && npm run build",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run web:budget",
+    "lint": "npm run lint --workspaces --if-present",
+    "web:budget": "tsx scripts/web-bundle-budget.ts",
     "test:e2e": "playwright test",
     "sdi:check": "python3 -B scripts/sdi-preflight.py --json",
     "sdi:certificates": "tsx scripts/sdi-verify-certificates.ts",
@@ -39,7 +41,9 @@
     "codes:check": "npm run codes:check -w @openfatture/domain",
     "openapi:gen": "tsx apps/api/scripts/openapi.ts",
     "openapi:check": "tsx apps/api/scripts/openapi.ts --check",
-    "openapi:lint": "spectral lint openapi/openapi.v1.yaml --ruleset openapi/.spectral.yaml --fail-severity=warn"
+    "openapi:lint": "spectral lint openapi/openapi.v1.yaml --ruleset openapi/.spectral.yaml --fail-severity=warn",
+    "openapi:web": "tsx scripts/openapi-web-types.ts",
+    "openapi:web:check": "tsx scripts/openapi-web-types.ts --check"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
@@ -47,6 +51,7 @@
     "@stoplight/spectral-cli": "^6.17.1",
     "@types/node": "^22.0.0",
     "concurrently": "^9.2.0",
+    "openapi-typescript": "7.13.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^5.1.0"

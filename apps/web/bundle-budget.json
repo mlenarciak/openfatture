@@ -1,0 +1,10 @@
+{
+  "description": "Web bundle-size budget (plan §8.2 PR-16), checked by `npm run web:budget` after the build: the gzip (level 9) bytes one visitor can download from apps/web/dist/assets — every JS and CSS file, with the message catalogues (localeChunks) counted once at the largest. The baseline is main before PR-16; the total may grow by at most maxIncreaseBytes (15 KiB).",
+  "baseline": {
+    "ref": "b1d462c (main before PR-16)",
+    "jsGzipBytes": 216946,
+    "cssGzipBytes": 19107
+  },
+  "maxIncreaseBytes": 15360,
+  "localeChunks": "^(it|en)-[A-Za-z0-9_-]+\\.js$"
+}
