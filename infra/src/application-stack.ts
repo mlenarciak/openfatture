@@ -190,7 +190,7 @@ export class ApplicationStack extends Stack {
     );
     const expiryChecks = props.expiryChecks ?? { certificates: [], pins: [] };
     // The regional api.<domain> certificate is created here, so its ARN is known only at deploy time.
-    const checks = apiV1.certificate ? { ...expiryChecks, certificates: [...expiryChecks.certificates, { arn: apiV1.certificate.certificateArn, label: `api.${customDomain!.domainName} (API Gateway, eu-south-1)` }] } : expiryChecks;
+    const checks = apiV1.certificate ? { ...expiryChecks, certificates: [...expiryChecks.certificates, { arn: apiV1.certificate.certificateArn, label: `api.${customDomain!.domainName} (API Gateway, ${this.region})` }] } : expiryChecks;
     const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
     const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: domain.baseUrl(), clientId: client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
     new deployment.BucketDeployment(this, 'WebDeployment', {

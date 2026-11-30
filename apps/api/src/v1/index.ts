@@ -51,6 +51,19 @@ function classify(error: FastifyError): { code: ProblemCode; errors?: ProblemIte
 }
 
 /**
+ * The headers every `/v1` response carries, problems included. Idempotent: an error raised by a root hook (the
+ * rate limiter) reaches the error handler before the `/v1` hook has run. `Vary` is appended to, never replaced, so
+ * the CORS plugin's `Vary: Origin` survives.
+ */
+function stamp(request: FastifyRequest, reply: FastifyReply, version: string = CURRENT_API_VERSION) {
+  request.locale ??= negotiateLocale(request.headers['accept-language']);
+  if (reply.getHeader('request-id') === undefined) reply.header('Request-Id', request.id);
+  if (reply.getHeader('openfatture-version') === undefined) reply.header('OpenFatture-Version', version);
+  const vary = String(reply.getHeader('vary') ?? '');
+  if (!/(^|,)\s*accept-language\s*(,|$)/i.test(vary)) reply.header('Vary', vary ? `${vary}, Accept-Language` : 'Accept-Language');
+}
+
+/**
  * The public `/v1` contract (plan §2.2, PR-10): RFC 9457 problems in English or Italian, `req_` request IDs, the
  * `OpenFatture-Version` echo, and authentication by the current pool's access token. API keys are checked for shape
  * and checksum before anything else; issuing them comes later. Registered under the `/v1` prefix.
@@ -61,17 +74,15 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   app.setSerializerCompiler(serializerCompiler);
 
   app.addHook('onRequest', async (request, reply) => {
-    request.locale = negotiateLocale(request.headers['accept-language']);
-    reply.header('Request-Id', request.id).header('Vary', 'Accept-Language');
     const version = requestedVersion(request.headers['openfatture-version']);
-    reply.header('OpenFatture-Version', version ?? CURRENT_API_VERSION);
+    stamp(request, reply, version);
     if (!version) throw new ProblemError('unsupported_version', { params: { supported: API_VERSIONS.join(', ') } });
     if (request.method === 'OPTIONS' || request.is404 || request.routeOptions.config?.public) return;
     request.principal = await authenticate(request, options.verifySession, resolveApiKey);
   });
 
   app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
-    request.locale ??= negotiateLocale(request.headers['accept-language']);
+    stamp(request, reply);
     if (error instanceof ProblemError) return sendProblem(reply, request, error.code, error.options);
     const { code, errors } = classify(error);
     if (code === 'internal_error') request.log.error({ err: error, requestId: request.id }, 'Request failed');
@@ -81,7 +92,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
       ...(code === 'rate_limited' && retryAfter === undefined ? { headers: { 'Retry-After': '60' } } : {}),
     });
   });
-  app.setNotFoundHandler((request, reply) => sendProblem(reply, request, 'route_not_found'));
+  app.setNotFoundHandler((request, reply) => { stamp(request, reply); return sendProblem(reply, request, 'route_not_found'); });
 
   const api = app.withTypeProvider<ZodTypeProvider>();
   api.get('/me', {

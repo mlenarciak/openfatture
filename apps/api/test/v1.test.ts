@@ -67,6 +67,14 @@ describe('/v1 problems, request IDs, languages and versions', () => {
     expectProblem(await api.inject({ method: 'DELETE', url: '/v1/me', headers: { authorization: 'Bearer valid.session.token' } }), 'route_not_found');
     expect(expectProblem(await api.inject({ url: '/v1', headers: { 'accept-language': 'it' } }), 'route_not_found').title).toBe('Percorso non trovato');
   });
+  it('answers the in-process rate limiter (a root hook) with a 429 problem that still carries the /v1 headers', async () => {
+    const api = v1();
+    for (let i = 0; i < 120; i++) expect((await api.inject('/v1/meta/rules')).statusCode).toBe(200);
+    const limited = await api.inject({ url: '/v1/meta/rules', headers: { 'accept-language': 'it' } });
+    expect(expectProblem(limited, 'rate_limited').title).toBe('Troppe richieste');
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    expect(limited.headers['openfatture-version']).toBe('2026-12-01');
+  });
   it('never leaks the message of an unexpected error', async () => {
     const api = v1({ resolveApiKey: async () => { throw new Error('secret internals'); } });
     const response = await api.inject({ url: '/v1/me', headers: { authorization: `Bearer ${generateApiKey('test')}` } });
@@ -147,6 +155,7 @@ describe('/v1 CORS', () => {
     const api = v1();
     const response = await api.inject({ url: '/v1/me', headers: { origin: ORIGIN, authorization: 'Bearer valid.session.token' } });
     expect(String(response.headers['access-control-expose-headers'])).toMatch(/Request-Id.*Idempotent-Replayed.*RateLimit.*RateLimit-Policy.*Retry-After/);
+    expect(String(response.headers.vary).split(/, */)).toEqual(expect.arrayContaining(['Origin', 'Accept-Language']));
     const foreign = await api.inject({ method: 'OPTIONS', url: '/v1/me', headers: { origin: 'https://attacker.example', 'access-control-request-method': 'PATCH' } });
     expect(foreign.headers['access-control-allow-origin']).toBeUndefined();
   });
