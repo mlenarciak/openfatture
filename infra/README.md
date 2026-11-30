@@ -63,7 +63,7 @@ Production changes go through one command, `npm run deploy:prod` (`scripts/deplo
 | Variable | Context key | Required |
 | --- | --- | --- |
 | `OPENFATTURE_SDI_READINESS_FILE` | `sdiReadinessFile` (absolute path to the public readiness JSON) | yes |
-| `OPENFATTURE_ALARM_EMAIL` | `alarmEmail` (read by the alarms topic from PR-04, which makes it required) | no |
+| `OPENFATTURE_ALARM_EMAIL` | `alarmEmail` (the address subscribed to the alarms topic; see [Alarms and expiry monitor](#alarms-and-expiry-monitor)) | yes |
 
 **Plan and deploy must run with the same AWS account and the same values of these variables.** The deploy refuses another account, or a variable set for one step and not the other; it deploys the frozen assembly, so the values themselves are not read again. Export them once per shell.
 
@@ -73,7 +73,7 @@ A new context key is added to the profile, to the allowlist in `infra/src/deploy
 
 ```sh
 export AWS_PROFILE=dlt OPENFATTURE_SDI_READINESS_FILE=/absolute/private/path/operator-readiness.json
-# export OPENFATTURE_ALARM_EMAIL=...   only if it is set for the deploy too
+export OPENFATTURE_ALARM_EMAIL=alarms@your-domain.example   # the human who receives the alarms
 npm run baseline
 npm run deploy:prod                    # every profile stack
 npm run deploy:prod -- plan --stacks App
@@ -115,13 +115,59 @@ Today the SdiTest container image is built from the repository root, so many rep
 
 ## Operations and limits
 
-API Lambda and HTTP API access logs retain one month, encrypted with the data KMS key. Logs omit request bodies and bearer tokens. CloudWatch alarms cover API errors and dead-letter backlog; wire their alarm actions to your incident channel before production. Existing account-level CloudTrail and security controls were not audited by this bounded review.
+API Lambda and HTTP API access logs retain one month, encrypted with the data KMS key. Logs omit request bodies and bearer tokens. Every alarm notifies the alarms topic (see [Alarms and expiry monitor](#alarms-and-expiry-monitor)). Existing account-level CloudTrail and security controls were not audited by this bounded review.
 
-All dynamic web responses use no-cache for predictable config and auth transitions. CSP restricts scripts to self; `connect-src` currently allows HTTPS endpoints because API and Cognito endpoints are generated during deployment. Tighten it to exact deployed origins when introducing a custom domain. Custom DNS is optional as described below. The default two stacks do not add a paid NAT gateway, always-on server, external provider secret, or live SdICoop channel. The optional SdI TEST stack adds the separately documented always-on receiver and keeps production transport disabled.
+Content-hashed bundles under `/assets/*` are cached at the edge (`CachingOptimized`) and served as `Cache-Control: public, max-age=31536000, immutable`. Every other path (the SPA shell, `/config.json`, the guides, `/fonts/*`) is served with `Cache-Control: no-cache` for predictable config and auth transitions; `/fonts/*` files are not hashed, so browsers revalidate them against the edge cache. Each deploy invalidates `/*`. Every response carries `Permissions-Policy` (camera, microphone, geolocation, payment, USB and the other powerful features off; the clipboard stays available) and `Cross-Origin-Opener-Policy: same-origin`; sign-in is a full-page redirect, so COOP breaks no flow. CSP restricts scripts to self; `connect-src` currently allows HTTPS endpoints because API and Cognito endpoints are generated during deployment. Tighten it to exact deployed origins when introducing a custom domain. Custom DNS is optional as described below. The default two stacks do not add a paid NAT gateway, always-on server, external provider secret, or live SdICoop channel. The optional SdI TEST stack adds the separately documented always-on receiver and keeps production transport disabled.
 
 Before processing live invoices: replace the bounded company-state document with per-entity storage for anticipated volume, configure backup restore drills and alert actions, establish tenant onboarding/roles, and complete the documented SdI/provider accreditation and fiscal validation work. S3 versioning is operational storage; it does not implement compliant digital preservation.
 
 References: [S3 origin access control](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html), [HTTP API JWT authorization](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html), [Cognito PKCE](https://docs.aws.amazon.com/cognito/latest/developerguide/using-pkce-in-authorization-code.html), [CDK bootstrap](https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping.html).
+
+## Alarms and expiry monitor
+
+All OpenFatture alarms of a stage notify one SNS topic with a fixed name, `openfatture-<stage>-alarms` (output `AlarmTopicArn`). Its e-mail subscription comes from `OPENFATTURE_ALARM_EMAIL`, which `npm run deploy:prod` requires, so a production deploy can never drop it; the address is never committed and saved diffs show `<OPENFATTURE_ALARM_EMAIL>`. A dev synthesis without the address creates the topic without a subscription.
+
+**After the first deploy, and after changing the address,** the recipient must click **Confirm subscription** in the e-mail from AWS Notifications. Until then nothing is delivered. Check it with `aws sns list-subscriptions-by-topic --topic-arn <AlarmTopicArn>`: the subscription must show an ARN, not `PendingConfirmation`.
+
+| Alarm | Fires when | First action |
+| --- | --- | --- |
+| `ApiErrors` | ≥ 5 API Lambda errors in 5 minutes | Read the `ApiLogs` log group |
+| `HttpServerErrors` | ≥ 5 HTTP API 5xx in 5 minutes | Read `AccessLogs`, then `ApiLogs` |
+| `ApiThrottles` | the API reached its reserved concurrency (60) | Look for a request flood; raise the reservation only with the Σ ≤ 150 rule below |
+| `OutboxDeadLetters` | a message is in the outbox dead-letter queue | Inspect it; no consumer exists yet |
+| `OpsErrors` | the daily ops checks failed | Read the `OpsLogs` log group: the report lists the failed check |
+| `CostMonthToDate` | month-to-date cost reached 80% of the monthly budget (100 USD) | Open Cost Explorer filtered on `Application=openfatture` |
+| `CostForecast` | the month's forecast cost reaches the budget | Same as above |
+
+Each alarm also notifies when it returns to OK. CloudWatch alarm e-mails are in English; the expiry notices below are in Italian and English.
+
+**Expiry monitor.** The ops Lambda (output `OpsFunctionName`, reserved concurrency 2) runs every day at 06:00 UTC. It reads ACM `DescribeCertificate` for the CloudFront certificate (`certificateArn`, us-east-1) and the imported SdI TEST server certificate (`sdiServerCertificateArn`, eu-south-1), and the `notAfter` of each SdI TEST peer pin from the profile key `sdiTestPeerNotAfter` (`<sha256>=<YYYY-MM-DDTHH:MM:SSZ>`, comma-separated; a pin is not an ACM certificate, so its date is public metadata). It publishes one notice to the topic at 30 days, a weekly reminder until 7 days (30, 23, 16, 9), then daily from 7 days and after expiry. A certificate that is not `ISSUED` is critical whatever its date; a certificate it cannot read fails the run and fires `OpsErrors`. Its role can only call `DescribeCertificate` on those two ARNs, the two Cost Explorer reads and `sns:Publish` on the topic. When you rotate a pin (`infra/SDI-TEST-GATEWAY.md`), update `sdiTestPeerNotAfter` in the same profile change: synthesis fails when a date names a pin that is not configured, or when a configured pin has no date.
+
+A **dry run** reports without publishing or emitting metrics; `now` (optional) simulates another day:
+
+```sh
+aws lambda invoke --profile dlt --region eu-south-1 --function-name <OpsFunctionName> \
+  --cli-binary-format raw-in-base64-out --payload '{"dryRun":true,"now":"2026-11-30T06:00:00Z"}' report.json
+```
+
+With the current profile the report lists `SdI TEST peer pin 61d7b06c3abb`, `notAfter` `2026-12-05T10:24:02Z`, `level` `critical`. `infra/test/operations.test.ts` runs the same dry run offline against the synthesized production template.
+
+**Cost budget.** CloudFormation offers no `AWS::Budgets::Budget` in eu-south-1, so the ops Lambda reads Cost Explorer once a day (`GetCostAndUsage` month to date and `GetCostForecast` to the month end, filtered on the `Application=openfatture` tag that every stack carries) and emits `CostMonthToDateUsd` and `CostForecastUsd` in the `OpenFatture` namespace. The two Cost alarms compare them with the budget. The two Cost Explorer requests cost about 0.02 USD a day. **One console action is required:** activate `Application` as a user-defined cost allocation tag (Billing and Cost Management → Cost allocation tags). Until it is active, and for about 24 hours after, Cost Explorer reports 0 for the tag. In the Organizations management account the tag filter also matches resources tagged `Application=openfatture` in member accounts.
+
+**Reserved concurrency** (SEC-05): the API has 60 and the ops Lambda 2. `infra/test/operations.test.ts` fails if the reservations of all OpenFatture functions exceed 150 of the account's 400 (plan §4.9), or if a function other than CDK's deploy-time providers has none.
+
+**Log retention.** The web asset deployer and the ops Lambda write to stack-owned log groups with 30-day retention, encrypted with the data key. The asset deployer's earlier `/aws/lambda/…CustomCDKBucketDeployment…` group (never expires) receives no new events; deleting it, or setting its retention, is an optional owner action outside CloudFormation.
+
+**Check after a deploy:**
+
+```sh
+curl -sI https://openfatture.com/ | grep -iE 'cache-control|permissions-policy|cross-origin-opener-policy'
+ASSET=$(curl -s https://openfatture.com/ | grep -oE '/assets/[^"]+\.js' | head -1)
+curl -sI "https://openfatture.com$ASSET" | grep -iE 'x-cache|cache-control'   # first request: Miss from cloudfront
+curl -sI "https://openfatture.com$ASSET" | grep -iE 'x-cache|cache-control'   # second: Hit from cloudfront, immutable
+```
+
+**Riepilogo in italiano.** Tutti gli allarmi di uno stage notificano un solo topic SNS dal nome fisso `openfatture-<stage>-alarms`. L'indirizzo e-mail arriva da `OPENFATTURE_ALARM_EMAIL`, obbligatoria per `npm run deploy:prod` e mai salvata nel repository. Dopo il primo deploy, e dopo ogni cambio di indirizzo, il destinatario deve cliccare **Confirm subscription** nell'e-mail di AWS: fino ad allora non arriva nulla. Ogni allarme notifica anche il ritorno a OK. La Lambda ops gira ogni giorno alle 06:00 UTC: controlla in ACM il certificato CloudFront (us-east-1) e il certificato importato del server SdI TEST (eu-south-1), e la data `notAfter` di ogni pin SdI TEST dalla chiave `sdiTestPeerNotAfter` del profilo. Invia un avviso bilingue a 30 giorni, un promemoria settimanale fino a 7 giorni e poi uno al giorno, anche dopo la scadenza. Quando ruoti un pin, aggiorna `sdiTestPeerNotAfter` nella stessa modifica del profilo. Un'invocazione con `{"dryRun":true}` mostra il rapporto senza inviare nulla. Il budget mensile (100 USD) è controllato con Cost Explorer sul tag `Application=openfatture`, perché CloudFormation non offre `AWS::Budgets::Budget` in eu-south-1; gli allarmi scattano all'80% del consumo del mese e al 100% della previsione. Serve un'azione da console: attivare `Application` come tag di allocazione dei costi. Concorrenza riservata: API 60, ops 2, somma ≤ 150. I file con hash in `/assets/*` sono in cache e `immutable`; tutto il resto è servito con `no-cache`. La guida completa in italiano arriva con PR-59.
 
 ## Single-company self-hosting
 
