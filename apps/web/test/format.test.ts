@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Document } from '@openfatture/domain';
 import { createFormatters } from '../src/i18n/format';
 import { loadCatalogue, translate } from '../src/i18n';
@@ -13,9 +13,18 @@ const nbsp = (text: string) => text.replace(/[  ]/g, ' ');
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+// The formatting tests run west of UTC, where `new Date('2026-11-01')` (UTC midnight) is still 31 October: in UTC (as on
+// the CI runners) a formatter that read a civil date as an instant in local time would pass by accident.
+const hostZone = process.env.TZ;
+beforeAll(() => { process.env.TZ = 'America/New_York'; });
+afterAll(() => { if (hostZone === undefined) delete process.env.TZ; else process.env.TZ = hostZone; });
+
 describe('Intl formatting', () => {
-  it('formats euro cents in each locale', () => {
-    expect(nbsp(it_.money(146_400))).toBe('1464,00 €');
+  it('formats euro cents in each locale, grouping Italian amounts from four digits', () => {
+    expect(nbsp(it_.money(146_400))).toBe('1.464,00 €');
+    expect(nbsp(it_.money(645_000))).toBe('6.450,00 €');
+    expect(nbsp(it_.money(99_999))).toBe('999,99 €');
+    expect(it_.number(1464)).toBe('1.464');
     expect(nbsp(it_.money(2_485_000))).toBe('24.850,00 €');
     expect(en.money(2_485_000)).toBe('€24,850.00');
     expect(nbsp(it_.money(-1500))).toBe('-15,00 €');
@@ -25,13 +34,22 @@ describe('Intl formatting', () => {
   });
 
   it('shows a civil date as that calendar day in every browser time zone', () => {
-    // UTC midnight of 1 November is 31 October in New York: a civil date must not move.
+    // The guard: this test runs where UTC midnight of 1 November is 31 October, so a civil date must not move.
+    expect(new Date('2026-11-01').getDate()).toBe(31);
+    expect(new Date('2026-11-05').getDate()).toBe(4);
     expect(it_.date('2026-11-01')).toBe('01 nov');
+    expect(en.date('2026-11-01', 'numeric')).toBe('01/11/2026');
+    expect(it_.day('2026-11-01')).toBe('1');
     expect(en.date('2026-11-01')).toBe('01 Nov');
     expect(it_.date('2026-11-01', 'long')).toBe('1 novembre 2026');
     expect(en.date('2026-06', 'month')).toBe('Jun');
     expect(it_.date('2026-12-31', 'numeric')).toBe('31/12/2026');
     expect(it_.day('2026-11-05')).toBe('5');
+    // Months read out in full (the revenue chart's accessible name) and the chart's period.
+    expect(it_.date('2026-06', 'monthYear')).toBe('giugno 2026');
+    expect(en.date('2026-06', 'monthYear')).toBe('June 2026');
+    expect(it_.date('2026-11', 'monthYearShort')).toBe('nov 2026');
+    expect(en.date('2026-11', 'monthYearShort')).toBe('Nov 2026');
   });
 
   it('shows an instant in Europe/Rome civil time unless told otherwise', () => {

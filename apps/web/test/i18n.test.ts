@@ -4,9 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import it_ from '../src/i18n/it.json';
 import en from '../src/i18n/en.json';
 import glossary from '../src/i18n/glossary.json';
-import { LocalizedError, errorMessage, getI18n, initI18n, interpolate, loadCatalogue, negotiateLocale, setLocale, subscribeLocale, t, translate, type MessageKey } from '../src/i18n';
+import { LocalizedError, errorMessage, getI18n, initI18n, interpolate, loadCatalogue, setLocale, subscribeLocale, t, translate, type MessageKey } from '../src/i18n';
 import { LOCALE_STORAGE_KEY, detectLocale } from '../src/i18n/locales';
 import { Trans, parseMarkup } from '../src/i18n/trans';
+import { switchLocale } from '../src/components/locale-switch';
 
 type Tree = { [key: string]: string | Tree };
 const leaves = (tree: Tree, prefix = ''): [string, string | Tree][] => Object.entries(tree).flatMap(([key, value]) =>
@@ -108,28 +109,56 @@ describe('translation', () => {
 });
 
 describe('locale detection', () => {
-  it('negotiates the first Italian or English browser language, else Italian', () => {
-    expect(negotiateLocale(['en-US', 'it-IT'])).toBe('en');
-    expect(negotiateLocale(['de-DE', 'it'])).toBe('it');
-    expect(negotiateLocale(['fr-FR', 'de'])).toBe('it');
-    expect(negotiateLocale(['EN_gb'])).toBe('en');
-    expect(negotiateLocale([])).toBe('it');
-    expect(negotiateLocale(undefined)).toBe('it');
-  });
-
-  it('prefers the saved choice, ignores a corrupt one and survives blocked storage', async () => {
+  it('starts in Italian whatever the browser language, unless the visitor chose English (ux-benchmark §7.1)', async () => {
     vi.stubGlobal('navigator', { language: 'en-US', languages: ['en-US'] });
     const storage = memoryStorage();
     vi.stubGlobal('localStorage', storage);
-    expect(detectLocale()).toBe('en');
-    storage.setItem(LOCALE_STORAGE_KEY, 'it');
     expect(detectLocale()).toBe('it');
+    storage.setItem(LOCALE_STORAGE_KEY, 'en');
+    expect(detectLocale()).toBe('en');
     storage.setItem(LOCALE_STORAGE_KEY, 'klingon');
-    expect(detectLocale()).toBe('en');
+    expect(detectLocale()).toBe('it');
     vi.stubGlobal('localStorage', { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } });
-    expect(detectLocale()).toBe('en');
+    expect(detectLocale()).toBe('it');
     vi.stubGlobal('document', undefined);
-    await expect(initI18n()).resolves.toBe('en');
+    await expect(initI18n()).resolves.toBe('it');
+  });
+
+  it('starts in the other language when the chosen catalogue cannot be downloaded', async () => {
+    vi.resetModules();
+    vi.doMock('../src/i18n/en.json', () => { throw new Error('chunk en-stale.js: 404'); });
+    try {
+      vi.stubGlobal('document', undefined);
+      vi.stubGlobal('localStorage', memoryStorage());
+      localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
+      const fresh = await import('../src/i18n');
+      await expect(fresh.initI18n()).resolves.toBe('it');
+      expect(fresh.t('common.retry')).toBe('Riprova');
+      // The start-up fallback does not overwrite the visitor's choice.
+      expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
+    } finally {
+      vi.doUnmock('../src/i18n/en.json');
+      vi.resetModules();
+    }
+  });
+});
+
+describe('locale switch', () => {
+  const actions = (set: () => Promise<void>) => ({ set: vi.fn(set), save: vi.fn(), reload: vi.fn() });
+
+  it('switches in place when the catalogue loads', async () => {
+    const page = actions(async () => {});
+    await expect(switchLocale('en', page)).resolves.toBe(true);
+    expect(page.set).toHaveBeenCalledWith('en');
+    expect(page.save).not.toHaveBeenCalled();
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
+  it('saves the choice and reloads when the catalogue chunk is gone (a deploy pruned it) or offline', async () => {
+    const page = actions(async () => { throw new TypeError('Failed to fetch dynamically imported module: /assets/en-stale.js'); });
+    await expect(switchLocale('en', page)).resolves.toBe(false);
+    expect(page.save).toHaveBeenCalledWith('en');
+    expect(page.reload).toHaveBeenCalledOnce();
   });
 });
 

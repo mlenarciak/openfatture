@@ -32,6 +32,10 @@ export type DateStyle =
   | 'long'
   /** `nov` / `Nov` */
   | 'month'
+  /** `novembre 2026` / `November 2026` (a month read out in full, as in the chart's accessible name) */
+  | 'monthYear'
+  /** `nov 2026` / `Nov 2026` */
+  | 'monthYearShort'
   /** `12/11/2026` */
   | 'numeric';
 
@@ -39,11 +43,17 @@ const DATE_STYLES: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   dayMonth: { day: '2-digit', month: 'short' },
   long: { day: 'numeric', month: 'long', year: 'numeric' },
   month: { month: 'short' },
+  monthYear: { month: 'long', year: 'numeric' },
+  monthYearShort: { month: 'short', year: 'numeric' },
   numeric: { day: '2-digit', month: '2-digit', year: 'numeric' },
 };
 
 export interface Formatters {
-  /** Integer euro cents: `24.850,00 €` and `1464,00 €` (it, which groups from five digits) / `€24,850.00` (en). */
+  /**
+   * Integer euro cents: `24.850,00 €` and `1.464,00 €` (it) / `€24,850.00` (en). Italian CLDR data groups only from
+   * five digits (`1464,00 €`); amounts always group here, as Italian invoices and the UX mock do (ux-benchmark §7.9).
+   * A browser without `useGrouping: 'always'` (before Intl.NumberFormat v3) reads it as `true`: the CLDR grouping.
+   */
   money(cents: number): string;
   /** Compact euros for chart axes: `2,5K €` (it) / `€2.5k` (en). */
   compactMoney(euros: number): string;
@@ -60,9 +70,9 @@ export interface Formatters {
 
 export function createFormatters(locale: Locale): Formatters {
   const tag = INTL_LOCALE[locale];
-  const money = new Intl.NumberFormat(tag, { style: 'currency', currency: 'EUR' });
+  const money = new Intl.NumberFormat(tag, { style: 'currency', currency: 'EUR', useGrouping: 'always' });
   const compact = new Intl.NumberFormat(tag, { style: 'currency', currency: 'EUR', notation: 'compact' });
-  const plain = new Intl.NumberFormat(tag);
+  const plain = new Intl.NumberFormat(tag, { useGrouping: 'always' });
   const cache = new Map<string, Intl.DateTimeFormat>();
   const dateFormat = (style: DateStyle, timeZone: string) => {
     const key = `${style}|${timeZone}`;

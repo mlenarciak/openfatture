@@ -15,7 +15,7 @@ import type it from './it.json';
 import { createFormatters, INTL_LOCALE, type Formatters } from './format';
 import { DEFAULT_LOCALE, detectLocale, isLocale, storeLocale, type Locale } from './locales';
 
-export { LOCALES, DEFAULT_LOCALE, isLocale, negotiateLocale, type Locale } from './locales';
+export { LOCALES, DEFAULT_LOCALE, isLocale, type Locale } from './locales';
 export { INTL_LOCALE, ROME_TIME_ZONE, type DateStyle, type Formatters } from './format';
 
 export type Messages = typeof it;
@@ -52,13 +52,13 @@ export function template(locale: Locale, key: string, params?: MessageParams): s
   return message[new Intl.PluralRules(locale).select(Number.isFinite(count) ? count : 0)] ?? message.other;
 }
 
-/** Fills `{name}` placeholders; numbers get the locale's digit grouping. Unknown placeholders stay as written. */
+/** Fills `{name}` placeholders; numbers get the locale's digit grouping (from four digits, as amounts). Unknown placeholders stay as written. */
 export function interpolate(locale: Locale, text: string, params?: MessageParams): string {
   if (!params) return text;
   return text.replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = params[name];
     if (value === undefined) return match;
-    return typeof value === 'number' ? new Intl.NumberFormat(INTL_LOCALE[locale]).format(value) : value;
+    return typeof value === 'number' ? new Intl.NumberFormat(INTL_LOCALE[locale], { useGrouping: 'always' }).format(value) : value;
   });
 }
 
@@ -105,7 +105,7 @@ export async function loadCatalogue(locale: Locale): Promise<void> {
 
 /** Switches the language; `persist: false` keeps a choice for this page only (used at start-up). */
 export async function setLocale(locale: Locale, { persist = true }: { persist?: boolean } = {}): Promise<void> {
-  if (!isLocale(locale)) throw new RangeError(`Unsupported locale: ${String(locale)}`);
+  if (!isLocale(locale)) throw new RangeError(`unsupported_locale:${String(locale)}`); // A programming error, never shown.
   await loadCatalogue(locale);
   current = snapshotFor(locale);
   if (persist) storeLocale(locale);
@@ -114,7 +114,7 @@ export async function setLocale(locale: Locale, { persist = true }: { persist?: 
 }
 
 /**
- * Start-up: the saved choice, else the browser's preference, else Italian. If that catalogue cannot load, the
+ * Start-up: the saved choice, else Italian. If that catalogue cannot load, the
  * other one is tried; if neither loads (the network is gone), it rejects and the caller shows a static message.
  */
 export async function initI18n(): Promise<Locale> {

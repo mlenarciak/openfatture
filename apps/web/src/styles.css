@@ -169,7 +169,8 @@
 .breadcrumb strong { font-weight: 450; color: var(--foreground); }
 .topbar-right { display: flex; align-items: center; gap: 18px; }
 .environment-label { font-size: 8px; letter-spacing: .4px; height: 22px; }
-.environment-label>span { width: 4px; height: 4px; background: var(--primary); }
+.environment-label>.environment-dot { width: 4px; height: 4px; background: var(--primary); }
+.environment-label>.environment-short { display: none; }
 .topbar-date { font-size: 10px; color: var(--muted-foreground); }
 .mobile-menu { display: none; }
 .mobile-sidebar { padding: 0; max-width: 270px; }
@@ -445,3 +446,7 @@
 /* Locale switch (components/locale-switch.tsx): the language name on wide screens, its code on a phone. */
 .locale-switch .locale-code { display: none; }
 @media(max-width:760px){.locale-switch svg{display:none}.locale-switch .locale-name{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.locale-switch .locale-code{display:inline}.locale-switch[data-slot=button]{padding-left:6px;padding-right:6px}}
+/* The top bar on a phone (WCAG 1.4.10 reflow at 320 px): the page title gives way first, with an ellipsis, and the
+   environment badge keeps its short form below 400 px, so the locale switch, the theme toggle and the badge fit. */
+@media(max-width:430px){.breadcrumb{min-width:0}.breadcrumb strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.topbar-right{flex-shrink:0}}
+@media(max-width:400px){.environment-label>.environment-full{display:none}.environment-label>.environment-short{display:inline}}
