@@ -2,7 +2,7 @@
 
 A TypeScript workspace for Italian invoicing: a TanStack React application, a Fastify API, shared validated contracts and AWS CDK infrastructure. Supports a shared multi-company deployment or one self-hosted company through a server-enforced feature flag.
 
-Application: **https://openfatture.com/**. The public demo needs no account; company workspaces use invited Cognito users. See the [deployment record](docs/deployment.md) for deployment status and domain setup.
+Application: **https://openfatture.com/**. The public demo needs no account; company workspaces use invited Cognito users. See the [deployment record](docs/deployment.md) for deployment status and domain setup. The product plan is the [roadmap](docs/roadmap.md) ([sintesi in italiano](docs/roadmap.it.md)); decisions are recorded as [ADRs](docs/adr/README.md).
 
 ## Try the product
 
