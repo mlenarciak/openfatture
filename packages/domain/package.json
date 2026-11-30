@@ -3,8 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./codes": "./src/codes/index.ts",
+    "./money": "./src/money.ts",
+    "./identifiers": "./src/identifiers.ts",
+    "./civil-date": "./src/civil-date.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
