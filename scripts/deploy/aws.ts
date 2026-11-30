@@ -15,6 +15,10 @@ export interface AwsReader {
   keyArn(keyId: string): string;
   /** logs describe-log-groups: names of the log groups whose `kmsKeyId` is this key (metadata only, never log events). */
   logGroupsUsingKey(keyArn: string): string[];
+  /** sesv2 get-email-identity; null when SES has no such identity. */
+  emailIdentity(identity: string): EmailIdentityStatus | null;
+  /** route53 list-resource-record-sets: the zone already has a record set of this name (FQDN) and type. */
+  recordSetExists(hostedZoneId: string, name: string, type: string): boolean;
 }
 
 export type CliRunner = (args: string[]) => string;
@@ -57,6 +61,12 @@ export function awsReader(run: CliRunner): AwsReader {
     sendingVerified: identity => emailIdentityStatus(run, identity)?.verifiedForSending === true,
     keyArn: keyId => String(json(['kms', 'describe-key', '--key-id', keyId]).KeyMetadata.Arn),
     logGroupsUsingKey: keyArn => (json(['logs', 'describe-log-groups']).logGroups ?? []).filter((group: any) => group.kmsKeyId === keyArn).map((group: any) => String(group.logGroupName)),
+    emailIdentity: identity => emailIdentityStatus(run, identity),
+    recordSetExists(hostedZoneId, name, type) {
+      const first = json(['route53', 'list-resource-record-sets', '--hosted-zone-id', hostedZoneId, '--start-record-name', name, '--start-record-type', type, '--max-items', '1']).ResourceRecordSets?.[0];
+      const fqdn = (value: string) => `${value.toLowerCase().replace(/\.$/, '')}.`;
+      return !!first && fqdn(String(first.Name)) === fqdn(name) && first.Type === type;
+    },
   };
 }
 
@@ -76,6 +86,14 @@ export function emailIdentityStatus(run: CliRunner, identity: string): EmailIden
     mailFrom: String(found.MailFromAttributes?.MailFromDomainStatus ?? 'NOT_CONFIGURED'),
     ...(found.ConfigurationSetName ? { configurationSet: String(found.ConfigurationSetName) } : {}),
   };
+}
+
+/** Confirmed subscriptions of an SNS topic (`sns get-topic-attributes`), or null when the topic does not exist. */
+export function topicSubscriptions(run: CliRunner, topicArn: string): number | null {
+  try { return Number(JSON.parse(run(['sns', 'get-topic-attributes', '--topic-arn', topicArn]) || '{}').Attributes?.SubscriptionsConfirmed ?? 0); } catch (error) {
+    if (/^NotFound/.test(awsErrorCode(error))) return null;
+    throw error;
+  }
 }
 
 /** A key-policy value built from pseudo parameters (`Fn::Join` of strings and `Ref AWS::…`); undefined otherwise. */
@@ -121,6 +139,12 @@ export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
     }
   }
   return problems;
+}
+
+/** The error code of a failed AWS CLI call (`An error occurred (Code) when calling ...`), or the error's own code. */
+export function awsErrorCode(error: unknown): string {
+  const stderr = String((error as { stderr?: unknown }).stderr ?? '');
+  return /An error occurred \(([^)]+)\)/.exec(stderr)?.[1] ?? String((error as NodeJS.ErrnoException).code ?? (error as Error).message ?? error);
 }
 
 /** Stack states from which a deploy is safe to start. */

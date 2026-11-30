@@ -58,6 +58,10 @@ test('private values come only from the environment and are redacted from saved 
   assert.equal(redact('Endpoint: alarms@example.invalid', profile), 'Endpoint: <OPENFATTURE_ALARM_EMAIL>');
   // An earlier value still in the deployed template is not in the environment any more: patterns catch it.
   assert.equal(redact('[-] Endpoint: previous.owner@example.invalid', profile), '[-] Endpoint: <redacted e-mail>');
+  const dmarc = { ...profile, context: { ...profile.context, mailDomain: 'openfatture.com', dmarcReportMailbox: 'dmarc' } };
+  assert.equal(redact('[-] "v=DMARC1; p=reject; rua=mailto:old@openfatture.com"\n[+] "v=DMARC1; p=reject; rua=mailto:dmarc@openfatture.com"', dmarc),
+    '[-] "v=DMARC1; p=reject; rua=mailto:<redacted e-mail>"\n[+] "v=DMARC1; p=reject; rua=mailto:dmarc@openfatture.com"', 'the approved diff shows where DMARC reports go');
+  assert.equal(redact('rua=mailto:dmarc@openfatture.com', profile), 'rua=mailto:<redacted e-mail>', 'only the address the profile derives');
   assert.equal(redact('file /home/alice/readiness.json and /root/ops/readiness.json', profile, '/root'), 'file <home>/readiness.json and <home>/ops/readiness.json');
   assert.equal(redact('image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root', profile), 'image repo@sha256:abc react@18.3.1 arn:aws:iam::111111111111:root');
   assert.deepEqual(profile.environment, [

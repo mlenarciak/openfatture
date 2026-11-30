@@ -122,10 +122,13 @@ const HOME_PATH = /\/(?:home|Users)\/[^/\s"'<>]+/g;
 
 /**
  * Replaces environment-supplied values, then any other e-mail address or home-directory path (an old value still in
- * the deployed template), so saved diffs can be attached to a PR.
+ * the deployed template), so saved diffs can be attached to a PR. The one address kept is the DMARC report mailbox the
+ * committed profile derives (`<dmarcReportMailbox>@<mailDomain>`): public DNS content the owner approves in the diff.
  */
-export function redact(text: string, profile: Pick<DeployProfile, 'redactions'>, home = os.homedir()): string {
+export function redact(text: string, profile: Pick<DeployProfile, 'redactions'> & { context?: Record<string, string> }, home = os.homedir()): string {
   const named = profile.redactions.reduce((out, { value, placeholder }) => out.split(value).join(placeholder), text);
   const homed = home.length > 1 ? named.split(home.endsWith('/') ? home : `${home}/`).join('<home>/') : named;
-  return homed.replace(EMAIL, '<redacted e-mail>').replace(HOME_PATH, '<home>');
+  const { dmarcReportMailbox: mailbox, mailDomain } = profile.context ?? {};
+  const dmarcReports = mailbox && mailDomain ? `${mailbox}@${mailDomain}`.toLowerCase() : undefined;
+  return homed.replace(EMAIL, address => (address.toLowerCase() === dmarcReports ? address : '<redacted e-mail>')).replace(HOME_PATH, '<home>');
 }

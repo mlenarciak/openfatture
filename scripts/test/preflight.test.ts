@@ -43,6 +43,8 @@ test('replacing or deleting a protected resource is blocked, even with owner app
   assert.equal(decide(replaced, SHA, { ownerApproved: SHA }).deploy, false);
   assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.Artifacts82DD59A1; }), 'blocked'), ['protected-resource']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.DeletionPolicy = 'Delete'; }), 'blocked'), ['protected-retain']);
+  assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.DeletionPolicy = 'RetainExceptOnCreate'; })), ['data-stack'], 'RetainExceptOnCreate never deletes a created resource');
+  assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.UpdateReplacePolicy = 'RetainExceptOnCreate'; }), 'blocked'), ['protected-retain']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.LedgerB7379752.Type = 'AWS::DynamoDB::GlobalTable'; }), 'blocked'), ['protected-resource']);
   const moved = preflight(after => { const ledger = after[DATA].Resources!.LedgerB7379752; delete after[DATA].Resources!.LedgerB7379752; after[DATA].Resources!.TablesLedger1234ABCD = { ...ledger, Metadata: { 'aws:cdk:path': `${DATA}/Tables/Ledger/Resource` } }; });
   assert.ok(rules(moved, 'blocked').includes('protected-resource'), 'a moved construct path deletes the deployed resource');
@@ -218,7 +220,7 @@ test('the user pool deploys only after the SES identity exists; gated context an
 test('deploy gates query AWS read-only and refuse unverified SES or building indexes', () => {
   const aws = (verified: boolean, index: string): AwsReader => ({
     caller: () => ({ account: '111111111111', arn: 'arn:aws:sts::111111111111:assumed-role/Test/session' }), deployedStack: () => null, listImports: () => [],
-    physicalId: (stack, logicalId) => `${stack}-${logicalId}`, sendingVerified: () => verified,
+    physicalId: (stack, logicalId) => `${stack}-${logicalId}`, sendingVerified: () => verified, emailIdentity: () => null, recordSetExists: () => false,
     table: () => ({ status: 'ACTIVE', indexes: [{ name: 'GSI1', status: index }] }),
     keyArn: () => { throw new Error('not called'); }, logGroupsUsingKey: () => { throw new Error('not called'); },
   });
