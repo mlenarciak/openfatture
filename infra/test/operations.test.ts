@@ -1,7 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { test } from 'node:test';
 import { App } from 'aws-cdk-lib';
 import { cx_api } from 'aws-cdk-lib';
@@ -15,6 +12,7 @@ import { deploymentSdiGateway } from '../src/sdi-gateway-config.js';
 import { runDailyChecks } from '../../apps/api/src/ops/daily.js';
 import { reservedConcurrency, reservedConcurrencyViolations } from './support/reserved-concurrency.js';
 import { inlineCode, synthProfile } from './support/synth-profile.js';
+import { siteFixture } from './support/site.js';
 
 type Resources = Record<string, { Type: string; Properties?: any; Metadata?: Record<string, unknown> }>;
 const APP = 'Openfatture-prod-App';
@@ -75,8 +73,9 @@ test('objects stay no-cache; only successful hashed responses become immutable, 
   const config = distribution.Properties.DistributionConfig;
   assert.equal(config.DefaultCacheBehavior.CachePolicyId, CACHING_DISABLED);
   // Fail-safe: the S3 objects (index.html and config.json included) carry no-cache; a revert or a new behaviour stays safe.
-  const [[, bucketDeployment]] = ofType(app, 'Custom::CDKBucketDeployment');
-  assert.deepEqual(bucketDeployment.Properties.SystemMetadata, { 'cache-control': 'no-cache' });
+  const bucketDeployments = ofType(app, 'Custom::CDKBucketDeployment');
+  assert.equal(bucketDeployments.length, 2, 'the SPA and the docs');
+  for (const [, bucketDeployment] of bucketDeployments) assert.deepEqual(bucketDeployment.Properties.SystemMetadata, { 'cache-control': 'no-cache' });
   const [[cacheId, cache]] = ofType(app, 'AWS::CloudFront::CachePolicy');
   const ttl = cache.Properties.CachePolicyConfig;
   assert.deepEqual([ttl.MinTTL, ttl.DefaultTTL, ttl.MaxTTL], [31_536_000, 31_536_000, 31_536_000], 'a minimum TTL above 0 caches despite the no-cache object metadata');
@@ -85,7 +84,9 @@ test('objects stay no-cache; only successful hashed responses become immutable, 
     EnableAcceptEncodingGzip: true, EnableAcceptEncodingBrotli: true,
   });
   assert.deepEqual(config.CacheBehaviors.map((behavior: any) => [behavior.PathPattern, behavior.CachePolicyId, behavior.Compress, behavior.TargetOriginId]),
-    [['/assets/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/fonts/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId]]);
+    [['/assets/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/fonts/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId],
+      // The docs' hashed bundles and search index (every docs deploy invalidates /docs/*), then the uncached docs pages.
+      ['/docs/_astro/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/docs/pagefind/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/docs/*', CACHING_DISABLED, true, config.DefaultCacheBehavior.TargetOriginId]]);
   const [assets, fonts] = config.CacheBehaviors;
   const functions = Object.fromEntries(ofType(app, 'AWS::CloudFront::Function'));
   assert.deepEqual(assets.FunctionAssociations.map((association: any) => association.EventType), ['viewer-response']);
@@ -215,10 +216,9 @@ test('the alarms address is a single e-mail; dev synthesis needs none and keeps 
   assert.equal(deploymentAlarmEmail(undefined), undefined);
   assert.equal(deploymentAlarmEmail('ops+alarms@example.invalid'), 'ops+alarms@example.invalid');
   for (const value of ['ops', 'a@b', 'a@example.invalid,b@example.invalid', 'a @example.invalid', true]) assert.throws(() => deploymentAlarmEmail(value), /single e-mail/);
-  const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-ops-web-'));
-  writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
+  const site = siteFixture('ops-web');
   const devApp = new App({ context: { stage: 'dev' } });
-  const { application } = buildOpenfattureApp(devApp, { account: '111111111111', region: 'eu-south-1' }, { webDirectory, apiCode: inlineCode(), opsCode: inlineCode() });
+  const { application } = buildOpenfattureApp(devApp, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: inlineCode(), opsCode: inlineCode() });
   const dev = Template.fromStack(application);
   dev.hasResourceProperties('AWS::SNS::Topic', { TopicName: 'openfatture-dev-alarms' });
   dev.resourceCountIs('AWS::SNS::Subscription', 0);

@@ -1,0 +1,30 @@
+---
+title: Documentazione OpenFatture
+description: Fatturazione elettronica italiana (FatturaPA e SdI), open source e API-first. Guide per chi emette fatture, per chi sviluppa e per chi installa il servizio.
+template: splash
+hero:
+  tagline: Fatturazione elettronica italiana, open source e API-first. Qui trovi le guide per chi emette fatture, per chi sviluppa e per chi installa OpenFatture.
+  actions:
+    - text: Guida rapida per le aziende
+      link: /docs/it/guides/guida-rapida-aziende/
+      icon: right-arrow
+    - text: Codici FatturaPA
+      link: /docs/it/reference/codes/
+      variant: minimal
+---
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## Da dove iniziare
+
+<CardGrid>
+  <LinkCard title="La guida rapida per la tua azienda" href="/docs/it/guides/guida-rapida-aziende/" description="Usare il codice di un fornitore o preparare un proprio canale SdI." />
+  <LinkCard title="Self-hosting e codice destinatario SdI" href="/docs/it/guides/self-hosting-and-sdi/" description="La guida completa, per ora in inglese, con una sintesi in italiano." />
+  <LinkCard title="Prima di provare l’integrazione SdI" href="/docs/it/guides/sdi-integration-testing/" description="La checklist go/no-go e i controlli offline, per ora in inglese." />
+  <LinkCard title="Codici FatturaPA" href="/docs/it/reference/codes/" description="Tipo documento, natura, regime fiscale e le altre tabelle, generate dai dati del prodotto." />
+</CardGrid>
+
+## Stato della documentazione
+
+Questo sito è in costruzione. Le guide attuali sono state migrate dal repository così com'erano e portano l'avviso «Da aggiornare»: le nuove guide per i forfettari, le aziende, gli sviluppatori e il self-hosting arriveranno con le prossime versioni. Ogni pagina esiste in italiano e in inglese, oppure indica la traduzione ancora da fare.
+
+OpenFatture non invia fatture allo SdI di produzione in questa versione.

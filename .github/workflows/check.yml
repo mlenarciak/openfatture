@@ -28,6 +28,10 @@ jobs:
         run: npm audit --omit=dev
         continue-on-error: true
       - run: npm run check
+      # The docs site (PR-12): parity between it/ and en/, fiscal-page frontmatter, and every internal link of the build.
+      # `npm run check` built it and checked its inline scripts against apps/docs/csp-hashes.json; the docs Playwright
+      # project below fails on any CSP violation.
+      - run: npm run docs:site
       - run: docker build --file apps/sdi-gateway/Dockerfile --tag openfatture-sdi-check .
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:

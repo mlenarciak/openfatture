@@ -1,5 +1,6 @@
 // Offline documentation checks, run by the non-blocking "Docs" CI workflow (`npm run docs:check`):
-//   1. every relative Markdown link and #anchor in the tracked *.md files resolves;
+//   1. every relative Markdown link and #anchor in the tracked *.md files resolves (docs-site pages under
+//      apps/docs/src/content/ link by site path and are checked by `npm run docs:site` instead);
 //   2. tables keep their header's cell count (GitHub splits cells on every unescaped pipe,
 //      even inside code spans, and silently drops the excess);
 //   3. docs/roadmap*.md and the ADRs carry no AWS account IDs or ARNs;
@@ -206,6 +207,9 @@ function decode(value: string): string {
   }
 }
 
+/** Pages of the docs site (apps/docs); only their tables are checked here. */
+export const DOCS_SITE_CONTENT = 'apps/docs/src/content/';
+
 const SENSITIVE_SCOPE = /^docs\/(roadmap[^/]*|adr\/[^/]+)\.md$/;
 
 /** Check 3 alone: account IDs and ARNs in docs/roadmap*.md and the ADRs. */
@@ -236,7 +240,9 @@ export function runChecks(root: string, files: string[], options: CheckOptions =
 
   for (const file of files) {
     const markdown = read(file);
-    for (const link of extractLinks(markdown)) {
+    // Docs-site pages link by site path (/docs/en/...): `npm run docs:site` resolves those against the build.
+    const siteLinks = file.startsWith(DOCS_SITE_CONTENT);
+    for (const link of siteLinks ? [] : extractLinks(markdown)) {
       if (isExternal(link.target)) continue;
       const [rawPath = '', rawFragment] = link.target.split('#', 2);
       const targetPath = decode(rawPath);

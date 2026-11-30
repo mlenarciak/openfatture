@@ -1,0 +1,14 @@
+---
+import type { Locale } from '@openfatture/domain/codes';
+import { codeListHref, codeListPages, t } from '../code-lists';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+---
+<ul>
+  {codeListPages.map(({ slug, list }) => (
+    <li>
+      <a href={codeListHref(locale, slug)}>{list.title[locale]}</a>: <code>{list.fatturapa_element}</code>, {list.entries.length} {t(locale).codes}
+    </li>
+  ))}
+</ul>

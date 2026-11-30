@@ -1,0 +1,31 @@
+/*
+ * Tables. Every table sits in a named region that takes keyboard focus (WCAG 2.1.1, axe
+ * "scrollable-region-focusable"): Markdown tables through src/docs-markdown.ts, the code lists in their page. The
+ * region scrolls sideways when the table is wider than the page, so the table never squeezes its columns: text wraps
+ * only between words (`break-word` keeps a column at least as wide as its longest word) and codes never break.
+ */
+.sl-markdown-content :is(.table-scroll, .code-table) {
+  overflow-x: auto;
+}
+.sl-markdown-content :is(.table-scroll, .code-table):focus-visible {
+  outline: 2px solid var(--sl-color-text-accent);
+  outline-offset: 2px;
+}
+.sl-markdown-content :is(.table-scroll, .code-table) > table {
+  display: table;
+  width: 100%;
+  margin-block: 0;
+}
+.sl-markdown-content :is(.table-scroll, .code-table) :is(th, td) {
+  min-width: 7rem;
+  overflow-wrap: break-word;
+}
+.sl-markdown-content .code-table :is(th, td):first-child {
+  min-width: 0;
+}
+.sl-markdown-content :is(.table-scroll, .code-table) :is(th, td) code {
+  overflow-wrap: normal;
+}
+.sl-markdown-content .code-table code {
+  white-space: nowrap;
+}

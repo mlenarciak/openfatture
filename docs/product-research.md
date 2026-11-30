@@ -1,6 +1,6 @@
 # Product and integration review
 
-For the current test decision, company prerequisites and executable offline checks, read [Before testing the SdI integration](sdi-integration-testing.md).
+For the current test decision, company prerequisites and executable offline checks, read [Before testing the SdI integration](../apps/docs/src/content/docs/en/guides/sdi-integration-testing.md).
 
 Reviewed 12 November 2026. OpenFatture is an independent implementation. Fatture in Cloud is a feature reference only, neither an affiliation nor a provider: OpenFatture never calls its API ([ADR-0012](adr/0012-no-fatture-in-cloud-api.md)), and migration from it is file-based only.
 

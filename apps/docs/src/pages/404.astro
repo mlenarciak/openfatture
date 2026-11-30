@@ -1,0 +1,47 @@
+---
+// /docs/404.html. The distribution answers every missing key with this page (infra/src/application-stack.ts), whatever
+// the URL's language and also under the app's stricter CSP, so it speaks both languages and runs no script. It is a
+// plain page rather than a Starlight one: Starlight would add a language picker and alternates to /docs/<lang>/404/,
+// pages that do not exist. Starlight's own 404 route is disabled (astro.config.mjs).
+---
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Pagina non trovata · Page not found | OpenFatture</title>
+    <link rel="icon" href="/docs/favicon.svg" type="image/svg+xml" />
+    <style is:inline>
+      :root { color-scheme: light dark; --text: #17181c; --muted: #4b4f5c; --link: #1d4ed8; --bg: #ffffff; --line: #d6d8de; }
+      @media (prefers-color-scheme: dark) { :root { --text: #eceef2; --muted: #b8bcc8; --link: #93b4ff; --bg: #17181c; --line: #3a3d46; } }
+      body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      main { max-width: 40rem; margin: 0 auto; padding: 3rem 1rem; }
+      h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 1.5rem; }
+      section + section { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1.5rem; }
+      p { margin: 0 0 0.75rem; color: var(--muted); }
+      a { color: var(--link); }
+      ul { margin: 0; padding-left: 1.25rem; }
+      li { margin: 0.25rem 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Pagina non trovata <span lang="en">· Page not found</span></h1>
+      <section>
+        <p>La pagina cercata non esiste o è stata spostata.</p>
+        <ul>
+          <li><a href="/docs/it/">Documentazione in italiano</a></li>
+          <li><a href="/">Torna all’app</a></li>
+        </ul>
+      </section>
+      <section lang="en">
+        <p>The page you are looking for does not exist or has moved.</p>
+        <ul>
+          <li><a href="/docs/en/" hreflang="en">Documentation in English</a></li>
+          <li><a href="/">Back to the app</a></li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,5 +1,20 @@
-# Self-hosting and your own SdI recipient code
-
+---
+title: 'Self-hosting and your own SdI recipient code'
+description: "For the person responsible for a company's invoicing: the Agenzia delle Entrate portal steps, your own SdI recipient code or a provider's, and one-company or multi-company mode."
+banner:
+  content: "<strong><span lang='it'>Da aggiornare</span> (to be updated).</strong> This guide was migrated as it was from the repository and will be rewritten with the new self-hosting guide. Portal labels may have changed."
+migrated_from: docs/self-hosting-and-sdi.md
+fiscal: true
+last_reviewed: 2026-11-12
+sources:
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/processo-per-nuovo-accreditamento/
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/
+  - https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf
+  - https://ivaservizi.agenziaentrate.gov.it/
+  - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html/guide-gallery.html
+  - https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop
+  - https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/
+---
 This guide is for the person responsible for an Italian company's invoicing. It separates the work you do in OpenFatture from the work you do on the Agenzia delle Entrate websites. Technical steps are marked **IT administrator**.
 
 Reviewed against the official public pages on **12 November 2026**. The private portal screens were not accessed. Screen labels can change; use the official links below and the current instructions shown after login.
@@ -12,7 +27,7 @@ Reviewed against the official public pages on **12 November 2026**. The private 
 | Operate its own direct SdI channel and receive invoices on its own code | Complete channel development, accreditation, interoperability tests and production activation. Then request the recipient code. |
 | Offer a shared application to several companies | Enable multi-tenant mode. Each company needs its own membership, invoice data and provider authorization. The operator can use an accredited provider or complete its own accreditation. |
 
-**Current release:** OpenFatture runs the workspace, drafts and payment records. A separate incoming SdI **TEST** receiver is implemented and deployed in the reviewed operator environment, with quarantined transport storage and production paths disabled. There is no outgoing invoice sender, live SMTS adapter, qualified request signing or compliant conservation. No actual authenticated SdI delivery or interoperability pass has been recorded. Deploying the app or entering a code does not activate a production channel. See the [integration testing status](sdi-integration-testing.md) and [implementation scope](product-research.md).
+**Current release:** OpenFatture runs the workspace, drafts and payment records. A separate incoming SdI **TEST** receiver is implemented and deployed in the reviewed operator environment, with quarantined transport storage and production paths disabled. There is no outgoing invoice sender, live SMTS adapter, qualified request signing or compliant conservation. No actual authenticated SdI delivery or interoperability pass has been recorded. Deploying the app or entering a code does not activate a production channel. See the [integration testing status](/docs/en/guides/sdi-integration-testing/) and [implementation scope](https://github.com/mlenarciak/openfatture/blob/main/docs/product-research.md).
 
 ## Understand the three different identifiers
 
@@ -24,7 +39,7 @@ A code is assigned by SdI. OpenFatture cannot generate one. A channel enabled on
 
 ## Route A: self-host with an existing provider
 
-1. Ask your chosen accredited provider for its seven-character recipient code and its connection requirements. Confirm that it supports your intended API workflow. OpenFatture has no provider connector yet. Fatture in Cloud is not a provider route: OpenFatture never calls its API ([ADR-0012](adr/0012-no-fatture-in-cloud-api.md)), and migration from it is file-based only.
+1. Ask your chosen accredited provider for its seven-character recipient code and its connection requirements. Confirm that it supports your intended API workflow. OpenFatture has no provider connector yet. Fatture in Cloud is not a provider route: OpenFatture never calls its API ([ADR-0012](https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md)), and migration from it is file-based only.
 2. Ask the person authorized for your company to sign in to [Fatture e Corrispettivi](https://ivaservizi.agenziaentrate.gov.it/). Use the company's authorized access role and select the correct company or represented taxpayer.
 3. Open the service named **Registrazione dell'indirizzo telematico dove ricevere tutte le fatture elettroniche**. It is associated with the invoicing area; the location can change.
 4. Choose **Codice destinatario**, enter the code supplied by the provider, and confirm/save the registration. Check the success message and keep a record of the selection.
@@ -105,7 +120,7 @@ The **server** feature flag is authoritative. The browser flag only controls pre
 
 In both modes, production uses Cognito and stored company memberships. Single-company mode rejects access to every other company, even if the user has another membership. It does not bypass login. Multi-tenant mode lets a user select only companies to which the server has granted membership.
 
-For local single-company demonstration, start the API with `MULTI_TENANT=false SELF_HOSTED_COMPANY_ID=company_demo` and set `features.multiTenant` to `false` in `apps/web/public/config.json`. Production configuration is generated by CDK, keeping both flags aligned. See [AWS deployment](../infra/README.md) and [local setup](../README.md).
+For local single-company demonstration, start the API with `MULTI_TENANT=false SELF_HOSTED_COMPANY_ID=company_demo` and set `features.multiTenant` to `false` in `apps/web/public/config.json`. Production configuration is generated by CDK, keeping both flags aligned. See [AWS deployment](https://github.com/mlenarciak/openfatture/blob/main/infra/README.md) and [local setup](https://github.com/mlenarciak/openfatture#readme).
 
 Changing the flag does not migrate, merge or delete company records. Restrict access and plan memberships before changing a running installation. It also does not grant provider accreditation or enable live fiscal submissions.
 

@@ -7,7 +7,7 @@
     "synth": "cdk synth '*' --strict",
     "diff": "cdk diff '*'",
     "deploy": "cdk deploy '*' --outputs-file cdk-outputs.json",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test --test-concurrency=1 test/*.test.ts"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.275.0",

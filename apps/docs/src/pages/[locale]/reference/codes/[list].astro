@@ -1,0 +1,45 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { Aside } from '@astrojs/starlight/components';
+import type { Locale } from '@openfatture/domain/codes';
+import { LOCALES, codeListPages, confidenceNote, entryNotes, entryStatus, t, type CodeListPage } from '../../../../code-lists';
+
+export function getStaticPaths() {
+  return LOCALES.flatMap(locale => codeListPages.map(page => ({ params: { locale, list: page.slug }, props: { locale, page } })));
+}
+
+interface Props { locale: Locale; page: CodeListPage }
+const { locale, page: { list } } = Astro.props;
+const words = t(locale);
+---
+<StarlightPage frontmatter={{ title: list.title[locale], description: words.description(list) }}>
+  <p>{words.element}: <code>{list.fatturapa_element}</code> · {list.entries.length} {words.codes}</p>
+  <Aside type={list.label_confidence === 'V' ? 'note' : 'caution'} title={words.confidenceTitle}>
+    {confidenceNote(locale, list.label_confidence)}
+    {list.label_note && <> {list.label_note[locale]}</>}
+  </Aside>
+  {/* A data grid scrolls sideways on narrow screens instead of squeezing its columns; the region takes keyboard focus. */}
+  <div class="code-table" role="region" tabindex="0" aria-label={words.table(list)}>
+    <table>
+      <thead><tr><th scope="col">{words.code}</th><th scope="col">{words.label}</th><th scope="col">{words.status}</th><th scope="col">{words.xsd}</th><th scope="col">{words.notes}</th></tr></thead>
+      <tbody>
+        {list.entries.map(entry => (
+          <tr data-code={entry.code}>
+            <td><code>{entry.code}</code></td>
+            <td>{entry.label[locale]}</td>
+            <td>{entryStatus(locale, entry).map((line, index) => <>{index > 0 && <br />}{line}</>)}</td>
+            <td lang="it">{entry.xsd_documentation ?? ''}</td>
+            <td>{entryNotes(locale, entry).join(' ')}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <h2>{words.sources}</h2>
+  <ul>
+    {list.sources.map(source => (
+      <li><a href={source.source_url}>{source.document}</a>{source.sha256 && <> · SHA-256 <code>{source.sha256.slice(0, 12)}…</code></>}</li>
+    ))}
+  </ul>
+  <p><small>{words.generated}</small></p>
+</StarlightPage>
