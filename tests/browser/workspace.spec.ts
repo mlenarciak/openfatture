@@ -80,15 +80,16 @@ test('mobile navigation, keyboard dialog dismissal, and visible outage errors', 
   await expect(page.getByRole('alert')).toContainText('Service temporarily unavailable', { timeout: 10_000 });
 });
 
-test('self-hosting guides are readable without login and link between languages', async ({ page }) => {
+test('self-hosting guides moved to the docs site: readable without login and linked between languages', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/guida.html');
+  await expect(page).toHaveURL(/\/docs\/it\/guides\/guida-rapida-aziende\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('La guida rapida per la tua azienda');
   expect(await page.locator('html').getAttribute('lang')).toBe('it');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Vai al contenuto' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Salta ai contenuti' })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('link', { name: 'Complete guide in English' }).click();
+  await page.getByRole('link', { name: 'guida completa' }).last().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Self-hosting and your own SdI recipient code');
   expect(await page.locator('html').getAttribute('lang')).toBe('en');
   await expect(page.getByRole('heading', { name: 'Configure OpenFatture for one company or many' })).toBeVisible();

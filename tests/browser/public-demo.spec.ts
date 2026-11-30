@@ -143,9 +143,10 @@ test('disabled public demo has no entry and rejects direct navigation', async ({
   await expect(page.getByRole('alert')).toContainText('demo pubblica non è attiva');
 });
 
-test('SdI testing checklist is public and accessible on mobile', async ({ page }) => {
+test('SdI testing checklist moved to the docs site, public and accessible on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/sdi-integration-testing.html');
+  await expect(page).toHaveURL(/\/docs\/en\/guides\/sdi-integration-testing\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Before testing the SdI integration');
   await expect(page.getByText(/GO for offline checks; NO-GO/)).toBeVisible();
   await page.keyboard.press('Tab');
