@@ -19,19 +19,24 @@ export interface ProtectedResource {
    * deployed, tags aside. The preflight blocks any other change; unfreezing is a reviewed edit of this list.
    */
   frozen?: { reason: string };
+  /**
+   * A new Allow statement that names it (or a wildcard that covers it) needs the owner even in an App-only diff:
+   * deploy rule 4 of docs/deployment.md, enforced by the preflight rule `protected-data-grant`.
+   */
+  grantsNeedOwner?: true;
 }
 
 export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
   { id: 'Ledger', stack: 'Data', type: 'AWS::DynamoDB::Table', deployedLogicalId: 'LedgerB7379752' },
-  { id: 'DataKey', stack: 'Data', type: 'AWS::KMS::Key', deployedLogicalId: 'DataKey17AFBB84' },
-  { id: 'Artifacts', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Artifacts82DD59A1', frozen: { reason: 'it holds the version-pinned SdI TEST trust store and never tenant data (plan §4.9, SEC-11)' } },
+  { id: 'DataKey', stack: 'Data', type: 'AWS::KMS::Key', deployedLogicalId: 'DataKey17AFBB84', grantsNeedOwner: true },
+  { id: 'Artifacts', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Artifacts82DD59A1', frozen: { reason: 'it holds the version-pinned SdI TEST trust store and never tenant data (plan §4.9, SEC-11)' }, grantsNeedOwner: true },
   { id: 'Outbox', stack: 'Data', type: 'AWS::SQS::Queue', deployedLogicalId: 'Outbox27BBF20A' },
   { id: 'OutboxDeadLetters', stack: 'Data', type: 'AWS::SQS::Queue', deployedLogicalId: 'OutboxDeadLettersA73F12D9' },
   { id: 'Users', stack: 'Data', type: 'AWS::Cognito::UserPool', deployedLogicalId: 'Users0A0EEA89' },
   { id: 'SesIdentity', stack: 'Identity', type: 'AWS::SES::EmailIdentity', deployedLogicalId: 'SesIdentity3ED17C37' },
   { id: 'UsersV2', stack: 'Identity', type: 'AWS::Cognito::UserPool', plannedIn: 'PR-15' },
   { id: 'Workspace', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Workspace2F8C78CC' },
-  { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'FiscalArchiveF2BE8571' },
+  { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'FiscalArchiveF2BE8571', grantsNeedOwner: true },
   { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Backups9A29A52D' },
   { id: 'ProviderInbox', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-51' },
 ];
@@ -69,14 +74,17 @@ export function protectedEntry(stackName: string, logicalId: string, resource: T
 }
 
 /**
- * The frozen entry a template resource falls under: the protected resource itself or any resource below its
- * construct, such as `Artifacts/Policy`. Matched by construct path, or, when path metadata is absent, by a
+ * True when a template resource lies under the construct `constructId` directly below the stack (the construct's own
+ * resource or a child such as `Artifacts/Policy`). Matched by construct path, or, when path metadata is absent, by a
  * logical ID that starts with the construct ID (which may also catch an unrelated sibling: the safe direction).
  */
+export function underConstruct(stackName: string, logicalId: string, resource: TemplateResource, constructId: string): boolean {
+  const path = resource.Metadata?.['aws:cdk:path'];
+  return typeof path === 'string' ? path.startsWith(`${stackName}/${constructId}/`) : new RegExp(`^${constructId}(?:[A-Z][A-Za-z0-9]*)?[0-9A-F]{8}$`).test(logicalId);
+}
+
+/** The frozen entry a template resource falls under: the protected resource itself or any resource below its construct. */
 export function frozenEntry(stackName: string, logicalId: string, resource: TemplateResource): ProtectedResource | undefined {
   const role = stackRole(stackName);
-  const path = resource.Metadata?.['aws:cdk:path'];
-  return PROTECTED_RESOURCES.find(item => item.frozen && item.stack === role && (typeof path === 'string'
-    ? path.startsWith(`${stackName}/${item.id}/`)
-    : new RegExp(`^${item.id}(?:[A-Z][A-Za-z0-9]*)?[0-9A-F]{8}$`).test(logicalId)));
+  return PROTECTED_RESOURCES.find(item => item.frozen && item.stack === role && underConstruct(stackName, logicalId, resource, item.id));
 }

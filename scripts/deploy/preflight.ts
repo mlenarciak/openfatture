@@ -1,4 +1,4 @@
-import { frozenEntry, GATED_CONTEXT_METADATA, protectedEntry, stackRole } from '../../infra/src/protected.js';
+import { frozenEntry, GATED_CONTEXT_METADATA, PROTECTED_RESOURCES, protectedEntry, stackRole, underConstruct, type ProtectedResource } from '../../infra/src/protected.js';
 import { importedExports } from '../../infra/src/stack-graph.js';
 
 /**
@@ -8,8 +8,8 @@ import { importedExports } from '../../infra/src/stack-graph.js';
  *   immutable, key schema, GSI rules, termination protection off, cross-stack cycle, undeployed or pending
  *   dependency of a --stacks plan, context drift);
  * - domain: the domain context changes (needs the owner and an explicit --allow-domain-change);
- * - owner: Data, Identity, SdiTest, DNS, Cognito, custom-resource, privileged IAM or gated-context change
- *   (needs --owner-approved <sha>).
+ * - owner: Data, Identity, SdiTest, DNS, Cognito, custom-resource, privileged IAM, protected-data grant, external
+ *   bucket configuration or gated-context change (needs --owner-approved <sha>).
  * Anything else is an App-only diff, which an agent may deploy after the saved diff is reviewed.
  */
 export interface CfnResource { Type: string; Properties?: Record<string, any>; DeletionPolicy?: string; UpdateReplacePolicy?: string; Metadata?: Record<string, unknown>; [key: string]: unknown }
@@ -92,6 +92,17 @@ const ROUTINE_MANAGED_POLICY = /:iam::aws:policy\/service-role\/AWSLambda(?:Basi
 /** Custom resources run arbitrary handler code at deploy time; only the web asset deployment is routine. */
 const ROUTINE_CUSTOM_RESOURCES = new Set(['Custom::CDKBucketDeployment']);
 const RESOURCE_FIELDS = ['Type', 'Properties', 'DeletionPolicy', 'UpdateReplacePolicy', 'Condition', 'DependsOn'];
+/**
+ * Resources that configure the S3 bucket they name, and where they name it. S3 keeps one policy and one notification
+ * configuration per bucket, so a second one, declared anywhere, replaces the first (PR-11 review).
+ */
+const BUCKET_CONFIG: Record<string, (properties: Record<string, any>) => unknown[]> = {
+  'AWS::S3::BucketPolicy': properties => [properties.Bucket],
+  'AWS::S3::AccessPoint': properties => [properties.Bucket],
+  'AWS::S3::MultiRegionAccessPoint': properties => list(properties.Regions).map((region: any) => region?.Bucket),
+  'AWS::S3ObjectLambda::AccessPoint': properties => [properties.ObjectLambdaConfiguration?.SupportingAccessPoint],
+  'Custom::S3BucketNotifications': properties => [properties.BucketName],
+};
 const TEMPLATE_SECTIONS = ['Outputs', 'Conditions', 'Mappings', 'Transform', 'Description', 'Metadata'];
 
 const canonical = (value: unknown) => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
@@ -133,6 +144,12 @@ const untagged = (resource: CfnResource): CfnResource => {
   return { ...resource, Properties: resource.Properties && properties };
 };
 
+/** IAM glob match (`*` and `?`), case-insensitive like action names. */
+export function globMatches(pattern: string, value: string): boolean {
+  const source = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  return new RegExp(`^${source}$`, 'i').test(value);
+}
+
 /** True when an IAM action pattern can grant something outside the data-plane allowlist of a control-plane service. */
 export function controlPlaneAction(action: string): boolean {
   if (action === '*') return true;
@@ -162,9 +179,13 @@ export function privilegedGrants(resource: CfnResource | undefined): Set<string>
           if (!statement || statement.Effect !== 'Allow') continue;
           const scope = { Resource: statement.Resource, NotResource: statement.NotResource, Principal: statement.Principal, NotPrincipal: statement.NotPrincipal, Condition: statement.Condition };
           if (trust) {
-            const principal = statement.Principal as Record<string, unknown> | undefined;
-            if (!principal || typeof principal !== 'object' || Object.keys(principal).some(kind => kind !== 'Service')) grants.add(`trust ${canonical(scope)}`);
-          } else if (statement.NotAction !== undefined) grants.add(`NotAction ${canonical(statement.NotAction)} ${canonical(scope)}`);
+            if (!servicesOnly(statement.Principal)) grants.add(`trust ${canonical(scope)}`);
+            continue;
+          }
+          // A resource policy (it names a principal) that admits anything but AWS services: another account, a user, `*`.
+          // Keyed by principal, resource and condition, so narrowing its actions is not a new grant.
+          if (statement.NotPrincipal !== undefined || (statement.Principal !== undefined && !servicesOnly(statement.Principal))) grants.add(`principal ${canonical(scope)}`);
+          if (statement.NotAction !== undefined) grants.add(`NotAction ${canonical(statement.NotAction)} ${canonical(scope)}`);
           else for (const action of list(statement.Action)) if (typeof action !== 'string' || controlPlaneAction(action)) grants.add(`${typeof action === 'string' ? action : canonical(action)} ${canonical(scope)}`);
         }
       } else statements(item, trust);
@@ -172,6 +193,136 @@ export function privilegedGrants(resource: CfnResource | undefined): Set<string>
   };
   statements(resource?.Properties);
   for (const arn of list(resource?.Properties?.ManagedPolicyArns)) if (!ROUTINE_MANAGED_POLICY.test(canonical(arn))) grants.add(`managed policy ${canonical(arn)}`);
+  return grants;
+}
+
+const servicesOnly = (principal: unknown) => !!principal && typeof principal === 'object' && !Array.isArray(principal) && Object.keys(principal).length > 0 && Object.keys(principal).every(kind => kind === 'Service');
+
+/** A resource a template value points at: `local` when it is a Ref or GetAtt in the template that holds the value. */
+export interface Reference { stack: string; logicalId: string; local: boolean }
+
+/** A value with every intrinsic replaced by `{}`, to read the literal shape of an ARN. */
+const literalShape = (value: unknown): string => {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(literalShape).join('');
+  const object = value as Record<string, any> | null;
+  if (object && Array.isArray(object['Fn::Join'])) return list(object['Fn::Join'][1]).map(literalShape).join(String(object['Fn::Join'][0]));
+  if (object && typeof object['Fn::Sub'] === 'string') return object['Fn::Sub'].replace(/\$\{[^}]*\}/g, '{}');
+  return '{}';
+};
+/** A policy Resource element that covers every bucket or key (`*`, or a wildcard in the S3 bucket or KMS key part). */
+export function wildcardResource(element: unknown): boolean {
+  const text = literalShape(element);
+  if (text === '*') return true;
+  const arn = /^arn:[^:]*:([^:]*):[^:]*:[^:]*:(.*)$/.exec(text);
+  if (!arn) return false;
+  const [, service, rest] = arn;
+  if (/[*?]/.test(service)) return true;
+  if (service === 's3') return /[*?]/.test(rest.split('/')[0]);
+  return service === 'kms' && /[*?]/.test(rest);
+}
+const reachesStorage = (action: string) => {
+  const service = action.split(':')[0];
+  return globMatches(service, 's3') || globMatches(service, 'kms');
+};
+
+/**
+ * Resolves template values to the resources they point at, across every stack of the plan and its dependencies: a Ref
+ * or GetAtt, an import of another stack's export, or a literal bucket name or ARN that carries a protected resource's
+ * logical ID (CloudFormation-generated names do). An import of an unknown export resolves to an unknown reference.
+ */
+export function referenceResolver(input: Pick<PreflightInput, 'stacks' | 'dependencies'>) {
+  const states = [...input.stacks, ...(input.dependencies ?? [])];
+  const exported = new Map<string, { stack: string; value: unknown }>();
+  for (const state of states) for (const template of [state.before, state.after]) {
+    for (const output of Object.values(template?.Outputs ?? {})) if (typeof output.Export?.Name === 'string') exported.set(output.Export.Name, { stack: state.name, value: output.Value });
+  }
+  const literal = (text: string, stack: string, found: Reference[]) => {
+    const stage = /^Openfatture-(dev|prod)-/.exec(stack)?.[1];
+    for (const item of PROTECTED_RESOURCES) {
+      if (stage && item.deployedLogicalId && text.toLowerCase().includes(item.deployedLogicalId.toLowerCase())) found.push({ stack: `Openfatture-${stage}-${item.stack}`, logicalId: item.deployedLogicalId, local: false });
+    }
+  };
+  const walk = (value: unknown, stack: string, local: boolean, found: Reference[]): void => {
+    if (Array.isArray(value)) { for (const item of value) walk(item, stack, local, found); return; }
+    if (typeof value === 'string') { literal(value, stack, found); return; }
+    if (!value || typeof value !== 'object') return;
+    const object = value as Record<string, unknown>;
+    if (typeof object.Ref === 'string') { if (!object.Ref.startsWith('AWS::')) found.push({ stack, logicalId: object.Ref, local }); return; }
+    if ('Fn::GetAtt' in object) {
+      const target = object['Fn::GetAtt'];
+      const id = Array.isArray(target) ? target[0] : typeof target === 'string' ? target.split('.')[0] : undefined;
+      if (typeof id === 'string') found.push({ stack, logicalId: id, local });
+      return;
+    }
+    if ('Fn::ImportValue' in object) {
+      const name = object['Fn::ImportValue'];
+      const source = typeof name === 'string' ? exported.get(name) : undefined;
+      if (source) { walk(source.value, source.stack, false, found); return; }
+      const before = found.length;
+      walk(name, stack, false, found);
+      if (found.length === before) found.push({ stack: '', logicalId: typeof name === 'string' ? name : canonical(name), local: false });
+      return;
+    }
+    if ('Fn::Sub' in object) {
+      const [text, variables] = Array.isArray(object['Fn::Sub']) ? object['Fn::Sub'] : [object['Fn::Sub'], undefined];
+      for (const match of String(text).matchAll(/\$\{([A-Za-z0-9]+)(?:\.[A-Za-z0-9.]+)?\}/g)) {
+        if (!(variables && typeof variables === 'object' && match[1] in variables)) found.push({ stack, logicalId: match[1], local });
+      }
+      literal(String(text), stack, found);
+      if (variables) walk(variables, stack, local, found);
+      return;
+    }
+    for (const item of Object.values(object)) walk(item, stack, local, found);
+  };
+  const resolve = (value: unknown, stack: string): Reference[] => { const found: Reference[] = []; walk(value, stack, true, found); return found; };
+  /** The protected entry (and the frozen one) a reference lands on; an unknown reference lands on none. */
+  const describe = (reference: Reference): { entry?: ProtectedResource; frozen?: ProtectedResource } => {
+    if (!reference.stack) return {};
+    const state = states.find(item => item.name === reference.stack);
+    const resource = state?.after?.Resources?.[reference.logicalId] ?? state?.before?.Resources?.[reference.logicalId];
+    if (!resource) {
+      const entry = PROTECTED_RESOURCES.find(item => item.deployedLogicalId === reference.logicalId && item.stack === stackRole(reference.stack));
+      return { entry, frozen: entry?.frozen ? entry : undefined };
+    }
+    const entry = protectedEntry(reference.stack, reference.logicalId, resource);
+    return { entry: entry && 'stack' in entry ? entry : undefined, frozen: frozenEntry(reference.stack, reference.logicalId, resource) };
+  };
+  return { resolve, describe };
+}
+type Resolver = ReturnType<typeof referenceResolver>;
+
+/**
+ * Grants that deploy rule 4 reserves to the owner (docs/deployment.md): per action, each Allow statement element (an
+ * identity or resource policy, anywhere in the properties) that names a `grantsNeedOwner` resource, or a wildcard
+ * Resource or a NotResource with an S3 or KMS action. A canonical string per action and element, so that CDK merging
+ * statements does not hide or invent a grant.
+ */
+export function protectedDataGrants(resource: CfnResource | undefined, stack: string, resolver: Resolver): Map<string, string> {
+  const grants = new Map<string, string>();
+  const statements = (value: unknown): void => {
+    if (Array.isArray(value)) { for (const item of value) statements(item); return; }
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (key === 'AssumeRolePolicyDocument') continue;
+      if (key !== 'Statement') { statements(item); continue; }
+      for (const statement of list(item) as Array<Record<string, unknown>>) {
+        if (!statement || statement.Effect !== 'Allow') continue;
+        const actions = statement.NotAction !== undefined ? [`NotAction ${canonical(statement.NotAction)}`] : list(statement.Action).map(action => (typeof action === 'string' ? action : canonical(action)));
+        const elements = statement.NotResource !== undefined ? [{ NotResource: statement.NotResource }] : list(statement.Resource);
+        const scope = canonical({ Principal: statement.Principal, NotPrincipal: statement.NotPrincipal, Condition: statement.Condition });
+        for (const element of elements) {
+          const named = [...new Set(resolver.resolve(element, stack).map(reference => resolver.describe(reference).entry).filter(entry => entry?.grantsNeedOwner).map(entry => entry!.id))];
+          const wide = statement.NotResource !== undefined || wildcardResource(element);
+          for (const action of actions) {
+            if (!named.length && !(wide && (statement.NotAction !== undefined || reachesStorage(action)))) continue;
+            grants.set(`${action} ${canonical(element)} ${scope}`, named.length ? named.join(', ') : `every bucket and key (${action} on ${literalShape(element) || 'NotResource'})`);
+          }
+        }
+      }
+    }
+  };
+  statements(resource?.Properties);
   return grants;
 }
 
@@ -213,6 +364,7 @@ export function runPreflight(input: PreflightInput): PreflightReport {
     for (const name of importedExports(template)) (importers.get(name) ?? importers.set(name, new Set()).get(name)!).add(stack.name);
   }
   let resourceChanges = 0, indexChanges = 0;
+  const resolver = referenceResolver(input);
 
   for (const stack of input.stacks) {
     const role = stackRole(stack.name);
@@ -242,9 +394,36 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       } else if (!entry && retains(old?.DeletionPolicy) && (removed || replaced)) {
         add('owner', 'retained-resource', stack.name, `retained ${type} would be ${removed ? 'removed' : 'replaced'} and the old one orphaned`, id);
       }
-      const frozen = (old && frozenEntry(stack.name, id, old)) || (next && frozenEntry(stack.name, id, next));
-      if (frozen && (!old || !next || marker?.impact || RESOURCE_FIELDS.some(field => !same(untagged(old)[field], untagged(next)[field])))) {
-        add('blocked', 'frozen-resource', stack.name, `${frozen.id} is frozen (${frozen.frozen!.reason}): ${type} would be ${!old ? 'added' : removed ? 'removed' : 'changed'}`, id);
+      // A resource that configures a bucket (policy, access point, notifications): its bucket may be frozen or
+      // protected even when the resource itself lives in another construct or stack.
+      const configures = BUCKET_CONFIG[type];
+      const configured = configures ? [old, next].filter((item): item is CfnResource => !!item).flatMap(item => configures(item.Properties ?? {}).filter(value => value !== undefined)) : [];
+      let frozenTarget: ProtectedResource | undefined, external = false;
+      const foreign = new Set<string>();
+      for (const value of configured) {
+        const local = !!value && typeof value === 'object' && ('Ref' in value || 'Fn::GetAtt' in value);
+        const references = resolver.resolve(value, stack.name);
+        if (!local && !references.length) external = true;
+        for (const reference of references) {
+          const { entry, frozen } = resolver.describe(reference);
+          frozenTarget ??= frozen;
+          if (entry && !(reference.local && underConstruct(stack.name, id, (next ?? old)!, entry.id))) foreign.add(entry.id);
+          else if (!entry && !reference.local) external = true;
+        }
+      }
+      // Frozen means "as deployed": a stack that was never deployed (a fresh account or a rebuild) has nothing to match.
+      const frozen = (old && frozenEntry(stack.name, id, old)) || (next && frozenEntry(stack.name, id, next)) || frozenTarget;
+      const frozenChange = !!frozen && !!stack.before && (!old || !next || !!marker?.impact || RESOURCE_FIELDS.some(field => !same(untagged(old)[field], untagged(next)[field])));
+      if (frozenChange) {
+        add('blocked', 'frozen-resource', stack.name, `${frozen!.id} is frozen (${frozen!.frozen!.reason}): ${type} would be ${!old ? 'added' : removed ? 'removed' : 'changed'}`, id);
+      } else if (foreign.size) {
+        add('blocked', 'protected-bucket-config', stack.name, `${type} configures protected ${[...foreign].join(', ')} from outside its construct: S3 keeps one ${type === 'Custom::S3BucketNotifications' ? 'notification configuration' : 'policy'} per bucket, so it would replace the one the Data stack owns`, id);
+      } else if (external) {
+        add('owner', 'external-bucket-config', stack.name, `${type} configures a bucket this stack does not define`, id);
+      }
+      if (type === 'AWS::S3::Bucket' && entry && 'stack' in entry && next) {
+        if (next.Properties?.ObjectLockConfiguration !== undefined) add('blocked', 'object-lock-default', stack.name, `protected ${entry.id} must have no ObjectLockConfiguration: retention is set per object, never by a bucket default (SEC-10, ADR-0021)`, id);
+        if (old && !same(old.Properties?.ObjectLockEnabled, next.Properties?.ObjectLockEnabled)) add('blocked', 'object-lock-enabled', stack.name, `ObjectLockEnabled of protected ${entry.id} never changes after creation`, id);
       }
       if (type.startsWith('AWS::Cognito::')) {
         add('owner', 'cognito', stack.name, `Cognito setting changes (${type})`, id);
@@ -276,6 +455,12 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       const oldGrants = privilegedGrants(old);
       const granted = [...privilegedGrants(next)].filter(grant => !oldGrants.has(grant));
       if (granted.length) add('owner', 'iam-privileged', stack.name, `new privileged grant: ${granted.slice(0, 3).join('; ')}${granted.length > 3 ? ` (+${granted.length - 3} more)` : ''}`, id);
+      if (role === 'App') {
+        // Data, Identity and SdiTest changes need the owner anyway; rule 4 is what keeps such grants out of App-only diffs.
+        const oldData = protectedDataGrants(old, stack.name, resolver);
+        const dataGrants = [...new Set([...protectedDataGrants(next, stack.name, resolver)].filter(([grant]) => !oldData.has(grant)).map(([, target]) => target))];
+        if (dataGrants.length) add('owner', 'protected-data-grant', stack.name, `new grant on ${dataGrants.join('; ')}: deploy rule 4 reserves it to the owner`, id);
+      }
     }
 
     const oldExports = exportsOf(stack.before), newExports = exportsOf(stack.after);
