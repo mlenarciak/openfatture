@@ -6,7 +6,11 @@ import type { CodeList } from './code-list.js';
 /** Every known AltriDatiGestionaliTipoDato code, retired ones included: use it to read existing documents. */
 export const altriDatiGestionaliAllCodes = ["TARGA", "N.DOC.COMM", "INVCONT", "INTENTO", "F24", "NellAnno", "AnniPreced", "NB1", "NB2", "NB3", "ALI-COMP", "NO-COMP", "OCC34BIS", "ESENZSPORT", "CASSA-PREV"] as const;
 export type AltriDatiGestionaliTipoDatoAnyCode = (typeof altriDatiGestionaliAllCodes)[number];
-/** The AltriDatiGestionaliTipoDato codes that may be issued. Date-gated codes also need `isCodeIssuableOn`. */
+/**
+ * The AltriDatiGestionaliTipoDato codes any issuer may use with no further context. Retired codes are left out.
+ * `TipoDato` is free text in the XSD: these are the values with a legal meaning, other values stay
+ * valid, so this list has no Zod enum.
+ */
 export const altriDatiGestionaliCodes = ["TARGA", "N.DOC.COMM", "INVCONT", "INTENTO", "F24", "NellAnno", "AnniPreced", "NB1", "NB2", "NB3", "ALI-COMP", "NO-COMP", "OCC34BIS", "ESENZSPORT", "CASSA-PREV"] as const;
 export type AltriDatiGestionaliTipoDato = (typeof altriDatiGestionaliCodes)[number];
 

@@ -5,12 +5,15 @@
  * `packages/domain/scripts/gen-codes.ts` from the checksum-pinned XSD and the label sources in
  * `packages/domain/scripts/code-lists.source.ts`; a test fails when they drift.
  */
-import type { CivilDate } from '../civil-date.js';
+import { z } from 'zod';
+import { isCivilDate, type CivilDate } from '../civil-date.js';
 
 /** Plan "How to read the fiscal claims": verified, secondary, uncertain. */
 export type Confidence = 'V' | 'S' | 'U';
 export interface BilingualText { readonly it: string; readonly en: string }
 export type Locale = keyof BilingualText;
+/** Kinds of issuer a code can be restricted to (`CodeEntry.restricted_to`). */
+export type CodeRestriction = 'third_sector_entity';
 
 export interface CodeEntry<C extends string = string> {
   readonly code: C;
@@ -25,7 +28,7 @@ export interface CodeEntry<C extends string = string> {
   /** Set when the code is not in the vendored XSD yet but in a newer official one. */
   readonly xsd_version_added?: string;
   /** Offered only behind an explicit choice in the UI, never as a default. */
-  readonly restricted_to?: 'third_sector_entity';
+  readonly restricted_to?: CodeRestriction;
   readonly note?: BilingualText;
 }
 
@@ -56,17 +59,76 @@ export function findCode<C extends string>(list: CodeList<C>, code: string): Cod
 }
 
 /**
- * Whether `entry` may be used on a document that SdI will receive on `receptionDate`
- * (the expected reception date: send time plus the adapter allowance, plan §2.2 "Versioning").
+ * Who issues a document and when SdI is expected to receive it. Date-gated and restricted codes
+ * (RF21) are issuable only with a context that unlocks them; the default `xxxCodes` and
+ * `xxxSchema` never contain them.
  */
-export function isCodeIssuableOn(entry: CodeEntry, receptionDate: CivilDate): boolean {
-  if (entry.status !== 'active') return false;
-  return entry.available_from === undefined || receptionDate >= entry.available_from;
+export interface IssueContext {
+  /**
+   * Expected SdI reception date, `YYYY-MM-DD` in Europe/Rome: the send time plus the adapter
+   * allowance (plan §2.2 "Versioning"). A malformed date throws `RangeError`.
+   */
+  readonly reception_date: CivilDate;
+  /** The issuer chose "ente del Terzo settore" (unlocks `restricted_to: 'third_sector_entity'`). Default `false`. */
+  readonly third_sector_entity?: boolean;
+  /**
+   * Highest FatturaPA XSD version the target adapter emits (for example `'1.2.3'` while Aruba has
+   * not confirmed 1.2.4, plan §4.2.1). Codes added in a later version are refused. Default: no cap.
+   */
+  readonly max_xsd_version?: string;
 }
 
-/** The codes of `list` that may be issued on `receptionDate`, in list order. */
-export function issuableCodes<C extends string>(list: CodeList<C>, receptionDate: CivilDate): C[] {
-  return list.entries.filter(entry => isCodeIssuableOn(entry, receptionDate)).map(entry => entry.code);
+function versionParts(version: string): number[] {
+  if (!/^\d+(\.\d+)*$/.test(version)) throw new RangeError(`Not an XSD version: ${version}`);
+  return version.split('.').map(Number);
+}
+function compareVersions(a: string, b: string): number {
+  const x = versionParts(a);
+  const y = versionParts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const difference = (x[i] ?? 0) - (y[i] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+/** Whether `entry` may be used on a document issued in `context`. Throws `RangeError` for a malformed context. */
+export function isCodeIssuable(entry: CodeEntry, context: IssueContext): boolean {
+  if (!isCivilDate(context.reception_date)) throw new RangeError(`Not a civil date: ${String(context.reception_date)}`);
+  if (context.max_xsd_version !== undefined) versionParts(context.max_xsd_version);
+  if (entry.status !== 'active') return false;
+  if (entry.available_from !== undefined && context.reception_date < entry.available_from) return false;
+  if (entry.restricted_to === 'third_sector_entity' && context.third_sector_entity !== true) return false;
+  if (entry.xsd_version_added !== undefined && context.max_xsd_version !== undefined && compareVersions(entry.xsd_version_added, context.max_xsd_version) > 0) return false;
+  return true;
+}
+
+/** The codes of `list` that may be issued in `context`, in list order. */
+export function issuableCodes<C extends string>(list: CodeList<C>, context: IssueContext): C[] {
+  return list.entries.filter(entry => isCodeIssuable(entry, context)).map(entry => entry.code);
+}
+
+/**
+ * Stable issue messages of the code schemas, for the problem+json mapper: `code_retired` (use
+ * `findCode` for `retired.sdi_error` and `retired.reason`), `code_not_issuable` (a known code that
+ * the context does not unlock, such as RF21) and `invalid_code` (anything else).
+ */
+export type CodeIssueMessage = 'code_retired' | 'code_not_issuable' | 'invalid_code';
+
+function codeIssueMessage(list: CodeList, input: unknown): CodeIssueMessage {
+  const entry = typeof input === 'string' ? findCode(list, input) : undefined;
+  if (!entry) return 'invalid_code';
+  return entry.status === 'retired' ? 'code_retired' : 'code_not_issuable';
+}
+
+/** A Zod enum of `codes` (a subset of `list`) whose issues carry a `CodeIssueMessage`. */
+export function codeEnumSchema<const T extends readonly string[]>(list: CodeList, codes: T) {
+  return z.enum(codes, { error: issue => codeIssueMessage(list, issue.input) });
+}
+
+/** The Zod enum of the codes of `list` that may be issued in `context` (for example RF21 for a third-sector entity in 2027). */
+export function issuableCodeSchema<C extends string>(list: CodeList<C>, context: IssueContext) {
+  return codeEnumSchema(list, issuableCodes(list, context));
 }
 
 export function codeLabel(list: CodeList, code: string, locale: Locale): string | undefined {

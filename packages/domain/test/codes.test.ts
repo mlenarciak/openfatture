@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { LISTS, XSD_FILE } from '../scripts/code-lists.source.js';
 import { readXsdEnumerations, REPO_ROOT, staleCodeFiles } from '../scripts/gen-codes.js';
 import {
-  altriDatiGestionaliList, causalePagamentoCodes, causalePagamentoList, codeLists, findCode, isCodeIssuableOn, issuableCodes, naturaAllCodes, naturaCodes,
-  naturaSchema, regimeFiscaleList, regimeFiscaleSchema, tipoDocumentoCodes, type CodeList,
+  altriDatiGestionaliList, causalePagamentoCodes, causalePagamentoList, codeLists, findCode, isCodeIssuable, issuableCodes, issuableCodeSchema, naturaAllCodes,
+  naturaCodes, naturaSchema, regimeFiscaleAllCodes, regimeFiscaleCodes, regimeFiscaleList, regimeFiscaleSchema, tipoDocumentoCodes, type CivilDate, type CodeList,
 } from '../src/index.js';
+import * as codes from '../src/codes/index.js';
 
 const { enums } = readXsdEnumerations();
 const lists = Object.values(codeLists) as CodeList[];
@@ -68,11 +69,58 @@ describe('product rules on the code lists', () => {
     expect(regimeFiscaleSchema.safeParse('RF03').success).toBe(false);
     const rf21 = findCode(regimeFiscaleList, 'RF21')!;
     expect(rf21).toMatchObject({ available_from: '2027-01-11', restricted_to: 'third_sector_entity', xsd_version_added: '1.2.4' });
-    expect(isCodeIssuableOn(rf21, '2027-01-10')).toBe(false);
-    expect(isCodeIssuableOn(rf21, '2027-01-11')).toBe(true);
-    expect(issuableCodes(regimeFiscaleList, '2026-12-01')).not.toContain('RF21');
-    expect(issuableCodes(regimeFiscaleList, '2026-12-01')).toContain('RF19');
+    const third = { third_sector_entity: true } as const;
+    expect(isCodeIssuable(rf21, { reception_date: '2027-01-10', ...third })).toBe(false);
+    expect(isCodeIssuable(rf21, { reception_date: '2027-01-11', ...third })).toBe(true);
+    expect(isCodeIssuable(rf21, { reception_date: '2027-02-01' })).toBe(false); // not offered without the third-sector choice
+    expect(isCodeIssuable(rf21, { reception_date: '2027-02-01', ...third, max_xsd_version: '1.2.3' })).toBe(false); // adapter still on 1.2.3
+    expect(isCodeIssuable(rf21, { reception_date: '2027-02-01', ...third, max_xsd_version: '1.2.4' })).toBe(true);
+    expect(issuableCodes(regimeFiscaleList, { reception_date: '2026-12-01', ...third })).not.toContain('RF21');
+    expect(issuableCodes(regimeFiscaleList, { reception_date: '2027-02-01' })).not.toContain('RF21');
+    expect(issuableCodes(regimeFiscaleList, { reception_date: '2027-02-01' })).toContain('RF19');
     expect(findCode(regimeFiscaleList, 'RF19')!.restricted_to).toBeUndefined();
+  });
+
+  it('RegimeFiscale: the default codes, type and schema never contain RF21; only an unlocking context does', () => {
+    expect(regimeFiscaleAllCodes).toContain('RF21');
+    expect(regimeFiscaleCodes).not.toContain('RF21');
+    const result = regimeFiscaleSchema.safeParse('RF21');
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe('code_not_issuable');
+    expect(regimeFiscaleSchema.parse('RF19')).toBe('RF19');
+    const schemaFor = (reception_date: CivilDate) => issuableCodeSchema(regimeFiscaleList, { reception_date, third_sector_entity: true });
+    expect(schemaFor('2027-01-10').safeParse('RF21').success).toBe(false);
+    expect(schemaFor('2027-01-11').safeParse('RF21').success).toBe(true);
+    expect(issuableCodeSchema(regimeFiscaleList, { reception_date: '2027-01-11' }).safeParse('RF21').success).toBe(false);
+  });
+
+  it('rejects a malformed reception date or XSD version instead of comparing strings', () => {
+    const rf21 = findCode(regimeFiscaleList, 'RF21')!;
+    for (const reception_date of ['2027-1-11', '2027-1-05', '2027-02-30', '', '20270111']) {
+      expect(() => isCodeIssuable(rf21, { reception_date: reception_date as CivilDate, third_sector_entity: true }), reception_date).toThrow(RangeError);
+      expect(() => issuableCodes(regimeFiscaleList, { reception_date: reception_date as CivilDate }), reception_date).toThrow(RangeError);
+    }
+    expect(() => isCodeIssuable(rf21, { reception_date: '2027-02-01', max_xsd_version: 'v1.2' })).toThrow(RangeError);
+  });
+
+  it('every default xxxCodes / xxxSchema leaves out retired, date-gated and restricted codes', () => {
+    const exports = codes as unknown as Record<string, unknown>;
+    for (const source of LISTS) {
+      const list = codeLists[source.id as keyof typeof codeLists] as CodeList;
+      const defaults = exports[`${source.name}Codes`] as readonly string[];
+      const expected = list.entries.filter(entry => entry.status === 'active' && !entry.available_from && !entry.restricted_to && !entry.xsd_version_added).map(entry => entry.code);
+      expect(defaults, source.id).toEqual(expected);
+      const schema = exports[`${source.name}Schema`] as { safeParse(value: unknown): { success: boolean } } | undefined;
+      expect(schema !== undefined, source.id).toBe(Boolean(source.xsdType));
+      if (schema) for (const entry of list.entries) expect(schema.safeParse(entry.code).success, `${source.id} ${entry.code}`).toBe(defaults.includes(entry.code));
+    }
+  });
+
+  it('schema issues carry stable messages for the problem+json mapper', () => {
+    expect(naturaSchema.safeParse('N2').error?.issues[0]?.message).toBe('code_retired');
+    expect(findCode(codeLists.natura, 'N2')?.retired?.sdi_error).toBe('00445');
+    expect(naturaSchema.safeParse('N9').error?.issues[0]?.message).toBe('invalid_code');
+    expect(naturaSchema.safeParse(2).error?.issues[0]?.message).toBe('invalid_code');
   });
 
   it('TipoDocumento: the FPR12 values only (no TD07–TD12)', () => {
