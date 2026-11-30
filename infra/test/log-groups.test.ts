@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -11,17 +11,17 @@ import { arnLike, dataKeyLogGroupNamePatterns, stackPrefix, type Stage } from '.
 import { PROTECTED_RESOURCES, stackRole } from '../src/protected.js';
 import { synthProfile } from './support/synth-profile.js';
 import { dataKeyPolicy, generatedName, logGroupUses, type Env, type Template } from './support/log-groups.js';
+import { siteFixture } from './support/site.js';
 
 const DATA_KEY = PROTECTED_RESOURCES.find(entry => entry.id === 'DataKey')!.deployedLogicalId!;
 const tmp = (prefix: string) => mkdtempSync(path.join(os.tmpdir(), `openfatture-${prefix}-`));
 const inlineApi = () => lambda.Code.fromInline('exports.handler=async()=>({statusCode:200,body:"ok"})');
-const webDirectory = tmp('log-groups-web');
-writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
+const site = siteFixture('log-groups-web');
 
 /** The dev stage, synthesized from plain context (it has no deploy profile and no SdI TEST stack). */
 function synthDev(mutate?: (stacks: ReturnType<typeof buildOpenfattureApp>) => void) {
   const app = new App({ outdir: tmp('dev-synth'), context: { stage: 'dev' } });
-  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { webDirectory, apiCode: inlineApi(), opsCode: inlineApi() });
+  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: inlineApi(), opsCode: inlineApi() });
   mutate?.(stacks);
   return Object.fromEntries(app.synth().stacks.map(stack => [stack.stackName, stack.template as Template]));
 }
@@ -167,6 +167,6 @@ test('the Data and App stacks refuse a name or a stage that the DataKey pattern 
   assert.throws(() => new DataStack(new App(), 'Data', { env: devEnv, stage: 'dev', stackName: 'Custom-Data' }), /DataStack Custom-Data must be named Openfatture-dev-/);
   const app = new App({ outdir: tmp('names') });
   const data = new DataStack(app, 'Openfatture-prod-Data', { env: devEnv, stage: 'prod' });
-  assert.throws(() => new ApplicationStack(app, 'TestApp', { env: devEnv, data, stage: 'prod', webDirectory, apiCode: inlineApi() }), /ApplicationStack TestApp must be named Openfatture-prod-<Role>/);
-  assert.throws(() => new ApplicationStack(app, 'Openfatture-dev-App', { env: devEnv, data, stage: 'dev', webDirectory, apiCode: inlineApi() }), /cannot use the prod Data stack/);
+  assert.throws(() => new ApplicationStack(app, 'TestApp', { env: devEnv, data, stage: 'prod', ...site, apiCode: inlineApi() }), /ApplicationStack TestApp must be named Openfatture-prod-<Role>/);
+  assert.throws(() => new ApplicationStack(app, 'Openfatture-dev-App', { env: devEnv, data, stage: 'dev', ...site, apiCode: inlineApi() }), /cannot use the prod Data stack/);
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -10,6 +10,7 @@ import { alarmsTopicName, deploymentMail } from '../src/mail-config.js';
 import { stackDependencies } from '../src/stack-graph.js';
 import { approvalClass, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { synthProfile } from './support/synth-profile.js';
+import { siteFixture } from './support/site.js';
 
 const IDENTITY = 'Openfatture-prod-Identity';
 const { assembly, templates, profile } = synthProfile();
@@ -152,12 +153,11 @@ test('Identity references no other stack, and its first deploy is owner-gated wi
 
 /** A dev-stage app with the custom domain trio (the prod stage is synthesized only from the profile). */
 function devApp(context: Record<string, string>) {
-  const webDirectory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-mail-web-'));
-  writeFileSync(path.join(webDirectory, 'index.html'), '<!doctype html><title>Openfatture</title>');
+  const site = siteFixture('mail-web');
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-mail-synth-')), context: {
     stage: 'dev', domainName: 'fatture.example.it', hostedZoneId: 'Z1234567890', certificateArn: 'arn:aws:acm:us-east-1:111111111111:certificate/12345678-1234-1234-1234-123456789abc', ...context,
   } });
-  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { webDirectory, apiCode: lambda.Code.fromInline('exports.handler=async()=>({})') });
+  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: lambda.Code.fromInline('exports.handler=async()=>({})') });
   return { stacks, templates: Object.fromEntries(app.synth().stacks.map(stack => [stack.stackName, stack.template])) };
 }
 

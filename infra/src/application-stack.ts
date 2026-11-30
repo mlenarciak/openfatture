@@ -8,6 +8,7 @@ import { deploymentCustomDomain, type CustomDomain } from './custom-domain.js';
 import { assertStackPrefix } from './log-groups.js';
 import { spaRouterCode } from './spa-router.js';
 import { assetCacheHeadersCode } from './asset-cache.js';
+import { DOCS_KEY_PREFIX, DOCS_PATH_PATTERN, DOCS_PRUNE_EXCLUDE, readDocsCsp } from './docs-site.js';
 import { alarmsTopic, DEFAULT_MONTHLY_BUDGET_USD, notify, opsMonitor, RESERVED_CONCURRENCY } from './operations.js';
 import { publicApi } from './api-v1.js';
 import type { ExpiryChecks } from './ops-context.js';
@@ -35,6 +36,9 @@ interface ApplicationStackProps extends StackProps {
   apiCode?: lambda.Code;
   opsCode?: lambda.Code;
   webDirectory?: string;
+  /** The docs build (apps/docs/dist) and the CSP record written after it (apps/docs/docs-csp.json). */
+  docsDirectory?: string;
+  docsCspFile?: string;
 }
 
 export class ApplicationStack extends Stack {
@@ -51,6 +55,10 @@ export class ApplicationStack extends Stack {
     if (!multiTenant && (!props.selfHostedCompanyId || !/^[a-zA-Z0-9_-]{1,80}$/.test(props.selfHostedCompanyId))) throw new Error('selfHostedCompanyId is required in single-company mode');
     const webDirectory = props.webDirectory ?? path.join(root, 'apps/web/dist');
     if (!existsSync(path.join(webDirectory, 'index.html'))) throw new Error('Build web assets first: npm run build --workspace @openfatture/web');
+    const docsDirectory = props.docsDirectory ?? path.join(root, 'apps/docs/dist');
+    if (!existsSync(path.join(docsDirectory, 'it', 'index.html'))) throw new Error('Build the docs first: npm run build --workspace @openfatture/docs');
+    if (existsSync(path.join(webDirectory, 'docs'))) throw new Error(`The web build must not contain docs/: that prefix belongs to the docs deployment (${webDirectory})`);
+    const docsCsp = readDocsCsp(props.docsCspFile ?? path.join(root, 'apps/docs/docs-csp.json'));
     const web = new s3.Bucket(this, 'Web', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true,
       encryption: s3.BucketEncryption.S3_MANAGED, versioned: true,
@@ -82,6 +90,12 @@ export class ApplicationStack extends Stack {
     });
     // No Cache-Control here: custom headers apply to error responses too, and a missing asset must not be cached for a year.
     const assetHeaders = new cloudfront.ResponseHeadersPolicy(this, 'AssetHeaders', { securityHeadersBehavior, customHeadersBehavior: { customHeaders: isolationHeaders } });
+    // The docs need Starlight's inline scripts: their own CSP allows exactly the build's hashes, never 'unsafe-inline' scripts (ARCH-07).
+    const docsHeaders = new cloudfront.ResponseHeadersPolicy(this, 'DocsHeaders', {
+      comment: 'OpenFatture docs at /docs/*: scripts from self or by build-time SHA-256 hash (apps/docs/docs-csp.json)',
+      securityHeadersBehavior: { ...securityHeadersBehavior, contentSecurityPolicy: { contentSecurityPolicy: docsCsp, override: true } },
+      customHeadersBehavior: { customHeaders: [...isolationHeaders, { header: 'Cache-Control', value: 'no-cache', override: true }] },
+    });
     // The edge keeps hashed assets and fonts for a year although the objects say no-cache (a minimum TTL above 0 wins);
     // each deploy invalidates /*. Origin errors keep CloudFront's 10-second error caching.
     const assetCache = new cloudfront.CachePolicy(this, 'AssetCache', {
@@ -113,6 +127,12 @@ export class ApplicationStack extends Stack {
       additionalBehaviors: {
         '/assets/*': cachedBehavior(assetHeaders, [{ eventType: cloudfront.FunctionEventType.VIEWER_RESPONSE, function: immutableAssets }]),
         '/fonts/*': cachedBehavior(headers),
+        // The same router: for /docs/ paths it maps directories to index.html and never falls back to the SPA.
+        [DOCS_PATH_PATTERN]: {
+          origin: webOrigin, viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED, responseHeadersPolicy: docsHeaders, compress: true,
+          functionAssociations: [{ eventType: cloudfront.FunctionEventType.VIEWER_REQUEST, function: routeRewrite }],
+        },
       },
     });
     const cloudFrontUrl = `https://${distribution.distributionDomainName}`;
@@ -193,12 +213,23 @@ export class ApplicationStack extends Stack {
     const checks = apiV1.certificate ? { ...expiryChecks, certificates: [...expiryChecks.certificates, { arn: apiV1.certificate.certificateArn, label: `api.${customDomain!.domainName} (API Gateway, ${this.region})` }] } : expiryChecks;
     const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
     const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: domain.baseUrl(), clientId: client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
+    // Both deployments share one handler Lambda (a singleton), so they share its log group.
+    const deploymentLogs = new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     new deployment.BucketDeployment(this, 'WebDeployment', {
       sources: [deployment.Source.asset(webDirectory), deployment.Source.jsonData('config.json', config)],
       destinationBucket: web, distribution, distributionPaths: ['/*'], prune: true,
+      // Excluded keys are neither uploaded nor pruned: the SPA deployment never deletes the docs.
+      exclude: [DOCS_PRUNE_EXCLUDE],
       // Safe by default: only successful /assets/* responses become immutable, at the edge (infra/src/asset-cache.ts).
       cacheControl: [deployment.CacheControl.noCache()],
-      logGroup: new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN }),
+      logGroup: deploymentLogs,
+    });
+    // Its prune scope is the docs/ prefix alone.
+    new deployment.BucketDeployment(this, 'DocsDeployment', {
+      sources: [deployment.Source.asset(docsDirectory)],
+      destinationBucket: web, destinationKeyPrefix: DOCS_KEY_PREFIX, distribution, distributionPaths: [DOCS_PATH_PATTERN], prune: true,
+      cacheControl: [deployment.CacheControl.noCache()],
+      logGroup: deploymentLogs,
     });
     new CfnOutput(this, 'WebUrl', { value: webUrl });
     if (customDomain) new CfnOutput(this, 'CloudFrontUrl', { value: cloudFrontUrl });
