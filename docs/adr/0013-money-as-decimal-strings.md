@@ -16,7 +16,7 @@ Floating-point amounts drift, and SdI checks totals (00421, 00422, 00423) agains
 2. Internally, values are **BigInt micro-units** (1e-8 for prices and quantities, 1e-2 for amounts) and are emitted with 2 decimals.
 3. Values are **canonicalised before fingerprinting**, so idempotency fingerprints are stable (API-04).
 4. **Negative unit prices are allowed** (advance deductions, discount lines), rounded **half away from zero**; positive values round half-up. A TD01 or TD24 total must be greater than 0 (`422 total_not_positive`, which suggests a credit note).
-5. XML is generated with **zero tolerance**; the validator mirrors SdI's tolerances only to judge third-party files.
+5. XML is generated with **zero tolerance**. The validator mirrors SdI's own tolerances (±0.01 on line totals and on tax, 00423 and 00421; ±1.00 on each rate group's taxable amount, 00422), so it judges any file the way SdI does.
 
 ## Consequences
 

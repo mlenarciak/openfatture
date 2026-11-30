@@ -3,7 +3,7 @@
 - **Status:** Accepted. The default route for third-party companies is pending legal review (Q-9) and Aruba's answers (Q-1, Q-8).
 - **Date:** 2026-11-30
 - **Decision:** D-03 in [roadmap §9.1](../roadmap.md#91-decisions-rationale-recorded-as-adrs-in-pr-01)
-- **Review findings:** SEC-01, UX-05, UX-08
+- **Review findings:** SEC-01, SEC-07, UX-05, UX-08
 - **Roadmap items:** PR-27, PR-34, PR-44, PR-58; open questions Q-1, Q-6, Q-8, Q-9
 
 ## Context
