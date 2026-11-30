@@ -1,0 +1,129 @@
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { codeLists, type CodeListId } from '@openfatture/domain';
+import { authenticate, noApiKeys, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
+import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
+import type { Locale, ProblemCode } from './errors/catalog.js';
+import { itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
+import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
+
+declare module 'fastify' {
+  interface FastifyRequest { locale?: Locale; principal?: Principal }
+  interface FastifyContextConfig { public?: boolean }
+}
+
+export interface V1Options { verifySession: VerifySession; resolveApiKey?: ResolveApiKey }
+
+/**
+ * CORS for `/v1` (plan §2.2, PR-10): exact origins from CORS_ORIGINS, the methods the API will use, the `OpenFatture-*`
+ * and `Idempotency-Key` request headers, and the response headers a browser client must read. No credentials: only
+ * the `/v1/session/*` routes of the token handler will send cookies, with their own policy.
+ */
+export const V1_CORS = {
+  methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'Idempotency-Key', 'OpenFatture-Version', 'OpenFatture-Company', 'OpenFatture-Mode'],
+  exposedHeaders: ['Request-Id', 'OpenFatture-Version', 'Content-Language', 'Idempotent-Replayed', 'RateLimit', 'RateLimit-Policy', 'Retry-After', 'Link'],
+  credentials: false,
+  maxAge: 600,
+};
+
+/** `/v1` paths, including `/v1` itself; the legacy `/api` hooks skip them. */
+export const isV1Path = (url: string) => /^\/v1(?:[/?#]|$)/.test(url);
+
+/** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */
+function classify(error: FastifyError): { code: ProblemCode; errors?: ProblemItem[] } {
+  if (hasZodFastifySchemaValidationErrors(error)) {
+    const where = (error as { validationContext?: string }).validationContext;
+    const body = where === 'body';
+    return { code: body ? 'validation_failed' : 'invalid_request', errors: error.validation.map(issue => ({
+      ...(body ? { pointer: issue.instancePath || '/' } : { parameter: issue.instancePath.split('/')[1] || where || 'request' }),
+      code: issue.keyword, detail: '',
+    })) };
+  }
+  if (error.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') return { code: 'unsupported_media_type' };
+  if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return { code: 'payload_too_large' };
+  if (error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' || error.code === 'FST_ERR_CTP_EMPTY_JSON_BODY' || error instanceof SyntaxError) return { code: 'invalid_json' };
+  if (error.statusCode === 429) return { code: 'rate_limited' };
+  if (error.statusCode === 404) return { code: 'route_not_found' };
+  if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) return { code: 'invalid_request' };
+  return { code: 'internal_error' };
+}
+
+/**
+ * The public `/v1` contract (plan §2.2, PR-10): RFC 9457 problems in English or Italian, `req_` request IDs, the
+ * `OpenFatture-Version` echo, and authentication by the current pool's access token. API keys are checked for shape
+ * and checksum before anything else; issuing them comes later. Registered under the `/v1` prefix.
+ */
+export async function v1Routes(app: FastifyInstance, options: V1Options) {
+  const resolveApiKey = options.resolveApiKey ?? noApiKeys;
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  app.addHook('onRequest', async (request, reply) => {
+    request.locale = negotiateLocale(request.headers['accept-language']);
+    reply.header('Request-Id', request.id).header('Vary', 'Accept-Language');
+    const version = requestedVersion(request.headers['openfatture-version']);
+    reply.header('OpenFatture-Version', version ?? CURRENT_API_VERSION);
+    if (!version) throw new ProblemError('unsupported_version', { params: { supported: API_VERSIONS.join(', ') } });
+    if (request.method === 'OPTIONS' || request.is404 || request.routeOptions.config?.public) return;
+    request.principal = await authenticate(request, options.verifySession, resolveApiKey);
+  });
+
+  app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
+    request.locale ??= negotiateLocale(request.headers['accept-language']);
+    if (error instanceof ProblemError) return sendProblem(reply, request, error.code, error.options);
+    const { code, errors } = classify(error);
+    if (code === 'internal_error') request.log.error({ err: error, requestId: request.id }, 'Request failed');
+    const retryAfter = reply.getHeader('retry-after');
+    return sendProblem(reply, request, code, {
+      ...(errors ? { errors: errors.map(item => ({ ...item, detail: itemDetail(item.code, request.locale!) })) } : {}),
+      ...(code === 'rate_limited' && retryAfter === undefined ? { headers: { 'Retry-After': '60' } } : {}),
+    });
+  });
+  app.setNotFoundHandler((request, reply) => sendProblem(reply, request, 'route_not_found'));
+
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  api.get('/me', {
+    schema: {
+      operationId: 'retrieveMe', summary: 'Retrieve the current credential', tags: ['Me'],
+      description: 'Returns who the request authenticates as. Use it to check a session token or an API key.',
+      security: [{ session: [] }], 'x-openfatture-scopes': [],
+      response: { 200: json('The credential of the request.', meSchema), ...problemResponses },
+    },
+  }, async request => {
+    const principal = request.principal!;
+    return principal.type === 'session'
+      ? { object: 'me' as const, credential: { type: 'session' as const }, user: { subject: principal.subject }, locale: request.locale! }
+      : { object: 'me' as const, credential: { type: 'api_key' as const, mode: principal.mode }, user: null, locale: request.locale! };
+  });
+
+  api.get('/meta/rules', {
+    config: { public: true },
+    schema: {
+      operationId: 'listRulePacks', summary: 'List the fiscal rule packs', tags: ['Meta'],
+      description: 'Fiscal rule packs are versioned separately from the API (`rules_version`). This endpoint is a stub: the list stays empty until the first rule pack ships. No credential is needed.',
+      security: [], 'x-openfatture-scopes': [],
+      response: { 200: json('The rule packs.', rulePackListSchema), ...problemResponses },
+    },
+  }, async () => ({ object: 'list' as const, data: [], has_more: false }));
+
+  const listIds = Object.keys(codeLists) as CodeListId[];
+  api.get('/meta/codes/:list', {
+    config: { public: true },
+    schema: {
+      operationId: 'retrieveCodeList', summary: 'Retrieve a FatturaPA code list', tags: ['Meta'],
+      description: `Returns a FatturaPA code list with Italian and English labels and its sources. Lists: ${listIds.map(id => `\`${id}\``).join(', ')}. No credential is needed.`,
+      security: [], 'x-openfatture-scopes': [],
+      params: z.object({ list: z.string().regex(/^[a-z][a-z_]{0,63}$/).describe('The list ID, such as `tipo_documento` or `natura`.') }),
+      response: { 200: json('The code list.', codeListSchema), ...problemResponses },
+    },
+  }, async request => {
+    const list = codeLists[request.params.list as CodeListId];
+    if (!Object.hasOwn(codeLists, request.params.list) || !list) {
+      throw new ProblemError('resource_not_found', { errors: [{ parameter: 'list', code: 'unknown_code_list', detail: (request.locale === 'it' ? 'Elenchi disponibili: ' : 'Available lists: ') + listIds.join(', ') }] });
+    }
+    // The domain lists are deeply readonly; the response schema re-validates the shape on the way out.
+    return { object: 'code_list' as const, ...(list as unknown as Omit<z.output<typeof codeListSchema>, 'object'>) };
+  });
+}

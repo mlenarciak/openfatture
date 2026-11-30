@@ -1,17 +1,30 @@
 import { createHash, randomUUID } from 'node:crypto';
 import Fastify, { type FastifyRequest } from 'fastify';
-import cors from '@fastify/cors';
+import cors, { type FastifyCorsOptions } from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import swagger from '@fastify/swagger';
 import { z, ZodError } from 'zod';
 import { addMonths, bulkJobInputSchema, calculateTotals, clientInputSchema, documentInputSchema, paymentInputSchema, sdiOperatorReadinessSchema, todayInRome, type CivilDate, type Dashboard, type Integration, type TenantState } from '@openfatture/domain';
-import { authenticator, type Authenticate } from './auth.js';
+import { authenticator, sessionVerifier, type Authenticate } from './auth.js';
 import { HttpError } from './errors.js';
 import { DynamoStore, LocalStore, type Membership, type Store } from './store.js';
 import { draftInvoiceXml } from './xml.js';
+import { isV1Path, V1_CORS, v1Routes } from './v1/index.js';
+import type { ResolveApiKey, VerifySession } from './v1/auth.js';
+import { requestId } from './v1/context.js';
+import { openapiOptions } from './v1/openapi.js';
 
 declare module 'fastify' { interface FastifyRequest { subject: string; membership: Membership | null; } }
-export type AppOptions = { env?: NodeJS.ProcessEnv; store?: Store; authenticate?: Authenticate; logger?: boolean; now?: () => Date };
+export type AppOptions = {
+  env?: NodeJS.ProcessEnv; store?: Store; authenticate?: Authenticate; logger?: boolean; now?: () => Date;
+  /** `/v1` session tokens (default: the current Cognito pool, or the literal `demo` token in local demo mode). */
+  verifySession?: VerifySession;
+  /** `/v1` API key lookup; no key is issued yet, so the default knows none. */
+  resolveApiKey?: ResolveApiKey;
+  /** Registers @fastify/swagger so `app.swagger()` can emit the `/v1` OpenAPI document (npm run openapi:gen). */
+  openapi?: boolean;
+};
 const validCompanyId = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 export function buildApp(options: AppOptions = {}) {
   const env = options.env ?? process.env;
@@ -20,18 +33,28 @@ export function buildApp(options: AppOptions = {}) {
   const sdiReadiness = env.SDI_OPERATOR_READINESS_JSON ? sdiOperatorReadinessSchema.parse(JSON.parse(env.SDI_OPERATOR_READINESS_JSON)) : undefined;
   const multiTenant = z.enum(['true', 'false']).default('true').parse(env.MULTI_TENANT) === 'true';
   const pinnedCompanyId = multiTenant ? undefined : validCompanyId.parse(env.SELF_HOSTED_COMPANY_ID);
-  const authenticate = options.authenticate ?? authenticator(env);
+  // An injected legacy authenticator (tests) defers the /v1 verifier, so its environment needs no pool settings.
+  let lazyVerifier: VerifySession | undefined;
+  const verifySession: VerifySession = options.verifySession ?? (options.authenticate ? token => (lazyVerifier ??= sessionVerifier(env))(token) : sessionVerifier(env));
+  const authenticate = options.authenticate ?? authenticator(env, verifySession);
   if (!options.store && (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) && !env.TABLE_NAME) throw new Error('TABLE_NAME is required in production');
   const store = options.store ?? (env.TABLE_NAME ? new DynamoStore(env.TABLE_NAME) : new LocalStore(env.DATA_FILE ?? '.data/openfatture.json'));
   const now = options.now ?? (() => new Date());
-  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 256 * 1024, genReqId: () => randomUUID(), requestIdHeader: false });
+  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 256 * 1024, genReqId: requestId, requestIdHeader: false });
   app.decorateRequest('subject', '');
   app.decorateRequest('membership', null);
-  app.register(cors, { origin: (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map(s => s.trim()), allowedHeaders: ['Content-Type', 'Authorization', 'X-Company-Id', 'Idempotency-Key'], exposedHeaders: ['X-Request-Id', 'Content-Disposition', 'X-OpenFatture-Draft'], methods: ['GET', 'POST', 'OPTIONS'] });
+  const origin = (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map(s => s.trim());
+  const legacyCors: FastifyCorsOptions = { origin, allowedHeaders: ['Content-Type', 'Authorization', 'X-Company-Id', 'Idempotency-Key'], exposedHeaders: ['X-Request-Id', 'Content-Disposition', 'X-OpenFatture-Draft'], methods: ['GET', 'POST', 'OPTIONS'] };
+  const v1Cors: FastifyCorsOptions = { origin, ...V1_CORS };
+  app.register(cors, { delegator: (request, callback) => callback(null, isV1Path(request.url) ? v1Cors : legacyCors) });
   app.register(helmet, { contentSecurityPolicy: false });
   app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
+  if (options.openapi) app.register(swagger, openapiOptions);
   app.addHook('onRequest', async (request, reply) => {
-    reply.header('X-Request-Id', request.id).header('Cache-Control', 'no-store');
+    reply.header('Cache-Control', 'no-store');
+    // /v1 has its own request context, authentication and problem responses (src/v1).
+    if (isV1Path(request.url)) return;
+    reply.header('X-Request-Id', request.id);
     if (request.method === 'OPTIONS' || request.url.split('?')[0] === '/health') return;
     request.subject = (await authenticate(request)).subject;
     const memberships = await store.memberships(request.subject);
@@ -143,6 +166,7 @@ export function buildApp(options: AppOptions = {}) {
     { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione.', capabilities: [] },
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

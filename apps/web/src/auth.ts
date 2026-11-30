@@ -1,5 +1,7 @@
 export interface RuntimeConfig {
   apiBaseUrl: string;
+  /** The public `/v1` API (`https://api.openfatture.com/v1` when deployed with the domain); used once the app moves to `/v1`. */
+  apiV1BaseUrl?: string;
   features?: { multiTenant: boolean; publicDemo?: boolean };
   auth: { mode: 'demo' | 'cognito'; domain: string; clientId: string; redirectUri: string; logoutUri: string };
 }
