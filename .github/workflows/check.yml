@@ -39,6 +39,9 @@ jobs:
       - run: python3 -m pip install -r scripts/sdi-requirements.txt
       - run: npm run sdi:check
       - run: npm run test:integration
+      # The FatturaPA oracle (PR-13): Python lxml must give every packages/fatturapa fixture the XSD 1.2.3/1.2.4
+      # verdict its manifest declares; the unit tests hold the libxml2 WebAssembly validator to the same manifest.
+      - run: npm run fatturapa:oracle
       - run: npm run infra:synth
         env:
           CDK_DEFAULT_ACCOUNT: '111111111111'
