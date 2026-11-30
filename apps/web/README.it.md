@@ -62,7 +62,9 @@ come arrivano quando può scriverli da sé:
 - le voci di attività sono scritte dai loro campi strutturati (`type`, `number`, `clientName`, `status`);
 - il dettaglio di una richiesta massiva è scritto dal suo stato;
 - gli errori sono scritti dal loro `code` stabile (`CLIENT_EXISTS`, `OVERPAYMENT`, …); un codice sconosciuto si legge
-  "richiesta non riuscita" con il suo stato. Il messaggio dell'API, in inglese, non viene mai mostrato.
+  "richiesta non riuscita" con il suo stato. Il messaggio dell'API, in inglese, non viene mai mostrato;
+- una richiesta rimasta senza risposta (offline, DNS, un rifiuto CORS) si legge "connessione non riuscita"
+  (`errors.network`, codice `NETWORK_ERROR`, stato 0), non con il "Failed to fetch" inglese del browser.
 
 Il testo del server che l'app non sa scrivere (un canale che non conosce, una voce di attività di un'API meno
 recente) è mostrato così come arriva e marcato `lang="it"`. L'API `/v1` negozia `Accept-Language`, quindi il limite

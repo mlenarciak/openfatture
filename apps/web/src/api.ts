@@ -52,6 +52,22 @@ export class ApiError extends LocalizedError {
   }
 }
 
+/** The code of an `ApiError` for a request that got no answer. */
+export const NETWORK_ERROR = 'NETWORK_ERROR';
+
+/**
+ * `fetch` against the API. A request that got no answer (offline, DNS, a CORS refusal) throws an `ApiError` with
+ * status 0 and the `NETWORK_ERROR` code, so the screen reads `errors.network` in its language rather than the
+ * browser's own English text ("Failed to fetch"). A request its caller aborted keeps its `AbortError`.
+ */
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try { return await fetch(`${getConfig().apiBaseUrl.replace(/\/$/, '')}${path}`, init); }
+  catch (failure) {
+    if (init.signal?.aborted) throw failure;
+    throw new ApiError('errors.network', 0, undefined, NETWORK_ERROR);
+  }
+}
+
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (isPublicDemo()) {
     const { demoRequest } = await import('./demo');
@@ -70,7 +86,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (companyId) headers.set('X-Company-Id', companyId);
-  const response = await fetch(`${getConfig().apiBaseUrl.replace(/\/$/, '')}${path}`, { ...options, headers });
+  const response = await send(path, { ...options, headers });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: { code?: string; requestId?: string }; code?: string; requestId?: string };
     const code = body.error?.code ?? body.code;
@@ -91,7 +107,7 @@ export async function downloadXml(id: string) {
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (companyId) headers.set('X-Company-Id', companyId);
-  const response = await fetch(`${getConfig().apiBaseUrl.replace(/\/$/, '')}/api/documents/${id}/xml`, { headers });
+  const response = await send(`/api/documents/${id}/xml`, { headers });
   if (!response.ok) throw new LocalizedError('errors.xmlDownload');
   saveXml(await response.blob(), id);
 }

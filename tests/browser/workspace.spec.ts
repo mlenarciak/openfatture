@@ -80,6 +80,12 @@ test('mobile navigation, keyboard dialog dismissal, and visible outage errors', 
   // The outage is visible in the page's language; the server's own (English) message is never shown.
   await expect(page.getByRole('alert')).toContainText('Non siamo riusciti a completare la richiesta. Riprova tra poco.', { timeout: 10_000 });
   await expect(page.getByRole('alert')).not.toContainText('Service temporarily unavailable');
+  // No answer at all (offline, DNS, CORS): the page's language too, never the browser's English "Failed to fetch".
+  await page.unroute('**/api/dashboard');
+  await page.route('**/api/dashboard', route => route.abort('internetdisconnected'));
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Connessione non riuscita. Controlla la rete e riprova.', { timeout: 10_000 });
+  await expect(page.getByRole('alert')).not.toContainText(/fetch|network/i);
 });
 
 test('self-hosting guides moved to the docs site: readable without login and linked between languages', async ({ page }) => {

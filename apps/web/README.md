@@ -61,7 +61,9 @@ when it can write it itself:
 - activity entries are written from their structured fields (`type`, `number`, `clientName`, `status`);
 - the details of a bulk request are written from its state;
 - errors are written from their stable `code` (`CLIENT_EXISTS`, `OVERPAYMENT`, …); an unknown code reads
-  "request failed" with its status. The API's own message, which is English, is never shown.
+  "request failed" with its status. The API's own message, which is English, is never shown;
+- a request that gets no answer (offline, DNS, a CORS refusal) reads "could not connect" (`errors.network`, code
+  `NETWORK_ERROR`, status 0), not the browser's English "Failed to fetch".
 
 Server text the app cannot write (a channel it does not know, an activity entry from an older API) is shown as
 received and marked `lang="it"`. The `/v1` API negotiates `Accept-Language`, so this goes away as the screens move.
