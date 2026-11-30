@@ -13,8 +13,8 @@
     "infra"
   ],
   "scripts": {
-    "dev": "concurrently -k -n api,web -c green,cyan \"npm run dev -w @openfatture/api\" \"npm run dev -w @openfatture/web\"",
-    "build": "npm run build -w @openfatture/api && npm run build -w @openfatture/web && npm run build -w @openfatture/sdi-gateway",
+    "dev": "concurrently -k -n api,web,docs -c green,cyan,magenta \"npm run dev -w @openfatture/api\" \"npm run dev -w @openfatture/web\" \"npm run dev -w @openfatture/docs\"",
+    "build": "npm run build -w @openfatture/api && npm run build -w @openfatture/web && npm run build -w @openfatture/docs && npm run build -w @openfatture/sdi-gateway",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts/tsconfig.json",
     "test": "npm run test --workspaces --if-present && npm run test:scripts",
     "test:scripts": "tsx --test scripts/test/*.test.ts",
@@ -25,6 +25,7 @@
     "test:integration": "python3 -B -m unittest discover -s tests/integration -p 'test_sdi_preflight.py' -v",
     "docs:check": "tsx scripts/check-docs.ts",
     "test:docs": "tsc -p scripts/tsconfig.docs.json && tsx --test scripts/check-docs.test.ts",
+    "docs:site": "tsx scripts/docs-site-check.ts",
     "infra:synth": "npm run synth -w @openfatture/infra --",
     "infra:diff": "npm run diff -w @openfatture/infra --",
     "infra:deploy": "npm run deploy -w @openfatture/infra --",
