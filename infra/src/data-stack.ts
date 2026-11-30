@@ -100,21 +100,20 @@ export class DataStack extends Stack {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
       enforceSSL: true, removalPolicy: RemovalPolicy.RETAIN,
     } satisfies s3.BucketProps;
-    const abortUploads: s3.LifecycleRule = { id: 'abort-incomplete-uploads', abortIncompleteMultipartUploadAfter: Duration.days(1) };
 
     const workspace = new s3.Bucket(this, 'Workspace', {
       ...common, versioned: false,
       lifecycleRules: [
         ...Object.entries(WORKSPACE_EXPIRY_DAYS).map(([prefix, days]): s3.LifecycleRule => ({ id: `expire-${prefix.slice(0, -1)}`, prefix, expiration: Duration.days(days) })),
-        abortUploads,
+        { id: 'abort-incomplete-uploads', abortIncompleteMultipartUploadAfter: Duration.days(1) },
       ],
       // Browser uploads are presigned POSTs (the policy carries content-length-range, PR-42): no other method or origin.
       cors: props.webOrigin ? [{ allowedMethods: [s3.HttpMethods.POST], allowedOrigins: [props.webOrigin], exposedHeaders: ['ETag'], maxAge: 3600 }] : undefined,
     });
 
-    // Object Lock must be enabled when the bucket is created; there is deliberately no default retention. Writers set
-    // governance retention per object (originals, receipts and audit 11 years, NS records 2 years) only for live
-    // documents at the terminal SdI outcome (SEC-10).
+    // Object Lock must be enabled when the bucket is created; there is deliberately no default retention (SEC-10).
+    // Writers set governance retention per object: live fiscal originals and receipts (copied at the terminal SdI
+    // outcome), received invoices and audit JSONL for 11 years, NS records for 2 years.
     const archive = new s3.Bucket(this, 'FiscalArchive', { ...common, versioned: true, objectLockEnabled: true });
     const breakGlass = new iam.Role(this, 'FiscalArchiveBreakGlass', {
       roleName: breakGlassRoleName(props.stage),
