@@ -1,0 +1,12 @@
+/*
+ * Tables reflow instead of scrolling sideways: a scrolling region would have to take keyboard focus
+ * (WCAG 2.1.1, axe "scrollable-region-focusable"), and the guides' tables are text, not data grids.
+ */
+.sl-markdown-content table:not(:where(.not-content *)) {
+  display: table;
+  width: 100%;
+}
+.sl-markdown-content :is(th, td):not(:where(.not-content *)),
+.sl-markdown-content :is(th, td) :is(code, a, strong, em) {
+  overflow-wrap: anywhere;
+}

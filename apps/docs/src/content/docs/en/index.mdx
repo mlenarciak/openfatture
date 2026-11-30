@@ -1,0 +1,30 @@
+---
+title: OpenFatture documentation
+description: Open-source, API-first Italian e-invoicing (FatturaPA and SdI). Guides for people who issue invoices, for developers and for people who run the service.
+template: splash
+hero:
+  tagline: Open-source, API-first Italian e-invoicing. Here you find the guides for people who issue invoices, for developers and for people who run OpenFatture.
+  actions:
+    - text: Self-hosting and SdI guide
+      link: /docs/en/guides/self-hosting-and-sdi/
+      icon: right-arrow
+    - text: FatturaPA codes
+      link: /docs/en/reference/codes/
+      variant: minimal
+---
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## Where to start
+
+<CardGrid>
+  <LinkCard title="Self-hosting and your own SdI recipient code" href="/docs/en/guides/self-hosting-and-sdi/" description="The Agenzia delle Entrate portal steps, a provider's code or your own channel, one company or many." />
+  <LinkCard title="Before testing the SdI integration" href="/docs/en/guides/sdi-integration-testing/" description="The go/no-go decision, the open blockers and the offline checks you can run today." />
+  <LinkCard title="Company quick guide" href="/docs/en/guides/guida-rapida-aziende/" description="A summary of the Italian quick guide for companies." />
+  <LinkCard title="FatturaPA codes" href="/docs/en/reference/codes/" description="Document type, nature, tax regime and the other tables, generated from the product's data." />
+</CardGrid>
+
+## Status of these docs
+
+This site is under construction. The current guides were migrated from the repository as they were and carry a "Da aggiornare (to be updated)" banner: the new guides for forfettari, companies, developers and self-hosters arrive with the next releases. Every page exists in Italian and in English, or states that its translation is still to be done.
+
+OpenFatture does not send invoices to the production SdI in this release.

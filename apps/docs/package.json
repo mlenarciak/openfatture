@@ -1,0 +1,15 @@
+{
+  "name": "@openfatture/docs",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev --port ${DOCS_PORT:-4321}",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && tsx ../../scripts/docs-csp.ts"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.1",
+    "@openfatture/domain": "*",
+    "astro": "7.4.12"
+  }
+}
