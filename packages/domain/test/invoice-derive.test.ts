@@ -293,6 +293,9 @@ describe('derivation details', () => {
     }
     expect(result!.notes[0]!.text).toContain('Commessa n. 42 - l\'attività');
     expect(result!.notes.at(-1)!.text.endsWith('EUR fine')).toBe(true);
+    // An unmappable note is reported at its position in the input, derived notes included.
+    const cyrillic = derive({ ...invoiceToInput(forfettario1500().invoice!), notes: [{ text: 'x', derived: true }, 'Привет'] }, context(forfettarioProfessional()));
+    expect(cyrillic.errors).toEqual([expect.objectContaining({ code: 'text_unmappable', pointer: '/notes/1' })]);
     expect(splitCausale('a'.repeat(450))).toEqual(['a'.repeat(200), 'a'.repeat(200), 'a'.repeat(50)]);
   });
 });
@@ -303,6 +306,12 @@ describe('input validation', () => {
     const result = derive(invoice([derived, fee(1500 as unknown as string)]), context(forfettarioProfessional()));
     expect(result.invoice).toBeUndefined();
     expect(result.errors).toEqual([expect.objectContaining({ code: 'invalid_decimal', pointer: '/lines/1/unit_price' })]);
+  });
+
+  it('reports the fields of an invalid inline customer', () => {
+    const result = derive(invoice([fee('100.00')], { customer: { ...business(), vat_number: '12345678901', delivery: { recipient_code: '0000000' } } }), context(srl()));
+    expect(result.errors.map(issue => [issue.code, issue.pointer])).toEqual([['invalid_vat_number', '/customer/vat_number'], ['invalid_recipient_code', '/customer/delivery/recipient_code']]);
+    expect(codes(derive(invoice([fee('100.00')], { customer: 'customer-1' }), context(srl())), 'errors')).toEqual(['invalid_customer_reference']);
   });
 
   it('refuses derived-only line kinds, unknown fields and non-allowlisted overrides', () => {
@@ -378,6 +387,12 @@ describe('round trips and staleness (API-02, API-10a)', () => {
     const ctx = context(forfettarioProfessional());
     const { invoice: result } = derive(invoice([fee('1500.00')]), ctx);
     expect(isDerivationStale(result!, ctx)).toBe(false);
+    // A saved customer stored without the schema defaults (courtesy_copy) is the same customer.
+    const stored: Record<string, unknown> = { ...individual() };
+    delete stored.courtesy_copy;
+    const patient = derive(invoice([fee('1500.00')]), { ...ctx, customer: stored as never }).invoice!;
+    expect(isDerivationStale(patient, { ...ctx, customer: stored as never })).toBe(false);
+    expect(isDerivationStale(patient, { ...ctx, customer: individual() })).toBe(false);
     expect(isDerivationStale(result!, { ...ctx, profile: forfettarioProfessional({ recharge_in_social_security_base: true }) })).toBe(true);
     expect(isDerivationStale(result!, { ...ctx, customer: business({ delivery: { none: true } }) })).toBe(true);
     expect(isDerivationStale(result!, { ...ctx, rules: rulePackFor('2027-01-01') })).toBe(true);

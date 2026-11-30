@@ -110,7 +110,8 @@ export function checkInvoiceSize(raw: unknown): InvoiceIssue | undefined {
 function stripDerived(raw: unknown) {
   const stripped: string[] = [];
   const lineOrigin: number[] = [];
-  if (!isObject(raw)) return { payload: raw, stripped, lineOrigin };
+  const noteOrigin: number[] = [];
+  if (!isObject(raw)) return { payload: raw, stripped, lineOrigin, noteOrigin };
   const payload: Record<string, unknown> = { ...raw };
   if (Array.isArray(raw.lines)) {
     payload.lines = raw.lines.filter((line, index) => {
@@ -122,10 +123,11 @@ function stripDerived(raw: unknown) {
   if (Array.isArray(raw.notes)) {
     payload.notes = raw.notes.filter((note, index) => {
       if (isObject(note) && note.derived === true) { stripped.push(`/notes/${index}`); return false; }
+      noteOrigin.push(index);
       return true;
     });
   }
-  return { payload, stripped, lineOrigin };
+  return { payload, stripped, lineOrigin, noteOrigin };
 }
 
 /** Splits a note into Causale elements of at most 200 characters, at spaces where possible. */
@@ -222,23 +224,29 @@ export function derive(raw: unknown, context: DeriveContext): DeriveResult {
   const run = new Derivation(context);
   const tooLarge = checkInvoiceSize(raw);
   if (tooLarge) return { defaults_applied: [], warnings: [], errors: [tooLarge] };
-  const { payload, stripped, lineOrigin } = stripDerived(raw);
+  const { payload, stripped, lineOrigin, noteOrigin } = stripDerived(raw);
   const parsed = invoiceInputSchema.safeParse(payload);
   if (!parsed.success) {
-    const errors = parsed.error.issues.map(issue => {
+    // An inline customer that fails reports its own fields, not one generic union error.
+    const customer = isObject(payload) ? payload.customer : undefined;
+    const issues = parsed.error.issues.flatMap(issue => (issue.code === 'invalid_union' && issue.path.length === 1 && issue.path[0] === 'customer' && isObject(customer)
+      ? (partySchema.safeParse(customer).error?.issues ?? [issue]).map(inner => (inner === issue ? issue : { ...inner, path: ['customer', ...inner.path] }))
+      : [issue]));
+    const errors = issues.map(issue => {
       const path = [...issue.path];
       if (path[0] === 'lines' && typeof path[1] === 'number') path[1] = lineOrigin[path[1]] ?? path[1];
+      if (path[0] === 'notes' && typeof path[1] === 'number') path[1] = noteOrigin[path[1]] ?? path[1];
       return schemaIssue({ ...issue, path });
     });
     return { defaults_applied: [], warnings: [], errors };
   }
   for (const pointer of stripped) run.warn('line.derived_stripped', pointer);
-  const invoice = deriveParsed(parsed.data, run);
+  const invoice = deriveParsed(parsed.data, run, noteOrigin);
   if (invoice) run.warnings.push(...validateL3(invoice, run.defaults, context));
   return { ...(invoice ? { invoice } : {}), defaults_applied: run.defaults, warnings: run.warnings.filter(issue => issue.severity === 'warning'), errors: [...run.errors, ...run.warnings.filter(issue => issue.severity === 'error')] };
 }
 
-function deriveParsed(input: InvoiceInput, run: Derivation): Invoice | undefined {
+function deriveParsed(input: InvoiceInput, run: Derivation, noteOrigin: readonly number[]): Invoice | undefined {
   const { profile, rules, today } = run.context;
   const regime = profile.tax_regime;
   if (regime !== 'RF19' && regime !== 'RF01') { run.error('regime.not_supported', '/tax_regime', { regime }); return undefined; }
@@ -284,7 +292,7 @@ function deriveParsed(input: InvoiceInput, run: Derivation): Invoice | undefined
       vat_source = 'input';
       if (!isZeroRate(vat.rate) && !rules.vat.rates.value.includes(vat.rate)) run.warn('vat.rate_unusual', `${pointer}/vat/rate`, { rate: vat.rate, rates: [...rules.vat.rates.value] });
     } else {
-      vat = { rate: profile.ordinario?.vat_default_rate ?? '22.00' };
+      vat = { rate: profile.ordinario?.vat_default_rate ?? rules.vat.rates.value[0]! };
       vat_source = 'default';
       run.apply('regime.rf01.vat_default_rate', `${pointer}/vat`, { value: vat });
     }
@@ -382,8 +390,9 @@ function deriveParsed(input: InvoiceInput, run: Derivation): Invoice | undefined
   const option = forfettario ? wordingOption(run, rules.forfettario.wording.regime.value.dual_citation !== undefined) : undefined;
   const wordingRule: DerivationRuleId = option?.setting ? 'regime.rf19.wording_2027' : 'regime.rf19.wording';
   const esigibilita = forfettario ? undefined : profile.ordinario?.esigibilita_default ?? 'I';
+  // N1 is by definition an amount excluded under art. 15; a forfettario's other groups cite the regime.
   const legalReference = (vat: LineVat): string | undefined => {
-    if (vat.nature === 'N1') return stampRules.excluded_legal_reference.value;
+    if (vat.nature === 'N1') return vat.legal_reference ?? stampRules.excluded_legal_reference.value;
     if (forfettario) return rules.forfettario.wording.riferimento_normativo.value[option!.option];
     return vat.legal_reference;
   };
@@ -393,6 +402,7 @@ function deriveParsed(input: InvoiceInput, run: Derivation): Invoice | undefined
   ];
   const vat_summary = summarizeVat(items);
   for (const [index, group] of vat_summary.entries()) {
+    if (group.nature === 'N1' && group.legal_reference === stampRules.excluded_legal_reference.value) run.apply('vat.excluded_legal_reference', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference });
     if (forfettario && group.nature !== 'N1' && group.legal_reference) run.apply(wordingRule === 'regime.rf19.wording_2027' ? 'regime.rf19.wording_2027' : 'regime.rf19.riferimento_normativo', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference, ...(option?.setting ? { setting: option.setting } : {}) });
     if (group.esigibilita) run.apply('regime.rf01.esigibilita_default', `/vat_summary/${index}/esigibilita`, { value: group.esigibilita });
   }
@@ -429,7 +439,7 @@ function deriveParsed(input: InvoiceInput, run: Derivation): Invoice | undefined
     }
   }
   for (const [index, note] of (input.notes ?? []).entries()) {
-    const sanitized = sanitizeText(noteText(note), 'latin1', { pointer: `/notes/${index}` });
+    const sanitized = sanitizeText(noteText(note), 'latin1', { pointer: `/notes/${noteOrigin[index] ?? index}` });
     for (const issue of sanitized.issues) if (issue.code !== 'text_empty') run.error(issue.code, issue.pointer, issue.code_points ? { code_points: issue.code_points } : undefined);
     for (const text of splitCausale(sanitized.value)) notes.push({ text, derived: false });
   }
@@ -492,7 +502,10 @@ function fnv1a64(text: string): string {
  */
 export function derivationFingerprint(context: Pick<DeriveContext, 'profile' | 'customer' | 'rules' | 'settings'>): string {
   const { cockpit: _cockpit, ...profile } = context.profile;
-  return `fnv1a64:${fnv1a64(canonicalJson({ profile, customer: context.customer ?? null, rules: context.rules.version, settings: context.settings ?? {} }))}`;
+  // The customer as derive() sees it, with the schema defaults applied.
+  const parsed = context.customer === undefined ? undefined : partySchema.safeParse(context.customer);
+  const customer = parsed?.success ? parsed.data : context.customer ?? null;
+  return `fnv1a64:${fnv1a64(canonicalJson({ profile, customer, rules: context.rules.version, settings: context.settings ?? {} }))}`;
 }
 
 /**
