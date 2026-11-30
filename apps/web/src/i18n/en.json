@@ -5,7 +5,8 @@
   },
   "locale": {
     "it": "Italiano",
-    "en": "English"
+    "en": "English",
+    "changed": "The page is now in English."
   },
   "theme": {
     "dark": "Switch to dark theme",
@@ -25,6 +26,8 @@
     "cancel": "Cancel",
     "close": "Close",
     "closeDialog": "Close dialog",
+    "notifications": "Notifications",
+    "closeNotification": "Close notification",
     "modalSubtitle": "Complete this step in your workspace.",
     "officialDocs": "Official documentation",
     "overdueSuffix": "· Overdue",
@@ -67,7 +70,28 @@
   "errors": {
     "validation": "Check what you entered: required fields, dates and amounts must be valid.",
     "requestFailed": "Request failed ({status})",
-    "xmlDownload": "Couldn't download the XML file."
+    "xmlDownload": "Couldn't download the XML file.",
+    "clientExists": "A customer with this VAT number already exists.",
+    "amountLimit": "The amount exceeds the supported limit.",
+    "idempotencyReused": "This key was already used for another payment.",
+    "notPayable": "Mark the invoice as ready before recording a payment.",
+    "overpayment": "The payment exceeds the amount still due.",
+    "futurePayment": "The payment date can't be in the future.",
+    "onlyDraft": "Only a draft can be marked as ready.",
+    "quoteNoXml": "Quotes are not exported as invoice XML.",
+    "invalidClient": "Choose a customer of this company.",
+    "invalidDocument": "Document not available in this company.",
+    "documentNotFound": "Document not found.",
+    "notFound": "Not found.",
+    "unauthorized": "Sign in to continue.",
+    "companyForbidden": "You don’t have access to this company.",
+    "noMembership": "Your account is not linked to a company yet.",
+    "readOnly": "Your role allows read-only access.",
+    "companyNotConfigured": "The company setup is not complete.",
+    "capacity": "The company’s data has reached the storage limit of this version.",
+    "internal": "The request could not be completed. Try again shortly.",
+    "network": "Could not connect. Check your network and try again.",
+    "demoOffline": "In the browser demo, no request leaves the page."
   },
   "auth": {
     "demoDisabled": "The public demo isn't active in this environment.",
@@ -224,7 +248,9 @@
     "breadcrumbRoot": "Workspace",
     "environment": {
       "demo": "DEMO · SAMPLE DATA",
-      "workspace": "COMPANY WORKSPACE"
+      "demoShort": "DEMO",
+      "workspace": "COMPANY WORKSPACE",
+      "workspaceShort": "WORKSPACE"
     },
     "footer": {
       "tagline": "More time for what matters.",
@@ -301,7 +327,11 @@
       "title": "Activity log",
       "description": "Your latest steps",
       "empty": "Your next activity will appear here.",
-      "note": "Updated from your workspace"
+      "note": "Updated from your workspace",
+      "draftCreated": "Draft created · {number} · {client}",
+      "document": "Document · {number} · {client}",
+      "payment": "Payment recorded · {number}",
+      "bulk": "Bulk request saved"
     }
   },
   "documents": {
@@ -511,6 +541,25 @@
       "companyGuide": "Company setup guide",
       "sdiChecklist": "SdI integration and testing checklist"
     },
+    "integrations": {
+      "sdiChannel": {
+        "name": "SdI channel · testing",
+        "description": "SOAP receiving for testing the channel. Interoperability still to be completed; production disabled.",
+        "testInvoices": "Test invoices",
+        "testNotifications": "Test notifications"
+      },
+      "sdicoop": {
+        "name": "Agenzia delle Entrate · SMTS",
+        "description": "Bulk services: local requests only, no connection to the accredited channel.",
+        "invoices": "Invoice download",
+        "receipts": "Daily receipts",
+        "stampDuty": "Stamp duty lists A/B"
+      },
+      "conservation": {
+        "name": "Digital archiving",
+        "description": "Legal archiving is not active. A backup of the files does not replace legal archiving."
+      }
+    },
     "jobs": {
       "title": "Bulk download requests",
       "description": "Internal drafts to complete before transmission",
@@ -519,7 +568,8 @@
       "status": "Status",
       "details": "Details",
       "emptyTitle": "Ready for your first request?",
-      "emptyDescription": "Prepare a draft with a download type and a period. No request is sent automatically."
+      "emptyDescription": "Prepare a draft with a download type and a period. No request is sent automatically.",
+      "awaitingConfiguration": "Local request. It needs an accredited SdICoop channel, certificates, delegations and a signed XML. Nothing was sent to the Agenzia."
     },
     "bulkForm": {
       "saved": "Internal request saved. The channel must be configured before anything is sent.",
@@ -624,19 +674,21 @@
       "invalidInput": "The data you entered isn't valid.",
       "documentNotFound": "Document not found in the selected demo company.",
       "pathUnavailable": "Demo path not available.",
-      "clientExists": "A customer with this VAT number already exists.",
       "invalidClient": "Choose a customer of this demo company.",
-      "amountLimit": "The amount exceeds the supported limit.",
-      "idempotencyReused": "This key was already used for another payment.",
       "invalidDocument": "Document not available in this demo company.",
-      "notPayable": "Mark the invoice as ready before recording a payment.",
-      "overpayment": "The payment exceeds the amount still due.",
-      "futurePayment": "The payment date can't be in the future.",
-      "operationUnavailable": "Operation not available in the demo.",
-      "onlyDraft": "Only a draft can be marked as ready.",
-      "quoteNoXml": "Quotes are not exported as invoice XML."
+      "operationUnavailable": "Operation not available in the demo."
     },
     "bulkJobMessage": "DEMO: request saved only in this tab. Nothing sent to the Agenzia, no archive downloaded.",
+    "fixtures": {
+      "note": "Synthetic document for trying the demo.",
+      "lines": {
+        "consulting": "Sample creative consulting",
+        "design": "Demo graphic design project",
+        "website": "Sample website development",
+        "services": "Demo professional services"
+      },
+      "paymentReference": "Demo settlement {number}"
+    },
     "activity": {
       "draftCreated": "Draft created · {number} · {client}",
       "document": "Demo document · {number} · {client}",

@@ -1,11 +1,55 @@
 import { getConfig, getToken, isPublicDemo } from './auth';
-import { LocalizedError, t } from './i18n';
+import { LocalizedError, t, type MessageKey, type MessageParams } from './i18n';
 import { saveBlob } from './lib/download';
 
 let companyId: string | undefined;
 export const selectCompany = (id: string) => { companyId = id; };
-export class ApiError extends Error {
-  constructor(message: string, public status: number, public requestId?: string) { super(message); }
+/** The company the workspace has selected (sent as `X-Company-Id` to `/api`, `OpenFatture-Company` to `/v1`). */
+export const selectedCompany = () => companyId;
+
+/**
+ * The stable error codes of the legacy `/api` (apps/api/src/app.ts, auth.ts, store.ts, xml.ts) and of the browser demo,
+ * mapped to the catalogue. The API's own `message` is English and is never shown: an unknown code reads as
+ * "request failed (status)", in the page's language.
+ */
+const ERROR_KEYS: Record<string, MessageKey> = {
+  VALIDATION_ERROR: 'errors.validation',
+  UNAUTHORIZED: 'errors.unauthorized',
+  COMPANY_FORBIDDEN: 'errors.companyForbidden',
+  NO_MEMBERSHIP: 'errors.noMembership',
+  READ_ONLY: 'errors.readOnly',
+  COMPANY_NOT_CONFIGURED: 'errors.companyNotConfigured',
+  TENANT_CAPACITY_REACHED: 'errors.capacity',
+  CLIENT_EXISTS: 'errors.clientExists',
+  INVALID_CLIENT: 'errors.invalidClient',
+  INVALID_DOCUMENT: 'errors.invalidDocument',
+  DOCUMENT_NOT_FOUND: 'errors.documentNotFound',
+  DOCUMENT_LIMIT_EXCEEDED: 'errors.amountLimit',
+  INVALID_DOCUMENT_STATE: 'errors.onlyDraft',
+  DOCUMENT_NOT_PAYABLE: 'errors.notPayable',
+  OVERPAYMENT: 'errors.overpayment',
+  FUTURE_PAYMENT: 'errors.futurePayment',
+  IDEMPOTENCY_KEY_REUSED: 'errors.idempotencyReused',
+  NOT_A_FISCAL_DOCUMENT: 'errors.quoteNoXml',
+  NOT_FOUND: 'errors.notFound',
+  INTERNAL_ERROR: 'errors.internal',
+};
+
+/** The catalogue entry for an `/api` error answer: by its code, else by its status. */
+export function apiErrorKey(code: string | undefined, status: number): { key: MessageKey; params?: MessageParams } {
+  const key = code ? ERROR_KEYS[code] : undefined;
+  if (key) return { key };
+  if (status === 401) return { key: 'errors.unauthorized' };
+  if (status >= 500) return { key: 'errors.internal' };
+  return { key: 'errors.requestFailed', params: { status: String(status) } };
+}
+
+/** A failed `/api` call. Its message is a catalogue entry, so a screen that shows it follows a language switch. */
+export class ApiError extends LocalizedError {
+  constructor(key: MessageKey, readonly status: number, readonly requestId?: string, readonly code?: string, params?: MessageParams) {
+    super(key, params);
+    this.name = 'ApiError';
+  }
 }
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -13,7 +57,11 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     const { demoRequest } = await import('./demo');
     try { return await demoRequest<T>(path, options, companyId); }
     catch (error) {
-      if (error instanceof Error && 'status' in error) throw new ApiError(error.message, Number(error.status));
+      // A DemoError already names its catalogue entry; keep it, with the demo's status, code and request ID.
+      if (error instanceof LocalizedError && 'status' in error) {
+        const demo = error as LocalizedError & { status: number; code?: string; requestId?: string };
+        throw new ApiError(demo.key, Number(demo.status), demo.requestId, demo.code, demo.params);
+      }
       throw error;
     }
   }
@@ -24,9 +72,10 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   if (companyId) headers.set('X-Company-Id', companyId);
   const response = await fetch(`${getConfig().apiBaseUrl.replace(/\/$/, '')}${path}`, { ...options, headers });
   if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { error?: { message?: string; code?: string; requestId?: string }; message?: string; requestId?: string };
-    const message = body.error?.code === 'VALIDATION_ERROR' ? t('errors.validation') : body.error?.message || body.message || t('errors.requestFailed', { status: String(response.status) });
-    throw new ApiError(message, response.status, body.error?.requestId ?? body.requestId);
+    const body = await response.json().catch(() => ({})) as { error?: { code?: string; requestId?: string }; code?: string; requestId?: string };
+    const code = body.error?.code ?? body.code;
+    const { key, params } = apiErrorKey(code, response.status);
+    throw new ApiError(key, response.status, body.error?.requestId ?? body.requestId, code, params);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

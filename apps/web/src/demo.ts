@@ -5,7 +5,7 @@ import {
 } from '@openfatture/domain';
 import { createDemoTenants, demoCompanyIds } from './demo-fixtures';
 import { createDemoXml } from './demo-xml';
-import { t } from './i18n';
+import { LocalizedError, t, type MessageKey } from './i18n';
 
 export const DEMO_STORAGE_KEY = 'openfatture.browser-demo.v1';
 const storageVersion = 1;
@@ -28,24 +28,25 @@ const tenantSchema = z.object({ company: companySchema, clients: z.array(clientS
 const snapshotSchema = z.object({ schemaVersion: z.literal(storageVersion), tenants: z.array(tenantSchema).length(demoCompanyIds.length) }).refine(snapshot => new Set(snapshot.tenants.map(tenant => tenant.company.id)).size === demoCompanyIds.length);
 type Snapshot = { schemaVersion: 1; tenants: TenantState[] };
 
-export class DemoError extends Error {
+/** An error of the browser demo: an HTTP-like status and code, and a catalogue entry as its message. */
+export class DemoError extends LocalizedError {
   readonly requestId = `demo-${crypto.randomUUID()}`;
-  constructor(public status: number, public code: string, message: string) { super(message); this.name = 'DemoError'; }
+  constructor(public status: number, public code: string, key: MessageKey) { super(key); this.name = 'DemoError'; }
 }
 function storage(): Storage {
   try { return globalThis.sessionStorage; }
-  catch { throw new DemoError(503, 'DEMO_STORAGE_UNAVAILABLE', t('demo.errors.storageBlocked')); }
+  catch { throw new DemoError(503, 'DEMO_STORAGE_UNAVAILABLE', 'demo.errors.storageBlocked'); }
 }
 function write(snapshot: Snapshot): void {
   const checked = snapshotSchema.safeParse(snapshot);
-  if (!checked.success) throw new DemoError(413, 'DEMO_CAPACITY_REACHED', t('demo.errors.capacity'));
+  if (!checked.success) throw new DemoError(413, 'DEMO_CAPACITY_REACHED', 'demo.errors.capacity');
   try { storage().setItem(DEMO_STORAGE_KEY, JSON.stringify(checked.data)); }
-  catch (error) { if (error instanceof DemoError) throw error; throw new DemoError(507, 'DEMO_STORAGE_FULL', t('demo.errors.storageFull')); }
+  catch (error) { if (error instanceof DemoError) throw error; throw new DemoError(507, 'DEMO_STORAGE_FULL', 'demo.errors.storageFull'); }
 }
 function read(): Snapshot {
   let raw: string | null;
   try { raw = storage().getItem(DEMO_STORAGE_KEY); }
-  catch (error) { if (error instanceof DemoError) throw error; throw new DemoError(503, 'DEMO_STORAGE_UNAVAILABLE', t('demo.errors.storageUnavailable')); }
+  catch (error) { if (error instanceof DemoError) throw error; throw new DemoError(503, 'DEMO_STORAGE_UNAVAILABLE', 'demo.errors.storageUnavailable'); }
   if (raw && raw.length <= 2_000_000) {
     try { const result = snapshotSchema.safeParse(JSON.parse(raw)); if (result.success) return result.data; }
     catch { /* Invalid or obsolete browser state is replaced with synthetic fixtures below. */ }
@@ -56,22 +57,22 @@ function read(): Snapshot {
 }
 function selected(snapshot: Snapshot, companyId?: string): TenantState {
   const tenant = snapshot.tenants.find(tenant => tenant.company.id === (companyId ?? demoCompanyIds[0]));
-  if (!tenant) throw new DemoError(403, 'COMPANY_FORBIDDEN', t('demo.errors.companyForbidden'));
+  if (!tenant) throw new DemoError(403, 'COMPANY_FORBIDDEN', 'demo.errors.companyForbidden');
   return tenant;
 }
 function body(options: RequestInit): unknown {
-  if (typeof options.body !== 'string' || options.body.length > 256 * 1024) throw new DemoError(400, 'VALIDATION_ERROR', t('demo.errors.checkInput'));
+  if (typeof options.body !== 'string' || options.body.length > 256 * 1024) throw new DemoError(400, 'VALIDATION_ERROR', 'demo.errors.checkInput');
   try { return JSON.parse(options.body); }
-  catch { throw new DemoError(400, 'VALIDATION_ERROR', t('demo.errors.invalidInput')); }
+  catch { throw new DemoError(400, 'VALIDATION_ERROR', 'demo.errors.invalidInput'); }
 }
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
-  if (!result.success) throw new DemoError(400, 'VALIDATION_ERROR', t('errors.validation'));
+  if (!result.success) throw new DemoError(400, 'VALIDATION_ERROR', 'errors.validation');
   return result.data;
 }
 function findDocument(tenant: TenantState, id: string) {
   const document = tenant.documents.find(document => document.id === id);
-  if (!document) throw new DemoError(404, 'DOCUMENT_NOT_FOUND', t('demo.errors.documentNotFound'));
+  if (!document) throw new DemoError(404, 'DOCUMENT_NOT_FOUND', 'demo.errors.documentNotFound');
   return document;
 }
 function save(snapshot: Snapshot, tenant: TenantState) { tenant.version += 1; write(snapshot); }
@@ -84,7 +85,7 @@ const disabledIntegrations = (): Integration[] => [
 
 /** Browser-only synthetic workspace. This adapter never sends requests or reads authentication credentials. */
 export async function demoRequest<T>(path: string, options: RequestInit = {}, companyId?: string): Promise<T> {
-  if (!path.startsWith('/') || path.startsWith('//')) throw new DemoError(404, 'NOT_FOUND', t('demo.errors.pathUnavailable'));
+  if (!path.startsWith('/') || path.startsWith('//')) throw new DemoError(404, 'NOT_FOUND', 'demo.errors.pathUnavailable');
   const url = new URL(path, 'https://demo.openfatture.invalid');
   const method = (options.method ?? 'GET').toUpperCase();
   const snapshot = read();
@@ -97,7 +98,7 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
     case 'GET /api/clients': result = tenant.clients; break;
     case 'POST /api/clients': {
       const input = parse(clientInputSchema, body(options));
-      if (tenant.clients.some(client => client.vatNumber === input.vatNumber)) throw new DemoError(409, 'CLIENT_EXISTS', t('demo.errors.clientExists'));
+      if (tenant.clients.some(client => client.vatNumber === input.vatNumber)) throw new DemoError(409, 'CLIENT_EXISTS', 'errors.clientExists');
       result = { ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
       tenant.clients.unshift(result as TenantState['clients'][number]); save(snapshot, tenant); break;
     }
@@ -107,8 +108,8 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
     }
     case 'POST /api/documents': {
       const input = parse(documentInputSchema, body(options)); const client = tenant.clients.find(client => client.id === input.clientId);
-      if (!client) throw new DemoError(400, 'INVALID_CLIENT', t('demo.errors.invalidClient'));
-      let totals; try { totals = calculateTotals(input.lines); } catch { throw new DemoError(422, 'DOCUMENT_LIMIT_EXCEEDED', t('demo.errors.amountLimit')); }
+      if (!client) throw new DemoError(400, 'INVALID_CLIENT', 'demo.errors.invalidClient');
+      let totals; try { totals = calculateTotals(input.lines); } catch { throw new DemoError(422, 'DOCUMENT_LIMIT_EXCEEDED', 'errors.amountLimit'); }
       const timestamp = new Date().toISOString(); tenant.sequence += 1;
       const document = { ...input, ...totals, id: crypto.randomUUID(), number: `${String(tenant.sequence).padStart(3, '0')}/${input.date.slice(0, 4)}`, clientName: client.name, status: 'draft' as const, paidCents: 0, createdAt: timestamp, updatedAt: timestamp, version: 1 };
       tenant.documents.unshift(document); result = document; save(snapshot, tenant); break;
@@ -122,19 +123,20 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
       // Keys live only in this company's tab-local state. They are never shared with an API.
       const existing = tenant.payments.find(payment => payment.id === paymentId);
       if (existing) {
-        if (existing.documentId !== input.documentId || existing.amountCents !== input.amountCents || existing.date !== input.date || existing.method !== input.method || existing.reference !== input.reference) throw new DemoError(409, 'IDEMPOTENCY_KEY_REUSED', t('demo.errors.idempotencyReused'));
+        if (existing.documentId !== input.documentId || existing.amountCents !== input.amountCents || existing.date !== input.date || existing.method !== input.method || existing.reference !== input.reference) throw new DemoError(409, 'IDEMPOTENCY_KEY_REUSED', 'errors.idempotencyReused');
         result = existing; break;
       }
       const document = tenant.documents.find(document => document.id === input.documentId);
-      if (!document) throw new DemoError(400, 'INVALID_DOCUMENT', t('demo.errors.invalidDocument'));
-      if (document.kind !== 'invoice' || ['draft', 'rejected'].includes(document.status)) throw new DemoError(409, 'DOCUMENT_NOT_PAYABLE', t('demo.errors.notPayable'));
-      if (input.amountCents > document.totalCents - document.paidCents) throw new DemoError(409, 'OVERPAYMENT', t('demo.errors.overpayment'));
-      if (input.date > todayInRome()) throw new DemoError(400, 'FUTURE_PAYMENT', t('demo.errors.futurePayment'));
+      if (!document) throw new DemoError(400, 'INVALID_DOCUMENT', 'demo.errors.invalidDocument');
+      if (document.kind !== 'invoice' || ['draft', 'rejected'].includes(document.status)) throw new DemoError(409, 'DOCUMENT_NOT_PAYABLE', 'errors.notPayable');
+      if (input.amountCents > document.totalCents - document.paidCents) throw new DemoError(409, 'OVERPAYMENT', 'errors.overpayment');
+      if (input.date > todayInRome()) throw new DemoError(400, 'FUTURE_PAYMENT', 'errors.futurePayment');
       const payment = { ...input, id: paymentId, documentNumber: document.number, clientName: document.clientName, createdAt: new Date().toISOString() };
       document.paidCents += input.amountCents; if (document.paidCents === document.totalCents) document.status = 'paid'; document.version += 1; document.updatedAt = payment.createdAt;
       tenant.payments.unshift(payment); result = payment; save(snapshot, tenant); break;
     }
-    case 'GET /api/bulk-jobs': result = tenant.bulkJobs; break;
+    // The stored message is not shown as saved: it is written again in the page's language at every read.
+    case 'GET /api/bulk-jobs': result = tenant.bulkJobs.map(job => ({ ...job, message: t('demo.bulkJobMessage') })); break;
     case 'POST /api/bulk-jobs': {
       const input = parse(bulkJobInputSchema, body(options));
       const job = { ...input, id: crypto.randomUUID(), status: 'awaiting_configuration' as const, createdAt: new Date().toISOString(), records: 0, message: t('demo.bulkJobMessage') };
@@ -143,22 +145,22 @@ export async function demoRequest<T>(path: string, options: RequestInit = {}, co
     case 'GET /api/integrations': result = disabledIntegrations(); break;
     default: {
       const match = url.pathname.match(/^\/api\/documents\/([^/]+)(?:\/(issue|xml))?$/);
-      if (!match) throw new DemoError(404, 'NOT_FOUND', t('demo.errors.operationUnavailable'));
+      if (!match) throw new DemoError(404, 'NOT_FOUND', 'demo.errors.operationUnavailable');
       const document = findDocument(tenant, match[1]!);
       if (method === 'GET' && !match[2]) { result = document; break; }
       if (method === 'GET' && match[2] === 'xml') { result = xmlFor(tenant, document.id); break; }
       if (method === 'POST' && match[2] === 'issue') {
-        if (document.status !== 'draft') throw new DemoError(409, 'INVALID_DOCUMENT_STATE', t('demo.errors.onlyDraft'));
+        if (document.status !== 'draft') throw new DemoError(409, 'INVALID_DOCUMENT_STATE', 'errors.onlyDraft');
         document.status = 'ready'; document.version += 1; document.updatedAt = new Date().toISOString(); result = document; save(snapshot, tenant); break;
       }
-      throw new DemoError(404, 'NOT_FOUND', t('demo.errors.operationUnavailable'));
+      throw new DemoError(404, 'NOT_FOUND', 'demo.errors.operationUnavailable');
     }
   }
   return structuredClone(result) as T;
 }
 function xmlFor(tenant: TenantState, id: string): string {
   const document = findDocument(tenant, id);
-  if (document.kind === 'quote') throw new DemoError(422, 'NOT_A_FISCAL_DOCUMENT', t('demo.errors.quoteNoXml'));
+  if (document.kind === 'quote') throw new DemoError(422, 'NOT_A_FISCAL_DOCUMENT', 'errors.quoteNoXml');
   const client = tenant.clients.find(client => client.id === document.clientId)!;
   return createDemoXml(tenant.company, client, document);
 }

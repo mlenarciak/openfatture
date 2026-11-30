@@ -89,6 +89,12 @@ describe('local invoicing behavior', () => {
   it('leaves all fiscal integrations disabled and all mass requests unsent', async () => {
     const job = await demoRequest<{ status: string; records: number; message: string }>('/api/bulk-jobs', { method: 'POST', body: JSON.stringify({ type: 'invoice_download', dateFrom: '2026-10-01', dateTo: '2026-11-01' }) });
     expect(job).toMatchObject({ status: 'awaiting_configuration', records: 0 }); expect(job.message).toContain('Nessun invio');
+    // The message is written at every read, so it follows a language switch (it is not the text stored at creation).
+    const i18n = await import('../src/i18n');
+    await i18n.loadCatalogue('en'); await i18n.setLocale('en', { persist: false });
+    try { expect((await demoRequest<{ message: string }[]>('/api/bulk-jobs'))[0]!.message).toContain('Nothing sent to the Agenzia'); }
+    finally { await i18n.setLocale('it', { persist: false }); }
+    expect((await demoRequest<{ message: string }[]>('/api/bulk-jobs'))[0]!.message).toContain('Nessun invio');
     const integrations = await demoRequest<{ status: string }[]>('/api/integrations'); expect(integrations.every(integration => integration.status !== 'configured')).toBe(true);
     expect(integrations.map(integration => (integration as { id?: string }).id)).not.toContain('fatture-in-cloud');
     // The Fatture in Cloud proxy is removed (ADR-0012): the demo answers 404 like the API.

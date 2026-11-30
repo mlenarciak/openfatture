@@ -5,7 +5,8 @@
   },
   "locale": {
     "it": "Italiano",
-    "en": "English"
+    "en": "English",
+    "changed": "La pagina ora è in italiano."
   },
   "theme": {
     "dark": "Attiva tema scuro",
@@ -25,6 +26,8 @@
     "cancel": "Annulla",
     "close": "Chiudi",
     "closeDialog": "Chiudi finestra",
+    "notifications": "Notifiche",
+    "closeNotification": "Chiudi notifica",
     "modalSubtitle": "Completa questa operazione nel tuo workspace.",
     "officialDocs": "Documentazione ufficiale",
     "overdueSuffix": "· Scaduta",
@@ -67,7 +70,28 @@
   "errors": {
     "validation": "Controlla i dati inseriti: campi obbligatori, date e importi devono essere validi.",
     "requestFailed": "Richiesta non riuscita ({status})",
-    "xmlDownload": "Impossibile scaricare il file XML."
+    "xmlDownload": "Impossibile scaricare il file XML.",
+    "clientExists": "Esiste già un cliente con questa partita IVA.",
+    "amountLimit": "L’importo supera il limite supportato.",
+    "idempotencyReused": "Questa chiave è già stata usata per un altro pagamento.",
+    "notPayable": "Segna la fattura come pronta prima di registrare un incasso.",
+    "overpayment": "L’incasso supera l’importo ancora da saldare.",
+    "futurePayment": "La data dell’incasso non può essere futura.",
+    "onlyDraft": "Solo una bozza può essere segnata come pronta.",
+    "quoteNoXml": "I preventivi non vengono esportati come fattura XML.",
+    "invalidClient": "Scegli un cliente di questa azienda.",
+    "invalidDocument": "Documento non disponibile in questa azienda.",
+    "documentNotFound": "Documento non trovato.",
+    "notFound": "Elemento non trovato.",
+    "unauthorized": "Accedi per continuare.",
+    "companyForbidden": "Non hai accesso a questa azienda.",
+    "noMembership": "Il tuo account non è ancora associato a un’azienda.",
+    "readOnly": "Il tuo ruolo consente solo la consultazione.",
+    "companyNotConfigured": "La configurazione dell’azienda non è completa.",
+    "capacity": "I dati dell’azienda hanno raggiunto il limite di spazio di questa versione.",
+    "internal": "Non siamo riusciti a completare la richiesta. Riprova tra poco.",
+    "network": "Connessione non riuscita. Controlla la rete e riprova.",
+    "demoOffline": "Nella demo nel browser nessuna richiesta lascia la pagina."
   },
   "auth": {
     "demoDisabled": "La demo pubblica non è attiva in questo ambiente.",
@@ -147,7 +171,7 @@
         },
         "channels": {
           "title": "Prepara i canali fiscali",
-          "description": "Invio SDI, servizi massivi e conservazione richiedono configurazione e verifiche dedicate. La demo non esegue operazioni fiscali."
+          "description": "Invio SdI, servizi massivi e conservazione richiedono configurazione e verifiche dedicate. La demo non esegue operazioni fiscali."
         }
       }
     },
@@ -224,7 +248,9 @@
     "breadcrumbRoot": "Workspace",
     "environment": {
       "demo": "DEMO · DATI DI ESEMPIO",
-      "workspace": "WORKSPACE AZIENDALE"
+      "demoShort": "DEMO",
+      "workspace": "WORKSPACE AZIENDALE",
+      "workspaceShort": "WORKSPACE"
     },
     "footer": {
       "tagline": "Più tempo per ciò che conta.",
@@ -301,7 +327,11 @@
       "title": "Il diario dell’attività",
       "description": "I tuoi ultimi passi",
       "empty": "La tua prossima attività comparirà qui.",
-      "note": "Aggiornato dal tuo workspace"
+      "note": "Aggiornato dal tuo workspace",
+      "draftCreated": "Bozza creata · {number} · {client}",
+      "document": "Documento · {number} · {client}",
+      "payment": "Pagamento registrato · {number}",
+      "bulk": "Richiesta massiva salvata"
     }
   },
   "documents": {
@@ -327,7 +357,7 @@
       "other": "{count} documenti visualizzati"
     },
     "amountsIncludeVat": "Gli importi includono l’IVA",
-    "readyNotice": "Il pulsante “Pronta” completa la preparazione interna. L’invio al Sistema di Interscambio richiede un canale configurato e accreditato.",
+    "readyNotice": "Il pulsante “Segna come pronta” completa la preparazione interna. L’invio al Sistema di Interscambio richiede un canale configurato e accreditato.",
     "csv": {
       "number": "Numero",
       "client": "Cliente",
@@ -388,7 +418,7 @@
       "total": "Totale"
     },
     "detail": {
-      "readyDone": "Documento pronto. Nessuna fattura è stata inviata allo SDI.",
+      "readyDone": "Documento pronto. Nessuna fattura è stata inviata allo SdI.",
       "xmlDownloaded": "XML di bozza scaricato. Da validare prima di qualsiasi invio.",
       "createdOn": "Creato il {date}",
       "client": "Cliente",
@@ -396,7 +426,7 @@
       "dueDate": "Scadenza",
       "balance": "Saldo residuo",
       "noNotes": "Nessuna nota aggiuntiva.",
-      "xmlNotice": "L’XML è una bozza tecnica. Preparazione interna, validazione ufficiale, invio SDI e conservazione sono passaggi distinti.",
+      "xmlNotice": "L’XML è una bozza tecnica. Preparazione interna, validazione ufficiale, invio SdI e conservazione sono passaggi distinti.",
       "downloadXml": "Scarica XML di bozza",
       "markReady": "Segna come pronta"
     }
@@ -509,7 +539,26 @@
       "internal": "Openfatture salva una richiesta interna. Per trasmetterla servono accreditamento, deleghe, firma e canale configurato. Il download come cessionario può avere effetto di presa visione.",
       "specVersion": "Specifiche ufficiali v1.5 · 16 marzo 2026",
       "companyGuide": "Guida alla configurazione aziendale",
-      "sdiChecklist": "Checklist di integrazione e test SDI (in inglese)"
+      "sdiChecklist": "Checklist di integrazione e test SdI (in inglese)"
+    },
+    "integrations": {
+      "sdiChannel": {
+        "name": "Canale SdI · collaudo",
+        "description": "Ricezione SOAP per il collaudo del canale. Interoperabilità da completare; produzione disabilitata.",
+        "testInvoices": "Fatture di test",
+        "testNotifications": "Notifiche di test"
+      },
+      "sdicoop": {
+        "name": "Agenzia delle Entrate · SMTS",
+        "description": "Servizi massivi: richieste locali, nessun collegamento al canale accreditato.",
+        "invoices": "Download fatture",
+        "receipts": "Corrispettivi",
+        "stampDuty": "Elenchi bollo A/B"
+      },
+      "conservation": {
+        "name": "Conservazione digitale",
+        "description": "Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione."
+      }
     },
     "jobs": {
       "title": "Richieste di scarico massivo",
@@ -519,7 +568,8 @@
       "status": "Stato",
       "details": "Dettaglio",
       "emptyTitle": "Pronto per la prima richiesta?",
-      "emptyDescription": "Prepara una bozza con tipo di scarico e periodo. Nessuna richiesta viene inviata automaticamente."
+      "emptyDescription": "Prepara una bozza con tipo di scarico e periodo. Nessuna richiesta viene inviata automaticamente.",
+      "awaitingConfiguration": "Richiesta locale. Necessari canale SdICoop accreditato, certificati, deleghe e XML firmato. Nessuna richiesta inviata all’Agenzia."
     },
     "bulkForm": {
       "saved": "Richiesta interna salvata. Il canale deve essere configurato prima dell’invio.",
@@ -624,19 +674,21 @@
       "invalidInput": "I dati inseriti non sono validi.",
       "documentNotFound": "Documento non trovato nella demo selezionata.",
       "pathUnavailable": "Percorso demo non disponibile.",
-      "clientExists": "Esiste già un cliente con questa partita IVA.",
       "invalidClient": "Scegli un cliente di questa azienda demo.",
-      "amountLimit": "L’importo supera il limite supportato.",
-      "idempotencyReused": "Questa chiave è già stata usata per un altro pagamento.",
       "invalidDocument": "Documento non disponibile in questa azienda demo.",
-      "notPayable": "Segna la fattura come pronta prima di registrare un incasso.",
-      "overpayment": "L’incasso supera l’importo ancora da saldare.",
-      "futurePayment": "La data dell’incasso non può essere futura.",
-      "operationUnavailable": "Operazione non disponibile nella demo.",
-      "onlyDraft": "Solo una bozza può essere segnata come pronta.",
-      "quoteNoXml": "I preventivi non vengono esportati come fattura XML."
+      "operationUnavailable": "Operazione non disponibile nella demo."
     },
     "bulkJobMessage": "DEMO: richiesta salvata solo in questa scheda. Nessun invio all’Agenzia, nessun archivio scaricato.",
+    "fixtures": {
+      "note": "Documento sintetico per provare la demo.",
+      "lines": {
+        "consulting": "Consulenza creativa di esempio",
+        "design": "Progetto grafico dimostrativo",
+        "website": "Sviluppo sito di esempio",
+        "services": "Servizi professionali demo"
+      },
+      "paymentReference": "Saldo demo {number}"
+    },
     "activity": {
       "draftCreated": "Bozza creata · {number} · {client}",
       "document": "Documento demo · {number} · {client}",

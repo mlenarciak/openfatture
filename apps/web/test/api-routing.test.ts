@@ -76,9 +76,37 @@ describe('public demo API routing', () => {
     const auth = await import('../src/auth'); await auth.loadConfig(); const api = await import('../src/api');
     expect(auth.isPublicDemo()).toBe(false); api.selectCompany('company_real');
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'SERVICE_ERROR', message: 'Backend unavailable', requestId: 'server-request-123' } }), { status }));
-    await expect(api.request('/api/documents')).rejects.toMatchObject({ status, requestId: 'server-request-123', message: 'Backend unavailable' });
+    // The server's own (English) message is never shown: an unknown code reads by its status, in the page's language.
+    await expect(api.request('/api/documents')).rejects.toMatchObject({ status, requestId: 'server-request-123', code: 'SERVICE_ERROR', message: status === 401 ? 'Accedi per continuare.' : 'Non siamo riusciti a completare la richiesta. Riprova tra poco.' });
     const [, options] = fetchMock.mock.calls.at(-1)! as unknown as [string, RequestInit]; expect(new Headers(options.headers).get('Authorization')).toBeNull();
     expect(auth.isPublicDemo()).toBe(false); expect(sessionStorage.getItem('openfatture.public-demo')).toBeNull(); expect(sessionStorage.getItem('openfatture.browser-demo.v1')).toBeNull(); expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows legacy /api errors from the catalogue by their stable code, in the language of the screen', async () => {
+    const auth = await import('../src/auth'); await auth.loadConfig(); const api = await import('../src/api'); const i18n = await import('../src/i18n');
+    const answer = (status: number, code: string) => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code, message: 'English server text', requestId: 'req-synthetic' } }), { status }));
+    answer(409, 'CLIENT_EXISTS');
+    const exists = await api.request('/api/clients', { method: 'POST', body: '{}' }).catch(error => error as InstanceType<typeof api.ApiError>);
+    expect(exists).toBeInstanceOf(api.ApiError);
+    expect(exists).toMatchObject({ status: 409, code: 'CLIENT_EXISTS', key: 'errors.clientExists', message: 'Esiste già un cliente con questa partita IVA.' });
+    await i18n.loadCatalogue('en');
+    await i18n.setLocale('en', { persist: false });
+    expect(i18n.errorMessage(exists)).toBe('A customer with this VAT number already exists.');
+    const cases: [number, string, string][] = [
+      [409, 'DOCUMENT_NOT_PAYABLE', 'Mark the invoice as ready before recording a payment.'],
+      [409, 'OVERPAYMENT', 'The payment exceeds the amount still due.'],
+      [400, 'FUTURE_PAYMENT', "The payment date can't be in the future."],
+      [409, 'INVALID_DOCUMENT_STATE', 'Only a draft can be marked as ready.'],
+      [400, 'VALIDATION_ERROR', i18n.t('errors.validation')],
+      [404, 'NOT_FOUND', 'Not found.'],
+      [500, 'INTERNAL_ERROR', 'The request could not be completed. Try again shortly.'],
+      [418, 'SOMETHING_NEW', 'Request failed (418)'],
+    ];
+    for (const [status, code, message] of cases) {
+      answer(status, code);
+      await expect(api.request('/api/payments', { method: 'POST', body: '{}' })).rejects.toMatchObject({ status, code, message });
+    }
+    await i18n.setLocale('it', { persist: false });
   });
 
   it('never replaces a failed production XML download with a local demo blob', async () => {
