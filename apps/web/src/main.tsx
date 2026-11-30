@@ -40,8 +40,9 @@ const routes = [
 const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
-// Data the browser demo generates (activity labels, channel descriptions) is written in the current language:
-// refetch it after a switch. Legacy `/api` responses are Italian either way (see apps/web/README.md).
+// The browser demo writes its copy (activity labels, channel descriptions, bulk-request details) when it answers, in
+// the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the
+// screens write it in the page's language from ids, structured fields and error codes (see apps/web/README.md).
 subscribeLocale(() => void queryClient.invalidateQueries());
 
 const root = createRoot(document.getElementById('root')!);
