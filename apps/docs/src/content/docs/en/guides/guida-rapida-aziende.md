@@ -3,9 +3,16 @@ title: 'Company quick guide (in Italian)'
 description: "Summary of the Italian quick guide: the two routes for a company that runs OpenFatture on its own servers."
 translation_pending: true
 translation_issue: https://github.com/mlenarciak/openfatture/issues/11
+fiscal: true
+last_reviewed: 2026-11-12
+sources:
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/processo-per-nuovo-accreditamento/
+  - https://accreditamento.fatturapa.gov.it/
+  - https://ivaservizi.agenziaentrate.gov.it/
+  - https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop
 ---
 :::note[Translation pending]
-The full quick guide exists only in Italian for now: [La guida rapida per la tua azienda](/docs/it/guides/guida-rapida-aziende/). This page summarises it. The translation is tracked in [issue #11](https://github.com/mlenarciak/openfatture/issues/11).
+The full quick guide exists only in Italian for now: <a href="/docs/it/guides/guida-rapida-aziende/" hreflang="it" lang="it">La guida rapida per la tua azienda</a>. This page summarises it. The translation is tracked in [issue #11](https://github.com/mlenarciak/openfatture/issues/11).
 :::
 
 The Italian guide covers four questions:

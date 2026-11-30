@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { CLOUDFRONT_CSP_MAX_LENGTH } from '../../infra/src/docs-site.js';
-import { buildDocsCsp, scanHtml, scriptHash } from '../docs-csp.js';
-import { checkBuildParity, checkLinks, checkParity, docsFile, readPages } from '../docs-site-check.js';
+import { fileURLToPath } from 'node:url';
+import { CLOUDFRONT_CSP_MAX_LENGTH, scriptHash } from '../../infra/src/docs-site.js';
+import { createDocsServer } from '../docs-serve.js';
+import { checkBuildParity, checkFiscal, checkLinks, checkParity, docsFile, listField, readPages } from '../docs-site-check.js';
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function tree(files: Record<string, string>): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'openfatture-docs-site-'));
@@ -17,38 +22,39 @@ function tree(files: Record<string, string>): string {
   return dir;
 }
 
-test('docs-csp hashes exactly the bytes of each executed inline script', () => {
-  const theme = "\n\t(() => { document.documentElement.dataset.theme = 'dark'; })();\n";
-  const html = `<!doctype html><head><script>${theme}</script><script type="module">import "/docs/x.js"</script>`
-    + '<script type="module" src="/docs/_astro/page.js"></script><script type="application/ld+json">{"@type":"WebSite"}</script>'
-    + `<SCRIPT aria-hidden="true">${theme}</SCRIPT></head><body><a href="/docs/it/" title="say onclick=x">ok</a><!-- <b onclick="x"> --></body>`;
-  const { hashes, problems } = scanHtml(html);
-  const expected = `'sha256-${createHash('sha256').update(theme).digest('base64')}'`;
-  assert.deepEqual(hashes, [expected, scriptHash('import "/docs/x.js"'), expected], 'external and JSON data blocks are not hashed');
-  assert.notEqual(scriptHash(theme), scriptHash(theme.trim()), 'whitespace is part of the hash');
-  assert.deepEqual(problems, [], 'handler-like text inside attribute values and comments is not a handler');
-});
+const tsx = path.join(repoRoot, 'node_modules/.bin/tsx');
+const docsCsp = (dist: string, allowlist: string) => spawnSync(tsx, [path.join(repoRoot, 'scripts/docs-csp.ts'), '--dist', dist, '--allowlist', allowlist], { encoding: 'utf8' });
 
-test('docs-csp refuses what a hash cannot allow: inline handlers and javascript: URLs', () => {
-  const { problems } = scanHtml('<button onclick="go()">x</button><a href="javascript:void(0)">y</a><img src=x.png onerror=alert(1)>');
-  assert.equal(problems.length, 3);
-  assert.match(problems[0]!, /inline event handler onclick/);
-  assert.match(problems[1]!, /javascript: URL/);
-  assert.match(problems[2]!, /inline event handler onerror/);
-});
-
-test('docs-csp writes one hash per distinct script across pages and fails over the CloudFront limit', () => {
+test('docs-csp, after astro build, fails on an inline script the allowlist does not name and passes once it is listed', () => {
   const page = (body: string) => `<html><script>${body}</script></html>`;
-  const { record, problems } = buildDocsCsp(tree({ 'it/index.html': page('a()'), 'en/index.html': page('a()'), 'it/guides/x/index.html': page('b()') }));
-  assert.deepEqual(problems, []);
-  assert.equal(record!.htmlFiles, 3);
-  assert.deepEqual(record!.scriptHashes, [scriptHash('a()'), scriptHash('b()')].sort());
-  assert.match(record!.contentSecurityPolicy, /^default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-/);
-  const many = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`it/p${index}/index.html`, page(`s${index}()`)]));
-  const over = buildDocsCsp(tree(many));
-  assert.equal(over.record, undefined);
-  assert.match(over.problems[0]!, new RegExp(`with 40 script hashes, over CloudFront's ${CLOUDFRONT_CSP_MAX_LENGTH}`));
-  assert.match(buildDocsCsp(tree({ 'readme.txt': 'x' })).problems[0]!, /no HTML files/);
+  const dist = tree({ 'it/index.html': page('a()'), 'en/index.html': page('a()'), 'it/guides/x/index.html': page('b()') });
+  const listed = (bodies: string[]) => tree({ 'csp-hashes.json': JSON.stringify({ scripts: bodies.map(body => ({ hash: scriptHash(body), source: `test script ${body}` })) }) });
+  const refused = docsCsp(dist, path.join(listed(['a()']), 'csp-hashes.json'));
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, new RegExp(`it/guides/x/index\\.html: inline script ${scriptHash('b()').replace(/[+/]/g, '\\$&')} is not in apps/docs/csp-hashes\\.json`));
+  const passed = docsCsp(dist, path.join(listed(['a()', 'b()']), 'csp-hashes.json'));
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stdout, new RegExp(`2 allowlisted inline script hashes across 3 pages; CSP \\d+/${CLOUDFRONT_CSP_MAX_LENGTH} characters`));
+});
+
+test('docs-serve answers like CloudFront: the 404 page for a missing or malformed key, never a crash', async () => {
+  const dist = tree({ 'it/index.html': '<h1>it</h1>', '404.html': '<h1>Pagina non trovata · Page not found</h1>' });
+  const server = createDocsServer({ dist, csp: "default-src 'self'" }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const page = await fetch(`${base}/docs/it/`);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('content-security-policy'), "default-src 'self'");
+    for (const missing of ['/docs/it/nope/', '/docs/fr/', '/docs/%E0%A4%A', '/docs/..%2f..%2fpackage.json', '/docs/%2e%2e/%2e%2e/package.json']) {
+      const response = await fetch(`${base}${missing}`);
+      assert.equal(response.status, 404, missing);
+      assert.match(await response.text(), /Page not found/, missing);
+    }
+    assert.equal((await fetch(`${base}/docs/it/`)).status, 200, 'the server is still up');
+  } finally {
+    server.close();
+  }
 });
 
 const frontmatter = (fields = '') => `---\ntitle: Page\n${fields}---\nBody\n`;
@@ -98,4 +104,58 @@ test('links resolve the way CloudFront serves the docs, fragments included, and 
     'it/guides/x/index.html: /guida.html leaves the docs (only / may)',
     'llms.txt: broken link https://openfatture.com/docs/it/gone/',
   ]);
+});
+
+test('code-list status follows the same gates as isCodeIssuable, in words that do not depend on the build date', async () => {
+  const { codeLists } = await import('../../packages/domain/src/codes/index.js');
+  const { entryNotes, entryStatus, longDate } = await import('../../apps/docs/src/code-lists.js');
+  const code = (list: keyof typeof codeLists, value: string) => codeLists[list].entries.find(entry => entry.code === value)!;
+  assert.deepEqual(entryStatus('it', code('regime_fiscale', 'RF21')), ['Accettato dallo SdI dall’11 gennaio 2027', 'Solo enti del Terzo settore, su scelta esplicita', 'Richiede la XSD 1.2.4']);
+  assert.deepEqual(entryStatus('en', code('regime_fiscale', 'RF21')), ['Accepted by SdI from 11 January 2027', 'Third-sector entities only, by explicit choice', 'Requires XSD 1.2.4']);
+  assert.deepEqual(entryStatus('it', code('regime_fiscale', 'RF19')), ['In uso']);
+  assert.deepEqual(entryStatus('it', code('natura', 'N2')), ['Non più emettibile dal 1° gennaio 2021']);
+  assert.deepEqual(entryStatus('en', code('natura', 'N2')), ['No longer issuable since 1 January 2021']);
+  assert.ok(!entryNotes('it', code('natura', 'N2')).join(' ').startsWith('Non più emettibile'), 'the notes do not repeat the status');
+  // Every gated code of every list is labelled by its gates, never as simply in use.
+  for (const list of Object.values(codeLists)) {
+    for (const entry of list.entries) {
+      const gated = entry.status !== 'active' || entry.available_from || entry.restricted_to || entry.xsd_version_added;
+      assert.equal(entryStatus('en', entry).includes('In use'), !gated, `${list.id} ${entry.code}`);
+    }
+  }
+  assert.equal(longDate('it', '2027-01-08'), '8 gennaio 2027');
+});
+
+test('docs Markdown rules: hreflang across locales, private repository links unlinked, tables named by their headers', async () => {
+  const { linkAction, pageLocale, tableHeaders, tableLabel } = await import('../../apps/docs/src/docs-markdown.js');
+  assert.equal(pageLocale(new URL('file:///repo/apps/docs/src/content/docs/it/guides/x.md')), 'it');
+  assert.equal(pageLocale(undefined), undefined);
+  assert.deepEqual(linkAction('/docs/en/guides/x/', 'it', false), { hreflang: 'en' });
+  assert.equal(linkAction('/docs/it/guides/x/', 'it', false), undefined);
+  assert.deepEqual(linkAction('https://github.com/mlenarciak/openfatture/issues/11', 'en', false), { unlink: true });
+  assert.deepEqual(linkAction('https://github.com/mlenarciak/openfatture#readme', 'en', false), { unlink: true });
+  assert.equal(linkAction('https://github.com/mlenarciak/openfatture/issues/11', 'en', true), undefined);
+  assert.equal(linkAction('https://github.com/mlenarciak/openfatture-other', 'en', false), undefined);
+  const cell = (tagName: string, value: string) => ({ type: 'element', tagName, properties: {}, children: [{ type: 'text', value }] });
+  const table = { type: 'element', tagName: 'table', children: [{ type: 'element', tagName: 'thead', children: [{ type: 'element', tagName: 'tr', children: [cell('th', 'Route'), cell('th', 'What happens')] }] }] };
+  const headers = tableHeaders(table, node => (node.children ?? []).map(child => (child as { value?: string }).value ?? '').join(''));
+  assert.equal(tableLabel('en', headers), 'Table: Route, What happens');
+  assert.equal(tableLabel('it', []), 'Tabella');
+});
+
+test('fiscal pages need last_reviewed and sources, and agree with their translation', () => {
+  const content = tree({
+    'it/guides/ok.md': frontmatter('fiscal: true\nlast_reviewed: 2026-11-12\nsources:\n  - https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/\n'),
+    'en/guides/ok.md': frontmatter('fiscal: true\nlast_reviewed: 2026-11-12\nsources:\n  - "https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop"\n'),
+    'it/guides/bare.md': frontmatter('fiscal: true\n'), 'en/guides/bare.md': frontmatter('fiscal: true\nlast_reviewed: 12/11/2026\nsources:\n  - http://example.invalid/\n'),
+    'it/guides/mixed.md': frontmatter('fiscal: true\nlast_reviewed: 2026-11-12\nsources:\n  - https://example.invalid/\n'), 'en/guides/mixed.md': frontmatter(),
+  });
+  assert.deepEqual(checkFiscal(readPages(content).pages), [
+    'en/guides/bare.md: a fiscal page needs last_reviewed: YYYY-MM-DD, the day its content was checked against its sources',
+    'en/guides/bare.md: source http://example.invalid/ is not an https URL',
+    'en/guides/mixed.md: fiscal differs from it/guides/mixed; a page and its translation are both fiscal or neither',
+    'it/guides/bare.md: a fiscal page needs last_reviewed: YYYY-MM-DD, the day its content was checked against its sources',
+    'it/guides/bare.md: a fiscal page needs sources, a list of the official URLs it was checked against',
+  ]);
+  assert.deepEqual(listField('sources:\n  - a\n  - b\nnext: 1', 'sources'), ['a', 'b']);
 });

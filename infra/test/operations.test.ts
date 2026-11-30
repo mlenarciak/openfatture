@@ -84,7 +84,9 @@ test('objects stay no-cache; only successful hashed responses become immutable, 
     EnableAcceptEncodingGzip: true, EnableAcceptEncodingBrotli: true,
   });
   assert.deepEqual(config.CacheBehaviors.map((behavior: any) => [behavior.PathPattern, behavior.CachePolicyId, behavior.Compress, behavior.TargetOriginId]),
-    [['/assets/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/fonts/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/docs/*', CACHING_DISABLED, true, config.DefaultCacheBehavior.TargetOriginId]]);
+    [['/assets/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/fonts/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId],
+      // The docs' hashed bundles and search index (every docs deploy invalidates /docs/*), then the uncached docs pages.
+      ['/docs/_astro/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/docs/pagefind/*', { Ref: cacheId }, true, config.DefaultCacheBehavior.TargetOriginId], ['/docs/*', CACHING_DISABLED, true, config.DefaultCacheBehavior.TargetOriginId]]);
   const [assets, fonts] = config.CacheBehaviors;
   const functions = Object.fromEntries(ofType(app, 'AWS::CloudFront::Function'));
   assert.deepEqual(assets.FunctionAssociations.map((association: any) => association.EventType), ['viewer-response']);

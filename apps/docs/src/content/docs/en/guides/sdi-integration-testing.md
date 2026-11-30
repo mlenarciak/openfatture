@@ -2,8 +2,21 @@
 title: 'Before testing the SdI integration'
 description: "What a company must prepare before an SdI test, the go/no-go decision, the blockers still open and the offline checks you can run today."
 banner:
-  content: "<strong>Da aggiornare (to be updated).</strong> This checklist was migrated as it was from the repository. Its go/no-go decision is dated 12 November 2026."
+  content: "<strong><span lang='it'>Da aggiornare</span> (to be updated).</strong> This checklist was migrated as it was from the repository. Its go/no-go decision is dated 12 November 2026."
 migrated_from: docs/sdi-integration-testing.md
+fiscal: true
+last_reviewed: 2026-11-12
+sources:
+  - https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/
+  - https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1
+  - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+  - https://www.fatturapa.gov.it/export/documenti/ws/trasmissione/v3.x/Istruzioni-per-il-servizio-SDICoop-Trasmissione-versione3.3.pdf
+  - https://www.fatturapa.gov.it/export/documenti/ws/ricezione/v3.x/Istruzioni-per-il-servizio-SDICoop-Ricezione-versione3.3.pdf
+  - https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/processo-per-nuovo-accreditamento/
+  - https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop
+  - https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/
+  - https://developers.fattureincloud.it/docs/guides/e-invoice-management/
 ---
 **Decision on 12 November 2026: GO for offline checks; NO-GO for outgoing invoice submission, SMTS remote operations or fiscal production traffic.** OpenFatture never calls the Fatture in Cloud API ([ADR-0012](https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md)); migration from Fatture in Cloud is file-based only. A separate **incoming TEST receiver is implemented and deployed** in the reviewed operator environment. Register/review its test EPRs through the authorized accreditation operator, review the revocation gap, then coordinate the prescribed incoming SdI test. Interoperability is **not performed**; deployment is not channel accreditation, taxpayer authorization or fiscal correctness.
 

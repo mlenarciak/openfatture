@@ -16,7 +16,7 @@ The interface uses shadcn/ui, the supplied neutral/purple theme, square corners 
 
 **In italiano:** [Guida rapida per le aziende](apps/docs/src/content/docs/it/guides/guida-rapida-aziende.md).
 
-The guides are published on the docs site at `https://openfatture.com/docs/` (Italian and English, [source and conventions](apps/docs/README.md)); `npm run dev` serves it at `http://localhost:5173/docs/`.
+The guides are published on the docs site at `https://openfatture.com/docs/` (Italian and English, [source and conventions](apps/docs/README.md)); `npm run dev` serves it at `http://localhost:5173/docs/it/` and `/docs/en/`.
 
 ## Run locally
 

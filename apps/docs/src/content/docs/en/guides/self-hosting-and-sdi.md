@@ -2,8 +2,18 @@
 title: 'Self-hosting and your own SdI recipient code'
 description: "For the person responsible for a company's invoicing: the Agenzia delle Entrate portal steps, your own SdI recipient code or a provider's, and one-company or multi-company mode."
 banner:
-  content: "<strong>Da aggiornare (to be updated).</strong> This guide was migrated as it was from the repository and will be rewritten with the new self-hosting guide. Portal labels may have changed."
+  content: "<strong><span lang='it'>Da aggiornare</span> (to be updated).</strong> This guide was migrated as it was from the repository and will be rewritten with the new self-hosting guide. Portal labels may have changed."
 migrated_from: docs/self-hosting-and-sdi.md
+fiscal: true
+last_reviewed: 2026-11-12
+sources:
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/processo-per-nuovo-accreditamento/
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/
+  - https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf
+  - https://ivaservizi.agenziaentrate.gov.it/
+  - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html/guide-gallery.html
+  - https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop
+  - https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/
 ---
 This guide is for the person responsible for an Italian company's invoicing. It separates the work you do in OpenFatture from the work you do on the Agenzia delle Entrate websites. Technical steps are marked **IT administrator**.
 

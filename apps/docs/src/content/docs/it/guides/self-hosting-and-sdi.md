@@ -3,9 +3,19 @@ title: 'Self-hosting e codice destinatario SdI (in inglese)'
 description: "Sintesi della guida completa, in inglese: i passaggi sui portali dell'Agenzia delle Entrate, il proprio codice destinatario o quello di un fornitore, la modalità per una o più aziende."
 translation_pending: true
 translation_issue: https://github.com/mlenarciak/openfatture/issues/11
+fiscal: true
+last_reviewed: 2026-11-12
+sources:
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/processo-per-nuovo-accreditamento/
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/
+  - https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf
+  - https://ivaservizi.agenziaentrate.gov.it/
+  - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html/guide-gallery.html
+  - https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop
+  - https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/
 ---
 :::note[Traduzione in corso]
-Per ora la guida completa esiste solo in inglese: [Self-hosting and your own SdI recipient code](/docs/en/guides/self-hosting-and-sdi/). Questa pagina ne riassume il contenuto. La traduzione è seguita nella [issue #11](https://github.com/mlenarciak/openfatture/issues/11).
+Per ora la guida completa esiste solo in inglese: <a href="/docs/en/guides/self-hosting-and-sdi/" hreflang="en" lang="en">Self-hosting and your own SdI recipient code</a>. Questa pagina ne riassume il contenuto. La traduzione è seguita nella [issue #11](https://github.com/mlenarciak/openfatture/issues/11).
 :::
 
 La guida in inglese spiega:

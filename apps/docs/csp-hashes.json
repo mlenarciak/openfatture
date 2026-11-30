@@ -1,0 +1,10 @@
+{
+  "$comment": "The only inline scripts the docs CSP allows (ARCH-07). A new hash is a reviewed change: name the component that emits it. Build and synthesis fail on an inline script not listed here. See apps/docs/README.md, 'The docs CSP'.",
+  "scripts": [
+    { "hash": "'sha256-CucRf0bf0xYD/oKdMuRRn1yhi9AJeUlkP4LSbkp47Ls='", "source": "Starlight 0.43.1 ThemeProvider.astro (is:inline): applies the stored light or dark theme before the first paint" },
+    { "hash": "'sha256-yiTapURQAzVYqJIJXL03Gepg/022hHZUVvS4f8isCN8='", "source": "Starlight 0.43.1 ThemeSelect.astro (is:inline): sets the theme select to the stored theme" },
+    { "hash": "'sha256-f/zAUE74ucc3JYp4r4QQvkJofoQdkOIhHYK+jeZ6eko='", "source": "Starlight 0.43.1 Search.astro (is:inline): shows Ctrl or Cmd in the search button's keyboard shortcut" },
+    { "hash": "'sha256-wX2yOADeV+NMngflD5uYi3vl50SHC4sfM1EmylVjlX4='", "source": "Starlight 0.43.1 SidebarPersister.astro (is:inline, first script): restores the open sidebar groups and scroll position" },
+    { "hash": "'sha256-7eCV4jtsr4t4knb3c4FCRPeu7GGZeOUGE3XvWix0XOQ='", "source": "Starlight 0.43.1 SidebarPersister.astro (is:inline, second script): reapplies the sidebar scroll position" }
+  ]
+}

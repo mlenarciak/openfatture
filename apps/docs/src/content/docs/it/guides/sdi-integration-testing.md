@@ -3,9 +3,22 @@ title: 'Prima di provare l’integrazione SdI (in inglese)'
 description: "Sintesi della checklist in inglese: cosa preparare prima di una prova SdI, la decisione go/no-go, i blocchi aperti e i controlli offline."
 translation_pending: true
 translation_issue: https://github.com/mlenarciak/openfatture/issues/11
+fiscal: true
+last_reviewed: 2026-11-12
+sources:
+  - https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/
+  - https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1
+  - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+  - https://www.fatturapa.gov.it/export/documenti/ws/trasmissione/v3.x/Istruzioni-per-il-servizio-SDICoop-Trasmissione-versione3.3.pdf
+  - https://www.fatturapa.gov.it/export/documenti/ws/ricezione/v3.x/Istruzioni-per-il-servizio-SDICoop-Ricezione-versione3.3.pdf
+  - https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf
+  - https://www.fatturapa.gov.it/it/SistemaAccreditamento/processo-per-nuovo-accreditamento/
+  - https://www.agenziaentrate.gov.it/portale/servizi-massivi-sdicoop
+  - https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/
+  - https://developers.fattureincloud.it/docs/guides/e-invoice-management/
 ---
 :::note[Traduzione in corso]
-Per ora la checklist completa esiste solo in inglese: [Before testing the SdI integration](/docs/en/guides/sdi-integration-testing/). Questa pagina ne riassume il contenuto. La traduzione è seguita nella [issue #11](https://github.com/mlenarciak/openfatture/issues/11).
+Per ora la checklist completa esiste solo in inglese: <a href="/docs/en/guides/sdi-integration-testing/" hreflang="en" lang="en">Before testing the SdI integration</a>. Questa pagina ne riassume il contenuto. La traduzione è seguita nella [issue #11](https://github.com/mlenarciak/openfatture/issues/11).
 :::
 
 **Decisione del 12 novembre 2026:** sì ai controlli offline; no all'invio di fatture, alle operazioni remote SMTS e a qualsiasi traffico fiscale di produzione. Il ricevitore SdI di **test** in ingresso è pubblicato nell'ambiente dell'operatore, ma l'interoperabilità non è stata eseguita.

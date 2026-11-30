@@ -8,7 +8,7 @@ import { deploymentCustomDomain, type CustomDomain } from './custom-domain.js';
 import { assertStackPrefix } from './log-groups.js';
 import { spaRouterCode } from './spa-router.js';
 import { assetCacheHeadersCode } from './asset-cache.js';
-import { DOCS_KEY_PREFIX, DOCS_PATH_PATTERN, DOCS_PRUNE_EXCLUDE, readDocsCsp } from './docs-site.js';
+import { DOCS_ASSET_PATH_PATTERNS, DOCS_CSP_ALLOWLIST, DOCS_KEY_PREFIX, DOCS_NOT_FOUND_PAGE, DOCS_PATH_PATTERN, DOCS_PRUNE_EXCLUDE, docsCspForBuild } from './docs-site.js';
 import { alarmsTopic, DEFAULT_MONTHLY_BUDGET_USD, notify, opsMonitor, RESERVED_CONCURRENCY } from './operations.js';
 import { publicApi } from './api-v1.js';
 import type { ExpiryChecks } from './ops-context.js';
@@ -36,9 +36,9 @@ interface ApplicationStackProps extends StackProps {
   apiCode?: lambda.Code;
   opsCode?: lambda.Code;
   webDirectory?: string;
-  /** The docs build (apps/docs/dist) and the CSP record written after it (apps/docs/docs-csp.json). */
+  /** The docs build (apps/docs/dist) and the reviewed list of its inline-script hashes (apps/docs/csp-hashes.json). */
   docsDirectory?: string;
-  docsCspFile?: string;
+  docsCspAllowlist?: string;
 }
 
 export class ApplicationStack extends Stack {
@@ -56,9 +56,13 @@ export class ApplicationStack extends Stack {
     const webDirectory = props.webDirectory ?? path.join(root, 'apps/web/dist');
     if (!existsSync(path.join(webDirectory, 'index.html'))) throw new Error('Build web assets first: npm run build --workspace @openfatture/web');
     const docsDirectory = props.docsDirectory ?? path.join(root, 'apps/docs/dist');
-    if (!existsSync(path.join(docsDirectory, 'it', 'index.html'))) throw new Error('Build the docs first: npm run build --workspace @openfatture/docs');
+    for (const page of ['it/index.html', 'en/index.html', DOCS_NOT_FOUND_PAGE.slice('/docs/'.length)]) {
+      if (!existsSync(path.join(docsDirectory, page))) throw new Error(`Build the docs first: npm run build --workspace @openfatture/docs (${page} is missing in ${docsDirectory})`);
+    }
     if (existsSync(path.join(webDirectory, 'docs'))) throw new Error(`The web build must not contain docs/: that prefix belongs to the docs deployment (${webDirectory})`);
-    const docsCsp = readDocsCsp(props.docsCspFile ?? path.join(root, 'apps/docs/docs-csp.json'));
+    // Computed from the very build DocsDeployment uploads, so the header always matches the pages; any inline script
+    // missing from the reviewed allowlist fails synthesis (infra/src/docs-site.ts).
+    const docsCsp = docsCspForBuild(docsDirectory, props.docsCspAllowlist ?? DOCS_CSP_ALLOWLIST);
     const web = new s3.Bucket(this, 'Web', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true,
       encryption: s3.BucketEncryption.S3_MANAGED, versioned: true,
@@ -90,9 +94,9 @@ export class ApplicationStack extends Stack {
     });
     // No Cache-Control here: custom headers apply to error responses too, and a missing asset must not be cached for a year.
     const assetHeaders = new cloudfront.ResponseHeadersPolicy(this, 'AssetHeaders', { securityHeadersBehavior, customHeadersBehavior: { customHeaders: isolationHeaders } });
-    // The docs need Starlight's inline scripts: their own CSP allows exactly the build's hashes, never 'unsafe-inline' scripts (ARCH-07).
+    // The docs need Starlight's inline scripts: their own CSP allows exactly the reviewed hashes, never 'unsafe-inline' scripts (ARCH-07).
     const docsHeaders = new cloudfront.ResponseHeadersPolicy(this, 'DocsHeaders', {
-      comment: 'OpenFatture docs at /docs/*: scripts from self or by build-time SHA-256 hash (apps/docs/docs-csp.json)',
+      comment: 'OpenFatture docs at /docs/*: scripts from self or by the SHA-256 hashes of apps/docs/csp-hashes.json',
       securityHeadersBehavior: { ...securityHeadersBehavior, contentSecurityPolicy: { contentSecurityPolicy: docsCsp, override: true } },
       customHeadersBehavior: { customHeaders: [...isolationHeaders, { header: 'Cache-Control', value: 'no-cache', override: true }] },
     });
@@ -127,13 +131,20 @@ export class ApplicationStack extends Stack {
       additionalBehaviors: {
         '/assets/*': cachedBehavior(assetHeaders, [{ eventType: cloudfront.FunctionEventType.VIEWER_RESPONSE, function: immutableAssets }]),
         '/fonts/*': cachedBehavior(headers),
-        // The same router: for /docs/ paths it maps directories to index.html and never falls back to the SPA.
+        // Astro's hashed bundles and Pagefind's index: edge-cached, and so compressed (gzip and Brotli); every docs
+        // deploy invalidates /docs/*. They come before /docs/*, which CloudFront would match first otherwise.
+        ...Object.fromEntries(DOCS_ASSET_PATH_PATTERNS.map(pattern => [pattern, cachedBehavior(docsHeaders)])),
+        // The pages: the same router maps directories to index.html and never falls back to the SPA. Caching is
+        // disabled like the app's HTML, so a deploy is live at once; CloudFront compresses only cached responses.
         [DOCS_PATH_PATTERN]: {
           origin: webOrigin, viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED, responseHeadersPolicy: docsHeaders, compress: true,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED, responseHeadersPolicy: docsHeaders,
           functionAssociations: [{ eventType: cloudfront.FunctionEventType.VIEWER_REQUEST, function: routeRewrite }],
         },
       },
+      // The private bucket answers 403 for a missing key. The router sends every extensionless app path to /index.html,
+      // so this reaches only missing docs pages and missing files: they get the bilingual docs 404 page.
+      errorResponses: [{ httpStatus: 403, responseHttpStatus: 404, responsePagePath: DOCS_NOT_FOUND_PAGE, ttl: Duration.seconds(10) }],
     });
     const cloudFrontUrl = `https://${distribution.distributionDomainName}`;
     const webUrl = customDomain ? `https://${customDomain.domainName}` : cloudFrontUrl;

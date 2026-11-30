@@ -3,6 +3,8 @@
  *   1. parity: every page under apps/docs/src/content/docs/<locale>/ has a counterpart at the same path in the other
  *      locale, or carries `translation_pending: true` and a `translation_issue` GitHub issue link; generated pages
  *      (the code lists) must exist in both locales of the build;
+ *   1b. fiscal pages (`fiscal: true`, plan §6) carry `last_reviewed` (YYYY-MM-DD) and `sources` (a list of https
+ *      URLs), and a page and its counterpart agree on being fiscal;
  *   2. links: every internal href and src of the built HTML, and every link of llms.txt, resolves to a built file,
  *      with its #fragment, the way CloudFront serves the docs (directories map to index.html).
  * External URLs are never fetched, so the check is deterministic and needs no network.
@@ -68,6 +70,40 @@ export function checkParity(pages: DocsPage[]): string[] {
     if (!pending && issue) problems.push(`${page.file}: translation_issue without translation_pending: true`);
     for (const other of DOCS_LOCALES.filter(code => code !== page.locale)) {
       if (!present.has(`${other}/${page.slug}`) && !pending) problems.push(`${page.file}: no ${other}/${page.slug} counterpart; translate it or mark it translation_pending: true with a translation_issue`);
+    }
+  }
+  return problems;
+}
+
+/** The items of a block list in the frontmatter (`name:` followed by `  - item` lines). */
+export function listField(frontmatter: string, name: string): string[] | undefined {
+  const lines = frontmatter.split(/\r?\n/);
+  const start = lines.findIndex(line => new RegExp(`^${name}:[ \\t]*$`).test(line));
+  if (start === -1) return undefined;
+  const items: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const item = /^[ \t]+-[ \t]+(.+?)[ \t]*$/.exec(line);
+    if (!item) break;
+    items.push(item[1]!.replace(/^(['"])(.*)\1$/, '$2'));
+  }
+  return items;
+}
+
+/** Check 1b: a fiscal page says when it was last checked and against what (plan §6). */
+export function checkFiscal(pages: DocsPage[]): string[] {
+  const problems: string[] = [];
+  const fiscal = new Map(pages.map(page => [`${page.locale}/${page.slug}`, field(page.frontmatter, 'fiscal') === 'true']));
+  for (const page of pages) {
+    if (fiscal.get(`${page.locale}/${page.slug}`)) {
+      const reviewed = field(page.frontmatter, 'last_reviewed');
+      if (!reviewed || !/^\d{4}-\d{2}-\d{2}$/.test(reviewed) || Number.isNaN(Date.parse(reviewed))) problems.push(`${page.file}: a fiscal page needs last_reviewed: YYYY-MM-DD, the day its content was checked against its sources`);
+      const sources = listField(page.frontmatter, 'sources') ?? [];
+      if (sources.length === 0) problems.push(`${page.file}: a fiscal page needs sources, a list of the official URLs it was checked against`);
+      for (const source of sources) if (!/^https:\/\/\S+$/.test(source)) problems.push(`${page.file}: source ${source} is not an https URL`);
+    }
+    for (const other of DOCS_LOCALES.filter(code => code !== page.locale)) {
+      const counterpart = fiscal.get(`${other}/${page.slug}`);
+      if (counterpart !== undefined && counterpart !== fiscal.get(`${page.locale}/${page.slug}`) && page.locale < other) problems.push(`${page.file}: fiscal differs from ${other}/${page.slug}; a page and its translation are both fiscal or neither`);
     }
   }
   return problems;
@@ -163,7 +199,7 @@ export function checkLinks(dist: string): string[] {
 
 function main(): number {
   const { pages, problems } = readPages(DOCS_CONTENT);
-  problems.push(...checkParity(pages));
+  problems.push(...checkParity(pages), ...checkFiscal(pages));
   if (!existsSync(path.join(DOCS_DIST, 'it', 'index.html'))) {
     problems.push(`${path.relative(root, DOCS_DIST)}: no docs build; run npm run build -w @openfatture/docs first`);
   } else {
@@ -171,7 +207,8 @@ function main(): number {
   }
   for (const problem of problems) process.stdout.write(`${problem}\n`);
   const pending = pages.filter(page => field(page.frontmatter, 'translation_pending') === 'true').map(page => page.file);
-  process.stdout.write(`docs:site: ${pages.length} pages in ${DOCS_LOCALES.join(', ')}; ${pending.length} translation(s) pending${pending.length ? ` (${pending.join(', ')})` : ''}; ${problems.length} problem(s).\n`);
+  const fiscal = pages.filter(page => field(page.frontmatter, 'fiscal') === 'true').length;
+  process.stdout.write(`docs:site: ${pages.length} pages in ${DOCS_LOCALES.join(', ')}; ${fiscal} fiscal; ${pending.length} translation(s) pending${pending.length ? ` (${pending.join(', ')})` : ''}; ${problems.length} problem(s).\n`);
   return problems.length ? 1 : 0;
 }
 
