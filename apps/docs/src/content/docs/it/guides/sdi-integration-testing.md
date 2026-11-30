@@ -9,6 +9,8 @@ sources:
   - https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/
   - https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1
   - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+  - https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf
   - https://www.fatturapa.gov.it/export/documenti/ws/trasmissione/v3.x/Istruzioni-per-il-servizio-SDICoop-Trasmissione-versione3.3.pdf
   - https://www.fatturapa.gov.it/export/documenti/ws/ricezione/v3.x/Istruzioni-per-il-servizio-SDICoop-Ricezione-versione3.3.pdf
   - https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf
@@ -29,6 +31,8 @@ La checklist in inglese contiene:
 - le credenziali e gli endpoint da tenere distinti;
 - i blocchi da chiudere prima di un invio reale;
 - le fasi di test con le evidenze richieste;
-- i controlli offline che puoi eseguire subito (`npm run sdi:check`, `npm run test:integration`).
+- i controlli offline che puoi eseguire subito (`npm run sdi:check`, `npm run test:integration`, `npm run fatturapa:oracle`).
+
+Dal 30 novembre 2026 il repository include anche lo XSD **1.2.4**, valido per le fatture ricevute dallo SdI dall'11 gennaio 2027, accanto alla 1.2.3, in `packages/fatturapa/references`. OpenFatture sceglie lo schema in base alla data di ricezione prevista. I validatori L0–L2 di `packages/fatturapa` coprono i 48 codici dello SdI che non richiedono banche dati dell'Agenzia (Allegato A 1.10, Elenco controlli 2.1). `npm run fatturapa:oracle` controlla con lxml ogni file di prova contro entrambi gli XSD, e fallisce anche se lxml non è installato: un controllo che non ha verificato nulla non passa mai.
 
 Nessuno deve condividere credenziali SPID, chiavi private, PIN di firma o token dei fornitori in una conversazione di supporto.

@@ -2151,8 +2151,10 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - cassa for professionals (rate, VAT, `Ritenuta` on the cassa block when configured);
   - REA for Registro Imprese forms;
   - a studio associato behaves as a professional;
-  - EU B2B services by a forfettario: VIES and Intrastat L3 advisories; the U-20 annotation (FISC-04);
-  - N6.x outbound with a note; 00420 guard.
+  - EU B2B services by a forfettario: VIES and Intrastat L3 advisories; the U-20 annotation (FISC-04). Derived for a professional (lavoro autonomo is services); a business-activity forfettario's invoice to an EU business stays `derivation.feature_pending` (`rf19_eu_b2b_business`), because goods carry another annotation (art. 41 c. 2-bis DL 331/1993) and no VIES or Intrastat (amended in PR-17);
+  - N6.x outbound with a note; 00420 guard. The norm in the line's `legal_reference` is required, and the note is the "Inversione contabile" Causale (amended in PR-17);
+  - the withholding base is the fees (revenue lines without N1 and the stamp-duty recharge) plus a cassa block with Ritenuta = SI (always the TC22 4% INPS recharge, which is part of the fee); with no fee there is no DatiRitenuta; an RF01 cassa has one block per VAT rate and Natura of the fees, and a forfettario's recharge one block per Natura of its services; `overrides.withholding` replaces the default per invoice (agents' commissions, or `[]`), checked against the issuer's legal form (RT01/RT02), the customer and the document total (amended in PR-17);
+  - N6.x only toward an Italian business; an RF01 line with no VAT toward a business abroad is `derivation.feature_pending` (§8.3 BL-02); a studio associato never carries a REA (amended in PR-17).
 - **Acceptance:**
   - golden cases: a professional RF01 €1,000 + 4% cassa + 22% VAT + RT01 20% to an `it_business` → the expected totals and `ImportoPagamento` = total − ritenuta;
   - the same to an `it_individual` → no ritenuta;
@@ -3189,6 +3191,8 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **OPS-E:** add `LICENSE` files and package `license` fields per D-22, enable branch protection, and register the `of_` secret-scanning pattern when the repo goes public.
 - **OPS-F:** open the sign-up gate (Identity context `signupGate=open`) once its three conditions hold (§2.1.1). Owner-approved.
 - **OPS-G:** if Aruba answers Q-4 (0034 semantics), a config change enabling automatic same-bytes resubmission inside the confirmed window.
+- **BL-01** (from PR-17): a business-activity forfettario's invoices to EU businesses. A per-line goods/services input, then the services path (U-05, U-20, VIES and Intrastat, as for a professional) and the goods path (art. 41 c. 2-bis DL 331/1993 annotation, no VIES or Intrastat [V: R:forfettario §7.5]). Until then `derive()` refuses them with `derivation.feature_pending` (`rf19_eu_b2b_business`, `planned_in: 'BL-01'`).
+- **BL-02** (from PR-17): RF01 VAT defaults toward a business abroad. Services: N2.1 with the art. 7-ter DPR 633/1972 reference and the `INVCONT` tag for EU businesses [V: R:fatturapa-sdi-rules §4.2, §4.5]; goods: N3.2 for an intra-EU supply (art. 41 DL 331/1993) and N3.1 for an export. It needs the same goods/services input as BL-01, and a commercialista review. Until then a line with no VAT toward a `foreign_business` is `derivation.feature_pending` (`rf01_foreign_business_vat`, `planned_in: 'BL-02'`); an explicit VAT is derived.
 - **v1.1 candidates:**
   - `sdi-direct` SdIRiceviFile client; own-credentials Aruba for self-host;
   - PA (FPA12: IPA lookup, CIG/CUP, split payment, EC outcomes);

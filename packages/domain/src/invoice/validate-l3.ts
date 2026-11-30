@@ -9,7 +9,8 @@
  * - Stamp duty: an absorbed duty (U-03), a duty due only because of the social security (U-04),
  *   N1 lines, paper documents.
  * - Forfettario: the revenue-cap and immediate-exit thresholds, from `cockpit.prior_collections_this_year`
- *   (the cassa integrativo counted per U-07).
+ *   (the cassa integrativo counted per U-07); services to an EU business: VIES and Intrastat
+ *   (`advisories-eu.ts`, FISC-04).
  * - Advisory sums (the stamp-duty line base, this invoice's revenue, the year's collections) are not
  *   FatturaPA fields: they are exact BigInt sums with no 11-digit limit, so `validateL3` never throws on
  *   a derived invoice, and their `params` may exceed the range of an amount.
@@ -23,6 +24,8 @@
 import { addDays, formatCivilDate, parseCivilDate, type CivilDate } from '../civil-date.js';
 import { compareDecimals, decimalToUnits, type Decimal } from '../money.js';
 import type { RulePack } from '../rule-pack.js';
+import { euB2bAdvisories } from './advisories-eu.js';
+import { isReverseCharge } from './derive-rf01.js';
 import type { DeriveContext } from './derive.js';
 import type { DefaultApplied } from './explain.js';
 import { invoiceIssue, type InvoiceIssue, type InvoiceIssueExtra } from './issues.js';
@@ -102,14 +105,16 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
   if (invoice.sdi_blocked) warn('delivery.sdi_blocked_health', '/sdi_blocked', verified('U-18') ? {} : { uncertainty: 'U-18' });
   if (invoice.customer_details.type === 'public_administration') warn('delivery.public_administration_disabled', '/customer', { target: 'input' });
   for (const entry of defaults) if (entry.rule === 'customer.foreign_consumer_placeholder') warn('customer.foreign_consumer_placeholder', entry.pointer, { params: { placeholder: entry.value }, uncertainty: 'U-22' });
+  // A forfettario's services to an EU business (FISC-04)
+  issues.push(...euB2bAdvisories(invoice, context));
 
   // The 2027 wording: one dismissible banner per company, never a badge on each invoice (FISC-06)
   if (defaults.some(entry => entry.uncertainty === 'U-01' && entry.setting?.is_default) && !verified('U-01')) warn('regime.rf19.wording_2027', '/notes/0', { uncertainty: 'U-01', display: 'company_banner' });
 
-  // VAT: point at the first line of the group, where the reference is given
+  // VAT: point at the first line of the group, where the reference is given (for N6.x a missing reference is an error of derive())
   if (invoice.tax_regime === 'RF01') {
     for (const [index, group] of invoice.vat_summary.entries()) {
-      if (group.nature === undefined || group.legal_reference !== undefined) continue;
+      if (group.nature === undefined || group.legal_reference !== undefined || isReverseCharge(group.nature)) continue;
       const line = invoice.lines.findIndex(entry => !entry.derived && entry.vat.nature === group.nature && compareDecimals(entry.vat.rate, group.rate, 'percentage') === 0);
       warn('vat.nature_reference_missing', line >= 0 ? `/lines/${line}/vat/legal_reference` : `/vat_summary/${index}/legal_reference`, { params: { nature: group.nature } });
     }

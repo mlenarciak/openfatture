@@ -51,6 +51,13 @@ const RISPOSTA_213_2026 = 'https://www.fiscoetasse.com/files/22671/risposta-n213
 const DLGS_81_2025_ART_2 = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-06-12;81~art2';
 const XSD = 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd';
 const TUIR_2026 = 'https://www.normattiva.it/eli/id/2026/07/03/26G00131/ORIGINAL';
+const GUIDA_COMP = 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_compilazione-fe-esterometro-v1-10_aprile_2025';
+const DPR_600_1973_ART_25 = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1973-09-29;600~art25';
+const DPR_600_1973_ART_25_BIS = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1973-09-29;600~art25bis';
+const DPR_633_1972_ART_17 = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art17';
+const DPR_633_1972_ART_21 = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art21';
+const DPR_633_1972_ART_7_TER = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art7ter';
+const CC_ART_2250 = 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1942-03-16;262~art2250';
 
 const rule = (it: string, en: string, source_url: string, confidence: RuleConfidence, uncertainty?: UncertaintyId, by_value?: Record<string, BilingualText>): RuleDefinition =>
   ({ explanation: { it, en }, source_url, confidence, ...(uncertainty ? { uncertainty } : {}), ...(by_value ? { by_value } : {}) });
@@ -73,11 +80,11 @@ export const DERIVATION_RULES = deepFreeze({
   'regime.rf19.riferimento_normativo': rule('Riferimento normativo del riepilogo senza IVA: il regime forfettario.', 'Legal reference of the non-VAT summary line: the flat-rate scheme.', GUIDA_FE, 'S'),
   'regime.rf01.vat_default_rate': rule('Aliquota IVA predefinita del profilo aziendale.', 'The default VAT rate of the company profile.', 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art16', 'V'),
   'regime.rf01.esigibilita_default': rule('Esigibilità IVA predefinita del profilo aziendale (immediata o differita).', 'The default VAT chargeability of the company profile (immediate or deferred).', XSD, 'V'),
-  'social_security.inps_recharge': rule('Rivalsa INPS 4% della Gestione separata, addebitata al cliente come previsto dal profilo, senza IVA (N2.2).', 'The 4% Gestione separata INPS recharge, charged to the customer as the profile says, without VAT (N2.2).', L_662_1996_ART_1, 'S'),
+  'social_security.inps_recharge': rule('Rivalsa INPS 4% della Gestione separata, addebitata al cliente come previsto dal profilo, senza IVA, nella Natura delle prestazioni su cui è calcolata.', 'The 4% Gestione separata INPS recharge, charged to the customer as the profile says, without VAT, in the Natura of the services it is charged on.', L_662_1996_ART_1, 'S'),
   'social_security.cassa': rule('Contributo integrativo della cassa professionale, con l\'aliquota indicata nel profilo (da verificare con la cassa).', 'The professional fund\'s integrativo contribution, at the rate in the profile (to check with the fund).', L_190_2014, 'S'),
   'social_security.encoding': rule('La rivalsa INPS è indicata nel blocco Dati cassa previdenziale (TC22), come nello strumento web dell\'Agenzia; in alternativa come riga.', 'The INPS recharge goes in the pension-fund block (TC22), as in the Agenzia web tool; alternatively as a line.', GUIDA_FE, 'U', 'U-06', {
     cassa_block: t('La rivalsa INPS è indicata nel blocco Dati cassa previdenziale (TC22), come nello strumento web dell\'Agenzia.', 'The INPS recharge goes in the pension-fund block (TC22), as in the Agenzia web tool.'),
-    line: t('Su scelta dell\'azienda la rivalsa INPS è una riga della fattura (senza IVA, N2.2) invece del blocco cassa TC22.', 'As the company chose, the INPS recharge is an invoice line (no VAT, N2.2) instead of the TC22 cassa block.'),
+    line: t('Su scelta dell\'azienda la rivalsa INPS è una riga della fattura (senza IVA, nella Natura delle prestazioni) invece del blocco cassa TC22.', 'As the company chose, the INPS recharge is an invoice line (no VAT, in the Natura of the services) instead of the TC22 cassa block.'),
   }),
   'social_security.base': rule('Base della rivalsa: i compensi. Il bollo addebitato al cliente è escluso, salvo diversa scelta.', 'Recharge base: the fees. The stamp duty recharged to the customer is excluded unless chosen otherwise.', L_662_1996_ART_1, 'U', 'U-19', {
     false: t('Base della rivalsa: i compensi. Il bollo addebitato al cliente è escluso.', 'Recharge base: the fees. The stamp duty recharged to the customer is excluded.'),
@@ -113,6 +120,26 @@ export const DERIVATION_RULES = deepFreeze({
   'line.expense_reimbursement_analytic': rule('Rimborso spese analitico: fuori dai ricavi e dalle soglie solo se la spesa è stata pagata con mezzi tracciabili.', 'Analytic expense reimbursement: outside revenue and the thresholds only when the expense was paid by traceable means.', RISPOSTA_213_2026, 'V'),
   'delivery.recipient_code': rule('Codice destinatario: il canale del cliente, 0000000 con PEC o senza canale, XXXXXXX per i clienti esteri.', 'Recipient code: the customer\'s channel, 0000000 with a PEC or no channel, XXXXXXX for foreign customers.', ALLEGATO_A, 'V'),
   'delivery.sdi_blocked_health': rule('Prestazione sanitaria a un privato: la fattura non può passare dallo SdI ed è emessa solo in PDF o su carta.', 'Health service to a private patient: the invoice cannot go through SdI and is issued as PDF or paper only.', DLGS_81_2025_ART_2, 'V', 'U-18'),
+  // RF01 professionals and companies, and the forfettario's EU services (PR-17)
+  'withholding.professional': rule('Ritenuta d\'acconto sui compensi di lavoro autonomo: l\'attività è professionale e il cliente è un sostituto d\'imposta. Tipo e aliquota dal profilo. La ritenuta non riduce il totale del documento, ma solo l\'importo da pagare.', 'Withholding on self-employment fees: the activity is professional and the customer is a withholding agent. Type and rate from the profile. The withholding does not reduce the document total, only the amount payable.', DPR_600_1973_ART_25, 'V'),
+  'withholding.causale': rule('Causale pagamento della ritenuta: A (lavoro autonomo abituale), il codice della Certificazione Unica, salvo diversa scelta nel profilo.', 'Withholding payment reason: A (regular self-employment), the Certificazione Unica code, unless the profile says otherwise.', XSD, 'U', 'U-13'),
+  'withholding.base': rule('Base della ritenuta: i compensi, cioè le righe che sono ricavi, senza le somme escluse (N1) e il rimborso del bollo; più il contributo cassa quando il profilo lo assoggetta a ritenuta (Ritenuta = SI sul blocco cassa).', 'Withholding base: the fees, that is the lines that are revenue, without excluded amounts (N1) and the stamp-duty recharge; plus the cassa contribution when the profile makes it subject to withholding (Ritenuta = SI on the cassa block).', DPR_600_1973_ART_25, 'S'),
+  'withholding.customer_not_agent': rule('Nessuna ritenuta: il cliente non è un sostituto d\'imposta (un privato, un soggetto estero, o un cliente indicato così nella sua scheda).', 'No withholding: the customer is not a withholding agent (a private person, a foreign party, or a customer marked so in its record).', DPR_600_1973_ART_25, 'V'),
+  'withholding.override': rule('Ritenuta impostata per questa fattura (per esempio sulle provvigioni di un agente, art. 25-bis DPR 600/1973), al posto di quella eventualmente prevista dal profilo.', 'Withholding set for this invoice (for example on an agent\'s commissions, art. 25-bis DPR 600/1973), in place of any default from the profile.', DPR_600_1973_ART_25_BIS, 'V'),
+  'withholding.no_fees': rule('Nessuna ritenuta: la fattura non ha compensi (righe che sono ricavi, senza le somme escluse N1 e i rimborsi spese pagati con mezzi tracciabili), quindi non c\'è una base su cui calcolarla.', 'No withholding: the invoice has no fees (revenue lines, other than excluded N1 amounts and expenses reimbursed after traceable payment), so there is no base to compute it on.', DPR_600_1973_ART_25, 'S'),
+  'social_security.inps_recharge_withholding': rule('La rivalsa INPS 4% della Gestione separata fa parte del compenso: è nella base della ritenuta (Ritenuta = SI sul blocco TC22), anche se il profilo non la assoggetta.', 'The 4% Gestione separata INPS recharge is part of the fee: it is in the withholding base (Ritenuta = SI on the TC22 block), even though the profile does not make it subject.', L_662_1996_ART_1, 'S'),
+  'social_security.cassa_professional': rule('Contributo della cassa professionale, o rivalsa INPS 4% della Gestione separata, nel blocco Dati cassa previdenziale: aliquota dal profilo, IVA delle prestazioni su cui è calcolato (un blocco per aliquota e Natura). Le somme escluse (N1) non sono nella base.', 'The professional fund contribution, or the 4% Gestione separata INPS recharge, in the pension-fund block: the profile rate, and the VAT of the services it is charged on (one block per rate and Natura). Excluded amounts (N1) are not in the base.', ALLEGATO_A, 'S'),
+  'issuer.rea': rule('Dati di iscrizione al REA del cedente (ufficio, numero, capitale, socio unico, liquidazione), presi dal profilo: obbligatori per le società iscritte nel Registro delle Imprese.', 'The issuer\'s REA registration (office, number, capital, sole shareholder, liquidation), taken from the profile: required for companies in the Registro delle Imprese.', CC_ART_2250, 'V'),
+  'vat.reverse_charge_annotation': rule('Inversione contabile (Natura N6): fattura senza IVA verso un\'impresa italiana, con l\'annotazione "Inversione contabile" e la norma nel riferimento normativo; il cliente integra la fattura con l\'IVA.', 'Reverse charge (Natura N6): an invoice without VAT to an Italian business, with the "Inversione contabile" annotation and the norm in the legal reference; the customer self-assesses the VAT.', DPR_633_1972_ART_17, 'S'),
+  'regime.rf19.eu_services_nature': rule('Servizi a imprese UE: Natura N2.2, come per ogni operazione del forfettario, salvo diversa scelta (N2.1).', 'Services to EU businesses: Natura N2.2, as for every flat-rate operation, unless chosen otherwise (N2.1).', GUIDA_COMP, 'U', 'U-05', {
+    'N2.2': t('Servizi a imprese UE: Natura N2.2, come per ogni operazione del forfettario (indicazione generale dell\'Agenzia).', 'Services to EU businesses: Natura N2.2, as for every flat-rate operation (the Agenzia\'s general instruction).'),
+    'N2.1': t('Su scelta dell\'azienda i servizi a imprese UE usano la Natura N2.1 (non soggette per carenza di territorialità, art. 7-ter DPR 633/1972; dal 2027 nel Testo unico IVA).', 'As the company chose, services to EU businesses use Natura N2.1 (not subject, outside the territory, art. 7-ter DPR 633/1972; from 2027 in the TU IVA).'),
+  }),
+  'regime.rf19.eu_services_riferimento_normativo': rule('Riferimento normativo del riepilogo N2.1: servizi non soggetti per carenza di territorialità (art. 7-ter DPR 633/1972; dal 2027 nel Testo unico IVA), invece del regime forfettario.', 'Legal reference of the N2.1 summary line: services not subject because outside the territory (art. 7-ter DPR 633/1972; from 2027 in the TU IVA), instead of the flat-rate scheme.', DPR_633_1972_ART_7_TER, 'S'),
+  'regime.rf19.eu_reverse_charge_wording': rule('Servizi a imprese UE: una terza Causale "Inversione contabile" (art. 21 c. 6-bis DPR 633/1972; dal 2027 nel Testo unico IVA), da confermare con il commercialista.', 'Services to EU businesses: a third Causale "Inversione contabile" (art. 21 c. 6-bis DPR 633/1972; from 2027 in the TU IVA), to confirm with the commercialista.', DPR_633_1972_ART_21, 'U', 'U-20', {
+    true: t('Servizi a imprese UE: una terza Causale "Inversione contabile" (art. 21 c. 6-bis DPR 633/1972; dal 2027 nel Testo unico IVA), da confermare con il commercialista.', 'Services to EU businesses: a third Causale "Inversione contabile" (art. 21 c. 6-bis DPR 633/1972; from 2027 in the TU IVA), to confirm with the commercialista.'),
+    false: t('Su scelta dell\'azienda la dicitura "Inversione contabile" non è stampata sui servizi a imprese UE.', 'As the company chose, the "Inversione contabile" wording is not printed on services to EU businesses.'),
+  }),
   'customer.foreign_consumer_placeholder': rule('Consumatore estero senza codice fiscale: IdCodice e CodiceFiscale usano il segnaposto impostato dall\'azienda.', 'Foreign consumer with no tax ID: IdCodice and CodiceFiscale use the placeholder the company set.', 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_compilazione-fe-esterometro-v1-10_aprile_2025', 'U', 'U-22'),
 } satisfies Record<string, RuleDefinition>);
 export type DerivationRuleId = keyof typeof DERIVATION_RULES;
@@ -123,12 +150,15 @@ export function ruleExplanation(definition: RuleDefinition, value: unknown): Bil
   return (key !== undefined ? definition.by_value?.[key] : undefined) ?? definition.explanation;
 }
 
-/** Builds a `defaults_applied` entry from the rule catalogue. */
-export function defaultApplied(ruleId: DerivationRuleId, pointer: string, extra: { value?: unknown; setting?: DefaultAppliedSetting; uncertainty?: UncertaintyId } = {}): DefaultApplied {
+/**
+ * Builds a `defaults_applied` entry from the rule catalogue. `source_url` overrides the rule's source
+ * with the rule pack's for the invoice date (for example the TU IVA from 2027).
+ */
+export function defaultApplied(ruleId: DerivationRuleId, pointer: string, extra: { value?: unknown; setting?: DefaultAppliedSetting; uncertainty?: UncertaintyId; source_url?: string } = {}): DefaultApplied {
   const definition: RuleDefinition = DERIVATION_RULES[ruleId];
   const uncertainty = extra.uncertainty ?? definition.uncertainty;
   return {
-    pointer, rule: ruleId, explanation: ruleExplanation(definition, extra.setting ? extra.setting.value : extra.value), source_url: definition.source_url, confidence: definition.confidence,
+    pointer, rule: ruleId, explanation: ruleExplanation(definition, extra.setting ? extra.setting.value : extra.value), source_url: extra.source_url ?? definition.source_url, confidence: definition.confidence,
     ...(extra.value !== undefined ? { value: extra.value } : {}),
     ...(uncertainty ? { uncertainty } : {}),
     ...(extra.setting ? { setting: extra.setting } : {}),

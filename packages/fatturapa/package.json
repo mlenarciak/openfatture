@@ -1,0 +1,38 @@
+{
+  "name": "@openfatture/fatturapa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./render": "./src/render.ts",
+    "./test-mode": "./src/test-mode.ts",
+    "./validate": "./src/validate.ts",
+    "./validate-xsd": "./src/validate-xsd.ts",
+    "./validate-l1": "./src/validate-l1.ts",
+    "./schema-select": "./src/schema-select.ts",
+    "./transmission-profile": "./src/transmission-profile.ts",
+    "./filename": "./src/filename.ts",
+    "./references": "./src/references.ts",
+    "./rules": "./src/rules.ts",
+    "./xml": "./src/xml.ts",
+    "./references/*": "./references/*",
+    "./catalogue/sdi-rules.json": "./catalogue/sdi-rules.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "fixtures:gen": "tsx scripts/gen-fixtures.ts",
+    "fixtures:check": "tsx scripts/gen-fixtures.ts --check",
+    "catalogue:gen": "tsx scripts/gen-catalogue.ts",
+    "catalogue:check": "tsx scripts/gen-catalogue.ts --check"
+  },
+  "dependencies": {
+    "@openfatture/domain": "*",
+    "libxml2-wasm": "0.7.2"
+  },
+  "devDependencies": {
+    "fast-check": "4.10.2"
+  }
+}

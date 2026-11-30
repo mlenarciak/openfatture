@@ -107,7 +107,7 @@ The profile has two tiers (UX-01):
 
 - forfettario ⇒ RF19 and an individual; ordinario ⇒ an individual; società ⇒ any other legal form;
 - RF02 is recognised and refused with `regime.rf02.not_supported`. Other regimes give `regime.not_supported`, and RF21 is not accepted;
-- REA and PEC are required only for the Registro Imprese forms;
+- REA and PEC are required only for the Registro Imprese forms, and a studio associato has no REA (`profile.rea.not_applicable`);
 - a studio associato is professional: withholding and a cassa block are allowed. The profile's default withholding, the cassa block and the 4% INPS recharge are refused for businesses, in both regimes (withholding on agents' commissions, art. 25-bis DPR 600/1973, is set per invoice);
 - an individual's withholding is RT01, never RT02 (a studio associato may use either);
 - the cassa type follows the social-security scheme: TC22 for Gestione separata (the INPS 4% recharge, exactly `4.00`), or the enrolled cassa. The forfettario INPS recharge needs Gestione separata;
@@ -138,28 +138,29 @@ The [U] settings have no hidden defaults:
 
 ## Invoices (`src/invoice`)
 
-The regime-aware engine behind drafts, previews and finalize (PR-09). It is pure and deterministic: the API, the SDK preview, the CLI and the browser demo run the same code.
+The regime-aware engine behind drafts, previews and finalize (PR-09, PR-17). It is pure and deterministic: the API, the SDK preview, the CLI and the browser demo run the same code.
 
 ### Model (`model.ts`)
 
 - `invoiceInputSchema` is the **canonical input**, what a client writes (and what `invoiceToInput` returns). It is strict, and its JSON Schema is the one the OpenAPI and SDK request types come from. The request body may also be an `Invoice` sent back (see Round trips): `derive()` strips its output-only fields before it applies the schema, so an API handler passes the raw body to `derive()` and never validates it with `invoiceInputSchema` itself. The canonical input has:
   - `type` (`invoice`, `credit_note`, `debit_note`) and `document_type` (TD01, TD24, TD04, TD05);
   - the customer (a saved `cus_…` or an inline party), `date`, `series` (1 to 10 letters, digits, `_` or `-`) and `lines`;
-  - the per-invoice `overrides`: `stamp_duty.charge_customer`, `social_security.recharge` and an explicit `withholding` (the same shape as `Invoice.overrides`);
+  - the per-invoice `overrides`: `stamp_duty.charge_customer`, `social_security.recharge` and an explicit `withholding` (RF01: it replaces the professional's default, one entry per type; `[]` for none), with the same shape as `Invoice.overrides`;
   - `expected_total` (a request-only check, never stored), `payment`, `notes`, `related_document`, the typed `references` and `altri_dati_gestionali`;
   - `fatturapa_overrides`, an allowlist (any other block is `override_path_not_allowed`). The blocks are typed with the XML renderer (PR-13); until then a block is refused with `derivation.feature_pending`.
 - Amounts are decimal strings. `unit_price` may be negative (an advance deduction or a discount line). A zero-rate line needs a Natura (00400), and a positive rate refuses one (00401).
 - Limits: at most 500 lines, and 256 KB of JSON for the document (its canonical input), else `invoice_too_large`. A request is refused before parsing above 512 KB.
 - `Invoice` is the derived document.
-  - Each line has its `PrezzoTotale` (`amount`), `vat_source` and `counts_as_revenue`. Derived lines carry `derived: true` and `derived_by`.
+  - Each line has its `PrezzoTotale` (`amount`), `vat_source`, `counts_as_revenue` and `withholding` (true when it is in the withholding base, DettaglioLinee/Ritenuta = SI; false otherwise, on every line). Derived lines carry `derived: true` and `derived_by`.
   - `notes[]` holds the derived diciture, then the client's notes as written; each note has its `causale` elements (sanitised to Latin-1, at most 200 characters each).
-  - The invoice also has `customer` (as the input gave it) and `customer_details`, `social_security[]`, `stamp_duty`, `vat_summary[]`, `totals` with the signed `revenue_effect`, `delivery`, `customer_tax_ids`, `sdi_blocked`, `overrides`, `rules_version` and `derivation_fingerprint`.
+  - The invoice also has `customer` (as the input gave it) and `customer_details`, `social_security[]`, `withholding_taxes[]` (type, rate, base, amount, causale), `stamp_duty`, `vat_summary[]`, `totals` with the signed `revenue_effect` and `amount_payable` (ImportoPagamento = total − withholding), `delivery`, `customer_tax_ids`, `sdi_blocked`, `issuer_rea`, `overrides`, `rules_version` and `derivation_fingerprint`.
 
 #### Round trips (JSON Merge Patch, API-02)
 
 - `invoiceToInput(invoice)` gives the **canonical input**: only what a client writes. Derived lines and notes are left out, a defaulted `vat` is left out (so it follows a profile change), and the date is left out when it was today's. Apply a Merge Patch to it.
-- The `Invoice` itself is accepted too (a GET representation, or a Merge Patch applied to it). `derive()` strips derived lines and notes with a `line.derived_stripped` warning, and ignores the output-only fields (`INVOICE_OUTPUT_FIELDS`, `LINE_OUTPUT_FIELDS`, a note's `causale`, `payment.amount`). A line's `amount` or `counts_as_revenue` that differs from the computed one gets `line.output_field_ignored`.
+- The `Invoice` itself is accepted too (a GET representation, or a Merge Patch applied to it). `derive()` strips derived lines and notes with a `line.derived_stripped` warning, and ignores the output-only fields (`INVOICE_OUTPUT_FIELDS`, `LINE_OUTPUT_FIELDS`, a note's `causale`, `payment.amount`). A line's `amount`, `counts_as_revenue` or `withholding` that differs from the computed one gets `line.output_field_ignored`. The withholding base is not editable per line: use `overrides.withholding`.
 - **A value you send always wins.** A `vat` or `date` is explicit, unless its round-trip marker (`vat_source: 'default' | 'regime'`, `date_source: 'today'`) says it was defaulted and it still equals the default. So an edited VAT rate or date is never replaced, and a refused VAT (for example 22% on a forfettario line) is kept, so it is refused again.
+  - A forfettario line marked `regime` floats when its VAT is a regime VAT of the customer the representation was derived for (its `customer_details`) or of the current one: N2.2, and N2.1 too for an EU business (U-05). So a draft sent back follows a change of customer (IT, EU, outside the EU) or of U-05, as the canonical input does. To keep a different Natura on such a line, send `vat_source: 'input'`.
 - Both ways derive to the same invoice: `derive(derive(x)) = derive(x)`, checked by a fast-check property.
 - **Except for a floating date on a later day.** A draft dated today (`date_source: 'today'`) follows today only while its date is still today. Sent back on a later day, the representation keeps its old date, now fixed (`date_source: 'input'`), with a `date.pinned` warning, because an unchanged old date and a date the client edited look the same. `invoiceToInput()` leaves the date out, so the canonical input is dated the new today. To keep a draft floating, patch the canonical input, or remove `date` from the representation.
 
@@ -181,7 +182,7 @@ These are the SdI algorithms, with zero tolerance:
 4. the recharge line (never by default on a credit note: every amount there is a credit to the customer, so the note's own duty stays with the issuer, U-14);
 5. the final social security, which includes the recharge line when U-19 says so;
 6. riepilogo and totals;
-7. withholding;
+7. withholding (RF01);
 8. the `expected_total` check (`total_mismatch` with the breakdown).
 
 What it derives:
@@ -195,8 +196,19 @@ What it derives:
   - A health professional invoicing a private patient gets `sdi_blocked` (`paper_health`). With a health cassa and the health question unanswered, an invoice to a private patient is `delivery.health_question_pending` (U-18).
   - A foreign consumer with no tax ID gets the company's U-22 placeholder.
   - Delivery codes: a channel code, `0000000` or `XXXXXXX`.
-- **RF01:** the profile's default rate and esigibilità, Natura on zero-rate lines, and the stamp duty per the profile's `stamp_duty_policy` (absorbed by default; an N1 recharge line when charged).
-- **Not derived yet, refused with `derivation.feature_pending`** (`params.feature`, `params.planned_in`): RF01 withholding, cassa and N6.x reverse charge, and forfettario invoices to EU businesses (U-05, U-20), all PR-17; verbatim `fatturapa_overrides` (PR-13).
+  - The recharge or cassa follows the Natura of the services it is charged on: one block per Natura (N2.2, or N2.1), and an explicit N1 line counts in the regime's block, as before.
+  - **Services to a business in another EU country** (`advisories-eu.ts`, FISC-04), by a professional: every defaulted line takes the profile's `eu_services_nature` (N2.2 by default, N2.1 selectable: U-05), and so does the recharge or cassa charged on those lines; a block in the U-05 Natura records it too. The stamp-duty recharge line keeps its U-02 Natura (N2.2 or N1) even when U-05 is N2.1. An N2.1 riepilogo cites art. 7-ter DPR 633/1972 (`eu_services_riferimento_normativo` of the rule pack) instead of the regime. A third Causale "Inversione contabile" is printed unless `eu_services_reverse_charge_note` is off (U-20, reviewer-unverified; recorded either way). `validateL3` adds the VIES registration advisory (unless `cockpit.vies_registered` is true; "register first" when it is false) and the Intrastat services advisory. A business-activity forfettario gets none of this: its invoice is refused (below).
+- **RF01** (`derive-rf01.ts`): the profile's default rate and esigibilità, Natura on zero-rate lines, and the stamp duty per the profile's `stamp_duty_policy` (absorbed by default; an N1 recharge line when charged). Also (PR-17):
+  - **Withholding** (FISC-03) only when the activity is professional (a studio associato always is) **and** the customer is a withholding agent: its `is_withholding_agent`, else the default of its type (`it_business`, `it_entity` such as a condominium, and PA yes; `it_individual` and foreign parties no). Type (RT01/RT02), rate and CausalePagamento come from `ordinario.withholding` (the causale is U-13, default `A`). A sole trader never gets a default withholding. A professional who invoices a withholding agent with no withholding in the profile gets `withholding.not_configured`.
+  - The **base** is the fees: the client's lines that are revenue, without excluded amounts (N1), traceable analytic reimbursements and the stamp-duty recharge, plus a cassa block with Ritenuta = SI. Those lines carry `withholding: true`. `ImportoTotaleDocumento` is not reduced; `totals.amount_payable` and `payment.amount` (ImportoPagamento) are the total minus the withholding. With no fee (only N1 amounts or traceable reimbursements) there is no DatiRitenuta and no cassa block (`withholding.no_fees` in `defaults_applied`).
+  - `overrides.withholding` replaces the default for one invoice: for example an agent's commissions (each entry's rate applies to the whole base, so give the effective rate for a reduced base), or `[]` for none. Each rate is above 0 (`invalid_rate_zero`), one entry per type (`withholding.duplicate_type`). The type must fit the issuer (`withholding.type_mismatch`: RT01 for a natural person, RT02 for a company with legal personality or a cooperative; `withholding.type_unusual` for RT01 on a partnership, an association or another entity; a studio associato may use either). Toward a customer that is not a withholding agent it gets `withholding.override_customer_not_agent`, with no fee `withholding.no_fees`, and a withholding above the document total is `withholding.exceeds_total`.
+  - The **professional's cassa** (`ordinario.cassa`, or TC22 for the 4% INPS recharge): one DatiCassaPrevidenziale block per VAT rate and Natura of the fees, at the profile rate. With a withholding on the invoice, `Ritenuta = SI` on the block: always for the TC22 recharge, which is part of the fee; for an order cassa's contributo integrativo only with `withholding_on_cassa`. `overrides.social_security.recharge: false` turns it off; `true` requires it, and without `ordinario.cassa` it is `social_security.recharge_not_available` (`reason: 'rf01_profile'`, `profile_pointer: '/ordinario/cassa'`): add the cassa or the 4% INPS recharge in the profile first. Unlike RF19, `true` never adds a recharge the profile does not have.
+  - **REA:** `issuer_rea` comes from the profile; a legal form in the Registro delle Imprese without one is `profile.rea.required`. A studio associato never carries one.
+  - **Reverse charge (N6.x):** only toward an Italian business (`it_business`), which self-assesses the VAT; any other customer is `vat.reverse_charge_customer_not_taxable`. The line's `legal_reference` (the norm, for the riepilogo RiferimentoNormativo) is required (`vat.reverse_charge_reference_required`: the example norm comes from the rule pack by invoice date, and from 2027 the message names no DPR 633/1972 article, `reason: 'tu_iva'`), and the invoice gets the "Inversione contabile" Causale, whose `source_url` comes from the rule pack. An N6.x group with EsigibilitaIVA S is refused (00420).
+- **Not derived yet, refused with `derivation.feature_pending`** (`params.feature`, `params.planned_in`: a PR ID such as `PR-13`, or a backlog item of the roadmap §8.3 such as `BL-01`):
+  - a business-activity forfettario's invoice to an EU business (`rf19_eu_b2b_business`, BL-01: goods and services carry different annotations, and the engine cannot tell them apart yet);
+  - an RF01 line with no VAT toward a business abroad (`rf01_foreign_business_vat`, BL-02, at `/lines/{i}/vat`): services are usually not subject (N2.1) and goods to an EU business non-taxable (N3.2), never the profile rate, so give the line's VAT;
+  - verbatim `fatturapa_overrides` (PR-13).
 - A TD01 or TD24 total must be greater than 0 (`total_not_positive`). A total beyond 11 integer digits is `totals.amount_out_of_range`: `derive()` never throws on a schema-valid input.
 - `solveTargetTotal(input, context, target)` solves for the unit price of a single-line draft (the reverse calculator). It parses the input once and probes only the totals; `ok` is true only when the solved invoice has no errors. Otherwise it returns `target_total_unreachable` with the nearest totals, or the first error.
 - `isDerivationStale(invoice, context)` is true when the profile, customer, rule pack, register choices or `rules_version` (the SdI rule set of today plus the adapter's allowance) changed since the derivation, or when a draft dated today is read on a later day.
@@ -225,6 +237,7 @@ const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context)
   - an absorbed or social-security-triggered stamp duty;
   - N1 lines;
   - the forfettario revenue-cap and immediate-exit thresholds;
+  - a forfettario's services to an EU business: VIES registration and the Intrastat services list;
   - the health block;
   - the 2027 wording banner;
   - every other [U] default or non-default choice (for example U-01 `dual_citation` or U-04 `exclude`), until the commercialista marks it verified. Only U-04's default, whose guard is the explanation, stays quiet unless it decides the outcome;

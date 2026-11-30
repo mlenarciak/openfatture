@@ -42,6 +42,7 @@ export const IT_2027: RulePack = deepFreeze({
     coefficient_groups: p(COEFFICIENT_GROUPS, SOURCES.TUIR_2026, 'V', { note: { it: 'Ancora per ATECO 2007 (TUIR art. 235 c. 6).', en: 'Still keyed on ATECO 2007 (TUIR art. 235 c. 6).' } }),
     substitute_tax_f24_codes: p({ first_advance: '1790', second_advance: '1791', balance: '1792' }, SOURCES.REDDITI_PF_2026_LM, 'S'),
     advance_thresholds: p({ none_below: '51.65', single_payment_below: '257.52' }, SOURCES.RIS_93E_2019, 'S'),
+    eu_services_riferimento_normativo: p('Operazione non soggetta art. 7-ter DPR 633/1972', SOURCES.TU_IVA_2026, 'U', { uncertainty: 'U-05', note: { it: 'Dal 2027 il TU IVA (D.Lgs. 10/2026) rinumera l\'art. 7-ter (artt. 17-23): il riferimento resta quello del 2026 finché il commercialista non lo verifica.', en: 'From 2027 the TU IVA (D.Lgs. 10/2026) renumbers art. 7-ter (arts. 17-23): the reference stays the 2026 one until the commercialista verifies it.' } }),
     wording: {
       regime: p({ keep_2026_wording: WORDING_2026.regime, dual_citation: WORDING_2027_DUAL_CITATION.regime }, SOURCES.GUIDA_FE, 'U', { uncertainty: 'U-01', note: U01_NOTE }),
       no_withholding_c67: p({ keep_2026_wording: WORDING_2026.no_withholding_c67, dual_citation: WORDING_2027_DUAL_CITATION.no_withholding_c67 }, SOURCES.GUIDA_FE, 'U', { uncertainty: 'U-01', note: U01_NOTE }),
@@ -73,6 +74,8 @@ export const IT_2027: RulePack = deepFreeze({
 
   vat: {
     rates: p(['22.00', '10.00', '5.00', '4.00'], SOURCES.TU_IVA_2026, 'S'),
+    reverse_charge_reference_example: p(null, SOURCES.TU_IVA_2026, 'S', { note: { it: 'Dal 2027 l\'inversione contabile è nel TU IVA (D.Lgs. 10/2026); l\'articolo del subappalto edile non è verificato, quindi il messaggio non suggerisce un articolo.', en: 'From 2027 reverse charge is in the TU IVA (D.Lgs. 10/2026); the construction-subcontracting article is not verified, so the message suggests none.' } }),
+    reverse_charge_annotation: p('Inversione contabile', SOURCES.TU_IVA_2026, 'S', { note: { it: 'Dal 2027 il TU IVA (D.Lgs. 10/2026) rinumera gli artt. 17 e 21 DPR 633/1972; l\'annotazione "inversione contabile" resta.', en: 'From 2027 the TU IVA (D.Lgs. 10/2026) renumbers arts. 17 and 21 DPR 633/1972; the "inversione contabile" annotation stays.' } }),
   },
 
   sdi: p(SDI_RULE_SETS, SOURCES.SDI_1_8_5, 'V'),

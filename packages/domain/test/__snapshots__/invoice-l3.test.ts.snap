@@ -2,7 +2,7 @@
 
 exports[`L3 advisories (plan §3.5) > explains a non-default choice as the choice in effect (snapshot) 1`] = `
 [
-  "/social_security/0/encoding: As the company chose, the INPS recharge is an invoice line (no VAT, N2.2) instead of the TC22 cassa block. (U-06: Encoding of the 4% INPS recharge: TC22 cassa block or a line; to confirm with the commercialista)",
+  "/social_security/0/encoding: As the company chose, the INPS recharge is an invoice line (no VAT, in the Natura of the services) instead of the TC22 cassa block. (U-06: Encoding of the 4% INPS recharge: TC22 cassa block or a line; to confirm with the commercialista)",
   "/social_security/0/base: As the company chose, the recharge base includes the stamp duty recharged to the customer. (U-19: Is the recharged stamp duty part of the recharge or cassa base?; to confirm with the commercialista)",
   "/lines/2/vat/nature: Natura of the stamp-duty recharge line: N1, an amount excluded from the VAT base (art. 15 DPR 633/1972). (U-02: Natura of the stamp-duty recharge line; to confirm with the commercialista)",
 ]
@@ -10,7 +10,7 @@ exports[`L3 advisories (plan §3.5) > explains a non-default choice as the choic
 
 exports[`L3 advisories (plan §3.5) > explains a non-default choice as the choice in effect (snapshot) 2`] = `
 [
-  "/social_security/0/encoding: Su scelta dell'azienda la rivalsa INPS è una riga della fattura (senza IVA, N2.2) invece del blocco cassa TC22. (U-06: Codifica della rivalsa INPS 4%: blocco cassa TC22 o riga; da verificare con il commercialista)",
+  "/social_security/0/encoding: Su scelta dell'azienda la rivalsa INPS è una riga della fattura (senza IVA, nella Natura delle prestazioni) invece del blocco cassa TC22. (U-06: Codifica della rivalsa INPS 4%: blocco cassa TC22 o riga; da verificare con il commercialista)",
   "/social_security/0/base: Su scelta dell'azienda la base della rivalsa comprende anche il bollo addebitato al cliente. (U-19: Il bollo addebitato entra nella base della rivalsa o della cassa?; da verificare con il commercialista)",
   "/lines/2/vat/nature: Natura della riga di rimborso del bollo: N1, somma esclusa dalla base imponibile (art. 15 DPR 633/1972). (U-02: Natura della riga di rimborso dell'imposta di bollo; da verificare con il commercialista)",
 ]

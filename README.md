@@ -98,6 +98,7 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `npm run sdi:check` | Offline official-source checks and integration readiness report; never sends fiscal data |
 | `npm run sdi:certificates -- --help` | Read-only certificate, key-match, CA-chain and TEST-peer verification; no network requests |
 | `npm run test:integration` | Offline XML/SMTS tests; Python 3.10+, `scripts/sdi-requirements.txt` and npm dependencies required for full coverage |
+| `npm run fatturapa:oracle` | Python lxml checks every `packages/fatturapa` fixture against XSD 1.2.3 and 1.2.4 ([packages/fatturapa/README.md](packages/fatturapa/README.md#fixtures-and-the-ci-oracle)) |
 | `npm run infra:synth -- -c stage=dev` | Generate CloudFormation locally |
 | `npm run infra:diff -- -c stage=dev` | Review target-account changes |
 | `npm run provision -- --company-file ./company.json --subject <sub>` | Create initial production company/membership; requires `TABLE_NAME` and AWS credentials |
@@ -109,6 +110,7 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `apps/api` | Fastify service, Lambda adapter, local/DynamoDB persistence, authorization |
 | `apps/sdi-gateway` | TEST-only SOAP callback receiver, pinned official WSDL/XSD and isolated durable inbox |
 | `packages/domain` | Fiscal vocabulary: code lists, decimal money, identifiers, parties, fiscal profiles, sanitiser; the legacy request contracts |
+| `packages/fatturapa` | FatturaPA renderer, vendored XSD 1.2.3/1.2.4, WebAssembly XSD validation and the SdI-equivalent L1 checks |
 | `infra` | Retained data/identity stack, application stack and optional SdI TEST gateway |
 | `docs` | Company onboarding, integration research and AWS review |
 | `docs/references/sdicoop` | Official v1.5 protocol schemas/WSDL and source checksums |
