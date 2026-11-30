@@ -72,8 +72,11 @@ with an existing provider</h2>
 <ol type="1">
 <li>Ask your chosen accredited provider for its seven-character
 recipient code and its connection requirements. Confirm that it supports
-your intended API workflow. The included Fatture in Cloud adapter
-currently only reads the company list.</li>
+your intended API workflow. OpenFatture has no provider connector yet.
+Fatture in Cloud is not a provider route: OpenFatture never calls its
+API (<a
+href="https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md">ADR-0012</a>),
+and migration from it is file-based only.</li>
 <li>Ask the person authorized for your company to sign in to <a
 href="https://ivaservizi.agenziaentrate.gov.it/">Fatture e
 Corrispettivi</a>. Use the company's authorized access role and select

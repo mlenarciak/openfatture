@@ -7,9 +7,11 @@
 <header><strong>openfatture / Integration readiness</strong><nav aria-label="Guide navigation"><a href="/">Back to app</a><a href="/guida.html" lang="it">Guida in italiano</a><a href="/self-hosting-and-sdi.html">Company setup guide</a><a href="/sdi-integration-testing.html" aria-current="page">Before SdI testing</a></nav></header>
 <main id="content" tabindex="-1"><h1 id="before-testing-the-sdi-integration">Before testing the SdI
 integration</h1>
-<p><strong>Decision on 12 November 2026: GO for offline checks; NO-GO
-for outgoing invoice submission, SMTS remote operations, Fatture in
-Cloud sending or fiscal production traffic.</strong> A separate
+<p><strong>Decision on 12 November 2026: GO for offline checks; NO-GO for outgoing invoice submission, SMTS remote operations or fiscal
+production traffic.</strong> OpenFatture never calls the Fatture in
+Cloud API (<a
+href="https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md">ADR-0012</a>);
+migration from Fatture in Cloud is file-based only. A separate
 <strong>incoming TEST receiver is implemented and deployed</strong> in
 the reviewed operator environment. Register/review its test EPRs through
 the authorized accreditation operator, review the revocation gap, then
@@ -57,11 +59,11 @@ flow</td>
 signed request or remote operation</td>
 </tr>
 <tr class="even">
-<td>Fatture in Cloud as provider</td>
+<td>An accredited provider's API</td>
 <td>Your connector creates/maps provider documents, verifies them and
 synchronizes results</td>
-<td>Optional administrator-only company listing, pinned to one local
-tenant; no document writes or send simulation</td>
+<td>No provider connector yet. Fatture in Cloud is not a provider route:
+OpenFatture never calls its API (ADR-0012)</td>
 </tr>
 </tbody>
 </table>
@@ -75,8 +77,8 @@ documentation</a> and <a
 href="https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/">SdICoop
 manuals</a> describe separate contracts.</p>
 <h2 id="what-the-company-must-do">What the company must do</h2>
-<h3 id="if-using-fatture-in-cloud-or-another-accredited-provider">If
-using Fatture in Cloud or another accredited provider</h3>
+<h3 id="if-using-an-accredited-provider">If using an accredited
+provider</h3>
 <ol type="1">
 <li>Choose the actual provider and confirm its company account, API
 permissions, plan and supported test workflow. A provider's accredited
@@ -88,25 +90,24 @@ OpenFatture company ID or a Cognito user ID.</li>
 <li>Authorize the integration with the required provider scopes and
 company permissions. A server-wide token must not become a shared
 credential for unrelated tenants.</li>
-<li>Agree a non-fiscal test boundary with the provider. Fatture in Cloud
-documents <code>options.dry_run=true</code> for send simulation; its
-trial is a standard account, and sending requires a paid plan. Do not
-treat omitted or false <code>dry_run</code> as a harmless test. <a
-href="https://developers.fattureincloud.it/docs/guides/e-invoice-management/">Provider
-test options</a>, <a
-href="https://developers.fattureincloud.it/docs/developer-account/">account
-and plan rules</a>.</li>
+<li>Agree a non-fiscal test boundary with the provider, using its
+documented simulation or test option. Do not treat an omitted or false
+test flag as a harmless test.</li>
 <li>For receiving invoices, obtain the provider's seven-character code
 and register it for the taxpayer in Fatture e Corrispettivi. Coordinate
 the cutover and reception test. Registration changes a real delivery
 preference; do not change it just to run an offline test.</li>
 </ol>
-<p>Fatture in Cloud cannot submit OpenFatture's exported XML as-is. A
-future connector must create the provider document through supported
-APIs and retain the provider's identifiers before verification or
-simulation. Historical XML import is not a sending route. <a
-href="https://developers.fattureincloud.it/docs/guides/externally-generated-xml/">External
-XML rules</a>.</p>
+<p>A provider connector must create the provider document through the
+provider's supported APIs and retain the provider's identifiers before
+verification or simulation. Historical XML import is not a sending
+route. Fatture in Cloud is not one of these providers: its API
+Acceptable Use Policy forbids building a competing product on it, so
+OpenFatture never calls the Fatture in Cloud API (<a
+href="https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md">ADR-0012</a>).
+A company moving from Fatture in Cloud brings its history as files (the
+Fatture in Cloud ZIP export, SdI XML and p7m files) and switches its
+recipient code.</p>
 <h3 id="if-operating-a-direct-sdi-channel">If operating a direct SdI
 channel</h3>
 <ol type="1">
@@ -163,7 +164,7 @@ endpoints IT must distinguish</h2>
 denied</td>
 </tr>
 <tr class="even">
-<td>FIC OAuth grant/token</td>
+<td>Provider API credential</td>
 <td>Access to provider resources</td>
 <td>Explicit local company ↔︎ provider company ↔︎ VAT mapping, valid
 scopes, lifecycle and revocation</td>
@@ -337,8 +338,7 @@ selected adapter.</strong> An isolated incoming TEST gateway is
 implemented and deployed. It safely parses the pinned SOAP/MTOM
 transport, enforces the configured peer boundary and quarantines test
 artifacts. There is no invoice SOAP sender, complete
-notification-to-business-state processor, SMTS worker or FIC document
-connector. The business API's outbox foundations remain unused for
+notification-to-business-state processor, SMTS worker or provider document connector. The business API's outbox foundations remain unused for
 fiscal sending; the gateway has a separate private TEST inbox.</li>
 <li><strong>Not complete:</strong> <strong>Freeze the fiscal
 document.</strong> Keep immutable seller/buyer data, numbering/series,
@@ -395,11 +395,8 @@ handling and quarantined storage; it does not perform fiscal validation
 or update company invoice states. Complete the controlled processing,
 taxpayer mapping and late/out-of-order receipt reconciliation. Other
 provider routes still need their own verified notification token and
-parsing boundary. FIC uses its own signed notification token, not a
-Cognito access token; subscription verification, expiry and re-fetch of
-authoritative resource state also require implementation. <a
-href="https://developers.fattureincloud.it/docs/webhooks/notifications/">FIC
-notifications</a>.</li>
+parsing boundary; subscription verification, expiry and re-fetch of
+authoritative resource state also require implementation.</li>
 <li><strong>Not complete:</strong> <strong>Complete SMTS policy and
 signing.</strong> Current jobs contain only type/date fields; there is
 no inner payload, signed wrapper, service-specific options, qualified
@@ -499,10 +496,10 @@ interoperability <code>not_performed</code>; no outgoing sender</td>
 </tr>
 <tr class="even">
 <td>2 · provider simulation</td>
-<td>Map FIC company/document, create/verify through provider APIs, then
-explicitly use <code>options.dry_run=true</code>; record IDs without
-fiscal delivery</td>
-<td><strong>NO-GO now</strong>; document adapter and approved provider
+<td>Map the provider company/document, create/verify through provider
+APIs, then explicitly use the provider's documented simulation option;
+record IDs without fiscal delivery</td>
+<td><strong>NO-GO now</strong>; provider adapter and approved provider
 account needed</td>
 </tr>
 <tr class="odd">
@@ -731,16 +728,11 @@ manifest and license notice</td>
 </tr>
 <tr class="even">
 <td>Fatture in Cloud</td>
-<td>Current <a
-href="https://developers.fattureincloud.it/docs/guides/e-invoice-management/">e-invoice
-guide</a>, <a
-href="https://developers.fattureincloud.it/docs/basics/company-scoped-methods/">company
-scope</a>, <a
-href="https://developers.fattureincloud.it/docs/webhooks/notifications/">notifications</a>
-and <a
-href="https://developers.fattureincloud.it/docs/basics/limits-and-quotas/">quotas</a></td>
-<td>Read-only company-list adapter; remaining operations are
-requirements</td>
+<td>Not an integration: OpenFatture never calls the Fatture in Cloud API
+(<a
+href="https://github.com/mlenarciak/openfatture/blob/main/docs/adr/0012-no-fatture-in-cloud-api.md">ADR-0012</a>)</td>
+<td>None; the read-only company-list adapter was removed. Migration is
+file-based only</td>
 </tr>
 </tbody>
 </table>

@@ -512,6 +512,8 @@
 
 /* Operator-only channel readiness stays distinct from SMTS and fiscal document states. */
 .integration-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+/* An odd last card spans the row instead of leaving an empty cell (three cards since the FIC card was removed). */
+.integration-grid>.integration-card:last-child:nth-child(odd) {grid-column:1 / -1;}
 .sdi-demo-note {margin-top:25px;}
 .sdi-operator-card {margin-top:25px;--card-spacing:24px;}
 .sdi-operator-heading {display:flex;align-items:flex-start;gap:15px;}
