@@ -1,18 +1,31 @@
 import { Duration, RemovalPolicy, type Stack, aws_apigateway as apigateway, aws_certificatemanager as acm, aws_kms as kms, aws_lambda as lambda, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
 import { PROBLEM_CATALOG, problemType, type ProblemCode } from '../../apps/api/src/v1/errors/catalog.js';
+import { CURRENT_API_VERSION } from '../../apps/api/src/v1/context.js';
 
 /** Stage throttle of the REST API (plan §2.2 "Rate limits", §4.9): 100 requests per second, bursts of 200. */
 export const API_V1_THROTTLE = { rateLimit: 100, burstLimit: 200 } as const;
 /** Per-IP rate rules of the regional WAF ACL `edge`, per 5-minute window (plan §4.9, SEC-05). */
 export const EDGE_RATE_LIMITS = { perIp: 2000, sessionPerIp: 100, windowSeconds: 300 } as const;
+/** The text transformations of the `/v1/session*` scope-down match, in order. */
+export const SESSION_PATH_TRANSFORMATIONS = ['URL_DECODE', 'NORMALIZE_PATH_WIN', 'LOWERCASE'] as const;
 
 /**
  * Problems API Gateway answers itself, before the Lambda runs, in the `/v1` problem shape. A gateway response cannot
  * read `Accept-Language`, so these are in English (the API default) and carry the API Gateway request ID.
+ *
+ * An unrouted path is `MISSING_AUTHENTICATION_TOKEN`, or, when the request carries `Authorization: Bearer …`, a SigV4
+ * parse failure of that header (`INVALID_SIGNATURE`, `EXPIRED_TOKEN` or the 4xx default). This API has no authorizer,
+ * API key, usage plan, request validator, model or resource policy (an infra test keeps it so), so every other 4xx
+ * the gateway raises itself also means that no method matched: the 4xx default is the same 404. Any other gateway
+ * 5xx is an internal error.
  */
 export const EDGE_PROBLEMS: ReadonlyArray<{ id: string; type: apigateway.ResponseType; code: ProblemCode; retryAfter?: number }> = [
   { id: 'RouteNotFound', type: apigateway.ResponseType.MISSING_AUTHENTICATION_TOKEN, code: 'route_not_found' },
   { id: 'ResourceNotFound', type: apigateway.ResponseType.RESOURCE_NOT_FOUND, code: 'route_not_found' },
+  { id: 'SignatureNotFound', type: apigateway.ResponseType.INVALID_SIGNATURE, code: 'route_not_found' },
+  { id: 'ExpiredTokenNotFound', type: apigateway.ResponseType.EXPIRED_TOKEN, code: 'route_not_found' },
+  { id: 'Default4xx', type: apigateway.ResponseType.DEFAULT_4XX, code: 'route_not_found' },
+  { id: 'Default5xx', type: apigateway.ResponseType.DEFAULT_5XX, code: 'internal_error' },
   { id: 'WafBlocked', type: apigateway.ResponseType.WAF_FILTERED, code: 'request_blocked', retryAfter: 60 },
   { id: 'Throttled', type: apigateway.ResponseType.THROTTLED, code: 'rate_limited', retryAfter: 1 },
   { id: 'TooLarge', type: apigateway.ResponseType.REQUEST_TOO_LARGE, code: 'payload_too_large' },
@@ -78,9 +91,13 @@ export function publicApi(scope: Stack, props: PublicApiProps) {
   for (const problem of EDGE_PROBLEMS) {
     api.addGatewayResponse(`Edge${problem.id}`, {
       type: problem.type, statusCode: String(PROBLEM_CATALOG[problem.code].status),
+      // The /v1 headers a static gateway response can carry. A gateway response cannot add `Request-Id` (it carries
+      // `x-amzn-RequestId`, also in the body) and names one origin only: the web origin (the CloudFront URL of a
+      // custom-domain deployment is a fallback address of the same app, and reflecting Origin would open these to all).
       responseHeaders: {
-        'Content-Type': "'application/problem+json'", 'Cache-Control': "'no-store'",
-        'Access-Control-Allow-Origin': `'${props.webOrigin}'`, Vary: "'Origin'",
+        'Content-Type': "'application/problem+json'", 'Cache-Control': "'no-store'", 'Content-Language': "'en'",
+        'OpenFatture-Version': `'${CURRENT_API_VERSION}'`,
+        'Access-Control-Allow-Origin': `'${props.webOrigin}'`, 'Access-Control-Expose-Headers': "'Retry-After, OpenFatture-Version'", Vary: "'Origin'",
         ...(problem.retryAfter ? { 'Retry-After': `'${problem.retryAfter}'` } : {}),
       },
       templates: { 'application/json': edgeProblemTemplate(problem.code) },
@@ -116,9 +133,11 @@ function edgeAcl(scope: Stack, stage: string) {
   const perIp = (limit: number, scopeDownStatement?: wafv2.CfnWebACL.StatementProperty): wafv2.CfnWebACL.StatementProperty => ({
     rateBasedStatement: { limit, evaluationWindowSec: EDGE_RATE_LIMITS.windowSeconds, aggregateKeyType: 'IP', ...(scopeDownStatement ? { scopeDownStatement } : {}) },
   });
-  // The custom domain sends /v1/session…; the execute-api URL (no domain) prefixes the stage name.
+  // The custom domain sends /v1/session…; the execute-api URL (no domain) prefixes the stage name. The path is
+  // decoded, then normalised (`.`, `..`, `//` and `\` resolved, as the Lambda adapter's URL parser would) and lower-cased,
+  // so `/v1/./session` or `/v1/x/../session` cannot skip the rule. The app also refuses such paths (src/gateway.ts).
   const sessionPaths: wafv2.CfnWebACL.StatementProperty = {
-    regexMatchStatement: { regexString: `^/(${stage}/)?v1/session`, fieldToMatch: { uriPath: {} }, textTransformations: [{ priority: 0, type: 'URL_DECODE' }, { priority: 1, type: 'LOWERCASE' }] },
+    regexMatchStatement: { regexString: `^/(${stage}/)?v1/session`, fieldToMatch: { uriPath: {} }, textTransformations: SESSION_PATH_TRANSFORMATIONS.map((type, priority) => ({ priority, type })) },
   };
   return new wafv2.CfnWebACL(scope, 'Edge', {
     name: `openfatture-${stage}-edge`, scope: 'REGIONAL', defaultAction: { allow: {} },

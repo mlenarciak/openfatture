@@ -8,7 +8,7 @@ import { Template } from 'aws-cdk-lib/assertions';
 import { DataStack } from '../src/data-stack.js';
 import { ApplicationStack } from '../src/application-stack.js';
 import { deploymentCustomDomain } from '../src/custom-domain.js';
-import { API_V1_THROTTLE, EDGE_PROBLEMS, EDGE_RATE_LIMITS, edgeProblemTemplate } from '../src/api-v1.js';
+import { API_V1_THROTTLE, EDGE_PROBLEMS, EDGE_RATE_LIMITS, edgeProblemTemplate, SESSION_PATH_TRANSFORMATIONS } from '../src/api-v1.js';
 import { PROBLEM_CATALOG } from '../../apps/api/src/v1/errors/catalog.js';
 import { inlineCode } from './support/synth-profile.js';
 
@@ -31,7 +31,9 @@ test('/v1 is a regional REST API: ANY /v1/{proxy+} and GET /health to the api La
   assert.deepEqual(api.Properties.EndpointConfiguration, { Types: ['REGIONAL'] });
   assert.equal(api.Properties.DisableExecuteApiEndpoint, true, 'with a domain, api.<domain> is the only way in');
   template.resourceCountIs('AWS::ApiGateway::Account', 0); // the account-wide CloudWatch role is never managed here
-  template.resourceCountIs('AWS::ApiGateway::Authorizer', 0);
+  // EDGE_PROBLEMS maps the 4xx default to route_not_found because none of these exist on the API.
+  for (const type of ['AWS::ApiGateway::Authorizer', 'AWS::ApiGateway::ApiKey', 'AWS::ApiGateway::UsagePlan', 'AWS::ApiGateway::RequestValidator', 'AWS::ApiGateway::Model']) template.resourceCountIs(type, 0);
+  assert.equal(api.Properties.Policy, undefined, 'no resource policy');
   const methods = Object.values(template.findResources('AWS::ApiGateway::Method')).map(method => method.Properties);
   assert.deepEqual(methods.map(method => method.HttpMethod).sort(), ['ANY', 'GET']);
   for (const method of methods) {
@@ -99,9 +101,19 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   assert.deepEqual([session.Limit, session.EvaluationWindowSec, session.AggregateKeyType, rules[1].Action], [EDGE_RATE_LIMITS.sessionPerIp, 300, 'IP', { Block: {} }]);
   assert.equal(session.Limit, 100);
   const pattern = new RegExp(session.ScopeDownStatement.RegexMatchStatement.RegexString);
-  for (const uri of ['/v1/session', '/v1/session/refresh', '/prod/v1/session/logout']) assert.ok(pattern.test(uri), uri);
-  for (const uri of ['/v1/me', '/v1/meta/codes/session', '/health', '/dev/v1/session']) assert.ok(!pattern.test(uri), uri);
-  assert.deepEqual(session.ScopeDownStatement.RegexMatchStatement.TextTransformations.map((t: any) => t.Type), ['URL_DECODE', 'LOWERCASE']);
+  const transformations = session.ScopeDownStatement.RegexMatchStatement.TextTransformations;
+  assert.deepEqual(transformations.map((t: any) => [t.Priority, t.Type]), [[0, 'URL_DECODE'], [1, 'NORMALIZE_PATH_WIN'], [2, 'LOWERCASE']]);
+  assert.deepEqual(SESSION_PATH_TRANSFORMATIONS, ['URL_DECODE', 'NORMALIZE_PATH_WIN', 'LOWERCASE']);
+  // A model of the three WAF transformations: decode, then backslashes to slashes and `//`, `.` and `..` resolved, then lower case.
+  const wafPath = (uri: string) => {
+    const segments: string[] = [];
+    for (const segment of decodeURIComponent(uri).replace(/\\/g, '/').split('/').slice(1)) {
+      if (segment === '..') segments.pop(); else if (segment !== '.' && segment !== '') segments.push(segment);
+    }
+    return `/${segments.join('/')}`.toLowerCase();
+  };
+  for (const uri of ['/v1/session', '/v1/session/refresh', '/prod/v1/session/logout', '/v1/./session', '/v1/%2e/session', '/v1/x/../session', '/v1//session', '/v1\\session', '/V1/%53ession']) assert.ok(pattern.test(wafPath(uri)), uri);
+  for (const uri of ['/v1/me', '/v1/meta/codes/session', '/health', '/dev/v1/session', '/v1/session/../me']) assert.ok(!pattern.test(wafPath(uri)), uri);
   const api = rules[2].Statement.RateBasedStatement;
   assert.deepEqual([api.Limit, api.EvaluationWindowSec, api.AggregateKeyType, api.ScopeDownStatement, rules[2].Action], [2000, 300, 'IP', undefined, { Block: {} }]);
   for (const rule of rules) assert.equal(rule.VisibilityConfig.CloudWatchMetricsEnabled, true);
@@ -116,7 +128,7 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
 test('API Gateway answers its own errors as English problem+json, and the templates carry no VTL beyond the request ID', () => {
   const template = synth(true);
   const responses = Object.values(template.findResources('AWS::ApiGateway::GatewayResponse')).map(resource => resource.Properties);
-  assert.deepEqual(responses.map(response => response.ResponseType).sort(), ['INTEGRATION_FAILURE', 'INTEGRATION_TIMEOUT', 'MISSING_AUTHENTICATION_TOKEN', 'REQUEST_TOO_LARGE', 'RESOURCE_NOT_FOUND', 'THROTTLED', 'WAF_FILTERED']);
+  assert.deepEqual(responses.map(response => response.ResponseType).sort(), ['DEFAULT_4XX', 'DEFAULT_5XX', 'EXPIRED_TOKEN', 'INTEGRATION_FAILURE', 'INTEGRATION_TIMEOUT', 'INVALID_SIGNATURE', 'MISSING_AUTHENTICATION_TOKEN', 'REQUEST_TOO_LARGE', 'RESOURCE_NOT_FOUND', 'THROTTLED', 'WAF_FILTERED']);
   for (const response of responses) {
     const problem = EDGE_PROBLEMS.find(item => item.type.responseType === response.ResponseType)!;
     const body = JSON.parse(response.ResponseTemplates['application/json']);
@@ -124,9 +136,15 @@ test('API Gateway answers its own errors as English problem+json, and the templa
     assert.deepEqual(body, { type: `https://openfatture.com/docs/errors/${problem.code}`, title: PROBLEM_CATALOG[problem.code].title.en, status: PROBLEM_CATALOG[problem.code].status, detail: PROBLEM_CATALOG[problem.code].detail.en, code: problem.code, request_id: '$context.requestId', retryable: PROBLEM_CATALOG[problem.code].retryable });
     assert.equal(response.ResponseParameters['gatewayresponse.header.Content-Type'], "'application/problem+json'");
     assert.equal(response.ResponseParameters['gatewayresponse.header.Access-Control-Allow-Origin'], "'https://openfatture.it'");
+    assert.equal(response.ResponseParameters['gatewayresponse.header.OpenFatture-Version'], "'2026-12-01'");
+    assert.equal(response.ResponseParameters['gatewayresponse.header.Content-Language'], "'en'");
+    assert.equal(response.ResponseParameters['gatewayresponse.header.Access-Control-Expose-Headers'], "'Retry-After, OpenFatture-Version'");
   }
   const byType = Object.fromEntries(responses.map(response => [response.ResponseType, response]));
   assert.equal(byType.MISSING_AUTHENTICATION_TOKEN.StatusCode, '404', 'an unknown route is a 404 problem, not API Gateway’s 403');
+  for (const type of ['INVALID_SIGNATURE', 'EXPIRED_TOKEN', 'DEFAULT_4XX']) assert.equal(byType[type].StatusCode, '404', `${type}: an unrouted path with Authorization: Bearer … is a 404 too`);
+  assert.equal(byType.DEFAULT_5XX.StatusCode, '500');
+  assert.equal(JSON.parse(byType.DEFAULT_5XX.ResponseTemplates['application/json']).code, 'internal_error');
   assert.equal(byType.WAF_FILTERED.StatusCode, '403');
   assert.equal(byType.THROTTLED.ResponseParameters['gatewayresponse.header.Retry-After'], "'1'");
   for (const problem of EDGE_PROBLEMS) assert.doesNotThrow(() => edgeProblemTemplate(problem.code));
