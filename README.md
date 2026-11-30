@@ -12,9 +12,11 @@ The public demo runs entirely in the browser. Its data operations never call the
 
 The interface uses shadcn/ui, the supplied neutral/purple theme, square corners and a persistent light/dark preference. Documents and tables retain keyboard navigation and forms use accessible labels and modal focus management.
 
-**Start with the [self-hosting and SdI guide](docs/self-hosting-and-sdi.md)** for plain-language instructions on the Agenzia portals, requesting your own recipient code, using an existing provider and enabling mass services.
+**Start with the [self-hosting and SdI guide](apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md)** for plain-language instructions on the Agenzia portals, requesting your own recipient code, using an existing provider and enabling mass services.
 
-**In italiano:** [Guida rapida per le aziende](docs/guida-rapida-aziende.md).
+**In italiano:** [Guida rapida per le aziende](apps/docs/src/content/docs/it/guides/guida-rapida-aziende.md).
+
+The guides are published on the docs site at `https://openfatture.com/docs/` (Italian and English, [source and conventions](apps/docs/README.md)); `npm run dev` serves it at `http://localhost:5173/docs/`.
 
 ## Run locally
 
@@ -112,7 +114,7 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 
 This release provides a working preparation and management application. **It does not submit or receive fiscal invoices, sign SMTS requests or provide compliant conservation.** “Ready” means prepared locally. Exported invoice XML is a draft and is not certified against the current FatturaPA rules. Mass jobs remain `awaiting_configuration`.
 
-The [SdI integration testing checklist](docs/sdi-integration-testing.md) separates offline tests, provider simulations and accredited-channel tests, and lists the exact blockers for each. The [product research](docs/product-research.md) maps delivered features to the Agenzia documentation and uses Fatture in Cloud as a feature reference only. OpenFatture never calls the Fatture in Cloud API ([ADR-0012](docs/adr/0012-no-fatture-in-cloud-api.md)): the former read-only company-list adapter was removed, and migration from Fatture in Cloud is file-based only. Provider connectors, provider writes and webhook synchronization are not implemented.
+The [SdI integration testing checklist](apps/docs/src/content/docs/en/guides/sdi-integration-testing.md) separates offline tests, provider simulations and accredited-channel tests, and lists the exact blockers for each. The [product research](docs/product-research.md) maps delivered features to the Agenzia documentation and uses Fatture in Cloud as a feature reference only. OpenFatture never calls the Fatture in Cloud API ([ADR-0012](docs/adr/0012-no-fatture-in-cloud-api.md)): the former read-only company-list adapter was removed, and migration from Fatture in Cloud is file-based only. Provider connectors, provider writes and webhook synchronization are not implemented.
 
 The separate [SdI TEST receiver](apps/sdi-gateway/README.md) supports the eight receiving/notification SOAP operations, persists quarantined attachments before acknowledging, and checks the incoming TEST peer through mutual TLS and an exact certificate pin. It does not send invoices or import received files into company records. Its optional AWS stack has separate certificate/trust prerequisites and recurring costs; follow the [gateway runbook](infra/SDI-TEST-GATEWAY.md). The application's certificate and endpoint status is visible only to administrators of the configured operator tenant. The public demo never receives that metadata.
 
