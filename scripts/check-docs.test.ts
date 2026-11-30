@@ -6,6 +6,7 @@ import { after, describe, test } from 'node:test';
 import {
   checkAdrs,
   checkTables,
+  expectedFindingIds,
   extractLinks,
   findSensitive,
   githubSlug,
@@ -13,6 +14,7 @@ import {
   missingFindings,
   reviewFindingIds,
   runChecks,
+  runSensitiveChecks,
 } from './check-docs.js';
 
 describe('githubSlug', () => {
@@ -67,12 +69,16 @@ describe('findSensitive', () => {
   test('flags account IDs and ARNs but not P.IVA numbers or dates', () => {
     assert.equal(findSensitive('account 123456789012 here').length, 1);
     assert.equal(findSensitive('arn:aws:acm:us-east-1:x:certificate/y').length, 1);
+    assert.equal(findSensitive('a CloudFormation arn:${AWS::Partition}:iam::role/x').length, 1);
+    assert.equal(findSensitive('GovCloud arn:aws-us-gov:s3:::b and China arn:aws-cn:s3:::b').length, 1);
+    assert.deepEqual(findSensitive('What we learn: nothing'), []);
     assert.deepEqual(findSensitive('IdTrasmittente IT01879020517, 2026-11-30, 10,000/year, 1.123456789012'), []);
   });
 });
 
 describe('ADR checks', () => {
-  const adr = (number: string, status = '- **Status:** Accepted\n') => `# ADR-${number}: Title\n\n${status}`;
+  const sections = '\n## Context\n\nx\n\n## Decision\n\nx\n\n## Consequences\n\nx\n\n## Sintesi (IT)\n\nx\n';
+  const adr = (number: string, status = '- **Status:** Accepted\n', body = sections) => `# ADR-${number}: Title\n\n${status}${body}`;
 
   test('accepts a contiguous, indexed set', () => {
     const adrs = new Map([['0001-first.md', adr('0001')], ['0002-second.md', adr('0002')]]);
@@ -92,9 +98,24 @@ describe('ADR checks', () => {
     assert.ok(messages.some((message) => message.startsWith('0003-third.md: the title must start with "# ADR-0003: "')));
     assert.ok(messages.some((message) => message === 'README.md: the index does not link 0003-third.md'));
   });
+
+  test('requires the Context, Decision or Proposal, Consequences and Sintesi (IT) sections', () => {
+    const proposal = sections.replace('## Decision', '## Proposal');
+    assert.deepEqual(checkAdrs(new Map([['0001-first.md', adr('0001', undefined, proposal)]]), '[1](0001-first.md)'), []);
+    const incomplete = '\n## Context\n\nx\n\n## Proposal\n\nx\n\n## Sintesi\n\n```md\n## Consequences\n```\n';
+    const messages = checkAdrs(new Map([['0001-first.md', adr('0001', undefined, incomplete)]]), '[1](0001-first.md)').map((problem) => problem.message);
+    assert.deepEqual(messages.sort(), ['missing the "## Consequences" section', 'missing the "## Sintesi (IT)" section']);
+  });
 });
 
 describe('review findings', () => {
+  test('the canonical set is the 60 IDs of the review', () => {
+    const ids = expectedFindingIds();
+    assert.equal(ids.length, 60);
+    for (const id of ['SEC-01', 'SEC-12', 'API-10', 'UX-11', 'FISC-12', 'ARCH-10', 'ROAD-05']) assert.ok(ids.includes(id), id);
+    for (const id of ['SEC-13', 'UX-12', 'ROAD-06', 'ROAD-00']) assert.ok(!ids.includes(id), id);
+  });
+
   test('reads IDs from the first table column and reports the ones missing from the corpus', () => {
     const response = '| ID | Decision |\n| --- | --- |\n| **SEC-01** | Accepted |\n| UX-03 | Partially |\n| Mentions ARCH-09 inline | x |\n';
     assert.deepEqual(reviewFindingIds(response), ['SEC-01', 'UX-03']);
@@ -113,18 +134,31 @@ describe('runChecks', () => {
   test('reports broken links, missing anchors, leaks and uncovered findings', () => {
     write('README.md', '[ok](docs/roadmap.md#goals) [dir](docs) [web](https://example.com/x) [mail](mailto:a@example.com) [self](#top)\n# Top\n');
     write('docs/roadmap.md', '# Goals\n\nCovers SEC-01. Account 123456789012.\n[gone](missing.md) [anchor](../README.md#nowhere) [out](../../outside.md)\n');
-    write('docs/roadmap-review-response.md', '| ID | Decision |\n| --- | --- |\n| SEC-01 | Accepted |\n| API-02 | Accepted |\n');
+    write('docs/roadmap-review-response.md', '| ID | Decision |\n| --- | --- |\n| SEC-01 | Accepted |\n| API-02 | Accepted |\n| API-99 | Accepted |\n');
     write('docs/adr/README.md', '[ADR-0001](0001-first.md)\n');
-    write('docs/adr/0001-first.md', '# ADR-0001: First\n\n- **Status:** Accepted\n\nAlso arn:aws:iam::x:role/y\n');
+    write('docs/adr/0001-first.md', '# ADR-0001: First\n\n- **Status:** Accepted\n\nAlso arn:aws:iam::x:role/y\n\n## Context\n\n## Decision\n\n## Consequences\n\n## Sintesi (IT)\n');
     const files = ['README.md', 'docs/adr/0001-first.md', 'docs/adr/README.md', 'docs/roadmap-review-response.md', 'docs/roadmap.md'];
-    const problems = runChecks(root, files).map((problem) => `${problem.file}:${problem.line}: ${problem.message}`);
+    const problems = runChecks(root, files, { expectedFindings: ['API-02', 'SEC-01', 'UX-01'] }).map((problem) => `${problem.file}:${problem.line}: ${problem.message}`);
     assert.deepEqual(problems.sort(), [
       'docs/adr/0001-first.md:5: contains an AWS ARN',
       'docs/roadmap-review-response.md:1: review finding API-02 appears neither in docs/roadmap.md nor in an ADR',
+      'docs/roadmap-review-response.md:1: review finding UX-01 appears neither in docs/roadmap.md nor in an ADR',
+      'docs/roadmap-review-response.md:1: review finding UX-01 has no row in the review response',
+      'docs/roadmap-review-response.md:1: unknown review finding API-99: not one of the 3 expected IDs',
       'docs/roadmap.md:3: looks like an AWS account ID (12 digits)',
       'docs/roadmap.md:4: broken link: missing.md',
       'docs/roadmap.md:4: link leaves the repository: ../../outside.md',
       'docs/roadmap.md:4: missing anchor #nowhere in README.md',
+    ]);
+  });
+
+  test('the sensitive check alone reports only account IDs and ARNs in the roadmap and the ADRs', () => {
+    write('docs/other.md', 'Account 123456789012 in an operator record is out of scope.\n');
+    const files = ['README.md', 'docs/adr/0001-first.md', 'docs/other.md', 'docs/roadmap.md'];
+    const problems = runSensitiveChecks(root, files).map((problem) => `${problem.file}:${problem.line}: ${problem.message}`);
+    assert.deepEqual(problems.sort(), [
+      'docs/adr/0001-first.md:5: contains an AWS ARN',
+      'docs/roadmap.md:3: looks like an AWS account ID (12 digits)',
     ]);
   });
 });

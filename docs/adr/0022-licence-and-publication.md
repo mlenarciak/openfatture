@@ -16,12 +16,17 @@ The repository is private and has no licence file. Integrators should be able to
 2. **AGPL-3.0-or-later** for the server, web app, workers, SdI gateway and infrastructure.
 3. **The repository goes public after M1 is deployed** and a security review of M1 passes.
 
-## What happens until the owner decides
+## Consequences
+
+- If accepted, integrators can embed the libraries in proprietary products, while hosted forks of the server must share their changes (AGPL network clause).
+- The publication review must also remove AWS account IDs and ARNs from the operator records that still carry them ([ADR-0001](0001-aws-account-placement.md)).
+
+### Until the owner decides
 
 - No `LICENSE` files are added and no package `license` fields are changed.
 - Nothing is published to npm ([ADR-0023](0023-npm-scope-and-publishing.md)).
 
-## When the owner decides (OPS-E)
+### When the owner decides (OPS-E)
 
 - Add the `LICENSE` files and the package `license` fields.
 - Enable branch protection ([ADR-0011](0011-procedural-merge-gating.md)).

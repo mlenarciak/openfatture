@@ -3,9 +3,12 @@
 //   2. tables keep their header's cell count (GitHub splits cells on every unescaped pipe,
 //      even inside code spans, and silently drops the excess);
 //   3. docs/roadmap*.md and the ADRs carry no AWS account IDs or ARNs;
-//   4. the ADR index lists every ADR, ADR numbers are contiguous, and each ADR states its status;
-//   5. every review finding ID in the review response appears in the roadmap or the ADRs.
+//   4. the ADR index lists every ADR, ADR numbers are contiguous, and each ADR has its title,
+//      status line and the sections Context, Decision (or Proposal), Consequences and Sintesi (IT);
+//   5. the review response has a row for each of the 60 review findings, and each one appears
+//      in the roadmap or the ADRs.
 // External URLs are never fetched, so the check is deterministic and needs no network.
+// `--only sensitive` runs check 3 alone; the Docs workflow runs it as a blocking job.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -126,12 +129,21 @@ export function findSensitive(markdown: string): Array<{ line: number; message: 
   const problems: Array<{ line: number; message: string }> = [];
   markdown.split('\n').forEach((line, index) => {
     if (/(?<!\d)(?<!\d\.)\d{12}(?!\d)(?!\.\d)/.test(line)) problems.push({ line: index + 1, message: 'looks like an AWS account ID (12 digits)' });
-    if (/\barn:aws[a-z-]*:/i.test(line)) problems.push({ line: index + 1, message: 'contains an AWS ARN' });
+    // Any `arn:` token, as in the acceptance grep: also catches `arn:${AWS::Partition}:` and the other partitions.
+    if (/\barn:/.test(line)) problems.push({ line: index + 1, message: 'contains an AWS ARN' });
   });
   return problems;
 }
 
 const ADR_FILE = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
+
+/** The sections every ADR carries (docs/adr/README.md, "Adding or changing a decision"). */
+const ADR_SECTIONS: Array<[RegExp, string]> = [
+  [/^## Context\s*$/m, '## Context'],
+  [/^## (?:Decision|Proposal)\s*$/m, '## Decision (or ## Proposal)'],
+  [/^## Consequences\s*$/m, '## Consequences'],
+  [/^## Sintesi \(IT\)\s*$/m, '## Sintesi (IT)'],
+];
 
 /** ADR numbering, titles, status lines and index coverage. `adrs` maps file name to content. */
 export function checkAdrs(adrs: Map<string, string>, index: string | undefined): Array<{ file: string; line: number; message: string }> {
@@ -147,6 +159,10 @@ export function checkAdrs(adrs: Map<string, string>, index: string | undefined):
     const content = adrs.get(name)!;
     if (!content.startsWith(`# ADR-${number}: `)) problems.push({ file: name, line: 1, message: `the title must start with "# ADR-${number}: "` });
     if (!/^- \*\*Status:\*\* \S/m.test(content)) problems.push({ file: name, line: 1, message: 'missing a "- **Status:** ..." line' });
+    const body = stripFences(content).join('\n');
+    for (const [pattern, heading] of ADR_SECTIONS) {
+      if (!pattern.test(body)) problems.push({ file: name, line: 1, message: `missing the "${heading}" section` });
+    }
   });
   if (index === undefined) {
     problems.push({ file: 'README.md', line: 1, message: 'the ADR index is missing' });
@@ -157,6 +173,16 @@ export function checkAdrs(adrs: Map<string, string>, index: string | undefined):
     }
   }
   return problems;
+}
+
+/** Finding families and counts of the plan-v2 adversarial review: 6 blockers, 34 major and 20 minor, 60 in all. */
+export const REVIEW_FINDING_FAMILIES: Readonly<Record<string, number>> = { SEC: 12, API: 10, UX: 11, FISC: 12, ARCH: 10, ROAD: 5 };
+
+/** The canonical review finding IDs (SEC-01…SEC-12 and so on), sorted. */
+export function expectedFindingIds(families: Readonly<Record<string, number>> = REVIEW_FINDING_FAMILIES): string[] {
+  return Object.entries(families)
+    .flatMap(([family, count]) => Array.from({ length: count }, (_, index) => `${family}-${String(index + 1).padStart(2, '0')}`))
+    .sort();
 }
 
 /** Review finding IDs listed in the first column of the review-response tables. */
@@ -180,9 +206,23 @@ function decode(value: string): string {
   }
 }
 
+const SENSITIVE_SCOPE = /^docs\/(roadmap[^/]*|adr\/[^/]+)\.md$/;
+
+/** Check 3 alone: account IDs and ARNs in docs/roadmap*.md and the ADRs. */
+export function runSensitiveChecks(root: string, files: string[]): Problem[] {
+  return files
+    .filter((file) => SENSITIVE_SCOPE.test(file))
+    .flatMap((file) => findSensitive(readFileSync(path.join(root, file), 'utf8')).map((problem) => ({ file, ...problem })));
+}
+
+export interface CheckOptions {
+  /** The review finding IDs the response must list and the corpus must cite; defaults to the canonical 60. */
+  expectedFindings?: string[];
+}
+
 /** Runs every check over `files` (repo-relative *.md paths) below `root`. */
-export function runChecks(root: string, files: string[]): Problem[] {
-  const problems: Problem[] = [];
+export function runChecks(root: string, files: string[], options: CheckOptions = {}): Problem[] {
+  const problems: Problem[] = runSensitiveChecks(root, files);
   const contents = new Map<string, string>();
   const read = (relative: string) => {
     if (!contents.has(relative)) contents.set(relative, readFileSync(path.join(root, relative), 'utf8'));
@@ -218,9 +258,6 @@ export function runChecks(root: string, files: string[]): Problem[] {
       }
     }
     for (const problem of checkTables(markdown)) problems.push({ file, ...problem });
-    if (/^docs\/(roadmap[^/]*|adr\/[^/]+)\.md$/.test(file)) {
-      for (const problem of findSensitive(markdown)) problems.push({ file, ...problem });
-    }
   }
 
   const adrFiles = files.filter((file) => /^docs\/adr\/[^/]+\.md$/.test(file));
@@ -232,9 +269,15 @@ export function runChecks(root: string, files: string[]): Problem[] {
   const response = 'docs/roadmap-review-response.md';
   if (files.includes(response)) {
     const ids = reviewFindingIds(read(response));
-    if (ids.length === 0) problems.push({ file: response, line: 1, message: 'no review finding IDs found' });
+    const expected = options.expectedFindings ?? expectedFindingIds();
+    for (const id of expected.filter((id) => !ids.includes(id))) {
+      problems.push({ file: response, line: 1, message: `review finding ${id} has no row in the review response` });
+    }
+    for (const id of ids.filter((id) => !expected.includes(id))) {
+      problems.push({ file: response, line: 1, message: `unknown review finding ${id}: not one of the ${expected.length} expected IDs` });
+    }
     const corpus = [...files.filter((file) => file === 'docs/roadmap.md' || adrFiles.includes(file))].map(read).join('\n');
-    for (const id of missingFindings(ids, corpus)) {
+    for (const id of missingFindings(expected, corpus)) {
       problems.push({ file: response, line: 1, message: `review finding ${id} appears neither in docs/roadmap.md nor in an ADR` });
     }
   }
@@ -264,10 +307,16 @@ export function listMarkdown(root: string): string[] {
 function main(argv: string[]): number {
   const rootFlag = argv.indexOf('--root');
   const root = path.resolve(rootFlag >= 0 ? argv[rootFlag + 1] ?? '.' : path.join(path.dirname(fileURLToPath(import.meta.url)), '..'));
+  const onlyFlag = argv.indexOf('--only');
+  const only = onlyFlag >= 0 ? argv[onlyFlag + 1] : undefined;
+  if (onlyFlag >= 0 && only !== 'sensitive') {
+    process.stderr.write(`unknown --only value: ${only ?? '(none)'} (expected "sensitive")\n`);
+    return 2;
+  }
   const files = listMarkdown(root);
-  const problems = runChecks(root, files);
+  const problems = only === 'sensitive' ? runSensitiveChecks(root, files) : runChecks(root, files);
   for (const problem of problems) process.stdout.write(`${problem.file}:${problem.line}: ${problem.message}\n`);
-  process.stdout.write(`${files.length} Markdown files checked, ${problems.length} problem(s).\n`);
+  process.stdout.write(`${files.length} Markdown files checked${only ? ` (${only} only)` : ''}, ${problems.length} problem(s).\n`);
   return problems.length === 0 ? 0 : 1;
 }
 
