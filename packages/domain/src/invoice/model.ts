@@ -32,6 +32,7 @@ import { civilDateSchema, type CivilDate } from '../civil-date.js';
 import { validateIban } from '../identifiers.js';
 import { amountSchema, percentageSchema, quantitySchema, unitPriceSchema, type Decimal } from '../money.js';
 import { dropUndefinedKeys, fatturapaTextSchema, normalizedIdentifierSchema, partySchema, type Party } from '../parties.js';
+import type { InvoiceCriticalProfile } from '../profile.js';
 import { FATTURAPA_TEXT_FIELDS } from '../sanitize.js';
 
 /** Limits of one document (ARCH-05). Above them: `422 invoice_too_large`. */
@@ -112,11 +113,13 @@ export const invoiceLineInputSchema = z.strictObject({
   /** Omit it to take the regime's or the profile's default. A forfettario line is always 0% (N2.2). A `vat` given here is explicit. */
   vat: lineVatSchema.optional(),
   /**
-   * Round-trip marker from a derived invoice. With `default` or `regime`, a `vat` equal to what the
-   * engine would default is defaulted again (it follows a profile change); a different `vat` is
-   * explicit, as if the marker were absent.
+   * Round-trip marker from a derived invoice. With `default` or `regime`, a `vat` the engine could
+   * have defaulted is defaulted again (it follows a profile or customer change): for RF19 a regime VAT
+   * (0% with N2.2, or N2.1 from U-05 for an EU business) of the customer the representation was derived
+   * for (`customer_details`) or of the current one; for RF01 the profile's current default. Any other
+   * `vat` is explicit, as if the marker were absent. To pin a regime VAT, send `vat_source: 'input'`.
    */
-  vat_source: z.enum(['input', 'default', 'regime']).optional().meta({ description: 'Round-trip marker: a `vat` that still equals the default stays defaulted; any other `vat` is explicit.' }),
+  vat_source: z.enum(['input', 'default', 'regime']).optional().meta({ description: 'Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT.' }),
   kind: z.enum(lineKinds).optional(),
   /** For `expense_reimbursement_analytic`: the expense was paid by traceable means (Risposta 213/2026). */
   traceable_payment: z.boolean().optional(),
@@ -127,7 +130,7 @@ export const invoiceLineInputSchema = z.strictObject({
 }).superRefine((line, ctx) => {
   if (line.traceable_payment !== undefined && line.kind !== 'expense_reimbursement_analytic') ctx.addIssue({ code: 'custom', message: 'line.traceable_payment_kind', path: ['traceable_payment'], input: line.traceable_payment });
   if (line.period && line.period.from > line.period.to) ctx.addIssue({ code: 'custom', message: 'line.period_order', path: ['period'], input: line.period });
-}).meta({ description: 'An invoice line as a client writes it (canonical input). Amounts are decimal strings; `unit_price` may be negative. The output-only fields (`number`, `amount`, `counts_as_revenue`, `derived`, `derived_by`) and the derived-only kinds are not part of this schema: when a line of an `Invoice` is sent back, `derive()` removes them before validating it.' });
+}).meta({ description: 'An invoice line as a client writes it (canonical input). Amounts are decimal strings; `unit_price` may be negative. The output-only fields (`number`, `amount`, `counts_as_revenue`, `withholding`, `derived`, `derived_by`) and the derived-only kinds are not part of this schema: when a line of an `Invoice` is sent back, `derive()` removes them before validating it. The withholding base is not editable per line: use `overrides.withholding`.' });
 export type InvoiceLineInput = z.output<typeof invoiceLineInputSchema>;
 
 /** The customer: a saved customer (`cus_…`) resolved by the caller, or an inline party. */
@@ -178,7 +181,11 @@ export const fatturapaOverridesSchema = z.strictObject(Object.fromEntries(FATTUR
 const noteInput = z.union([z.string(), z.strictObject({ text: z.string() })]);
 export const noteText = (note: z.output<typeof noteInput>) => (typeof note === 'string' ? note : note.text);
 
-export const withholdingInputSchema = z.strictObject({ type: tipoRitenutaSchema, rate: percentageSchema, causale: causalePagamentoSchema });
+/** A rate above 0: a 0.00 AliquotaRitenuta would carry a DatiRitenuta with nothing withheld (the profile refuses it too). */
+const positiveRate = percentageSchema.check(ctx => {
+  if (/^0+\.00$/.test(ctx.value)) ctx.issues.push({ code: 'custom', message: 'invalid_rate_zero', input: ctx.value });
+});
+export const withholdingInputSchema = z.strictObject({ type: tipoRitenutaSchema, rate: positiveRate, causale: causalePagamentoSchema });
 
 /** The per-invoice overrides (API-02), with the same shape as `Invoice.overrides`. */
 export const invoiceOverridesSchema = z.strictObject({
@@ -186,7 +193,11 @@ export const invoiceOverridesSchema = z.strictObject({
   stamp_duty: z.strictObject({ charge_customer: z.boolean().optional() }).optional(),
   /** Override of the INPS recharge or the cassa. */
   social_security: z.strictObject({ recharge: z.boolean().optional() }).optional(),
-  /** Explicit withholding (for example on agents' commissions). Forbidden for RF19; RF01 withholding arrives with PR-17. */
+  /**
+   * Explicit withholding for this invoice (RF01), replacing the professional's default: for example on
+   * agents' commissions, or `[]` for none. Each entry applies its rate to the withholding base (the fees,
+   * plus a cassa block with Ritenuta=SI), one entry per type. Forbidden for RF19.
+   */
   withholding: z.array(withholdingInputSchema).max(INVOICE_LIMITS.max_withholding).optional(),
 });
 
@@ -231,10 +242,10 @@ export const invoiceInputSchema = z.strictObject({
 /** Top-level fields of `Invoice` that only `derive()` writes: `derive()` ignores them on input, so a representation can be sent back. */
 export const INVOICE_OUTPUT_FIELDS = Object.freeze([
   'customer_details', 'customer_tax_ids', 'tax_regime', 'social_security', 'withholding_taxes', 'stamp_duty', 'vat_summary', 'totals',
-  'delivery', 'sdi_blocked', 'document_channel', 'rules_version', 'derivation_fingerprint',
+  'delivery', 'sdi_blocked', 'document_channel', 'issuer_rea', 'rules_version', 'derivation_fingerprint',
 ] as const);
-/** Line fields that only `derive()` writes. A provided `amount` or `counts_as_revenue` that differs from the computed one gets `line.output_field_ignored`. */
-export const LINE_OUTPUT_FIELDS = Object.freeze(['number', 'amount', 'counts_as_revenue', 'derived', 'derived_by'] as const);
+/** Line fields that only `derive()` writes. A provided `amount`, `counts_as_revenue` or `withholding` that differs from the computed one gets `line.output_field_ignored`. */
+export const LINE_OUTPUT_FIELDS = Object.freeze(['number', 'amount', 'counts_as_revenue', 'withholding', 'derived', 'derived_by'] as const);
 export type InvoiceInput = z.output<typeof invoiceInputSchema>;
 export type InvoiceInputPayload = z.input<typeof invoiceInputSchema>;
 
@@ -263,22 +274,30 @@ export interface InvoiceDocumentLine {
   readonly derived_by?: 'stamp_duty' | 'social_security';
   /** False only for an analytic reimbursement paid by traceable means: it is neither revenue nor counted toward the thresholds. */
   readonly counts_as_revenue: boolean;
+  /** DettaglioLinee/Ritenuta = SI: true on a line in the withholding base of an invoice with `withholding_taxes`, false otherwise. Output only. */
+  readonly withholding: boolean;
 }
 
-/** DatiCassaPrevidenziale, or the recharge as a line when U-06 is `line`. */
+/**
+ * DatiCassaPrevidenziale, or the recharge as a line when U-06 is `line`. An RF01 professional's cassa
+ * has one entry per VAT rate and Natura of the fees it is charged on.
+ */
 export interface SocialSecurityEntry {
   readonly type: TipoCassa;
   readonly rate: Decimal;
   readonly base: Decimal;
   readonly amount: Decimal;
   readonly vat: LineVat;
+  /** Ritenuta = SI: the contribution is in the withholding base (RF01, when the profile says so and the invoice has withholding). */
   readonly withholding: boolean;
   readonly encoding: 'cassa_block' | 'line';
 }
 
+/** DatiRitenuta: one per type. `amount` = rate × `base` (the base is not a FatturaPA field). */
 export interface WithholdingEntry {
   readonly type: TipoRitenuta;
   readonly rate: Decimal;
+  readonly base: Decimal;
   readonly amount: Decimal;
   readonly causale: CausalePagamento;
 }
@@ -329,7 +348,7 @@ export interface InvoiceNote {
   /** The note as written (a derived wording, or the client's note as typed). */
   readonly text: string;
   readonly derived: boolean;
-  readonly derived_by?: 'regime_wording' | 'no_withholding_wording';
+  readonly derived_by?: 'regime_wording' | 'no_withholding_wording' | 'reverse_charge_wording';
   /** The Causale elements of the note: sanitised to Latin-1 and split at 200 characters. Output only. */
   readonly causale: readonly string[];
 }
@@ -380,6 +399,8 @@ export interface Invoice {
   /** True when the document must not go through SdI (health services to a private patient): a PDF-only `paper_health` document. */
   readonly sdi_blocked: boolean;
   readonly document_channel: 'sdi' | 'paper_health';
+  /** IscrizioneREA of the issuer, from the profile: required for the legal forms in the Registro delle Imprese (art. 2250 c.c.). */
+  readonly issuer_rea?: NonNullable<InvoiceCriticalProfile['rea']>;
   readonly overrides: InvoiceOverrides;
   readonly related_document?: z.output<typeof relatedDocumentSchema>;
   readonly references?: z.output<typeof referencesSchema>;

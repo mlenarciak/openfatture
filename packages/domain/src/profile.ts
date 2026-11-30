@@ -141,7 +141,11 @@ export const ordinarioSettingsSchema = z.strictObject({
    * U-13 on `causale`. RT01 (persone fisiche) for an individual; a studio associato may use either.
    */
   withholding: z.strictObject({ type: z.enum(['RT01', 'RT02']), rate: positivePercentage, causale: causalePagamentoSchema }).optional(),
-  /** The DatiCassaPrevidenziale block for professionals: TC22 for the INPS 4% recharge, or the cassa. */
+  /**
+   * The DatiCassaPrevidenziale block for professionals: TC22 for the INPS 4% recharge, or the cassa.
+   * `withholding_on_cassa` decides Ritenuta = SI for an order cassa's contributo integrativo; the TC22
+   * recharge is part of the fee, so an invoice with a withholding always has it in the base.
+   */
   cassa: z.strictObject({ type: tipoCassaSchema, rate: positivePercentage, withholding_on_cassa: z.boolean() }).optional(),
   /** Who bears the 2 euro stamp duty on exempt or excluded sales: absorbed by default (U-03 warning), or recharged with an N1 line (U-02). */
   stamp_duty_policy: z.enum(['charge_customer', 'absorb']).optional(),
@@ -292,8 +296,8 @@ export const SEGMENT_REGIME: Readonly<Record<Segment, 'RF19' | 'RF01'>> = Object
  * - F ⇒ RF19 and an individual; O ⇒ an individual; S ⇒ not an individual;
  * - RF02 is recognised and refused (`regime.rf02.not_supported`); other regimes are not supported in v1;
  * - REA and PEC are required only for legal forms registered in the Registro delle Imprese;
- *   a studio associato is professional (withholding and cassa allowed) with no REA, and an
- *   association or other entity needs no REA;
+ *   a studio associato is professional (withholding and cassa allowed) with no REA (one is refused),
+ *   and an association or other entity needs no REA;
  * - withholding, the cassa block and the 4% INPS recharge are for professionals only, in both
  *   regimes (L. 662/1996 art. 1 c. 212; DPR 600/1973 art. 25); the cassa type follows the
  *   social-security scheme; the 4% INPS recharge needs Gestione separata and is exactly 4%;
@@ -328,6 +332,8 @@ export function profileIssues(profile: InvoiceCriticalShape): ProfileIssue[] {
 
   // Registro delle Imprese
   if (form.registro_imprese && !profile.rea) issues.push(makeIssue('profile.rea.required', ['rea'], { legal_form: profile.legal_form }));
+  // A studio associato is not in the REA (UX-03): its invoices never carry IscrizioneREA.
+  if (form.professional_only && profile.rea) issues.push(makeIssue('profile.rea.not_applicable', ['rea'], { legal_form: profile.legal_form }));
   if (form.registro_imprese && !profile.contacts.pec) issues.push(makeIssue('profile.contacts.pec_required', ['contacts', 'pec'], { legal_form: profile.legal_form }));
 
   // Social security

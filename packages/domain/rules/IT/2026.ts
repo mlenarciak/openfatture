@@ -32,6 +32,7 @@ export const IT_2026: RulePack = deepFreeze({
     coefficient_groups: p(COEFFICIENT_GROUPS, SOURCES.L_190_2014, 'V'),
     substitute_tax_f24_codes: p({ first_advance: '1790', second_advance: '1791', balance: '1792' }, SOURCES.REDDITI_PF_2026_LM, 'V'),
     advance_thresholds: p({ none_below: '51.65', single_payment_below: '257.52' }, SOURCES.RIS_93E_2019, 'S'),
+    eu_services_riferimento_normativo: p('Operazione non soggetta art. 7-ter DPR 633/1972', SOURCES.DPR_633_1972_ART_7_TER, 'U', { uncertainty: 'U-05', note: { it: 'Riepilogo N2.1 del forfettario (servizi a imprese estere): la carenza di territorialità, non il regime.', en: 'A forfettario\'s N2.1 riepilogo (services to businesses abroad): not territorial, rather than the regime.' } }),
     wording: {
       regime: p({ keep_2026_wording: WORDING_2026.regime }, SOURCES.GUIDA_FE, 'V', { effective_to: TO }),
       no_withholding_c67: p({ keep_2026_wording: WORDING_2026.no_withholding_c67 }, SOURCES.GUIDA_FE, 'V', { effective_to: TO }),
@@ -77,6 +78,8 @@ export const IT_2026: RulePack = deepFreeze({
 
   vat: {
     rates: p(['22.00', '10.00', '5.00', '4.00'], SOURCES.DPR_633_1972_ART_16, 'V'),
+    reverse_charge_reference_example: p('Art. 17 c. 6 lett. a) DPR 633/1972', SOURCES.DPR_633_1972_ART_17, 'V'),
+    reverse_charge_annotation: p('Inversione contabile', SOURCES.DPR_633_1972_ART_17, 'S', { note: { it: 'Annotazione della fattura in inversione contabile (art. 17 c. 5-6 e art. 21 c. 6-bis DPR 633/1972); la norma va nel RiferimentoNormativo del riepilogo.', en: 'The annotation of a reverse-charge invoice (art. 17 c. 5-6 and art. 21 c. 6-bis DPR 633/1972); the norm goes in the riepilogo RiferimentoNormativo.' } }),
   },
 
   sdi: p(SDI_RULE_SETS, SOURCES.SDI_1_8_5, 'V'),
