@@ -71,7 +71,8 @@ function missingAt(body: unknown, pointer: string): boolean {
 }
 function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale, body?: unknown): { pointer: string; code: string; detail: string }[] {
   // A missing field is `required`, whichever check (a type, a union, a code list) it failed: never zod's own wording.
-  if (issue.code !== 'unrecognized_keys' && missingAt(body, pointer)) return [{ pointer, code: 'required', detail: itemDetail('required', locale) }];
+  // A domain rule on a missing field (`vat.nature_required`, 00400) is more precise and keeps its own code.
+  if (issue.code !== 'unrecognized_keys' && issue.code !== 'custom' && missingAt(body, pointer)) return [{ pointer, code: 'required', detail: itemDetail('required', locale) }];
   if (issue.code === 'invalid_union' && issue.errors?.length) {
     const branch = issue.errors.reduce((best, next) => (depth(next) > depth(best) ? next : best));
     return branch.flatMap(inner => issueItems(inner, pointer + pointerOf(inner.path), locale, body));

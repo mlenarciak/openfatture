@@ -172,6 +172,9 @@ describe('POST /v1/fatturapa/render', () => {
     const { type: _type, ...untyped } = customer;
     expect(problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, customer: untyped } }), 'validation_failed').errors)
       .toEqual(expect.arrayContaining([expect.objectContaining({ pointer: '/invoice/customer/type', code: 'required' })]));
+    // A domain rule on a missing field keeps its code.
+    const zero = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, lines: [{ description: 'Corso', unit_price: '100.00', vat: { rate: '0.00' } }] } }), 'validation_failed');
+    expect(zero.errors).toEqual([expect.objectContaining({ pointer: '/invoice/lines/0/vat/nature', code: 'vat.nature_required' })]);
   });
 
   it('publishes request examples that the API accepts', async () => {
