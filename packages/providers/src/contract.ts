@@ -20,6 +20,7 @@
 import type { AdapterId, BilingualText, CivilDate, RulePack } from '@openfatture/domain';
 import type { FileNameRegistry, XsdVersion } from '@openfatture/fatturapa';
 import type { BucketName, BucketSpec } from './budget.js';
+import type { HostKind } from './env-matrix.js';
 
 export type Mode = 'test' | 'live';
 export type ProviderId = AdapterId;
@@ -62,11 +63,26 @@ export interface ProviderCapabilities {
 
 export type SdiMessageType = 'RC' | 'NS' | 'MC' | 'NE' | 'DT' | 'AT' | 'MT';
 
-/** One `Errore` of a rejection: the SdI code, SdI's description and the hint (Italian, as in the receipt). */
+/**
+ * One `Errore` of a rejection, kept structured so the API can build problem details in either language
+ * (`errors[{pointer, code, detail, sdi_code, fatturapa_path, hint}]`). A receipt's `Descrizione` joins `description`,
+ * `detail.it` and `fatturapa_path`; its `Suggerimento` is `hint.it`.
+ */
 export interface SdiError {
   readonly code: string;
+  /** SdI's own description, in Italian (`@openfatture/fatturapa` `sdi-codes.ts`). */
   readonly description: string;
-  readonly hint: string;
+  /** What exactly failed, when the validator knows (never a value of the file). */
+  readonly detail?: BilingualText;
+  readonly fatturapa_path?: string;
+  /** The JSON pointer of the invoice field, when known. */
+  readonly pointer?: string;
+  readonly hint: BilingualText;
+  /**
+   * Who produced the error: SdI's checks (`validator`, `registry`), or a simulated outcome the sandbox was asked for
+   * (`test_scenario`, `recipient_code`), where the file itself may be correct.
+   */
+  readonly origin: 'validator' | 'registry' | 'test_scenario' | 'recipient_code';
 }
 
 export interface SdiMessage {
@@ -74,11 +90,13 @@ export interface SdiMessage {
   readonly file_name: string;
   readonly sdi_id: string;
   readonly xml: ArtifactRef;
+  /** The receipt's `Hash`: SHA-256 (hex) of the invoice file SdI received; the core checks it against `prepared` (§3.7). */
+  readonly hash?: string;
   readonly errors?: readonly SdiError[];
   /** RC: DataOraConsegna. */
   readonly delivered_at?: string;
-  /** B2B MC: DataMessaADisposizione, the day the invoice is in the recipient's AdE area. */
-  readonly available_on?: CivilDate;
+  /** B2B MC: DataMessaADisposizione (a date), the day the invoice is in the recipient's AdE area (`sdi.available_at`). */
+  readonly available_at?: CivilDate;
 }
 
 /** The state of an outbound file as the provider reports it. */
@@ -113,7 +131,7 @@ export type SubmitOutcome =
   | { readonly kind: 'validated'; readonly issues: readonly ProviderIssue[] }
   /** The provider already holds these bytes (Aruba 0034): reconcile to find the earlier upload. */
   | { readonly kind: 'duplicate'; readonly existing?: ProviderRef }
-  /** Refused synchronously, definitely not sent: the attempt fails (`transmission_failed`). */
+  /** Refused synchronously by the provider (plan §4.2.1 calls it `rejected`), definitely not sent: the attempt fails (`transmission_failed`). */
   | { readonly kind: 'rejected'; readonly issues: readonly ProviderIssue[] }
   /** Definitely not sent: queue the same attempt again (after `retry_after_ms` when given). */
   | { readonly kind: 'deferred'; readonly reason: DeferReason; readonly retry_after_ms?: number }
@@ -180,7 +198,7 @@ export interface ProviderContext {
   readonly mode: Mode;
   readonly clock: () => Date;
   readonly artifacts: ArtifactStore;
-  /** Client-named adapters: the file-name guard of the mode (the sandbox gets a test-partition registry, never `FNAME#`). */
+  /** Client-named live adapters (`manual`): the global `FNAME#` guard. The sandbox takes none: it never writes a guard. */
   readonly file_names?: FileNameRegistry;
   readonly http?: (request: HttpRequest) => Promise<HttpResponse>;
   /** Single-flight token cache shared by workers. */
@@ -212,6 +230,22 @@ export interface ArchivePort {
 export function idempotencyKey(invoiceId: string, attempt: number): string {
   if (!invoiceId || !Number.isInteger(attempt) || attempt < 1) throw new RangeError('An attempt is numbered from 1 and belongs to an invoice');
   return `${invoiceId}:${attempt}`;
+}
+
+export class SubmitOptionsError extends Error {
+  constructor(readonly reason: 'test_scenario_not_allowed_in_live' | 'dry_run_not_allowed') {
+    super(`Submit option refused: ${reason}`);
+    this.name = 'SubmitOptionsError';
+  }
+}
+
+/**
+ * The worker calls this before every `submit()`: a `test_scenario` only in test mode (API-07), and dry runs against
+ * Aruba DEMO only. No synthetic upload ever goes to production Aruba, with or without `dryRun` (§2.3, SEC-07).
+ */
+export function assertSubmitOptions(mode: Mode, host: HostKind, options: SubmitOptions): void {
+  if (options.test_scenario !== undefined && mode !== 'test') throw new SubmitOptionsError('test_scenario_not_allowed_in_live');
+  if (options.dry_run && host === 'aruba_production') throw new SubmitOptionsError('dry_run_not_allowed');
 }
 
 /** Refuses a provider whose declared latency allowance differs from the rule pack the deadlines use (FISC-10). */

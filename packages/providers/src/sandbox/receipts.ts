@@ -8,7 +8,9 @@
  *   progressive (`IT…_a1B2c_RC_001.xml`) [SdI 1.8.5 All. B-1 §1.1; R:fatturapa-sdi-rules §8.1].
  * - The schema requires a `ds:Signature`. SdI signs its receipts; the sandbox cannot, so it writes a structurally
  *   valid placeholder with the signature method `urn:openfatture:sandbox:unsigned` and empty values, which no
- *   verifier accepts, and says so in `Note`. A sandbox receipt is never evidence of anything.
+ *   verifier accepts, and says so in `Note` (IT and EN). A sandbox receipt is never evidence of anything:
+ *   `isSandboxReceipt` recognises one, and live receipt import (PR-23, PR-43) must refuse it.
+ * - `Descrizione` is SdI's description, the detail and the FatturaPA path; `Suggerimento` is the Italian hint.
  */
 import { el, serializeXml, sha256Hex, type XmlElement } from '@openfatture/fatturapa';
 import type { SdiError } from '../contract.js';
@@ -16,7 +18,13 @@ import type { SdiError } from '../contract.js';
 export const MESSAGGI_B2B_NAMESPACE = 'http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fattura/messaggi/v1.0';
 const XMLDSIG = 'http://www.w3.org/2000/09/xmldsig#';
 export const SANDBOX_SIGNATURE_METHOD = 'urn:openfatture:sandbox:unsigned';
-export const SANDBOX_RECEIPT_NOTE = 'Ricevuta simulata dal sandbox di OpenFatture: non è firmata dallo SdI e non ha valore fiscale.';
+export const SANDBOX_RECEIPT_NOTE = 'Ricevuta simulata dalla sandbox di OpenFatture: non è firmata dallo SdI e non ha valore fiscale. / Simulated by the OpenFatture sandbox: not signed by SdI, no fiscal value.';
+
+/** True for a receipt the sandbox wrote (its placeholder signature method). Live receipt import refuses these. */
+export function isSandboxReceipt(xml: string | Uint8Array): boolean {
+  const text = typeof xml === 'string' ? xml : new TextDecoder().decode(xml);
+  return text.includes(`Algorithm="${SANDBOX_SIGNATURE_METHOD}"`);
+}
 
 const ROME = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
@@ -72,6 +80,8 @@ const placeholderSignature = (): XmlElement => el('ds:Signature', [
 const ROOT: Readonly<Record<ReceiptType, string>> = { RC: 'RicevutaConsegna', NS: 'RicevutaScarto', MC: 'RicevutaImpossibilitaRecapito' };
 const TYPE_DIGIT: Readonly<Record<ReceiptType, string>> = { RC: '1', NS: '2', MC: '3' };
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+/** A receipt's `Descrizione`: SdI's description, then the detail and the FatturaPA path when known (never a value of the file). */
+export const descrizione = (error: SdiError): string => [error.description, error.detail?.it, error.fatturapa_path].filter(Boolean).join(' - ');
 
 /** A schema-valid B2B receipt (MessaggiFatturaTypes v1.0) and its file name. */
 export function buildReceipt(input: ReceiptInput): { readonly file_name: string; readonly xml: string } {
@@ -81,7 +91,7 @@ export function buildReceipt(input: ReceiptInput): { readonly file_name: string;
   const body = input.type === 'RC'
     ? [el('DataOraConsegna', romeDateTime(input.outcome_at)), el('Destinatario', [el('Codice', /^[A-Z0-9]{6,7}$/.test(input.recipient_code ?? '') ? input.recipient_code! : '0000000')])]
     : input.type === 'NS'
-      ? [el('ListaErrori', input.errors!.map(error => el('Errore', [el('Codice', error.code), el('Descrizione', clip(error.description, 1000)), el('Suggerimento', clip(error.hint, 2000))])))]
+      ? [el('ListaErrori', input.errors!.map(error => el('Errore', [el('Codice', error.code), el('Descrizione', clip(descrizione(error), 1000)), el('Suggerimento', clip(error.hint.it, 2000))])))]
       : [el('DataMessaADisposizione', romeDateTime(input.outcome_at).slice(0, 10))];
   const tail = [el('MessageId', `${input.sdi_id}${TYPE_DIGIT[input.type]}${String(sequence).padStart(2, '0')}`), el('Note', SANDBOX_RECEIPT_NOTE), placeholderSignature()];
   const root = el(`ns3:${ROOT[input.type]}`, [...head, ...body, ...tail], { 'xmlns:ns3': MESSAGGI_B2B_NAMESPACE, 'xmlns:ds': XMLDSIG, versione: '1.0' });

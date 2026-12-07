@@ -21,7 +21,7 @@ Il pacchetto non invia nulla. Non fa chiamate di rete, e il validatore WebAssemb
 | `filename.ts` | Le regole sul nome del file (00001) e l'assegnazione casuale dei 5 caratteri, con un primo carattere a scelta (FISC-11). |
 | `references.ts` | Gli schemi inclusi nel repository e il loro elenco con le impronte, `references/sources.json`. |
 | `rules.ts` | Il catalogo delle regole SdI, esportato in `catalogue/sdi-rules.json` per la documentazione. |
-| `sdi-codes.ts` | Tutti i codici di errore dello SdI con la descrizione dello SdI stesso (Elenco controlli 2.1), compresi i codici di anagrafe e di firma: ciò che riporta la `Descrizione` di uno scarto. Il sandbox (`@openfatture/providers`) risponde solo con questi codici. |
+| `sdi-codes.ts` | Tutti i codici di errore dello SdI con la descrizione dello SdI stesso (Elenco controlli 2.1, o Allegato A 1.10 dove solo questo elenca il codice), una sintesi e un suggerimento in italiano e in inglese, compresi i codici di anagrafe e di firma: ciò che riporta la `Descrizione` di uno scarto. La sandbox (`@openfatture/providers`) risponde solo con questi codici. |
 
 ## Generazione del file
 

@@ -21,7 +21,7 @@ Nothing here sends anything. There are no network calls, and the WebAssembly val
 | `filename.ts` | File-name rules (00001), and the random 5-character allocator with an optional first character (FISC-11). |
 | `references.ts` | The vendored schemas and their checksum manifest, `references/sources.json`. |
 | `rules.ts` | The SdI rule catalogue, exported as `catalogue/sdi-rules.json` for the docs. |
-| `sdi-codes.ts` | Every SdI error code with SdI's own Italian description (Elenco controlli 2.1), the registry and signature codes included: what a rejection's `Descrizione` says. The sandbox (`@openfatture/providers`) answers with these codes only. |
+| `sdi-codes.ts` | Every SdI error code with SdI's own Italian description (Elenco controlli 2.1, or Allegato A 1.10 where only it lists the code), a plain-language summary and a hint in IT and EN, the registry and signature codes included: what a rejection's `Descrizione` says. The sandbox (`@openfatture/providers`) answers with these codes only. |
 
 ## Rendering
 

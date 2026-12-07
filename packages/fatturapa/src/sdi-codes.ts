@@ -1,19 +1,28 @@
 /**
  * Every error code SdI can put in a rejection (NS, `ListaErrori/Errore/Codice`), with SdI's own Italian
- * description: the `Descrizione` a real RicevutaScarto carries [Elenco controlli 2.1, verbatim]. The three
- * codes that only Allegato A 1.10 lists (00313, 00330, 00460) take the catalogue's text instead.
+ * description: the `Descrizione` a real RicevutaScarto carries. The text is verbatim from Elenco controlli 2.1;
+ * the codes only Allegato A 1.10 lists (00313, 00325, 00326, 00327, 00330, 00460) take Allegato A's text for an
+ * ordinary invoice.
  *
- * `rules.ts` holds the codes OpenFatture checks before sending (with IT/EN text and a fix); this list also
- * holds the codes only SdI can check (its registries: 00300–00327, 00311, 00312, 00398, 00399, 00477) and
- * the signature codes (00100–00107). The sandbox (`@openfatture/providers`) answers with these codes only,
- * so a simulated rejection never carries a code SdI does not use.
+ * `rules.ts` holds the codes OpenFatture checks before sending (with IT/EN text and a fix). This list also holds
+ * the codes only SdI can check, with a plain-language summary and a hint in IT and EN: its registries (00311,
+ * 00312, 00320–00327, 00398, 00399, 00477) and the signature codes (00100–00107). The sandbox
+ * (`@openfatture/providers`) answers with these codes only, so a simulated rejection never carries a code SdI
+ * does not use.
  */
+import type { BilingualText } from '@openfatture/domain';
 import { RULE_SOURCES, SDI_RULES } from './rules.js';
 
 export interface SdiErrorCode {
   readonly code: string;
   /** SdI's description, in Italian, as a RicevutaScarto carries it. */
   readonly description: string;
+  /** What the code means, in plain language. */
+  readonly summary: BilingualText;
+  /** What to do about it. */
+  readonly hint: BilingualText;
+  /** True when OpenFatture checks it before sending (`rules.ts`), fully or in part. */
+  readonly checked_locally: boolean;
   readonly source_url: string;
 }
 
@@ -84,17 +93,88 @@ const ELENCO: Readonly<Record<string, string>> = {
   '00477': 'Fattura recante titolo di non imponibilità ai fini IVA ai sensi dell’art. 45, comma 1, lettera d), del D.Lgs. 10/2026, con dichiarazione d’intento invalidata',
 };
 
-const fromCatalogue = (code: string): SdiErrorCode => {
-  const rule = SDI_RULES.find(entry => entry.code === code)!;
-  return { code, description: rule.description.it, source_url: rule.source_url };
+/** Allegato A 1.10, verbatim (the wording for an ordinary invoice). */
+const ALLEGATO_A: Readonly<Record<string, string>> = {
+  '00313': 'l’elemento 1.1.4 <CodiceDestinatario> può essere valorizzato con “XXXXXXX” per comunicare i dati di fatture emesse esclusivamente verso soggetti non residenti (1.4.1.1 <IdFiscaleIVA> deve essere valorizzato e 1.4.1.1.1 <IdPaese> deve essere diverso da “IT”)',
+  '00325': '1.4.1.2 <CodiceFiscale> di soggetto non partecipante al gruppo IVA',
+  '00326': '1.4.1.2 <CodiceFiscale> non presente a fronte di 1.4.1.1 <IdFiscaleIVA> di gruppo IVA',
+  '00327': '1.4.1.2 <CodiceFiscale> di gruppo IVA non riferito ad un partecipante, in assenza di <IdFiscaleIVA> di gruppo IVA',
+  '00330': '1.1.6 <PECDestinatario> contenente un valore non ammesso',
+  '00460': 'Importo totale superiore al limite previsto per le fatture semplificate ai sensi dell’articolo 73 del D.Lgs. 10/2026 (nelle fatture semplificate il valore dell’elemento <Importo>, o la somma dei valori di tale elemento se presente più volte, non può eccedere il limite di euro 400, salvo il caso in cui la fattura sia emessa in regime forfettario (RF19 - Regime forfetario (Artt. 232-243, D.Lgs. 117/2026)) o in regime transfrontaliero di Franchigia IVA (RF20 - Regime transfrontaliero di Franchigia IVA (Direttiva UE 2020/285)), e salvo il caso in cui si stia modificando una fattura già emessa e quindi sia valorizzato il blocco <DatiFatturaRettificata>)',
 };
 
+const t = (it: string, en: string): BilingualText => ({ it, en });
+const SIGNATURE_HINT = t(
+  'OpenFatture non firma le fatture B2B. Se il file è firmato, controlla il certificato e la firma con il tuo fornitore di firma digitale, poi invia di nuovo.',
+  'OpenFatture does not sign B2B invoices. If the file is signed, check the certificate and the signature with your signature provider, then send again.',
+);
+const GROUP_HINT = t(
+  'Per un gruppo IVA indica la partita IVA del gruppo e il codice fiscale di un partecipante, come risultano in Anagrafe tributaria.',
+  'For a VAT group, give the group\'s VAT number and the codice fiscale of a member, as the tax registry holds them.',
+);
+
+/** The codes only SdI can check: a plain-language summary and a hint. */
+const SDI_ONLY: Readonly<Record<string, { readonly summary: BilingualText; readonly hint: BilingualText }>> = {
+  '00100': { summary: t('Il certificato di firma è scaduto.', 'The signing certificate has expired.'), hint: SIGNATURE_HINT },
+  '00101': { summary: t('Il certificato di firma è revocato.', 'The signing certificate is revoked.'), hint: SIGNATURE_HINT },
+  '00102': { summary: t('La firma elettronica del file non è valida.', 'The file\'s electronic signature is not valid.'), hint: SIGNATURE_HINT },
+  '00103': { summary: t('Alla firma manca il riferimento temporale.', 'The signature has no time reference.'), hint: SIGNATURE_HINT },
+  '00104': { summary: t('La CA che ha emesso il certificato non è tra quelle affidabili.', 'The CA that issued the certificate is not a trusted one.'), hint: SIGNATURE_HINT },
+  '00105': { summary: t('Il riferimento temporale della firma è successivo alla ricezione del file.', 'The signature\'s time reference is after the file was received.'), hint: SIGNATURE_HINT },
+  '00106': { summary: t('Il file o l\'archivio è vuoto o danneggiato.', 'The file or archive is empty or damaged.'), hint: t('Genera di nuovo il file e invialo.', 'Generate the file again and send it.') },
+  '00107': { summary: t('Il certificato di firma non è valido.', 'The signing certificate is not valid.'), hint: SIGNATURE_HINT },
+  '00311': {
+    summary: t('Il codice destinatario non corrisponde a nessun canale accreditato.', 'The recipient code matches no accredited channel.'),
+    hint: t('Verifica il codice destinatario con il cliente, oppure indica 0000000 e la sua PEC.', 'Check the recipient code with the customer, or use 0000000 and their PEC address.'),
+  },
+  '00312': {
+    summary: t('Il codice destinatario non è attivo.', 'The recipient code is not active.'),
+    hint: t('Chiedi al cliente un codice destinatario attivo, oppure indica 0000000 e la sua PEC.', 'Ask the customer for an active recipient code, or use 0000000 and their PEC address.'),
+  },
+  '00320': {
+    summary: t('La tua partita IVA e il tuo codice fiscale non appartengono allo stesso soggetto.', 'Your VAT number and codice fiscale do not belong to the same person or entity.'),
+    hint: t('Correggi partita IVA o codice fiscale nel profilo dell\'azienda.', 'Correct the VAT number or codice fiscale in the company profile.'),
+  },
+  '00321': { summary: t('Il tuo codice fiscale non è di un partecipante al gruppo IVA.', 'Your codice fiscale is not that of a VAT group member.'), hint: GROUP_HINT },
+  '00322': { summary: t('Manca il tuo codice fiscale, obbligatorio con la partita IVA di un gruppo IVA.', 'Your codice fiscale is missing; a VAT group\'s VAT number requires it.'), hint: GROUP_HINT },
+  '00323': {
+    summary: t('La partita IVA del cedente è cessata da oltre 5 anni.', 'The supplier\'s VAT number was closed more than 5 years ago.'),
+    hint: t('Controlla la partita IVA del fornitore indicata nell\'autofattura.', 'Check the supplier\'s VAT number in the self-invoice.'),
+  },
+  '00324': {
+    summary: t('La partita IVA e il codice fiscale del cliente non appartengono allo stesso soggetto.', 'The customer\'s VAT number and codice fiscale do not belong to the same person or entity.'),
+    hint: t('Partita IVA e codice fiscale del cliente devono appartenere allo stesso soggetto: correggi quello sbagliato, o togli il codice fiscale.', 'The customer\'s VAT number and codice fiscale must belong to the same person or entity: correct the wrong one, or remove the codice fiscale.'),
+  },
+  '00325': { summary: t('Il codice fiscale del cliente non è di un partecipante al suo gruppo IVA.', 'The customer\'s codice fiscale is not that of a member of their VAT group.'), hint: GROUP_HINT },
+  '00326': { summary: t('Manca il codice fiscale del cliente, obbligatorio con la partita IVA di un gruppo IVA.', 'The customer\'s codice fiscale is missing; a VAT group\'s VAT number requires it.'), hint: GROUP_HINT },
+  '00327': { summary: t('Il codice fiscale del cliente è quello del gruppo IVA, non di un partecipante.', 'The customer\'s codice fiscale is the VAT group\'s, not a member\'s.'), hint: GROUP_HINT },
+  '00398': {
+    summary: t('Hai usato il codice dell\'ufficio centrale, ma la PA ha un ufficio specifico in IPA.', 'You used the central office code, but the public body has a specific office in IPA.'),
+    hint: t('Chiedi all\'ente il codice univoco dell\'ufficio, o cercalo su indicepa.gov.it.', 'Ask the public body for its office code, or look it up on indicepa.gov.it.'),
+  },
+  '00399': {
+    summary: t('Il cliente è una pubblica amministrazione: serve una fattura PA (FPA12).', 'The customer is a public body: a PA invoice (FPA12) is required.'),
+    hint: t('Fatturare a una pubblica amministrazione non è ancora disponibile in OpenFatture.', 'Invoicing a public body is not available in OpenFatture yet.'),
+  },
+  '00477': {
+    summary: t('La dichiarazione d\'intento indicata in fattura risulta invalidata.', 'The letter of intent cited in the invoice has been invalidated.'),
+    hint: t('Verifica la dichiarazione d\'intento con il cliente: senza una dichiarazione valida l\'operazione è imponibile.', 'Check the letter of intent with the customer: without a valid one, the supply is taxable.'),
+  },
+};
+
+function entry(code: string, description: string, source_url: string): SdiErrorCode {
+  const rule = SDI_RULES.find(candidate => candidate.code === code);
+  const local = rule ? { summary: rule.description, hint: rule.fix } : SDI_ONLY[code];
+  if (!local) throw new Error(`No summary for SdI code ${code}`);
+  return Object.freeze({ code, description, summary: local.summary, hint: local.hint, checked_locally: rule !== undefined, source_url });
+}
+
 export const SDI_ERROR_CODES: readonly SdiErrorCode[] = Object.freeze([
-  ...Object.entries(ELENCO).map(([code, description]) => Object.freeze({ code, description, source_url: RULE_SOURCES.elenco_controlli })),
-  ...['00313', '00330', '00460'].map(code => Object.freeze(fromCatalogue(code))),
+  ...Object.entries(ELENCO).map(([code, description]) => entry(code, description, RULE_SOURCES.elenco_controlli)),
+  ...Object.entries(ALLEGATO_A).map(([code, description]) => entry(code, description, RULE_SOURCES.allegato_a)),
 ].sort((a, b) => a.code.localeCompare(b.code)));
 
-const BY_CODE = new Map(SDI_ERROR_CODES.map(entry => [entry.code, entry]));
+const BY_CODE = new Map(SDI_ERROR_CODES.map(item => [item.code, item]));
 
 /** True for a code SdI uses in a rejection. */
 export const isSdiErrorCode = (code: string): boolean => BY_CODE.has(code);

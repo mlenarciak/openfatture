@@ -8,18 +8,29 @@
  * - An **NS 00404 on a resubmission** is `duplicate_of_earlier_attempt` when an earlier attempt may have
  *   reached SdI (SdI's uniqueness check ignores files it rejected): the invoice is not rejected, and the earlier
  *   attempt is looked up. The classification is computed from all attempts on every derivation, so it does not
- *   depend on the order notifications arrive in.
+ *   depend on the order notifications arrive in. If the lookup finds nothing, the operator decides.
  * - **`reconciling`**: an `unknown` (or provider `duplicate`) submit outcome forces `reconcile()` before anything
  *   else. After **one** unsuccessful reconcile the attempt stays `reconciling` with an operator alarm, and nothing
- *   is resubmitted automatically; the operator chooses "resubmit the same bytes" or "mark failed".
- * - SdI's outcome is final for a file: once an attempt is delivered, not delivered or rejected, later events
- *   for it are ignored. SdI evidence still overrides a provider-side failure (an RC for a file marked failed wins).
+ *   is resubmitted automatically; the operator chooses "resubmit the same bytes" or "mark failed". A `probable`
+ *   match is never taken on trust: the operator confirms or rejects it.
+ * - SdI's outcome is final for a file: once an attempt is delivered, not delivered or rejected, later events that
+ *   would change its state are ignored. SdI evidence still overrides a provider-side failure (an RC for a file
+ *   marked failed wins). An event must belong to the attempt (adapter, file name, IdSdI, receipt name, Hash).
+ * - B2B only: PA outcomes (EC01, EC02, DT, AT, and `contested`) arrive with v1.1. Notifications that do not change
+ *   the state (NE, DT, AT) are kept even after a final outcome.
  */
 import type { CivilDate } from '@openfatture/domain';
-import type { ArtifactRef, DeferReason, ProviderEvent, ProviderId, ProviderIssue, ProviderRef, ReconcileResult, SdiError, SdiMessageType, SubmitOutcome, UnknownReason } from './contract.js';
+import type { ArtifactRef, DeferReason, Mode, ProviderEvent, ProviderId, ProviderIssue, ProviderRef, ReconcileResult, SdiError, SdiMessageType, SubmitOutcome, TestScenario, UnknownReason } from './contract.js';
 import { idempotencyKey } from './contract.js';
 
 export type AttemptState = 'queued' | 'in_flight' | 'reconciling' | 'submitted' | 'delivered' | 'not_delivered' | 'rejected' | 'failed';
+
+/**
+ * Why an attempt failed. `provider_rejected`: refused synchronously, never sent. `provider_failed`: the provider
+ * reported a failure after accepting the file (Aruba "Errore elaborazione"), so it may have reached SdI.
+ * `operator_marked_failed`: the operator's decision after reconciling.
+ */
+export type AttemptFailure = 'provider_rejected' | 'provider_failed' | 'operator_marked_failed';
 
 export interface AttemptNotification {
   readonly type: SdiMessageType;
@@ -35,6 +46,8 @@ export interface TransmissionAttempt {
   readonly adapter: ProviderId;
   readonly idempotency_key: string;
   readonly state: AttemptState;
+  /** Test mode: the simulation asked for, kept so a retried submit gets the same answer and the console can show it. */
+  readonly test_scenario?: TestScenario;
   /** The prepared bytes (their sha256 is in the ref); set before the first submit. */
   readonly prepared?: ArtifactRef;
   readonly file_name?: string;
@@ -46,15 +59,21 @@ export interface TransmissionAttempt {
   readonly defer_reason?: DeferReason;
   readonly unknown_reason?: UnknownReason | 'provider_duplicate';
   readonly reconcile_attempts: number;
-  /** Set when a reconcile found nothing: the operator decides (SEC-06). */
+  /** Set when a reconcile found nothing or only a probable match: the operator decides (SEC-06). */
   readonly operator_alarm: boolean;
-  /** `provider_rejected`: refused synchronously, never sent. `operator_marked_failed`: the operator's decision after reconciling. */
-  readonly failure?: 'provider_rejected' | 'operator_marked_failed';
+  /** A `probable` reconcile match, waiting for the operator. */
+  readonly candidate?: ProviderRef;
+  /** A failed attempt that a later 00404 points at, looked up without result. */
+  readonly lookup_missed?: boolean;
+  /** The operator ruled this attempt's 00404 a plain rejection. */
+  readonly duplicate_dismissed?: boolean;
+  readonly failure?: AttemptFailure;
   readonly issues?: readonly ProviderIssue[];
   /** The NS errors. */
   readonly errors?: readonly SdiError[];
   readonly delivered_at?: string;
-  readonly available_on?: CivilDate;
+  /** MC: DataMessaADisposizione (`sdi.available_at`). */
+  readonly available_at?: CivilDate;
   readonly notifications: readonly AttemptNotification[];
   /** Dedupe keys of the events applied. */
   readonly applied: readonly string[];
@@ -62,11 +81,11 @@ export interface TransmissionAttempt {
   readonly updated_at: string;
 }
 
-export function newAttempt(input: { readonly invoice_id: string; readonly number: number; readonly adapter: ProviderId; readonly now: Date }): TransmissionAttempt {
+export function newAttempt(input: { readonly invoice_id: string; readonly number: number; readonly adapter: ProviderId; readonly now: Date; readonly test_scenario?: TestScenario }): TransmissionAttempt {
   const at = input.now.toISOString();
   return {
     invoice_id: input.invoice_id, number: input.number, adapter: input.adapter, idempotency_key: idempotencyKey(input.invoice_id, input.number),
-    state: 'queued', reconcile_attempts: 0, operator_alarm: false, notifications: [], applied: [], created_at: at, updated_at: at,
+    state: 'queued', ...(input.test_scenario ? { test_scenario: input.test_scenario } : {}), reconcile_attempts: 0, operator_alarm: false, notifications: [], applied: [], created_at: at, updated_at: at,
   };
 }
 
@@ -77,7 +96,16 @@ export class AttemptTransitionError extends Error {
   }
 }
 
+/** An event that does not belong to the attempt it was routed to: the core drops it and raises an alarm. */
+export class AttemptEventMismatchError extends Error {
+  constructor(readonly field: 'adapter' | 'file_name' | 'sdi_id' | 'receipt_name' | 'hash', readonly dedupe_key: string) {
+    super(`Event ${dedupe_key} does not belong to this attempt (${field})`);
+    this.name = 'AttemptEventMismatchError';
+  }
+}
+
 const touch = (attempt: TransmissionAttempt, now: Date, change: Partial<TransmissionAttempt>): TransmissionAttempt => ({ ...attempt, ...change, updated_at: now.toISOString() });
+const RESOLVED: Partial<TransmissionAttempt> = { operator_alarm: false, failure: undefined, candidate: undefined, lookup_missed: undefined };
 
 /** Applies `submit()`'s answer to a `queued` attempt. `accepted.events` are applied separately, each when due. */
 export function applySubmitOutcome(attempt: TransmissionAttempt, outcome: SubmitOutcome, now: Date): TransmissionAttempt {
@@ -88,42 +116,84 @@ export function applySubmitOutcome(attempt: TransmissionAttempt, outcome: Submit
     case 'validated':
       throw new AttemptTransitionError(attempt.state, 'record a dry run as');
     case 'duplicate':
-      return touch(attempt, now, { state: 'reconciling', unknown_reason: 'provider_duplicate', ...(outcome.existing ? { ref: outcome.existing } : {}) });
+      return touch(attempt, now, { state: 'reconciling', unknown_reason: 'provider_duplicate', retry_at: undefined, defer_reason: undefined, ...(outcome.existing ? { ref: outcome.existing } : {}) });
     case 'rejected':
-      return touch(attempt, now, { state: 'failed', failure: 'provider_rejected', issues: outcome.issues });
+      return touch(attempt, now, { state: 'failed', failure: 'provider_rejected', issues: outcome.issues, retry_at: undefined, defer_reason: undefined });
     case 'deferred':
       return touch(attempt, now, { defer_reason: outcome.reason, retry_at: outcome.retry_after_ms === undefined ? undefined : new Date(now.getTime() + outcome.retry_after_ms).toISOString() });
     case 'unknown':
-      return touch(attempt, now, { state: 'reconciling', unknown_reason: outcome.reason });
+      return touch(attempt, now, { state: 'reconciling', unknown_reason: outcome.reason, retry_at: undefined, defer_reason: undefined });
   }
 }
 
-/** Applies `reconcile()`'s answer. A miss keeps the attempt `reconciling` and raises the operator alarm. */
+const foundRef = (found: ProviderRef): Partial<TransmissionAttempt> => ({ ref: found, ...(found.file_name ? { file_name: found.file_name } : {}), ...(found.sdi_id ? { sdi_id: found.sdi_id } : {}) });
+
+/**
+ * Applies `reconcile()`'s answer to a `reconciling` attempt, or to a failed one a later 00404 points at (`lookup`).
+ * A certain match resumes the attempt; a probable one waits for the operator; a miss raises the operator alarm.
+ */
 export function applyReconcile(attempt: TransmissionAttempt, result: ReconcileResult, now: Date): TransmissionAttempt {
-  const lookup = attempt.state === 'failed' && attempt.failure === 'operator_marked_failed';
-  if (attempt.state !== 'reconciling' && !lookup) throw new AttemptTransitionError(attempt.state, 'reconcile');
+  const lookup = attempt.state === 'failed' && (attempt.failure === 'operator_marked_failed' || attempt.failure === 'provider_failed');
+  if ((attempt.state !== 'reconciling' && !lookup) || attempt.candidate) throw new AttemptTransitionError(attempt.state, 'reconcile');
   const reconcile_attempts = attempt.reconcile_attempts + 1;
-  if (result.found) return touch(attempt, now, { state: 'in_flight', ref: result.found, reconcile_attempts, operator_alarm: false, failure: undefined, ...(result.found.sdi_id ? { sdi_id: result.found.sdi_id } : {}) });
-  return touch(attempt, now, { reconcile_attempts, operator_alarm: attempt.state === 'reconciling' || attempt.operator_alarm });
+  if (result.found && result.confidence === 'certain') return touch(attempt, now, { state: 'in_flight', ...RESOLVED, ...foundRef(result.found), reconcile_attempts });
+  if (result.found) return touch(attempt, now, { candidate: result.found, reconcile_attempts, operator_alarm: true });
+  return touch(attempt, now, lookup ? { reconcile_attempts, lookup_missed: true } : { reconcile_attempts, operator_alarm: true });
 }
 
-export type OperatorDecision = 'resubmit_same_bytes' | 'mark_failed';
+export type OperatorDecision =
+  /** A reconciling attempt with nothing found: submit the same bytes under the same key (a provider duplicate guard recognises them). */
+  | 'resubmit_same_bytes'
+  /** A reconciling attempt with nothing found: it failed; a new attempt may follow. */
+  | 'mark_failed'
+  /** A probable reconcile match is the file. */
+  | 'confirm_candidate'
+  /** A probable reconcile match is not the file. */
+  | 'reject_candidate'
+  /** An NS 00404 classified as a duplicate is a plain rejection (the earlier attempt never reached SdI). */
+  | 'dismiss_duplicate'
+  /** A send deferred for a reason only a person can fix (`binding_inactive`, `storage_full`, `quota_exhausted`): try again. */
+  | 'resume';
 
-/** The operator's choice for an attempt whose reconcile found nothing (console, SEC-06). */
+/** Deferrals no amount of waiting fixes: the attempt waits for the operator. */
+const OPERATOR_DEFERRALS: ReadonlySet<DeferReason> = new Set(['binding_inactive', 'storage_full', 'quota_exhausted']);
+
+/** The operator's choice (console, SEC-06). */
 export function applyOperatorDecision(attempt: TransmissionAttempt, decision: OperatorDecision, now: Date): TransmissionAttempt {
-  if (attempt.state !== 'reconciling' || !attempt.operator_alarm) throw new AttemptTransitionError(attempt.state, decision);
-  if (decision === 'mark_failed') return touch(attempt, now, { state: 'failed', failure: 'operator_marked_failed', operator_alarm: false });
-  // The same attempt, the same bytes and the same idempotency key: a provider duplicate guard (Aruba 0034) recognises it.
-  return touch(attempt, now, { state: 'queued', operator_alarm: false, reconcile_attempts: 0, unknown_reason: undefined });
+  const refuse = () => new AttemptTransitionError(attempt.state, decision);
+  switch (decision) {
+    case 'resubmit_same_bytes':
+    case 'mark_failed':
+      if (attempt.state !== 'reconciling' || !attempt.operator_alarm || attempt.candidate) throw refuse();
+      return decision === 'mark_failed'
+        ? touch(attempt, now, { state: 'failed', failure: 'operator_marked_failed', operator_alarm: false })
+        // The same attempt, the same bytes and the same idempotency key.
+        : touch(attempt, now, { state: 'queued', operator_alarm: false, reconcile_attempts: 0, unknown_reason: undefined });
+    case 'confirm_candidate':
+      if (!attempt.candidate) throw refuse();
+      return touch(attempt, now, { state: 'in_flight', ...RESOLVED, ...foundRef(attempt.candidate) });
+    case 'reject_candidate':
+      if (!attempt.candidate) throw refuse();
+      // A reconciling attempt keeps its alarm (resubmit or mark failed next); a looked-up failed attempt is a miss.
+      return touch(attempt, now, attempt.state === 'reconciling' ? { candidate: undefined } : { candidate: undefined, operator_alarm: false, lookup_missed: true });
+    case 'dismiss_duplicate':
+      if (attempt.state !== 'rejected' || attempt.number < 2 || !attempt.errors?.some(error => error.code === '00404')) throw refuse();
+      return touch(attempt, now, { duplicate_dismissed: true });
+    case 'resume':
+      if (attempt.state !== 'queued' || !attempt.defer_reason || !OPERATOR_DEFERRALS.has(attempt.defer_reason)) throw refuse();
+      return touch(attempt, now, { defer_reason: undefined, retry_at: undefined });
+  }
 }
 
-export type NextAction = 'submit' | 'reconcile' | 'await_operator' | 'await_events' | 'none';
+export type NextAction = 'submit' | 'wait' | 'reconcile' | 'await_operator' | 'await_events' | 'none';
 
-/** What the provider worker does next with an attempt. Never `submit` for a reconciling attempt. */
-export function nextAction(attempt: TransmissionAttempt): NextAction {
+/** What the provider worker does next with an attempt. Never `submit` for a reconciling attempt, nor before `retry_at`. */
+export function nextAction(attempt: TransmissionAttempt, now: Date): NextAction {
   switch (attempt.state) {
-    case 'queued': return 'submit';
-    case 'reconciling': return attempt.reconcile_attempts === 0 ? 'reconcile' : 'await_operator';
+    case 'queued':
+      if (attempt.defer_reason && OPERATOR_DEFERRALS.has(attempt.defer_reason)) return 'await_operator';
+      return attempt.retry_at !== undefined && Date.parse(attempt.retry_at) > now.getTime() ? 'wait' : 'submit';
+    case 'reconciling': return attempt.reconcile_attempts === 0 && !attempt.candidate ? 'reconcile' : 'await_operator';
     case 'in_flight': case 'submitted': return 'await_events';
     default: return 'none';
   }
@@ -131,27 +201,46 @@ export function nextAction(attempt: TransmissionAttempt): NextAction {
 
 const SDI_FINAL: ReadonlySet<AttemptState> = new Set(['delivered', 'not_delivered', 'rejected']);
 const MESSAGE_STATE: Partial<Record<SdiMessageType, AttemptState>> = { RC: 'delivered', MC: 'not_delivered', NS: 'rejected' };
+const stemOf = (fileName: string) => fileName.replace(/\.(xml\.p7m|xml|zip)$/i, '');
 
-/** Applies a provider event to its attempt: deduped by key; stale or out-of-order events are ignored. */
+function assertBelongs(attempt: TransmissionAttempt, event: ProviderEvent): void {
+  const fail = (field: AttemptEventMismatchError['field']) => { throw new AttemptEventMismatchError(field, event.dedupe_key); };
+  if (event.adapter !== attempt.adapter) fail('adapter');
+  if (attempt.file_name && event.ref.file_name && event.ref.file_name !== attempt.file_name) fail('file_name');
+  const sdi_ids = [event.ref.sdi_id, event.type === 'outbound.message' ? event.message.sdi_id : undefined].filter((id): id is string => Boolean(id));
+  if (new Set(sdi_ids).size > 1 || (attempt.sdi_id && sdi_ids.some(id => id !== attempt.sdi_id))) fail('sdi_id');
+  if (event.type !== 'outbound.message') return;
+  if (attempt.file_name && !event.message.file_name.startsWith(`${stemOf(attempt.file_name)}_`)) fail('receipt_name');
+  if (attempt.prepared && event.message.hash && event.message.hash.toLowerCase() !== attempt.prepared.sha256.toLowerCase()) fail('hash');
+}
+
+/**
+ * Applies a provider event to its attempt: deduped by key; stale events that would change a final state are ignored.
+ * Throws `AttemptEventMismatchError` for an event that belongs to another file.
+ */
 export function applyEvent(attempt: TransmissionAttempt, event: ProviderEvent): TransmissionAttempt {
-  if (attempt.applied.includes(event.dedupe_key) || SDI_FINAL.has(attempt.state)) return attempt;
+  if (attempt.applied.includes(event.dedupe_key)) return attempt;
+  assertBelongs(attempt, event);
   const now = new Date(event.occurred_at);
   const applied = [...attempt.applied, event.dedupe_key];
-  const sdi_id = event.ref.sdi_id ?? attempt.sdi_id;
+  const final = SDI_FINAL.has(attempt.state);
   if (event.type === 'outbound.state') {
+    if (final) return attempt;
     const from = attempt.state;
-    if (event.state === 'submitted' && from !== 'submitted') return touch(attempt, now, { state: 'submitted', provider_state: event.provider_status, applied, operator_alarm: false, failure: undefined, ...(sdi_id ? { sdi_id } : {}) });
-    if (event.state === 'transmission_failed' && (from === 'queued' || from === 'in_flight' || from === 'reconciling')) return touch(attempt, now, { state: 'failed', failure: 'provider_rejected', provider_state: event.provider_status, applied });
-    if (event.state === 'accepted' && (from === 'queued' || from === 'reconciling')) return touch(attempt, now, { state: 'in_flight', provider_state: event.provider_status, applied, operator_alarm: false });
+    const sdi_id = event.ref.sdi_id ?? attempt.sdi_id;
+    if (event.state === 'submitted' && from !== 'submitted') return touch(attempt, now, { state: 'submitted', provider_state: event.provider_status, applied, ...RESOLVED, ...(sdi_id ? { sdi_id } : {}) });
+    if (event.state === 'transmission_failed' && (from === 'queued' || from === 'in_flight' || from === 'reconciling')) return touch(attempt, now, { state: 'failed', ...RESOLVED, failure: 'provider_failed', provider_state: event.provider_status, applied });
+    if (event.state === 'accepted' && (from === 'queued' || from === 'reconciling')) return touch(attempt, now, { state: 'in_flight', provider_state: event.provider_status, applied, ...RESOLVED });
     return { ...attempt, applied };
   }
   const { message } = event;
-  const notifications = [...attempt.notifications, { type: message.type, file_name: message.file_name, xml: message.xml, dedupe_key: event.dedupe_key }];
   const state = MESSAGE_STATE[message.type];
+  if (final && state) return attempt;
+  const notifications = [...attempt.notifications, { type: message.type, file_name: message.file_name, xml: message.xml, dedupe_key: event.dedupe_key }];
   if (!state) return touch(attempt, now, { notifications, applied });
   return touch(attempt, now, {
-    state, notifications, applied, sdi_id: message.sdi_id, operator_alarm: false, failure: undefined,
-    ...(message.errors ? { errors: message.errors } : {}), ...(message.delivered_at ? { delivered_at: message.delivered_at } : {}), ...(message.available_on ? { available_on: message.available_on } : {}),
+    state, notifications, applied, sdi_id: message.sdi_id, ...RESOLVED,
+    ...(message.errors ? { errors: message.errors } : {}), ...(message.delivered_at ? { delivered_at: message.delivered_at } : {}), ...(message.available_at ? { available_at: message.available_at } : {}),
   });
 }
 
@@ -162,7 +251,7 @@ export function applyEvent(attempt: TransmissionAttempt, event: ProviderEvent): 
 /** An attempt that may sit in SdI's uniqueness registry: SdI holds every file it did not reject. */
 const mayHaveReachedSdi = (attempt: TransmissionAttempt) =>
   attempt.state === 'in_flight' || attempt.state === 'reconciling' || attempt.state === 'submitted' || attempt.state === 'delivered' || attempt.state === 'not_delivered'
-  || (attempt.state === 'failed' && attempt.failure === 'operator_marked_failed');
+  || (attempt.state === 'failed' && (attempt.failure === 'operator_marked_failed' || attempt.failure === 'provider_failed'));
 
 const RANK: Readonly<Record<AttemptState, number>> = { delivered: 7, not_delivered: 6, submitted: 5, in_flight: 4, queued: 4, reconciling: 4, rejected: 2, failed: 1 };
 /** A duplicate ranks above a rejection and below anything in flight. */
@@ -170,13 +259,20 @@ const DUPLICATE_RANK = 3;
 
 /** For an NS 00404 on a resubmission: the earlier attempt SdI found as the original, if any. */
 export function duplicateOf(attempt: TransmissionAttempt, attempts: readonly TransmissionAttempt[]): number | undefined {
-  if (attempt.state !== 'rejected' || attempt.number < 2 || !attempt.errors?.some(error => error.code === '00404')) return undefined;
+  if (attempt.state !== 'rejected' || attempt.number < 2 || attempt.duplicate_dismissed || !attempt.errors?.some(error => error.code === '00404')) return undefined;
   const earlier = attempts.filter(other => other.invoice_id === attempt.invoice_id && other.number < attempt.number && mayHaveReachedSdi(other));
   return earlier.sort((a, b) => RANK[b.state] - RANK[a.state] || b.number - a.number)[0]?.number;
 }
 
 export type InvoiceTransmissionStatus = 'submitting' | 'submitted' | 'delivered' | 'not_delivered' | 'rejected' | 'transmission_failed';
-export type FiscalIssuance = 'not_issued' | 'pending' | 'issued';
+/** `contested` is for PA EC02 (v1.1); B2B never produces it. */
+export type FiscalIssuance = 'not_issued' | 'pending' | 'issued' | 'contested';
+
+export interface DuplicateClassification {
+  readonly attempt: number;
+  readonly of: number;
+  readonly classification: 'duplicate_of_earlier_attempt';
+}
 
 export interface DerivedTransmission {
   readonly status: InvoiceTransmissionStatus;
@@ -185,14 +281,18 @@ export interface DerivedTransmission {
   readonly fiscal_issuance: FiscalIssuance;
   readonly best_attempt: number;
   /** NS 00404 resubmissions and the earlier attempt each one points at. */
-  readonly duplicates: readonly { readonly attempt: number; readonly of: number }[];
-  /** Earlier attempts a duplicate points at whose outcome is not known: look them up (reconcile). */
+  readonly duplicates: readonly DuplicateClassification[];
+  /** Earlier attempts a duplicate points at whose outcome is not known: look them up once (`reconcile`). */
   readonly lookup: readonly number[];
+  /** An attempt waits for the operator: a reconcile or a lookup found nothing, or only a probable match. */
   readonly operator_alarm: boolean;
   readonly sdi_id?: string;
   readonly delivered_at?: string;
-  readonly available_on?: CivilDate;
+  readonly available_at?: CivilDate;
+  /** `rejected`: SdI's errors. */
   readonly errors?: readonly SdiError[];
+  /** `transmission_failed`: why the provider refused or failed. */
+  readonly issues?: readonly ProviderIssue[];
 }
 
 const STATUS: Readonly<Record<AttemptState, InvoiceTransmissionStatus>> = {
@@ -202,31 +302,39 @@ const STATUS: Readonly<Record<AttemptState, InvoiceTransmissionStatus>> = {
 /** The invoice's transmission status from its attempts, or `undefined` before the first send. Order of `attempts` does not matter. */
 export function deriveTransmission(attempts: readonly TransmissionAttempt[]): DerivedTransmission | undefined {
   if (attempts.length === 0) return undefined;
-  const duplicates = attempts.flatMap(attempt => {
+  const duplicates: DuplicateClassification[] = attempts.flatMap(attempt => {
     const of = duplicateOf(attempt, attempts);
-    return of === undefined ? [] : [{ attempt: attempt.number, of }];
+    return of === undefined ? [] : [{ attempt: attempt.number, of, classification: 'duplicate_of_earlier_attempt' as const }];
   }).sort((a, b) => a.attempt - b.attempt);
   const isDuplicate = new Set(duplicates.map(entry => entry.attempt));
   const rank = (attempt: TransmissionAttempt) => (isDuplicate.has(attempt.number) ? DUPLICATE_RANK : RANK[attempt.state]);
   const best = [...attempts].sort((a, b) => rank(b) - rank(a) || b.number - a.number)[0]!;
   const byNumber = new Map(attempts.map(attempt => [attempt.number, attempt]));
-  const lookup = [...new Set(duplicates.map(entry => entry.of))].filter(number => {
-    const state = byNumber.get(number)!.state;
-    return state === 'reconciling' || state === 'failed';
-  }).sort((a, b) => a - b);
+  const originals = [...new Set(duplicates.map(entry => entry.of))].map(number => byNumber.get(number)!);
+  const lookup = originals.filter(original => original.state === 'failed' && !original.lookup_missed && !original.candidate).map(original => original.number).sort((a, b) => a - b);
+  // A duplicate whose original cannot be found, or was found only probably, waits for the operator.
+  const unresolved = originals.some(original => original.state === 'failed' && (original.lookup_missed || original.candidate));
   const duplicate = isDuplicate.has(best.number);
   const status = duplicate ? 'submitting' : STATUS[best.state];
   const phase = duplicate ? 'reconciling' : status === 'submitting' ? (best.state as 'queued' | 'in_flight' | 'reconciling') : undefined;
   const fiscal_issuance: FiscalIssuance = status === 'delivered' || status === 'not_delivered' ? 'issued' : status === 'submitting' || status === 'submitted' ? 'pending' : 'not_issued';
   return {
-    status, ...(phase ? { phase } : {}), fiscal_issuance, best_attempt: best.number, duplicates, lookup, operator_alarm: attempts.some(attempt => attempt.operator_alarm),
-    ...(best.sdi_id ? { sdi_id: best.sdi_id } : {}), ...(best.delivered_at ? { delivered_at: best.delivered_at } : {}), ...(best.available_on ? { available_on: best.available_on } : {}),
-    ...(status === 'rejected' && best.errors ? { errors: best.errors } : {}),
+    status, ...(phase ? { phase } : {}), fiscal_issuance, best_attempt: best.number, duplicates, lookup, operator_alarm: unresolved || attempts.some(attempt => attempt.operator_alarm),
+    ...(best.sdi_id ? { sdi_id: best.sdi_id } : {}), ...(best.delivered_at ? { delivered_at: best.delivered_at } : {}), ...(best.available_at ? { available_at: best.available_at } : {}),
+    ...(status === 'rejected' && best.errors ? { errors: best.errors } : {}), ...(status === 'transmission_failed' && best.issues ? { issues: best.issues } : {}),
   };
 }
 
-/** A new attempt may start only after a rejection or a transmission failure, never while one is open. */
-export function canSendAgain(attempts: readonly TransmissionAttempt[]): boolean {
+export type SendAgain = { readonly ok: true } | { readonly ok: false; readonly reason: 'open_attempt' | 'awaiting_operator' | 'already_issued' };
+
+/**
+ * Whether a new attempt may start: after a rejection or a transmission failure, never while one is open. An issued
+ * invoice is never sent again in live mode; in test mode it may be, with a `test_scenario`, to rehearse a
+ * resubmission (the quickstart's "resend with a test_scenario NS 00404"): the simulated SdI answers 00404 anyway.
+ */
+export function canSendAgain(attempts: readonly TransmissionAttempt[], options: { readonly mode: Mode; readonly test_scenario?: TestScenario }): SendAgain {
   const derived = deriveTransmission(attempts);
-  return derived === undefined || derived.status === 'rejected' || derived.status === 'transmission_failed';
+  if (derived === undefined || derived.status === 'rejected' || derived.status === 'transmission_failed') return { ok: true };
+  if (derived.status === 'delivered' || derived.status === 'not_delivered') return options.mode === 'test' && options.test_scenario ? { ok: true } : { ok: false, reason: 'already_issued' };
+  return { ok: false, reason: derived.operator_alarm ? 'awaiting_operator' : 'open_attempt' };
 }

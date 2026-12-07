@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Il contratto dei provider (SPI), il modello dei tentativi di trasmissione, il budget delle chiamate e la coda di invio, la matrice degli ambienti e l'adapter **sandbox**: il simulatore dello SdI, in processo, di ogni modalità test (PR-22). È una libreria. Il core (PR-35) salva i record che restituisce ed esegue i worker. Gli adapter `manual`, `aruba` e `pec` arrivano con PR-43, PR-27 e PR-56.
+Il contratto dei provider (SPI), il modello dei tentativi di trasmissione, il budget delle chiamate e la coda di invio, la matrice degli ambienti e l'adattatore **sandbox**: il simulatore dello SdI integrato, usato dalla modalità test in ogni ambiente (PR-22). È una libreria. Il core (PR-35) salva i record che restituisce ed esegue i worker.
 
 Nessun modulo apre connessioni di rete.
 
@@ -10,24 +10,72 @@ Nessun modulo apre connessioni di rete.
 
 | Modulo | Cosa fa |
 | --- | --- |
-| `contract.ts` | Il contratto che ogni adapter implementa (piano §4.2.1): `prepare` (riscrive solo `DatiTrasmissione`), `submit` (`accepted`, `validated`, `duplicate`, `rejected`, `deferred`, `unknown`), `reconcile`, `poll`. Definisce anche le capacità dichiarate (con la **tolleranza di latenza**, confrontata con il rule pack da `assertLatencyAllowance`), i `ProviderEvent` con chiavi di deduplica stabili, il `ProviderContext` fornito dal core e `ArchivePort`. La chiave di idempotenza è `invoiceId:attempt`. |
-| `attempts.ts` | Il record del tentativo `TX#<inv>#<n>` e le transizioni, funzioni pure. `deriveTransmission` ricava lo stato della fattura dal **tentativo migliore** (consegnata > non consegnata > inviata > in corso > scartata > fallita), con `fiscal_issuance`, la classificazione del duplicato NS 00404 e la regola `reconciling`. |
-| `budget.ts` | Token bucket (continui, e per giorno o anno solare in Europe/Rome), i bucket Aruba della D-07, lo stop dopo un 429 del provider, l'ordine di smaltimento (priorità, poi scadenza di legge, poi `Data` più vecchia), l'equità tra aziende e la stima `scheduled_for` alla base di `429 sdi_deadline_at_risk`. |
+| `contract.ts` | Il contratto che ogni adattatore implementa (piano §4.2.1): `prepare` (riscrive solo `DatiTrasmissione`), `submit` (`accepted`, `validated`, `duplicate`, `rejected`, `deferred`, `unknown`), `reconcile`, `poll`. Le capacità dichiarate, con la **tolleranza di latenza** confrontata con il rule pack (`assertLatencyAllowance`, FISC-10). I `ProviderEvent` con chiavi di deduplica stabili, gli `SdiError` strutturati, il `ProviderContext` fornito dal core, `ArchivePort` e `assertSubmitOptions`. La chiave di idempotenza è `invoiceId:attempt`. |
+| `attempts.ts` | Il record del tentativo `TX#<inv>#<n>` e le sue transizioni, funzioni pure. `deriveTransmission` ricava lo stato della fattura dal **tentativo migliore**, con `fiscal_issuance`, la classificazione del duplicato NS 00404 e la regola `reconciling`. `canSendAgain` dice se può partire un nuovo tentativo. |
+| `budget.ts` | Token bucket (a finestra mobile, e per giorno o anno solare in Europe/Rome), i bucket Aruba della D-07, lo stop dopo un 429 del provider, l'ordine di smaltimento, l'equità tra aziende e la stima `scheduled_for` alla base di `429 sdi_deadline_at_risk`. |
 | `env-matrix.ts` | Il controllo (stage, modalità, host) (SEC-07), con la tabella tipizzata degli host Aruba. |
-| `sandbox/` | Codici destinatario e identificativi magici, `test_scenario`, l'orologio del sandbox, ricevute valide secondo lo schema con identificativi deterministici, l'adapter e `sandboxReference()` (esportato in `catalogue/sandbox.json`). |
+| `sandbox/` | Codici destinatario e identificativi magici, `test_scenario`, l'orologio della sandbox, ricevute valide secondo lo schema con identificativi deterministici, l'adattatore e `sandboxReference()` (esportato in `catalogue/sandbox.json`). |
+
+## Uso
+
+Il core gestisce un tentativo così (salvataggio, coda e orologio sono compito del core):
+
+```ts
+import { applyEvent, applySubmitOutcome, deriveTransmission, idempotencyKey, newAttempt, sandboxProvider } from '@openfatture/providers';
+
+const ctx = { mode: 'test', clock: () => new Date(), artifacts, sandbox: { company: 'cmp_01J…', registry } } as const;
+const file = await sandboxProvider.prepare({ invoice_id, attempt: 1, canonical }, ctx);
+const prepared = await artifacts.put(file.bytes, 'application/xml');
+const submission = { invoice_id, attempt: 1, idempotency_key: idempotencyKey(invoice_id, 1), prepared, file_name: file.file_name };
+
+let attempt = { ...newAttempt({ invoice_id, number: 1, adapter: 'sandbox', now: new Date() }), prepared };
+const outcome = await sandboxProvider.submit(submission, {}, ctx);
+attempt = applySubmitOutcome(attempt, outcome, new Date());
+// Ogni evento si applica quando l'orologio (della sandbox) raggiunge il suo occurred_at.
+for (const event of outcome.kind === 'accepted' ? outcome.events ?? [] : []) attempt = applyEvent(attempt, event);
+
+deriveTransmission([attempt]); // { status: 'delivered', fiscal_issuance: 'issued', … }
+```
 
 ## Tentativi e stato derivato
 
-- Ogni `send` crea un tentativo. Il core applica la risposta di `submit()` con `applySubmitOutcome`, ogni evento con `applyEvent` quando l'orologio raggiunge il suo `occurred_at`, una riconciliazione con `applyReconcile` e una scelta dell'operatore con `applyOperatorDecision`.
-- `deriveTransmission(attempts)` restituisce `status` (`submitting` con `phase` `queued`, `in_flight` o `reconciling`; `submitted`; `delivered`; `not_delivered`; `rejected`; `transmission_failed`), `fiscal_issuance` (`issued` per RC e MC B2B, `pending` in corso, altrimenti `not_issued`), il tentativo migliore, i duplicati e l'allarme operatore. Il risultato non dipende dall'ordine dei tentativi.
-- **Uno scarto (NS) non prevale mai su una RC o una MC di un altro tentativo.** Un NS 00404 su un nuovo invio è `duplicate_of_earlier_attempt` quando un tentativo precedente può essere arrivato allo SdI. Il controllo di unicità dello SdI ignora i file scartati, e un file rifiutato dal provider non è mai arrivato allo SdI. Un duplicato non porta la fattura a `rejected`. Se l'esito del tentativo precedente non è noto, il suo numero compare in `lookup`.
-- **`reconciling`** (SEC-06): `unknown` e un `duplicate` del provider (Aruba 0034) impongono un `reconcile()`. Se non trova nulla, il tentativo resta `reconciling` con `operator_alarm`. `nextAction` risponde allora `await_operator`, mai `submit`. L'operatore reinvia gli stessi byte con la stessa chiave, oppure segna il tentativo come fallito.
-- L'esito dello SdI è definitivo per un file. Un riscontro dello SdI (per esempio una RC) prevale comunque su un errore lato provider.
-- `canSendAgain` consente un nuovo tentativo solo dopo uno scarto o una trasmissione fallita.
+- Ogni `send` crea un tentativo. Il core applica l'esito di `submit()` con `applySubmitOutcome`, ogni evento con `applyEvent` quando l'orologio raggiunge il suo `occurred_at`, una riconciliazione con `applyReconcile` e una scelta dell'operatore con `applyOperatorDecision`. `nextAction(attempt, now)` dice al worker cosa fare: `submit`, `wait` (fino a `retry_at`), `reconcile`, `await_operator`, `await_events` o `none`.
+- `applyEvent` rifiuta con `AttemptEventMismatchError` un evento che appartiene a un altro file: adattatore, nome file, IdSdI, nome della ricevuta, oppure `Hash` della ricevuta diverso da quello del file preparato.
+- `deriveTransmission(attempts)` restituisce:
+  - `status`: `submitting` (con `phase` `queued`, `in_flight` o `reconciling`), `submitted`, `delivered`, `not_delivered`, `rejected` o `transmission_failed`;
+  - `fiscal_issuance`: `issued` per RC e MC B2B, `pending` mentre è in corso, altrimenti `not_issued`;
+  - il tentativo migliore, i duplicati, i tentativi da verificare, l'allarme operatore, e gli `errors` dello SdI o gli `issues` del provider.
+
+  Il risultato non dipende dall'ordine dei tentativi.
+- **Uno scarto (NS) non prevale mai su una RC o una MC di un altro tentativo.** Un NS 00404 su un nuovo invio è `duplicate_of_earlier_attempt` quando un tentativo precedente può essere arrivato allo SdI. Il controllo di unicità dello SdI ignora i file scartati, e un file rifiutato subito dal provider non è mai arrivato allo SdI. Un duplicato non porta la fattura a `rejected`.
+- **Quando l'esito del tentativo precedente non è noto**, il suo numero compare in `lookup`, per una sola riconciliazione. Se questa non trova nulla, l'allarme operatore resta acceso finché l'operatore non qualifica il 00404 come un normale scarto (`dismiss_duplicate`). Un NS 00404 sul tentativo 1 è un normale scarto: il codice dice all'utente che il numero è già presso lo SdI.
+- **`reconciling`** (SEC-06): `unknown` e un `duplicate` del provider (Aruba 0034) impongono un `reconcile()`. Una corrispondenza certa riprende il tentativo, con il nome file assegnato dal provider. Una corrispondenza probabile aspetta l'operatore (`confirm_candidate`, `reject_candidate`). Se non trova nulla, il tentativo resta `reconciling` con l'allarme operatore acceso e non viene mai reinviato in automatico. L'operatore reinvia gli stessi byte con la stessa chiave, oppure segna il tentativo come fallito.
+- I rinvii che l'attesa non risolve (`binding_inactive`, `storage_full`, `quota_exhausted`) aspettano l'operatore (`resume`).
+- L'esito dello SdI è definitivo per un file. I cambi di stato successivi vengono ignorati, ma le notifiche che non cambiano lo stato vengono conservate. Un riscontro dello SdI (per esempio una RC) prevale comunque su un errore lato provider. Un errore che il provider segnala dopo aver accettato il file (`provider_failed`, "Errore elaborazione" di Aruba) può essere arrivato allo SdI.
+- `canSendAgain(attempts, { mode, test_scenario })` restituisce `{ ok: true }` dopo uno scarto o una trasmissione fallita. Altrimenti restituisce un motivo: `open_attempt`, `awaiting_operator` o `already_issued`. In modalità test una fattura emessa si può inviare di nuovo con un `test_scenario`, per provare un nuovo invio (il "reinvio con test_scenario NS 00404" della guida rapida). Lo SdI simulato risponde allora 00404, qualunque cosa chieda lo scenario.
+- Solo B2B. Gli esiti PA (EC01, EC02, DT, AT, e l'emissione `contested`) arrivano con la v1.1.
 
 ## Coda di invio e budget
 
-L'invio non viene mai rifiutato per il budget: entra in coda (API-06, ADR-0007). `compareQueueItems` smaltisce per classe di priorità, poi per scadenza di legge (`transmissionDeadline` di `@openfatture/domain`: TD01 e TD05 entro 12 giorni, TD24 entro il 15 del mese successivo), poi per `Data` più vecchia. `planDrain` limita un'azienda al 20% del budget orario mentre altre aspettano, salvo che il suo documento sia in scadenza. `estimateSend` fa passare la posizione in coda attraverso ogni bucket consumato. Restituisce `at_risk` quando la ricezione attesa, più la tolleranza dell'adapter, supererebbe la scadenza. È l'unico caso in cui l'invio viene rifiutato (`429 sdi_deadline_at_risk`, da non ritentare). Dopo un HTTP 429 di Aruba, `stopBucket` svuota il bucket per un'intera finestra. Le richieste non vengono mai ritentate con backoff.
+- **L'invio non viene mai rifiutato per il budget: entra in coda** (API-06, ADR-0007).
+- **Ordine di smaltimento** (`queueOrder(today)`): prima la classe di priorità, poi la scadenza di legge (`transmissionDeadline` di `@openfatture/domain`: TD01 e TD05 entro 12 giorni, TD24 entro il 15 del mese successivo), poi la `Data` più vecchia.
+  - Prima le scadenze ancora da venire.
+  - Poi quelle già passate: non si possono più rispettare, quindi non scavalcano la coda.
+  - Per ultimi i documenti senza scadenza.
+- **Reinvio dopo uno scarto:** la scadenza è la più lontana tra quella di legge e i 5 giorni dallo scarto ammessi dalla circolare 13/E/2018 (`rejected_on`).
+- **Autofatture** (TD17, TD18, TD19): ricevono una scadenza con la PR-49, che le introduce.
+- **Equità** (`planDrain`), in tre passaggi:
+  1. Prima i documenti in scadenza entro `due_by`, un'azienda alla volta, a turno.
+  2. Mentre un'altra azienda aspetta, un'azienda ottiene al massimo il 20% del budget orario.
+  3. Il budget che nessun altro può usare subito non resta inutilizzato.
+- **La stima** (`estimateSend`) calcola quando tutti i bucket consumati da un invio avranno insieme gettoni sufficienti per la posizione in coda. Restituisce `scheduled_for` e `expected_by`, cioè `scheduled_for` più la tolleranza dell'adattatore.
+  - `at_risk` vale `true` quando un invio oggi in tempo arriverebbe in ritardo entro `expected_by`. È l'unico caso in cui l'invio viene rifiutato (`429 sdi_deadline_at_risk`, da non ritentare).
+  - Un invio già in ritardo viene accettato con `late`, perché la coda non può peggiorarlo.
+- **429 del provider:** dopo un HTTP 429 di Aruba, `stopBucket` svuota il bucket per un'intera finestra. Le richieste non vengono mai ritentate con backoff.
+- **Robustezza:** i bucket rifiutano un limite inferiore a 1. Uno stato scritto da un orologio in anticipo non li blocca, e un periodo di calendario non torna mai indietro.
+- **Ipotesi dove Aruba non è chiara** (la lettura più prudente):
+  - 50 MB di download al giorno, in megabyte decimali;
+  - la quota annua segue l'anno solare (Q-1).
 
 ## Matrice degli ambienti
 
@@ -38,41 +86,63 @@ L'invio non viene mai rifiutato per il budget: entra in coda (API-06, ADR-0007).
 | `ci` | nessuno | Aruba DEMO (la suite di contratto) |
 | `selfhost` | sandbox | `manual`, `pec` |
 
-`assertEnvironment({ stage, mode, host, flags })` lancia `EnvironmentMatrixError` per ogni altra combinazione, per esempio (prod, live, host DEMO) e (dev, live, host di produzione). Gli host devono corrispondere esattamente alla tabella, in https sulla porta predefinita.
+- **`assertEnvironment`:** `assertEnvironment({ stage, mode, host, flags })` lancia `EnvironmentMatrixError` per ogni altra combinazione, per esempio (prod, live, host DEMO) o (dev, live, host di produzione). Rifiuta anche uno stage o una modalità sconosciuti (`unknown_environment`), e considera solo i flag che sono proprietà proprie dell'oggetto.
+- **Destinazioni ammesse:** una destinazione deve essere un semplice `https://host/percorso` sulla porta predefinita, senza credenziali e senza nulla che solo un parser URL permissivo accetterebbe. Gli host devono corrispondere esattamente alla tabella.
+- **Gli errori** riportano solo il nome dell'host, mai la destinazione completa.
+- **`assertArubaEndpoints`** verifica insieme gli endpoint auth e ws di un client, ciascuno nel proprio ruolo.
+- **Creazione del client:** si crea da `ARUBA_HOSTS`, mai dalla stringa verificata.
+- **`assertSubmitOptions(mode, host, options)`** rifiuta un `test_scenario` fuori dalla modalità test e qualsiasi prova a vuoto (dry run) verso Aruba produzione. Nessun caricamento sintetico arriva mai in produzione.
 
-## Il sandbox
+## La sandbox
 
-Il sandbox usa **lo stesso validatore della modalità live** (`validateInvoiceXml`, con lo schema della data di ricezione) e risponde con codici SdI reali. Sceglie l'esito in quest'ordine:
+La sandbox usa **lo stesso validatore della modalità live** (`validateInvoiceXml`, con lo schema della data di ricezione) e risponde con codici SdI reali. Sceglie l'esito in quest'ordine:
 
 1. uno scenario `TF` o `TF00000`: il provider rifiuta subito, e nulla arriva allo SdI;
-2. il validatore: ciò che lo SdI scarterebbe viene scartato con gli stessi codici. Un errore L0 riporta solo i codici L0, perché lo SdI si ferma lì. Altrimenti vengono riportati tutti i codici L1 e L2, più le verifiche in anagrafe degli identificativi magici. Il 00404 usa il registro dei file accettati dallo SdI simulato;
+2. il validatore: ciò che lo SdI scarterebbe viene scartato con gli stessi codici, qualunque sia lo scenario. Un errore L0 riporta solo i codici L0, perché lo SdI si ferma lì. Altrimenti vengono riportati tutti i codici L1 e L2, più le verifiche in anagrafe degli identificativi magici. Il 00404 usa la memoria dello SdI simulato sui file dell'azienda (per anno, o per data completa quando il nuovo file ha Art73; un TD04 solo rispetto a un TD04);
 3. il `test_scenario` dell'invio, poi un codice destinatario magico;
-4. altrimenti RC.
+4. altrimenti l'instradamento dello SdI [Allegato A 1.10 §1.5.5]: `0000000` senza PEC dà MC (la fattura è nell'area riservata del cliente, come per la maggior parte dei consumatori in produzione), ogni altro codice dà RC.
 
-| Valore | Dove | Esito |
+| Valore | Campo | Esito |
 | --- | --- | --- |
-| `RC00000` | codice destinatario | consegnata (RC) |
-| `MC00000` | codice destinatario | non consegnata (MC): emessa, nell'area riservata del cliente |
-| `NS` + un codice SdI ufficiale, es. `NS00423` | codice destinatario | scartata con quel codice e la descrizione dello SdI |
-| `TF00000` | codice destinatario | trasmissione fallita presso il provider |
-| `SL00000` | codice destinatario | consegnata dopo 48 ore di orologio sandbox |
-| `00305001984` | partita IVA del cliente | NS 00305 |
-| `XXXSBX80A01H501Y` | codice fiscale del cliente | NS 00306 (00324 se c'è anche una partita IVA) |
-| `UNKNOWN` | codice destinatario | NS 00311 |
+| `RC00000` | `customer.delivery.recipient_code` | consegnata (RC) |
+| `MC00000` | `customer.delivery.recipient_code` | non consegnata (MC): emessa, nell'area riservata del cliente |
+| `NS` + un codice SdI ufficiale, es. `NS00423` | `customer.delivery.recipient_code` | scartata con quel codice e la descrizione dello SdI |
+| `TF00000` | `customer.delivery.recipient_code` | trasmissione fallita presso il provider, a ogni invio |
+| `SL00000` | `customer.delivery.recipient_code` | consegnata dopo 48 ore di orologio della sandbox |
+| `UNKNOWN` | `customer.delivery.recipient_code` | NS 00311 |
+| `00305001984` | `customer.vat_number` | NS 00305 |
+| `XXXSBX80A01H501Y` | `customer.tax_code` | NS 00306 (00324 se c'è anche una partita IVA italiana) |
 
-- `NS` con un codice che lo SdI non usa (`NS99999`) è un normale codice destinatario. Il sandbox non inventa mai un codice.
-- Gli identificativi magici hanno il carattere di controllo corretto, come un numero reale non registrato. Il codice ufficio 198 e il codice nome `SBX` non sono assegnati né dall'AdE né dal generatore di identità sintetiche.
-- **In modalità live nessuno di questi valori ha un significato speciale** (`sandboxMeaning('live', …)`). OpenFatture non li rifiuta né li modifica.
-- `test_scenario`: `{ "outcome": "RC" | "MC" | "NS" | "TF", "errors": [...], "delay": "PT2H" }`, solo in modalità test (`parseTestScenario`). `errors` contiene da 1 a 200 codici ufficiali, solo con NS. `delay` è una durata ISO 8601 di al massimo `P30D`, non ammessa con TF.
-- **Velocità**: `instant` (predefinita) o `realistic`: NS in 1–30 minuti, RC e MC in 5 minuti–6 ore, determinati dal tentativo.
-- **Orologio**: uno scostamento per azienda che va solo avanti (`advanceSandboxClock` con `by` o `to`). I ritardi e `SL00000` seguono questo orologio.
-- **Ricevute**: B2B `MessaggiFatturaTypes_v1.0`, valide secondo lo schema. `Hash` è lo SHA-256 del file trasmesso, e gli orari sono in Europe/Rome. L'IdSdI è di 12 cifre ricavate da SHA-256 di `invoiceId:attempt`. Le ricevute si chiamano `<file fattura>_RC_001.xml`. Il nome del file fattura viene da una sequenza determinata dal tentativo ed è riservato nel registro della partizione test, mai nella guardia `FNAME#` della modalità live. La `ds:Signature` richiesta dallo schema è un segnaposto (`urn:openfatture:sandbox:unsigned`) che nessun verificatore accetta, e `Note` dichiara che la ricevuta è simulata.
-- L'adapter non ha stato. `submit` restituisce gli eventi programmati e registra le chiavi delle fatture accettate nel `SandboxRegistry` del core (partizione test), così un file successivo con lo stesso numero riceve un vero 00404. Reinviare lo stesso tentativo dà la stessa risposta. L'adapter rifiuta di funzionare fuori dalla modalità test.
+- Un valore che somiglia a un codice magico ma non lo è (`NS99999`, `RC00001`) è un normale codice destinatario, e la sandbox lo consegna. `sandboxMeaning` lo indica come `look_alike`, così l'API può avvisare. La sandbox non inventa mai un codice SdI.
+- Gli identificativi magici hanno il carattere di controllo corretto, come un numero reale non registrato. Nessun cognome reale produce il codice cognome `XXX`. Il codice nome `SBX` e il codice ufficio 198 li distinguono dai valori del generatore di identità sintetiche.
+- **In modalità live nessuno di questi valori ha un significato speciale** (`sandboxMeaning('live', …)`). OpenFatture non li rifiuta né li modifica. `looksLikeSandboxValue` permette all'API di aggiungere un avviso.
+- **`test_scenario`**: `{ "outcome": "RC" | "MC" | "NS" | "TF", "errors": [...], "delay": "PT2H" }`, accettato solo in modalità test (`parseTestScenario`).
+  - `errors` contiene da 1 a 200 codici ufficiali ed è ammesso solo con NS.
+  - `delay` è una durata ISO 8601 di al massimo `P30D`, non ammessa con TF.
+  - Un rifiuto riporta codici stabili (`test_scenario.delay_too_long`, …) con puntatori JSON e messaggi in italiano e in inglese. L'API risponde 422 con questi codici.
+- **Velocità**: `instant` (predefinita) o `realistic`. Con `realistic` uno scarto (NS) arriva da 1 a 30 minuti dopo l'invio, una consegna (RC) o una mancata consegna (MC) da 5 minuti a 6 ore dopo. Il ritardo è sempre uguale per la stessa fattura.
+- **Orologio**: uno scostamento per azienda che va solo avanti, al massimo di 10 anni (`advanceSandboxClock` con una durata ISO 8601 `by` o un istante RFC 3339 `to`). I ritardi e `SL00000` seguono questo orologio. Il core scrive un nuovo scostamento solo se non è minore di quello salvato.
+- **Ricevute**: B2B `MessaggiFatturaTypes_v1.0`, valide secondo lo schema.
+  - `Hash` è lo SHA-256 del file trasmesso, e gli orari sono in Europe/Rome.
+  - L'IdSdI è di 12 cifre ricavate da SHA-256 di `invoiceId:attempt`.
+  - Le ricevute si chiamano `<file fattura>_RC_001.xml`.
+  - `Descrizione` riporta la descrizione dello SdI, il dettaglio e il percorso FatturaPA, mai un valore del file. `Suggerimento` è il suggerimento in italiano.
+  - La `ds:Signature` richiesta dallo schema è un segnaposto (`urn:openfatture:sandbox:unsigned`) che nessun verificatore accetta. `Note` dichiara, in italiano e in inglese, che la ricevuta è simulata. `isSandboxReceipt` la riconosce, così l'importazione delle ricevute live può rifiutarla.
+- **Errori** strutturati (`SdiError`): codice, descrizione dello SdI, dettaglio, percorso FatturaPA, puntatore, suggerimento in italiano e in inglese, e `origin`. `origin` dice se l'errore viene dai controlli dello SdI o da un esito simulato, nel qual caso il file può essere corretto.
+- **Assenza di stato e determinismo**: l'adattatore non ha stato. `submit` restituisce gli eventi programmati e tiene la memoria dello SdI simulato nel `SandboxRegistry` per azienda del core, con una `record` atomica e versionata, così due invii concorrenti dello stesso numero danno una RC e un 00404. Reinviare lo stesso tentativo dà la stessa risposta, byte della ricevuta compresi.
+- **Nomi file**: il nome del file fattura viene da una sequenza determinata dal tentativo. La sandbox non scrive mai una guardia `FNAME#`, perché non simula mai il 00002.
+- **Isolamento**: l'adattatore rifiuta di funzionare fuori dalla modalità test, con una porta di rete o una guardia dei nomi file nel contesto, su un file senza il marcatore della modalità test (SEC-02) o su un lotto.
+- **Dati di riferimento**: `catalogue/sandbox.json` raccoglie tutto questo in italiano e in inglese per la documentazione (PR-60) e per `GET /v1/meta/sandbox` (PR-35). Comprende i valori magici con i loro campi API, l'ordine di scelta, i codici di rifiuto di `test_scenario`, e ogni codice SdI con descrizione ufficiale, sintesi, suggerimento, fonte e il valore della sandbox che lo riproduce. Si rigenera con `npm run catalogue:gen -w @openfatture/providers`; un test fallisce se non è aggiornato.
 
-`catalogue/sandbox.json` raccoglie tutto questo in IT e EN per la documentazione (PR-60) e per `GET /v1/meta/sandbox` (PR-35). Si rigenera con `npm run catalogue:gen -w @openfatture/providers`; un test fallisce se non è aggiornato.
+## Non ancora qui
+
+- Salvataggio, worker del provider, scheduler, `send`, gli strumenti di test (qualsiasi notifica, fatture ricevute di esempio, avanzamento dell'orologio, azzeramento) e `GET /v1/meta/sandbox`: PR-35.
+- Gli adattatori `manual` (PR-43), `aruba` (PR-27, con l'elenco degli host ammessi nella porta `http`) e `pec` (PR-56).
+- Le fatture alla PA e i loro esiti: v1.1.
 
 ## Fonti
 
-- Codici e descrizioni: Elenco controlli 2.1 (https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf), in `@openfatture/fatturapa` `sdi-codes.ts`.
+- Codici e descrizioni: [Elenco controlli 2.1](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf) e [Allegato A 1.10](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_) (instradamento, §1.5.5), in `@openfatture/fatturapa` `sdi-codes.ts`.
 - Ricevute: MessaggiFatturaTypes v1.0 (incluso in `@openfatture/fatturapa`), specifiche SdI 1.8.5 All. B-1 (nomi delle ricevute).
-- Limiti e host Aruba: https://fatturazioneelettronica.aruba.it/apidoc/v2/docs_EN.html [R:aruba-api §3, §5].
+- Reinvio dopo uno scarto: [circolare AdE 13/E/2018](https://www.agenziaentrate.gov.it/portale/documents/20143/297470/Circolare+n+13+del+02+luglio+2018_Circolare_13_02072018.pdf/da0b0db7-64eb-ac7b-c925-4fdbc776279d), domanda 1.6.
+- Limiti e host Aruba: [documentazione API di Aruba](https://fatturazioneelettronica.aruba.it/apidoc/v2/docs_EN.html) [R:aruba-api §3, §5].

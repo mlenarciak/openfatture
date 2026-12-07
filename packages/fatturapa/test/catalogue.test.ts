@@ -49,6 +49,15 @@ describe('the SdI rule catalogue (docs: one page per rejection code, PR-12 and P
     for (const entry of SDI_ERROR_CODES) expect(entry.description.length, entry.code).toBeGreaterThan(10);
     expect(sdiErrorCode('00423').description).toBe('2.2.1.11 <PrezzoTotale> non calcolato secondo le regole definite nelle specifiche tecniche');
     expect(sdiErrorCode('00311').source_url).toBe(RULE_SOURCES.elenco_controlli);
+    // Allegato A 1.10 only: the VAT-group codes (00327 since 15 May 2026), 00313, 00330, 00460.
+    expect(sdiErrorCode('00327')).toMatchObject({ description: '1.4.1.2 <CodiceFiscale> di gruppo IVA non riferito ad un partecipante, in assenza di <IdFiscaleIVA> di gruppo IVA', source_url: RULE_SOURCES.allegato_a, checked_locally: false });
+    expect(sdiErrorCode('00330').description).toBe('1.1.6 <PECDestinatario> contenente un valore non ammesso');
+    expect(['00325', '00326', '00313', '00460'].every(isSdiErrorCode)).toBe(true);
+    for (const entry of SDI_ERROR_CODES) {
+      expect(entry.description.length, entry.code).toBeLessThanOrEqual(1000);
+      expect(entry.summary.it && entry.summary.en && entry.hint.it && entry.hint.en, entry.code).toBeTruthy();
+      expect(entry.checked_locally, entry.code).toBe(SDI_RULES.some(rule => rule.code === entry.code));
+    }
     expect(isSdiErrorCode('99999')).toBe(false);
     expect(() => sdiErrorCode('99999')).toThrow(RangeError);
   });
