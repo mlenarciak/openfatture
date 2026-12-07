@@ -1176,7 +1176,8 @@
         "key": "La tua chiave API di test",
         "keySoon": "Le chiavi API arrivano con il prossimo aggiornamento: qui vedrai la chiave di test, che inizia con <code>of_test_</code>, con il pulsante per copiarla e un comando curl pronto da provare."
       },
-      "accountExisting": "Le sandbox vanno nel tuo account «{name}»."
+      "accountExisting": "Le sandbox vanno nel tuo account «{name}».",
+      "nameLocked": "La richiesta precedente potrebbe aver già creato l’account con questo nome: la ripetiamo così, senza creare un doppione."
     }
   }
 }

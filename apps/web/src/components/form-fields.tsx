@@ -56,6 +56,12 @@ export function Why({ summary, context, children }: { summary: string; context?:
 export function useFocusFirstError() {
   const form = useRef<HTMLFormElement>(null);
   const [request, setRequest] = useState(0);
-  useEffect(() => { if (request) form.current?.querySelector<HTMLElement>('[aria-invalid=true], fieldset:has(.field-error) input:not(:disabled)')?.focus(); }, [request]);
+  useEffect(() => {
+    if (!request) return;
+    const target = form.current?.querySelector<HTMLElement>('[aria-invalid=true], fieldset:has(.field-error) input:not(:disabled)');
+    // In a radio group, the chosen option: focusing another one would read "not checked", and Space would change the answer.
+    const chosen = target instanceof HTMLInputElement && target.type === 'radio' ? form.current?.querySelector<HTMLElement>(`input[name="${target.name}"]:checked`) : undefined;
+    (chosen ?? target)?.focus();
+  }, [request, form]);
   return { form, focusFirstError: () => setRequest(count => count + 1) };
 }

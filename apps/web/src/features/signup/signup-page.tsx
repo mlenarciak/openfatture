@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { CheckField, TextField, useFocusFirstError } from '@/components/form-fields';
-import { confirmSignUp, passwordLongEnough, resendCode, signUp, SignUpError, validEmail } from './cognito';
+import { confirmSignUp, passwordEdgeSpaces, passwordLongEnough, resendCode, signUp, SignUpError, validEmail } from './cognito';
 
 /** The address waiting for its code (this tab only), so a reload or a later visit goes back to the code step. */
 const PENDING_KEY = SIGN_UP_PENDING_KEY;
@@ -47,7 +47,10 @@ export function SignUpPage() {
   const [step, setStep] = useState<'form' | 'verify' | 'confirmed'>(() => pending?.confirmed ? 'confirmed' : pending ? 'verify' : 'form');
   const title = useStepFocus<HTMLHeadingElement>(step);
   // Each step names the page (WCAG 2.4.2): "Controlla la tua email · Crea il tuo account · OpenFatture".
-  useEffect(() => { document.title = `${title.current?.textContent ?? ''} · ${t('signup.intro.title')} · OpenFatture`; }, [step, locale, title, t]);
+  useEffect(() => {
+    document.title = `${title.current?.textContent ?? ''} · ${t('signup.intro.title')} · OpenFatture`;
+    return () => { document.title = t('meta.title'); };
+  }, [step, locale, title, t]);
   const go = (next: typeof step, value?: Pending) => { writePending(value); setPending(value); setStep(next); };
   return <main className="login-entry signup-page" id="public-content">
     <div className="login-intro">
@@ -81,7 +84,7 @@ function SignUpForm({ title, onCreated, onHaveCode }: StepProps & { onCreated: (
   const errors: Partial<Record<'invite' | 'email' | 'password' | 'terms' | 'onerous', MessageKey>> = {
     ...(!values.invite.trim() ? { invite: 'signup.form.errors.invite' } : {}),
     ...(!validEmail(email) ? { email: 'signup.form.errors.email' } : {}),
-    ...(!passwordLongEnough(values.password) ? { password: 'signup.form.errors.password' } : values.password.trim() !== values.password ? { password: 'signup.form.errors.passwordSpaces' } : {}),
+    ...(!passwordLongEnough(values.password) ? { password: 'signup.form.errors.password' } : passwordEdgeSpaces(values.password) ? { password: 'signup.form.errors.passwordSpaces' } : {}),
     ...(!accepted.terms ? { terms: 'signup.form.errors.terms' } : {}),
     ...(!accepted.onerous ? { onerous: 'signup.form.errors.onerous' } : {}),
   };

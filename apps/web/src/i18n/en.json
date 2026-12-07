@@ -1176,7 +1176,8 @@
         "key": "Your test API key",
         "keySoon": "API keys arrive with the next update: here you will see your test key, starting with <code>of_test_</code>, with a button to copy it and a ready-to-run curl command."
       },
-      "accountExisting": "The sandboxes go into your account “{name}”."
+      "accountExisting": "The sandboxes go into your account “{name}”.",
+      "nameLocked": "The earlier request may already have created the account with this name: we repeat it as it was, without creating a duplicate."
     }
   }
 }

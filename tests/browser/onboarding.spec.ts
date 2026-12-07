@@ -257,7 +257,7 @@ test('Path F by keyboard alone, with a cassa and the health question; a refusal 
   await next.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Controlla e conferma' })).toBeFocused();
   const summary = page.locator('.summary-section');
-  await expect(summary.getByText('Dove versi i contributi previdenziali?', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText('Una cassa professionale (ENPAM (medici e odontoiatri))');
+  await expect(summary.getByText('Dove versi i contributi previdenziali?', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText('Una cassa professionale · ENPAM (medici e odontoiatri)');
   await expect(summary.getByText('2.00%')).toBeVisible();
   await expect(summary.getByText('Sì: le fatture a persone private non vanno al Sistema di Interscambio')).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Scelte da confermare con il tuo commercialista' })).toBeVisible();

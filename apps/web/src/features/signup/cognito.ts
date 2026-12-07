@@ -95,5 +95,7 @@ export const resendCode = (email: string) => call<object>('ResendConfirmationCod
 
 /** What the page checks before sending: Cognito's own rules (12 characters, no composition rules; an email address). */
 export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+/** The pool refuses a password that starts or ends with whitespace (its pattern `^[\S]+.*[\S]+$`, ASCII whitespace only). */
+export const passwordEdgeSpaces = (password: string) => /^[ \t\n\v\f\r]|[ \t\n\v\f\r]$/.test(password);
 /** Characters as the pool counts them (code points), so an emoji counts once. */
 export const passwordLongEnough = (password: string) => [...password].length >= 12;

@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import legal from '../../../legal/legal.json';
 import { setConfig, type RuntimeConfig } from '../src/config';
-import { confirmSignUp, failureKey, passwordLongEnough, REJECTIONS, resendCode, signUp, SignUpError, validEmail } from '../src/features/signup/cognito';
+import { confirmSignUp, failureKey, passwordEdgeSpaces, passwordLongEnough, REJECTIONS, resendCode, signUp, SignUpError, validEmail } from '../src/features/signup/cognito';
 import { setLocale } from '../src/i18n';
 import { useItalian } from './italian';
 
@@ -100,5 +100,8 @@ describe('sign-up through the pool\'s API (PR-30)', () => {
     expect(passwordLongEnough('abcdefghijkl')).toBe(true);
     expect(passwordLongEnough('abcdefghijk')).toBe(false);
     expect(passwordLongEnough('😀'.repeat(11)), 'eleven characters, 22 UTF-16 units').toBe(false);
+    // The pool's pattern ^[\S]+.*[\S]+$ (Java's \S: ASCII whitespace only), so a no-break space at the edge is fine.
+    for (const refused of [' una frase lunga', 'una frase lunga ', '\tuna frase lunga']) expect(passwordEdgeSpaces(refused), JSON.stringify(refused)).toBe(true);
+    for (const accepted of ['una frase lunga', '\u00a0una frase lunga\u00a0']) expect(passwordEdgeSpaces(accepted), JSON.stringify(accepted)).toBe(false);
   });
 });
