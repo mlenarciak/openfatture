@@ -8,7 +8,7 @@ import { mediaType, parseMime } from '../../apps/sdi-gateway/src/mime.js';
 import { readInbox, type S3Reader } from '../sdi-test/inbox.js';
 import { DAILY_LIMIT, Journal } from '../sdi-test/journal.js';
 import { buildScenario, checkRecipient, RULES_HORIZON } from '../sdi-test/scenarios.js';
-import { buildRiceviFile, hasLateProcessingInstruction, isXsdDateTime, parseRiceviFileResponse, RICEVI_FILE_ACTION, TYPES_NS } from '../sdi-test/soap.js';
+import { buildRiceviFile, hasLateProcessingInstruction, isXsdDateTime, parseRiceviFileResponse, printable, RICEVI_FILE_ACTION, TYPES_NS } from '../sdi-test/soap.js';
 
 const ROOT = new URL('../../', import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(`tests/integration/fixtures/${name}`, ROOT));
@@ -59,6 +59,9 @@ test('reads rispostaSdIRiceviFile and faults, plain or MTOM, and refuses anythin
   assert.equal(hasLateProcessingInstruction(Buffer.from('<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="fatturaPA_v1.2.1.xsl"?><!-- <b> --><a/>')), false);
   assert.equal(hasLateProcessingInstruction(Buffer.from('<?xml version="1.0"?><a><b>1</b><?pi x?><c/></a>')), true);
   assert.equal(hasLateProcessingInstruction(Buffer.from('\ufeff<?xml version="1.0"?><a><?pi x?></a>', 'utf16le')), true);
+  // Whatever the root's name: a non-Latin-1 first character in UTF-16 (no BOM) still starts the search.
+  assert.equal(hasLateProcessingInstruction(Buffer.from('<中:a xmlns:中="urn:x"><?pi x?></中:a>', 'utf16le')), true);
+  assert.equal(printable('ok\u009b2J\u001b[31m\nx'), 'ok?2J?[31m?x');
   for (const [contentType, body] of [
     ['text/html', good], ['text/xml', ''], ['text/xml', good.replace(TYPES_NS, 'urn:other')], ['text/xml', good.replace('</DataOraRicezione>', '</DataOraRicezione><Errore>EI09</Errore>')],
     ['text/xml', good.replace('4157512', '1234567890123')], ['text/xml', good.replace('2026-12-07T21:15:30.123+01:00', 'ieri')], ['text/xml', good.replace('</DataOraRicezione>', '</DataOraRicezione><Errore>EI01</Errore><Extra/>')],

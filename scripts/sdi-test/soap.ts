@@ -92,13 +92,14 @@ const leaf = (node: Node | undefined, name: string): string => (node && node.ns 
 /**
  * True when XML bytes hold a processing instruction after the root element's start tag. The tree reader behind
  * parseXml and validateInvoiceXml stops at one (libxml2-wasm, issue #35), so such a document would be half read: it
- * is refused instead. A prolog PI (`<?xml-stylesheet …?>`) is a sibling of the root and harmless. Works for UTF-8 and
- * UTF-16/UCS-4 (NULs dropped); anything that looks like a start tag earlier (in a prolog comment) only widens the
+ * is refused instead. A prolog PI (`<?xml-stylesheet …?>`) is a sibling of the root and harmless. The root starts at
+ * the first `<` that opens neither a PI nor a comment/declaration; with NULs dropped this holds for UTF-8, UTF-16 and
+ * UCS-4 whatever the root's name. Anything that looks like a start tag earlier (in a prolog comment) only widens the
  * search (fail closed), and a `<?` inside a comment or CDATA in the body is refused too.
  */
 export function hasLateProcessingInstruction(bytes: Uint8Array): boolean {
   const text = Buffer.from(bytes).toString('latin1').replaceAll('\u0000', '');
-  const root = /<[A-Za-z_:\u0080-\u00ff]/.exec(text);
+  const root = /<[^?!]/.exec(text);
   return root !== null && text.includes('<?', root.index);
 }
 

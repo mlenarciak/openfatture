@@ -31,7 +31,7 @@ const USAGE = `Usage: npm run sdi:test-send -- (--scenario wst01|wst02|wst04 | -
   --send               transmit; otherwise a dry run. Needs --cert, --key, --ca
                        (env OPENFATTURE_SDI_CLIENT_CERT, OPENFATTURE_SDI_CLIENT_KEY, OPENFATTURE_SDI_SERVER_CA)
   --endpoint <url>     only ${TEST_ENDPOINT} is accepted
-Exit codes: 0 accepted (or a dry run), 1 sent but not accepted (see the outcome), 2 refused before anything was sent.`;
+Exit codes: 0 accepted (or a dry run), 1 any other outcome (not_sent included: see the advice printed), 2 refused before anything was sent.`;
 
 async function main(argv: string[]): Promise<number> {
   const { values } = parseArgs({ args: argv, strict: true, options: {
@@ -113,7 +113,7 @@ function guidance(result: ResultEntry): string {
   const flussi = 'SdI may have the file: check the portal (Flussi) before sending again.';
   switch (result.outcome) {
     case 'refused': return result.errore?.startsWith('EI02') ? 'SdI TEST is not available (EI02): try again later.' : result.errore?.startsWith('EI03') ? 'SdI says the user is not enabled (EI03): check the channel in the Sistema di Accreditamento.' : 'SdI found the file empty (EI01).';
-    case 'not_sent': return 'Nothing reached SdI: the TLS handshake failed (see the error). Fix the cause and run again.';
+    case 'not_sent': return 'Nothing reached SdI: the connection or the TLS handshake failed (see the error). Fix the cause and run again.';
     case 'fault': return `SdIRiceviFile defines no SOAP fault, so it came from the SOAP stack or a proxy. ${flussi}`;
     case 'http_error': return `The answer is not a SOAP answer. ${flussi}`;
     default: return `The outcome is unknown. ${flussi}`;

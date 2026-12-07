@@ -175,14 +175,17 @@ test('refuses a Node environment that could weaken or reroute TLS, and any non-l
   assert.doesNotThrow(() => assertTlsEnvironment({}, []));
   // The test runner passes Node's defaults, --tls-cipher-list among them: harmless, ciphers are explicit.
   assert.doesNotThrow(() => assertTlsEnvironment({}, process.execArgv));
-  for (const env of [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, { NODE_OPTIONS: '--import tsx --tls-keylog=/tmp/k' }, { NODE_OPTIONS: '--tls_keylog=/tmp/k' }, { NODE_OPTIONS: '"--openssl_config=/tmp/x.cnf"' }, { OPENSSL_CONF: '/tmp/x.cnf' }, { NODE_USE_ENV_PROXY: '1' }, { SSLKEYLOGFILE: '/tmp/k' }]) {
+  for (const env of [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, { NODE_OPTIONS: '--import tsx --tls-keylog=/tmp/k' }, { NODE_OPTIONS: '--tls_keylog=/tmp/k' }, { NODE_OPTIONS: '"--openssl_config=/tmp/x.cnf"' }, { NODE_OPTIONS: '--insecure"_http_parser"' }, { NODE_OPTIONS: '"--use\\-env-proxy"' }, { OPENSSL_CONF: '/tmp/x.cnf' }, { NODE_USE_ENV_PROXY: '1' }, { SSLKEYLOGFILE: '/tmp/k' }]) {
     assert.throws(() => assertTlsEnvironment(env, []), /Refused/, JSON.stringify(env));
   }
   // Node reads `_` as `-` in option names; a config file or an inspector is refused too.
   for (const flag of ['--tls-keylog=/tmp/k', '--use-env-proxy', '--use_env_proxy', '--openssl-config=/tmp/x.cnf', '--openssl-legacy-provider', '--insecure-http-parser', '--insecure_http_parser', '--experimental-config-file=node.config.json', '--inspect', '--inspect-brk=0']) assert.throws(() => assertTlsEnvironment({}, [flag]), /Refused/, flag);
-  // An active key log is caught in the process itself, however it was set (here a flag the list check does not see).
-  const probe = spawnSync(process.execPath, ['--import', 'tsx', '--tls-keylog=/dev/null', '--input-type=module', '-e', `import { assertTlsEnvironment } from ${JSON.stringify(new URL('../sdi-test/transport.ts', import.meta.url).href)}; try { assertTlsEnvironment({}, []); console.log('allowed'); } catch (error) { console.log(error.message); }`], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, NODE_OPTIONS: '' } });
-  assert.match(probe.stdout, /a TLS key log is active/, probe.stderr);
+  // An active key log or inspector is caught in the process itself, however it was set (here flags the list check does not see).
+  const runtime = (flag: string) => spawnSync(process.execPath, ['--import', 'tsx', flag, '--input-type=module', '-e', `import { assertTlsEnvironment } from ${JSON.stringify(new URL('../sdi-test/transport.ts', import.meta.url).href)}; try { assertTlsEnvironment({}, []); console.log('allowed'); } catch (error) { console.log(error.message); }`], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, NODE_OPTIONS: '' } });
+  const keylog = runtime('--tls-keylog=/dev/null');
+  assert.match(keylog.stdout, /a TLS key log is active/, keylog.stderr);
+  const inspector = runtime('--inspect=127.0.0.1:0');
+  assert.match(inspector.stdout, /inspector is active/, inspector.stderr);
   assert.throws(() => postSoap(testEndpoint(), tls, call(), { dial: { host: '10.0.0.1' as '127.0.0.1', port: 443 } }), /loopback/);
   await assert.rejects(transmit(testEndpoint(), tls, call(), { dial: { host: '10.0.0.1' as '127.0.0.1', port: 443 } }), /loopback/);
 });

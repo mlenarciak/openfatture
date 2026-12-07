@@ -59,7 +59,8 @@ const REFUSED_FLAGS = Object.freeze(['tls-keylog', 'openssl-config', 'openssl-le
  * detected in this process, which covers a config file or a spelling the list misses.
  */
 export function assertTlsEnvironment(env: NodeJS.ProcessEnv = process.env, execArgv: readonly string[] = process.execArgv): void {
-  const names = [...(env.NODE_OPTIONS ?? '').split(/\s+/), ...execArgv].map(token => token.replace(/^["']+/, '')).filter(token => token.startsWith('--'))
+  // Node strips quotes and backslash escapes inside a NODE_OPTIONS token, so they are dropped before matching.
+  const names = [...(env.NODE_OPTIONS ?? '').replace(/["'\\]/g, '').split(/\s+/), ...execArgv].map(token => token.replace(/^["']+/, '')).filter(token => token.startsWith('--'))
     .map(token => token.slice(2).split('=')[0]!.replaceAll('_', '-'));
   const refused = names.find(name => REFUSED_FLAGS.includes(name));
   if (refused) throw new Error(`Refused: the Node option --${refused} is set (NODE_OPTIONS or flags): unset it`);
@@ -153,7 +154,7 @@ export function postSoap(endpoint: URL, tls: ClientTls, call: RiceviFileRequest,
       const requestOptions: RequestOptions & Pick<ConnectionOptions, 'secureContext'> = {
         method: 'POST', host: options.dial?.host ?? url.hostname, port: options.dial?.port ?? 443, path: url.pathname,
         servername: url.hostname, headers: { Host: url.host, 'User-Agent': 'openfatture-sdi-test-send', Connection: 'close', ...call.headers },
-        secureContext: tls.context, minVersion: TLS_VERSION, maxVersion: TLS_VERSION, ciphers: CIPHERS, rejectUnauthorized: true, agent: false, timeout, signal: AbortSignal.timeout(timeout),
+        secureContext: tls.context, minVersion: TLS_VERSION, maxVersion: TLS_VERSION, ciphers: CIPHERS, rejectUnauthorized: true, agent: false, insecureHTTPParser: false, timeout, signal: AbortSignal.timeout(timeout),
       };
       req = request(requestOptions, response => {
         const socket = response.socket as TLSSocket;
