@@ -9,11 +9,12 @@ import { authenticator, sessionVerifier, type Authenticate } from './auth.js';
 import { HttpError } from './errors.js';
 import { DynamoStore, LocalStore, type Membership, type Store } from './store.js';
 import { draftInvoiceXml } from './xml.js';
-import { isV1Path, stampV1, V1_CORS, v1Routes } from './v1/index.js';
+import { isSessionPath, isV1Path, sessionCors, stampV1, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
 import { sendProblem } from './v1/errors/problem.js';
 import { lambdaWorker } from './v1/worker.js';
+import { sessionOptions, type SessionOptions } from './v1/session.js';
 import { crossesGatewayRoute, type GatewayEvent } from './gateway.js';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 
@@ -29,6 +30,8 @@ export type AppOptions = {
    * local server passes the handler in process (src/server.ts); without either, those routes answer 500.
    */
   fatturapaWorker?: FatturapaWorker;
+  /** The session token handler of `/v1/session*` (default: from the environment, src/v1/session.ts; absent without it). */
+  session?: SessionOptions;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
   openapi?: (app: FastifyInstance) => void;
 };
@@ -52,6 +55,7 @@ export function buildApp(options: AppOptions = {}) {
   let lazyVerifier: VerifySession | undefined;
   const verifySession: VerifySession = options.verifySession ?? (options.authenticate ? token => (lazyVerifier ??= sessionVerifier(env))(token) : sessionVerifier(env));
   const authenticate = options.authenticate ?? authenticator(env);
+  const session = options.session ?? sessionOptions(env);
   if (!options.store && (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) && !env.TABLE_NAME) throw new Error('TABLE_NAME is required in production');
   const store = options.store ?? (env.TABLE_NAME ? new DynamoStore(env.TABLE_NAME) : new LocalStore(env.DATA_FILE ?? '.data/openfatture.json'));
   const now = options.now ?? (() => new Date());
@@ -73,7 +77,9 @@ export function buildApp(options: AppOptions = {}) {
   const legacyCors: FastifyCorsOptions = { origin, allowedHeaders: ['Content-Type', 'Authorization', 'X-Company-Id', 'Idempotency-Key'], exposedHeaders: ['X-Request-Id', 'Content-Disposition', 'X-OpenFatture-Draft'], methods: ['GET', 'POST', 'OPTIONS'] };
   // Not strict: a /v1 OPTIONS without Origin or Access-Control-Request-Method gets a 204 rather than a text/plain 400.
   const v1Cors: FastifyCorsOptions = { origin, ...V1_CORS, strictPreflight: false };
-  app.register(cors, { delegator: (request, callback) => callback(null, isV1Path(request.url) ? v1Cors : legacyCors) });
+  // Credentials only on the token handler's routes, for the web app's one origin (ADR-0020).
+  const credentialedCors: FastifyCorsOptions | undefined = session && { ...sessionCors(session.origin), strictPreflight: false };
+  app.register(cors, { delegator: (request, callback) => callback(null, credentialedCors && isSessionPath(request.url) ? credentialedCors : isV1Path(request.url) ? v1Cors : legacyCors) });
   app.register(helmet, { contentSecurityPolicy: false });
   app.register(rateLimit, { max: 120, timeWindow: '1 minute' });
   options.openapi?.(app);
@@ -194,7 +200,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now });
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

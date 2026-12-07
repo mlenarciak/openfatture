@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Lazy, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment, aws_secretsmanager as secretsmanager, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack.js';
 import type { IdentityStack } from './identity-stack.js';
@@ -19,10 +19,21 @@ import type { SdiOperatorReadiness } from '../../packages/domain/src/index.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /** Powerful browser features the app never uses (it uses the clipboard, which stays allowed for itself). */
 export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), browsing-topics=()';
+/**
+ * The app's CSP (PR-19): scripts from the app only, and connections to the app's origin and its two APIs, never to
+ * any other https origin. Sign-in is a full-page navigation to managed login, so Cognito needs no connect-src: the API
+ * redeems the code (apps/api/src/v1/session.ts).
+ */
+export function appContentSecurityPolicy(connectSources: string[]): string {
+  return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${["'self'", ...connectSources].join(' ')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.amazoncognito.com`;
+}
 interface ApplicationStackProps extends StackProps {
   data: DataStack;
-  /** UsersV2 and WebClientV2 (PR-15): `/v1` verifies their tokens, and the edge ACL protects the pool. */
-  identity?: Required<Pick<IdentityStack, 'usersV2' | 'webClientV2'>>;
+  /**
+   * UsersV2 and WebClientV2 (PR-15), the stage's sign-in pool (PR-19), which the edge ACL protects, and the prefix of its
+   * managed-login domain: a context value, so the login URL needs no export from the Identity stack.
+   */
+  identity?: Required<Pick<IdentityStack, 'usersV2' | 'webClientV2'>> & { domainPrefix: string };
   stage: 'dev' | 'prod';
   multiTenant?: boolean;
   /** Anonymous, per-tab browser sandbox. Never enables anonymous API access. */
@@ -73,6 +84,8 @@ export class ApplicationStack extends Stack {
       encryption: s3.BucketEncryption.S3_MANAGED, versioned: true,
       removalPolicy: RemovalPolicy.RETAIN,
     });
+    // Filled once the APIs exist (below): their origins are the app's only connect-src beyond itself.
+    let connectSources: string[] = [];
     const routeRewrite = new cloudfront.Function(this, 'SpaRouter', {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       code: cloudfront.FunctionCode.fromInline(spaRouterCode(customDomain?.domainName)),
@@ -82,10 +95,7 @@ export class ApplicationStack extends Stack {
       frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
       referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN, override: true },
       strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
-      contentSecurityPolicy: {
-        contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.amazoncognito.com",
-        override: true,
-      },
+      contentSecurityPolicy: { contentSecurityPolicy: Lazy.string({ produce: () => appContentSecurityPolicy(connectSources) }), override: true },
     };
     // Sign-in is a full-page redirect, so same-origin COOP breaks no flow; the app uses only the clipboard among powerful features.
     const isolationHeaders: cloudfront.ResponseCustomHeader[] = [
@@ -164,6 +174,7 @@ export class ApplicationStack extends Stack {
       userPool: data.userPool,
       cognitoDomain: { domainPrefix: `openfatture-${stage}-${this.account}` },
     });
+    // The legacy client and domain stay deployed, unused where the stage has UsersV2, until PR-57 and OPS-B.
     const client = new cognito.UserPoolClient(this, 'WebClient', {
       userPool: data.userPool,
       generateSecret: false, preventUserExistenceErrors: true, enableTokenRevocation: true,
@@ -172,6 +183,19 @@ export class ApplicationStack extends Stack {
       accessTokenValidity: Duration.minutes(15), idTokenValidity: Duration.minutes(15), refreshTokenValidity: Duration.days(1),
       refreshTokenRotationGracePeriod: Duration.seconds(10),
       oAuth: { flows: { authorizationCodeGrant: true }, scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE], callbackUrls: webOrigins.map(origin => `${origin}/auth/callback`), logoutUrls: webOrigins.map(origin => `${origin}/`) },
+    });
+    // The stage's one sign-in pool (PR-19): the web app signs in with it, the token handler redeems its codes, and /v1
+    // and /api verify its tokens. UsersV2 where the stage has the Identity pool (PR-15), else the legacy pool.
+    const signIn = props.identity
+      ? { pool: props.identity.usersV2, client: props.identity.webClientV2, loginUrl: `https://${props.identity.domainPrefix}.auth.${this.region}.amazoncognito.com` }
+      : { pool: data.userPool, client, loginUrl: domain.baseUrl() };
+    // The key of the token handler's refresh-token cookie (plan §4.6, ADR-0020): random, generated in-stack, never seen
+    // by a person; read by the API only. A fiscal-credential resource: its creation and policy need the owner (§8.0).
+    // Losing or rotating it signs every browser out, nothing more, so it is not retained.
+    const sessionCookieKey = new secretsmanager.Secret(this, 'SessionCookieKey', {
+      secretName: `openfatture/${stage}/session-cookie-key`,
+      description: 'OpenFatture session token handler: encrypts the refresh-token cookie (ADR-0020). Granted to the API function only.',
+      generateSecretString: { passwordLength: 64, excludePunctuation: true, includeSpace: false },
     });
     // Keep log-group names generated (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (data-stack.ts).
     const apiLogs = new logs.LogGroup(this, 'ApiLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
@@ -182,8 +206,11 @@ export class ApplicationStack extends Stack {
       environment: {
         NODE_ENV: 'production', AUTH_MODE: 'cognito', TABLE_NAME: data.table.tableName,
         COGNITO_USER_POOL_ID: data.userPool.userPoolId, COGNITO_CLIENT_ID: client.userPoolClientId,
-        // /v1 sessions: UsersV2 where the stage has it (apps/api/src/auth.ts); /api keeps the legacy pool until PR-57.
+        // /v1 and /api sessions: UsersV2 where the stage has it (apps/api/src/auth.ts).
         ...(props.identity ? { COGNITO_V2_USER_POOL_ID: props.identity.usersV2.userPoolId, COGNITO_V2_CLIENT_ID: props.identity.webClientV2.userPoolClientId } : {}),
+        // The session token handler (apps/api/src/v1/session.ts): the sign-in pool's domain and client, the web origin.
+        COGNITO_OAUTH_DOMAIN: signIn.loginUrl, COGNITO_OAUTH_CLIENT_ID: signIn.client.userPoolClientId,
+        SESSION_ORIGIN: webUrl, SESSION_REDIRECT_URI: `${webUrl}/auth/callback`, SESSION_COOKIE_KEY_ARN: sessionCookieKey.secretArn,
         ARTIFACTS_BUCKET: data.artifacts.bucketName, OUTBOX_QUEUE_URL: data.outbox.queueUrl,
         CORS_ORIGINS: webOrigins.join(','), MULTI_TENANT: String(multiTenant),
         ...(props.sdiOperatorTenantId && props.sdiOperatorReadiness ? { SDI_OPERATOR_TENANT_ID: props.sdiOperatorTenantId, SDI_OPERATOR_READINESS_JSON: JSON.stringify(props.sdiOperatorReadiness) } : {}),
@@ -200,12 +227,15 @@ export class ApplicationStack extends Stack {
     data.table.grantReadWriteData(apiFunction);
     // The API invokes the fatturapa worker (no data access, SEC-12) for /v1/fatturapa/* and, later, renders and imports.
     const worker = fatturapaWorker(this, { encryptionKey: data.encryptionKey, caller: apiFunction, code: props.workerCode });
+    sessionCookieKey.grantRead(apiFunction);
     // Artifacts and queue are reserved for the accredited transport adapter; no worker or unused grants are provisioned.
     const api = new apigw.HttpApi(this, 'HttpApi', {
       createDefaultStage: false,
-      corsPreflight: { allowOrigins: webOrigins, allowHeaders: ['Authorization', 'Content-Type', 'X-Company-Id', 'Idempotency-Key'], exposeHeaders: ['X-Request-Id', 'Content-Disposition', 'X-OpenFatture-Draft'], allowMethods: [apigw.CorsHttpMethod.ANY], maxAge: Duration.hours(1) },
+      // The app runs only on the canonical origin when there is one (the SPA router redirects the CloudFront host), and
+      // a literal origin keeps this API free of the distribution, so the app's CSP can name the API (no cycle).
+      corsPreflight: { allowOrigins: customDomain ? [webUrl] : webOrigins, allowHeaders: ['Authorization', 'Content-Type', 'X-Company-Id', 'Idempotency-Key'], exposeHeaders: ['X-Request-Id', 'Content-Disposition', 'X-OpenFatture-Draft'], allowMethods: [apigw.CorsHttpMethod.ANY], maxAge: Duration.hours(1) },
     });
-    const jwt = new authorizers.HttpUserPoolAuthorizer('CognitoJwt', data.userPool, { userPoolClients: [client] });
+    const jwt = new authorizers.HttpUserPoolAuthorizer('CognitoJwt', signIn.pool, { userPoolClients: [signIn.client] });
     const integration = new integrations.HttpLambdaIntegration('ApiIntegration', apiFunction);
     api.addRoutes({ path: '/health', methods: [apigw.HttpMethod.GET], integration });
     // An authorized ANY route also captures OPTIONS. Preflight must succeed before the browser can send its access token.
@@ -213,6 +243,9 @@ export class ApplicationStack extends Stack {
     api.addRoutes({ path: '/api/{proxy+}', methods: [apigw.HttpMethod.ANY], integration, authorizer: jwt, authorizationScopes: ['openid'] });
     // The public /v1 REST API at api.<domain>, behind the regional WAF ACL (PR-10). Same Lambda, same CORS origins.
     const apiV1 = publicApi(this, { stage, handler: apiFunction, encryptionKey: data.encryptionKey, webOrigin: webUrl, ...(customDomain && zone ? { domain: { apiHost: `api.${customDomain.domainName}`, zone } } : {}) });
+    // Exact origins with a custom domain: api.<domain> and the legacy HTTP API until PR-57. Without one, both APIs'
+    // generated hosts depend on the distribution (a cycle), so the app may reach this Region's API Gateway hosts.
+    connectSources = customDomain ? [`https://api.${customDomain.domainName}`, api.apiEndpoint] : [`https://*.execute-api.${this.region}.amazonaws.com`];
     // The same edge ACL protects UsersV2 (SEC-05). The association lives here, referencing Identity: no cycle (ARCH-01).
     // A new ACL takes minutes to reach Cognito (WAFUnavailableEntityException otherwise): the association waits for the
     // REST association and, on a first deploy, for the DNS-validated API domain, which takes minutes too.
@@ -241,7 +274,7 @@ export class ApplicationStack extends Stack {
     // The regional api.<domain> certificate is created here, so its ARN is known only at deploy time.
     const checks = apiV1.certificate ? { ...expiryChecks, certificates: [...expiryChecks.certificates, { arn: apiV1.certificate.certificateArn, label: `api.${customDomain!.domainName} (API Gateway, ${this.region})` }] } : expiryChecks;
     const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
-    const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: domain.baseUrl(), clientId: client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
+    const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: signIn.loginUrl, clientId: signIn.client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
     // Both deployments share one handler Lambda (a singleton), so they share its log group.
     const deploymentLogs = new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     new deployment.BucketDeployment(this, 'WebDeployment', {

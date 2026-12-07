@@ -1,7 +1,10 @@
+/** The only `/v1` version (openapi.v1.yaml `info.version`); pinned so a new default never changes a response. */
+export const API_VERSION = '2026-12-01';
+
 /** The runtime configuration, fetched from `/config.json` at start-up by `loadConfig()` (auth.ts). */
 export interface RuntimeConfig {
   apiBaseUrl: string;
-  /** The public `/v1` API (`https://api.openfatture.com/v1` when deployed with the domain); used once the app moves to `/v1`. */
+  /** The public `/v1` API (`https://api.openfatture.com/v1` when deployed with the domain): the session token handler, then the screens as they move to `/v1`. */
   apiV1BaseUrl?: string;
   /** Feature flags, read through `flag()` (flags.ts), never directly. */
   features?: Record<string, unknown>;

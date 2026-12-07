@@ -3,10 +3,11 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { Company, Dashboard, Document, Integration, SdiOperatorReadiness } from '@openfatture/domain';
+import { mockSession } from './support/session';
 
 // Plan §8.2 PR-16 and §8.0 "Accessibility": every existing screen in Italian and English, axe in both locales,
 // and the locale switch. The browser demo keeps every request in the page (no API, synthetic data only); the signed-in
-// screens run against a mocked legacy `/api` with invented data and a tab-local mock token.
+// screens run against a mocked legacy `/api` with invented data and a mock session token (support/session.ts).
 const origin = `http://localhost:${process.env.E2E_WEB_PORT || 5173}`;
 const config = {
   apiBaseUrl: 'https://api.openfatture.invalid', apiV1BaseUrl: 'https://api.openfatture.invalid/v1', features: { publicDemo: true, multiTenant: true },
@@ -207,10 +208,7 @@ function invoice(number: string, status: Document['status'], paidCents: number):
 }
 async function mockSignedIn(page: Page, options: { companies?: Company[]; readiness?: boolean }) {
   const requests: { path: string; authorization?: string }[] = [];
-  await page.addInitScript(() => {
-    sessionStorage.removeItem('openfatture.public-demo');
-    sessionStorage.setItem('openfatture.session', JSON.stringify({ token: 'synthetic-browser-token', expires: Date.now() + 600_000 }));
-  });
+  await mockSession(page, 'synthetic-browser-token', origin);
   await page.route('**/config.json', route => route.fulfill({ json: { ...config, apiBaseUrl: origin } }));
   const documents = [invoice('001/2026', 'paid', 178_608), invoice('002/2026', 'draft', 0)];
   const dashboard: Dashboard = {

@@ -103,7 +103,8 @@
     "sessionNotFound": "Sign-in session not found. Sign in again.",
     "sessionInvalid": "Invalid sign-in session. Sign in again.",
     "sessionExpired": "Sign-in session expired or invalid. Sign in again.",
-    "tokenFailed": "Couldn't complete the sign-in. Try again.",
+    "tokenFailed": "This sign-in is no longer valid: start again from the sign-in page.",
+    "serviceUnavailable": "The sign-in service isn't answering. Try again in a moment.",
     "tokenInvalid": "Invalid authentication response."
   },
   "public": {
@@ -201,7 +202,9 @@
       "cardDescription": "Continue with the company account linked to your invitation.",
       "continue": "Continue with your account",
       "unavailable": "Sign-in unavailable",
-      "help": "Your temporary password comes with the invitation. You can choose a new one the first time you sign in. To recover your password, use the option on the company sign-in page.",
+      "help": "Sign in with your email and password, or with a one-time code we send you by email. If your invitation includes a temporary password, you choose a new one at your first sign-in. To recover your password, use the option on the next page.",
+      "staySignedIn": "On this device you stay signed in for up to 30 days, even after closing the browser. On a shared computer, sign out when you're done.",
+      "sessionEnded": "Your session has ended. Sign in again to continue.",
       "noInviteTitle": "No invitation yet?",
       "noInviteDetail": "Ask your administrator to assign you a company, or explore the product with sample data.",
       "setupGuide": "How to set up your workspace"

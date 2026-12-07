@@ -165,13 +165,14 @@ function devApp(context: Record<string, string>) {
   return { stacks, templates: Object.fromEntries(app.synth().stacks.map(stack => [stack.stackName, stack.template])) };
 }
 
-test('the mail identity is opt-in: without mailDomain there is no Identity stack; with it Data is unchanged and App gains only the pool', () => {
+test('the mail identity is opt-in: without mailDomain there is no Identity stack; with it Data is unchanged and App only gains the pool and signs in with it', () => {
   const without = devApp({});
   assert.equal(without.stacks.identity, undefined);
   assert.deepEqual(Object.keys(without.templates).sort(), ['Openfatture-dev-App', 'Openfatture-dev-Data']);
   const withMail = devApp({ mailDomain: 'fatture.example.it', dmarcReportMailbox: 'dmarc', dnsCaa: 'true' });
   assert.deepEqual(withMail.templates['Openfatture-dev-Data'], without.templates['Openfatture-dev-Data'], 'Data is unchanged');
-  // App: the edge ACL association with UsersV2 and the two /v1 environment variables, nothing else.
+  // App: the edge ACL association with UsersV2, the two /v1 environment variables, and the sign-in pool (PR-19): the
+  // token handler's domain and client, the /api authorizer and config.json. Nothing else.
   const app = structuredClone(withMail.templates['Openfatture-dev-App']) as CfnTemplate;
   const [association] = Object.keys(app.Resources!).filter(id => id.startsWith('EdgeUsersV2Association'));
   assert.ok(association);
@@ -182,7 +183,17 @@ test('the mail identity is opt-in: without mailDomain there is no Identity stack
   const variables = app.Resources![api!].Properties!.Environment.Variables;
   assert.deepEqual(Object.keys(variables).filter(key => key.startsWith('COGNITO_V2_')), ['COGNITO_V2_USER_POOL_ID', 'COGNITO_V2_CLIENT_ID']);
   delete variables.COGNITO_V2_USER_POOL_ID; delete variables.COGNITO_V2_CLIENT_ID;
-  assert.deepEqual(app, without.templates['Openfatture-dev-App']);
+  const legacy = without.templates['Openfatture-dev-App'] as CfnTemplate;
+  const v2Client = { 'Fn::ImportValue': 'Openfatture-dev-Identity:ExportsOutputRefWebClientV28C5F4E71978853EA' };
+  assert.deepEqual([variables.COGNITO_OAUTH_DOMAIN, variables.COGNITO_OAUTH_CLIENT_ID], ['https://openfatture-dev.auth.eu-south-1.amazoncognito.com', v2Client]);
+  Object.assign(variables, { COGNITO_OAUTH_DOMAIN: legacy.Resources![api!].Properties!.Environment.Variables.COGNITO_OAUTH_DOMAIN, COGNITO_OAUTH_CLIENT_ID: legacy.Resources![api!].Properties!.Environment.Variables.COGNITO_OAUTH_CLIENT_ID });
+  const [authorizer] = Object.keys(app.Resources!).filter(id => app.Resources![id].Type === 'AWS::ApiGatewayV2::Authorizer');
+  assert.deepEqual(app.Resources![authorizer!].Properties!.JwtConfiguration.Audience, [v2Client]);
+  app.Resources![authorizer!] = legacy.Resources![authorizer!]!;
+  const [web] = Object.keys(app.Resources!).filter(id => id.startsWith('WebDeploymentCustomResource'));
+  assert.deepEqual(Object.values(app.Resources![web!].Properties!.SourceMarkers[1]), [{ 'Fn::GetAtt': ['HttpApiF5A9A8A7', 'ApiEndpoint'] }, v2Client], 'config.json: the legacy API, then WebClientV2 (its login URL is a literal)');
+  app.Resources![web!] = legacy.Resources![web!]!;
+  assert.deepEqual(app, legacy);
   Template.fromJSON(withMail.templates['Openfatture-dev-Identity'] as Record<string, unknown>).hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'openfatture-dev' });
   const noPool = devApp({ mailDomain: 'fatture.example.it', identityPool: 'false' });
   assert.deepEqual(noPool.templates['Openfatture-dev-App'], without.templates['Openfatture-dev-App'], 'identityPool=false: App as without the pool');

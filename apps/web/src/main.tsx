@@ -2,7 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
-import { authenticated, loadConfig } from './auth';
+import { loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
 import { initI18n, subscribeLocale, useI18n } from './i18n';
 import { AuthErrorScreen, PublicEntry } from './public-entry';
 import './styles.css';
@@ -21,7 +21,7 @@ const Payments = lazy(() => screens().then(module => ({ default: module.Payments
 const Connections = lazy(() => screens().then(module => ({ default: module.Connections })));
 function EntryShell() {
   const { t } = useI18n();
-  return authenticated() ? <Suspense fallback={<main className="boot-error" role="status">{t('common.loadingWorkspaceEllipsis')}</main>}><AppShell /></Suspense> : <PublicEntry />;
+  return useAuthenticated() ? <Suspense fallback={<main className="boot-error" role="status">{t('common.loadingWorkspaceEllipsis')}</main>}><AppShell /></Suspense> : <PublicEntry />;
 }
 function NotFound() {
   const { t } = useI18n();
@@ -44,6 +44,8 @@ declare module '@tanstack/react-router' { interface Register { router: typeof ro
 // the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the
 // screens write it in the page's language from ids, structured fields and error codes (see apps/web/README.md).
 subscribeLocale(() => void queryClient.invalidateQueries());
+// A session that ends (signed out here or in another tab, or refused on refresh) leaves no data of it on screen.
+subscribeAuth(() => { if (!authenticated()) queryClient.clear(); });
 
 const root = createRoot(document.getElementById('root')!);
 // The catalogue and config.json load in parallel; nothing renders before both settle, so a visitor never sees the

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { Company, Integration, SdiOperatorReadiness } from '@openfatture/domain';
+import { mockSession } from './support/session';
 
 // Deliberately invented metadata and a tab-local mock token; no provider/account credentials are used.
 const origin = `http://localhost:${process.env.E2E_WEB_PORT || 5173}`;
@@ -22,11 +23,8 @@ function operatorReadiness(days = 23): SdiOperatorReadiness {
 async function mockOperator(page: Page, initialReadiness: SdiOperatorReadiness | undefined) {
   let readiness = initialReadiness;
   const requests: { path: string; authorization?: string; company?: string }[] = [];
-  await page.addInitScript(({ authToken }) => {
-    sessionStorage.removeItem('openfatture.public-demo');
-    sessionStorage.setItem('openfatture.session', JSON.stringify({ token: authToken, expires: Date.now() + 600_000 }));
-    localStorage.setItem('openfatture.theme', 'light');
-  }, { authToken: token });
+  await mockSession(page, token, origin);
+  await page.addInitScript(() => localStorage.setItem('openfatture.theme', 'light'));
   await page.route('**/config.json', route => route.fulfill({ json: {
     apiBaseUrl: origin, features: { multiTenant: true, publicDemo: true },
     auth: { mode: 'cognito', domain: 'https://identity.synthetic.invalid', clientId: 'synthetic-browser-client', redirectUri: `${origin}/auth/callback`, logoutUri: `${origin}/` },

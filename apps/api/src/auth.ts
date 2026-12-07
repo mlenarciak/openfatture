@@ -4,7 +4,7 @@ import { HttpError } from './errors.js';
 import type { VerifySession } from './v1/auth.js';
 export type Identity = { subject: string };
 export type Authenticate = (request: FastifyRequest) => Promise<Identity>;
-const authMode = (env: NodeJS.ProcessEnv) => env.AUTH_MODE ?? (env.NODE_ENV === 'production' ? 'cognito' : 'demo');
+export const authMode = (env: NodeJS.ProcessEnv) => env.AUTH_MODE ?? (env.NODE_ENV === 'production' ? 'cognito' : 'demo');
 function assertDemoAllowed(env: NodeJS.ProcessEnv) {
   if (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) throw new Error('Demo authentication is forbidden in production/Lambda');
 }
@@ -26,20 +26,18 @@ function poolVerifier(userPoolId: string, clientId: string): VerifySession {
 const demoSession: VerifySession = async token => { if (token !== 'demo') throw new Error('Demo mode accepts only the token "demo"'); return { subject: 'demo' }; };
 
 /**
- * The `/v1` session verifier. With `COGNITO_V2_USER_POOL_ID` and `COGNITO_V2_CLIENT_ID` (a stage with the Identity
- * stack's `UsersV2`, PR-15) it accepts tokens of that pool and `WebClientV2` only; without them, those of the legacy
- * pool. In local demo mode, which is refused in production and Lambda, it accepts the literal token `demo` instead.
+ * The session verifier of `/v1` and `/api`: one pool per stage, the one the web app signs in with (PR-19). With
+ * `COGNITO_V2_USER_POOL_ID` and `COGNITO_V2_CLIENT_ID` (a stage with the Identity stack's `UsersV2`, PR-15) it accepts
+ * tokens of that pool and `WebClientV2` only; without them, those of the legacy pool. In local demo mode, which is
+ * refused in production and Lambda, it accepts the literal token `demo` instead.
  */
 export function sessionVerifier(env: NodeJS.ProcessEnv): VerifySession {
   if (!cognitoMode(env)) return demoSession;
   if (Boolean(env.COGNITO_V2_USER_POOL_ID) !== Boolean(env.COGNITO_V2_CLIENT_ID)) throw new Error('Configure both COGNITO_V2_USER_POOL_ID and COGNITO_V2_CLIENT_ID');
-  return env.COGNITO_V2_USER_POOL_ID ? poolVerifier(env.COGNITO_V2_USER_POOL_ID, env.COGNITO_V2_CLIENT_ID!) : legacySessionVerifier(env);
+  return env.COGNITO_V2_USER_POOL_ID ? poolVerifier(env.COGNITO_V2_USER_POOL_ID, env.COGNITO_V2_CLIENT_ID!) : poolVerifier(env.COGNITO_USER_POOL_ID!, env.COGNITO_CLIENT_ID!);
 }
-/** The `/api` verifier: the legacy pool and client, the same as the HTTP API's JWT authorizer, until PR-57 removes `/api`. */
-export function legacySessionVerifier(env: NodeJS.ProcessEnv): VerifySession {
-  return cognitoMode(env) ? poolVerifier(env.COGNITO_USER_POOL_ID!, env.COGNITO_CLIENT_ID!) : demoSession;
-}
-export function authenticator(env: NodeJS.ProcessEnv, verify: VerifySession = legacySessionVerifier(env)): Authenticate {
+/** The `/api` authenticator, until PR-57 removes `/api`: the same pool as `/v1` and as the HTTP API's JWT authorizer. */
+export function authenticator(env: NodeJS.ProcessEnv, verify: VerifySession = sessionVerifier(env)): Authenticate {
   if (authMode(env) === 'demo') {
     assertDemoAllowed(env);
     return async () => ({ subject: 'demo' });

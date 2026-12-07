@@ -1,13 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// E2E_WEB_PORT / E2E_API_PORT / E2E_DOCS_PORT isolate concurrent runs from different checkouts. The
-// servers start separately and are each health-checked, so a port that is already taken fails
-// the run up front instead of silently testing another checkout's server. The docs port defaults
-// to the web port + 2000, so setting E2E_WEB_PORT alone keeps a run isolated.
+// E2E_WEB_PORT / E2E_API_PORT / E2E_DOCS_PORT / E2E_COGNITO_PORT isolate concurrent runs from different
+// checkouts. The servers start separately and are each health-checked, so a port that is already taken
+// fails the run up front instead of silently testing another checkout's server. The docs port defaults
+// to the web port + 2000 and the Cognito mock's to the API port + 5, so setting the web and API ports
+// keeps a run isolated.
 const port = (value: string | undefined, fallback: number) => Number(value || fallback);
 const webPort = port(process.env.E2E_WEB_PORT, 5173);
 const apiPort = port(process.env.E2E_API_PORT, 3001);
 const docsPort = port(process.env.E2E_DOCS_PORT, webPort + 2000);
+const cognitoPort = port(process.env.E2E_COGNITO_PORT, apiPort + 5);
 const baseURL = `http://localhost:${webPort}`;
 const docsURL = `http://127.0.0.1:${docsPort}`;
 
@@ -31,7 +33,20 @@ export default defineConfig({
       url: `http://127.0.0.1:${apiPort}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
-      env: { API_PORT: String(apiPort), AUTH_MODE: 'demo', NODE_ENV: 'development', MULTI_TENANT: 'true', DATA_FILE: `/tmp/openfatture-e2e-${process.pid}.json` },
+      env: {
+        API_PORT: String(apiPort), AUTH_MODE: 'demo', NODE_ENV: 'development', MULTI_TENANT: 'true', DATA_FILE: `/tmp/openfatture-e2e-${process.pid}.json`,
+        // The session token handler against the Cognito mock below; the page reaches it through the Vite proxy, so the
+        // __Host- cookie is a real one in the browser's jar. The key is a fixed test value, local only.
+        COGNITO_OAUTH_DOMAIN: `http://127.0.0.1:${cognitoPort}`, COGNITO_OAUTH_CLIENT_ID: 'e2e-web-client',
+        SESSION_ORIGIN: baseURL, SESSION_REDIRECT_URI: `${baseURL}/auth/callback`, SESSION_COOKIE_KEY: 'e2e-only-session-cookie-secret-never-used-elsewhere',
+      },
+    },
+    {
+      // UsersV2's managed-login domain, mocked (tests/browser/support/cognito-mock.ts).
+      command: `npx tsx tests/browser/support/cognito-mock.ts --port ${cognitoPort}`,
+      url: `http://127.0.0.1:${cognitoPort}/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
     },
     {
       command: 'npm run dev -w @openfatture/web',

@@ -9,6 +9,7 @@ import type { Locale, ProblemCode } from './errors/catalog.js';
 import { hasItemDetail, itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
+import { sessionRoutes, type SessionOptions } from './session.js';
 
 declare module 'fastify' {
   interface FastifyRequest { locale?: Locale; principal?: Principal }
@@ -21,12 +22,14 @@ export interface V1Options {
   /** The fatturapa worker behind `/v1/fatturapa/*`; without one those routes answer `500 internal_error` (a misconfiguration). */
   fatturapaWorker?: FatturapaWorker;
   now?: () => Date;
+  /** The session token handler (`/v1/session*`); absent where the deployment has none. */
+  session?: SessionOptions;
 }
 
 /**
  * CORS for `/v1` (plan §2.2, PR-10): exact origins from CORS_ORIGINS, the methods the API will use, the `OpenFatture-*`
  * and `Idempotency-Key` request headers, and the response headers a browser client must read. No credentials: only
- * the `/v1/session/*` routes of the token handler will send cookies, with their own policy.
+ * the `/v1/session*` routes of the token handler send cookies, with `sessionCors`.
  */
 export const V1_CORS = {
   methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
@@ -35,6 +38,16 @@ export const V1_CORS = {
   credentials: false,
   maxAge: 600,
 };
+
+/**
+ * CORS for the token handler's `/v1/session*` routes (ADR-0020): credentials, for the web app's one origin only, POST
+ * only, and the CSRF header. Every other `/v1` route stays without credentials.
+ */
+export const sessionCors = (origin: string) => ({
+  origin: [origin], credentials: true, methods: ['POST'], maxAge: 600,
+  allowedHeaders: ['Content-Type', 'Accept-Language', 'OpenFatture-Version', 'OpenFatture-CSRF'],
+  exposedHeaders: ['Request-Id', 'OpenFatture-Version', 'Content-Language', 'Retry-After'],
+});
 
 /** Decodes percent-escapes of unreserved characters (RFC 3986 §2.3), as the router does before matching. */
 const unreserved = (url: string) => url.replace(/%([0-9a-f]{2})/gi, (escape, hex: string) => {
@@ -46,6 +59,8 @@ const unreserved = (url: string) => url.replace(/%([0-9a-f]{2})/gi, (escape, hex
  * `/v1/me` route, so the test does too: a path decides its namespace the same way for the router and for the hooks.
  */
 export const isV1Path = (url: string) => /^\/v1(?:[/?#]|$)/.test(unreserved(url));
+/** The token handler's paths (`/v1/session`, `/v1/session/…`), decoded as the router decodes them. */
+export const isSessionPath = (url: string) => /^\/v1\/session(?:[/?#]|$)/.test(unreserved(url));
 
 /** The informational headers of the per-container safety-net limiter (plan §4.9): never part of the /v1 contract. */
 const CONTAINER_RATE_LIMIT_HEADERS = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
@@ -183,6 +198,8 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
       response: { 200: json('The rule packs.', rulePackListSchema), ...problemResponses },
     },
   }, async () => ({ object: 'list' as const, data: [], has_more: false, next_cursor: null }));
+
+  if (options.session) sessionRoutes(app, options.session);
 
   const listIds = Object.keys(codeLists) as CodeListId[];
   api.get('/meta/codes/:list', {

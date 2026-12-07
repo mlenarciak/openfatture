@@ -101,6 +101,66 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a session from a sign-in code
+         * @description Redeems the authorization code of a PKCE sign-in on managed login. Answers with the access and ID tokens (keep them in memory) and sets the refresh token in the `__Host-of_rt` cookie: encrypted, HttpOnly, Secure, SameSite=Strict, host-only on the API host, for the 30 days of the sign-in. Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         */
+        post: operations["createSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/session/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End the session
+         * @description Deletes the cookie and revokes the session's refresh token at Cognito. Answers 204 also without a session, and when Cognito does not answer within 2 seconds: the browser no longer holds the token, but a copy of the cookie made earlier stays usable until the session's 30 days end, and the failed revocation is logged as an error. Access tokens are JWTs verified offline: one issued before the sign-out stays accepted until it expires (15 minutes at most). Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         */
+        post: operations["deleteSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/session/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get new tokens for the session
+         * @description Exchanges the session cookie for new access and ID tokens, and rotates the refresh token in the cookie. Without a session, or once it expired, was revoked or its token was rotated out (a cookie replayed after the 10-second rotation grace period), the answer is `401 session_expired`, the cookie is deleted and the refused token is revoked too. Cognito does not say whether that also ends the newer token of the same session. Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         */
+        post: operations["refreshSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -1274,11 +1334,35 @@ export type components = {
             /** @constant */
             object: "list";
         };
+        /**
+         * @description The tokens of a browser session. The refresh token never leaves the API: it stays in the `__Host-of_rt` cookie.
+         * @example {
+         *       "object": "session",
+         *       "access_token": "eyJraWQiOiJleGFtcGxlIn0.eyJzdWIiOiJleGFtcGxlIn0.c2lnbmF0dXJl",
+         *       "id_token": "eyJraWQiOiJleGFtcGxlIn0.eyJlbWFpbCI6ImV4YW1wbGUifQ.c2lnbmF0dXJl",
+         *       "token_type": "Bearer",
+         *       "expires_in": 900
+         *     }
+         */
+        Session: {
+            /** @description The access token (JWT) for `Authorization: Bearer`. Keep it in memory only. */
+            access_token: string;
+            /** @description Seconds until both tokens expire (15 minutes); refresh shortly before. */
+            expires_in: number;
+            /** @description The OpenID Connect ID token (JWT) of the signed-in user. Keep it in memory only. */
+            id_token: string;
+            /** @constant */
+            object: "session";
+            /** @constant */
+            token_type: "Bearer";
+        };
     };
     responses: never;
     parameters: {
         /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
         AcceptLanguage: string;
+        /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
+        OpenFattureCsrf: "1";
         /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
         OpenFattureVersion: "2026-12-01";
     };
@@ -1292,6 +1376,8 @@ export type components = {
         RequestId: string;
         /** @description Seconds to wait before retrying. */
         RetryAfter: number;
+        /** @description Sets the session cookie `__Host-of_rt` (encrypted; `HttpOnly; Secure; SameSite=Strict; Path=/`), or deletes it with an empty value and `Max-Age=0`. */
+        SetSessionCookie: string;
     };
     pathItems: never;
 };
@@ -1591,6 +1677,152 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RulePackList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
+                "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The `code` of the redirect to `/auth/callback`. */
+                    code: string;
+                    /** @description The PKCE code verifier (RFC 7636) of the authorization request. */
+                    code_verifier: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The session started. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
+                "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session ended. */
+            204: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refreshSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
+                "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New tokens for the session. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description No session, or it ended (`session_expired`): the cookie is deleted. */
+            401: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

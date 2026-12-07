@@ -11,15 +11,27 @@ describe('the committed /v1 OpenAPI document', () => {
   it('is OpenAPI 3.1, documents only /v1, and gives every operation scopes and a problem+json default', () => {
     const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     expect(document.openapi).toMatch(/^3\.1\./);
-    expect(Object.keys(document.paths).sort()).toEqual(['/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/me', '/v1/meta/codes/{list}', '/v1/meta/rules']);
+    expect(Object.keys(document.paths).sort()).toEqual(['/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/me', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/session', '/v1/session/logout', '/v1/session/refresh']);
     for (const operation of Object.values<any>(document.paths).flatMap(item => Object.values<any>(item))) {
       expect(operation['x-openfatture-scopes']).toEqual([]);
       expect(operation.responses.default.content['application/problem+json'].schema.$ref).toBe('#/components/schemas/Problem');
     }
     expect(document.paths['/v1/me'].get.security).toEqual([{ session: [] }, { api_key: [] }, { api_key_basic: [] }]);
-    expect(Object.keys(document.components.securitySchemes).sort()).toEqual(['api_key', 'api_key_basic', 'session']);
+    expect(Object.keys(document.components.securitySchemes).sort()).toEqual(['api_key', 'api_key_basic', 'session', 'session_cookie']);
+    expect(document.components.securitySchemes.session_cookie).toMatchObject({ type: 'apiKey', in: 'cookie', name: '__Host-of_rt' });
     expect(document.paths['/v1/meta/rules'].get.security).toEqual([]);
-    expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList']);
+    expect(document.paths['/v1/session'].post.security).toEqual([]);
+    expect(document.paths['/v1/session/refresh'].post.security).toEqual([{ session_cookie: [] }]);
+    expect(document.paths['/v1/session/logout'].post.security).toEqual([{ session_cookie: [] }, {}]);
+    expect(document.components.parameters.OpenFattureCsrf).toMatchObject({ in: 'header', name: 'OpenFatture-CSRF', required: true, schema: { enum: ['1'] } });
+    for (const path of ['/v1/session', '/v1/session/refresh', '/v1/session/logout']) {
+      const operation = document.paths[path].post;
+      expect(operation.parameters[0]).toEqual({ $ref: '#/components/parameters/OpenFattureCsrf' });
+      for (const [status, response] of Object.entries<{ headers: Record<string, unknown> }>(operation.responses)) expect(Boolean(response.headers['Set-Cookie']), `${path} ${status}`).toBe(['200', '204', '401'].includes(status));
+    }
+    expect(document.paths['/v1/me'].get.responses['200'].headers['Set-Cookie']).toBeUndefined();
+    expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
+    expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList', 'Session']);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.
     expect(document.components.schemas.Problem.properties.code.enum).toBeUndefined();
     expect(Object.keys(PROBLEM_CATALOG).length).toBeGreaterThan(10);
@@ -35,6 +47,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(closed(responses, '#/components/schemas')).toEqual([]);
     expect(closed(Object.values<any>(document.paths).flatMap(item => Object.values<any>(item).map(operation => operation.responses)), '#/paths')).toEqual([]);
     expect(closed(document.components.schemas.FatturapaValidateRequest, 'request')).toEqual(['request']);
+    expect(closed(document.paths['/v1/session'].post.requestBody, 'request')).toEqual(['request/content/application/json/schema']);
     expect(document.components.schemas.RulePackList.required).toEqual(expect.arrayContaining(['object', 'data', 'has_more', 'next_cursor']));
   });
   it('reads the same under YAML 1.1 parsers (PyYAML, js-yaml 3): date-like strings are quoted', () => {

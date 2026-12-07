@@ -1441,7 +1441,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 - **Aruba callbacks:** IP allowlist, a constant-time key check, raw-body-first storage, schema validation and a confirmation fetch before any fiscal state change.
 - **The SdI gateway** is unchanged and stays TEST-only.
 - **Web:**
-  - CSP `connect-src` is tightened to `'self' https://api.openfatture.com https://<cognito-domain>` (PR-19);
+  - CSP `connect-src` is tightened to `'self' https://api.openfatture.com https://<cognito-domain>` (PR-19; as built, without the Cognito origin, see PR-19's amendments);
   - `Permissions-Policy` and COOP;
   - access tokens in memory; the refresh token in an HttpOnly cookie (§4.7);
   - cached immutable assets;
@@ -2106,7 +2106,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `infra/src/application-stack.ts`:
     - the `edge` ACL **association with UsersV2** (the association resource lives in App, referencing Identity: no cycle);
     - the API Lambda env gets the new pool and client;
-    - the legacy HTTP API JWT authorizer keeps the legacy pool until PR-57.
+    - the legacy HTTP API JWT authorizer keeps the legacy pool until PR-57 (amended in PR-19: it moves to UsersV2 with the SPA).
   - `infra/src/data-stack.ts`: `this.exportValue(legacyUserPool.userPoolId)` keeps the old export.
   - `scripts/invite-codes.ts`: an operator tool that creates hashed codes (prints a code once).
   - `apps/api/src/v1/auth`: verify v2-pool JWTs.
@@ -2215,6 +2215,13 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Docs:** a short IT/EN note on the login page.
 - **Deploy impact:** App code, a new secret, web assets.
 - **Addresses:** UX-07, ARCH-01 (refresh via `/oauth2/token`).
+- **Amended in PR-19:**
+  - CSP `connect-src` is `'self' https://api.<domain>` and the legacy HTTP API's endpoint until PR-57, without a Cognito origin: sign-in and sign-out are page navigations and the token handler, not the browser, calls `/oauth2/token`. To name the HTTP API without a dependency cycle, its CORS allows the canonical origin only (the SPA router already redirects the CloudFront host there); the preflight reads that as domain context;
+  - `/api` and the legacy HTTP API's JWT authorizer verify the stage's sign-in pool (`UsersV2`/`WebClientV2`), like `/v1`: the SPA signs in once and still calls `/api` until PR-57;
+  - the deploy is owner-approved, not agent-deployable: the new secret is a fiscal-credential resource (§8.0), and the same App diff changes a function's `COGNITO_*` environment, the authorizer and the ACL that protects the pool. The preflight now enforces deploy rule 4's secret items itself;
+  - "reuse of a rotated token → revoke and 401" holds after WebClientV2's 10-second grace period. The revocation reaches the replayed token only; ending the whole session on a replay needs a server-side session record [U];
+  - the edge ACL exempts the token handler's own calls to the pool (exactly `/oauth2/token` and `/oauth2/revoke` on the managed-login host, without `X-Amz-Target`) from the 100-request pool rule, and caps sign-ins (`POST /v1/session`) at 20 per IP per 5 minutes, since each one costs a pool call from the API's shared addresses. Residual risk: a few dozen attacking addresses could still get those shared addresses blocked at the pool for minutes (sign-in and refresh then answer `503`); see infra/README.md "Session token handler";
+  - sign-out answers `204` and deletes the cookie even when the revocation fails (logged as an error), so the web app always signs out.
 
 ---
 

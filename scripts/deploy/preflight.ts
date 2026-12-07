@@ -88,9 +88,11 @@ const DATA_PLANE: Record<string, string[]> = {
   ses: ['SendBulkEmail', 'SendEmail', 'SendRawEmail', 'SendTemplatedEmail'],
   sts: ['GetCallerIdentity'],
 };
-const CONTROL_PLANE = new Set(['cloudformation', 'cognito-identity', 'cognito-idp', 'iam', 'organizations', 'route53', 'route53domains', ...Object.keys(DATA_PLANE)]);
-/** Managed policies a new Lambda role may attach without the owner. */
-const ROUTINE_MANAGED_POLICY = /:iam::aws:policy\/service-role\/AWSLambda(?:Basic|VPCAccess)ExecutionRole"[\]}]*$/;
+// Secrets Manager holds the fiscal-credential secrets of deploy rule 4 (session cookie key, Aruba credentials): any grant on it needs the owner (PR-19).
+const CONTROL_PLANE = new Set(['cloudformation', 'cognito-identity', 'cognito-idp', 'iam', 'organizations', 'route53', 'route53domains', 'secretsmanager', ...Object.keys(DATA_PLANE)]);
+/** Managed policies a new Lambda role may attach without the owner: exactly these ARNs, in any partition (PR-19: anchored, so an `Fn::If` or `Fn::Select` that merely ends with one is not routine). */
+const ROUTINE_MANAGED_POLICY = /^arn:(?:aws[a-z-]*|\u0001):iam::aws:policy\/service-role\/AWSLambda(?:Basic|VPCAccess)ExecutionRole$/;
+const routineManagedPolicy = (arn: unknown) => ROUTINE_MANAGED_POLICY.test(builtText(arn));
 /** Custom resources run arbitrary handler code at deploy time; only the web asset deployment is routine. */
 const ROUTINE_CUSTOM_RESOURCES = new Set(['Custom::CDKBucketDeployment']);
 const RESOURCE_FIELDS = ['Type', 'Properties', 'DeletionPolicy', 'UpdateReplacePolicy', 'Condition', 'DependsOn'];
@@ -195,7 +197,7 @@ export function privilegedGrants(resource: CfnResource | undefined): Set<string>
     }
   };
   statements(resource?.Properties);
-  for (const arn of list(resource?.Properties?.ManagedPolicyArns)) if (!ROUTINE_MANAGED_POLICY.test(canonical(arn))) grants.add(`managed policy ${canonical(arn)}`);
+  for (const arn of list(resource?.Properties?.ManagedPolicyArns)) if (!routineManagedPolicy(arn)) grants.add(`managed policy ${canonical(arn)}`);
   return grants;
 }
 
@@ -532,6 +534,99 @@ function userPoolSurface(stack: string, id: string, old: CfnResource | undefined
   return undefined;
 }
 
+/** Unknown text inside a built string: an intrinsic or a `${…}` the preflight cannot evaluate. */
+const UNKNOWN = '\u0001';
+/** The text a `Fn::Join` or `Fn::Sub` builds, with UNKNOWN for whatever only CloudFormation can evaluate. */
+export function builtText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return UNKNOWN;
+  const intrinsic = value as Record<string, unknown>;
+  if (Array.isArray(intrinsic['Fn::Join'])) {
+    const [separator, parts] = intrinsic['Fn::Join'] as [unknown, unknown];
+    return Array.isArray(parts) ? parts.map(builtText).join(typeof separator === 'string' ? separator : UNKNOWN) : UNKNOWN;
+  }
+  if (intrinsic['Fn::Sub'] !== undefined) {
+    const [template, variables] = (Array.isArray(intrinsic['Fn::Sub']) ? intrinsic['Fn::Sub'] : [intrinsic['Fn::Sub']]) as [unknown, Record<string, unknown> | undefined];
+    let text = builtText(template);
+    for (const [name, item] of Object.entries(variables ?? {})) text = text.replaceAll(`\${${name}}`, builtText(item));
+    return text.replace(/\$\{[^}]*\}/g, UNKNOWN);
+  }
+  return UNKNOWN;
+}
+/**
+ * A dynamic reference that may read a secret (CloudFormation resolves it with the deployer's rights): any
+ * `{{resolve:` but a plain `ssm:` parameter, including one whose service only CloudFormation can work out.
+ */
+const SECRET_REFERENCE = /\{\{\s*resolve\s*:(?!ssm:)/;
+/** Each dynamic reference that may read a secret in a resource's properties: the string, or the whole `Fn::Join`/`Fn::Sub` that builds one. */
+export function secretReferences(value: unknown, found = new Set<string>()): Set<string> {
+  if (typeof value === 'string') { if (SECRET_REFERENCE.test(value)) found.add(value); }
+  else if (Array.isArray(value)) for (const item of value) secretReferences(item, found);
+  else if (value && typeof value === 'object') {
+    const intrinsic = value as Record<string, unknown>;
+    const built = intrinsic['Fn::Join'] !== undefined || intrinsic['Fn::Sub'] !== undefined;
+    // Also with the unknown parts left out: `{{resol` + an intrinsic that yields '' + `ve:…` is still a reference.
+    const text = built ? builtText(value) : '';
+    if (built && (SECRET_REFERENCE.test(text) || SECRET_REFERENCE.test(text.replaceAll(UNKNOWN, '')))) found.add(canonical(value));
+    else for (const item of Object.values(value)) secretReferences(item, found);
+  }
+  return found;
+}
+/**
+ * A policy document with an Allow that may use Secrets Manager (an action of it, `*`, a service wildcard or NotAction).
+ * A document, statement or action the preflight cannot read (an intrinsic, a malformed value) counts as one.
+ */
+function readsSecrets(document: unknown): boolean {
+  if (!document || typeof document !== 'object' || intrinsic(document)) return true;
+  const statements = (document as { Statement?: unknown }).Statement;
+  if (intrinsic(statements)) return true;
+  return list(statements).some(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || intrinsic(item)) return true;
+    const statement = item as Record<string, unknown>;
+    return statement.Effect !== 'Deny' && (statement.NotAction !== undefined || list(statement.Action).some(action => typeof action !== 'string' || /^(?:\*|secretsmanager:.*|secretsmanager\*.*)$/i.test(action)));
+  });
+}
+/**
+ * The roles of a template that may read secrets, by logical ID, or `all` when a policy that may read them is attached
+ * to a role the preflight cannot name (a literal role name, an intrinsic): it then fails closed.
+ */
+function secretRoles(resources: Record<string, CfnResource>): Set<string> | 'all' {
+  const roles = new Set<string>();
+  // Managed policies of this template known not to read secrets; any other Ref (a parameter, another type) may.
+  const harmless = new Set(Object.entries(resources).filter(([, resource]) => resource.Type === 'AWS::IAM::ManagedPolicy' && !readsSecrets(resource.Properties?.PolicyDocument)).map(([id]) => id));
+  for (const [id, resource] of Object.entries(resources)) {
+    if (resource.Type === 'AWS::IAM::Role') {
+      const policies = resource.Properties?.Policies;
+      const inline = intrinsic(policies) || list(policies).some((policy: any) => !policy || typeof policy !== 'object' || intrinsic(policy) || readsSecrets(policy.PolicyDocument));
+      const attached = intrinsic(resource.Properties?.ManagedPolicyArns) || list(resource.Properties?.ManagedPolicyArns).some(arn => (arn && typeof arn === 'object' && 'Ref' in arn) ? !harmless.has(String((arn as { Ref: unknown }).Ref)) : !routineManagedPolicy(arn));
+      if (inline || attached) roles.add(id);
+    }
+    if (['AWS::IAM::Policy', 'AWS::IAM::ManagedPolicy'].includes(resource.Type) && readsSecrets(resource.Properties?.PolicyDocument)) {
+      for (const role of list(resource.Properties?.Roles)) {
+        if (role && typeof role === 'object' && 'Ref' in role) roles.add(String((role as { Ref: unknown }).Ref));
+        else return 'all';
+      }
+    }
+  }
+  return roles;
+}
+/** The logical ID of a function's role when it is this template's role by `Fn::GetAtt` (array or `Role.Arn` form); undefined otherwise. */
+const localRole = (resource: CfnResource | undefined): string | undefined => {
+  const role = resource?.Properties?.Role;
+  const target = role && typeof role === 'object' ? (role as Record<string, unknown>)['Fn::GetAtt'] : undefined;
+  if (Array.isArray(target) && target[1] === 'Arn') return String(target[0]);
+  if (typeof target === 'string' && target.endsWith('.Arn')) return target.slice(0, -'.Arn'.length);
+  return undefined;
+};
+/** A function that may now read secrets through its role: a new one, or one whose role changed, on a role that may, or on one the preflight cannot name. */
+function readsSecretsThroughRole(old: CfnResource | undefined, next: CfnResource | undefined, resources: Record<string, CfnResource>): string | undefined {
+  if (next?.Type !== 'AWS::Lambda::Function' || (old && same(old.Properties?.Role, next.Properties?.Role))) return undefined;
+  const role = localRole(next), readers = secretRoles(resources);
+  if (role === undefined) return `the function ${old ? 'now runs' : 'runs'} as a role the preflight cannot name (${canonical(next.Properties?.Role)}), which may read secrets`;
+  if (readers === 'all' || readers.has(role)) return `the function ${old ? 'now runs' : 'runs'} as ${role}, which may read Secrets Manager secrets`;
+  return undefined;
+}
+
 /**
  * Grants that deploy rule 4 reserves to the owner (docs/deployment.md): per action, each Allow statement element (an
  * identity or resource policy, anywhere in the properties) that names a `grantsNeedOwner` resource, or a wildcard
@@ -671,6 +766,14 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         const immutable = old && next ? (COGNITO_IMMUTABLE[type] ?? []).filter(property => !same(old.Properties?.[property], next.Properties?.[property])) : [];
         if (immutable.length) add('blocked', 'cognito-immutable', stack.name, `${immutable.join(', ')} cannot change on an existing ${type}`, id);
       }
+      // Deploy rule 4: the fiscal-credential secrets and their resource policies change only with the owner (PR-19), and
+      // so does anything that reads one without a new grant: a dynamic reference, or a function newly running as a role
+      // that may read secrets.
+      if (type.startsWith('AWS::SecretsManager::')) add('owner', 'fiscal-credential', stack.name, `${type} ${old ? (removed ? 'removed' : 'changed') : 'added'}: Secrets Manager holds the fiscal-credential secrets (deploy rule 4)`, id);
+      const oldReferences = secretReferences(old?.Properties);
+      if ([...secretReferences(next?.Properties)].some(reference => !oldReferences.has(reference))) add('owner', 'fiscal-credential', stack.name, `a new dynamic reference to a secret (${type}): CloudFormation resolves it with the deployer's rights (deploy rule 4)`, id);
+      const roleRead = readsSecretsThroughRole(old, next, after);
+      if (roleRead) add('owner', 'fiscal-credential', stack.name, `${roleRead} (deploy rule 4)`, id);
       const poolSurface = userPoolSurface(stack.name, id, old, next, [stack.before, stack.after], resolver);
       if (poolSurface) add('owner', 'cognito', stack.name, poolSurface, id);
       // CloudFormation writes the validation CNAME of a DNS-validated ACM certificate into the hosted zone itself.
