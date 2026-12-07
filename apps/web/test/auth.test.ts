@@ -11,6 +11,20 @@ const runtime = {
   auth: { mode: 'cognito', domain: 'https://login.example.invalid', clientId: 'public-client', redirectUri: 'https://openfatture.example/auth/callback', logoutUri: 'https://openfatture.example/' },
 };
 const HINT = 'openfatture.signed-in';
+/** Web Locks as browsers implement them (one FIFO lock per name, an abortable wait), whatever the Node version running the tests. */
+function webLocks() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return {
+    request(_name: string, first: unknown, second?: unknown) {
+      const [options, task] = (typeof first === 'function' ? [{}, first] : [first, second]) as [{ signal?: AbortSignal }, () => Promise<unknown>];
+      let started = false;
+      const granted = tail.then(() => { if (options.signal?.aborted) throw options.signal.reason; started = true; return task(); });
+      tail = granted.catch(() => undefined);
+      if (!options.signal) return granted;
+      return new Promise((resolve, reject) => { granted.then(resolve, reject); options.signal!.addEventListener('abort', () => { if (!started) reject(options.signal!.reason); }); });
+    },
+  };
+}
 const session = (access: string, expiresIn = 900) => new Response(JSON.stringify({ object: 'session', access_token: access, id_token: `id-${access}`, token_type: 'Bearer', expires_in: expiresIn }), { status: 200 });
 const problem = (status: number, code: string, headers: Record<string, string> = {}) => new Response(JSON.stringify({ code, status }), { status, headers: { 'Content-Type': 'application/problem+json', ...headers } });
 let storage: Storage;
@@ -35,6 +49,7 @@ beforeEach(async () => {
   vi.stubGlobal('history', { replaceState: vi.fn() });
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('navigator', { locks: webLocks() });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
