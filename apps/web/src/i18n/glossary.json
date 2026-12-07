@@ -1,0 +1,22 @@
+{
+  "source": "OpenFatture UX benchmark §7.12, \"Copy and tone guide\" (research/ux-benchmark.md). Shared by the UI and the docs: an Italian message that uses a term uses its English counterpart in en.json (checked by test/i18n.test.ts).",
+  "terms": [
+    { "it": "Regime forfettario", "en": "Flat-rate scheme" },
+    { "it": "Imposta sostitutiva", "en": "Substitute tax" },
+    { "it": "Coefficiente di redditività", "en": "Profitability coefficient" },
+    { "it": "Gestione separata", "en": "INPS separate fund" },
+    { "it": "Rivalsa INPS", "en": "INPS surcharge" },
+    { "it": "Ritenuta d'acconto", "en": "Withholding tax" },
+    { "it": "Cassa previdenziale", "en": "Professional pension fund" },
+    { "it": "Codice destinatario", "en": "Recipient code" },
+    { "it": "Cassetto fiscale", "en": "AdE tax drawer" },
+    { "it": "Fatture e Corrispettivi", "en": "AdE e-invoicing portal" },
+    { "it": "Copia di cortesia", "en": "Courtesy copy" },
+    { "it": "Bollo", "en": "Stamp duty" },
+    { "it": "Scarto", "en": "Rejection" },
+    { "it": "Mancata consegna", "en": "Non-delivery (invoice still valid)" },
+    { "it": "Conservazione a norma", "en": "Legal archiving" },
+    { "it": "Delega", "en": "Delegation" },
+    { "it": "Incassato", "en": "Collected" }
+  ]
+}

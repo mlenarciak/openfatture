@@ -1,0 +1,13 @@
+{
+  "description": "Web bundle-size budget (plan §8.2 PR-16, \"≤ +15 KB gzip\"), checked by `npm run web:budget` after the build. Sizes are gzip level 9 of apps/web/dist/assets. The baseline is main before PR-16 (b1d462c, rebuilt from that commit); each gated measure may grow by at most maxIncreaseBytes (15 KiB).",
+  "measure": "The plan's \"15 KB\" is read as what a visitor downloads, and gated twice: (1) one visitor's download, every JS and CSS file with the message catalogues (localeChunks) counted once at the largest; (2) the first load, the assets index.html references plus the default catalogue (defaultLocaleChunk). Every file with both catalogues is printed but not gated, because no visitor downloads both languages unless they switch; that reading awaits the owner's acceptance on PR #19.",
+  "baseline": {
+    "ref": "b1d462c (main before PR-16)",
+    "jsGzipBytes": 216946,
+    "cssGzipBytes": 19107,
+    "firstLoadGzipBytes": 142994
+  },
+  "maxIncreaseBytes": 15360,
+  "localeChunks": "^(it|en)-[A-Za-z0-9_-]+\\.js$",
+  "defaultLocaleChunk": "^it-[A-Za-z0-9_-]+\\.js$"
+}

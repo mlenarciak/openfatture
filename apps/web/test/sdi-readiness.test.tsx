@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { useItalian } from './italian';
 import type { SdiOperatorReadiness } from '@openfatture/domain';
-import { SdiReadiness, peerExpiry } from '../src/sdi-readiness';
+import { SdiReadiness, peerExpiry } from '../src/features/connections/sdi-readiness';
 
 function status(): SdiOperatorReadiness {
   return {
@@ -13,6 +14,8 @@ function status(): SdiOperatorReadiness {
     production: { enabled: false },
   };
 }
+
+beforeAll(useItalian);
 
 describe('operator-only SdI readiness presentation', () => {
   it('warns at thirty days and distinguishes an expired TEST peer without changing production state', () => {

@@ -1,19 +1,16 @@
-export interface RuntimeConfig {
-  apiBaseUrl: string;
-  /** The public `/v1` API (`https://api.openfatture.com/v1` when deployed with the domain); used once the app moves to `/v1`. */
-  apiV1BaseUrl?: string;
-  features?: { multiTenant: boolean; publicDemo?: boolean };
-  auth: { mode: 'demo' | 'cognito'; domain: string; clientId: string; redirectUri: string; logoutUri: string };
-}
+import { getConfig, setConfig, type RuntimeConfig } from './config';
+import { readFlag } from './flags';
+import { LocalizedError } from './i18n';
 
-let config: RuntimeConfig;
+export { getConfig, type RuntimeConfig } from './config';
+
 let accessToken: string | undefined;
 let expiresAt = 0;
 const sessionKey = 'openfatture.session';
 const demoKey = 'openfatture.public-demo';
-export const getConfig = () => config;
-export const isPublicDemo = () => config?.features?.publicDemo === true && sessionStorage.getItem(demoKey) === 'true';
-export const authenticated = () => isPublicDemo() || config.auth.mode === 'demo' || (!!accessToken && expiresAt > Date.now());
+const publicDemoEnabled = () => readFlag(getConfig()?.features, 'publicDemo');
+export const isPublicDemo = () => publicDemoEnabled() && sessionStorage.getItem(demoKey) === 'true';
+export const authenticated = () => isPublicDemo() || getConfig().auth.mode === 'demo' || (!!accessToken && expiresAt > Date.now());
 export const getToken = () => !isPublicDemo() && expiresAt > Date.now() ? accessToken : undefined;
 
 function clearSession() {
@@ -24,7 +21,7 @@ function clearSession() {
 }
 
 export function startDemo() {
-  if (!config?.features?.publicDemo) throw new Error('La demo pubblica non è attiva in questo ambiente.');
+  if (!publicDemoEnabled()) throw new LocalizedError('auth.demoDisabled');
   clearSession();
   sessionStorage.setItem(demoKey, 'true');
   location.assign('/demo');
@@ -38,16 +35,17 @@ export function exitDemo() {
 
 export async function loadConfig() {
   const response = await fetch('/config.json', { cache: 'no-store' });
-  if (!response.ok) throw new Error('Configurazione applicazione non disponibile.');
-  config = await response.json() as RuntimeConfig;
-  if (!['demo', 'cognito'].includes(config.auth?.mode) || typeof config.apiBaseUrl !== 'string') throw new Error('Configurazione applicazione non valida.');
+  if (!response.ok) throw new LocalizedError('auth.configUnavailable');
+  const config = await response.json() as RuntimeConfig;
+  setConfig(config);
+  if (!['demo', 'cognito'].includes(config.auth?.mode) || typeof config.apiBaseUrl !== 'string') throw new LocalizedError('auth.configInvalid');
   if (config.auth.mode === 'demo' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-    throw new Error('La modalità demo è disponibile solo su localhost. Configurare Cognito per questo ambiente.');
+    throw new LocalizedError('auth.demoLocalhostOnly');
   }
   // The public browser sandbox never changes the API's Cognito authentication mode.
   // Entering it explicitly drops the real session, and its requests never leave the browser.
   if (location.pathname === '/demo') {
-    if (!config.features?.publicDemo) throw new Error('La demo pubblica non è attiva in questo ambiente.');
+    if (!publicDemoEnabled()) throw new LocalizedError('auth.demoDisabled');
     clearSession();
     sessionStorage.setItem(demoKey, 'true');
     history.replaceState(null, '', '/');
@@ -77,7 +75,8 @@ export async function loadConfig() {
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
 export async function signIn() {
-  if (config.auth.mode !== 'cognito') throw new Error('L’accesso aziendale richiede un ambiente Cognito configurato.');
+  const config = getConfig();
+  if (config.auth.mode !== 'cognito') throw new LocalizedError('auth.cognitoRequired');
   sessionStorage.removeItem(demoKey);
   clearSession();
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
@@ -93,21 +92,22 @@ async function finishSignIn() {
   const params = new URLSearchParams(location.search);
   const raw = sessionStorage.getItem('openfatture.pkce');
   sessionStorage.removeItem('openfatture.pkce');
-  if (params.has('error')) throw new Error('Accesso non completato. Tornare alla pagina principale e riprovare.');
-  if (!raw) throw new Error('Sessione di accesso non trovata. Ripetere l’accesso.');
+  if (params.has('error')) throw new LocalizedError('auth.signInIncomplete');
+  if (!raw) throw new LocalizedError('auth.sessionNotFound');
   let stored: { verifier: string; state: string; createdAt: number };
   try { stored = JSON.parse(raw) as typeof stored; }
-  catch { throw new Error('Sessione di accesso non valida. Ripetere l’accesso.'); }
+  catch { throw new LocalizedError('auth.sessionInvalid'); }
   const code = params.get('code');
-  if (!code || typeof stored.verifier !== 'string' || !stored.verifier || !stored.state || params.get('state') !== stored.state || !Number.isFinite(stored.createdAt) || stored.createdAt > Date.now() || Date.now() - stored.createdAt > 600_000) throw new Error('Sessione di accesso scaduta o non valida. Ripetere l’accesso.');
+  if (!code || typeof stored.verifier !== 'string' || !stored.verifier || !stored.state || params.get('state') !== stored.state || !Number.isFinite(stored.createdAt) || stored.createdAt > Date.now() || Date.now() - stored.createdAt > 600_000) throw new LocalizedError('auth.sessionExpired');
+  const config = getConfig();
   const response = await fetch(new URL('/oauth2/token', config.auth.domain), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: config.auth.clientId, redirect_uri: config.auth.redirectUri, code_verifier: stored.verifier }),
   });
-  if (!response.ok) throw new Error('Impossibile completare l’accesso. Riprovare.');
+  if (!response.ok) throw new LocalizedError('auth.tokenFailed');
   const result = await response.json() as { access_token: string; expires_in: number };
-  if (typeof result.access_token !== 'string' || !result.access_token || !Number.isFinite(result.expires_in) || result.expires_in <= 30) throw new Error('Risposta di autenticazione non valida.');
+  if (typeof result.access_token !== 'string' || !result.access_token || !Number.isFinite(result.expires_in) || result.expires_in <= 30) throw new LocalizedError('auth.tokenInvalid');
   accessToken = result.access_token;
   expiresAt = Date.now() + result.expires_in * 1000 - 30_000;
   sessionStorage.setItem(sessionKey, JSON.stringify({ token: accessToken, expires: expiresAt }));
@@ -116,6 +116,7 @@ async function finishSignIn() {
 }
 
 export function signOut() {
+  const config = getConfig();
   if (isPublicDemo() || config.auth.mode === 'demo') { exitDemo(); return; }
   clearSession();
   const url = new URL('/logout', config.auth.domain);

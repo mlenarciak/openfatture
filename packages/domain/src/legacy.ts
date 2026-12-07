@@ -77,7 +77,12 @@ export type SdiOperatorReadiness = z.infer<typeof sdiOperatorReadinessSchema>;
 /** @deprecated Kept for the legacy `/api`; use the `/v1` company readiness resources. */
 export type Integration = { id: 'sdi-channel' | 'sdicoop' | 'conservation'; name: string; status: 'not_configured' | 'configured' | 'unavailable'; description: string; capabilities: string[]; operatorReadiness?: SdiOperatorReadiness };
 /** @deprecated Kept for the legacy `/api`; use the `/v1` summary endpoints. */
-export type Dashboard = { metrics: { revenueCents: number; outstandingCents: number; overdueCents: number; draftCount: number; documentCount: number; clientCount: number }; monthly: { month: string; invoicedCents: number; collectedCents: number }[]; recentDocuments: Document[]; upcomingPayments: Document[]; activity: { id: string; label: string; date: string; type: 'document' | 'payment' | 'bulk' }[] };
+export type Dashboard = { metrics: { revenueCents: number; outstandingCents: number; overdueCents: number; draftCount: number; documentCount: number; clientCount: number }; monthly: { month: string; invoicedCents: number; collectedCents: number }[]; recentDocuments: Document[]; upcomingPayments: Document[]; activity: DashboardActivity[] };
+/**
+ * @deprecated Kept for the legacy `/api`. `label` is fixed Italian text; `number`, `clientName` and `status` let a client
+ * write the entry in its own language (a document: number, customer and status; a payment: the document number).
+ */
+export type DashboardActivity = { id: string; label: string; date: string; type: 'document' | 'payment' | 'bulk'; number?: string; clientName?: string; status?: DocumentStatus };
 /** @deprecated Kept for the legacy `/api`; use the key-value repositories (PR-14). */
 export type TenantState = { company: Company; clients: Client[]; documents: Document[]; payments: Payment[]; bulkJobs: BulkJob[]; sequence: number; version: number };
 /** @deprecated Kept for the legacy `/api`; use the RFC 9457 problem details of `/v1` (PR-10). */

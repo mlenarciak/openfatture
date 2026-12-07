@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { useI18n } from "@/i18n"
 
+// sonner's screen-reader labels default to English ("Notifications", "Close toast"): they follow the page's language.
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { t } = useI18n()
   const [theme, setTheme] = useState<'light'|'dark'>(() => document.documentElement.classList.contains('dark') ? 'dark' : 'light')
   useEffect(() => { const update = () => setTheme(document.documentElement.classList.contains('dark') ? 'dark' : 'light'); window.addEventListener('openfatture-theme', update); return () => window.removeEventListener('openfatture-theme', update) }, [])
 
@@ -37,10 +40,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      containerAriaLabel={t("common.notifications")}
       toastOptions={{
         classNames: {
           toast: "cn-toast",
         },
+        closeButtonAriaLabel: t("common.closeNotification"),
       }}
       {...props}
     />

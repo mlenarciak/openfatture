@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useItalian } from './italian';
 import type { Client, Company, Document, Payment } from '@openfatture/domain';
 import { DEMO_STORAGE_KEY, demoRequest, demoXml, resetDemoWorkspace } from '../src/demo';
 class SessionStorage implements Storage {
@@ -11,6 +12,7 @@ class SessionStorage implements Storage {
   setItem(key: string, value: string) { this.values.set(key, String(value)); }
 }
 const noNetwork = vi.fn(() => { throw new Error('The browser demo must not use the network'); });
+beforeAll(useItalian);
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-12T12:00:00.000Z')); vi.stubGlobal('sessionStorage', new SessionStorage()); vi.stubGlobal('fetch', noNetwork); noNetwork.mockClear(); });
 afterEach(() => { expect(noNetwork).not.toHaveBeenCalled(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function createInvoice(options: { notes?: string; description?: string; kind?: string } = {}, companyId?: string) {
@@ -87,6 +89,12 @@ describe('local invoicing behavior', () => {
   it('leaves all fiscal integrations disabled and all mass requests unsent', async () => {
     const job = await demoRequest<{ status: string; records: number; message: string }>('/api/bulk-jobs', { method: 'POST', body: JSON.stringify({ type: 'invoice_download', dateFrom: '2026-10-01', dateTo: '2026-11-01' }) });
     expect(job).toMatchObject({ status: 'awaiting_configuration', records: 0 }); expect(job.message).toContain('Nessun invio');
+    // The message is written at every read, so it follows a language switch (it is not the text stored at creation).
+    const i18n = await import('../src/i18n');
+    await i18n.loadCatalogue('en'); await i18n.setLocale('en', { persist: false });
+    try { expect((await demoRequest<{ message: string }[]>('/api/bulk-jobs'))[0]!.message).toContain('Nothing sent to the Agenzia'); }
+    finally { await i18n.setLocale('it', { persist: false }); }
+    expect((await demoRequest<{ message: string }[]>('/api/bulk-jobs'))[0]!.message).toContain('Nessun invio');
     const integrations = await demoRequest<{ status: string }[]>('/api/integrations'); expect(integrations.every(integration => integration.status !== 'configured')).toBe(true);
     expect(integrations.map(integration => (integration as { id?: string }).id)).not.toContain('fatture-in-cloud');
     // The Fatture in Cloud proxy is removed (ADR-0012): the demo answers 404 like the API.

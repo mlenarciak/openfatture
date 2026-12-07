@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { useItalian } from './italian';
 import { createHash, webcrypto } from 'node:crypto';
 
 function memoryStorage(): Storage {
@@ -12,8 +13,9 @@ const runtime = {
 let storage: Storage;
 let locationMock: { pathname: string; search: string; hostname: string; assign: ReturnType<typeof vi.fn> };
 let fetchMock: ReturnType<typeof vi.fn>;
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
+  await useItalian();
   storage = memoryStorage();
   locationMock = { pathname: '/', search: '', hostname: 'openfatture.example', assign: vi.fn() };
   fetchMock = vi.fn(async () => new Response(JSON.stringify(runtime), { status: 200 }));

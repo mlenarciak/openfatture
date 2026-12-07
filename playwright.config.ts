@@ -19,6 +19,8 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: { baseURL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
+    // The app starts in Italian whatever the browser's language (apps/web/src/i18n/locales.ts); i18n.spec.ts chooses
+    // English the way a visitor does, and checks every screen in both languages.
     { name: 'chromium', testIgnore: /docs\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } },
     // The docs site under its own CSP, served as CloudFront serves /docs/* (scripts/docs-serve.ts).
     { name: 'docs', testMatch: /docs\.spec\.ts$/, use: { ...devices['Desktop Chrome'], baseURL: docsURL } },
