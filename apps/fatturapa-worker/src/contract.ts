@@ -24,7 +24,7 @@ export const MAX_REPORTED_ISSUES = 200;
 interface Checked {
   /** The schemas to validate against (`selectSchema(...).validate_with`). */
   readonly schemas: readonly SchemaId[];
-  /** The expected SdI reception date, for 00403. */
+  /** The latest allowed invoice date (00403): the API sends the send date, the earliest day SdI can receive the file. */
   readonly reception_date: CivilDate;
 }
 /** `xml` is text (a JSON string is Unicode, so it is read as UTF-8 whatever its declaration says); `xml_base64` the exact bytes. Exactly one. */

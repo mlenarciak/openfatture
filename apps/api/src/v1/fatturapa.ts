@@ -2,9 +2,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
-  adapterIds, civilDateSchema, createPresetProfile, derive, developerPresetIds, findSdiRuleSet, invoiceCriticalProfileSchema, invoiceInputSchema, IT_RULE_PACKS, noteText, rulePackFor,
-  sanitizeText, todayInRome, type AdapterId, type BilingualText, type CivilDate,
+  adapterIds, civilDateSchema, compareDecimals, createPresetProfile, derive, developerPresetIds, findSdiRuleSet, invoiceCriticalProfileSchema, invoiceInputSchema, IT_RULE_PACKS, noteText, rulePackFor,
+  sanitizeText, todayInRome, uncertaintyItem, type AdapterId, type BilingualText, type CivilDate, type UncertaintyId,
 } from '@openfatture/domain';
+import { RULE_SOURCES } from '@openfatture/fatturapa/rules';
 import { selectSchema, XSD_SCHEMA, type SchemaSelection } from '@openfatture/fatturapa/schema-select';
 import { REFERENCES, type SchemaId } from '@openfatture/fatturapa/references';
 import type { FatturapaWorker, WorkerReport } from '@openfatture/fatturapa-worker/contract';
@@ -99,8 +100,9 @@ export const validationSchema = z.object({
 }).meta({ id: 'FatturapaValidation', description: 'The result of validating a FatturaPA file. Nothing is stored.', examples: [VALIDATION_EXAMPLE] });
 
 const noticeSchema = z.object({
-  code: z.string(), pointer: z.string().describe('JSON Pointer into the request; empty when no request field gives the element (see `invoice_pointer`).'),
-  invoice_pointer: z.string().optional().describe('The element\'s JSON Pointer in the derived invoice; `pointer` is empty when no request field gives it (a default, a derived line or note).'),
+  code: z.string(), pointer: z.string().describe('JSON Pointer into the request: the field that gives the element or chooses its value; empty when no request field does.'),
+  invoice_pointer: z.string().optional().describe('For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there.'),
+  uncertainty: z.string().optional().describe('The item of the uncertainty register (`U-05`, …) the warning depends on, to confirm with the commercialista. A `fiscal.uncertain_default` message names it and says where the request can choose the value.'),
   message: z.string(), sdi_code: z.string().optional(), fatturapa_path: z.string().optional(), source_url: z.url().optional(),
 });
 export const renderSchema = z.object({
@@ -117,11 +119,12 @@ export const renderSchema = z.object({
 
 type Located = { readonly target?: string; readonly pointer?: string };
 type Where = { pointer: string; invoice_pointer?: string };
+type Vat = { readonly rate?: string; readonly nature?: string; readonly legal_reference?: string };
 interface RenderContext {
   readonly preset: boolean;
-  readonly input: Readonly<Record<string, unknown>> & { readonly lines: readonly { readonly vat?: { readonly legal_reference?: string } }[] };
+  readonly input: Readonly<Record<string, unknown>> & { readonly lines: readonly { readonly vat?: Vat }[]; readonly overrides?: { readonly stamp_duty?: { readonly charge_customer?: unknown } } };
   /** The derived invoice, to trace a summary's legal reference back to the client line that gave it. */
-  readonly derived?: { readonly vat_summary?: readonly { readonly legal_reference?: string }[] };
+  readonly derived?: { readonly lines?: readonly { readonly vat?: Vat }[]; readonly vat_summary?: readonly Vat[] };
 }
 /** Derived-invoice fields that come straight from the request's invoice, under the same name. */
 const INPUT_FIELDS = new Set(['type', 'document_type', 'date', 'series', 'payment', 'related_document', 'references', 'altri_dati_gestionali', 'overrides', 'metadata']);
@@ -142,10 +145,14 @@ function locate({ target, pointer }: Located, context: RenderContext): Where | u
   if (head === 'customer_tax_ids') return derived('/invoice/customer');
   if (head === 'delivery') return derived(`/invoice/customer${pointer}`);
   if (head === 'lines' && index !== undefined && Number(index) < context.input.lines.length) return derived(`/invoice${pointer}`);
-  if (head === 'stamp_duty' && pointer.startsWith('/stamp_duty/charged_to_customer')) return derived('/invoice/overrides/stamp_duty/charge_customer');
+  if (head === 'stamp_duty' && pointer.startsWith('/stamp_duty/charged_to_customer') && context.input.overrides?.stamp_duty?.charge_customer !== undefined) return derived('/invoice/overrides/stamp_duty/charge_customer');
   if (head === 'vat_summary' && pointer.endsWith('/legal_reference')) {
-    const text = context.derived?.vat_summary?.[Number(index)]?.legal_reference;
-    const line = text === undefined ? -1 : context.input.lines.findIndex(item => item.vat?.legal_reference === text);
+    // The first client line of the same summary group (rate and Natura) that wrote the reference.
+    const group = context.derived?.vat_summary?.[Number(index)];
+    const line = group?.legal_reference === undefined ? -1 : context.input.lines.findIndex((item, at) => {
+      const vat = context.derived?.lines?.[at]?.vat;
+      return item.vat?.legal_reference === group.legal_reference && vat?.nature === group.nature && compareDecimals(vat?.rate, group.rate, 'percentage') === 0;
+    });
     if (line >= 0) return derived(`/invoice/lines/${line}/vat/legal_reference`);
   }
   if (INPUT_FIELDS.has(head) && context.input[head] !== undefined) return derived(`/invoice${pointer}`);
@@ -154,45 +161,64 @@ function locate({ target, pointer }: Located, context: RenderContext): Where | u
 const NO_CONTEXT: RenderContext = { preset: false, input: { lines: [] } };
 
 /** Where a client note lands: a Causale (a long note fills several, so no index is given). */
-const CAUSALE_PATH = '/FatturaElettronica/FatturaElettronicaBody/DatiGenerali/DatiGeneraliDocumento/Causale';
+const CAUSALE_PATH = '/FatturaElettronica/FatturaElettronicaBody[1]/DatiGenerali/DatiGeneraliDocumento/Causale';
 /** The derivation sanitises client notes before the renderer sees them: their changes, which the renderer cannot report. */
 const noteChanges = (notes: Parameters<typeof noteText>[0][] = []) => notes.flatMap((note, index) => sanitizeText(noteText(note), 'latin1', { pointer: `/invoice/notes/${index}` }).changes
   .map(change => ({ pointer: change.pointer, fatturapa_path: CAUSALE_PATH, original: change.original, replacement: change.replacement, reason: change.reason })));
 
 /**
- * The domain's advice for a fiscal default ends "change it, or mark it as verified, in the settings": a stateless
- * caller has no settings, so the API says how to change it in the request.
+ * The domain's advice for a fiscal default ends "change it, or mark it as verified, in the settings". A stateless
+ * caller has no settings, so the API names the item and says where this request chooses the value, when it can: a
+ * field of the invoice, the issuer profile (not a preset), or nowhere (a register setting, which a company sets).
  */
-const UNCERTAIN_DEFAULT: BilingualText = {
-  en: 'A fiscal choice to confirm with the commercialista: OpenFatture used a conservative default (see `invoice_pointer`). This endpoint always applies it; a company chooses its own value in its settings.',
-  it: 'Scelta fiscale da confermare con il commercialista: OpenFatture ha usato un valore predefinito prudente (vedi `invoice_pointer`). Questo endpoint lo applica sempre; un\u2019azienda sceglie il proprio valore nelle impostazioni.',
-};
+function uncertainDefault(item: Notice, where: Where, context: RenderContext): { pointer: string; message: BilingualText } {
+  const setting = item.uncertainty ? uncertaintyItem(item.uncertainty) : undefined;
+  const title = setting ? { en: ` (${setting.id}: ${setting.title.en})`, it: ` (${setting.id}: ${setting.title.it})` } : { en: '', it: '' };
+  const head = { en: `A fiscal choice to confirm with the commercialista${title.en}: `, it: `Scelta fiscale da confermare con il commercialista${title.it}: ` };
+  const used = { en: 'OpenFatture used a conservative default', it: 'OpenFatture ha usato un valore predefinito prudente' };
+  const say = (pointer: string, en: string, it: string) => ({ pointer, message: { en: head.en + en, it: head.it + it } });
+  if (where.pointer && item.target === 'input') return say(where.pointer, `${used.en}; to choose another value, set \`${where.pointer}\`.`, `${used.it}; per sceglierne un altro, indica \`${where.pointer}\`.`);
+  const profilePointer = setting?.setting?.location === 'profile' ? setting.setting.profile_pointer : undefined;
+  if (profilePointer !== undefined) {
+    const field = `/issuer${profilePointer}`;
+    if (context.preset) return say('/issuer', `${used.en}, as it always does for a preset issuer; to choose another value, send a full issuer profile with \`${field}\`.`, `${used.it}, come sempre con un emittente predefinito; per sceglierne un altro, invia un profilo completo con \`${field}\`.`);
+    if (item.params?.is_default === false) return say(field, `the value comes from the issuer profile (\`${field}\`).`, `il valore viene dal profilo dell\u2019emittente (\`${field}\`).`);
+    return say(field, `${used.en}; to choose another value, set \`${field}\` in the issuer profile.`, `${used.it}; per sceglierne un altro, imposta \`${field}\` nel profilo dell\u2019emittente.`);
+  }
+  if (setting?.setting?.location === 'register') return say(where.pointer, `${used.en}; this route always applies it (a company chooses its value in its settings).`, `${used.it}; questa rotta lo applica sempre (con un\u2019azienda configurata, il valore si sceglie nelle impostazioni).`);
+  return say(where.pointer, `${used.en}.`, `${used.it}.`);
+}
 
 /** The domain's relative element paths (`FatturaElettronicaBody/…`) as the absolute form of every other path. */
 const absolutePath = (path: string) => (path.startsWith('/') ? path : `/FatturaElettronica/${path.replace(/^FatturaElettronicaBody(?=\/|$)/, 'FatturaElettronicaBody[1]')}`);
 /** The render's date bound is the send date, not today: the domain's "in the future" would mislead. */
-const afterSendDate = (sendDate: CivilDate): BilingualText => ({
-  en: `The invoice date is after the send date (${sendDate}): SdI would refuse it (00403).`,
-  it: `La data della fattura è successiva alla data di invio (${sendDate}): lo SdI la scarterebbe (00403).`,
+const afterSendDate = ({ date, given }: { date: CivilDate; given: boolean }): BilingualText => ({
+  en: `The invoice date is after the send date (${given ? '' : 'today, '}${date}): SdI refuses a file it receives before the invoice date (00403), and it can receive it on the send date.`,
+  it: `La data della fattura è successiva alla data di invio (${given ? '' : 'oggi, '}${date}): lo SdI scarta un file ricevuto prima della data della fattura (00403), e può riceverlo già il giorno dell\u2019invio.`,
 });
 
-type Notice = Located & { readonly code: string; readonly message: BilingualText; readonly sdi_code?: string; readonly fatturapa_path?: string; readonly source_url?: string };
+type Notice = Located & {
+  readonly code: string; readonly message: BilingualText; readonly sdi_code?: string; readonly fatturapa_path?: string; readonly source_url?: string;
+  readonly uncertainty?: UncertaintyId; readonly params?: Readonly<Record<string, unknown>>;
+};
 const optional = <T>(key: string, value: T | undefined) => (value === undefined ? {} : { [key]: value });
 const notice = (item: Notice, locale: Locale, context: RenderContext) => {
-  const where = locate(item, context) ?? { pointer: '' };
+  const located = locate(item, context) ?? { pointer: '' };
+  const { pointer, message } = item.code === 'fiscal.uncertain_default' ? uncertainDefault(item, located, context) : { pointer: located.pointer, message: item.message };
   return {
-    code: item.code, pointer: where.pointer, ...optional('invoice_pointer', where.invoice_pointer), message: (item.code === 'fiscal.uncertain_default' ? UNCERTAIN_DEFAULT : item.message)[locale],
+    code: item.code, pointer, ...optional('invoice_pointer', located.invoice_pointer), ...optional('uncertainty', item.uncertainty), message: message[locale],
     ...optional('sdi_code', item.sdi_code), ...optional('fatturapa_path', item.fatturapa_path && absolutePath(item.fatturapa_path)), ...optional('source_url', item.source_url),
   };
 };
 /** Blocking derivation or render errors, as `422 validation_failed` items pointing into the request (and the derived invoice). */
-const invalid = (errors: readonly Notice[], locale: Locale, context: RenderContext, sendDate?: CivilDate) => new ProblemError('validation_failed', {
+const invalid = (errors: readonly Notice[], locale: Locale, context: RenderContext, send?: { date: CivilDate; given: boolean }) => new ProblemError('validation_failed', {
   errors: errors.map((error): ProblemItem => {
     const where = locate(error, context);
-    const message = error.code === 'date.in_future' && sendDate ? afterSendDate(sendDate) : error.message;
+    const late = error.code === 'date.in_future' && send !== undefined;
     return {
-      pointer: where?.pointer ?? '', ...optional('invoice_pointer', where?.invoice_pointer), code: error.code, detail: message[locale],
-      ...optional('sdi_code', error.sdi_code), ...optional('fatturapa_path', error.fatturapa_path && absolutePath(error.fatturapa_path)), ...optional('source_url', error.source_url),
+      pointer: where?.pointer ?? '', ...optional('invoice_pointer', where?.invoice_pointer), code: error.code, detail: (late ? afterSendDate(send) : error.message)[locale],
+      ...optional('sdi_code', error.sdi_code), ...optional('fatturapa_path', error.fatturapa_path && absolutePath(error.fatturapa_path)),
+      ...optional('source_url', error.source_url ?? (late ? RULE_SOURCES.elenco_controlli : undefined)),
     };
   }),
 });
@@ -336,7 +362,7 @@ export function fatturapaRoutes(app: FastifyInstance, worker: FatturapaWorker | 
     const selection = schemaSelection(send_date, adapter, 'FPR12', now, locale);
     // The send date is "today" for the derivation: the default invoice date and the future-date bound (00403).
     const derived = derive(input, { profile: issuer, rules: IT_RULE_PACKS, today: selection.reception_date, adapter });
-    if (!derived.invoice || derived.errors.length > 0) throw invalid(derived.errors, locale, context, selection.reception_date);
+    if (!derived.invoice || derived.errors.length > 0) throw invalid(derived.errors, locale, context, { date: selection.reception_date, given: send_date !== undefined });
     context = { ...context, derived: derived.invoice as RenderContext['derived'] };
     const response = await callWorker(worker, { op: 'render_check', invoice: derived.invoice, issuer, number, mode: 'test', schemas: [...selection.schemas], reception_date: selection.reception_date });
     if (response.op !== 'render_check' || (!response.ok && response.error !== 'render_failed')) throw new Error(`fatturapa worker answered ${response.op}`);

@@ -201,67 +201,154 @@ export function privilegedGrants(resource: CfnResource | undefined): Set<string>
 /**
  * SEC-12: the fatturapa worker parses untrusted files, so its role holds no data permission. Any Allow on it beyond
  * its own logs and X-Ray needs the owner, and so does any grant that lets something other than the API's role invoke
- * or change the worker (a policy statement on it or on `*`, or a resource-based permission).
+ * or change the worker (a policy statement on it or on `*`, or a resource-based permission). The rule fails closed:
+ * a value it cannot resolve (an intrinsic other than a plain Ref or GetAtt, a physical name) may be the worker.
  */
 const ISOLATED_ROLE = /^FatturapaWorker(?:Service)?Role[0-9A-F]{8}$/;
 const ISOLATED_FUNCTION = /^FatturapaWorker[0-9A-F]{8}$/;
 const ISOLATED_LOGS = /^FatturapaWorkerLogs[0-9A-F]{8}$/;
-/** Lambda resources that expose or wrap a function: on the worker, each is a way in. */
-const LAMBDA_EXPOSURES = new Set(['AWS::Lambda::Permission', 'AWS::Lambda::Url', 'AWS::Lambda::Alias', 'AWS::Lambda::Version', 'AWS::Lambda::EventSourceMapping', 'AWS::Lambda::EventInvokeConfig']);
-/** A Lambda Resource element that may cover the worker: it names it, or has a wildcard or an unresolved part in the function. */
-const coversWorker = (element: unknown) => {
-  if (refersTo(element, ISOLATED_FUNCTION)) return true;
-  const text = literalShape(element);
-  if (text === '*') return true;
-  const arn = /^arn:[^:]*:([^:]*):(.*)$/.exec(text);
-  return !!arn && (/[*?]/.test(arn[1]!) || (arn[1] === 'lambda' && /[*?]|\{\}/.test(arn[2]!)));
-};
+/** The worker's constructs by any name: a physical name or a `Fn::Sub` keeps the logical ID. */
+const WORKER_TEXT = /FatturapaWorker/i;
 const WORKER_INVOKER = /^ApiServiceRole[0-9A-F]{8}$/;
 const ISOLATED_ROUTINE = new Set(['logs:createlogstream', 'logs:putlogevents', 'xray:puttracesegments', 'xray:puttelemetryrecords']);
-const statementsOf = (document: unknown) => list((document as { Statement?: unknown } | undefined)?.Statement) as Array<Record<string, unknown>>;
-const refersTo = (value: unknown, pattern: RegExp): boolean => {
-  if (Array.isArray(value)) return value.some(item => refersTo(item, pattern));
-  if (!value || typeof value !== 'object') return false;
-  const object = value as Record<string, unknown>;
-  if (typeof object.Ref === 'string' && pattern.test(object.Ref)) return true;
-  if (Array.isArray(object['Fn::GetAtt']) && pattern.test(String(object['Fn::GetAtt'][0]))) return true;
-  return Object.values(object).some(item => refersTo(item, pattern));
+/** Lambda resources that expose or wrap a function: on the worker, each is a way in. */
+const LAMBDA_EXPOSURES = new Set(['AWS::Lambda::Permission', 'AWS::Lambda::Url', 'AWS::Lambda::Alias', 'AWS::Lambda::Version', 'AWS::Lambda::EventSourceMapping', 'AWS::Lambda::EventInvokeConfig']);
+/** Environment variables that load code into a function without a layer. */
+const CODE_LOADERS = ['NODE_OPTIONS', 'AWS_LAMBDA_EXEC_WRAPPER'];
+const PSEUDO: Readonly<Record<string, string>> = { 'AWS::Partition': 'aws', 'AWS::Region': 'region', 'AWS::AccountId': '000000000000', 'AWS::URLSuffix': 'amazonaws.com' };
+
+const plainObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const intrinsic = (value: unknown) => plainObject(value) && Object.keys(value).some(key => key === 'Ref' || key.startsWith('Fn::'));
+/** The logical ID a value names exactly: `{Ref}`, `{Fn::GetAtt}`, or the `${Arn}:*` qualifier join CDK writes. */
+const exactRef = (value: unknown): string | undefined => {
+  if (!plainObject(value) || Object.keys(value).length !== 1) return undefined;
+  if (typeof value.Ref === 'string') return value.Ref;
+  const getAtt = value['Fn::GetAtt'];
+  if (Array.isArray(getAtt) && typeof getAtt[0] === 'string') return getAtt[0];
+  if (typeof getAtt === 'string') return getAtt.split('.')[0];
+  const join = value['Fn::Join'];
+  if (Array.isArray(join) && join[0] === '' && Array.isArray(join[1]) && join[1].length === 2 && join[1][1] === ':*') return exactRef(join[1][0]);
+  return undefined;
 };
+/** Another stack's export: App imports from Data and Identity, which cannot name the App worker. */
+const imported = (value: unknown) => plainObject(value) && Object.keys(value).length === 1 && typeof value['Fn::ImportValue'] === 'string';
+/** True when any string in the value names the worker's constructs. */
+const mentionsWorker = (value: unknown): boolean => (typeof value === 'string' ? WORKER_TEXT.test(value) : Array.isArray(value) ? value.some(mentionsWorker) : plainObject(value) && Object.values(value).some(mentionsWorker));
+/** The literal text of a value, pseudo parameters included; undefined when another intrinsic leaves it open. */
+const resolvedText = (value: unknown): string | undefined => {
+  if (typeof value === 'string') return value;
+  if (!plainObject(value)) return undefined;
+  if (typeof value.Ref === 'string') return PSEUDO[value.Ref];
+  if (typeof value['Fn::Sub'] === 'string') {
+    const text = value['Fn::Sub'].replace(/\$\{(AWS::[A-Za-z]+)\}/g, (whole, name: string) => PSEUDO[name] ?? whole);
+    return text.includes('${') ? undefined : text;
+  }
+  const join = value['Fn::Join'];
+  if (Array.isArray(join) && typeof join[0] === 'string' && Array.isArray(join[1])) {
+    const parts = join[1].map(resolvedText);
+    return parts.every(part => part !== undefined) ? parts.join(join[0]) : undefined;
+  }
+  return undefined;
+};
+/** True when a logical ID is the worker, or an alias or version of it (whatever its name). */
+type WorkerRef = (ref: string) => boolean;
+const workerRefIn = (resources?: Readonly<Record<string, CfnResource>>): WorkerRef => {
+  const isWorker: WorkerRef = ref => {
+    if (WORKER_TEXT.test(ref)) return true;
+    if (!resources) return false;
+    // A Ref to no resource is a parameter, which may hold any name.
+    const target = resources[ref];
+    if (!target) return !ref.startsWith('AWS::');
+    return (target?.Type === 'AWS::Lambda::Alias' || target?.Type === 'AWS::Lambda::Version') && mayBeWorker(target.Properties?.FunctionName, isWorker);
+  };
+  return isWorker;
+};
+/** A Lambda `Resource` element that may be the worker: it names it, has a wildcard, or cannot be resolved. */
+const coversWorker = (element: unknown, isWorker: WorkerRef): boolean => {
+  const ref = exactRef(element);
+  if (ref !== undefined) return isWorker(ref);
+  if (mentionsWorker(element)) return true;
+  if (imported(element)) return false;
+  const text = resolvedText(element);
+  if (text === undefined || text === '*') return true;
+  const arn = /^arn:[^:]*:([^:]*):(.*)$/.exec(text);
+  return !arn || /[*?]/.test(arn[1]!) || (arn[1] === 'lambda' && /[*?]/.test(arn[2]!));
+};
+/** A role element of a policy that may be the worker's: it names it, or cannot be resolved to another role. */
+const mayBeWorkerRole = (role: unknown) => {
+  const ref = exactRef(role);
+  return ref !== undefined ? ISOLATED_ROLE.test(ref) : mentionsWorker(role) || (typeof role !== 'string' && !imported(role));
+};
+/** A function value (`FunctionName`, `TargetFunctionArn`) that may be the worker. */
+function mayBeWorker(value: unknown, isWorker: WorkerRef): boolean {
+  const ref = exactRef(value);
+  return ref !== undefined ? isWorker(ref) : mentionsWorker(value) || (typeof value !== 'string' && !imported(value));
+}
+
 /** The grants a resource gives to, or on, the isolated worker, as canonical strings (`isolated-role`). */
-export function isolationGrants(id: string, resource: CfnResource | undefined): Set<string> {
+export function isolationGrants(id: string, resource: CfnResource | undefined, resources?: Readonly<Record<string, CfnResource>>): Set<string> {
   const grants = new Set<string>();
+  const isWorker = workerRefIn(resources);
   const properties = resource?.Properties ?? {};
-  const documents: Array<{ document: unknown; roles: unknown }> = resource?.Type === 'AWS::IAM::Role'
-    ? list(properties.Policies).map((policy: any) => ({ document: policy?.PolicyDocument, roles: { Ref: id } }))
-    : resource?.Type === 'AWS::IAM::Policy' || resource?.Type === 'AWS::IAM::ManagedPolicy' ? [{ document: properties.PolicyDocument, roles: properties.Roles }]
-      : resource?.Type === 'AWS::IAM::RolePolicy' ? [{ document: properties.PolicyDocument, roles: properties.RoleName }] : [];
-  for (const { document, roles } of documents) {
-    const isolated = refersTo(roles, ISOLATED_ROLE);
-    const invoker = !isolated && list(roles).length > 0 && list(roles).every(role => refersTo(role, WORKER_INVOKER));
-    for (const statement of statementsOf(document)) {
+  const type = resource?.Type;
+  // Policies by kind; Users and Groups are principals too, never the API's role.
+  const documents: Array<{ document: unknown; roles: unknown; others: unknown }> = type === 'AWS::IAM::Role'
+    ? (Array.isArray(properties.Policies) || properties.Policies === undefined ? list(properties.Policies) : [properties.Policies]).map((policy: unknown) => ({ document: plainObject(policy) && !intrinsic(policy) ? policy.PolicyDocument : policy, roles: [{ Ref: id }], others: undefined }))
+    : type === 'AWS::IAM::Policy' || type === 'AWS::IAM::ManagedPolicy' ? [{ document: properties.PolicyDocument, roles: properties.Roles, others: [...list(properties.Users), ...list(properties.Groups)] }]
+      : type === 'AWS::IAM::RolePolicy' ? [{ document: properties.PolicyDocument, roles: [properties.RoleName], others: undefined }]
+        : type === 'AWS::IAM::UserPolicy' || type === 'AWS::IAM::GroupPolicy' ? [{ document: properties.PolicyDocument, roles: [], others: [properties.UserName ?? properties.GroupName] }] : [];
+  for (const { document, roles, others } of documents) {
+    const roleList = roles === undefined ? [] : Array.isArray(roles) ? roles : [roles];
+    const isolated = roleList.some(mayBeWorkerRole);
+    const invoker = !isolated && roleList.length > 0 && list(others).length === 0 && roleList.every(role => WORKER_INVOKER.test(exactRef(role) ?? ''));
+    // A document, statement list, statement or effect built from intrinsics may grant anything: fail closed.
+    const statementList = plainObject(document) && !intrinsic(document) ? document.Statement : undefined;
+    if (!plainObject(document) || intrinsic(document) || intrinsic(statementList) || !(Array.isArray(statementList) || plainObject(statementList))) {
+      grants.add(`unreadable policy ${canonical(document)} for ${canonical(roles)}`);
+      continue;
+    }
+    for (const statement of list(statementList)) {
+      if (!plainObject(statement) || intrinsic(statement) || (statement.Effect !== 'Allow' && statement.Effect !== 'Deny')) { grants.add(`unreadable statement ${canonical(statement)} for ${canonical(roles)}`); continue; }
       if (statement.Effect !== 'Allow') continue;
       const scope = canonical({ Resource: statement.Resource, NotResource: statement.NotResource, Condition: statement.Condition });
       if (statement.NotAction !== undefined) { if (isolated) grants.add(`NotAction ${canonical(statement.NotAction)} ${scope}`); continue; }
-      for (const action of list(statement.Action).map(String)) {
+      const resources = list(statement.Resource);
+      for (const action of list(statement.Action).map(item => (typeof item === 'string' ? item : '*'))) {
+        const name = action.toLowerCase();
         // Its own logs are routine only on its own log group (a logs grant on `*` writes to every group).
-        const ownLogs = action.toLowerCase().startsWith('logs:') && list(statement.Resource).length > 0 && list(statement.Resource).every(element => refersTo(element, ISOLATED_LOGS));
-        const routine = ISOLATED_ROUTINE.has(action.toLowerCase()) && (action.toLowerCase().startsWith('xray:') || ownLogs);
+        const ownLogs = name.startsWith('logs:') && resources.length > 0 && resources.every(element => ISOLATED_LOGS.test(exactRef(element) ?? ''));
+        const routine = ISOLATED_ROUTINE.has(name) && (name.startsWith('xray:') || ownLogs);
         if (isolated && !routine) grants.add(`worker role: ${action} ${scope}`);
-        const lambda = globMatches(action.split(':')[0]!.toLowerCase(), 'lambda') || action === '*';
-        const onWorker = statement.NotResource !== undefined || list(statement.Resource).some(coversWorker);
-        const routineInvoke = invoker && action === 'lambda:InvokeFunction' && refersTo(statement.Resource, ISOLATED_FUNCTION) && list(statement.Resource).every(element => refersTo(element, ISOLATED_FUNCTION));
-        if (!isolated && lambda && onWorker && !routineInvoke) grants.add(`${action} on the worker ${scope} for ${canonical(roles)}`);
+        const lambda = globMatches(name.split(':')[0]!, 'lambda') || action === '*';
+        const onWorker = statement.NotResource !== undefined || resources.some(element => coversWorker(element, isWorker));
+        const routineInvoke = invoker && name === 'lambda:invokefunction' && statement.NotResource === undefined && resources.length > 0 && resources.every(element => ISOLATED_FUNCTION.test(exactRef(element) ?? ''));
+        if (!isolated && lambda && onWorker && !routineInvoke) grants.add(`${action} on the worker ${scope} for ${canonical({ roles, others })}`);
       }
     }
   }
-  if (resource?.Type === 'AWS::IAM::Role' && ISOLATED_ROLE.test(id)) for (const arn of list(properties.ManagedPolicyArns)) grants.add(`worker role: managed policy ${canonical(arn)}`);
-  if (resource && LAMBDA_EXPOSURES.has(resource.Type) && refersTo(properties.FunctionName, ISOLATED_FUNCTION)) grants.add(`${resource.Type} ${canonical(properties)}`);
-  // The worker must run as its isolated role, with no layer: another role (the API's, a new one) would bring its grants.
-  if (resource?.Type === 'AWS::Lambda::Function' && ISOLATED_FUNCTION.test(id)) {
-    if (!refersTo(properties.Role, ISOLATED_ROLE)) grants.add(`worker runs as ${canonical(properties.Role)}`);
-    if (properties.Layers !== undefined) grants.add(`worker layers ${canonical(properties.Layers)}`);
+  if (type === 'AWS::IAM::Role' && ISOLATED_ROLE.test(id)) for (const arn of list(properties.ManagedPolicyArns)) grants.add(`worker role: managed policy ${canonical(arn)}`);
+  if (type && LAMBDA_EXPOSURES.has(type) && mayBeWorker(properties.FunctionName ?? properties.TargetFunctionArn, isWorker)) grants.add(`${type} ${canonical(properties)}`);
+  if (type === 'AWS::Lambda::Function') {
+    if (ISOLATED_FUNCTION.test(id)) {
+      // The worker runs as its isolated role, with no layer or code loader: another role would bring its grants.
+      if (!ISOLATED_ROLE.test(exactRef(properties.Role) ?? '')) grants.add(`worker runs as ${canonical(properties.Role)}`);
+      if (properties.Layers !== undefined) grants.add(`worker layers ${canonical(properties.Layers)}`);
+      const variables = (properties.Environment as { Variables?: unknown } | undefined)?.Variables;
+      if (variables !== undefined && !plainObject(variables)) grants.add(`worker environment ${canonical(variables)}`);
+      for (const name of CODE_LOADERS) if (plainObject(variables) && variables[name] !== undefined) grants.add(`worker ${name} ${canonical(variables[name])}`);
+    } else if (mayBeWorkerRole(properties.Role) && (exactRef(properties.Role) !== undefined || mentionsWorker(properties.Role))) {
+      grants.add(`function ${id} runs as the worker role`);
+    }
   }
   return grants;
+}
+
+/** Stack-level: the worker or its role removed or renamed, which would switch every per-resource check off. */
+export function isolationRemoved(before: Readonly<Record<string, CfnResource>>, after: Readonly<Record<string, CfnResource>>): string[] {
+  return [ISOLATED_FUNCTION, ISOLATED_ROLE].flatMap(pattern => {
+    const had = Object.keys(before).filter(id => pattern.test(id));
+    return had.length > 0 && !Object.keys(after).some(id => pattern.test(id)) ? [`${had.join(', ')} removed or renamed`] : [];
+  });
 }
 
 const servicesOnly = (principal: unknown) => !!principal && typeof principal === 'object' && !Array.isArray(principal) && Object.keys(principal).length > 0 && Object.keys(principal).every(kind => kind === 'Service');
@@ -535,11 +622,12 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         const oldData = protectedDataGrants(old, stack.name, resolver);
         const dataGrants = [...new Set([...protectedDataGrants(next, stack.name, resolver)].filter(([grant]) => !oldData.has(grant)).map(([, target]) => target))];
         if (dataGrants.length) add('owner', 'protected-data-grant', stack.name, `new grant on ${dataGrants.join('; ')}: deploy rule 4 reserves it to the owner`, id);
-        const oldIsolation = isolationGrants(id, old);
-        const isolation = [...isolationGrants(id, next)].filter(grant => !oldIsolation.has(grant));
+        const oldIsolation = isolationGrants(id, old, before);
+        const isolation = [...isolationGrants(id, next, after)].filter(grant => !oldIsolation.has(grant));
         if (isolation.length) add('owner', 'isolated-role', stack.name, `the fatturapa worker holds no data access and only the API invokes it (SEC-12): ${isolation.slice(0, 2).join('; ')}${isolation.length > 2 ? ` (+${isolation.length - 2} more)` : ''}`, id);
       }
     }
+    if (role === 'App') for (const removal of isolationRemoved(before, after)) add('owner', 'isolated-role', stack.name, `the fatturapa worker's isolation checks need its logical IDs (SEC-12): ${removal}`);
 
     const oldExports = exportsOf(stack.before), newExports = exportsOf(stack.after);
     for (const [name, value] of oldExports) {

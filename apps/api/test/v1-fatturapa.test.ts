@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { createSyntheticIdentifiers } from '@openfatture/domain';
+import { createPresetProfile, createSyntheticIdentifiers } from '@openfatture/domain';
 import { TEST_MODE_CAUSALE } from '@openfatture/fatturapa/test-mode';
 import { handle } from '@openfatture/fatturapa-worker/handler';
 import { buildApp, type AppOptions } from '../src/app.js';
@@ -194,7 +194,7 @@ describe('POST /v1/fatturapa/render', () => {
     expect(later.xml).toContain('<Data>2027-01-11</Data>');
     expect(later.validation).toMatchObject({ valid: true, schemas: [{ schema: 'fatturapa-1.2.4', valid: true }] });
     const future = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, date: '2026-12-05' }, send_date: '2026-12-01' }), 'validation_failed');
-    expect(future.errors).toEqual([expect.objectContaining({ pointer: '/invoice/date', sdi_code: '00403', detail: 'The invoice date is after the send date (2026-12-01): SdI would refuse it (00403).', fatturapa_path: expect.stringMatching(/^\/FatturaElettronica\/FatturaElettronicaBody\[1\]\//) })]);
+    expect(future.errors).toEqual([expect.objectContaining({ pointer: '/invoice/date', sdi_code: '00403', detail: 'The invoice date is after the send date (2026-12-01): SdI refuses a file it receives before the invoice date (00403), and it can receive it on the send date.', source_url: expect.stringMatching(/Elenco-Controlli/), fatturapa_path: expect.stringMatching(/^\/FatturaElettronica\/FatturaElettronicaBody\[1\]\//) })]);
     // The forfettario stamp-duty recharge is a derived second line: no request field gives it.
     const derived = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice })).json());
     for (const item of [...derived.warnings, ...derived.changes]) {
@@ -202,12 +202,44 @@ describe('POST /v1/fatturapa/render', () => {
       expect(line === undefined || Number(line) < invoice.lines.length, item.pointer).toBe(true);
     }
     expect(derived.warnings.some(item => item.pointer === '' && item.invoice_pointer?.startsWith('/'))).toBe(true);
-    for (const item of derived.warnings.filter(warning => warning.code === 'fiscal.uncertain_default')) expect(item.message).toContain('This endpoint always applies it');
+    for (const item of derived.warnings.filter(warning => warning.code === 'fiscal.uncertain_default')) expect(item.message).toContain(`(${item.uncertainty}: `);
     const noted = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, notes: ['L’acconto – ricevuto'] } })).json());
     expect(noted.xml).toContain("L'acconto - ricevuto");
-    expect(noted.changes).toEqual(expect.arrayContaining([expect.objectContaining({ pointer: '/invoice/notes/0', original: '’', replacement: "'", fatturapa_path: expect.stringMatching(/\/Causale$/) })]));
+    expect(noted.changes).toEqual(expect.arrayContaining([expect.objectContaining({ pointer: '/invoice/notes/0', original: '’', replacement: "'", fatturapa_path: '/FatturaElettronica/FatturaElettronicaBody[1]/DatiGenerali/DatiGeneraliDocumento/Causale' })]));
     // A summary's legal reference comes from the client line that wrote it.
     const exempt = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, lines: [{ description: 'Corso', unit_price: '100.00', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10 – DPR 633/72' } }] } })).json());
     expect(exempt.changes).toEqual(expect.arrayContaining([expect.objectContaining({ pointer: '/invoice/lines/0/vat/legal_reference', invoice_pointer: '/vat_summary/0/legal_reference', original: '–' })]));
+    // …of the same summary group (rate and Natura), not a line of another group with the same text.
+    const grouped = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, lines: [
+      { description: 'A', unit_price: '10.00', vat: { rate: '0.00', nature: 'N4' } },
+      { description: 'B', unit_price: '10.00', vat: { rate: '0.00', nature: 'N2.2', legal_reference: 'Rif – X' } },
+      { description: 'C', unit_price: '10.00', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Rif – X' } },
+    ] } })).json());
+    const n4 = grouped.xml.indexOf('<Natura>N4</Natura>') < grouped.xml.lastIndexOf('<Natura>N2.2</Natura>') ? 0 : 1;
+    expect(grouped.changes).toEqual(expect.arrayContaining([expect.objectContaining({ pointer: '/invoice/lines/2/vat/legal_reference', invoice_pointer: `/vat_summary/${n4}/legal_reference` })]));
+    // The stamp-duty override is the request field only when the request sets it.
+    const stamp = (overrides?: object) => post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, ...(overrides ? { overrides } : {}), lines: [{ description: 'Corso', unit_price: '100.00', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10 DPR 633/72' } }] } });
+    expect(renderSchema.parse((await stamp()).json()).warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'stamp_duty.absorbed', pointer: '', invoice_pointer: '/stamp_duty/charged_to_customer' })]));
+    expect(renderSchema.parse((await stamp({ stamp_duty: { charge_customer: false } })).json()).warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'stamp_duty.absorbed', pointer: '/invoice/overrides/stamp_duty/charge_customer' })]));
+  });
+
+  it('names each fiscal default and where the request chooses its value', async () => {
+    const app = api();
+    const uncertain = async (body: object) => Object.fromEntries(renderSchema.parse((await post(app, '/v1/fatturapa/render', body)).json()).warnings
+      .filter(item => item.code === 'fiscal.uncertain_default').map(item => [item.uncertainty, item]));
+    const preset = await uncertain({ issuer: 'forfettario_professional', invoice });
+    // A register setting: no request can choose it.
+    expect(preset['U-06']).toMatchObject({ pointer: '', invoice_pointer: '/social_security/0/encoding', message: expect.stringContaining('(U-06: Encoding of the 4% INPS recharge') });
+    expect(preset['U-06']!.message).toContain('this route always applies it');
+    // A profile setting: a preset always uses the default; a full profile chooses it.
+    expect(preset['U-19']).toMatchObject({ pointer: '/issuer', message: expect.stringContaining('send a full issuer profile with `/issuer/forfettario/recharge_in_social_security_base`') });
+    const profile = createPresetProfile('forfettario_professional');
+    const chosen = await uncertain({ issuer: { ...profile, forfettario: { ...profile.forfettario, recharge_in_social_security_base: true } }, invoice });
+    expect(chosen['U-19']).toMatchObject({ pointer: '/issuer/forfettario/recharge_in_social_security_base', message: expect.stringContaining('the value comes from the issuer profile') });
+    // An invoice field: the line's VAT for an EU business customer.
+    const eu = await uncertain({ issuer: 'forfettario_professional', invoice: { ...invoice, customer: { type: 'foreign_business', name: 'Kunde GmbH', country: 'DE', tax_id: '123456789', address: { street: 'Hauptstrasse 1', postal_code: '10115', city: 'Berlin', country: 'DE' } } } });
+    expect(eu['U-05']).toMatchObject({ pointer: '/invoice/lines/0/vat', message: expect.stringContaining('to choose another value, set `/invoice/lines/0/vat`') });
+    const italian = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice }, { ...SESSION, 'accept-language': 'it' })).json()).warnings.find(item => item.uncertainty === 'U-06');
+    expect(italian?.message).toContain('questa rotta lo applica sempre');
   });
 });

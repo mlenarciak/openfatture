@@ -43,6 +43,30 @@ describe('redactXsdMessage', () => {
     expect(redactXsdMessage(`Element 'Data': '${secret.slice(0, 500)}`)).toBe("Element 'Data': the value (removed)");
   });
 
+  it('keeps only the template of a well-formedness error, and no long or foreign names (round 3)', async () => {
+    const at = (marker: string, tail: string) => golden.slice(0, golden.indexOf(marker)) + tail;
+    const cases: [string, string][] = [
+      [at('<Denominazione>', '<Denominazione><![CDATA[Mario Rossi SECRET IT60X0542811101000000123456'), 'A CDATA section is not finished'],
+      [golden.replace('<Denominazione>', '<!-- Cliente SECRET -- nota --><Denominazione>'), 'A comment contains a double hyphen'],
+      [golden.replace(/<Denominazione>[^<]*/, '<Denominazione>Fornitura per <Mario SECRET> Via Roma'), 'An attribute has no value'],
+      [golden.replace(/<Denominazione>([^<]*)<\/Denominazione>/, '<SECRET:Denominazione>$1</SECRET:Denominazione>'), 'A namespace prefix is not defined'],
+      [at('<Denominazione>', '<SECRETQ>'), 'Premature end of data in a tag'],
+    ];
+    for (const [xml, message] of cases) {
+      const [result] = await validateXsdAll(xml, ['fatturapa-1.2.4']);
+      expect(result!.issues).toEqual([expect.objectContaining({ code: '00200', reason: 'not_well_formed', message })]);
+    }
+    const long = `SECRET${'Q'.repeat(5000)}`;
+    for (const xml of [golden.replace(/<Denominazione>[^<]*<\/Denominazione>/, `<${long}>x</${long}>`), golden.replace(/xmlns:p="[^"]*"/, 'xmlns:p="urn:SECRET"')]) {
+      const [result] = await validateXsdAll(xml, ['fatturapa-1.2.4']);
+      expect(result!.valid).toBe(false);
+      for (const issue of result!.issues) {
+        expect(JSON.stringify(issue)).not.toMatch(/SECRET|QQQ/);
+        expect((issue.path ?? '').length).toBeLessThanOrEqual(MAX_REDACTED_MESSAGE + 1);
+      }
+    }
+  });
+
   it('drops document text from xsi:type and parser messages too (round 2)', async () => {
     const withType = golden.replace(/<Denominazione>/, '<Denominazione xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="MARIO-ROSSI-SECRET">');
     const entity = golden.replace(/<Denominazione>[^<]*<\/Denominazione>/, `<Denominazione>Mario &RossiSECRET${'Q'.repeat(30_000)}; Srl</Denominazione>`);

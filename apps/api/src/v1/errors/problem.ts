@@ -26,14 +26,14 @@ export const problemSchema = z.object({
   retryable: z.boolean().describe('True when the same request can succeed later without changes.'),
   errors: z.array(z.object({
     pointer: z.string().optional().describe('JSON Pointer (RFC 6901) into the request body.'),
-    invoice_pointer: z.string().optional().describe('For a check on the invoice the request derives: the element\'s JSON Pointer in that invoice (`pointer` is empty when no request field gives it).'),
+    invoice_pointer: z.string().optional().describe('Present when the check failed on an element of the invoice the request derives (not returned): its JSON Pointer there. `pointer` is then the request field that gives the element, or empty when none does.'),
     parameter: z.string().optional().describe('Name of the path, query or header parameter.'),
     code: z.string(),
     detail: z.string(),
     sdi_code: z.string().optional().describe('The SdI error code the rule mirrors (`00200`, `00423`, …), when it has one.'),
     fatturapa_path: z.string().optional().describe('The FatturaPA element the problem is about (`/FatturaElettronica/…`), when there is one.'),
     source_url: z.url().optional().describe('The official source of the fiscal rule, when the problem is one.'),
-  })).optional().describe('Field-level problems, when there are any. `code` is a JSON Schema check (`invalid_type`, `required`, `too_big`, …), a domain check (`invalid_vat_number`, `date.in_future`, …) or a renderer check (`render.…`).'),
+  })).optional().describe('Field-level problems, when there are any. `code` is a JSON Schema check (`invalid_type`, `too_big`, …), a domain check (`invalid_vat_number`, `date.in_future`, …) or a renderer check (`render.…`). A missing field is `required`, whatever its type, unless a domain rule about it says more (`vat.nature_required`).'),
 }).meta({
   id: 'Problem',
   description: 'An RFC 9457 problem (`application/problem+json`).',

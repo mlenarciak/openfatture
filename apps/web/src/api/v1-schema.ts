@@ -287,14 +287,16 @@ export type components = {
             warnings: {
                 code: string;
                 fatturapa_path?: string;
-                /** @description The element's JSON Pointer in the derived invoice; `pointer` is empty when no request field gives it (a default, a derived line or note). */
+                /** @description For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there. */
                 invoice_pointer?: string;
                 message: string;
-                /** @description JSON Pointer into the request; empty when no request field gives the element (see `invoice_pointer`). */
+                /** @description JSON Pointer into the request: the field that gives the element or chooses its value; empty when no request field does. */
                 pointer: string;
                 sdi_code?: string;
                 /** Format: uri */
                 source_url?: string;
+                /** @description The item of the uncertainty register (`U-05`, …) the warning depends on, to confirm with the commercialista. A `fiscal.uncertain_default` message names it and says where the request can choose the value. */
+                uncertainty?: string;
             }[];
             /** @description The FatturaPA file (FPR12, UTF-8). Always a test document: its first Causale is the test marker, and DatiTrasmissione is the neutral profile of a canonical render. It is still a well-formed FatturaPA file; never send it. */
             xml: string;
@@ -1188,13 +1190,13 @@ export type components = {
             code: string;
             /** @description What happened and what to do, localised by `Accept-Language`. */
             detail: string;
-            /** @description Field-level problems, when there are any. `code` is a JSON Schema check (`invalid_type`, `required`, `too_big`, …), a domain check (`invalid_vat_number`, `date.in_future`, …) or a renderer check (`render.…`). */
+            /** @description Field-level problems, when there are any. `code` is a JSON Schema check (`invalid_type`, `too_big`, …), a domain check (`invalid_vat_number`, `date.in_future`, …) or a renderer check (`render.…`). A missing field is `required`, whatever its type, unless a domain rule about it says more (`vat.nature_required`). */
             errors?: {
                 code: string;
                 detail: string;
                 /** @description The FatturaPA element the problem is about (`/FatturaElettronica/…`), when there is one. */
                 fatturapa_path?: string;
-                /** @description For a check on the invoice the request derives: the element's JSON Pointer in that invoice (`pointer` is empty when no request field gives it). */
+                /** @description Present when the check failed on an element of the invoice the request derives (not returned): its JSON Pointer there. `pointer` is then the request field that gives the element, or empty when none does. */
                 invoice_pointer?: string;
                 /** @description Name of the path, query or header parameter. */
                 parameter?: string;
