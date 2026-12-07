@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { mediaType, parseMime } from '../../apps/sdi-gateway/src/mime.js';
 import { readInbox, type S3Reader } from '../sdi-test/inbox.js';
 import { DAILY_LIMIT, Journal } from '../sdi-test/journal.js';
-import { buildScenario } from '../sdi-test/scenarios.js';
-import { buildRiceviFile, parseRiceviFileResponse, RICEVI_FILE_ACTION, TYPES_NS } from '../sdi-test/soap.js';
+import { buildScenario, checkRecipient } from '../sdi-test/scenarios.js';
+import { buildRiceviFile, hasLateProcessingInstruction, isXsdDateTime, parseRiceviFileResponse, RICEVI_FILE_ACTION, TYPES_NS } from '../sdi-test/soap.js';
 
 const ROOT = new URL('../../', import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(`tests/integration/fixtures/${name}`, ROOT));
@@ -45,12 +45,22 @@ test('reads rispostaSdIRiceviFile and faults, plain or MTOM, and refuses anythin
   assert.deepEqual(await parseRiceviFileResponse(`multipart/related; boundary=${boundary}; type="application/xop+xml"; start="<0.x@apache.org>"; start-info="text/xml"`, mtom), accepted);
   assert.deepEqual(await parseRiceviFileResponse('text/xml', fixture('sdi-ricevi-file-risposta-ei02.xml')), { ...accepted, identificativoSdI: '0', dataOraRicezione: '2026-12-07T21:16:02.000+01:00', errore: 'EI02' });
   assert.deepEqual(await parseRiceviFileResponse('text/xml', fixture('sdi-ricevi-file-fault.xml')), { kind: 'fault', faultcode: 'soapenv:Server', faultstring: 'Synthetic fault for tests' });
+  const qualified = fixture('sdi-ricevi-file-fault.xml').toString().replace(/<(\/?)faultstring>/g, '<$1soapenv:faultstring>');
+  assert.equal((await parseRiceviFileResponse('text/xml', Buffer.from(qualified)) as { faultstring: string }).faultstring, 'Synthetic fault for tests');
   const good = fixture('sdi-ricevi-file-risposta.xml').toString();
+  // xsd:integer in canonical form, as the gateway stores it.
+  assert.equal((await parseRiceviFileResponse('text/xml', Buffer.from(good.replace('4157512', '+0004157512'))) as { identificativoSdI: string }).identificativoSdI, '4157512');
+  assert.equal(isXsdDateTime('2028-02-29T23:59:59.5-14:00'), true);
+  for (const bad of ['2026-13-07T10:00:00Z', '2026-02-29T10:00:00Z', '2026-12-07T24:00:00Z', '2026-12-07T10:60:00Z', '2026-12-07T10:00:00+15:00']) assert.equal(isXsdDateTime(bad), false, bad);
+  // A processing instruction would hide what follows it from the tree reader (an EI02 read as accepted): refused.
+  assert.equal(hasLateProcessingInstruction(Buffer.from('<?xml version="1.0"?><a/>')), false);
+  assert.equal(hasLateProcessingInstruction(Buffer.from('\ufeff<?xml version="1.0"?><a><?pi x?></a>', 'utf16le')), true);
   for (const [contentType, body] of [
     ['text/html', good], ['text/xml', ''], ['text/xml', good.replace(TYPES_NS, 'urn:other')], ['text/xml', good.replace('</DataOraRicezione>', '</DataOraRicezione><Errore>EI09</Errore>')],
     ['text/xml', good.replace('4157512', '1234567890123')], ['text/xml', good.replace('2026-12-07T21:15:30.123+01:00', 'ieri')], ['text/xml', good.replace('</DataOraRicezione>', '</DataOraRicezione><Errore>EI01</Errore><Extra/>')],
     ['text/xml', `<!DOCTYPE x [<!ENTITY e "x">]>${good.slice(good.indexOf('?>') + 2)}`], ['text/xml', good.replace('<IdentificativoSdI>', '<ns2:IdentificativoSdI>').replace('</IdentificativoSdI>', '</ns2:IdentificativoSdI>')],
     ['multipart/related; boundary=b; type="text/xml"', good], ['text/xml', Buffer.alloc(1024 * 1024 + 1, 32).toString()],
+    ['text/xml', good.replace('</DataOraRicezione>', '</DataOraRicezione><?pi x?><Errore>EI02</Errore>')], ['text/xml', good.replace('2026-12-07T21:15:30.123+01:00', '2026-13-45T99:99:99')],
   ] as const) await assert.rejects(parseRiceviFileResponse(contentType, Buffer.from(body)), contentType);
 });
 
@@ -76,6 +86,13 @@ test('the journal burns every attempted name, case-insensitively, and refuses un
   assert.throws(() => Journal.open(link), /regular file/);
   chmodSync(file, 0o644);
   assert.throws(() => Journal.open(file), /chmod 600/);
+  chmodSync(file, 0o600);
+  // Whoever can write the directory can delete the registry and free burned names.
+  chmodSync(path.dirname(file), 0o770);
+  assert.throws(() => Journal.open(file), /chmod 700/);
+  chmodSync(path.dirname(file), 0o700);
+  const shared = path.join(dir, 'shared'); mkdirSync(shared, { mode: 0o777 }); chmodSync(shared, 0o1777);
+  assert.throws(() => Journal.open(path.join(shared, 'journal.jsonl')), /chmod 700/);
   const full = path.join(dir, 'full.jsonl');
   const at = new Date().toISOString();
   writeFileSync(full, Array.from({ length: DAILY_LIMIT }, (_, index) => JSON.stringify({ v: 1, id: `x${index}`, at, type: 'attempt', file_name: `IT18689351007_${index}.xml` })).join('\n') + '\n', { mode: 0o600 });
@@ -87,14 +104,18 @@ test('scenarios come from the real engine with the verdict each test needs', asy
   const options = { fileName: 'IT18689351007_tEstA.xml', progressivo: 'tEstA', today } as const;
   const wst02 = await buildScenario('wst02', { ...options, recipient: 'RNOLNNR' });
   const xml = wst02.xml.toString();
-  for (const text of ['<IdCodice>18689351007</IdCodice>', '<CodiceDestinatario>RNOLNNR</CodiceDestinatario>', '<FormatoTrasmissione>FPR12</FormatoTrasmissione>', '<Numero>TEST-tEstA-2026</Numero>', '<ProgressivoInvio>TtEstA2026</ProgressivoInvio>', '<Data>2026-12-07</Data>', 'DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI', '<NumeroREA>1800220</NumeroREA>', '<SocioUnico>SM</SocioUnico>', '<StatoLiquidazione>LN</StatoLiquidazione>', '<RegimeFiscale>RF01</RegimeFiscale>']) assert.ok(xml.includes(text), text);
+  for (const text of ['<IdCodice>18689351007</IdCodice>', '<CodiceDestinatario>RNOLNNR</CodiceDestinatario>', '<FormatoTrasmissione>FPR12</FormatoTrasmissione>', '<Numero>TEST-tEstA-2026</Numero>', '<ProgressivoInvio>TtEstA2026</ProgressivoInvio>', '<Data>2026-12-06</Data>', 'DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI', '<NumeroREA>1800220</NumeroREA>', '<SocioUnico>SM</SocioUnico>', '<StatoLiquidazione>LN</StatoLiquidazione>', '<RegimeFiscale>RF01</RegimeFiscale>']) assert.ok(xml.includes(text), text);
   assert.ok(!xml.includes('example.invalid'));
   assert.equal(wst02.report.valid, true);
+  assert.equal(wst02.syntheticCustomer, true);
+  assert.equal(await checkRecipient(wst02.xml), 'RNOLNNR');
   const wst04 = await buildScenario('wst04', options);
   assert.equal(wst04.recipient, 'XS00001');
   assert.equal(wst04.report.valid, true);
   const wst01 = await buildScenario('wst01', options);
-  assert.equal(wst01.date, '2026-12-14');
+  assert.equal(wst01.date, '2026-12-09');
+  // On 31 December the valid files are dated the 30th (year of the date) and WST01 lands in the new year.
+  assert.equal((await buildScenario('wst01', { ...options, today: '2026-12-31' })).number, 'TEST-tEstA-2027');
   assert.deepEqual(wst01.report.issues.map(issue => issue.code), ['00403']);
   assert.ok(wst01.report.schemas.every(schema => schema.valid));
   await assert.rejects(buildScenario('wst02', { ...options, recipient: 'ABC1234' }), /SOPMOOS/);
@@ -113,7 +134,13 @@ test('the CLI dry run sends nothing, and every refusal comes before a socket or 
   const production = cli(['--scenario', 'wst02', '--journal', journal, '--send', '--endpoint', 'https://servizi.fatturapa.it/ricevi_file']);
   assert.equal(production.status, 2);
   assert.match(production.stderr, /PRODUCTION/);
-  const noTls = cli(['--scenario', 'wst02', '--journal', journal, '--send'], { OPENFATTURE_SDI_CLIENT_CERT: '', OPENFATTURE_SDI_CLIENT_KEY: '', OPENFATTURE_SDI_SERVER_CA: '' });
+  const synthetic = cli(['--scenario', 'wst02', '--journal', journal, '--send']);
+  assert.equal(synthetic.status, 2);
+  assert.match(synthetic.stderr, /needs a registered cessionario \(--customer-vat\).*00305/);
+  const insecure = cli(['--scenario', 'wst01', '--journal', journal, '--send'], { NODE_TLS_REJECT_UNAUTHORIZED: '0' });
+  assert.equal(insecure.status, 2);
+  assert.match(insecure.stderr, /NODE_TLS_REJECT_UNAUTHORIZED is set/);
+  const noTls = cli(['--scenario', 'wst01', '--journal', journal, '--send'], { OPENFATTURE_SDI_CLIENT_CERT: '', OPENFATTURE_SDI_CLIENT_KEY: '', OPENFATTURE_SDI_SERVER_CA: '' });
   assert.equal(noTls.status, 2);
   assert.match(noTls.stderr, /needs --cert, --key and --ca/);
   assert.equal(existsSync(journal), false);
@@ -121,6 +148,15 @@ test('the CLI dry run sends nothing, and every refusal comes before a socket or 
   const reused = cli(['--file', 'tests/integration/fixtures/draft-invoice-synthetic.xml', '--name', 'IT18689351007_USED1.xml', '--journal', journal]);
   assert.equal(reused.status, 2);
   assert.match(reused.stderr, /already used/);
+  // A prepared file goes only to the channel's test codes, never to a PEC or a third party's code.
+  const elsewhere = cli(['--file', 'tests/integration/fixtures/draft-invoice-synthetic.xml', '--journal', journal]);
+  assert.equal(elsewhere.status, 2);
+  assert.match(elsewhere.stderr, /CodiceDestinatario must be one of SOPMOOS/);
+  const draft = readFileSync(new URL('tests/integration/fixtures/draft-invoice-synthetic.xml', ROOT), 'utf8');
+  writeFileSync(path.join(dir, 'pec.xml'), draft.replace('<CodiceDestinatario>0000000</CodiceDestinatario>', '<CodiceDestinatario>SOPMOOS</CodiceDestinatario><PECDestinatario>terzi@example.invalid</PECDestinatario>'));
+  const pec = cli(['--file', path.join(dir, 'pec.xml'), '--journal', journal]);
+  assert.equal(pec.status, 2);
+  assert.match(pec.stderr, /PECDestinatario/);
 });
 
 test('the inbox lists completed deliveries from their manifests, with the receipt details', async () => {
@@ -140,6 +176,11 @@ test('the inbox lists completed deliveries from their manifests, with the receip
     get: key => objects[key] ?? assert.fail(`unexpected read ${key}`),
   };
   const { rows, incomplete } = await readInbox(reader, { prefix, details: true });
+  // Receipt text never reaches the terminal as received unless it is a file name or a short code.
+  objects[`${prefix}TrasmissioneFatture/NotificaScarto/${digest(1)}/attachments/file-${'c'.repeat(64)}.bin`] = Buffer.from(receipt.toString().replace('IT18689351007_abcde.xml', 'x\u009b2J').replace('00403', '\u009b31m'));
+  const hostile = (await readInbox(reader, { prefix, details: true })).rows[1]!;
+  assert.deepEqual([hostile.invoice, hostile.errors], ['(invalid name)', ['(invalid code)']]);
+  objects[`${prefix}TrasmissioneFatture/NotificaScarto/${digest(1)}/attachments/file-${'c'.repeat(64)}.bin`] = receipt;
   assert.equal(incomplete, 1);
   assert.deepEqual(rows.map(row => [row.time, row.message, row.identificativoSdI, row.files.join('+'), row.invoice, row.errors?.join()]), [
     ['2026-12-07T11:00:00.000Z', 'Fattura ricevuta (WSR01)', '12', 'IT18689351007_fghij.xml+IT18689351007_fghij_MT_001.xml', undefined, undefined],

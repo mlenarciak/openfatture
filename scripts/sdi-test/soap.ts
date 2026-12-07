@@ -86,19 +86,41 @@ function resolve(element: XmlElement, scope: ReadonlyMap<string, string>): Node 
 const fail = (reason: string): never => { throw new Error(`Unexpected SdI response: ${reason}`); };
 const leaf = (node: Node | undefined, name: string): string => (node && node.ns === '' && node.local === name && !node.children.length && !node.attributes ? node.text.trim() : fail(`expected ${name}`));
 
+/**
+ * True when XML bytes hold a processing instruction after the XML declaration. The tree reader behind parseXml and
+ * validateInvoiceXml stops at one (libxml2-wasm), so such a document would be half read: it is refused instead.
+ * Works for UTF-8 and UTF-16 (NULs dropped); a `<?` inside a comment or CDATA is refused too (fail closed).
+ */
+export function hasLateProcessingInstruction(bytes: Uint8Array): boolean {
+  const text = Buffer.from(bytes).toString('latin1').replaceAll('\u0000', '');
+  const start = text.slice(Math.max(0, text.indexOf('<')));
+  const declaration = /^<\?xml\s[^?]*\?>/.exec(start);
+  return start.slice(declaration?.[0].length ?? 0).includes('<?');
+}
+
+const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** xsd:dateTime, lexically and by range (no 24:00:00, no leap second). */
+export function isXsdDateTime(value: string): boolean {
+  const match = /^(-?\d{4,})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|([+-])(\d{2}):(\d{2}))?$/.exec(value);
+  if (!match) return false;
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number) as [number, number, number, number, number, number];
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  if (month < 1 || month > 12 || day < 1 || day > (month === 2 && !leap ? 28 : DAYS[month - 1]!) || hour > 23 || minute > 59 || second > 59) return false;
+  return match[7] === undefined || (Number(match[8]) * 60 + Number(match[9]) <= 14 * 60 && Number(match[9]) <= 59);
+}
+
 /** Reads the HTTP answer of RiceviFile: `rispostaSdIRiceviFile` or a SOAP fault, MTOM or plain `text/xml`; anything else throws. */
 export async function parseRiceviFileResponse(contentType: string, body: Buffer): Promise<RiceviFileResult> {
   if (body.length === 0) fail('empty body');
   if (body.length > MAX_RESPONSE_BYTES) fail('body over 1 MiB');
-  let xml: Buffer;
-  try {
-    const type = mediaType(contentType);
-    if (type.mime === 'multipart/related') xml = parseMime(body, type).root;
-    else if (type.mime === 'text/xml') xml = body;
-    else return fail(`content type ${type.mime}`);
-  } catch (error) {
-    return fail(error instanceof Error ? error.message : 'unreadable MIME');
+  let type: ReturnType<typeof mediaType>;
+  try { type = mediaType(contentType); } catch (error) { return fail(error instanceof Error ? error.message : 'unreadable content type'); }
+  if (type.mime !== 'multipart/related' && type.mime !== 'text/xml') fail(`content type ${type.mime}`);
+  let xml: Buffer = body;
+  if (type.mime === 'multipart/related') {
+    try { xml = parseMime(body, type).root; } catch (error) { return fail(error instanceof Error ? error.message : 'unreadable MIME'); }
   }
+  if (hasLateProcessingInstruction(xml)) fail('processing instruction');
   const envelope = resolve(await parseXml(xml, MAX_RESPONSE_BYTES), new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]));
   if (envelope.ns !== SOAP_NS || envelope.local !== 'Envelope') fail('not a SOAP 1.1 Envelope');
   const parts = envelope.children.filter(child => !(child.ns === SOAP_NS && child.local === 'Header'));
@@ -106,16 +128,18 @@ export async function parseRiceviFileResponse(contentType: string, body: Buffer)
   if (body0.children.length !== 1) fail('expected one Body child');
   const payload = body0.children[0]!;
   if (payload.ns === SOAP_NS && payload.local === 'Fault') {
-    const field = (name: string) => payload.children.find(child => child.ns === '' && child.local === name)?.text.trim() ?? '';
+    // SOAP 1.1 children are unqualified; some stacks qualify them, so fall back to any namespace.
+    const field = (name: string) => (payload.children.find(child => child.ns === '' && child.local === name) ?? payload.children.find(child => child.local === name))?.text.trim() ?? '';
     return { kind: 'fault', faultcode: field('faultcode').slice(0, 200), faultstring: field('faultstring').slice(0, 1000) };
   }
   if (payload.ns !== TYPES_NS || payload.local !== 'rispostaSdIRiceviFile') fail('expected rispostaSdIRiceviFile');
   const [id, received, error, ...extra] = payload.children;
-  const identificativoSdI = leaf(id, 'IdentificativoSdI');
-  // identificativoSdI_Type: xsd:integer with totalDigits 12.
-  if (!/^[+]?0*[0-9]{1,12}$/.test(identificativoSdI)) fail('IdentificativoSdI is not an integer of at most 12 digits');
+  const rawId = leaf(id, 'IdentificativoSdI');
+  // identificativoSdI_Type: xsd:integer with totalDigits 12; kept in canonical form, as the gateway stores it.
+  if (!/^[+]?0*[0-9]{1,12}$/.test(rawId)) fail('IdentificativoSdI is not an integer of at most 12 digits');
+  const identificativoSdI = BigInt(rawId).toString();
   const dataOraRicezione = leaf(received, 'DataOraRicezione');
-  if (!/^-?\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$/.test(dataOraRicezione)) fail('DataOraRicezione is not an xsd:dateTime');
+  if (!isXsdDateTime(dataOraRicezione)) fail('DataOraRicezione is not an xsd:dateTime');
   if (extra.length) fail('unexpected elements');
   if (error === undefined) return { kind: 'response', identificativoSdI, dataOraRicezione };
   const errore = leaf(error, 'Errore');

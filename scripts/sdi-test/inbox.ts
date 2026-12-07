@@ -4,6 +4,7 @@
  * `s3 cp … -` (GetObject) through the AWS CLI with the caller's credentials; it never writes.
  */
 import { execFileSync } from 'node:child_process';
+import path from 'node:path';
 import { parseXml, type XmlElement } from '@openfatture/fatturapa';
 
 export const INBOX = Object.freeze({ bucket: 'openfatture-prod-sditest-inboxa8e05dc3-ibbvxzjmzzqn', prefix: 'test/dlt-viaggi/', region: 'eu-south-1' });
@@ -21,7 +22,9 @@ export const MESSAGE_TYPES: Readonly<Record<string, string>> = Object.freeze({
 
 export interface S3Reader { list(prefix: string): Array<{ Key: string; LastModified: string }>; get(key: string): Buffer }
 
-export function awsS3Reader(options: { bucket: string; region: string; profile?: string }, bin = process.env.OPENFATTURE_AWS_CLI ?? 'aws'): S3Reader {
+/** `bin`: the AWS CLI on PATH, or an absolute path in OPENFATTURE_AWS_CLI (for a CLI outside PATH). */
+export function awsS3Reader(options: { bucket: string; region: string; profile?: string }, bin = process.env.OPENFATTURE_AWS_CLI || 'aws'): S3Reader {
+  if (bin !== 'aws' && !path.isAbsolute(bin)) throw new Error('OPENFATTURE_AWS_CLI must be an absolute path to the AWS CLI');
   const common = ['--region', options.region, ...(options.profile ? ['--profile', options.profile] : [])];
   const run = (args: string[]) => execFileSync(bin, [...args, ...common], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
   return {
@@ -37,6 +40,11 @@ export interface InboxRow {
 interface Manifest { service: string; operation: string; identificativoSdI: string; attachments: Array<{ role: string; name: string; sha256: string }> }
 
 const local = (node: XmlElement) => node.name.slice(node.name.indexOf(':') + 1);
+/** Receipt text reaches a terminal: only nomeFile_Type names and short alphanumeric codes are shown as received. */
+const nomeFile = (value: string | undefined) => (value === undefined ? undefined : /^[A-Za-z0-9_.]{9,50}$/.test(value.trim()) ? value.trim() : '(invalid name)');
+const codice = (value: string | undefined) => (value !== undefined && /^[0-9A-Za-z]{1,10}$/.test(value.trim()) ? value.trim() : '(invalid code)');
+/** Drops C0/C1 controls (terminal escapes) from any other printed field. */
+export const printable = (value: string) => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '?');
 const all = (node: XmlElement, name: string): XmlElement[] => [...(local(node) === name ? [node] : []), ...(node.children ?? []).flatMap(child => all(child, name))];
 
 /** Lists completed deliveries (newest first) and counts the incomplete ones (stored parts, no manifest, never acknowledged). */
@@ -58,14 +66,17 @@ export async function readInbox(reader: S3Reader, options: { prefix: string; sin
     if (options.since && time < options.since) continue;
     const manifest = JSON.parse(reader.get(group.manifest.Key).toString('utf8')) as Manifest;
     const key = `${manifest.service}/${manifest.operation}`;
-    const row: InboxRow = { time, message: MESSAGE_TYPES[key] ?? key, service: manifest.service, operation: manifest.operation, identificativoSdI: manifest.identificativoSdI, files: manifest.attachments.map(attachment => attachment.name) };
+    const row: InboxRow = {
+      time, message: printable(MESSAGE_TYPES[key] ?? key), service: printable(String(manifest.service)), operation: printable(String(manifest.operation)),
+      identificativoSdI: printable(String(manifest.identificativoSdI)), files: manifest.attachments.map(attachment => printable(String(attachment.name))),
+    };
     const file = manifest.attachments.find(attachment => attachment.role === 'file');
     if (options.details && manifest.service === 'TrasmissioneFatture' && file) {
       // The receipt names the invoice it answers (NomeFile) and, for a scarto, the SdI error codes.
       try {
         const receipt = await parseXml(reader.get(`${prefix}/attachments/file-${file.sha256}.bin`));
-        const invoice = (receipt.children ?? []).find(child => local(child) === 'NomeFile')?.text;
-        const errors = all(receipt, 'Errore').map(error => (error.children ?? []).find(child => local(child) === 'Codice')?.text ?? '?');
+        const invoice = nomeFile((receipt.children ?? []).find(child => local(child) === 'NomeFile')?.text);
+        const errors = all(receipt, 'Errore').map(error => codice((error.children ?? []).find(child => local(child) === 'Codice')?.text));
         Object.assign(row, invoice ? { invoice } : {}, errors.length ? { errors } : {});
       } catch { Object.assign(row, { errors: ['(receipt unreadable)'] }); }
     }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { X509Certificate } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:https';
 import os from 'node:os';
@@ -9,7 +10,7 @@ import { after, before, test } from 'node:test';
 import type { TLSSocket } from 'node:tls';
 import { mediaType, parseMime } from '../../apps/sdi-gateway/src/mime.js';
 import { buildRiceviFile, RICEVI_FILE_ACTION } from '../sdi-test/soap.js';
-import { loadClientTls, testEndpoint, transmit, type ClientTls } from '../sdi-test/transport.js';
+import { assertTlsEnvironment, loadClientTls, postSoap, testEndpoint, transmit, TEST_SERVER_CA_SHA256, type ClientTls } from '../sdi-test/transport.js';
 
 // A synthetic PKI made for this test only (never the operator's certificates): a CA, the TEST server name, a client.
 let dir: string;
@@ -26,15 +27,15 @@ function leaf(id: string, issuer: string, subject: string, extensions: string) {
 }
 const server = (id: string, issuer: string, host: string) => leaf(id, issuer, `/CN=${host}`, `subjectAltName=DNS:${host}\nextendedKeyUsage=serverAuth\n`);
 
-type Mode = 'ok' | 'ei02' | 'fault' | 'forbidden' | 'hang' | 'big';
+type Mode = 'ok' | 'ei02' | 'fault' | 'forbidden' | 'hang' | 'big' | 'odd';
 let mode: Mode = 'ok';
 const seen: Array<{ cn: string; protocol: string; headers: Record<string, string | string[] | undefined>; path: string; body: Buffer }> = [];
 const servers: Server[] = [];
 const fixture = (name: string) => readFileSync(new URL(`../../tests/integration/fixtures/${name}`, import.meta.url));
 const AXIS2 = 'MIMEBoundary_9ccb9d5d06a8b5f9e3ab46d2ab5ca2a6ac8a5feaf80d1e7c';
 
-async function listen(id: string, options: { maxVersion?: 'TLSv1.1' } = {}): Promise<number> {
-  const instance = createServer({ key: readFileSync(file(`${id}.key`)), cert: readFileSync(file(`${id}.pem`)), ca: readFileSync(file('ca.pem')), requestCert: true, rejectUnauthorized: true, ...(options.maxVersion ? { minVersion: 'TLSv1', maxVersion: options.maxVersion } : {}) }, (request, response) => {
+async function listen(id: string, options: { minVersion?: 'TLSv1' | 'TLSv1.3'; maxVersion?: 'TLSv1.1' | 'TLSv1.3' } = {}): Promise<number> {
+  const instance = createServer({ key: readFileSync(file(`${id}.key`)), cert: readFileSync(file(`${id}.pem`)), ca: readFileSync(file('ca.pem')), requestCert: true, rejectUnauthorized: true, ...options }, (request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', chunk => chunks.push(chunk));
     request.on('end', () => {
@@ -42,6 +43,7 @@ async function listen(id: string, options: { maxVersion?: 'TLSv1.1' } = {}): Pro
       seen.push({ cn: String(socket.getPeerCertificate().subject?.CN), protocol: socket.getProtocol() ?? '', headers: request.headers, path: request.url ?? '', body: Buffer.concat(chunks) });
       if (mode === 'hang') return;
       if (mode === 'forbidden') { response.writeHead(403, { 'content-type': 'text/html' }).end('<html>Forbidden</html>'); return; }
+      if (mode === 'odd') { response.writeHead(502, { 'content-type': 'text/xml' }).end(fixture('sdi-ricevi-file-risposta.xml')); return; }
       if (mode === 'big') { response.writeHead(200, { 'content-type': 'text/xml' }).end(Buffer.alloc(1024 * 1024 + 1, 32)); return; }
       if (mode === 'fault') { response.writeHead(500, { 'content-type': 'text/xml; charset=UTF-8' }).end(fixture('sdi-ricevi-file-fault.xml')); return; }
       if (mode === 'ei02') { response.writeHead(200, { 'content-type': 'text/xml; charset=UTF-8' }).end(fixture('sdi-ricevi-file-risposta-ei02.xml')); return; }
@@ -58,15 +60,21 @@ async function listen(id: string, options: { maxVersion?: 'TLSv1.1' } = {}): Pro
 }
 
 let tls: ClientTls;
+let caSha256: string;
 const ports: Record<string, number> = {};
+const expected = () => ({ commonName: 'SDI-12345678901', caSha256 });
 before(async () => {
   dir = mkdtempSync(path.join(os.tmpdir(), 'openfatture-sdi-sender-pki-'));
   ca('ca'); ca('rogue');
   server('server', 'ca', 'testservizi.fatturapa.it'); server('wrong-host', 'ca', 'other.invalid'); server('rogue-server', 'rogue', 'testservizi.fatturapa.it');
   leaf('client', 'ca', '/CN=SDI-12345678901', 'extendedKeyUsage=clientAuth\n');
-  tls = loadClientTls({ cert: file('client.pem'), key: file('client.key'), ca: file('ca.pem') }, 'SDI-12345678901');
+  caSha256 = new X509Certificate(readFileSync(file('ca.pem'))).fingerprint256.replaceAll(':', '').toLowerCase();
+  // A DER client certificate works as well as PEM (normalised before TLS).
+  openssl(['x509', '-in', file('client.pem'), '-outform', 'DER', '-out', file('client.der')]);
+  tls = loadClientTls({ cert: file('client.der'), key: file('client.key'), ca: file('ca.pem') }, expected());
   for (const id of ['server', 'wrong-host', 'rogue-server']) ports[id] = await listen(id);
-  ports.old = await listen('server', { maxVersion: 'TLSv1.1' });
+  ports.old = await listen('server', { minVersion: 'TLSv1', maxVersion: 'TLSv1.1' });
+  ports.tls13 = await listen('server', { minVersion: 'TLSv1.3' });
 });
 after(() => {
   for (const instance of servers) { instance.closeAllConnections(); instance.close(); }
@@ -76,15 +84,17 @@ const invoice = Buffer.from('<?xml version="1.0"?><SyntheticInvoice/>');
 const call = () => buildRiceviFile('IT12345678901_abcde.xml', invoice);
 const send = (port: number, timeoutMs?: number) => transmit(testEndpoint(), tls, call(), { dial: { host: '127.0.0.1', port }, ...(timeoutMs ? { timeoutMs } : {}) });
 
-test('sends one MTOM RiceviFile over mutual TLS 1.2+ and reads the Axis2 MTOM answer', async () => {
+test('sends one MTOM RiceviFile over mutual TLS 1.2 and reads the Axis2 MTOM answer', async () => {
   mode = 'ok'; seen.length = 0;
   const result = await send(ports.server!);
   assert.deepEqual({ ...result, tls: undefined }, { http_status: 200, tls: undefined, outcome: 'accepted', identificativo_sdi: '4157512', data_ora_ricezione: '2026-12-07T21:15:30.123+01:00' });
   assert.equal(result.tls?.peer, 'testservizi.fatturapa.it');
+  assert.equal(result.tls?.protocol, 'TLSv1.2');
+  assert.ok(result.tls?.cipher);
   assert.equal(seen.length, 1);
   const [request] = seen;
   assert.equal(request!.cn, 'SDI-12345678901');
-  assert.match(request!.protocol, /^TLSv1\.[23]$/);
+  assert.equal(request!.protocol, 'TLSv1.2');
   assert.equal(request!.path, '/ricevi_file');
   assert.equal(request!.headers.host, 'testservizi.fatturapa.it');
   assert.equal(request!.headers.soapaction, `"${RICEVI_FILE_ACTION}"`);
@@ -95,11 +105,12 @@ test('sends one MTOM RiceviFile over mutual TLS 1.2+ and reads the Axis2 MTOM an
 
 test('classifies EI02, SOAP faults, HTTP errors and oversized answers; nothing is retried', async () => {
   seen.length = 0;
+  mode = 'odd'; assert.deepEqual(await send(ports.server!).then(result => [result.outcome, result.http_status, result.identificativo_sdi]), ['unknown', 502, '4157512']);
   mode = 'ei02'; assert.deepEqual((await send(ports.server!)).errore, 'EI02 servizio non disponibile');
   mode = 'fault'; assert.deepEqual(await send(ports.server!).then(result => [result.outcome, result.http_status, result.fault]), ['fault', 500, 'soapenv:Server: Synthetic fault for tests']);
   mode = 'forbidden'; assert.deepEqual(await send(ports.server!).then(result => [result.outcome, result.http_status]), ['http_error', 403]);
   mode = 'big'; assert.equal((await send(ports.server!)).outcome, 'unknown');
-  assert.equal(seen.length, 4);
+  assert.equal(seen.length, 5);
 });
 
 test('an unanswered call is unknown, never retried', async () => {
@@ -109,10 +120,10 @@ test('an unanswered call is unknown, never retried', async () => {
   assert.equal(seen.length, 1);
 });
 
-test('refuses a server outside the CA, a wrong host name and TLS below 1.2 before sending', async () => {
-  seen.length = 0;
+test('refuses a server outside the CA, a wrong host name and TLS other than 1.2 before sending', async () => {
+  mode = 'ok'; seen.length = 0;
   const errors: string[] = [];
-  for (const port of [ports['rogue-server']!, ports['wrong-host']!, ports.old!]) {
+  for (const port of [ports['rogue-server']!, ports['wrong-host']!, ports.old!, ports.tls13!]) {
     const result = await send(port);
     assert.equal(result.outcome, 'not_sent');
     errors.push(result.error ?? '');
@@ -120,17 +131,41 @@ test('refuses a server outside the CA, a wrong host name and TLS below 1.2 befor
   assert.match(errors[0]!, /certificate/i);
   assert.match(errors[1]!, /altnames|hostname/i);
   assert.match(errors[2]!, /protocol|version/i);
+  assert.match(errors[3]!, /protocol|version/i);
   assert.equal(seen.length, 0);
 });
 
 test('loads the client identity only from a private key file that matches the expected certificate', () => {
   const paths = { cert: file('client.pem'), key: file('client.key'), ca: file('ca.pem') };
-  assert.throws(() => loadClientTls(paths, 'SDI-18689351007'), /not SDI-18689351007/);
-  assert.throws(() => loadClientTls({ ...paths, key: file('server.key') }, 'SDI-12345678901'), /does not match/);
-  assert.throws(() => loadClientTls(paths, 'SDI-12345678901', new Date(Date.now() + 3 * 86_400_000)), /not valid now/);
+  assert.throws(() => loadClientTls(paths, { ...expected(), commonName: 'SDI-18689351007' }), /not SDI-18689351007/);
+  assert.throws(() => loadClientTls({ ...paths, key: file('server.key') }, expected()), /does not match/);
+  assert.throws(() => loadClientTls(paths, expected(), new Date(Date.now() + 3 * 86_400_000)), /not valid now/);
   chmodSync(file('client.key'), 0o644);
-  try { assert.throws(() => loadClientTls(paths, 'SDI-12345678901'), /chmod 600/); } finally { chmodSync(file('client.key'), 0o600); }
-  assert.throws(() => loadClientTls({ ...paths, ca: file('missing.pem') }, 'SDI-12345678901'), error => !String(error).includes(dir));
+  try { assert.throws(() => loadClientTls(paths, expected()), /chmod 600/); } finally { chmodSync(file('client.key'), 0o600); }
+  assert.throws(() => loadClientTls({ ...paths, ca: file('missing.pem') }, expected()), error => !String(error).includes(dir));
+  assert.throws(() => loadClientTls({ ...paths, key: dir }, expected()), /regular file/);
+});
+
+test('trusts exactly one server CA, the pinned caentrate.pem, never a bundle or a leaf', () => {
+  const paths = { cert: file('client.pem'), key: file('client.key'), ca: file('ca.pem') };
+  assert.equal(TEST_SERVER_CA_SHA256, 'b2657d27fb5bb14c4eb3b550d58ae7d9833cdc0858fa4701feb5c49c5f8e6f66');
+  assert.throws(() => loadClientTls(paths, { commonName: 'SDI-12345678901' }), /caentrate\.pem/);
+  writeFileSync(file('bundle.pem'), Buffer.concat([readFileSync(file('ca.pem')), readFileSync(file('rogue.pem'))]));
+  assert.throws(() => loadClientTls({ ...paths, ca: file('bundle.pem') }, expected()), /exactly one certificate/);
+  const leafSha = new X509Certificate(readFileSync(file('server.pem'))).fingerprint256.replaceAll(':', '').toLowerCase();
+  assert.throws(() => loadClientTls({ ...paths, ca: file('server.pem') }, { ...expected(), caSha256: leafSha }), /self-signed CA/);
+  assert.throws(() => loadClientTls({ ...paths, cert: file('bundle.pem') }, expected()), /exactly one certificate/);
+});
+
+test('refuses a Node environment that could weaken or reroute TLS, and any non-loopback test dial', async () => {
+  assert.doesNotThrow(() => assertTlsEnvironment({}, []));
+  // The test runner passes Node's defaults, --tls-cipher-list among them: harmless, ciphers are explicit.
+  assert.doesNotThrow(() => assertTlsEnvironment({}, process.execArgv));
+  for (const env of [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, { NODE_OPTIONS: '--import tsx --tls-keylog=/tmp/k' }, { OPENSSL_CONF: '/tmp/x.cnf' }, { NODE_USE_ENV_PROXY: '1' }, { SSLKEYLOGFILE: '/tmp/k' }]) {
+    assert.throws(() => assertTlsEnvironment(env, []), /Refused/, JSON.stringify(env));
+  }
+  for (const flag of ['--tls-keylog=/tmp/k', '--use-env-proxy', '--openssl-config=/tmp/x.cnf', '--openssl-legacy-provider', '--insecure-http-parser']) assert.throws(() => assertTlsEnvironment({}, [flag]), /Refused/, flag);
+  assert.throws(() => postSoap(testEndpoint(), tls, call(), { dial: { host: '10.0.0.1' as '127.0.0.1', port: 443 } }), /loopback/);
 });
 
 test('refuses production SdI and every endpoint outside the TEST allowlist before any socket opens', async () => {

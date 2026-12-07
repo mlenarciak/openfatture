@@ -4,7 +4,8 @@ import { parseArgs } from 'node:util';
 import { awsS3Reader, INBOX, readInbox } from './sdi-test/inbox.js';
 
 const USAGE = `Usage: AWS_PROFILE=dlt npm run sdi:test-inbox -- [--since <ISO date>] [--details] [--json]
-  [--bucket ${INBOX.bucket}] [--prefix ${INBOX.prefix}] [--region ${INBOX.region}] [--profile <name>]`;
+  [--bucket ${INBOX.bucket}] [--prefix ${INBOX.prefix}] [--region ${INBOX.region}] [--profile <name>]
+  Read-only: s3api list-objects-v2 and s3 cp … - through the AWS CLI (OPENFATTURE_AWS_CLI: its absolute path, if not on PATH).`;
 
 async function main(argv: string[]): Promise<number> {
   const { values } = parseArgs({ args: argv, strict: true, options: {

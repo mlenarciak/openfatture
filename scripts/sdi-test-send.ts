@@ -11,15 +11,17 @@ import { parseArgs } from 'node:util';
 import { todayInRome } from '@openfatture/domain';
 import { allocateFileName, fileNamePrefix, parseFileName } from '@openfatture/fatturapa';
 import { Journal, DEFAULT_JOURNAL } from './sdi-test/journal.js';
-import { buildScenario, SCENARIOS, TRANSMITTER, validateFile, type ScenarioId } from './sdi-test/scenarios.js';
-import { buildRiceviFile, MAX_FILE_BYTES } from './sdi-test/soap.js';
-import { loadClientTls, testEndpoint, TEST_ENDPOINT, transmit } from './sdi-test/transport.js';
+import { buildScenario, checkRecipient, SCENARIOS, TEST_RECIPIENTS, TRANSMITTER, validateFile, type ScenarioId } from './sdi-test/scenarios.js';
+import { buildRiceviFile, hasLateProcessingInstruction, MAX_FILE_BYTES } from './sdi-test/soap.js';
+import { assertTlsEnvironment, loadClientTls, testEndpoint, TEST_ENDPOINT, transmit } from './sdi-test/transport.js';
 
 const USAGE = `Usage: npm run sdi:test-send -- (--scenario wst01|wst02|wst04 | --file <invoice.xml>) [options]
   --scenario <id>      WST01 (ricevuta di scarto), WST02 (+ WSR01, ricevuta di consegna), WST04 (impossibilità di recapito)
   --recipient <code>   wst02/wst01 only: SOPMOOS (default), RNOLNNR or QMNKMMQ
-  --customer-vat <n>   an existing Italian P.IVA for the cessionario, if SdI TEST rejects the synthetic one (00305)
-  --file <xml>         send a prepared FatturaPA file instead (refused when invalid, unless --allow-invalid)
+  --customer-vat <n>   the registered Italian P.IVA of a consenting company as cessionario: required to --send
+                       wst02/wst04 (SdI TEST checks it exists, 00305; the default cessionario is synthetic)
+  --file <xml>         send a prepared FatturaPA file instead (refused when invalid, unless --allow-invalid);
+                       CodiceDestinatario must be one of ${TEST_RECIPIENTS.join(', ')}, no PECDestinatario
   --name <NomeFile>    the file name for --file (default: a new IT${TRANSMITTER.id}_xxxxx.xml)
   --inline             base64 inside the envelope instead of MTOM
   --out <dir>          also write the file, the SOAP envelope and the call summary there
@@ -58,22 +60,27 @@ async function main(argv: string[]): Promise<number> {
   }
   const progressivo = fileName.slice(prefix.length + 1, -'.xml'.length);
 
-  let xml: Buffer, recipient: string | undefined, label: string, valid: boolean, issues: string[];
+  let xml: Buffer, recipient: string, label: string, valid: boolean, issues: string[], syntheticCustomer = false;
   if (scenario) {
     const built = await buildScenario(scenario, { fileName, progressivo, recipient: values.recipient, customerVat: values['customer-vat'], today, used });
-    ({ xml, recipient } = built);
+    ({ xml, recipient, syntheticCustomer } = built);
     label = `${SCENARIOS[scenario].test} (${scenario})`; valid = built.report.valid; issues = built.report.issues.map(issue => issue.code);
   } else {
     if (values.recipient || values['customer-vat']) throw new Error('--recipient and --customer-vat apply to --scenario only');
     xml = readFileSync(values.file!);
     if (xml.length === 0 || xml.length > MAX_FILE_BYTES) throw new Error('The file must be 1 byte to 5 MB');
+    recipient = await checkRecipient(xml);
     const report = await validateFile(xml, fileName, today, used);
-    valid = report.valid; issues = report.issues.map(issue => issue.code); label = 'prepared file (--file)';
+    // The tree reader stops at a processing instruction, so the verdict of such a file is not trusted.
+    const instruction = hasLateProcessingInstruction(xml);
+    valid = report.valid && !instruction; issues = [...report.issues.map(issue => issue.code), ...(instruction ? ['processing_instruction'] : [])]; label = 'prepared file (--file)';
     if (!valid && !values['allow-invalid']) throw new Error(`Refused: the file fails validation ${JSON.stringify(issues)} (add --allow-invalid to send it anyway)`);
   }
+  // WST02/WSR01 and WST04 need a delivered (or undeliverable) file, not a scarto: a synthetic P.IVA is never registered.
+  const needsRegisteredCustomer = syntheticCustomer && scenario !== 'wst01';
   const call = buildRiceviFile(fileName, xml, values.inline ? 'inline' : 'mtom');
   const sha256 = createHash('sha256').update(xml).digest('hex');
-  const summary = { mode: values.send ? 'SEND' : 'DRY RUN', test: label, file_name: fileName, sha256, bytes: xml.length, recipient_code: recipient ?? null, validation: { valid, issues }, endpoint: endpoint.href, call: call.summary, expected: scenario ? SCENARIOS[scenario] : null };
+  const summary = { mode: values.send ? 'SEND' : 'DRY RUN', test: label, file_name: fileName, sha256, bytes: xml.length, recipient_code: recipient, synthetic_customer: syntheticCustomer, validation: { valid, issues }, endpoint: endpoint.href, call: call.summary, expected: scenario ? SCENARIOS[scenario] : null };
   console.log(JSON.stringify(summary, null, 2));
   if (values.out) {
     mkdirSync(values.out, { recursive: true, mode: 0o700 });
@@ -81,14 +88,17 @@ async function main(argv: string[]): Promise<number> {
     writeFileSync(path.join(values.out, `${fileName}.envelope.xml`), call.envelope, { mode: 0o600 });
     writeFileSync(path.join(values.out, `${fileName}.call.json`), `${JSON.stringify(summary, null, 2)}\n`, { mode: 0o600 });
   }
+  if (needsRegisteredCustomer) console.error('The cessionario is synthetic: SdI TEST would reject this file with 00305. --send needs --customer-vat <registered P.IVA>.');
   if (!values.send) { console.log('DRY RUN: nothing was sent and the journal is unchanged. Add --send to transmit to SdI TEST.'); return 0; }
+  if (needsRegisteredCustomer) throw new Error(`Refused: ${scenario} needs a registered cessionario (--customer-vat); with the synthetic one SdI TEST answers 00305, not the test's notification`);
+  assertTlsEnvironment();
 
   const env = process.env;
   const paths = { cert: values.cert ?? env.OPENFATTURE_SDI_CLIENT_CERT, key: values.key ?? env.OPENFATTURE_SDI_CLIENT_KEY, ca: values.ca ?? env.OPENFATTURE_SDI_SERVER_CA };
   if (!paths.cert || !paths.key || !paths.ca) throw new Error('--send needs --cert, --key and --ca (or their environment variables)');
-  const tls = loadClientTls(paths as { cert: string; key: string; ca: string }, `SDI-${TRANSMITTER.id}`);
+  const tls = loadClientTls(paths as { cert: string; key: string; ca: string }, { commonName: `SDI-${TRANSMITTER.id}` });
   console.log(`Client certificate ${tls.subject}, valid until ${tls.validTo}`);
-  const id = journal.reserve({ scenario: scenario ?? 'file', file_name: fileName, sha256, bytes: xml.length, ...(recipient ? { recipient_code: recipient } : {}), endpoint: endpoint.href, encoding: call.summary.encoding });
+  const id = journal.reserve({ scenario: scenario ?? 'file', file_name: fileName, sha256, bytes: xml.length, recipient_code: recipient, endpoint: endpoint.href, encoding: call.summary.encoding });
   const result = await transmit(endpoint, tls, call);
   console.log(JSON.stringify({ file_name: fileName, ...result }, null, 2));
   journal.record(id, result);
@@ -96,7 +106,7 @@ async function main(argv: string[]): Promise<number> {
     console.log(`SdI TEST took the file. Next: npm run sdi:test-inbox (expect ${scenario ? SCENARIOS[scenario].inbox : 'the notification'}), then the portal's Avanzamento page.`);
     return 0;
   }
-  if (result.outcome === 'unknown') console.error('The outcome is unknown: check the portal (Flussi) before sending again. The name stays burned; nothing is retried.');
+  if (result.outcome === 'unknown' || result.outcome === 'http_error') console.error(`The outcome is ${result.outcome === 'unknown' ? 'unknown' : 'not a SOAP answer'}: check the portal (Flussi) before sending again. The name stays burned; nothing is retried.`);
   return 1;
 }
 

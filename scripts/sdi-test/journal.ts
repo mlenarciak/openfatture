@@ -5,7 +5,7 @@
  * metadata only: no key, certificate, path or invoice XML.
  */
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs';
+import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, writeSync, type Stats } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -17,24 +17,35 @@ export interface AttemptEntry { readonly scenario: string; readonly file_name: s
 export interface ResultEntry {
   readonly outcome: 'accepted' | 'refused' | 'fault' | 'http_error' | 'not_sent' | 'unknown';
   readonly http_status?: number; readonly identificativo_sdi?: string; readonly data_ora_ricezione?: string; readonly errore?: string;
-  readonly fault?: string; readonly error?: string; readonly tls?: { protocol: string; peer: string; peer_sha256: string };
+  readonly fault?: string; readonly error?: string; readonly tls?: { protocol: string; cipher: string; peer: string; peer_sha256: string };
 }
 type Line = ({ type: 'attempt' } & AttemptEntry | { type: 'result' } & ResultEntry) & { v: 1; id: string; at: string };
 
 /** Case-folded, like the file-name guard of packages/fatturapa: SdI's case sensitivity is not documented. */
 const nameKey = (name: string) => name.toUpperCase();
 const romeDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(iso));
+const mine = (stat: Stats) => typeof process.getuid !== 'function' || stat.uid === process.getuid();
+
+/** The journal and its directory must be the caller's own: nobody else may delete, replace or read the registry. */
+function checkFile(stat: Stats): void {
+  if (!stat.isFile()) throw new Error('The journal must be a regular file (not a link)');
+  if (stat.mode & 0o077 || !mine(stat)) throw new Error('The journal must be yours and not readable by group or others (chmod 600)');
+}
+function checkDirectory(directory: string): void {
+  let stat;
+  try { stat = lstatSync(directory); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw new Error('Cannot read the journal directory'); }
+  if (!stat.isDirectory() || stat.mode & 0o022 || !mine(stat)) throw new Error('The journal directory must be a real directory of yours, writable by you only (chmod 700)');
+}
 
 export class Journal {
   private constructor(readonly file: string) {}
 
-  /** Opens (never creates) the journal: a missing file is an empty journal; a symlink, a non-file or broad permissions are refused. */
+  /** Opens (never creates) the journal: a missing file is an empty journal; a symlink, a non-file, broad modes or another owner are refused. */
   static open(file = DEFAULT_JOURNAL): Journal {
+    checkDirectory(path.dirname(file));
     let stat;
     try { stat = lstatSync(file); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Journal(file); throw new Error('Cannot read the journal'); }
-    if (!stat.isFile()) throw new Error('The journal must be a regular file (not a link)');
-    if (stat.mode & 0o077) throw new Error('The journal must not be readable by group or others (chmod 600)');
-    if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) throw new Error('The journal belongs to another user');
+    checkFile(stat);
     return new Journal(file);
   }
 
@@ -76,8 +87,12 @@ export class Journal {
 
   private append(line: Line): void {
     mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
+    checkDirectory(path.dirname(this.file));
     const fd = openSync(this.file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
-    try { writeSync(fd, `${JSON.stringify(line)}\n`); fsyncSync(fd); } finally { closeSync(fd); }
-    Journal.open(this.file);
+    try {
+      checkFile(fstatSync(fd));
+      writeSync(fd, `${JSON.stringify(line)}\n`);
+      fsyncSync(fd);
+    } finally { closeSync(fd); }
   }
 }
