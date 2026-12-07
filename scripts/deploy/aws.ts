@@ -9,7 +9,7 @@ export interface AwsReader {
   deployedStack(name: string): { template: CfnTemplate; status: string; terminationProtection: boolean } | null;
   listImports(exportName: string): string[];
   physicalId(stack: string, logicalId: string): string;
-  table(name: string): { status: string; indexes: Array<{ name: string; status: string }> };
+  table(name: string): { status: string; indexes: Array<{ name: string; status: string; backfilling?: boolean }> };
   sendingVerified(identity: string): boolean;
   /** kms describe-key: the key's ARN. */
   keyArn(keyId: string): string;
@@ -58,7 +58,7 @@ export function awsReader(run: CliRunner): AwsReader {
     physicalId: (stack, logicalId) => json(['cloudformation', 'describe-stack-resource', '--stack-name', stack, '--logical-resource-id', logicalId]).StackResourceDetail.PhysicalResourceId,
     table(name) {
       const table = json(['dynamodb', 'describe-table', '--table-name', name]).Table;
-      return { status: table.TableStatus, indexes: (table.GlobalSecondaryIndexes ?? []).map((index: any) => ({ name: index.IndexName, status: index.IndexStatus })) };
+      return { status: table.TableStatus, indexes: (table.GlobalSecondaryIndexes ?? []).map((index: any) => ({ name: index.IndexName, status: index.IndexStatus, ...(typeof index.Backfilling === 'boolean' ? { backfilling: index.Backfilling } : {}) })) };
     },
     sendingVerified: identity => emailIdentityStatus(run, identity)?.verifiedForSending === true,
     keyArn: keyId => String(json(['kms', 'describe-key', '--key-id', keyId]).KeyMetadata.Arn),

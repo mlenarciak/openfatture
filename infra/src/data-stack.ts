@@ -1,5 +1,7 @@
 import { DefaultStackSynthesizer, Duration, RemovalPolicy, Stack, type StackProps, aws_cognito as cognito, aws_dynamodb as dynamodb, aws_iam as iam, aws_kms as kms, aws_s3 as s3, aws_sqs as sqs } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
+import { LEDGER_INDEXES, type IndexName } from '../../packages/storage/src/port.js';
+import { LEDGER_GSIS } from './ledger-indexes.js';
 import { assertStackPrefix, dataKeyLogGroupNamePatterns, type Stage } from './log-groups.js';
 
 interface DataStackProps extends StackProps {
@@ -27,6 +29,19 @@ export const breakGlassRoleName = (stage: Stage) => `openfatture-${stage}-fiscal
  * erasure, for one named person, and deletes it afterwards (infra/README.md#break-glass-erasure, ADR-0021).
  */
 export const erasureOperatorRoleName = (stage: Stage) => `openfatture-${stage}-erasure-operator`;
+
+/** The CDK properties of a Ledger index: string keys, and its projection exactly as `LEDGER_INDEXES` defines it. */
+export function ledgerIndexProps(name: IndexName): dynamodb.GlobalSecondaryIndexProps {
+  const index = LEDGER_INDEXES[name];
+  return {
+    indexName: name,
+    partitionKey: { name: index.pk, type: dynamodb.AttributeType.STRING },
+    sortKey: { name: index.sk, type: dynamodb.AttributeType.STRING },
+    ...(index.projection === 'keys'
+      ? { projectionType: dynamodb.ProjectionType.KEYS_ONLY }
+      : { projectionType: dynamodb.ProjectionType.INCLUDE, nonKeyAttributes: [...index.projection] }),
+  };
+}
 
 export class DataStack extends Stack {
   readonly table: dynamodb.Table;
@@ -75,6 +90,8 @@ export class DataStack extends Stack {
     });
     // Exported now, under the name an automatic cross-stack reference uses, so the PR-21 router (App) needs no Data deploy.
     this.exportValue(this.table.tableStreamArn!);
+    // One index per deploy, each deployed alone and ACTIVE before the next Data deploy (ledger-indexes.ts).
+    for (const name of LEDGER_GSIS) this.table.addGlobalSecondaryIndex(ledgerIndexProps(name));
     this.artifacts = new s3.Bucket(this, 'Artifacts', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true, versioned: true,
       encryption: s3.BucketEncryption.KMS, encryptionKey: this.encryptionKey, bucketKeyEnabled: true,
@@ -103,6 +120,16 @@ export class DataStack extends Stack {
     // The legacy pool stays retained, empty and exported until OPS-B (plan §4.7, ADR-0004): explicit, so the export
     // survives the day App stops importing it (PR-19, PR-57). The name is the one App imports today.
     this.exportValue(this.userPool.userPoolId);
+  }
+
+  /**
+   * `dynamodb:Query` on the named Ledger indexes, and on nothing else. CDK's own table grants cover every index of the
+   * table (`<table>/index/*`) once it has one, so a role would gain each later index (GSI2's global work queues for
+   * the API, say) without a line of its code changing: grant indexes by name instead.
+   */
+  grantIndexQuery(grantee: iam.IGrantable, indexes: readonly IndexName[]): iam.Grant {
+    if (!indexes.length || indexes.some(name => !LEDGER_GSIS.includes(name))) throw new Error(`grantIndexQuery: ${indexes.join(', ') || 'no index'} is not a Ledger index (${LEDGER_GSIS.join(', ')})`);
+    return iam.Grant.addToPrincipal({ grantee, actions: ['dynamodb:Query'], resourceArns: indexes.map(name => `${this.table.tableArn}/index/${name}`) });
   }
 
   /** The three storage classes of ADR-0021, each retained, private, TLS-only and encrypted with the DataKey. */
