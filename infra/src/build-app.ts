@@ -40,7 +40,9 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   if (sdiGateway && stage !== 'prod') throw new Error('The shared sdi.openfatture.com TEST endpoint requires stage=prod');
   const alarmEmail = deploymentAlarmEmail(context('alarmEmail'));
   const expiryChecks = deploymentExpiryChecks(context, customDomain, sdiGateway);
-  const data = new DataStack(app, `Openfatture-${stage}-Data`, { env, stage, terminationProtection: stage === 'prod', description: 'Openfatture retained company data and identities' });
+  // Workspace accepts presigned POST uploads from the canonical web origin only (no CORS rule without a custom domain).
+  const webOrigin = customDomain && `https://${customDomain.domainName}`;
+  const data = new DataStack(app, `Openfatture-${stage}-Data`, { env, stage, webOrigin, terminationProtection: stage === 'prod', description: 'Openfatture retained company data and identities' });
   // Identity references no other stack yet (PR-15 adds Data reads); App and Data never reference Identity's mail resources.
   const identity = mail ? new IdentityStack(app, `Openfatture-${stage}-Identity`, { env, stage, mail, terminationProtection: stage === 'prod', description: 'Openfatture sending identity: SES domain, DKIM, MAIL FROM, configuration set, SPF and DMARC' }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {

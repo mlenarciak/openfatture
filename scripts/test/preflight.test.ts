@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { approvalClass, approvalFlags, controlPlaneAction, decide, logsAdmission, parseCdkDiff, runPreflight, type CfnTemplate, type PreflightInput, type StackState } from '../deploy/preflight.js';
+import { approvalClass, approvalFlags, controlPlaneAction, decide, globMatches, logsAdmission, parseCdkDiff, privilegedGrants, runPreflight, wildcardResource, type CfnTemplate, type PreflightInput, type StackState } from '../deploy/preflight.js';
 import { gateProblems, unstableStatus, type AwsReader } from '../deploy/aws.js';
 import { assemblyDigest, stackDiffSection } from '../deploy-prod.js';
 
@@ -41,13 +41,118 @@ test('replacing or deleting a protected resource is blocked, even with owner app
   const replaced = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.KeySchema[1].AttributeName = 'sort'; });
   assert.deepEqual(rules(replaced, 'blocked'), ['protected-resource', 'key-schema']);
   assert.equal(decide(replaced, SHA, { ownerApproved: SHA }).deploy, false);
-  assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.Artifacts82DD59A1; }), 'blocked'), ['protected-resource']);
+  assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.Artifacts82DD59A1; }), 'blocked'), ['protected-resource', 'frozen-resource']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.DeletionPolicy = 'Delete'; }), 'blocked'), ['protected-retain']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.DeletionPolicy = 'RetainExceptOnCreate'; })), ['data-stack'], 'RetainExceptOnCreate never deletes a created resource');
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.UpdateReplacePolicy = 'RetainExceptOnCreate'; }), 'blocked'), ['protected-retain']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.LedgerB7379752.Type = 'AWS::DynamoDB::GlobalTable'; }), 'blocked'), ['protected-resource']);
   const moved = preflight(after => { const ledger = after[DATA].Resources!.LedgerB7379752; delete after[DATA].Resources!.LedgerB7379752; after[DATA].Resources!.TablesLedger1234ABCD = { ...ledger, Metadata: { 'aws:cdk:path': `${DATA}/Tables/Ledger/Resource` } }; });
   assert.ok(rules(moved, 'blocked').includes('protected-resource'), 'a moved construct path deletes the deployed resource');
+});
+
+test('the frozen Artifacts bucket and everything under its construct stay as deployed, tags aside (PR-11)', () => {
+  const artifacts = (after: Record<string, CfnTemplate>) => after[DATA].Resources!.Artifacts82DD59A1;
+  const lifecycle = preflight(after => { artifacts(after).Properties!.LifecycleConfiguration = { Rules: [{ Status: 'Enabled', ExpirationInDays: 1 }] }; });
+  assert.deepEqual(rules(lifecycle, 'blocked'), ['frozen-resource']);
+  assert.match(lifecycle.findings[0].message, /Artifacts is frozen \(it holds the version-pinned SdI TEST trust store.*\): AWS::S3::Bucket would be changed/);
+  assert.equal(decide(lifecycle, SHA, { ownerApproved: SHA }).deploy, false, 'not even the owner deploys it');
+  const policy = { Type: 'AWS::S3::BucketPolicy', Properties: { Bucket: { Ref: 'Artifacts82DD59A1' }, PolicyDocument: { Statement: [] } }, Metadata: { 'aws:cdk:path': `${DATA}/Artifacts/Policy/Resource` } };
+  const withPolicy = { [DATA]: { ...load('data.template.json') }, [APP]: load('app.template.json') };
+  withPolicy[DATA].Resources = { ...withPolicy[DATA].Resources, ArtifactsPolicy6E9058CC: policy };
+  assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.ArtifactsPolicy6E9058CC.Properties!.PolicyDocument.Statement.push({ Effect: 'Allow' }); }, {}, withPolicy), 'blocked'), ['frozen-resource'], 'its bucket policy is frozen too');
+  assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.ArtifactsPolicy6E9058CC; }, {}, withPolicy), 'blocked'), ['frozen-resource']);
+  const notification = preflight(after => { after[DATA].Resources!.ArtifactsNotifications1234ABCD = { Type: 'Custom::S3BucketNotifications', Properties: {}, Metadata: { 'aws:cdk:path': `${DATA}/Artifacts/Notifications/Resource` } }; });
+  assert.deepEqual(rules(notification, 'blocked'), ['frozen-resource'], 'a resource added under the construct changes it');
+  const pathless = preflight(after => { after[DATA].Resources!.ArtifactsPolicy6E9058CC = { Type: 'AWS::S3::BucketPolicy', Properties: {} }; });
+  assert.deepEqual(rules(pathless, 'blocked'), ['frozen-resource'], 'without path metadata the logical ID decides');
+  const sibling = preflight(after => { after[DATA].Resources!.ArtifactsReader1234ABCD = { Type: 'AWS::IAM::Role', Properties: {}, Metadata: { 'aws:cdk:path': `${DATA}/ArtifactsReader/Resource` } }; });
+  assert.deepEqual(rules(sibling, 'blocked'), [], 'a sibling construct with a similar name is not frozen');
+  const tagged = preflight(after => { artifacts(after).Properties!.Tags = [{ Key: 'CostCentre', Value: 'pilot' }]; });
+  assert.deepEqual(rules(tagged), ['data-stack'], 'a stack-wide tag needs the owner, like any Data change, but is not blocked');
+  const workspace = preflight(after => {
+    after[DATA].Resources!.Workspace2F8C78CC = { Type: 'AWS::S3::Bucket', Properties: { CorsConfiguration: { CorsRules: [{ AllowedMethods: ['POST'], AllowedOrigins: ['https://openfatture.com'] }] } }, DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain', Metadata: { 'aws:cdk:path': `${DATA}/Workspace/Resource` } };
+  });
+  assert.deepEqual(rules(workspace), ['data-stack'], 'a new bucket next to Artifacts is an owner-approved Data addition');
+});
+
+test('the Workspace upload origin is domain context: changing it needs --allow-domain-change (PR-11)', () => {
+  const workspace = { Type: 'AWS::S3::Bucket', Properties: { CorsConfiguration: { CorsRules: [{ AllowedMethods: ['POST'], AllowedOrigins: ['https://openfatture.com'] }] } }, DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain', Metadata: { 'aws:cdk:path': `${DATA}/Workspace/Resource` } };
+  const before = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') };
+  before[DATA].Resources = { ...before[DATA].Resources, Workspace2F8C78CC: workspace };
+  const dropped = preflight(after => { delete after[DATA].Resources!.Workspace2F8C78CC.Properties!.CorsConfiguration; }, {}, before);
+  assert.deepEqual(rules(dropped), ['domain-context', 'data-stack']);
+  assert.equal(decide(dropped, SHA, { ownerApproved: SHA }).deploy, false);
+  assert.equal(decide(dropped, SHA, { ownerApproved: SHA, allowDomainChange: true }).deploy, true);
+});
+
+test('frozen means "as deployed": a stack that was never deployed creates Artifacts without a finding (PR-11 review)', () => {
+  const fresh = preflight(() => {}, {}, { [DATA]: null, [APP]: null });
+  const after: Record<string, CfnTemplate> = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') };
+  const report = runPreflight({ domainName: 'openfatture.com', stacks: Object.keys(after).map(name => ({ name, before: null, after: after[name] })) });
+  assert.deepEqual(fresh.findings, [], 'nothing synthesized, nothing deployed');
+  assert.deepEqual(rules(report, 'blocked'), []);
+  assert.ok(!rules(report).includes('frozen-resource'));
+  assert.equal(decide(report, SHA, { ownerApproved: SHA }).deploy, true, 'a rebuild or a new account goes through deploy:prod');
+});
+
+test('a bucket policy, access point or notification on a Data bucket from outside its construct is blocked (PR-11 review)', () => {
+  const add = (resource: { Type: string; Properties: Record<string, unknown> }) => preflight(after => { after[APP].Resources!.Elsewhere1234ABCD = { Metadata: { 'aws:cdk:path': `${APP}/Elsewhere/Resource` }, ...resource }; });
+  const imported = { 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputRefArtifacts82DD59A14F4A635A' };
+  const policy = add({ Type: 'AWS::S3::BucketPolicy', Properties: { Bucket: imported, PolicyDocument: { Statement: [{ Effect: 'Allow', Principal: { AWS: 'arn:aws:iam::222222222222:root' }, Action: 's3:PutObject', Resource: '*' }] } } });
+  assert.deepEqual(rules(policy, 'blocked'), ['frozen-resource'], 'the imported Artifacts name resolves through the Data export');
+  assert.ok(rules(policy).includes('iam-privileged'), 'another account in a resource policy is privileged');
+  assert.equal(decide(policy, SHA, { ownerApproved: SHA }).deploy, false);
+  const archiveBucket = { 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputRefFiscalArchiveF2BE8571A480363E' };
+  for (const [type, properties] of [
+    ['AWS::S3::BucketPolicy', { Bucket: archiveBucket, PolicyDocument: { Statement: [] } }],
+    ['AWS::S3::AccessPoint', { Bucket: archiveBucket }],
+    ['AWS::S3::MultiRegionAccessPoint', { Regions: [{ Bucket: archiveBucket }] }],
+    ['Custom::S3BucketNotifications', { BucketName: archiveBucket, ServiceToken: 'arn:aws:lambda:eu-south-1:111111111111:function:x' }],
+  ] as const) {
+    assert.ok(rules(add({ Type: type, Properties: properties }), 'blocked').includes('protected-bucket-config'), `${type}: an export the fixtures do not list still names FiscalArchive`);
+  }
+  assert.ok(rules(add({ Type: 'AWS::S3::BucketPolicy', Properties: { Bucket: 'openfatture-prod-data-artifacts82dd59a1-1a2b3c', PolicyDocument: { Statement: [] } } }), 'blocked').includes('frozen-resource'), 'a literal generated name');
+  assert.deepEqual(rules(add({ Type: 'AWS::S3::BucketPolicy', Properties: { Bucket: 'example-bucket', PolicyDocument: { Statement: [] } } })), ['external-bucket-config']);
+  assert.deepEqual(rules(add({ Type: 'AWS::S3::BucketPolicy', Properties: { Bucket: { 'Fn::ImportValue': 'Other-Stack:Bucket' }, PolicyDocument: { Statement: [] } } })), ['external-bucket-config'], 'an unknown import');
+  const own = preflight(after => {
+    after[APP].Resources!.Web1234ABCD = { Type: 'AWS::S3::Bucket', Properties: {}, Metadata: { 'aws:cdk:path': `${APP}/Web/Resource` } };
+    after[APP].Resources!.WebPolicy1234ABCD = { Type: 'AWS::S3::BucketPolicy', Properties: { Bucket: { Ref: 'Web1234ABCD' }, PolicyDocument: { Statement: [{ Effect: 'Allow', Principal: { Service: 'cloudfront.amazonaws.com' }, Action: 's3:GetObject', Resource: { 'Fn::Join': ['', [{ 'Fn::GetAtt': ['Web1234ABCD', 'Arn'] }, '/*']] } }] } }, Metadata: { 'aws:cdk:path': `${APP}/Web/Policy/Resource` } };
+  });
+  assert.deepEqual(rules(own), [], 'an App bucket and its own policy, open to a service principal, are routine');
+});
+
+test('App grants on DataKey, FiscalArchive or Artifacts, or on every bucket or key, need the owner (deploy rule 4)', () => {
+  const grant = (Statement: unknown[]) => preflight(after => { after[APP].Resources!.WorkerPolicy1234ABCD = { Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'p', Roles: ['r'], PolicyDocument: { Statement } } }; });
+  const key = { 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputFnGetAttDataKey17AFBB84ArnCE2A1BC6' };
+  const archiveObjects = { 'Fn::Join': ['', [{ 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputFnGetAttFiscalArchiveF2BE8571ArnC9767541' }, '/audit/*']] };
+  const decrypt = grant([{ Effect: 'Allow', Action: ['kms:Decrypt', 'kms:GenerateDataKey*'], Resource: key }]);
+  assert.deepEqual(rules(decrypt), ['protected-data-grant']);
+  assert.match(decrypt.findings[0].message, /new grant on DataKey: deploy rule 4 reserves it to the owner/);
+  assert.equal(decrypt.appOnly, false);
+  assert.equal(decide(decrypt, SHA, { reviewed: SHA }).deploy, false);
+  assert.equal(decide(decrypt, SHA, { ownerApproved: SHA }).deploy, true);
+  assert.deepEqual(rules(grant([{ Effect: 'Allow', Action: 's3:PutObject', Resource: archiveObjects }])), ['protected-data-grant']);
+  assert.deepEqual(rules(grant([{ Effect: 'Allow', Action: 's3:GetObject', Resource: { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':s3:::*/*']] } }])), ['protected-data-grant'], 'every bucket');
+  assert.deepEqual(rules(grant([{ Effect: 'Allow', Action: 's3:GetObject', NotResource: 'arn:aws:s3:::example-bucket/*' }])), ['protected-data-grant']);
+  assert.deepEqual(rules(grant([{ Effect: 'Allow', Action: ['xray:PutTraceSegments'], Resource: '*' }, { Effect: 'Allow', Action: 's3:GetObject', Resource: 'arn:aws:s3:::example-bucket/*' }])), [], 'other services on * and a named bucket are routine');
+  assert.deepEqual(rules(grant([{ Effect: 'Deny', Action: 's3:*', Resource: archiveObjects }])), [], 'a Deny grants nothing');
+  // An unchanged grant is not new, even when CDK merges another statement into the same policy.
+  const before = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') };
+  before[APP].Resources!.WorkerPolicy1234ABCD = { Type: 'AWS::IAM::Policy', Properties: { PolicyDocument: { Statement: [{ Effect: 'Allow', Action: 'kms:Decrypt', Resource: key }] } } };
+  const merged = preflight(after => { after[APP].Resources!.WorkerPolicy1234ABCD.Properties!.PolicyDocument.Statement[0].Resource = [key, 'arn:aws:kms:eu-south-1:111111111111:key/1234']; }, {}, before);
+  assert.deepEqual(rules(merged), [], 'the DataKey element is unchanged; the merged one names another key');
+  const widened = preflight(after => { after[APP].Resources!.WorkerPolicy1234ABCD.Properties!.PolicyDocument.Statement[0].Action = ['kms:Decrypt', 'kms:Encrypt']; }, {}, before);
+  assert.deepEqual(rules(widened), ['protected-data-grant'], 'a new action on DataKey is a new grant');
+});
+
+test('IAM globs, wildcard resources and resource-policy principals', () => {
+  assert.ok(globMatches('sts:Assume*', 'sts:AssumeRole') && globMatches('STS:ASSUMEROL?', 'sts:AssumeRole') && globMatches('*', 'sts:AssumeRole'));
+  assert.ok(!globMatches('sts:AssumeRoleWith*', 'sts:AssumeRole') && !globMatches('s3.Get', 's3:Get'), 'dots are literal');
+  for (const element of ['*', 'arn:aws:s3:::*', 'arn:aws:s3:::openfatture-*/*', 'arn:aws:kms:eu-south-1:111111111111:key/*', 'arn:aws:*:*:*:*']) assert.ok(wildcardResource(element), element);
+  for (const element of ['arn:aws:s3:::example-bucket/*', 'arn:aws:kms:eu-south-1:111111111111:key/1234', 'arn:aws:sqs:eu-south-1:111111111111:*']) assert.ok(!wildcardResource(element), element);
+  const resourcePolicy = (Principal: unknown) => privilegedGrants({ Type: 'AWS::SNS::TopicPolicy', Properties: { PolicyDocument: { Statement: [{ Effect: 'Allow', Principal, Action: 'sns:Publish', Resource: '*' }] } } });
+  assert.equal(resourcePolicy({ Service: 'events.amazonaws.com' }).size, 0);
+  for (const principal of [{ AWS: 'arn:aws:iam::222222222222:root' }, { AWS: '*' }, '*', { Service: 'events.amazonaws.com', AWS: '*' }]) assert.equal(resourcePolicy(principal).size, 1, JSON.stringify(principal));
 });
 
 test('the saved cdk diff markers are enforced too', () => {

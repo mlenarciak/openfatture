@@ -1461,7 +1461,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 - **Retention** (SEC-10):
   - **live** fiscal originals, their receipts and received invoices are kept for **10 years** (art. 2220 c.c. / assessment terms, flagged [U] in [R:fatturapa-sdi-rules §16]) on the legal-obligation basis (GDPR art. 6(1)(c)). FiscalArchive retention is 11 years in governance mode;
   - **test artifacts, drafts, pre-send renders, voided documents and unsent finalized documents are never locked**; they live in `Workspace` under lifecycle rules;
-  - table exports expire after 90 days, so data deleted at closure disappears from backups within 90 days, as stated in the privacy notice;
+  - table exports expire after 90 days, so data deleted at closure disappears from backups in about 90 days, as stated in the privacy notice (an export is removed about 91 days after it is written: S3 lifecycle rules run at midnight UTC and asynchronously; ADR-0021);
   - audit records are kept 11 years.
 - **Account closure:**
   - offboarding (§2.1.9), then export everything (XML, PDF, CSV, JSON);
@@ -1661,7 +1661,7 @@ The journey is run by a pilot forfettario. No real personal data goes into the r
   - **Agents may deploy** a diff that touches only the App stack and web assets, after the preflight passes and the reviewer approves the saved diff. The script then answers CloudFormation's broadening prompt itself, and only for those App-only diffs, never for one in the fiscal-credential set below; for every other diff a human answers it after owner approval.
   - **Owner approval of the saved diff is required** for any change to the Data, Identity or SdiTest stacks, any Route 53 record, any Cognito setting, the sign-up gate, and any first enablement of a live transport (`arubaEnabled`).
   - **Also owner-approved** (PR-01 review, tightening the rule above):
-    - any App diff that CDK flags as security-broadening and that touches a fiscal-credential resource: the `openfatture/<stage>/aruba/<env>/*` secrets, `openfatture/<stage>/session-cookie-key`, their resource policies, and grants on `DataKey` or `FiscalArchive`;
+    - any App diff that CDK flags as security-broadening and that touches a fiscal-credential resource: the `openfatture/<stage>/aruba/<env>/*` secrets, `openfatture/<stage>/session-cookie-key`, their resource policies, and grants on `DataKey` or `FiscalArchive` (the preflight enforces the grants from PR-11 on, so the first App writer of `FiscalArchive` needs the owner);
     - every change to `arubaEnabled` or to a live-transport endpoint or configuration, including re-enabling after a disable, not only the first enablement.
   - **Never changed:** construct IDs of stateful resources, DynamoDB key schemas and immutable Cognito attributes of an existing pool. A different design means a new resource (as with `UsersV2`), and the preflight refuses any replacement. The SdI TEST trust pins change only through the reviewed, owner-approved rotation deploy (OPS-C, PR-06).
   - **A GSI PR deploys alone.** The next Data-stack deploy waits until the index is `ACTIVE`.
@@ -2778,7 +2778,8 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - an unknown-VAT event → quarantine plus an alarm.
 - **Tests:** ingest integration tests with fixtures; header assertions; the quarantine test.
 - **Docs:** "Ricevere fatture" guide skeleton.
-- **Deploy impact:** App code and grants. `Artifacts` is untouched.
+- **Deploy impact:** App code and grants. `Artifacts` is untouched. The grants on `FiscalArchive` and the `DataKey` need the owner's approval (deploy rule 4, enforced by the preflight since PR-11).
+- **Precondition (PR-11 review):** `Workspace` accepts browser uploads only from `https://<domainName>` (ADR-0021). Before the upload UI ships, redirect the App's `cloudfront.net` host to the domain, or show a clear error there; without a custom domain there is no upload origin at all.
 - **Addresses:** SEC-04, SEC-11, API-08.
 
 ---
