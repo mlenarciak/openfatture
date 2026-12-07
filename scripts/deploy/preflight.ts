@@ -90,8 +90,9 @@ const DATA_PLANE: Record<string, string[]> = {
 };
 // Secrets Manager holds the fiscal-credential secrets of deploy rule 4 (session cookie key, Aruba credentials): any grant on it needs the owner (PR-19).
 const CONTROL_PLANE = new Set(['cloudformation', 'cognito-identity', 'cognito-idp', 'iam', 'organizations', 'route53', 'route53domains', 'secretsmanager', ...Object.keys(DATA_PLANE)]);
-/** Managed policies a new Lambda role may attach without the owner. */
-const ROUTINE_MANAGED_POLICY = /:iam::aws:policy\/service-role\/AWSLambda(?:Basic|VPCAccess)ExecutionRole"[\]}]*$/;
+/** Managed policies a new Lambda role may attach without the owner: exactly these ARNs, in any partition (PR-19: anchored, so an `Fn::If` or `Fn::Select` that merely ends with one is not routine). */
+const ROUTINE_MANAGED_POLICY = /^arn:(?:aws[a-z-]*|\u0001):iam::aws:policy\/service-role\/AWSLambda(?:Basic|VPCAccess)ExecutionRole$/;
+const routineManagedPolicy = (arn: unknown) => ROUTINE_MANAGED_POLICY.test(builtText(arn));
 /** Custom resources run arbitrary handler code at deploy time; only the web asset deployment is routine. */
 const ROUTINE_CUSTOM_RESOURCES = new Set(['Custom::CDKBucketDeployment']);
 const RESOURCE_FIELDS = ['Type', 'Properties', 'DeletionPolicy', 'UpdateReplacePolicy', 'Condition', 'DependsOn'];
@@ -196,7 +197,7 @@ export function privilegedGrants(resource: CfnResource | undefined): Set<string>
     }
   };
   statements(resource?.Properties);
-  for (const arn of list(resource?.Properties?.ManagedPolicyArns)) if (!ROUTINE_MANAGED_POLICY.test(canonical(arn))) grants.add(`managed policy ${canonical(arn)}`);
+  for (const arn of list(resource?.Properties?.ManagedPolicyArns)) if (!routineManagedPolicy(arn)) grants.add(`managed policy ${canonical(arn)}`);
   return grants;
 }
 
@@ -536,7 +537,7 @@ function userPoolSurface(stack: string, id: string, old: CfnResource | undefined
 /** Unknown text inside a built string: an intrinsic or a `${…}` the preflight cannot evaluate. */
 const UNKNOWN = '\u0001';
 /** The text a `Fn::Join` or `Fn::Sub` builds, with UNKNOWN for whatever only CloudFormation can evaluate. */
-function builtText(value: unknown): string {
+export function builtText(value: unknown): string {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return UNKNOWN;
   const intrinsic = value as Record<string, unknown>;
@@ -564,26 +565,40 @@ export function secretReferences(value: unknown, found = new Set<string>()): Set
   else if (value && typeof value === 'object') {
     const intrinsic = value as Record<string, unknown>;
     const built = intrinsic['Fn::Join'] !== undefined || intrinsic['Fn::Sub'] !== undefined;
-    if (built && SECRET_REFERENCE.test(builtText(value))) found.add(canonical(value));
+    // Also with the unknown parts left out: `{{resol` + an intrinsic that yields '' + `ve:…` is still a reference.
+    const text = built ? builtText(value) : '';
+    if (built && (SECRET_REFERENCE.test(text) || SECRET_REFERENCE.test(text.replaceAll(UNKNOWN, '')))) found.add(canonical(value));
     else for (const item of Object.values(value)) secretReferences(item, found);
   }
   return found;
 }
-/** A policy document with an Allow that may use Secrets Manager (an action of it, `*`, a service wildcard or NotAction). */
-const readsSecrets = (document: unknown) => (list((document as { Statement?: unknown })?.Statement) as Array<Record<string, unknown>>)
-  .some(statement => statement && statement.Effect !== 'Deny' && (statement.NotAction !== undefined || list(statement.Action).some(action => typeof action !== 'string' || /^(?:\*|secretsmanager:.*|secretsmanager\*.*)$/i.test(action))));
+/**
+ * A policy document with an Allow that may use Secrets Manager (an action of it, `*`, a service wildcard or NotAction).
+ * A document, statement or action the preflight cannot read (an intrinsic, a malformed value) counts as one.
+ */
+function readsSecrets(document: unknown): boolean {
+  if (!document || typeof document !== 'object' || intrinsic(document)) return true;
+  const statements = (document as { Statement?: unknown }).Statement;
+  if (intrinsic(statements)) return true;
+  return list(statements).some(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item) || intrinsic(item)) return true;
+    const statement = item as Record<string, unknown>;
+    return statement.Effect !== 'Deny' && (statement.NotAction !== undefined || list(statement.Action).some(action => typeof action !== 'string' || /^(?:\*|secretsmanager:.*|secretsmanager\*.*)$/i.test(action)));
+  });
+}
 /**
  * The roles of a template that may read secrets, by logical ID, or `all` when a policy that may read them is attached
  * to a role the preflight cannot name (a literal role name, an intrinsic): it then fails closed.
  */
 function secretRoles(resources: Record<string, CfnResource>): Set<string> | 'all' {
   const roles = new Set<string>();
-  const managed = new Set(Object.entries(resources).filter(([, resource]) => resource.Type === 'AWS::IAM::ManagedPolicy' && readsSecrets(resource.Properties?.PolicyDocument)).map(([id]) => id));
+  // Managed policies of this template known not to read secrets; any other Ref (a parameter, another type) may.
+  const harmless = new Set(Object.entries(resources).filter(([, resource]) => resource.Type === 'AWS::IAM::ManagedPolicy' && !readsSecrets(resource.Properties?.PolicyDocument)).map(([id]) => id));
   for (const [id, resource] of Object.entries(resources)) {
     if (resource.Type === 'AWS::IAM::Role') {
-      const inline = list(resource.Properties?.Policies).some((policy: any) => readsSecrets(policy?.PolicyDocument));
-      // A managed policy of this template that may read secrets, or any other than the routine Lambda execution policies.
-      const attached = list(resource.Properties?.ManagedPolicyArns).some(arn => (arn && typeof arn === 'object' && 'Ref' in arn) ? managed.has(String((arn as { Ref: unknown }).Ref)) : !ROUTINE_MANAGED_POLICY.test(canonical(arn)));
+      const policies = resource.Properties?.Policies;
+      const inline = intrinsic(policies) || list(policies).some((policy: any) => !policy || typeof policy !== 'object' || intrinsic(policy) || readsSecrets(policy.PolicyDocument));
+      const attached = intrinsic(resource.Properties?.ManagedPolicyArns) || list(resource.Properties?.ManagedPolicyArns).some(arn => (arn && typeof arn === 'object' && 'Ref' in arn) ? !harmless.has(String((arn as { Ref: unknown }).Ref)) : !routineManagedPolicy(arn));
       if (inline || attached) roles.add(id);
     }
     if (['AWS::IAM::Policy', 'AWS::IAM::ManagedPolicy'].includes(resource.Type) && readsSecrets(resource.Properties?.PolicyDocument)) {

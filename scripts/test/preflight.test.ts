@@ -405,6 +405,14 @@ test('App changes through custom resources or privileged IAM grants need the own
     assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, Fn: env({ KEY: value }) }); })), ['fiscal-credential'], JSON.stringify(value));
   }
   assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, Fn: env({ KEY: '{{resolve:ssm:/openfatture/plain}}' }) }); })), [], 'a plain SSM parameter is no secret');
+  // Round 3: a reference split inside its own token, and managed policies or documents the preflight cannot read.
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, Fn: env({ KEY: { 'Fn::Join': ['', ['{{resol', { 'Fn::Select': [0, ['']] }, 've:secretsmanager:x}}']] } }) }); })), ['fiscal-credential']);
+  const select = { 'Fn::Select': [0, ['arn:aws:iam::aws:policy/SecretsManagerReadWrite', 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole']] };
+  const decoy = { ...plain, Properties: { ...plain.Properties, ManagedPolicyArns: [select] } };
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { Plain: decoy, New: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['Plain', 'Arn'] } } } }); })).sort(), ['fiscal-credential', 'iam-privileged'], 'an Fn::Select that merely ends with the execution policy');
+  assert.deepEqual(reads({ Plain: { ...plain, Properties: { ...plain.Properties, ManagedPolicyArns: [{ Ref: 'PolicyArnParameter' }] } } }), ['fiscal-credential'], 'a Ref to something other than a harmless managed policy');
+  assert.deepEqual(reads({ Plain: { ...plain, Properties: { ...plain.Properties, Policies: [{ PolicyName: 'P', PolicyDocument: { 'Fn::If': ['C', { Statement: [{ Effect: 'Allow', Action: 'secretsmanager:GetSecretValue', Resource: '*' }] }, { Statement: [] }] } }] } } }), ['fiscal-credential'], 'an inline document built by Fn::If');
+  assert.deepEqual(reads({ Named: { Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [{ Ref: 'Plain' }], PolicyDocument: { Statement: { 'Fn::If': ['C', [{ Effect: 'Allow', Action: 'secretsmanager:GetSecretValue', Resource: '*' }], []] } } } } }), ['fiscal-credential'], 'statements built by Fn::If');
   assert.ok(controlPlaneAction('cognito-idp:AdminCreateUser') && controlPlaneAction('Dynamodb:Update*') && controlPlaneAction('*:*'));
   assert.ok(!controlPlaneAction('dynamodb:GetItem') && !controlPlaneAction('s3:PutObject') && !controlPlaneAction('lambda:InvokeFunction') && !controlPlaneAction('ses:SendEmail'));
 });
