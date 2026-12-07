@@ -6,7 +6,7 @@ import { consentIpHasher, hmacIp } from '../src/consent-ip.js';
 import { consentKey, consentPut, dynamoConsents, MemoryConsents } from '../src/repo/consents.js';
 import { MemoryStore } from '../src/store.js';
 import { generateApiKey } from '../src/v1/api-key-format.js';
-import { consentStatus, CURRENT_LEGAL_VERSIONS } from '../src/v1/consents.js';
+import { consentStatus, consentStatusSchema, CURRENT_LEGAL_VERSIONS } from '../src/v1/consents.js';
 import { PROBLEM_CATALOG } from '../src/v1/errors/catalog.js';
 import { problemSchema } from '../src/v1/errors/problem.js';
 import legal from '../../../legal/legal.json';
@@ -118,13 +118,18 @@ describe('/v1/me/consents', () => {
     expect(CURRENT_LEGAL_VERSIONS).toEqual({ terms: CURRENT.terms_version, privacy: CURRENT.privacy_version, onerous_clauses: CURRENT.terms_version });
   });
 
-  it('skips a record whose time cannot be read, and serves a readable one as an ISO instant', () => {
-    const status = consentStatus([
-      { document: 'terms', version: '2026-12-07', accepted_at: 'not a date', source: 'api' },
-      { document: 'privacy', version: '2026-12-07', accepted_at: '', source: 'api' },
-      { document: 'onerous_clauses', version: '2026-12-07', accepted_at: '2026-12-07T10:15:00Z', source: 'sign_up' },
-    ], { terms: '2026-12-07', privacy: '2026-12-07', onerous_clauses: '2026-12-07' });
-    expect(status.documents.map(document => [document.document, document.accepted_version, document.accepted_at])).toEqual([['terms', null, null], ['privacy', null, null], ['onerous_clauses', '2026-12-07', '2026-12-07T10:15:00.000Z']]);
+  it('counts a record whose time it cannot serve, with no time, and serves a readable one as an ISO instant', () => {
+    const current = { terms: '2026-12-07', privacy: '2026-12-07', onerous_clauses: '2026-12-07' };
+    for (const unreadable of ['not a date', '', '0', '+010000-01-01T00:00:00Z', '9999-12-31T23:00:00-05:00']) {
+      const status = consentStatus([
+        { document: 'terms', version: '2026-12-07', accepted_at: unreadable, source: 'api' },
+        { document: 'privacy', version: '2026-12-07', accepted_at: '2026-12-07T11:15:00+01:00', source: 'sign_up' },
+        { document: 'onerous_clauses', version: '2026-12-07', accepted_at: '2026-12-07T10:15:00Z', source: 'sign_up' },
+      ], current);
+      // The record cannot be written again, so dropping it would ask the user forever; and the response stays valid.
+      expect(consentStatusSchema.parse(status).action_required, unreadable).toBe(false);
+      expect(status.documents.map(document => [document.document, document.accepted_version, document.accepted_at])).toEqual([['terms', '2026-12-07', null], ['privacy', '2026-12-07', '2026-12-07T10:15:00.000Z'], ['onerous_clauses', '2026-12-07', '2026-12-07T10:15:00.000Z']]);
+    }
   });
 
   it('reads the version in force when it is recorded, else the latest one, per document', () => {

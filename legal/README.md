@@ -66,7 +66,7 @@ Review is recorded per document by setting `reviewed` to `true` in a pull reques
 - the names and durations of Amazon Cognito's sign-in cookies;
 - whether those cookies count as the controller's technical cookies.
 
-**Retention of fiscal originals.** At least 10 years under art. 2220 c.c. and art. 39 d.P.R. 633/1972 (which refers to art. 22 d.P.R. 600/1973), with an 11-year lock, then a scheduled deletion. Only the 10-year term is flagged unverified in roadmap §5.6. Deletion before the end of the period is a drafting choice for the lawyer: on the user's written request (terms §11.4, art. 17 GDPR) or the customer's written instruction (DPA §11, art. 28(3)(g) GDPR), through the break-glass erasure (roadmap §5.6, amended in PR-24); the texts recommend exporting first but do not require it.
+**Retention of fiscal originals.** At least 10 years under art. 2220 c.c. and art. 39 d.P.R. 633/1972 (which refers to art. 22 d.P.R. 600/1973), with an 11-year lock, then a scheduled deletion. Only the 10-year term is flagged unverified in roadmap §5.6. Deletion before the end of the period is a drafting choice for the lawyer: on the user's written request (terms §11.4; art. 17 GDPR where the data is personal, otherwise a commitment of the terms) or the customer's written instruction (DPA §11, art. 28(3)(g) GDPR), through the break-glass erasure (roadmap §5.6, amended in PR-24); the texts recommend exporting first but do not require it.
 
 ## Changing a text
 

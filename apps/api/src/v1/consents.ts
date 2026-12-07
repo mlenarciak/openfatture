@@ -56,14 +56,21 @@ export const consentStatusSchema = z.object({
  * Per document: the current version when it is recorded, else the latest recorded one. A record counts by its version:
  * a version is dated no later than the day it goes live (the deploy refuses a later date, infra/src/legal.ts), and a
  * sign-up cannot declare one dated after its day. One declared between a version's date and its deploy counts once
- * that version is live, which is why a version is deployed on its date (legal/README.md). A record whose time cannot be
- * read is skipped rather than served.
+ * that version is live, which is why a version is deployed on its date (legal/README.md). A record whose time the
+ * response could not carry still counts, with no time: it cannot be recorded again (the first acceptance is kept).
  */
+/** `value` as the response's ISO instant, or null when it is not one (a record written outside this API). */
+function servedInstant(value: unknown): string | null {
+  if (!z.iso.datetime({ offset: true }).safeParse(value).success) return null;
+  const instant = new Date(value as string).toISOString();
+  return z.iso.datetime().safeParse(instant).success ? instant : null;
+}
+
 export function consentStatus(records: readonly ConsentRecord[], current: Readonly<Record<ConsentDocument, string>> = CURRENT_LEGAL_VERSIONS): z.output<typeof consentStatusSchema> {
   const documents = CONSENT_DOCUMENTS.map(document => {
-    const own = records.filter(record => record.document === document && !Number.isNaN(Date.parse(record.accepted_at))).sort((a, b) => a.version.localeCompare(b.version));
+    const own = records.filter(record => record.document === document).sort((a, b) => a.version.localeCompare(b.version));
     const accepted = own.find(record => record.version === current[document]) ?? own.at(-1);
-    return { document, current_version: current[document], accepted_version: accepted?.version ?? null, accepted_at: accepted ? new Date(accepted.accepted_at).toISOString() : null, up_to_date: accepted?.version === current[document] };
+    return { document, current_version: current[document], accepted_version: accepted?.version ?? null, accepted_at: accepted ? servedInstant(accepted.accepted_at) : null, up_to_date: accepted?.version === current[document] };
   });
   return { object: 'consent_status', documents, action_required: documents.some(document => !document.up_to_date) };
 }

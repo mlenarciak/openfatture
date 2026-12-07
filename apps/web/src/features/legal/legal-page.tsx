@@ -14,16 +14,19 @@ const FIELD_LABELS: Record<string, MessageKey> = {
   'controller.email': 'legal.fields.email', 'controller.dpo': 'legal.fields.dpo',
 };
 
-interface Text { url: string; attempt: number; source?: string; failed?: boolean }
+interface Text { url: string; attempt: number; source?: string; failed?: boolean; gone?: boolean }
 
-/** The text at `url`: undefined source while it loads; fetched again when the language changes or `attempt` grows. */
+/**
+ * The text at `url`: undefined source while it loads; fetched again when the language changes or `attempt` grows.
+ * `gone`: the version is no longer served (a deploy published a newer one), so only a reload can show a text.
+ */
 function useText(url: string, attempt: number): Text {
   const [text, setText] = useState<Text>({ url, attempt });
   useEffect(() => {
     let current = true;
     fetch(url, { cache: 'no-cache' })
-      .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.text(); })
-      .then(source => { if (current) setText({ url, attempt, source }); }, () => { if (current) setText({ url, attempt, failed: true }); });
+      .then(response => { if (!response.ok) throw response.status; return response.text(); })
+      .then(source => { if (current) setText({ url, attempt, source }); }, (status: unknown) => { if (current) setText({ url, attempt, failed: true, gone: status === 403 || status === 404 }); });
     return () => { current = false; };
   }, [url, attempt]);
   return text.url === url && text.attempt === attempt ? text : { url, attempt };
@@ -52,7 +55,7 @@ export function LegalDocumentPage({ document }: { document: LegalDocument }) {
       <h1 ref={title} tabIndex={-1}>{heading}</h1>
       <p className="legal-version">{t('legal.version', { date: date(info.version, 'long') })}</p>
       {!info.reviewed && <Alert className="legal-draft" role="note"><FileWarning /><AlertTitle>{t('legal.draft.title')}</AlertTitle><AlertDescription>{t('legal.draft.detail')}</AlertDescription></Alert>}
-      {text.failed ? <><Alert variant="destructive" className="legal-unavailable"><AlertTitle>{t('legal.unavailable')}</AlertTitle></Alert><Button variant="outline" onClick={() => { setAttempt(attempt + 1); title.current?.focus(); }}>{t('common.retry')}</Button></>
+      {text.failed ? <><Alert variant="destructive" className="legal-unavailable"><AlertTitle>{t('legal.unavailable')}</AlertTitle></Alert><Button variant="outline" onClick={() => { if (text.gone) { window.location.reload(); return; } setAttempt(attempt + 1); title.current?.focus(); }}>{t('common.retry')}</Button></>
         : text.source === undefined ? <p role="status">{t('legal.loading')}</p>
         : <MarkdownBlocks blocks={body} placeholder={placeholder} tableLabel={section => t('legal.table', { section: section || heading })} />}
     </article>

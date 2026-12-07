@@ -64,6 +64,16 @@ test('replacing or deleting a protected resource is blocked, even with owner app
       const rotated = preflight(after => { after[APP] = withSecret(after[APP]!, secret(64)); after[APP]!.Resources!.ConsentIpKeyWriter1234ABCD = { Type: writer, Properties: { SecretId: secretId } }; }, {}, secretBefore);
       assert.deepEqual(rules(rotated, 'blocked'), ['protected-secret-value'], `${writer} ${JSON.stringify(secretId)}`);
     }
+    // Mixed shapes: a reference to another secret next to the key's name resolves, in CloudFormation, to the key.
+    for (const secretId of [
+      { 'Fn::Select': [1, [{ Ref: 'OtherSecret1234ABCD' }, 'openfatture/prod/consent-ip-key']] },
+      { 'Fn::Join': ['', ['openfatture/prod/consent-ip-key', { 'Fn::Select': [1, [{ Ref: 'OtherSecret1234ABCD' }, '']] }]] },
+      { 'Fn::Sub': ['arn:aws:secretsmanager:eu-south-1:000000000000:secret:${Name}', { Name: { 'Fn::Select': [1, [{ Ref: 'OtherSecret1234ABCD' }, 'openfatture/prod/consent-ip-key']] } }] },
+      { 'Fn::Select': [0, [{ Ref: 'OtherSecret1234ABCD' }, 'some/other/name']] },
+    ]) {
+      const mixed = preflight(after => { after[APP] = withSecret(after[APP]!, secret(64)); after[APP]!.Resources!.OtherSecret1234ABCD = secret(32, 'other'); after[APP]!.Resources!.Writer1234ABCD = { Type: writer, Properties: { SecretId: secretId } }; }, {}, secretBefore);
+      assert.deepEqual(rules(mixed, 'blocked'), ['protected-secret-value'], `${writer} ${JSON.stringify(secretId)}`);
+    }
     // An unprotected secret of the same stack may rotate.
     const other = preflight(after => { after[APP]!.Resources!.OtherSecret1234ABCD = secret(32, 'other'); after[APP]!.Resources!.OtherWriter1234ABCD = { Type: writer, Properties: { SecretId: { Ref: 'OtherSecret1234ABCD' } } }; });
     assert.ok(!rules(other, 'blocked').includes('protected-secret-value'), writer);
@@ -76,6 +86,13 @@ test('replacing or deleting a protected resource is blocked, even with owner app
   assert.ok(rules(grant(['secretsmanager:PutSecretValue', 'secretsmanager:UpdateSecret'], { Ref: 'ConsentIpKey9884D9B9' }), 'owner').includes('protected-data-grant'));
   assert.ok(rules(grant(['secretsmanager:*'], '*'), 'owner').includes('protected-data-grant'));
   assert.ok(rules(grant(['secretsmanager:RotateSecret'], 'arn:aws:secretsmanager:eu-south-1:000000000000:secret:*'), 'owner').includes('protected-data-grant'));
+  // By its full ARN (Secret.fromSecretCompleteArn) or an Fn::Sub ARN: the fixed name gives it away.
+  assert.ok(rules(grant(['secretsmanager:GetSecretValue'], 'arn:aws:secretsmanager:eu-south-1:000000000000:secret:openfatture/prod/consent-ip-key-AbCdEf'), 'owner').includes('protected-data-grant'));
+  assert.ok(rules(grant(['secretsmanager:PutSecretValue'], { 'Fn::Sub': 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:openfatture/prod/consent-ip-key-AbCdEf' }), 'owner').includes('protected-data-grant'));
+  // Another secret by name (CDK's `-??????` suffix), or an action that takes no resource, reaches no protected secret.
+  assert.ok(!rules(grant(['secretsmanager:GetSecretValue'], 'arn:aws:secretsmanager:eu-south-1:000000000000:secret:openfatture/prod/other/key-??????'), 'owner').includes('protected-data-grant'));
+  assert.ok(!rules(grant(['secretsmanager:ListSecrets', 'secretsmanager:GetRandomPassword'], '*'), 'owner').includes('protected-data-grant'));
+  assert.ok(rules(grant(['secretsmanager:GetSecretValue'], 'arn:aws:secretsmanager:eu-south-1:000000000000:secret:openfatture/prod/*'), 'owner').includes('protected-data-grant'));
   const moved = preflight(after => { const ledger = after[DATA].Resources!.LedgerB7379752; delete after[DATA].Resources!.LedgerB7379752; after[DATA].Resources!.TablesLedger1234ABCD = { ...ledger, Metadata: { 'aws:cdk:path': `${DATA}/Tables/Ledger/Resource` } }; });
   assert.ok(rules(moved, 'blocked').includes('protected-resource'), 'a moved construct path deletes the deployed resource');
 });
