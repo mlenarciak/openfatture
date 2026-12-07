@@ -3,7 +3,7 @@ import { when, type Item, type KeyValueStore } from '@openfatture/storage';
 import { DynamoKV } from '@openfatture/storage/dynamo';
 import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/dynamo-local';
 import { FORFETTARIO_DEFAULTS, isSyntheticProfile, rulePackFor, todayInRome } from '@openfatture/domain';
-import { accountScope, creationIdempotencyKey, keys, membershipItems, operatorFlagsKey, tenantScope } from '../src/repo/index.js';
+import { accountCreationGuardKey, accountScope, creationIdempotencyKey, keys, membershipItems, operatorFlagsKey, tenantScope } from '../src/repo/index.js';
 import { PROBLEM_CATALOG } from '../src/v1/errors/catalog.js';
 import { harness, NOW, pathF, PERSON } from './support/companies.js';
 
@@ -77,6 +77,7 @@ describe('POST /v1/companies: the §4.7 transaction', () => {
     // The fingerprint is of the request as created: defaults spelled out are the same request.
     const spelled = await post(pathF({ profile: { forfettario: { ...FORFETTARIO_DEFAULTS, inps_recharge: { enabled: true, rate: '4.00' } } }, sandbox_only: false }), 'onboarding-1');
     expect([spelled.statusCode, spelled.headers['idempotent-replayed'], spelled.json().id]).toEqual([201, 'true', first.json().id]);
+    expect((await post(pathF({ display_name: 'Giulia Esempio' }), 'onboarding-1')).headers['idempotent-replayed']).toBe('true');
   });
 
   it('replays a session\'s creation whatever accounts it holds since, but never to a user who lost the company', async () => {
@@ -175,6 +176,7 @@ describe('POST /v1/companies: the §4.7 transaction', () => {
     problem(await call({ url: '/v1/companies', headers: as('alice') }), 'account_required');
     const intoBob = await create('alice', pathF({ account: other.account }));
     expect(intoBob.account).toBe(other.account);
+    expect((await call({ url: '/v1/me', headers: as('alice') })).json().memberships.companies.find((entry: { id: string }) => entry.id === intoBob.id).role).toBe('admin');
     // An account admin is admin on the account's companies, without a company membership.
     expect((await call({ url: `/v1/companies/${other.id}`, headers: as('alice') })).statusCode).toBe(200);
     // An account admin of someone else's account who owns none onboards her own business in her own account (§2.1.2).
@@ -284,6 +286,8 @@ describe('fiscal profiles per mode (SEC-02)', () => {
     problem(await call({ method: 'POST', url: '/v1/company/profile/test/reset_from_live', headers: session('test') }), 'live_credentials_required');
     const reset = await call({ method: 'POST', url: '/v1/company/profile/test/reset_from_live', headers: session('live') });
     expect([reset.statusCode, reset.json().livemode, reset.json().version, reset.json().profile]).toEqual([200, false, 3, live.profile]);
+    // Again, with nothing to copy: no new version.
+    expect((await call({ method: 'POST', url: '/v1/company/profile/test/reset_from_live', headers: session('live') })).json().version).toBe(3);
     const changed = await patch(as(key({ account: company.account, company: company.id }, 'live')), undefined, { contacts: { email: 'nuova@example.invalid' } });
     expect([changed.statusCode, changed.json().livemode, changed.json().profile.contacts.email]).toEqual([200, true, 'nuova@example.invalid']);
   });
@@ -430,6 +434,95 @@ describe('companies and settings', () => {
     await kv.put({ ...meta, tenant: { account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', company: company.id, mode: 'shared' } });
     expect(await repository.companyRecord(company.id)).toBeUndefined();
     expect(await repository.companyRecord('cmp_bad')).toBeUndefined();
+  });
+});
+
+describe('edges of creation, sandboxes and memberships', () => {
+  it('takes over a creation guard left by an account the user no longer owns', async () => {
+    const { call, as, create, repository } = setup();
+    const first = await create('gus');
+    const scope = tenantScope({ account: first.account, company: first.id, mode: 'live' });
+    const removal = repository.unitOfWork(scope, { type: 'user', subject: 'gus' }, { administer: 'account' });
+    for (const key of [keys.accountMember(scope, 'gus'), keys.membership('gus', accountScope(first.account))]) removal.delete(key);
+    await removal.commit({ event: { type: 'company.updated', object: { object: 'company', id: first.id } }, audit: { action: 'account.member.remove', target: 'gus' } });
+    const again = await call({ method: 'POST', url: '/v1/companies', headers: as('gus'), payload: pathF() });
+    expect([again.statusCode, again.json().account === first.account]).toEqual([201, false]);
+  });
+
+  it('makes an account admin who creates in someone else\'s account the company\'s admin, never its owner', async () => {
+    const { call, as, create, repository } = setup();
+    const bob = await create('bob');
+    const scope = tenantScope({ account: bob.account, company: bob.id, mode: 'live' });
+    const unit = repository.unitOfWork(scope, { type: 'user', subject: 'bob' }, { administer: 'account' });
+    for (const item of membershipItems(accountScope(bob.account), 'nina', 'account_admin', NOW.toISOString())) unit.put(item);
+    await unit.commit({ event: { type: 'company.updated', object: { object: 'company', id: bob.id } }, audit: { action: 'account.member.add', target: 'nina' } });
+    const made = await create('nina', pathF({ account: bob.account, display_name: 'Per Bob' }));
+    const me = (await call({ url: '/v1/me', headers: as('nina') })).json();
+    expect(me.memberships.companies).toEqual([expect.objectContaining({ id: made.id, role: 'admin' })]);
+  });
+
+  it('reads /v1 memberships only, beside the legacy /api items under USER#', async () => {
+    const { call, as, create, kv } = setup();
+    await create('lena');
+    await kv.put({ pk: 'USER#lena', sk: 'MEMBERSHIP#company_demo', role: 'admin' });
+    expect((await call({ url: '/v1/me', headers: as('lena') })).json().memberships.accounts).toHaveLength(1);
+    expect((await call({ method: 'POST', url: '/v1/companies', headers: as('lena'), payload: pathF({ display_name: 'Seconda' }) })).statusCode).toBe(201);
+  });
+
+  it('lists only accounts whose own member item confirms the user\'s role', async () => {
+    const { call, as, create, kv } = setup();
+    const bob = await create('bob');
+    // A mirror without its MEMBER# item (stale, or planted) changes nothing.
+    await kv.put(membershipItems(accountScope(bob.account), 'vic', 'account_owner', NOW.toISOString()).find(item => item.pk.startsWith('USER#'))!);
+    expect((await call({ url: '/v1/companies', headers: as('vic') })).json()).toEqual({ object: 'list', data: [], has_more: false, next_cursor: null });
+  });
+
+  it('keeps a sandbox\'s members in both directions, its tax code synthetic, and its creation out of live', async () => {
+    const { call, as, create, join, key, repository } = setup();
+    const sandbox = await create('dev', { sandbox_only: true, preset: 'srl' });
+    await join(sandbox, 'sam', 'member');
+    expect((await call({ url: '/v1/me', headers: as('sam') })).json().memberships.companies).toEqual([expect.objectContaining({ id: sandbox.id, role: 'member' })]);
+    // A live key reads its account's sandbox through both routes; a session that asks for live is refused.
+    const liveKey = key({ account: sandbox.account }, 'live');
+    expect((await call({ url: '/v1/company', headers: as(liveKey, { 'openfatture-company': sandbox.id }) })).statusCode).toBe(200);
+    problem(await call({ url: `/v1/companies/${sandbox.id}`, headers: as('dev', { 'openfatture-mode': 'live' }) }), 'sandbox_only');
+    // An 11-digit tax code outside the synthetic range is refused like a real partita IVA.
+    const digits = `${PERSON.vat_number.slice(0, 7)}001`.split('').map(Number);
+    const sum = digits.reduce((total, digit, index) => total + (index % 2 ? (digit * 2 > 9 ? digit * 2 - 9 : digit * 2) : digit), 0);
+    const outside = `${digits.join('')}${(10 - sum % 10) % 10}`;
+    const patched = await call({ method: 'PATCH', url: '/v1/company/profile', headers: as('dev', { 'openfatture-company': sandbox.id, 'openfatture-mode': 'test' }), payload: { identity: { tax_code: outside } } });
+    expect(problem(patched, 'validation_failed').errors).toEqual([expect.objectContaining({ code: 'sandbox_identity_synthetic' })]);
+    // A unit that creates a sandbox writes nothing live reads.
+    const fresh = tenantScope({ account: sandbox.account, company: `cmp_${'0'.repeat(25)}3`, mode: 'test' });
+    const live = tenantScope({ ...fresh, mode: 'live' });
+    const unit = repository.unitOfWork(fresh, { type: 'user', subject: 'dev' }, { administer: 'account' })
+      .put({ ...keys.entity(live, 'SER', 'ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF'), tenant: { account: live.account, company: live.company, mode: 'live' } }, { when: when.itemAbsent })
+      .put({ ...keys.company(fresh), tenant: { account: fresh.account, company: fresh.company, mode: 'shared' }, object: 'company', id: fresh.company, account: fresh.account, sandbox_only: true, live_status: 'inactive', vat_verification: { state: 'unverified' } }, { when: when.itemAbsent });
+    await expect(unit.commit({ event: { type: 'company.created', object: { object: 'company' } }, audit: { action: 'x', target: 'y' } })).rejects.toThrow(/no live partition/);
+  });
+
+  it('puts a creation\'s records once, as exactly the records of that creation', async () => {
+    const { create, repository } = setup();
+    const company = await create('alice');
+    const fresh = tenantScope({ account: company.account, company: `cmp_${'0'.repeat(25)}4`, mode: 'live' });
+    const alice = { type: 'user', subject: 'alice' } as const;
+    const nowSeconds = Math.floor(NOW.getTime() / 1000);
+    const commit = { event: { type: 'company.created' as const, object: { object: 'company' } }, audit: { action: 'x', target: 'y' } };
+    const creating = () => repository.unitOfWork(fresh, alice, { administer: 'account' }).put({ ...keys.company(fresh), tenant: { account: fresh.account, company: fresh.company, mode: 'shared' }, object: 'company', id: fresh.company, account: fresh.account, sandbox_only: false, live_status: 'inactive', vat_verification: { state: 'unverified' } }, { when: when.itemAbsent });
+    const record = (extra: object, condition = when.or(when.itemAbsent, { op: 'le', attr: 'ttl', value: nowSeconds })) => ({ put: { ...creationIdempotencyKey({ subject: 'alice' }, 'POST', '/v1/companies', 'k'), state: 'done', status: 201, resource_id: fresh.company, fingerprint: 'f', created: NOW.toISOString(), ttl: nowSeconds + 72 * 3600, ...extra }, when: condition });
+    // Over a record that has not expired, for another company, or with other attributes: refused.
+    await expect(creating().commit({ ...commit, idempotency: record({}, when.or(when.itemAbsent, { op: 'le', attr: 'ttl', value: 9e15 })) })).rejects.toThrow(/put once/);
+    await expect(creating().commit({ ...commit, idempotency: record({ resource_id: company.id }) })).rejects.toThrow(/names the company it creates/);
+    await expect(creating().commit({ ...commit, idempotency: record({ note: 'x' }) })).rejects.toThrow(/names the company it creates/);
+    const guard = (extra: object) => ({ ...accountCreationGuardKey('alice'), account: fresh.account, created: NOW.toISOString(), ttl: nowSeconds + 72 * 3600, ...extra });
+    expect(() => creating().put(guard({ account: company.account === fresh.account ? 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA' : fresh.account, ttl: nowSeconds + 9e6 }), { when: when.itemAbsent })).toThrow(/names the unit's account/);
+    expect(() => creating().put(guard({}), { when: when.or(when.itemAbsent, { op: 'le', attr: 'ttl', value: 9e15 }) })).toThrow(/put once/);
+  });
+
+  it('names an invalid sandbox_only as a value outside the allowed ones', async () => {
+    const { call, as } = setup();
+    const response = await call({ method: 'POST', url: '/v1/companies', headers: as('alice'), payload: { sandbox_only: 'true', preset: 'srl' } });
+    expect(problem(response, 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/sandbox_only', code: 'invalid_value' })]);
   });
 });
 

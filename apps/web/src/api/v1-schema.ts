@@ -513,13 +513,13 @@ export type components = {
             display_name?: string;
             /** @description The next invoice number of this year in the default series, for a business that already issued invoices this year. Default 1. */
             next_invoice_number?: number;
-            /** @description The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. The segment rules (RF19 for segment F, no VAT defaults) are checked as a whole. */
+            /** @description The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. Cross-field rules, checked by the server (`422 validation_failed`, one item each): `segment: forfettario` needs `tax_regime: RF19` and `forfettario`, never `ordinario`; `ordinario` and `societa` need `RF01` and `ordinario`; `forfettario` and `ordinario` are for `legal_form: individual`, `societa` for the other forms; `forfettario.inps_recharge.enabled` needs `activity_kind: professional` and `social_security.scheme: gestione_separata`; an individual or a studio associato needs `social_security`; a form in the Registro Imprese needs `rea` and `contacts.pec`; bank accounts have exactly one `default`. */
             profile: {
                 /** @enum {string} */
                 activity_kind: "professional" | "business";
                 approval_required?: boolean;
                 /** @default [] */
-                bank_accounts: {
+                bank_accounts?: {
                     /**
                      * @description BIC (SWIFT code).
                      * @example BPPIITRRXXX
@@ -658,7 +658,7 @@ export type components = {
                      * @default IT
                      * @constant
                      */
-                    country: "IT";
+                    country?: "IT";
                     /** @description Either `denomination`, or `first_name` and `last_name` (with an optional `title`). */
                     name: {
                         /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
@@ -737,7 +737,7 @@ export type components = {
                      * @default IT
                      * @constant
                      */
-                    country: "IT";
+                    country?: "IT";
                     postal_code: string;
                     /**
                      * @description Province code (sigla), two letters.
@@ -813,7 +813,7 @@ export type components = {
             object: "list";
         };
         /**
-         * @description Company settings to change (JSON Merge Patch).
+         * @description Company settings to change (JSON Merge Patch: `application/json` or `application/merge-patch+json`). `display_name` cannot be removed: `null` is refused.
          * @example {
          *       "display_name": "Studio Rossi"
          *     }
@@ -1073,7 +1073,7 @@ export type components = {
                          * @default IT
                          * @constant
                          */
-                        country: "IT";
+                        country?: "IT";
                         postal_code: string;
                         /**
                          * @description Province code (sigla), two letters.
@@ -1093,7 +1093,7 @@ export type components = {
                      *       "none": true
                      *     }
                      */
-                    delivery: {
+                    delivery?: {
                         /** @constant */
                         none?: true;
                         /**
@@ -1137,7 +1137,7 @@ export type components = {
                          * @default IT
                          * @constant
                          */
-                        country: "IT";
+                        country?: "IT";
                         postal_code: string;
                         /**
                          * @description Province code (sigla), two letters.
@@ -1157,7 +1157,7 @@ export type components = {
                      *       "none": true
                      *     }
                      */
-                    delivery: {
+                    delivery?: {
                         /** @constant */
                         none?: true;
                         /**
@@ -1196,7 +1196,7 @@ export type components = {
                          * @default IT
                          * @constant
                          */
-                        country: "IT";
+                        country?: "IT";
                         postal_code: string;
                         /**
                          * @description Province code (sigla), two letters.
@@ -1209,7 +1209,7 @@ export type components = {
                         street_number?: string;
                     };
                     /** @default true */
-                    courtesy_copy: boolean;
+                    courtesy_copy?: boolean;
                     /**
                      * @description Email address, 7 to 256 characters.
                      * @example amministrazione@example.com
@@ -1311,7 +1311,7 @@ export type components = {
                          * @default IT
                          * @constant
                          */
-                        country: "IT";
+                        country?: "IT";
                         postal_code: string;
                         /**
                          * @description Province code (sigla), two letters.
@@ -1560,7 +1560,7 @@ export type components = {
                 activity_kind: "professional" | "business";
                 approval_required?: boolean;
                 /** @default [] */
-                bank_accounts: {
+                bank_accounts?: {
                     /**
                      * @description BIC (SWIFT code).
                      * @example BPPIITRRXXX
@@ -1625,7 +1625,7 @@ export type components = {
                      * @default IT
                      * @constant
                      */
-                    country: "IT";
+                    country?: "IT";
                     /** @description Either `denomination`, or `first_name` and `last_name` (with an optional `title`). */
                     name: {
                         /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
@@ -1704,7 +1704,7 @@ export type components = {
                      * @default IT
                      * @constant
                      */
-                    country: "IT";
+                    country?: "IT";
                     postal_code: string;
                     /**
                      * @description Province code (sigla), two letters.
@@ -2202,7 +2202,7 @@ export type components = {
             uncertain_settings: {
                 /** @description The uncertainty register item (plan §3.9), such as `U-19`. */
                 id: string;
-                /** @description True when it is OpenFatture's default, not a choice. */
+                /** @description True when the value equals OpenFatture's default, whether sent or filled by the server; false when it differs or the setting has no default. */
                 is_default: boolean;
                 /** @description Where the setting is in `profile`. */
                 pointer: string;
@@ -2428,7 +2428,7 @@ export type components = {
     parameters: {
         /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
         AcceptLanguage: string;
-        /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required with a live API key (`400 idempotency_key_required`). */
+        /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when. */
         IdempotencyKey: string;
         /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
         OpenFattureCompany: string;
@@ -2515,7 +2515,7 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
-                /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required with a live API key (`400 idempotency_key_required`). */
+                /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -2616,6 +2616,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CompanyPatchRequest"];
+                "application/merge-patch+json": components["schemas"]["CompanyPatchRequest"];
             };
         };
         responses: {
@@ -2706,6 +2707,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CompanyPatchRequest"];
+                "application/merge-patch+json": components["schemas"]["CompanyPatchRequest"];
             };
         };
         responses: {

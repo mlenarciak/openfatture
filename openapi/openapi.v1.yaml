@@ -1305,7 +1305,7 @@ components:
                 description: The value in effect; absent when unset.
               is_default:
                 type: boolean
-                description: True when it is OpenFatture's default, not a choice.
+                description: True when the value equals OpenFatture's default, whether sent or filled by the server; false when it differs or the setting has no default.
             required:
               - id
               - pointer
@@ -2386,7 +2386,7 @@ components:
                 - seat
                 - contacts
               additionalProperties: false
-              description: "The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. The segment rules (RF19 for segment F, no VAT defaults) are checked as a whole."
+              description: "The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. Cross-field rules, checked by the server (`422 validation_failed`, one item each): `segment: forfettario` needs `tax_regime: RF19` and `forfettario`, never `ordinario`; `ordinario` and `societa` need `RF01` and `ordinario`; `forfettario` and `ordinario` are for `legal_form: individual`, `societa` for the other forms; `forfettario.inps_recharge.enabled` needs `activity_kind: professional` and `social_security.scheme: gestione_separata`; an individual or a studio associato needs `social_security`; a form in the Registro Imprese needs `rea` and `contacts.pec`; bank accounts have exactly one `default`."
             sandbox_only:
               type: boolean
               const: false
@@ -2488,7 +2488,7 @@ components:
           maxLength: 200
           description: The name shown in the app.
       additionalProperties: false
-      description: Company settings to change (JSON Merge Patch).
+      description: "Company settings to change (JSON Merge Patch: `application/json` or `application/merge-patch+json`). `display_name` cannot be removed: `null` is refused."
       examples:
         - display_name: Studio Rossi
     FiscalProfilePatchRequest:
@@ -4019,7 +4019,7 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: 'Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required with a live API key (`400 idempotency_key_required`).'
+      description: 'Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when.'
       schema:
         type: string
         minLength: 1
@@ -4832,6 +4832,9 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/CompanyPatchRequest"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/CompanyPatchRequest"
       parameters:
         - schema:
             type: string
@@ -4931,6 +4934,9 @@ paths:
         required: true
         content:
           application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyPatchRequest"
+          application/merge-patch+json:
             schema:
               $ref: "#/components/schemas/CompanyPatchRequest"
       parameters:

@@ -169,7 +169,11 @@ export async function companyAccess(request: FastifyRequest, repository: Reposit
     if (!id) throw new ProblemError('company_required');
     mode = modeHeader(request);
     if (!mode) throw new ProblemError('mode_required');
-  } else id = path;
+  } else {
+    id = path;
+    // The path names the company; a session may still name the mode, else it acts in the company's home mode.
+    mode = modeHeader(request);
+  }
   const company = COMPANY_ID.test(id) ? await repository.companyRecord(id) : undefined;
   if (!company) throw notFound();
   if (principal.type === 'api_key' && (company.account !== principal.account || (principal.company !== undefined && principal.company !== company.id))) throw notFound();
@@ -185,7 +189,8 @@ export async function companyAccess(request: FastifyRequest, repository: Reposit
   }
   // After the membership check, so a sandbox's existence is told only to those who see it.
   if (mode === 'live' && company.sandbox_only) {
-    if (!options.shared) throw new ProblemError('sandbox_only');
+    // A live key reads the shared metadata of its account's sandboxes (it lists them); a session asked for live.
+    if (!options.shared || principal.type !== 'api_key') throw new ProblemError('sandbox_only');
     mode = 'test';
   }
   const live = mode === 'live' ? tenantScope({ account: company.account, company: company.id, mode: 'live' }) : undefined;
@@ -215,9 +220,10 @@ export async function accountAccess(request: FastifyRequest, repository: Reposit
   }
   let account = requested;
   if (account === undefined) {
-    let held = [...new Set((await repository.memberships(principal.subject)).filter(membership => membership.company === undefined).map(membership => membership.account))];
+    const mirrors = [...new Set((await repository.memberships(principal.subject)).filter(membership => membership.company === undefined).map(membership => membership.account))];
     // The role of each comes from the account's own member item, never from the user's side.
-    if (purpose === 'create') held = (await Promise.all(held.map(async id => await repository.accountRole(accountScope(id), principal.subject) === 'account_owner' ? [id] : []))).flat();
+    const roles = await Promise.all(mirrors.map(async id => ({ id, role: await repository.accountRole(accountScope(id), principal.subject) })));
+    const held = roles.filter(({ role }) => purpose === 'create' ? role === 'account_owner' : role !== undefined).map(({ id }) => id);
     if (held.length > 1) throw new ProblemError('account_required');
     account = held[0];
   }

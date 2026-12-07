@@ -21,8 +21,8 @@ export interface AuthzContext {
   readonly approval_required?: boolean;
   /** The role of the member an admin changes ("admin, not owner"). */
   readonly target_role?: CompanyRole;
-  /** The role an admin grants (PR-33): never `owner`, which only an owner grants. */
-  readonly new_role?: CompanyRole;
+  /** The role an admin grants (PR-33), `null` for a removal: never `owner`, which only an owner grants. */
+  readonly new_role?: CompanyRole | null;
 }
 
 type Cell = true | 'own' | 'no_approval_required' | 'not_own_when_four_eyes' | 'not_owner_target';
@@ -97,7 +97,7 @@ function cell(value: Cell | undefined, context: AuthzContext): boolean {
     // Known facts only: without approval required, or with it on another person's invoice.
     case 'not_own_when_four_eyes': return context.approval_required === false || (context.approval_required === true && context.own === false);
     // A member who is not the owner, given a role that is not owner (an admin never makes an owner).
-    case 'not_owner_target': return context.target_role !== undefined && context.target_role !== 'owner' && context.new_role !== 'owner';
+    case 'not_owner_target': return context.target_role !== undefined && context.target_role !== 'owner' && context.new_role !== undefined && context.new_role !== 'owner';
   }
 }
 

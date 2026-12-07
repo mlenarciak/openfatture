@@ -50,15 +50,15 @@ const ROWS: Record<Action, Row> = {
 
 // Every combination of the facts, each also unknown (absent): conditional cells fail closed.
 const CONTEXTS: AuthzContext[] = [];
-for (const own of [undefined, true, false]) for (const approval_required of [undefined, true, false]) for (const target_role of [undefined, 'owner', 'member'] as const) for (const new_role of [undefined, 'owner', 'admin'] as const) {
-  CONTEXTS.push({ ...(own === undefined ? {} : { own }), ...(approval_required === undefined ? {} : { approval_required }), ...(target_role ? { target_role } : {}), ...(new_role ? { new_role } : {}) });
+for (const own of [undefined, true, false]) for (const approval_required of [undefined, true, false]) for (const target_role of [undefined, 'owner', 'member'] as const) for (const new_role of [undefined, null, 'owner', 'admin'] as const) {
+  CONTEXTS.push({ ...(own === undefined ? {} : { own }), ...(approval_required === undefined ? {} : { approval_required }), ...(target_role ? { target_role } : {}), ...(new_role !== undefined ? { new_role } : {}) });
 }
 function mark(value: Mark, context: AuthzContext): boolean {
   if (value === 'y' || value === 'n') return value === 'y';
   if (value === 'own') return context.own === true;
   if (value === 'no_approval') return context.approval_required === false;
   if (value === 'not_own_4eyes') return context.approval_required === false || (context.approval_required === true && context.own === false);
-  return context.target_role !== undefined && context.target_role !== 'owner' && context.new_role !== 'owner';
+  return context.target_role !== undefined && context.target_role !== 'owner' && context.new_role !== undefined && context.new_role !== 'owner';
 }
 type Expected = 'allowed' | 'approval' | 'permission_denied' | 'live_credentials_required';
 function expected(action: Action, subject: AuthzSubject, context: AuthzContext): Expected {

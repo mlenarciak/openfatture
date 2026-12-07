@@ -12,7 +12,7 @@ import {
   accountMemberSchema, accountSchema, apiKeyLookupSchema, companyMemberSchema, companySchema, entityOf, fiscalProfileRecordSchema, membershipSchema,
   type Account, type AccountRole, type ApiKeyLookup, type Company, type CompanyRole, type FiscalProfileRecord, type Membership,
 } from './entities.js';
-import { ACCOUNT_COMPANY_PREFIX, accountPartition, creationIdempotencyKey, MEMBERSHIP_PREFIX, userPartition, type CreationOwner } from './creation-keys.js';
+import { ACCOUNT_COMPANY_PREFIX, accountCreationGuardKey, accountPartition, creationIdempotencyKey, MEMBERSHIP_PREFIX, userPartition, type CreationOwner } from './creation-keys.js';
 import { keys, readable, type PartitionType } from './keys.js';
 import { ACCOUNT_ID, assertIssued, COMPANY_ID, OBJECT_ID, owns, type AccountScope, type TenantScope } from './scope.js';
 import { UnitOfWork, type Actor, type Administration, type UnitOfWorkOptions } from './unit-of-work.js';
@@ -122,11 +122,18 @@ export class Repository {
     const found: Membership[] = [];
     for (let after: Record<string, string> | undefined; found.length < 1000;) {
       const page = await this.#kv.query({ pk: userPartition(subject), sk: { prefix: MEMBERSHIP_PREFIX }, limit: 100, consistent: true, ...(after ? { after } : {}) });
-      found.push(...page.items.map(item => entityOf(membershipSchema, item)));
+      // `/v1` memberships only: the legacy `/api` store (PR-57 removes it) keeps `MEMBERSHIP#<tenant>` items here too.
+      found.push(...page.items.filter(item => /^MEMBERSHIP#(ACC|CMP)#/.test(item.sk)).map(item => entityOf(membershipSchema, item)));
       if (!page.next) break;
       after = page.next;
     }
     return found;
+  }
+
+  /** The account a user's first creation made, while its guard lasts (`USER#<sub>`/`OWNED_ACCOUNT`); for the auth layer. */
+  async accountCreationGuard(subject: string): Promise<{ account?: string } | undefined> {
+    const item = await this.#kv.get(accountCreationGuardKey(subject));
+    return item ? { ...(typeof item.account === 'string' ? { account: item.account } : {}) } : undefined;
   }
 
   /** A person's role in the scope's company, or `undefined` when they are no member of it. */

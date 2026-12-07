@@ -124,12 +124,12 @@ export const PROBLEM_CATALOG = {
   live_credentials_required: {
     status: 403, retryable: false,
     title: { en: 'Live credentials required', it: 'Credenziali live necessarie' },
-    detail: { en: 'Test credentials never read or change live data, such as the live fiscal profile. Use a live API key, or a session with OpenFatture-Mode: live.', it: 'Le credenziali di test non leggono né modificano mai i dati live, come il profilo fiscale live. Usa una chiave API live, oppure una sessione con OpenFatture-Mode: live.' },
+    detail: { en: 'Test credentials never read or change live data, such as the live fiscal profile, and never create a real company. Use a live API key, or a session (with OpenFatture-Mode: live on company calls).', it: 'Le credenziali di test non leggono né modificano mai i dati live, come il profilo fiscale live, e non creano aziende reali. Usa una chiave API live, oppure una sessione (con OpenFatture-Mode: live nelle chiamate su un’azienda).' },
   },
   sandbox_only: {
     status: 403, retryable: false,
     title: { en: 'Test mode only', it: 'Solo modalità test' },
-    detail: { en: 'This company is a developer sandbox: it has test mode only and never goes live. Use test mode, or create a real company to go live.', it: 'Questa azienda è una sandbox per sviluppatori: ha solo la modalità test e non va mai in live. Usa la modalità test, oppure crea un’azienda reale per andare in live.' },
+    detail: { en: 'Developer sandboxes have test mode only and never go live. Use test mode for a sandbox (a test API key, or a session in test mode), or create a real company to go live.', it: 'Le sandbox per sviluppatori hanno solo la modalità test e non vanno mai in live. Per una sandbox usa la modalità test (una chiave API di test, o una sessione in modalità test), oppure crea un’azienda reale per andare in live.' },
   },
   request_blocked: {
     status: 403, retryable: true,

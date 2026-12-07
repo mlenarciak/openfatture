@@ -73,7 +73,7 @@ export const isSessionPath = (url: string) => /^\/v1\/session(?:[/?#]|$)/.test(u
 /** The informational headers of the per-container safety-net limiter (plan §4.9): never part of the /v1 contract. */
 const CONTAINER_RATE_LIMIT_HEADERS = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
 
-interface ZodIssueLike { code: string; message?: string; path?: PropertyKey[]; params?: { reason?: unknown }; errors?: ZodIssueLike[][]; keys?: string[] }
+interface ZodIssueLike { code: string; message?: string; path?: PropertyKey[]; params?: { reason?: unknown }; errors?: ZodIssueLike[][]; keys?: string[]; note?: string }
 const pointerOf = (path: readonly PropertyKey[] = []) => path.map(key => `/${String(key).replace(/~/g, '~0').replace(/\//g, '~1')}`).join('');
 const depth = (branch: ZodIssueLike[]) => Math.max(0, ...branch.map(issue => (issue.path?.length ?? 0) + (issue.errors ? 1 : 0)));
 /**
@@ -96,6 +96,8 @@ function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale, body?:
   // A missing field is `required`, whichever check (a type, a union, a code list) it failed: never zod's own wording.
   // A domain rule on a missing field (`vat.nature_required`, 00400) is more precise and keeps its own code.
   if (issue.code !== 'unrecognized_keys' && issue.code !== 'custom' && missingAt(body, pointer)) return [{ pointer, code: 'required', detail: itemDetail('required', locale) }];
+  // A discriminator that matches no branch (`sandbox_only: "true"`) is a value outside the allowed ones.
+  if (issue.code === 'invalid_union' && issue.note === 'No matching discriminator') return [{ pointer, code: 'invalid_value', detail: itemDetail('invalid_value', locale) }];
   if (issue.code === 'invalid_union' && issue.errors?.length) {
     const branch = issue.errors.reduce((best, next) => (depth(next) > depth(best) ? next : best));
     return branch.flatMap(inner => issueItems(inner, pointer + pointerOf(inner.path), locale, body));
