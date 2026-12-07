@@ -37,9 +37,9 @@ export function ledgerIndexProps(name: IndexName): dynamodb.GlobalSecondaryIndex
     indexName: name,
     partitionKey: { name: index.pk, type: dynamodb.AttributeType.STRING },
     sortKey: { name: index.sk, type: dynamodb.AttributeType.STRING },
-    ...(index.projection === 'keys'
-      ? { projectionType: dynamodb.ProjectionType.KEYS_ONLY }
-      : { projectionType: dynamodb.ProjectionType.INCLUDE, nonKeyAttributes: [...index.projection] }),
+    ...(index.projection === 'keys' ? { projectionType: dynamodb.ProjectionType.KEYS_ONLY }
+      : index.projection === 'all' ? { projectionType: dynamodb.ProjectionType.ALL }
+        : { projectionType: dynamodb.ProjectionType.INCLUDE, nonKeyAttributes: [...index.projection] }),
   };
 }
 

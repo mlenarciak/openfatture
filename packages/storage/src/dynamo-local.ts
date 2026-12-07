@@ -19,7 +19,7 @@ export async function createLocalLedger(endpoint: string) {
     KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }, { AttributeName: 'sk', KeyType: 'RANGE' }],
     GlobalSecondaryIndexes: Object.entries(LEDGER_INDEXES).map(([IndexName, index]) => ({
       IndexName, KeySchema: [{ AttributeName: index.pk, KeyType: 'HASH' as const }, { AttributeName: index.sk, KeyType: 'RANGE' as const }],
-      Projection: index.projection === 'keys' ? { ProjectionType: 'KEYS_ONLY' as const } : { ProjectionType: 'INCLUDE' as const, NonKeyAttributes: [...index.projection] },
+      Projection: index.projection === 'keys' ? { ProjectionType: 'KEYS_ONLY' as const } : index.projection === 'all' ? { ProjectionType: 'ALL' as const } : { ProjectionType: 'INCLUDE' as const, NonKeyAttributes: [...index.projection] },
     })),
   }));
   return { client, table, drop: async () => { await client.send(new DeleteTableCommand({ TableName: table })); client.destroy(); } };

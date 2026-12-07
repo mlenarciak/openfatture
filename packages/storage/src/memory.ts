@@ -1,6 +1,6 @@
 import {
   checkItem, checkKey, checkOp, checkQuery, checkTransaction, compareUtf8, ConditionFailedError, InvalidRequestError, inSortRange, isExpired,
-  itemSize, LEDGER_INDEXES, MAX_ITEM_BYTES, nowSeconds, opKey, projectedAttributes, TTL_ATTRIBUTE,
+  itemSize, LEDGER_INDEXES, MAX_ITEM_BYTES, nowSeconds, opKey, projects, TTL_ATTRIBUTE,
   type Changes, type Condition, type IndexDefinition, type IndexName, type Item, type Key, type KeyValueStore, type Page, type Query, type StartKey, type Value, type WriteOp,
 } from './port.js';
 
@@ -116,11 +116,10 @@ export class MemoryKV implements KeyValueStore {
       .slice(0, query.limit);
     const last = evaluated.length === query.limit ? evaluated[evaluated.length - 1] : undefined;
     const next = last && Object.fromEntries(['pk', 'sk', ...(index ? [index.pk, index.sk] : [])].map(name => [name, last[name] as string]));
-    const projected = index && projectedAttributes(index);
     const now = nowSeconds(this.clock);
     const items = evaluated
-      .map(item => projected ? Object.fromEntries(Object.entries(item).filter(([name]) => projected.has(name))) as Item : item)
-      .filter(item => (projected && !projected.has(TTL_ATTRIBUTE)) || !isExpired(item, now))
+      .map(item => index && index.projection !== 'all' ? Object.fromEntries(Object.entries(item).filter(([name]) => projects(index, name))) as Item : item)
+      .filter(item => (index && !projects(index, TTL_ATTRIBUTE)) || !isExpired(item, now))
       .filter(item => !query.filter || holds(query.filter, item))
       .map(item => structuredClone(item));
     return next ? { items, next } : { items };

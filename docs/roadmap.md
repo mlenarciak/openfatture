@@ -1138,7 +1138,7 @@ The design is additive only on the retained `Ledger` table: `pk`/`sk` strings ar
 | AP20 | Operator queues (verification, bindings, reconciling) | `/admin` | GSI2 `OPSQ#<kind>`, `gsi2sk=<created>#<pk>#<sk>` | asc |
 | AP21 | Inbound routing by VAT | ingest | pointer `ROUTE#<provider>#<env>#<country><vat>` (verified companies only) | — |
 
-Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 uses an **`INCLUDE` projection** of the list-view attributes: `object`, `type`, `document_type`, `number`, `date`, `status`, `payment_status`, `series`, `counterparty_name`, `totals_gross`, `revenue_effect`, `livemode`, `inbox_state`, `updated`, `version`, plus `tenant` and `ttl` (amended in PR-14: the owner stamp the repository checks on every item it returns, and the expiry that keeps expired items off lists). Every GSI sort key ends with a unique value (GSI1 the object ID, GSI2 the item's `<pk>#<sk>`), because DynamoDB returns equal index sort keys in no particular order (amended in PR-14). GSI2 is `KEYS_ONLY`. Both attribute names are reserved from PR-14 on, even though GSI2 ships later.
+Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 uses an **`ALL` projection** (Amended in PR-18: projection `ALL` by orchestrator decision, reversible until the Data deploy): a list row is the whole item, so a list shows and filters on any attribute, `tenant` (the owner stamp the repository checks on every item it returns) and `ttl` (the expiry that keeps expired items off lists) included, and never reads its rows back. The `INCLUDE` list it replaces (`object`, `type`, `document_type`, `number`, `date`, `status`, `payment_status`, `series`, `counterparty_name`, `totals_gross`, `revenue_effect`, `livemode`, `inbox_state`, `updated`, `version`, plus `tenant` and `ttl`, amended in PR-14) lacked fields later list views need (AP5's supplier, AP7's customer fields, an invoice's `currency`), and widening a projection after the index exists takes a delete, a recreate and a backfill. The extra cost is the storage and write units of the list items' other attributes, negligible at pilot scale. Every GSI sort key ends with a unique value (GSI1 the object ID, GSI2 the item's `<pk>#<sk>`), because DynamoDB returns equal index sort keys in no particular order (amended in PR-14). GSI2 is `KEYS_ONLY`. Both attribute names are reserved from PR-14 on, even though GSI2 ships later.
 
 **Items**
 
@@ -1342,7 +1342,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 | Item | Estimate | Note |
 | --- | --- | --- |
 | Lambdas (api, worker, router, deliverer, provider worker, ingest, scheduler, triggers, ops), REST APIs, SQS, EventBridge Scheduler | < $4 | Pay per use at pilot volume; REST API at $3.50/M requests |
-| DynamoDB on-demand + GSI1 (INCLUDE) + GSI2 (KEYS_ONLY) + Streams + weekly export | < $3 | Export about $0.10/GB |
+| DynamoDB on-demand + GSI1 (ALL) + GSI2 (KEYS_ONLY) + Streams + weekly export | < $3 | Export about $0.10/GB |
 | Cognito Essentials | $0 | Under 10k MAU |
 | WAF regional ACL (1 ACL, 4 rules), shared by the pool and the API | ≈ $9 | Price [U, Nov 2026 not re-verified] |
 | SES | < $1 | $0.10 per 1,000 |
@@ -2185,7 +2185,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M1** · **Wave** 5 · **Depends on** PR-14 (deployed) · **Deploys** yes (**Data only, single index addition; owner approval**)
 - **Goal:** date- and name-ordered listings without scans.
 - **Scope:**
-  - `infra/src/data-stack.ts`: `addGlobalSecondaryIndex({ indexName: 'gsi1', partitionKey: gsi1pk S, sortKey: gsi1sk S, projection: INCLUDE, nonKeyAttributes: [the §4.5 list] })`;
+  - `infra/src/data-stack.ts`: `addGlobalSecondaryIndex({ indexName: 'gsi1', partitionKey: gsi1pk S, sortKey: gsi1sk S, projection: ALL })` (Amended in PR-18: projection `ALL` by orchestrator decision, reversible until the Data deploy; it was `INCLUDE` of the §4.5 list);
   - the API role's grant on index ARNs: `dynamodb:Query` on the `gsi1` ARN by name, never `index/*`, which would also grant GSI2's cross-tenant work queues (amended in PR-18);
   - `scripts/wait-gsi-active.ts`.
 - **Acceptance:** the `cdk diff` shows exactly one index addition and nothing else in Data; after the deploy, `IndexStatus=ACTIVE`; a smoke query returns empty.
@@ -3258,7 +3258,7 @@ Each decision D-NN is recorded as `docs/adr/00NN-*.md`; see the [ADR index](adr/
 | D-03 | Support **both** Aruba Route A (managed cedente) and Route B (delega). Both need `vat_verification=verified`; Route B's delega is itself proof. The default for third parties is **pending legal review** (Q-9) | Route A centralises data ownership with the Premium holder and deletes within 7 days on removal [V]. Route B is cleaner but more friction |
 | D-04 | **Recreate the Cognito pool** (`UsersV2`) in a new **Identity stack** (Data → Identity → App), with SES verified one deploy earlier and no `ALLOW_REFRESH_TOKEN_AUTH` | Immutable bad settings with 0 users [V]; avoids the cross-stack cycle, the SES ordering failure and the invalid flag pair (ARCH-01) |
 | D-05 | Stripe-style **test/live partitions per company**, test **sealed from the real world** (no email to non-members, watermarks, a separate profile), live **gated by explicit activation** | No accidental fiscal acts and no phishing vector (SEC-02) |
-| D-06 | Single-table design in the **existing** `Ledger`. Keys derived from the **access-pattern table** (§4.5); GSI1 (`INCLUDE`) for lists; sparse GSI2 (`KEYS_ONLY`) for global work queues; **uniqueness by guard items**, never by a GSI | Additive-only on a retained table; one GSI per deploy [V]; GSIs are eventually consistent (ARCH-02) |
+| D-06 | Single-table design in the **existing** `Ledger`. Keys derived from the **access-pattern table** (§4.5); GSI1 (`ALL`; Amended in PR-18: projection `ALL` by orchestrator decision, reversible until the Data deploy) for lists; sparse GSI2 (`KEYS_ONLY`) for global work queues; **uniqueness by guard items**, never by a GSI | Additive-only on a retained table; one GSI per deploy [V]; GSIs are eventually consistent (ARCH-02) |
 | D-07 | **No NAT/EIP.** Aruba limits are enforced globally by a DynamoDB budget scheduler; `send` always queues; **stated tenant ceiling** on Tier 0: ≤ 50 Aruba bindings and ≤ 8,000 Aruba invoices per year, upgrade trigger at 70% | Strictly conservative versus per-IP limits; saves $35–45/month; revisit if Aruba requires allowlisting (ARCH-09, API-06) |
 | D-08 | Aruba callbacks via **REST API → S3 direct integration**, prod path only in prod | Avoids Lambda's 6 MB limit and Fargate cost; durable storage before the ACK |
 | D-09 | Keep the SdI TEST stack; add `desiredCount` control; scale down outside test windows after the rotation (owner approval for any teardown) | About $47/month idle; the stack is deliberately protected |

@@ -199,14 +199,14 @@ export function kvContract(name: string, factory: StoreFactory) {
       expect(page.next).toEqual({ pk: p('f'), sk: 'K#2' });
     });
 
-    it('index queries are sparse, return only projected attributes, and refuse consistent reads and unprojected filters', async () => {
+    it('index queries are sparse, return only projected attributes (GSI1 all of them), and refuse consistent reads and unprojected filters', async () => {
       await kv.put({ pk: p('i'), sk: 'INV#1', gsi1pk: p('LIST'), gsi1sk: '2026-01-02#1', status: 'final', tenant: { company: 'c' }, secret: 'x' });
       await kv.put({ pk: p('i'), sk: 'INV#2', gsi1pk: p('LIST'), gsi1sk: '2026-01-01#2', status: 'draft' });
       await kv.put({ pk: p('i'), sk: 'INV#3', status: 'final' });
       await kv.put({ pk: p('i'), sk: 'JOB#1', gsi2pk: p('DUE'), gsi2sk: '2026-01-01', status: 'x' });
       const list = await kv.query({ index: 'gsi1', pk: p('LIST'), order: 'desc' });
       expect(list.items).toEqual([
-        { pk: p('i'), sk: 'INV#1', gsi1pk: p('LIST'), gsi1sk: '2026-01-02#1', status: 'final', tenant: { company: 'c' } },
+        { pk: p('i'), sk: 'INV#1', gsi1pk: p('LIST'), gsi1sk: '2026-01-02#1', status: 'final', tenant: { company: 'c' }, secret: 'x' },
         { pk: p('i'), sk: 'INV#2', gsi1pk: p('LIST'), gsi1sk: '2026-01-01#2', status: 'draft' },
       ]);
       const first = await kv.query({ index: 'gsi1', pk: p('LIST'), limit: 1 });
@@ -215,7 +215,7 @@ export function kvContract(name: string, factory: StoreFactory) {
       expect(sks((await kv.query({ index: 'gsi1', pk: p('LIST'), filter: when.eq('status', 'final') })).items)).toEqual(['INV#1']);
       expect((await kv.query({ index: 'gsi2', pk: p('DUE') })).items).toEqual([{ pk: p('i'), sk: 'JOB#1', gsi2pk: p('DUE'), gsi2sk: '2026-01-01' }]);
       await expect(kv.query({ index: 'gsi1', pk: p('LIST'), consistent: true })).rejects.toBeInstanceOf(InvalidRequestError);
-      await expect(kv.query({ index: 'gsi1', pk: p('LIST'), filter: when.eq('secret', 'x') })).rejects.toBeInstanceOf(InvalidRequestError);
+      expect(sks((await kv.query({ index: 'gsi1', pk: p('LIST'), filter: when.eq('secret', 'x') })).items)).toEqual(['INV#1']);
       await expect(kv.query({ index: 'gsi2', pk: p('DUE'), filter: when.eq('status', 'x') })).rejects.toBeInstanceOf(InvalidRequestError);
       // No filter on the key attributes of the table or index queried; the other's keys are fine.
       for (const query of [{ pk: p('i'), filter: when.beginsWith('sk', 'INV#') }, { pk: p('i'), filter: when.exists('pk') }, { index: 'gsi1' as const, pk: p('LIST'), filter: when.beginsWith('gsi1sk', '2026') }, { index: 'gsi1' as const, pk: p('LIST'), filter: when.exists('gsi1pk') }]) {

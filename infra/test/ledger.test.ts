@@ -26,7 +26,7 @@ function cfnIndex(name: IndexName) {
   const index = LEDGER_INDEXES[name];
   return {
     IndexName: name, KeySchema: [{ AttributeName: index.pk, KeyType: 'HASH' }, { AttributeName: index.sk, KeyType: 'RANGE' }],
-    Projection: index.projection === 'keys' ? { ProjectionType: 'KEYS_ONLY' } : { ProjectionType: 'INCLUDE', NonKeyAttributes: [...index.projection] },
+    Projection: index.projection === 'keys' ? { ProjectionType: 'KEYS_ONLY' } : index.projection === 'all' ? { ProjectionType: 'ALL' } : { ProjectionType: 'INCLUDE', NonKeyAttributes: [...index.projection] },
   };
 }
 const INDEX_ATTRIBUTES = new Set(Object.values(LEDGER_INDEXES).flatMap(index => [index.pk, index.sk]));
@@ -67,13 +67,13 @@ test('apart from its indexes, the Ledger is the PR-14 table: same keys, TTL and 
   assert.deepEqual(data.Outputs![STREAM_EXPORT], { Value: { 'Fn::GetAtt': ['LedgerB7379752', 'StreamArn'] }, Export: { Name: `${DATA}:${STREAM_EXPORT}` } });
 });
 
-test('the Ledger has exactly the indexes of LEDGER_GSIS as LEDGER_INDEXES defines them: GSI1, string keys, INCLUDE projection', () => {
+test('the Ledger has exactly the indexes of LEDGER_GSIS as LEDGER_INDEXES defines them: GSI1, string keys, ALL projection', () => {
   assert.deepEqual(LEDGER_GSIS, ['gsi1']);
   assert.deepEqual(ledger.Properties!.GlobalSecondaryIndexes, LEDGER_GSIS.map(cfnIndex));
   assert.deepEqual(ledger.Properties!.GlobalSecondaryIndexes[0], {
     IndexName: 'gsi1', KeySchema: [{ AttributeName: 'gsi1pk', KeyType: 'HASH' }, { AttributeName: 'gsi1sk', KeyType: 'RANGE' }],
-    Projection: { ProjectionType: 'INCLUDE', NonKeyAttributes: ['object', 'type', 'document_type', 'number', 'date', 'status', 'payment_status', 'series', 'counterparty_name', 'totals_gross', 'revenue_effect', 'livemode', 'inbox_state', 'updated', 'version', 'tenant', 'ttl'] },
-  }, 'the §4.5 list-view attributes plus tenant and ttl; on demand, so no throughput, warm throughput or contributor insights');
+    Projection: { ProjectionType: 'ALL' },
+  }, 'every attribute (the orchestrator\'s decision in PR-18, amending D-06); on demand, so no throughput, warm throughput or contributor insights');
   // Only the keys of created indexes are defined: GSI2's attributes stay reserved names until PR-26.
   assert.deepEqual(ledger.Properties!.AttributeDefinitions, ['pk', 'sk', 'gsi1pk', 'gsi1sk'].map(AttributeName => ({ AttributeName, AttributeType: 'S' })));
 });
