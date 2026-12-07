@@ -168,9 +168,10 @@ for (const locale of ['it', 'en'] as const) {
       await expect(page.getByRole('heading', { level: 1, name: legal.titles[1], exact: true })).toBeFocused();
       await expect(page.locator('.legal-document h2').first()).toBeVisible();
       // A version a deploy has replaced is gone (404): the retry reloads the page, which loads the version in force.
-      await page.route('**/legal/*/terms.*.md', route => route.fulfill({ status: 404, body: 'gone' }), { times: 1 });
+      await page.route('**/legal/*/terms.*.md', route => route.fulfill({ status: 404, body: 'gone' }));
       await page.goto('/termini');
       await expect(page.getByRole('alert')).toBeVisible();
+      await page.unroute('**/legal/*/terms.*.md');
       await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: locale === 'it' ? 'Riprova' : 'Try again' }).click()]);
       await expect(page.locator('.legal-document h2').first()).toBeVisible();
       // The status page and security.txt are static files outside the app.
