@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Stato del servizio · Service status · Openfatture</title>
+  <!-- A static page (PR-24, plan §4.9): it loads even when the app does not. The operator edits the "Stato attuale /
+       Current status" sections and the date, in both languages, and deploys the web app (PR-45 adds the workflow). -->
+  <style>
+    :root { color-scheme: light dark; --fg: #161616; --muted: #555; --line: #d9d9d9; --bg: #fff; --accent: #1f5c3a; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #f2f2f2; --muted: #b8b8b8; --line: #3a3a3a; --bg: #121212; --accent: #8fd3a8; } }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.7 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 720px; margin: auto; padding: 48px 24px 64px; }
+    h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+    h2 { font-size: 20px; margin: 36px 0 8px; }
+    h3 { font-size: 16px; margin: 20px 0 4px; }
+    p { margin: 8px 0; }
+    section + section { border-top: 1px solid var(--line); margin-top: 36px; }
+    .updated { color: var(--muted); font-size: 14px; }
+    .state { font-weight: 600; color: var(--accent); }
+    a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <section lang="it" aria-labelledby="stato">
+      <h1 id="stato">Stato del servizio</h1>
+      <p class="updated">Ultimo aggiornamento: 7 dicembre 2026</p>
+      <h2>Stato attuale</h2>
+      <p class="state">Nessun problema noto.</p>
+      <p>OpenFatture è in una fase pilota su invito. Quando un problema riguarda il servizio lo indichiamo qui, con l'orario di inizio e, quando è risolto, di fine. La modalità test (sandbox) non invia nulla al Sistema di Interscambio.</p>
+      <h3>Per segnalare un problema</h3>
+      <p>Una vulnerabilità di sicurezza: vedi <a href="/.well-known/security.txt">security.txt</a>. Le informazioni legali sono nell'<a href="/privacy">informativa privacy</a> e nei <a href="/termini">termini di servizio</a>.</p>
+      <p><a href="/">Torna a OpenFatture</a></p>
+    </section>
+    <section lang="en" aria-labelledby="status">
+      <h2 id="status">Service status</h2>
+      <p class="updated">Last updated: 7 December 2026</p>
+      <h3>Current status</h3>
+      <p class="state">No known problems.</p>
+      <p>OpenFatture is in an invite-only pilot. When a problem affects the service we post it here, with the time it started and, once it is fixed, the time it ended. Test mode (sandbox) sends nothing to the Sistema di Interscambio.</p>
+      <h3>To report a problem</h3>
+      <p>A security vulnerability: see <a href="/.well-known/security.txt">security.txt</a>. Legal information is in the <a href="/privacy">privacy notice</a> and the <a href="/termini">terms of service</a>.</p>
+      <p><a href="/">Back to OpenFatture</a></p>
+    </section>
+  </main>
+</body>
+</html>

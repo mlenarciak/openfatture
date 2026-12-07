@@ -14,8 +14,9 @@ const config = {
   auth: { mode: 'cognito', domain: 'https://identity.openfatture.invalid', clientId: 'browser-test-client', redirectUri: `${origin}/auth/callback`, logoutUri: `${origin}/` },
 };
 type Locale = 'it' | 'en';
-// A catalogue key that reached the screen untranslated, such as "documents.title".
-const RAW_KEY = /\b(?:common|shell|overview|documents|clients|payments|connections|sdi|public|demo|auth|errors|locale|theme|brand|meta|documentKind|documentStatus|paymentMethod|bulkType|integrationStatus)\.[a-z][A-Za-z]+/;
+// A catalogue key that reached the screen untranslated, such as "documents.title" (but not a dotted name inside a host
+// or storage key that a legal text quotes, such as openfatture.auth.eu-south-1.amazoncognito.com).
+const RAW_KEY = /(?<![\w.-])(?:common|shell|overview|documents|clients|payments|connections|sdi|public|demo|auth|errors|locale|theme|brand|meta|legal|documentKind|documentStatus|paymentMethod|bulkType|integrationStatus)\.[a-z][A-Za-z]+/;
 
 type Tree = { [key: string]: string | Tree };
 const texts = (tree: Tree): string[] => Object.values(tree).flatMap(value => typeof value === 'string' ? [value] : texts(value));
@@ -122,6 +123,56 @@ for (const locale of ['it', 'en'] as const) {
       await expect(page.getByRole('heading', { level: 1, name: copy.notFound })).toBeVisible();
       await inLanguage(page, locale, 'not found');
       await accessible(page, 'not found');
+      expect(errors).toEqual([]);
+    });
+
+    test(`the legal pages are linked from every public screen, translated, readable at 320 px and pass axe (${locale})`, async ({ page }) => {
+      const legal = locale === 'it'
+        ? { footer: 'Informazioni legali', pages: { 'Informativa privacy': '/privacy', 'Termini di servizio': '/termini', 'Accordo sul trattamento dei dati (DPA)': '/dpa', 'Cookie e memoria del browser': '/cookie' }, titles: ['Informativa privacy', 'Termini di servizio', 'Accordo sul trattamento dei dati', 'Informativa sui cookie'], draft: 'Bozza in attesa di revisione legale', missing: '[da completare: denominazione del titolare]', version: /^Versione del 7 dicembre 2026$/, status: 'Stato del servizio' }
+        : { footer: 'Legal information', pages: { 'Privacy notice': '/privacy', 'Terms of service': '/termini', 'Data processing agreement (DPA)': '/dpa', 'Cookies and browser storage': '/cookie' }, titles: ['Privacy notice', 'Terms of service', 'Data processing agreement', 'Cookie notice'], draft: 'Draft awaiting legal review', missing: '[to be completed: name of the controller]', version: /^Version of 7 December 2026$/, status: 'Service status' };
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await publicConfig(page);
+      await page.goto('/');
+      const footer = page.getByRole('navigation', { name: legal.footer });
+      for (const [name, href] of [...Object.entries(legal.pages), [legal.status, '/status']]) await expect(footer.getByRole('link', { name, exact: true })).toHaveAttribute('href', href!);
+      await footer.getByRole('link', { name: Object.keys(legal.pages)[0]!, exact: true }).click();
+      for (const [index, route] of Object.values(legal.pages).entries()) {
+        if (index) await page.goto(route);
+        await expect(page.getByRole('heading', { level: 1, name: legal.titles[index], exact: true })).toBeVisible();
+        await expect(page.locator('.legal-document h2').first()).toBeVisible();
+        await expect(page.locator('.legal-version')).toHaveText(legal.version);
+        await expect(page.getByText(legal.draft, { exact: true })).toBeVisible();
+        await expect(page.locator('.legal-document')).not.toContainText('{{');
+        await expect(page).toHaveTitle(`${legal.titles[index]} · OpenFatture`);
+        await inLanguage(page, locale, route);
+        await accessible(page, route);
+      }
+      await page.setViewportSize({ width: 320, height: 720 });
+      for (const route of Object.values(legal.pages)) {
+        await page.goto(route);
+        await expect(page.locator('.legal-document h2').first()).toBeVisible();
+        await fitsWidth(page, `${route} at 320 px`);
+      }
+      await page.setViewportSize({ width: 1280, height: 720 });
+      // The controller is not named yet (roadmap §9.3 Q-10): the privacy notice shows where its name goes.
+      await page.goto('/privacy');
+      await expect(page.locator('mark.legal-placeholder').first()).toHaveText(legal.missing);
+      // A text that does not load says so in the page's language and offers a retry.
+      await page.route('**/legal/terms.*.md', route => route.fulfill({ status: 503, body: 'synthetic failure' }));
+      await page.goto('/termini');
+      await expect(page.getByRole('alert')).toContainText(locale === 'it' ? 'Il testo non si è caricato.' : 'The text did not load.');
+      await accessible(page, 'legal text unavailable');
+      await page.unroute('**/legal/terms.*.md');
+      await page.getByRole('button', { name: locale === 'it' ? 'Riprova' : 'Try again' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: legal.titles[1], exact: true })).toBeVisible();
+      // The status page and security.txt are static files outside the app.
+      await page.goto('/status');
+      await expect(page.getByRole('heading', { level: 1, name: 'Stato del servizio' })).toBeVisible();
+      await accessible(page, '/status');
+      const securityTxt = await page.request.get('/.well-known/security.txt');
+      expect(securityTxt.ok()).toBe(true);
+      expect(await securityTxt.text()).toMatch(/^Contact: https:\/\/github\.com\/mlenarciak\/openfatture\/security\/advisories\/new$/m);
       expect(errors).toEqual([]);
     });
 

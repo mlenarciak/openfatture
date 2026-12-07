@@ -717,5 +717,32 @@
         "description": "Conservazione a norma non disponibile nella demo."
       }
     }
+  },
+  "legal": {
+    "nav": "Documenti legali",
+    "documents": {
+      "privacy": "Informativa privacy",
+      "terms": "Termini di servizio",
+      "dpa": "Accordo sul trattamento dei dati (DPA)",
+      "cookie": "Cookie e memoria del browser"
+    },
+    "version": "Versione del {date}",
+    "draft": {
+      "title": "Bozza in attesa di revisione legale",
+      "detail": "Questo testo è una bozza: un legale non l'ha ancora rivisto e il titolare del servizio non è ancora indicato. Durante la fase pilota su invito può cambiare; ogni nuova versione ha una nuova data."
+    },
+    "loading": "Caricamento del testo…",
+    "unavailable": "Il testo non si è caricato. Controlla la connessione e riprova.",
+    "missing": "[da completare: {field}]",
+    "fields": {
+      "name": "denominazione del titolare",
+      "address": "sede legale",
+      "vatNumber": "partita IVA del titolare",
+      "email": "indirizzo di contatto",
+      "dpo": "responsabile della protezione dei dati"
+    },
+    "table": "Tabella: {section}",
+    "footer": "Informazioni legali",
+    "status": "Stato del servizio"
   }
 }

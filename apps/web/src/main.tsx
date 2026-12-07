@@ -3,8 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
+import { legalDocumentAt, LEGAL_PATHS } from './features/legal/documents';
 import { initI18n, subscribeLocale, useI18n } from './i18n';
-import { AuthErrorScreen, PublicEntry } from './public-entry';
+import { AuthErrorScreen, PublicEntry, PublicPage } from './public-entry';
 import './styles.css';
 
 /** Shown only when no catalogue can be downloaded (the network is gone), so it carries both languages. */
@@ -19,9 +20,14 @@ const Documents = lazy(() => screens().then(module => ({ default: module.Documen
 const Clients = lazy(() => screens().then(module => ({ default: module.Clients })));
 const Payments = lazy(() => screens().then(module => ({ default: module.Payments })));
 const Connections = lazy(() => screens().then(module => ({ default: module.Connections })));
+// The legal pages (PR-24) are public whether or not someone is signed in; their reader loads with them only.
+const LegalDocumentPage = lazy(() => import('./features/legal/legal-page').then(module => ({ default: module.LegalDocumentPage })));
 function EntryShell() {
   const { t } = useI18n();
-  return useAuthenticated() ? <Suspense fallback={<main className="boot-error" role="status">{t('common.loadingWorkspaceEllipsis')}</main>}><AppShell /></Suspense> : <PublicEntry />;
+  const signedIn = useAuthenticated();
+  const legal = legalDocumentAt(location.pathname);
+  if (legal) return <PublicPage><Suspense fallback={<main id="public-content" className="legal-page" role="status">{t('legal.loading')}</main>}><LegalDocumentPage document={legal} /></Suspense></PublicPage>;
+  return signedIn ? <Suspense fallback={<main className="boot-error" role="status">{t('common.loadingWorkspaceEllipsis')}</main>}><AppShell /></Suspense> : <PublicEntry />;
 }
 function NotFound() {
   const { t } = useI18n();
@@ -36,6 +42,8 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/clients', component: Clients }),
   createRoute({ getParentRoute: () => rootRoute, path: '/payments', component: Payments }),
   createRoute({ getParentRoute: () => rootRoute, path: '/connections', component: Connections }),
+  // Rendered by EntryShell around the router's outlet; registered so that they are not unknown routes.
+  ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];
 const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }

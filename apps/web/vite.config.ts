@@ -22,6 +22,11 @@ function legalTexts(): Plugin {
   return {
     name: 'openfatture-legal-texts',
     configureServer(server) {
+      // As in production (infra/src/spa-router.ts STATIC_PAGES): /status is the static status.html, not the app.
+      server.middlewares.use((request, _response, next) => {
+        if (/^\/status(?:\?|$)/.test(request.url ?? '')) request.url = request.url!.replace('/status', '/status.html');
+        next();
+      });
       server.middlewares.use('/legal/', (request, response, next) => {
         const name = (request.url ?? '').split('?')[0]!.slice(1);
         if (!texts().includes(name)) return next();

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, ArrowUpRight, Building2, Check, CheckCheck, FileText, Layers3, LoaderCircle, LockKeyhole, Moon, Play, ShieldCheck, Sun, UsersRound, Wallet } from 'lucide-react';
 import type { DocumentStatus } from '@openfatture/domain';
 import { sessionEndedNotice, signIn, signOut, startDemo } from './auth';
 import { flag } from './flags';
+import { LEGAL_PATHS } from './features/legal/documents';
 import { errorMessage, useI18n, type MessageKey } from './i18n';
 import { Trans } from './i18n/trans';
 import { LocaleSwitch } from '@/components/locale-switch';
@@ -54,7 +55,17 @@ function PublicHeader() {
 function PublicFooter() {
   const { t } = useI18n();
   const guide = useGuideUrl();
-  return <footer className="public-footer"><Brand /><span>{t('public.footer.tagline')}</span><a href={guide}>{t('public.footer.guide')} <ArrowUpRight size={13} /></a><span>{t('public.footer.independent')}</span></footer>;
+  return <footer className="public-footer"><Brand /><span>{t('public.footer.tagline')}</span><a href={guide}>{t('public.footer.guide')} <ArrowUpRight size={13} /></a><span>{t('public.footer.independent')}</span><LegalLinks /></footer>;
+}
+/** The legal pages and the status page, on every public screen (PR-24, plan §2.1.1). */
+function LegalLinks() {
+  const { t } = useI18n();
+  return <nav className="legal-links" aria-label={t('legal.footer')}><a href={LEGAL_PATHS.privacy}>{t('legal.documents.privacy')}</a><a href={LEGAL_PATHS.terms}>{t('legal.documents.terms')}</a><a href={LEGAL_PATHS.dpa}>{t('legal.documents.dpa')}</a><a href={LEGAL_PATHS.cookie}>{t('legal.documents.cookie')}</a><a href="/status">{t('legal.status')}</a></nav>;
+}
+/** A public screen: skip link, header, the given main content, footer. */
+export function PublicPage({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  return <div className="public-page"><a className="skip-link" href="#public-content">{t('common.skipToContent')}</a><PublicHeader />{children}<PublicFooter /></div>;
 }
 
 export function PublicEntry() {
