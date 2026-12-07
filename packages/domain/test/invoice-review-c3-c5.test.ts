@@ -90,6 +90,7 @@ describe('C3-6: one summary per legal reference within a rate and Natura', () =>
     expect(prorate('0.01', ['1.00', '1.00'])).toEqual(['0.01', '0.00']);
     expect(prorate('-0.01', ['1.00', '1.00'])).toEqual(['-0.01', '0.00']);
     expect(prorate('-0.05', ['1.00', '2.00'])).toEqual(['-0.02', '-0.03']);
+    for (const malformed of ['--1.00', '-', '1.001']) expect(() => prorate(malformed, ['1.00', '1.00'])).toThrow();
     for (const [amount, bases] of [['12.34', ['0.01', '9999.99', '3.33']], ['-0.05', ['1.00', '2.00']], ['99.99', ['-1.00', '3.00', '5.00']]] as const) {
       expect(sumAmounts(prorate(amount, bases))).toBe(amount);
     }

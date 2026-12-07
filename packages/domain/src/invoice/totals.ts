@@ -93,14 +93,13 @@ export function summarizeVat(items: readonly VatSummaryItem[]): VatSummaryEntry[
 }
 
 /**
- * Splits `amount` in proportion to `bases`, to the cent: each part is rounded down, and the cents left go to
- * the largest remainders (the earlier part on a tie), so the parts always sum to `amount` exactly. With a zero
- * total base, the first part takes it all.
+ * Splits `amount` in proportion to `bases`, to the cent, so the parts always sum to `amount` exactly: each part
+ * is rounded down, and the cents left go to the largest remainders (the earlier part on a tie). A negative amount
+ * is split as its opposite, then negated. With a zero total base, the first part takes it all.
  */
 export function prorate(amount: Decimal, bases: readonly Decimal[]): Decimal[] {
-  // A negative amount is split as its opposite, so a tie goes to the earlier part either way.
-  if (amount.startsWith('-')) return prorate(amount.slice(1), bases).map(part => unitsToDecimal(-decimalToUnits(part, 'amount'), 'amount'));
   const total = decimalToUnits(amount, 'amount');
+  if (total < 0n) return prorate(unitsToDecimal(-total, 'amount'), bases).map(part => unitsToDecimal(-decimalToUnits(part, 'amount'), 'amount'));
   const units = bases.map(base => decimalToUnits(base, 'amount'));
   let denominator = units.reduce((sum, base) => sum + base, 0n);
   if (units.length === 0) return [];
