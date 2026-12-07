@@ -75,7 +75,9 @@ test('private values come only from the environment and are redacted from saved 
 
 test('an overlapping pin list and a desired count are valid profile values, and pins survive diff redaction (PR-06)', () => {
   const next = 'cd'.repeat(32);
-  const pins = `${original.context.sdiTestPeerSha256}@2026-12-05T10:24:02Z,${next}@2029-11-27T03:34:47Z`;
+  // The deployed pin's own date, from the profile, so the test follows a rotation.
+  const [, deployedNotAfter] = String(original.context.sdiTestPeerNotAfter).split('=');
+  const pins = `${original.context.sdiTestPeerSha256}@${deployedNotAfter},${next}@2029-11-27T03:34:47Z`;
   // The expiry monitor (PR-04) needs a date for every pin; the list's own @notAfter values must agree with sdiTestPeerNotAfter.
   const notAfter = `${original.context.sdiTestPeerNotAfter},${next}=2029-11-27T03:34:47Z`;
   const profile = loadDeployProfile(variant(p => { p.context.sdiTestPeerSha256 = pins; p.context.sdiTestPeerNotAfter = notAfter; p.context.sdiReceiverDesiredCount = '0'; }), env);
