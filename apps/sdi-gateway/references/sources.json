@@ -22,5 +22,17 @@
     "url": "https://www.fatturapa.gov.it/export/documenti/ws/trasmissione/v1.0/TrasmissioneTypes_v1.1.xsd",
     "sha256": "e72fbcc91eae4dc497fb5ea662f2f2407187766dae72d39cacd5a5a9f877e5da",
     "retrievedAt": "2026-11-12"
+  },
+  {
+    "file": "SdIRiceviFile_v1.0.wsdl",
+    "url": "https://www.fatturapa.gov.it/export/documenti/ws/trasmissione/v1.0/SdIRiceviFile_v1.0.wsdl",
+    "sha256": "cfe2c728b29f30d73c581e53b1b8ee3f226de7c94482e6f2b26ddfcfa52f1a36",
+    "retrievedAt": "2026-12-07"
+  },
+  {
+    "file": "TrasmissioneTypes_v1.0.xsd",
+    "url": "https://www.fatturapa.gov.it/export/documenti/ws/trasmissione/v1.0/TrasmissioneTypes_v1.0.xsd",
+    "sha256": "d9c6bbdabf73aa5a1df8a5d3fde3c0030e742c59c71b2f180330806d20c6d685",
+    "retrievedAt": "2026-12-07"
   }
 ]

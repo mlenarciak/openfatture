@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+/**
+ * `npm run sdi:test-send`: the operator's SdICoop TEST sender (SdIRiceviFile over mutual TLS, MTOM).
+ * Dry run unless `--send`: builds and validates the file, allocates a never-used name and prints the call.
+ * TEST only (D-02: the operator's channel stays a TEST reference); never a production send.
+ */
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { todayInRome } from '@openfatture/domain';
+import { allocateFileName, fileNamePrefix, parseFileName } from '@openfatture/fatturapa';
+import { Journal, DEFAULT_JOURNAL } from './sdi-test/journal.js';
+import { buildScenario, SCENARIOS, TRANSMITTER, validateFile, type ScenarioId } from './sdi-test/scenarios.js';
+import { buildRiceviFile, MAX_FILE_BYTES } from './sdi-test/soap.js';
+import { loadClientTls, testEndpoint, TEST_ENDPOINT, transmit } from './sdi-test/transport.js';
+
+const USAGE = `Usage: npm run sdi:test-send -- (--scenario wst01|wst02|wst04 | --file <invoice.xml>) [options]
+  --scenario <id>      WST01 (ricevuta di scarto), WST02 (+ WSR01, ricevuta di consegna), WST04 (impossibilità di recapito)
+  --recipient <code>   wst02/wst01 only: SOPMOOS (default), RNOLNNR or QMNKMMQ
+  --customer-vat <n>   an existing Italian P.IVA for the cessionario, if SdI TEST rejects the synthetic one (00305)
+  --file <xml>         send a prepared FatturaPA file instead (refused when invalid, unless --allow-invalid)
+  --name <NomeFile>    the file name for --file (default: a new IT${TRANSMITTER.id}_xxxxx.xml)
+  --inline             base64 inside the envelope instead of MTOM
+  --out <dir>          also write the file, the SOAP envelope and the call summary there
+  --journal <path>     default ${DEFAULT_JOURNAL} (env OPENFATTURE_SDI_TEST_JOURNAL)
+  --send               transmit; otherwise a dry run. Needs --cert, --key, --ca
+                       (env OPENFATTURE_SDI_CLIENT_CERT, OPENFATTURE_SDI_CLIENT_KEY, OPENFATTURE_SDI_SERVER_CA)
+  --endpoint <url>     only ${TEST_ENDPOINT} is accepted`;
+
+async function main(argv: string[]): Promise<number> {
+  const { values } = parseArgs({ args: argv, strict: true, options: {
+    scenario: { type: 'string' }, recipient: { type: 'string' }, 'customer-vat': { type: 'string' }, file: { type: 'string' }, name: { type: 'string' },
+    'allow-invalid': { type: 'boolean' }, inline: { type: 'boolean' }, out: { type: 'string' }, journal: { type: 'string' }, send: { type: 'boolean' },
+    cert: { type: 'string' }, key: { type: 'string' }, ca: { type: 'string' }, endpoint: { type: 'string' }, help: { type: 'boolean' },
+  } });
+  if (values.help) { console.log(USAGE); return 0; }
+  if (!values.scenario === !values.file) throw new Error(`Give exactly one of --scenario and --file\n${USAGE}`);
+  const scenario = values.scenario as ScenarioId | undefined;
+  if (scenario && !Object.hasOwn(SCENARIOS, scenario)) throw new Error(`Unknown scenario ${scenario}\n${USAGE}`);
+  if (values.name && !values.file) throw new Error('--name applies to --file only');
+  // Every refusal happens before a socket opens, in the dry run too.
+  const endpoint = testEndpoint(values.endpoint ?? process.env.OPENFATTURE_SDI_TEST_ENDPOINT ?? TEST_ENDPOINT);
+  const journal = Journal.open(values.journal ?? process.env.OPENFATTURE_SDI_TEST_JOURNAL ?? DEFAULT_JOURNAL);
+  const used = (name: string) => journal.used(name);
+  const today = todayInRome();
+
+  const prefix = fileNamePrefix(TRANSMITTER);
+  let fileName: string;
+  if (values.name) {
+    const parsed = parseFileName(values.name);
+    if (!parsed.valid || parsed.extension !== 'xml' || `${parsed.country}${parsed.id}` !== prefix) throw new Error(`--name must be ${prefix}_<1-5 letters or digits>.xml`);
+    if (used(values.name)) throw new Error(`Refused: ${values.name} was already used (SdI would reject it with 00002)`);
+    fileName = values.name;
+  } else {
+    // The journal is the registry: a candidate is free when no attempt used it (the guard key is case-folded).
+    fileName = (await allocateFileName({ transmitter: TRANSMITTER, registry: { reserve: async key => !used(`${prefix}_${key.slice(key.lastIndexOf('#') + 1)}.xml`) } })).file_name;
+  }
+  const progressivo = fileName.slice(prefix.length + 1, -'.xml'.length);
+
+  let xml: Buffer, recipient: string | undefined, label: string, valid: boolean, issues: string[];
+  if (scenario) {
+    const built = await buildScenario(scenario, { fileName, progressivo, recipient: values.recipient, customerVat: values['customer-vat'], today, used });
+    ({ xml, recipient } = built);
+    label = `${SCENARIOS[scenario].test} (${scenario})`; valid = built.report.valid; issues = built.report.issues.map(issue => issue.code);
+  } else {
+    if (values.recipient || values['customer-vat']) throw new Error('--recipient and --customer-vat apply to --scenario only');
+    xml = readFileSync(values.file!);
+    if (xml.length === 0 || xml.length > MAX_FILE_BYTES) throw new Error('The file must be 1 byte to 5 MB');
+    const report = await validateFile(xml, fileName, today, used);
+    valid = report.valid; issues = report.issues.map(issue => issue.code); label = 'prepared file (--file)';
+    if (!valid && !values['allow-invalid']) throw new Error(`Refused: the file fails validation ${JSON.stringify(issues)} (add --allow-invalid to send it anyway)`);
+  }
+  const call = buildRiceviFile(fileName, xml, values.inline ? 'inline' : 'mtom');
+  const sha256 = createHash('sha256').update(xml).digest('hex');
+  const summary = { mode: values.send ? 'SEND' : 'DRY RUN', test: label, file_name: fileName, sha256, bytes: xml.length, recipient_code: recipient ?? null, validation: { valid, issues }, endpoint: endpoint.href, call: call.summary, expected: scenario ? SCENARIOS[scenario] : null };
+  console.log(JSON.stringify(summary, null, 2));
+  if (values.out) {
+    mkdirSync(values.out, { recursive: true, mode: 0o700 });
+    writeFileSync(path.join(values.out, fileName), xml, { mode: 0o600 });
+    writeFileSync(path.join(values.out, `${fileName}.envelope.xml`), call.envelope, { mode: 0o600 });
+    writeFileSync(path.join(values.out, `${fileName}.call.json`), `${JSON.stringify(summary, null, 2)}\n`, { mode: 0o600 });
+  }
+  if (!values.send) { console.log('DRY RUN: nothing was sent and the journal is unchanged. Add --send to transmit to SdI TEST.'); return 0; }
+
+  const env = process.env;
+  const paths = { cert: values.cert ?? env.OPENFATTURE_SDI_CLIENT_CERT, key: values.key ?? env.OPENFATTURE_SDI_CLIENT_KEY, ca: values.ca ?? env.OPENFATTURE_SDI_SERVER_CA };
+  if (!paths.cert || !paths.key || !paths.ca) throw new Error('--send needs --cert, --key and --ca (or their environment variables)');
+  const tls = loadClientTls(paths as { cert: string; key: string; ca: string }, `SDI-${TRANSMITTER.id}`);
+  console.log(`Client certificate ${tls.subject}, valid until ${tls.validTo}`);
+  const id = journal.reserve({ scenario: scenario ?? 'file', file_name: fileName, sha256, bytes: xml.length, ...(recipient ? { recipient_code: recipient } : {}), endpoint: endpoint.href, encoding: call.summary.encoding });
+  const result = await transmit(endpoint, tls, call);
+  console.log(JSON.stringify({ file_name: fileName, ...result }, null, 2));
+  journal.record(id, result);
+  if (result.outcome === 'accepted') {
+    console.log(`SdI TEST took the file. Next: npm run sdi:test-inbox (expect ${scenario ? SCENARIOS[scenario].inbox : 'the notification'}), then the portal's Avanzamento page.`);
+    return 0;
+  }
+  if (result.outcome === 'unknown') console.error('The outcome is unknown: check the portal (Flussi) before sending again. The name stays burned; nothing is retried.');
+  return 1;
+}
+
+main(process.argv.slice(2)).then(code => { process.exitCode = code; }, (error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 2;
+});

@@ -37,8 +37,11 @@ export function parseMime(raw: Buffer, type: MediaType): { root: Buffer; attachm
   const boundary = type.parameters.get('boundary');
   if (!boundary || !/^[0-9A-Za-z'()+_,./:=?-]{1,70}$/.test(boundary) || type.parameters.get('type')?.toLowerCase() !== 'application/xop+xml') clientError('Invalid MTOM boundary or media type');
   const delimiter = Buffer.from(`--${boundary}`); const subsequent = Buffer.from(`\r\n--${boundary}`); const parts: MimePart[] = [];
-  if (!raw.subarray(0, delimiter.length).equals(delimiter)) clientError('Invalid MIME preamble');
-  let cursor = delimiter.length;
+  // RFC 2046 §5.1.1 permits a preamble before the first delimiter, and some SOAP stacks open the body with CRLF: accept
+  // up to two CRLFs and nothing else.
+  let preamble = 0; while (preamble < 4 && raw[preamble] === 13 && raw[preamble + 1] === 10) preamble += 2;
+  if (!raw.subarray(preamble, preamble + delimiter.length).equals(delimiter)) clientError('Invalid MIME preamble');
+  let cursor = preamble + delimiter.length;
   while (true) {
     if (raw.subarray(cursor, cursor + 2).toString('latin1') === '--') {
       if (!/^(?:\r\n)?$/.test(raw.subarray(cursor + 2).toString('latin1'))) clientError('Invalid MIME epilogue'); break;

@@ -1,0 +1,86 @@
+/**
+ * The invoice files of the mandatory SdICoop interoperability tests (KitDiTest, piano_test_interoperabilita_SDICoop):
+ * built by the real engine (derive, renderInvoice in test mode with the test-mode Causale) and gated by
+ * validateInvoiceXml, so a file is sent only when its verdict is the one the test needs.
+ *
+ * - WST02: a correct B2B file to one of the channel's B2B test codes. SdI delivers it to our own RicezioneFatture
+ *   (WSR01) and sends a ricevuta di consegna to our TrasmissioneFatture.
+ * - WST04: a correct file to XS00001, a code with no channel: ricevuta di impossibilità di recapito.
+ * - WST01: a file that passes XSD 1.2.3 and 1.2.4 but fails one SdI check, 00403 (invoice date after the day SdI
+ *   receives it): ricevuta di scarto. The gate requires exactly that one issue.
+ */
+import { addDays, companyFiscalProfileSchema, createSyntheticIdentifiers, derive, IT_RULE_PACKS, partySchema, todayInRome, type CivilDate } from '@openfatture/domain';
+import { renderInvoice, validateInvoiceXml, type ValidationReport } from '@openfatture/fatturapa';
+
+/** IdTrasmittente and the file-name prefix: DLT Viaggi S.r.l.'s own codice fiscale. */
+export const TRANSMITTER = Object.freeze({ country: 'IT', id: '18689351007' });
+/** The B2B test codes the Sistema di Accreditamento assigned to this channel (each routes to our RicezioneFatture). */
+export const B2B_TEST_CODES = Object.freeze(['SOPMOOS', 'RNOLNNR', 'QMNKMMQ']);
+/** The B2B/B2C code of a nonexistent channel in the test plan (WST04). */
+export const NO_CHANNEL_CODE = 'XS00001';
+const SCHEMAS = ['fatturapa-1.2.3', 'fatturapa-1.2.4'] as const;
+
+export type ScenarioId = 'wst01' | 'wst02' | 'wst04';
+export const SCENARIOS: Readonly<Record<ScenarioId, { test: string; portal: string; inbox: string }>> = Object.freeze({
+  wst01: { test: 'WST01', portal: 'Notifica scarto (B2G)/Ricevuta di scarto (B2B, B2C): OK', inbox: 'TrasmissioneFatture/NotificaScarto' },
+  wst02: { test: 'WST02 + WSR01', portal: 'Ricevuta consegna: OK, and Ricezione Fattura: OK', inbox: 'RicezioneFatture/RiceviFatture, then TrasmissioneFatture/RicevutaConsegna' },
+  wst04: { test: 'WST04', portal: 'Notifica mancata consegna (B2G)/Notifica impossibilità di recapito (B2B, B2C): OK', inbox: 'TrasmissioneFatture/NotificaMancataConsegna' },
+});
+
+/**
+ * The issuer: public registry data of DLT Viaggi S.r.l. The contacts are placeholders: the profile requires them,
+ * and the renderer never writes them (no Contatti, no ContattiTrasmittente).
+ */
+export const ISSUER = companyFiscalProfileSchema.parse({
+  segment: 'societa', legal_form: 'srl', tax_regime: 'RF01', activity_kind: 'business',
+  identity: { vat_number: TRANSMITTER.id, tax_code: TRANSMITTER.id, country: 'IT', name: { denomination: 'DLT Viaggi S.r.l.' } },
+  seat: { street: 'Via Antonio Bertoloni', street_number: '44', postal_code: '00197', city: 'Roma', province: 'RM', country: 'IT' },
+  rea: { office: 'RM', number: '1800220', share_capital: '850000.00', sole_shareholder: 'SM', liquidation_status: 'LN' },
+  contacts: { email: 'amministrazione@example.invalid', pec: 'pec@example.invalid' },
+  ordinario: { vat_default_rate: '22.00', esigibilita_default: 'I' },
+});
+
+export interface ScenarioFile {
+  readonly scenario: ScenarioId; readonly xml: Buffer; readonly recipient: string; readonly number: string; readonly date: CivilDate;
+  readonly report: ValidationReport;
+}
+
+/** Validates a file as SdI would on `today` (XSD 1.2.3 and 1.2.4, L0-L2), with the journal as the 00002 registry. */
+export function validateFile(xml: Uint8Array, fileName: string, today: CivilDate, used: (name: string) => boolean = () => false) {
+  return validateInvoiceXml(xml, { schemas: SCHEMAS, reception_date: today, file: { name: fileName, size: xml.byteLength }, file_name_used: used });
+}
+
+/**
+ * Builds and gates one scenario file. `progressivo` (the 5 characters of the file name) makes the invoice number
+ * unique too, so SdI never sees a duplicate invoice (00404). `customerVat` replaces the synthetic cessionario.
+ */
+export async function buildScenario(scenario: ScenarioId, options: { fileName: string; progressivo: string; recipient?: string; customerVat?: string; today?: CivilDate; used?: (name: string) => boolean }): Promise<ScenarioFile> {
+  const today = options.today ?? todayInRome();
+  const recipient = scenario === 'wst04' ? NO_CHANNEL_CODE : options.recipient ?? B2B_TEST_CODES[0]!;
+  if (scenario === 'wst04' ? options.recipient !== undefined && options.recipient !== NO_CHANNEL_CODE : !B2B_TEST_CODES.includes(recipient)) {
+    throw new Error(`Refused: ${scenario} sends to ${scenario === 'wst04' ? NO_CHANNEL_CODE : B2B_TEST_CODES.join(', ')} only`);
+  }
+  const customer = partySchema.parse({
+    type: 'it_business', name: 'Cliente di prova S.r.l.', vat_number: options.customerVat ?? createSyntheticIdentifiers(1).partitaIva(),
+    address: { street: 'Via di Prova', street_number: '1', postal_code: '00100', city: 'Roma', province: 'RM' }, delivery: { recipient_code: recipient },
+  });
+  const date = scenario === 'wst01' ? addDays(today, 7) : today;
+  // Unique with the file name (no 00404 duplicate), and always with a digit, as Numero needs (00425).
+  const number = `TEST-${options.progressivo}-${date.slice(0, 4)}`;
+  const derived = derive({
+    customer: 'cus_SDITEST', date, lines: [{ description: `Prova di interoperabilita SdICoop ${SCENARIOS[scenario].test}`, unit_price: '100.00', quantity: '1' }],
+    payment: { terms: 'TP02', method: 'MP05' },
+  }, { profile: ISSUER, customer, rules: IT_RULE_PACKS, today });
+  const expectedErrors = scenario === 'wst01' ? ['date.in_future'] : [];
+  if (!derived.invoice || derived.errors.map(error => error.code).join() !== expectedErrors.join()) {
+    throw new Error(`derive() did not give the ${scenario} invoice: ${JSON.stringify(derived.errors.map(error => error.code))}`);
+  }
+  const rendered = renderInvoice({ invoice: derived.invoice, issuer: ISSUER, number, mode: 'test' });
+  if (!rendered.ok) throw new Error(`renderInvoice() failed: ${JSON.stringify(rendered.errors.map(error => error.code))}`);
+  const xml = Buffer.from(rendered.xml, 'utf8');
+  const report = await validateFile(xml, options.fileName, today, options.used);
+  const codes = report.issues.map(issue => issue.code);
+  const gate = scenario === 'wst01' ? report.schemas.every(result => result.valid) && codes.join() === '00403' : report.valid;
+  if (!gate) throw new Error(`validateInvoiceXml() verdict is not the ${scenario} one: ${JSON.stringify(codes)}`);
+  return { scenario, xml, recipient, number, date, report };
+}

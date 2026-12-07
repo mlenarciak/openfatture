@@ -25,6 +25,8 @@
     "test:e2e": "playwright test",
     "sdi:check": "python3 -B scripts/sdi-preflight.py --json",
     "sdi:certificates": "tsx scripts/sdi-verify-certificates.ts",
+    "sdi:test-send": "tsx scripts/sdi-test-send.ts",
+    "sdi:test-inbox": "tsx scripts/sdi-test-inbox.ts",
     "test:integration": "python3 -B -m unittest discover -s tests/integration -p 'test_*.py' -v",
     "fatturapa:oracle": "python3 -B scripts/sdi-preflight.py --json --fixtures packages/fatturapa/test/fixtures/manifest.json",
     "docs:check": "tsx scripts/check-docs.ts",

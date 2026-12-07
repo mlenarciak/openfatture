@@ -1,0 +1,124 @@
+/**
+ * SdIRiceviFile, operation RiceviFile: the SOAP 1.1 request (MTOM by default) and the strict reading of its answer.
+ * Contract: apps/sdi-gateway/references/SdIRiceviFile_v1.0.wsdl (SOAPAction, document/literal, input
+ * `fileSdIAccoglienza`, output `rispostaSdIRiceviFile`) and TrasmissioneTypes_v1.0.xsd (unqualified children,
+ * `nomeFile_Type`, `identificativoSdI_Type`, `erroreInvio_Type` EI01-EI03), as the transmission manual 3.3 §1.3 cites
+ * them; channel rules 1.8.4 §3.1.2: HTTPS on TLS 1.2, SOAP with MTOM, at most 5 MB per file.
+ */
+import { randomBytes } from 'node:crypto';
+import { parseXml, type XmlElement } from '@openfatture/fatturapa';
+import { mediaType, parseMime } from '../../apps/sdi-gateway/src/mime.js';
+
+export const SOAP_NS = 'http://schemas.xmlsoap.org/soap/envelope/';
+export const TYPES_NS = 'http://www.fatturapa.gov.it/sdi/ws/trasmissione/v1.0/types';
+export const XOP_NS = 'http://www.w3.org/2004/08/xop/include';
+export const RICEVI_FILE_ACTION = 'http://www.fatturapa.it/SdIRiceviFile/RiceviFile';
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_RESPONSE_BYTES = 1024 * 1024;
+/** `nomeFile_Type` of TrasmissioneTypes_v1.0.xsd. */
+export const NOME_FILE = /^[a-zA-Z0-9_.]{9,50}$/;
+export const ERRORI = Object.freeze({ EI01: 'file vuoto', EI02: 'servizio non disponibile', EI03: 'utente non abilitato' } as const);
+
+export type Encoding = 'mtom' | 'inline';
+export interface RiceviFileRequest {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: Buffer;
+  /** The SOAP envelope: the MTOM root part (File is an xop:Include), or the whole inline body. */
+  readonly envelope: string;
+  readonly summary: { encoding: Encoding; contentType: string; soapAction: string; bytes: number; rootPartBytes: number; attachmentBytes: number; contentId?: string };
+}
+
+const hex = (bytes: number) => randomBytes(bytes).toString('hex');
+const envelopeOf = (fileName: string, file: string) => `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="${SOAP_NS}"><soapenv:Body><ns2:fileSdIAccoglienza xmlns:ns2="${TYPES_NS}"><NomeFile>${fileName}</NomeFile><File>${file}</File></ns2:fileSdIAccoglienza></soapenv:Body></soapenv:Envelope>`;
+
+/** Builds the RiceviFile call. Refuses what SdI would answer EI01 for, an oversized file and a name outside `nomeFile_Type`. */
+export function buildRiceviFile(fileName: string, file: Uint8Array, encoding: Encoding = 'mtom', token = hex(24)): RiceviFileRequest {
+  if (!NOME_FILE.test(fileName)) throw new Error('NomeFile does not match nomeFile_Type');
+  if (file.byteLength === 0) throw new Error('The file is empty (SdI would answer EI01)');
+  if (file.byteLength > MAX_FILE_BYTES) throw new Error('The file exceeds the 5 MB SdI limit');
+  const soapAction = `"${RICEVI_FILE_ACTION}"`;
+  if (encoding === 'inline') {
+    const envelope = envelopeOf(fileName, Buffer.from(file).toString('base64'));
+    const body = Buffer.from(envelope, 'utf8');
+    const contentType = 'text/xml; charset=UTF-8';
+    return { headers: { 'Content-Type': contentType, SOAPAction: soapAction, 'Content-Length': String(body.length) }, body, envelope, summary: { encoding, contentType, soapAction, bytes: body.length, rootPartBytes: body.length, attachmentBytes: 0 } };
+  }
+  if (!/^[0-9a-f]{16,64}$/.test(token)) throw new Error('Invalid MIME token');
+  const boundary = `MIMEBoundary_${token}`;
+  const rootId = `0.${token}@openfatture.com`, fileId = `1.${token}@openfatture.com`;
+  // A boundary inside the payload would end the part early: never send such a framing.
+  if (Buffer.from(file).includes(`--${boundary}`)) throw new Error('MIME boundary collides with the file content');
+  // The id holds only URI-safe characters, so the cid: URL (RFC 2392) is the id as written, like SdI's own Axis2 stack.
+  const envelope = envelopeOf(fileName, `<xop:Include xmlns:xop="${XOP_NS}" href="cid:${fileId}"/>`);
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/xop+xml; charset=UTF-8; type="text/xml"\r\nContent-Transfer-Encoding: binary\r\nContent-ID: <${rootId}>\r\n\r\n${envelope}\r\n`, 'utf8'),
+    Buffer.from(`--${boundary}\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: binary\r\nContent-ID: <${fileId}>\r\n\r\n`, 'ascii'),
+    Buffer.from(file),
+    Buffer.from(`\r\n--${boundary}--\r\n`, 'ascii'),
+  ]);
+  const contentType = `multipart/related; type="application/xop+xml"; boundary="${boundary}"; start="<${rootId}>"; start-info="text/xml"`;
+  return {
+    headers: { 'Content-Type': contentType, SOAPAction: soapAction, 'MIME-Version': '1.0', 'Content-Length': String(body.length) }, body, envelope,
+    summary: { encoding, contentType, soapAction, bytes: body.length, rootPartBytes: Buffer.byteLength(envelope), attachmentBytes: file.byteLength, contentId: fileId },
+  };
+}
+
+export type RiceviFileResult =
+  | { readonly kind: 'response'; readonly identificativoSdI: string; readonly dataOraRicezione: string; readonly errore?: keyof typeof ERRORI }
+  | { readonly kind: 'fault'; readonly faultcode: string; readonly faultstring: string };
+
+interface Node { readonly ns: string; readonly local: string; readonly children: readonly Node[]; readonly text: string; readonly attributes: number }
+/** Resolves prefixes against the in-scope declarations (parseXml keeps them as `xmlns` attributes). */
+function resolve(element: XmlElement, scope: ReadonlyMap<string, string>): Node {
+  const inScope = new Map(scope);
+  let attributes = 0;
+  for (const [name, value] of Object.entries(element.attributes ?? {})) {
+    if (name === 'xmlns') inScope.set('', value);
+    else if (name.startsWith('xmlns:')) inScope.set(name.slice(6), value);
+    else attributes++;
+  }
+  const colon = element.name.indexOf(':');
+  const prefix = colon < 0 ? '' : element.name.slice(0, colon);
+  const ns = inScope.get(prefix);
+  if (ns === undefined && prefix) throw new Error('Undeclared namespace prefix in the SdI response');
+  return { ns: ns ?? '', local: element.name.slice(colon + 1), text: element.text ?? '', attributes, children: (element.children ?? []).map(child => resolve(child, inScope)) };
+}
+const fail = (reason: string): never => { throw new Error(`Unexpected SdI response: ${reason}`); };
+const leaf = (node: Node | undefined, name: string): string => (node && node.ns === '' && node.local === name && !node.children.length && !node.attributes ? node.text.trim() : fail(`expected ${name}`));
+
+/** Reads the HTTP answer of RiceviFile: `rispostaSdIRiceviFile` or a SOAP fault, MTOM or plain `text/xml`; anything else throws. */
+export async function parseRiceviFileResponse(contentType: string, body: Buffer): Promise<RiceviFileResult> {
+  if (body.length === 0) fail('empty body');
+  if (body.length > MAX_RESPONSE_BYTES) fail('body over 1 MiB');
+  let xml: Buffer;
+  try {
+    const type = mediaType(contentType);
+    if (type.mime === 'multipart/related') xml = parseMime(body, type).root;
+    else if (type.mime === 'text/xml') xml = body;
+    else return fail(`content type ${type.mime}`);
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : 'unreadable MIME');
+  }
+  const envelope = resolve(await parseXml(xml, MAX_RESPONSE_BYTES), new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]));
+  if (envelope.ns !== SOAP_NS || envelope.local !== 'Envelope') fail('not a SOAP 1.1 Envelope');
+  const parts = envelope.children.filter(child => !(child.ns === SOAP_NS && child.local === 'Header'));
+  const body0 = parts.length === 1 && parts[0]!.ns === SOAP_NS && parts[0]!.local === 'Body' ? parts[0]! : fail('expected one Body');
+  if (body0.children.length !== 1) fail('expected one Body child');
+  const payload = body0.children[0]!;
+  if (payload.ns === SOAP_NS && payload.local === 'Fault') {
+    const field = (name: string) => payload.children.find(child => child.ns === '' && child.local === name)?.text.trim() ?? '';
+    return { kind: 'fault', faultcode: field('faultcode').slice(0, 200), faultstring: field('faultstring').slice(0, 1000) };
+  }
+  if (payload.ns !== TYPES_NS || payload.local !== 'rispostaSdIRiceviFile') fail('expected rispostaSdIRiceviFile');
+  const [id, received, error, ...extra] = payload.children;
+  const identificativoSdI = leaf(id, 'IdentificativoSdI');
+  // identificativoSdI_Type: xsd:integer with totalDigits 12.
+  if (!/^[+]?0*[0-9]{1,12}$/.test(identificativoSdI)) fail('IdentificativoSdI is not an integer of at most 12 digits');
+  const dataOraRicezione = leaf(received, 'DataOraRicezione');
+  if (!/^-?\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$/.test(dataOraRicezione)) fail('DataOraRicezione is not an xsd:dateTime');
+  if (extra.length) fail('unexpected elements');
+  if (error === undefined) return { kind: 'response', identificativoSdI, dataOraRicezione };
+  const errore = leaf(error, 'Errore');
+  if (!Object.hasOwn(ERRORI, errore)) fail('Errore outside EI01-EI03');
+  return { kind: 'response', identificativoSdI, dataOraRicezione, errore: errore as keyof typeof ERRORI };
+}
