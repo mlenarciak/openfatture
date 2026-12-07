@@ -187,7 +187,9 @@ function analyse(io: DeployIo, out: string, evidence: string, profile: DeployPro
   });
   // A stack the selection depends on is mid-update or failed: its template may already be the new one (PR-18 review).
   for (const { name, deployed: stack } of dependencyStacks) {
-    if (stack && unstableStatus(stack.status)) report.findings.push({ severity: 'blocked', rule: 'stack-status', stack: name, message: `the selection depends on this stack, which is ${stack.status}; wait for a stable state` });
+    if (stack && unstableStatus(stack.status)) {
+      report.findings.push({ severity: 'blocked', rule: 'stack-status', stack: name, message: `the selection depends on this stack, which is ${stack.status}; ${/_FAILED$|^ROLLBACK_COMPLETE$/.test(stack.status) ? 'it will not recover by itself: stop and ask the owner' : 'wait for a stable state'}` });
+    }
   }
   const now = io.now?.() ?? new Date();
   for (const name of names) {

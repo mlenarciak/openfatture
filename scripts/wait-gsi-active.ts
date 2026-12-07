@@ -29,8 +29,10 @@ export const EXIT = Object.freeze({ ok: 0, stop: 1, usage: 2, timeout: 3 });
 export const USAGE = `usage: AWS_PROFILE=dlt npx tsx scripts/wait-gsi-active.ts <${LEDGER_GSIS.join('|')}> [--timeout-minutes 60] [--interval-seconds 15]
 Waits, read-only, until the Data stack has settled and every Ledger index is ACTIVE, then smoke-queries the index.
 Exit 0 ready; 1 stop and ask the owner; 2 usage; 3 timed out (re-run, perhaps with a longer --timeout-minutes).`;
-/** The stack states from which a deploy may follow (deploy-prod refuses failed and rolled-back ones). */
+/** The stack states in which the last change completed: anything else stops the wait. */
 const SETTLED = /^(CREATE|UPDATE|IMPORT)_COMPLETE$/;
+/** Table states that do not clear by themselves (a revoked key, an archived table). */
+const STUCK_TABLE = new Set(['INACCESSIBLE_ENCRYPTION_CREDENTIALS', 'ARCHIVING', 'ARCHIVED', 'DELETING']);
 
 export interface WaitIo {
   run: CliRunner;
@@ -59,16 +61,18 @@ function poll(aws: AwsReader, stackName: string, wanted: IndexName): { state: st
   const state = `${stackName} ${stack.status}, table ${live.status}, ${indexes.join(', ')}`;
   // CloudFormation waits for neither the index nor its own cleanup: decide only once the stack has settled.
   if (/_IN_PROGRESS$/.test(stack.status)) return { state, verdict: 'wait' };
+  if (STUCK_TABLE.has(live.status)) return { state, verdict: `the table is ${live.status}: stop and ask the owner` };
+  const deleting = live.indexes.filter(index => index.status === 'DELETING').map(index => index.name);
+  if (deleting.length) return { state, verdict: `${deleting.join(', ')} is being deleted: wait until describe-table no longer lists it, then plan the Data deploy again` };
   const undeclared = live.indexes.filter(index => !declared.includes(index.name)).map(index => index.name);
   if (undeclared.length) {
     return { state, verdict: `the table has ${undeclared.join(', ')}, which the deployed template does not declare. A Data deploy that rolls back while adding an index leaves it half-created, and CloudFormation does not remove it: the owner deletes that index by hand once it is ACTIVE or backfilling (DynamoDB refuses while it allocates), then plans the Data deploy again (infra/README.md#ledger-table)` };
   }
-  if (!SETTLED.test(stack.status)) return { state, verdict: `${stackName} is ${stack.status}; the deploy tool refuses a stack in this state: stop and ask the owner` };
+  if (/ROLLBACK_COMPLETE$/.test(stack.status)) return { state, verdict: `${stackName} is ${stack.status}: its last change rolled back. Stop and ask the owner, who reads the stack events before the Data deploy is planned again` };
+  if (!SETTLED.test(stack.status)) return { state, verdict: `${stackName} is ${stack.status}: stop and ask the owner (the deploy tool refuses a stack in this state)` };
   if (!declared.includes(wanted)) return { state, verdict: `the deployed template does not declare ${wanted}: deploy the Data stack that adds it first` };
   const missing = declared.filter(name => !live.indexes.some(index => index.name === name));
   if (missing.length) return { state, verdict: `the deployed template declares ${missing.join(', ')}, but the table has no such index: stop and ask the owner` };
-  const deleting = live.indexes.filter(index => index.status === 'DELETING').map(index => index.name);
-  if (deleting.length) return { state, verdict: `${deleting.join(', ')} is being deleted: wait until describe-table no longer lists it, then plan the Data deploy again` };
   if (live.status !== 'ACTIVE' || live.indexes.some(index => index.status !== 'ACTIVE')) return { state, verdict: 'wait' };
   return { state, verdict: 'ready', table };
 }
@@ -102,12 +106,13 @@ export async function waitForIndex(options: WaitOptions, io: WaitIo): Promise<nu
         pending = look.verdict;
       } else pending = undefined;
       if (io.now() >= deadline) {
-        if (pending) return stop(`${state}: ${pending}`);
-        io.error(`wait-gsi-active: timed out after ${Math.round((io.now() - started) / 60_000)} min: ${state}. Re-run, with a longer --timeout-minutes if the index is still backfilling`);
+        const unconfirmed = pending ? `; seen once, not yet confirmed: ${pending}` : '';
+        io.error(`wait-gsi-active: timed out after ${Math.round((io.now() - started) / 60_000)} min: ${state}${unconfirmed}. Re-run, with a longer --timeout-minutes if the index is still backfilling`);
         return EXIT.timeout;
       }
       if (state !== shown) { io.log(`[${Math.floor((io.now() - started) / 60_000)} min] ${state}: waiting`); shown = state; }
-      await io.sleep(options.intervalMs);
+      // The last look falls on the deadline, never an interval after it.
+      await io.sleep(Math.min(options.intervalMs, deadline - io.now()));
     }
     const partition = LEDGER_INDEXES[options.index].pk;
     const smoke = JSON.parse(run(['dynamodb', 'query', '--table-name', table!, '--index-name', options.index, '--key-condition-expression', '#p = :p',

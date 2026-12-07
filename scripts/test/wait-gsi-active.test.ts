@@ -84,9 +84,13 @@ test('a verdict that asks the owner to act holds on two consecutive looks, and s
     [{ stack: 'UPDATE_COMPLETE', declared: [], indexes: [] }, /does not declare gsi1: deploy the Data stack that adds it first/],
     [{ stack: 'UPDATE_ROLLBACK_COMPLETE', declared: [], indexes: [['gsi1', 'CREATING', false]] }, /gsi1 CREATING \(allocating\): the table has gsi1, which the deployed template does not declare\. A Data deploy that rolls back/],
     [{ stack: 'UPDATE_COMPLETE', declared: ['gsi1'], indexes: [['gsi1', 'DELETING']] }, /gsi1 is being deleted: wait until describe-table no longer lists it/],
+    [{ stack: 'UPDATE_ROLLBACK_COMPLETE', declared: [], indexes: [['gsi1', 'DELETING']] }, /gsi1 is being deleted: wait until describe-table no longer lists it/],
     [{ stack: 'UPDATE_COMPLETE', declared: ['gsi1'], indexes: [] }, /declares gsi1, but the table has no such index: stop and ask the owner/],
-    ...['UPDATE_ROLLBACK_FAILED', 'UPDATE_FAILED', 'ROLLBACK_COMPLETE', 'IMPORT_ROLLBACK_FAILED', 'UPDATE_ROLLBACK_COMPLETE'].map((stack): [Round, RegExp] =>
-      [{ stack, declared: ['gsi1'], indexes: [['gsi1', 'ACTIVE']] }, new RegExp(`Openfatture-prod-Data is ${stack}; the deploy tool refuses a stack in this state`)]),
+    [{ stack: 'UPDATE_COMPLETE', declared: ['gsi1'], table: 'INACCESSIBLE_ENCRYPTION_CREDENTIALS', indexes: [['gsi1', 'ACTIVE']] }, /the table is INACCESSIBLE_ENCRYPTION_CREDENTIALS: stop and ask the owner/],
+    ...['UPDATE_ROLLBACK_FAILED', 'UPDATE_FAILED', 'IMPORT_ROLLBACK_FAILED'].map((stack): [Round, RegExp] =>
+      [{ stack, declared: ['gsi1'], indexes: [['gsi1', 'ACTIVE']] }, new RegExp(`Openfatture-prod-Data is ${stack}: stop and ask the owner \\(the deploy tool refuses a stack in this state\\)`)]),
+    ...['UPDATE_ROLLBACK_COMPLETE', 'ROLLBACK_COMPLETE', 'IMPORT_ROLLBACK_COMPLETE'].map((stack): [Round, RegExp] =>
+      [{ stack, declared: ['gsi1'], indexes: [['gsi1', 'ACTIVE']] }, new RegExp(`Openfatture-prod-Data is ${stack}: its last change rolled back\\. Stop and ask the owner`)]),
   ];
   for (const [round, message] of cases) {
     const aws = fake([round]);
@@ -117,9 +121,15 @@ test('times out with exit 3 on an index that stays CREATING; a stop verdict pend
   assert.equal(await waitForIndex(OPTIONS, slow.io), EXIT.timeout);
   assert.match(slow.errors.at(-1)!, /timed out after 1 min: Openfatture-prod-Data UPDATE_COMPLETE, table ACTIVE, gsi1 CREATING \(backfilling\)\. Re-run, with a longer --timeout-minutes/);
   assert.equal(slow.looks(), 5);
+  // A stop verdict seen only once by the deadline is no verdict yet: a timeout that names it.
   const late = fake([{ stack: 'UPDATE_COMPLETE', declared: ['gsi1'], indexes: [['gsi1', 'CREATING', true]] }, { stack: 'UPDATE_FAILED', declared: ['gsi1'], indexes: [['gsi1', 'ACTIVE']] }]);
-  assert.equal(await waitForIndex({ ...OPTIONS, timeoutMs: 15_000 }, late.io), EXIT.stop);
-  assert.match(late.errors.at(-1)!, /is UPDATE_FAILED/);
+  assert.equal(await waitForIndex({ ...OPTIONS, timeoutMs: 15_000 }, late.io), EXIT.timeout);
+  assert.match(late.errors.at(-1)!, /seen once, not yet confirmed: Openfatture-prod-Data is UPDATE_FAILED/);
+  // The last look falls on the deadline, not an interval after it.
+  const long = fake([{ stack: 'UPDATE_COMPLETE', declared: ['gsi1'], indexes: [['gsi1', 'CREATING', true]] }]);
+  assert.equal(await waitForIndex({ ...OPTIONS, intervalMs: 300_000 }, long.io), EXIT.timeout);
+  assert.match(long.errors.at(-1)!, /timed out after 1 min/);
+  assert.equal(long.looks(), 2);
 });
 
 test('refuses other accounts, fails a smoke query that finds items or returns no count, and explains AWS CLI failures', async () => {

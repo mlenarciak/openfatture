@@ -670,14 +670,19 @@ function readsSecretsThroughRole(old: CfnResource | undefined, next: CfnResource
  * Resource or a NotResource with an S3 or KMS action. A canonical string per action and element, so that CDK merging
  * statements does not hide or invent a grant.
  */
-/** The IAM statements of a resource that name a DynamoDB index (`…/index/…`), canonical. */
+/**
+ * The IAM statements of a resource that may reach a DynamoDB index, canonical: a DynamoDB (or `*`) action on a
+ * resource that names an index in any form, or holds a wildcard. A plain table ARN reaches no index.
+ */
 function indexStatements(resource: CfnResource | undefined): Set<string> {
   const found = new Set<string>();
+  const reachesIndex = (statement: any) => [statement?.Action ?? [], statement?.NotAction ?? []].flat().some((action: unknown) => /^(dynamodb:|\*$)/i.test(String(action)))
+    && /index|\*/i.test(JSON.stringify(statement?.Resource ?? statement?.NotResource ?? '*'));
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) { for (const item of value) walk(item); return; }
     if (!value || typeof value !== 'object') return;
     for (const [key, item] of Object.entries(value)) {
-      if (key === 'Statement') { for (const statement of list(item)) if (JSON.stringify(statement).includes('/index/')) found.add(canonical(statement)); } else walk(item);
+      if (key === 'Statement') { for (const statement of list(item)) if (reachesIndex(statement)) found.add(canonical(statement)); } else walk(item);
     }
   };
   walk(resource?.Properties);
@@ -888,10 +893,14 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         if (created.length + deleted.length) {
           const changing = new Set([...created, ...deleted]);
           const keys = new Set([...created.map(name => nextIndexes.get(name)), ...deleted.map(name => oldIndexes.get(name))].flatMap(index => list(index?.KeySchema).map((key: any) => key?.AttributeName)));
-          const rest = (resource: CfnResource): CfnResource => ({ ...resource, Properties: { ...resource.Properties,
-            AttributeDefinitions: list(resource.Properties?.AttributeDefinitions).filter((definition: any) => !keys.has(definition?.AttributeName)),
+          // Only a key attribute added with a created index, or removed with a deleted one, is part of the change: a
+          // definition on both sides is compared, its type included, in any order.
+          const defined = (resource: CfnResource) => new Set(list(resource.Properties?.AttributeDefinitions).map((definition: any) => definition?.AttributeName));
+          const rest = (resource: CfnResource, other: CfnResource): CfnResource => ({ ...resource, Properties: { ...resource.Properties,
+            AttributeDefinitions: list(resource.Properties?.AttributeDefinitions).filter((definition: any) => !(keys.has(definition?.AttributeName) && !defined(other).has(definition?.AttributeName)))
+              .sort((a: any, b: any) => String(a?.AttributeName).localeCompare(String(b?.AttributeName))),
             GlobalSecondaryIndexes: list(resource.Properties?.GlobalSecondaryIndexes).filter((index: any) => !changing.has(index?.IndexName)) } });
-          if (marker?.impact || RESOURCE_FIELDS.some(field => !same(rest(old)[field], rest(next)[field]))) indexRiders.push(`${stack.name}/${id}`);
+          if (marker?.impact || RESOURCE_FIELDS.some(field => !same(rest(old, next)[field], rest(next, old)[field]))) indexRiders.push(`${stack.name}/${id}`);
           indexStacks.add(stack.name);
         }
       }

@@ -142,11 +142,12 @@ export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
       for (const logicalId of gate.tables) {
         const table = aws.table(aws.physicalId(gate.stack, logicalId));
         if (table.status !== 'ACTIVE') problems.push(`table ${logicalId} is ${table.status}, not ACTIVE`);
-        for (const index of table.indexes) if (index.status !== 'ACTIVE') problems.push(`GSI ${index.name} on ${logicalId} is ${index.status}: this deploy waits until it is ACTIVE (npx tsx scripts/wait-gsi-active.ts ${index.name})`);
         // An index the deployed template does not declare is what a rolled-back index deploy leaves behind.
         const declared = [deployed?.Resources?.[logicalId]?.Properties?.GlobalSecondaryIndexes ?? []].flat().map((index: any) => index?.IndexName);
         for (const index of table.indexes) {
-          if (deployed && !declared.includes(index.name)) problems.push(`GSI ${index.name} on ${logicalId} is not declared by the deployed template: a rolled-back index deploy left it half-created, and the owner deletes it by hand first (infra/README.md#ledger-table)`);
+          if (index.status === 'DELETING') problems.push(`GSI ${index.name} on ${logicalId} is DELETING: this deploy waits until describe-table no longer lists it`);
+          else if (deployed && !declared.includes(index.name)) problems.push(`GSI ${index.name} on ${logicalId} is not declared by the deployed template: a rolled-back index deploy left it half-created, and the owner deletes it by hand first (infra/README.md#ledger-table)`);
+          else if (index.status !== 'ACTIVE') problems.push(`GSI ${index.name} on ${logicalId} is ${index.status}: this deploy waits until it is ACTIVE (npx tsx scripts/wait-gsi-active.ts ${index.name})`);
         }
       }
     }
