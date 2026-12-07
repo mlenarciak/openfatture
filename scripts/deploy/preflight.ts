@@ -88,7 +88,8 @@ const DATA_PLANE: Record<string, string[]> = {
   ses: ['SendBulkEmail', 'SendEmail', 'SendRawEmail', 'SendTemplatedEmail'],
   sts: ['GetCallerIdentity'],
 };
-const CONTROL_PLANE = new Set(['cloudformation', 'cognito-identity', 'cognito-idp', 'iam', 'organizations', 'route53', 'route53domains', ...Object.keys(DATA_PLANE)]);
+// Secrets Manager holds the fiscal-credential secrets of deploy rule 4 (session cookie key, Aruba credentials): any grant on it needs the owner (PR-19).
+const CONTROL_PLANE = new Set(['cloudformation', 'cognito-identity', 'cognito-idp', 'iam', 'organizations', 'route53', 'route53domains', 'secretsmanager', ...Object.keys(DATA_PLANE)]);
 /** Managed policies a new Lambda role may attach without the owner. */
 const ROUTINE_MANAGED_POLICY = /:iam::aws:policy\/service-role\/AWSLambda(?:Basic|VPCAccess)ExecutionRole"[\]}]*$/;
 /** Custom resources run arbitrary handler code at deploy time; only the web asset deployment is routine. */
@@ -671,6 +672,8 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         const immutable = old && next ? (COGNITO_IMMUTABLE[type] ?? []).filter(property => !same(old.Properties?.[property], next.Properties?.[property])) : [];
         if (immutable.length) add('blocked', 'cognito-immutable', stack.name, `${immutable.join(', ')} cannot change on an existing ${type}`, id);
       }
+      // Deploy rule 4: the fiscal-credential secrets and their resource policies change only with the owner (PR-19).
+      if (type.startsWith('AWS::SecretsManager::')) add('owner', 'fiscal-credential', stack.name, `${type} ${old ? (removed ? 'removed' : 'changed') : 'added'}: Secrets Manager holds the fiscal-credential secrets (deploy rule 4)`, id);
       const poolSurface = userPoolSurface(stack.name, id, old, next, [stack.before, stack.after], resolver);
       if (poolSurface) add('owner', 'cognito', stack.name, poolSurface, id);
       // CloudFormation writes the validation CNAME of a DNS-validated ACM certificate into the hosted zone itself.

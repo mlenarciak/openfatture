@@ -315,7 +315,7 @@ test('the fatturapa worker stays isolated: a data grant on its role, or an invok
   isolated('roles chosen by Fn::If', statementsOf({ 'Fn::If': ['C', api, ops] }, [invoke]));
   isolated('the API policy also attached to users', statementsOf(api, [invoke], { Users: ['ci-deployer'] }));
   isolated('a user policy', { CiPolicy: { Type: 'AWS::IAM::UserPolicy', Properties: { PolicyName: 'P', UserName: 'ci-deployer', PolicyDocument: { Statement: [invoke] } } } });
-  isolated('a policy on the worker role by its physical name', statementsOf('Openfatture-prod-App-FatturapaWorkerRoleE5D2A7F1-AbCd', [{ Effect: 'Allow', Action: 'secretsmanager:GetSecretValue', Resource: '*' }]));
+  isolated('a policy on the worker role by its physical name', statementsOf('Openfatture-prod-App-FatturapaWorkerRoleE5D2A7F1-AbCd', [{ Effect: 'Allow', Action: 'ssm:GetParameter', Resource: '*' }]));
   isolated('a permission on an alias of the worker, whatever its name', { Pub: { Type: 'AWS::Lambda::Permission', Properties: { Action: 'lambda:InvokeFunction', FunctionName: { Ref: 'LiveAlias' }, Principal: '*' } } }, { LiveAlias: { Type: 'AWS::Lambda::Alias', Properties: { FunctionName: { Ref: 'FatturapaWorker0312A73D' }, FunctionVersion: '1', Name: 'live' } } });
   isolated('a code loader in the environment', { FatturapaWorker0312A73D: { ...worker.FatturapaWorker0312A73D, Properties: { ...worker.FatturapaWorker0312A73D.Properties, Environment: { Variables: { NODE_OPTIONS: '--import=data:text/javascript,' } } } } });
   isolated('another function running as the worker role', { OtherFn1234ABCD: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['FatturapaWorkerRoleE5D2A7F1', 'Arn'] } } } });
@@ -372,6 +372,12 @@ test('App changes through custom resources or privileged IAM grants need the own
   assert.equal(assets.appOnly, true, 'new web assets through the existing bucket deployment are routine');
   const handler = preflight(after => { after[APP].Resources!.WebDeployment.Properties!.ServiceToken = 'arn:aws:lambda:eu-south-1:111111111111:function:other'; }, {}, { [APP]: { Resources: { ...load('app.template.json').Resources, WebDeployment: deployment } } });
   assert.deepEqual(rules(handler), ['custom-resource']);
+  // Deploy rule 4's fiscal-credential secrets (PR-19): a Secrets Manager resource, or any grant on one, needs the owner.
+  const secret = { Type: 'AWS::SecretsManager::Secret', Properties: { Name: 'openfatture/prod/session-cookie-key', GenerateSecretString: { PasswordLength: 64 } } };
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { SessionCookieKey: secret }); })), ['fiscal-credential']);
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { KeyPolicy: { Type: 'AWS::SecretsManager::ResourcePolicy', Properties: { SecretId: { Ref: 'SessionCookieKey' }, ResourcePolicy: { Statement: [] } } } }); })), ['fiscal-credential']);
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: policy(['secretsmanager:GetSecretValue'], { Ref: 'SessionCookieKey' }) }); })), ['iam-privileged']);
+  assert.ok(controlPlaneAction('secretsmanager:DescribeSecret'));
   assert.ok(controlPlaneAction('cognito-idp:AdminCreateUser') && controlPlaneAction('Dynamodb:Update*') && controlPlaneAction('*:*'));
   assert.ok(!controlPlaneAction('dynamodb:GetItem') && !controlPlaneAction('s3:PutObject') && !controlPlaneAction('lambda:InvokeFunction') && !controlPlaneAction('ses:SendEmail'));
 });

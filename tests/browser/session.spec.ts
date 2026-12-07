@@ -26,8 +26,10 @@ test('PKCE sign-in through the token handler; a reload, a new tab and a two-hour
   await page.clock.install();
   await page.goto('/login');
   await expect(page.getByText('resti connesso fino a 30 giorni')).toBeVisible();
+  const created = page.waitForResponse(response => new URL(response.url()).pathname === '/v1/session' && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Continua con il tuo account' }).click();
   // The mock signs in at once and sends the browser back to /auth/callback; the app redeems the code at /v1/session.
+  expect(await (await created).headerValue('set-cookie')).toMatch(/^__Host-of_rt=v1\.[\w.-]+; Max-Age=2592000; Path=\/; HttpOnly; Secure; SameSite=Strict$/);
   await workspace(page);
   await expect(page).toHaveURL(`${origin}/`);
   const signedIn = await stats();
