@@ -291,12 +291,14 @@ export function companyRoutes(app: FastifyInstance, options: CompanyOptions) {
         if (!(error instanceof UnitOfWorkConflict)) throw error;
         // A concurrent request with the same key won: answer as its replay.
         if (error.labels.includes('idempotency')) { const again = await replay(); if (again) return again; }
-        if (error.labels.includes('account_guard') && attempt === 1 && principal.type === 'session') {
+        if (error.labels.includes('account_guard') && attempt < 3 && principal.type === 'session') {
+          // The guard first: it commits with its account's owner membership, so a guard read before the memberships
+          // names an account the memberships then show, unless the user no longer owns it.
+          const guard = await repository.accountCreationGuard(principal.subject);
           // A concurrent first creation made the user's account: create in it.
           access = await permitted();
-          if (access.account !== undefined) continue;
+          if (access.account !== undefined) { staleGuard = undefined; continue; }
           // The guard names an account the user no longer owns (an ownership change within 72 hours): take it over.
-          const guard = await repository.accountCreationGuard(principal.subject);
           if (guard && guard.account !== undefined) { staleGuard = guard.account; continue; }
           throw new ProblemError('concurrent_modification');
         }
@@ -384,11 +386,12 @@ export function companyRoutes(app: FastifyInstance, options: CompanyOptions) {
   });
 
   const idParams = z.object({ id: z.string().describe('The company ID (`cmp_…`).') });
+  const pathModeHeader = z.object({ 'openfatture-mode': z.string().optional() });
   api.get('/companies/:id', {
     schema: {
       operationId: 'retrieveCompany', summary: 'Retrieve a company', tags: ['Companies'], 'x-i18n': { it: { summary: 'Recupera un’azienda' } },
-      description: 'A company you are a member of, or of an account where you hold an account role (or of your account key). Any other ID is not found.',
-      security, 'x-openfatture-scopes': ['company:read'], params: idParams,
+      description: 'A company you are a member of, or of an account where you hold an account role (or of your account key). Any other ID is not found. A session acts in the company\'s home mode unless it sends `OpenFatture-Mode`: live on a developer sandbox is `403 sandbox_only`. A live account key reads its account\'s sandboxes too.',
+      security, 'x-openfatture-scopes': ['company:read'], params: idParams, headers: pathModeHeader,
       response: { 200: json('The company.', companyResponseSchema), ...problemResponses },
     },
   }, async request => readCompany(await companyAccess(request, repository, { company: request.params.id, shared: true })));
@@ -396,8 +399,8 @@ export function companyRoutes(app: FastifyInstance, options: CompanyOptions) {
   api.patch('/companies/:id', {
     schema: {
       operationId: 'updateCompany', summary: 'Update a company', tags: ['Companies'], 'x-i18n': { it: { summary: 'Modifica un’azienda' } },
-      description: 'Changes company settings: owners and admins (account roles included), or keys with `company:write`. A test key changes only a sandbox. Live status, verification and the live adapter change through their own flows.',
-      security, 'x-openfatture-scopes': ['company:write'], 'x-openfatture-merge-patch': true, params: idParams, body: settingsPatchSchema,
+      description: 'Changes company settings: owners and admins (account roles included), or keys with `company:write`. A test key, or a session in `OpenFatture-Mode: test`, changes only a sandbox (`403 live_credentials_required` otherwise); a live key never changes a sandbox (`403 sandbox_only`). Live status, verification and the live adapter change through their own flows.',
+      security, 'x-openfatture-scopes': ['company:write'], 'x-openfatture-merge-patch': true, params: idParams, headers: pathModeHeader, body: settingsPatchSchema,
       response: { 200: json('The company.', companyResponseSchema), ...problemResponses },
     },
   }, async request => patchCompany(await companyAccess(request, repository, { company: request.params.id }), request.body));

@@ -445,8 +445,18 @@ describe('edges of creation, sandboxes and memberships', () => {
     const removal = repository.unitOfWork(scope, { type: 'user', subject: 'gus' }, { administer: 'account' });
     for (const key of [keys.accountMember(scope, 'gus'), keys.membership('gus', accountScope(first.account))]) removal.delete(key);
     await removal.commit({ event: { type: 'company.updated', object: { object: 'company', id: first.id } }, audit: { action: 'account.member.remove', target: 'gus' } });
-    const again = await call({ method: 'POST', url: '/v1/companies', headers: as('gus'), payload: pathF() });
-    expect([again.statusCode, again.json().account === first.account]).toEqual([201, false]);
+    // Two concurrent creations, both past the memberships read before either commits: one takes the guard over, the
+    // other then creates in the account it made.
+    const memberships = repository.memberships.bind(repository);
+    const waiting: Array<() => void> = [];
+    Object.defineProperty(repository, 'memberships', { configurable: true, value: async (sub: string) => {
+      const result = await memberships(sub);
+      if (waiting.length < 2) await new Promise<void>(resolve => { waiting.push(resolve); if (waiting.length === 2) waiting.forEach(release => release()); });
+      return result;
+    } });
+    const [a, b] = await Promise.all([call({ method: 'POST', url: '/v1/companies', headers: as('gus'), payload: pathF() }), call({ method: 'POST', url: '/v1/companies', headers: as('gus'), payload: { sandbox_only: true, preset: 'srl' } })]);
+    delete (repository as { memberships?: unknown }).memberships;
+    expect([a.statusCode, b.statusCode, a.json().account === b.json().account, a.json().account === first.account]).toEqual([201, 201, true, false]);
   });
 
   it('makes an account admin who creates in someone else\'s account the company\'s admin, never its owner', async () => {

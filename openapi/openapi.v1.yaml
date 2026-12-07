@@ -4028,7 +4028,7 @@ components:
       name: OpenFatture-Mode
       in: header
       required: false
-      description: "`test` or `live`. Required for sessions, with no default (`400 mode_required`); an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+      description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
       schema:
         type: string
         enum:
@@ -4776,7 +4776,7 @@ paths:
       summary: Retrieve a company
       tags:
         - Companies
-      description: A company you are a member of, or of an account where you hold an account role (or of your account key). Any other ID is not found.
+      description: "A company you are a member of, or of an account where you hold an account role (or of your account key). Any other ID is not found. A session acts in the company's home mode unless it sends `OpenFatture-Mode`: live on a developer sandbox is `403 sandbox_only`. A live account key reads its account's sandboxes too."
       parameters:
         - schema:
             type: string
@@ -4784,6 +4784,7 @@ paths:
           name: id
           required: true
           description: The company ID (`cmp_…`).
+        - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:
@@ -4825,7 +4826,7 @@ paths:
       summary: Update a company
       tags:
         - Companies
-      description: "Changes company settings: owners and admins (account roles included), or keys with `company:write`. A test key changes only a sandbox. Live status, verification and the live adapter change through their own flows."
+      description: "Changes company settings: owners and admins (account roles included), or keys with `company:write`. A test key, or a session in `OpenFatture-Mode: test`, changes only a sandbox (`403 live_credentials_required` otherwise); a live key never changes a sandbox (`403 sandbox_only`). Live status, verification and the live adapter change through their own flows."
       requestBody:
         required: true
         content:
@@ -4842,6 +4843,7 @@ paths:
           name: id
           required: true
           description: The company ID (`cmp_…`).
+        - $ref: "#/components/parameters/OpenFattureMode"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:

@@ -138,10 +138,10 @@ const OPERATOR_FIELDS = ['platform_pilot', 'activation_link_cap'];
 /** A put on an absent key, or on one expired by `now` (seconds; `absentOrExpired`): never over a live record. */
 const putsOnce = (condition: Condition | undefined, now: number) => isItemAbsent(condition) || (condition?.op === 'or' && condition.all.length === 2
   && isItemAbsent(condition.all[0]) && condition.all[1]!.op === 'le' && condition.all[1]!.attr === 'ttl' && typeof condition.all[1]!.value === 'number' && condition.all[1]!.value <= now);
-/** The attributes a record of a creation carries, and nothing else (no stamp, no index attribute, no other field). */
-const hasOnly = (item: Item, names: readonly string[]) => Object.keys(item).every(name => name === 'pk' || name === 'sk' || names.includes(name));
+/** Exactly the attributes a record of a creation carries: all of them, and nothing else (no stamp, no index attribute). */
+const hasExactly = (item: Item, names: readonly string[]) => Object.keys(item).length === names.length + 2 && names.every(name => Object.hasOwn(item, name) && item[name] !== undefined);
 /** The 72-hour TTL of a creation's records (ttl.ts `idempotency`), give or take a minute of clock skew. */
-const creationTtl = (ttl: unknown, now: number) => typeof ttl === 'number' && Number.isInteger(ttl) && ttl > now && ttl <= now + 72 * 3600 + 60;
+const creationTtl = (ttl: unknown, now: number) => typeof ttl === 'number' && Number.isInteger(ttl) && ttl >= now + 72 * 3600 - 60 && ttl <= now + 72 * 3600 + 60;
 const touchesAny = (op: WriteOp, names: readonly string[]) => 'put' in op ? names.some(name => Object.hasOwn(op.put, name))
   : 'update' in op && names.some(name => Object.hasOwn(op.changes.set ?? {}, name) || Object.hasOwn(op.changes.add ?? {}, name) || !!op.changes.remove?.includes(name));
 /**
@@ -394,7 +394,7 @@ export class UnitOfWork {
     if (!('put' in op) || !putsOnce(op.when, now)) throw new InvalidKeyError('A creation\'s idempotency record is put once (on an absent or expired key), without a tenant stamp or index attributes');
     // Exactly the record of this creation: its company, a 72-hour TTL, nothing else.
     const { put } = op;
-    if (!hasOnly(put, ['state', 'status', 'resource_id', 'fingerprint', 'created', 'ttl']) || put.resource_id !== this.#scope.company || !creationTtl(put.ttl, now)) throw new InvalidKeyError('A creation\'s idempotency record names the company it creates, with the idempotency TTL and no other attribute');
+    if (!hasExactly(put, ['state', 'status', 'resource_id', 'fingerprint', 'created', 'ttl']) || put.resource_id !== this.#scope.company || !creationTtl(put.ttl, now)) throw new InvalidKeyError('A creation\'s idempotency record names the company it creates, with the idempotency TTL and no other attribute');
     return op;
   }
 
@@ -412,7 +412,7 @@ export class UnitOfWork {
     const takeover = condition?.op === 'or' && condition.all.length === 3 && putsOnce({ op: 'or', all: condition.all.slice(0, 2) }, now)
       && condition.all[2]!.op === 'eq' && condition.all[2]!.attr === 'account' && condition.all[2]!.value !== this.#scope.account;
     if (!('put' in op) || !(putsOnce(condition, now) || takeover)) throw new InvalidKeyError('The account-creation guard is put once (on an absent or expired key), without a tenant stamp or index attributes');
-    if (!hasOnly(op.put, ['account', 'created', 'ttl']) || op.put.account !== this.#scope.account || !creationTtl(op.put.ttl, now)) throw new InvalidKeyError('The account-creation guard names the unit\'s account, with the idempotency TTL and no other attribute');
+    if (!hasExactly(op.put, ['account', 'created', 'ttl']) || op.put.account !== this.#scope.account || !creationTtl(op.put.ttl, now)) throw new InvalidKeyError('The account-creation guard names the unit\'s account, with the idempotency TTL and no other attribute');
     return { op, guardsAccount: true };
   }
 

@@ -34,7 +34,7 @@ export type paths = {
         };
         /**
          * Retrieve a company
-         * @description A company you are a member of, or of an account where you hold an account role (or of your account key). Any other ID is not found.
+         * @description A company you are a member of, or of an account where you hold an account role (or of your account key). Any other ID is not found. A session acts in the company's home mode unless it sends `OpenFatture-Mode`: live on a developer sandbox is `403 sandbox_only`. A live account key reads its account's sandboxes too.
          */
         get: operations["retrieveCompany"];
         put?: never;
@@ -44,7 +44,7 @@ export type paths = {
         head?: never;
         /**
          * Update a company
-         * @description Changes company settings: owners and admins (account roles included), or keys with `company:write`. A test key changes only a sandbox. Live status, verification and the live adapter change through their own flows.
+         * @description Changes company settings: owners and admins (account roles included), or keys with `company:write`. A test key, or a session in `OpenFatture-Mode: test`, changes only a sandbox (`403 live_credentials_required` otherwise); a live key never changes a sandbox (`403 sandbox_only`). Live status, verification and the live adapter change through their own flows.
          */
         patch: operations["updateCompany"];
         trace?: never;
@@ -2434,7 +2434,7 @@ export type components = {
         OpenFattureCompany: string;
         /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
         OpenFattureCsrf: "1";
-        /** @description `test` or `live`. Required for sessions, with no default (`400 mode_required`); an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+        /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
         OpenFattureMode: "test" | "live";
         /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
         OpenFattureVersion: "2026-12-01";
@@ -2562,6 +2562,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -2604,6 +2606,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -2653,7 +2657,7 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
-                /** @description `test` or `live`. Required for sessions, with no default (`400 mode_required`); an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -2696,7 +2700,7 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
-                /** @description `test` or `live`. Required for sessions, with no default (`400 mode_required`); an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -2747,7 +2751,7 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
-                /** @description `test` or `live`. Required for sessions, with no default (`400 mode_required`); an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -2793,7 +2797,7 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
-                /** @description `test` or `live`. Required for sessions, with no default (`400 mode_required`); an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -2841,7 +2845,7 @@ export interface operations {
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
-                /** @description `test` or `live`. Required for sessions, with no default (`400 mode_required`); an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];

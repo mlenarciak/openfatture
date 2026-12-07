@@ -151,8 +151,8 @@ export interface CompanyAccess {
  * The company a request acts for (§2.2 "Company selection", §5.1). On company-scoped routes (`company` omitted) a
  * session must send `OpenFatture-Company` (`400 company_required`) and `OpenFatture-Mode` (`400 mode_required`, no
  * default); an account key sends the company header too; a company key acts for its own company. On the account-scoped
- * `/v1/companies/{id}` routes the path names the company, and a session acts in the company's home mode (live, or test
- * for a sandbox). A company the credential cannot see is not found (404, never 403), whatever the reason. Live mode on
+ * `/v1/companies/{id}` routes the path names the company, and a session acts in the mode it sends, else the company's
+ * home mode (live, or test for a sandbox). A company the credential cannot see is not found (404, never 403), whatever the reason. Live mode on
  * a developer sandbox is `403 sandbox_only`, except for `shared` reads (the company metadata, shared by both modes),
  * which a live key makes on a sandbox of its account in test mode.
  */
