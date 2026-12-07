@@ -57,6 +57,9 @@ export const renderRequestSchema = z.strictObject({
   }],
 });
 
+/** One text for every `invoice_pointer`, and one for the request `pointer` of render items. */
+const INVOICE_POINTER = 'For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there.';
+const REQUEST_POINTER = 'JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one.';
 const issueSchema = z.object({
   code: z.string().describe('The rule ID: the SdI error code it mirrors.'),
   sdi_code: z.string().describe('The SdI error code (`00200`, `00423`, …) SdI would answer with.'),
@@ -67,8 +70,8 @@ const issueSchema = z.object({
   fatturapa_path: z.string().optional().describe('The element, with the index of repeated elements. Absent for a file-level issue.'),
   line: z.int().positive().optional().describe('The line of the file, when the parser reports one.'),
   column: z.int().positive().optional().describe('The column, when the parser reports one.'),
-  pointer: z.string().optional().describe('On a render: the JSON Pointer of the request field the element comes from.'),
-  invoice_pointer: z.string().optional().describe('On a render: the element\'s JSON Pointer in the derived invoice. `pointer` is absent or empty when no request field gives it (a default, a derived line or note).'),
+  pointer: z.string().optional().describe(`On a render: ${REQUEST_POINTER}`),
+  invoice_pointer: z.string().optional().describe(`On a render: ${INVOICE_POINTER}`),
   source_url: z.url().describe('The official source of the rule.'),
   params: z.record(z.string(), z.unknown()).optional().describe('Details: the schema, the `reason`, the parser message with the document\'s values removed (`detail_raw`), the amounts compared.'),
 }).meta({ id: 'FatturapaIssue', description: 'A failed check, with its SdI code.' });
@@ -100,9 +103,9 @@ export const validationSchema = z.object({
 }).meta({ id: 'FatturapaValidation', description: 'The result of validating a FatturaPA file. Nothing is stored.', examples: [VALIDATION_EXAMPLE] });
 
 const noticeSchema = z.object({
-  code: z.string(), pointer: z.string().describe('JSON Pointer into the request: the field that gives the element or chooses its value; empty when no request field does.'),
-  invoice_pointer: z.string().optional().describe('For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there.'),
-  uncertainty: z.string().optional().describe('The item of the uncertainty register (`U-05`, …) the warning depends on, to confirm with the commercialista. A `fiscal.uncertain_default` message names it and says where the request can choose the value.'),
+  code: z.string(), pointer: z.string().describe(REQUEST_POINTER),
+  invoice_pointer: z.string().optional().describe(INVOICE_POINTER),
+  uncertainty: z.string().regex(/^U-\d{2}$/).optional().describe('The item of the uncertainty register (`U-05`, …) the warning depends on, to confirm with the commercialista. A `fiscal.uncertain_default` message names it and says where the request can choose the value.'),
   message: z.string(), sdi_code: z.string().optional(), fatturapa_path: z.string().optional(), source_url: z.url().optional(),
 });
 export const renderSchema = z.object({
@@ -110,11 +113,13 @@ export const renderSchema = z.object({
   xml: z.string().describe('The FatturaPA file (FPR12, UTF-8). Always a test document: its first Causale is the test marker, and DatiTrasmissione is the neutral profile of a canonical render. It is still a well-formed FatturaPA file; never send it.'),
   validation: validationSchema.describe('The validation of `xml`, with pointers back into the request.'),
   warnings: z.array(noticeSchema).describe('Advisories of the derivation and the renderer, such as a default the regime applied.'),
-  changes: z.array(z.object({ pointer: z.string(), invoice_pointer: z.string().optional(), fatturapa_path: z.string(), original: z.string(), replacement: z.string(), reason: z.string() }))
+  changes: z.array(z.object({ pointer: z.string().describe(REQUEST_POINTER), invoice_pointer: z.string().optional().describe(INVOICE_POINTER), fatturapa_path: z.string(), original: z.string(), replacement: z.string(), reason: z.string() }))
     .describe('What the sanitiser changed to fit the FatturaPA character set: `’` to `\'`, `€` to `EUR`, `–` to `-`. A change in a note points at the note and at `Causale`.'),
 }).meta({
   id: 'FatturapaRender', description: 'A rendered and validated FatturaPA test file. Nothing is stored.',
-  examples: [{ object: 'fatturapa_render', xml: '<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica …', validation: { ...VALIDATION_EXAMPLE, valid: true, schemas: [{ schema: 'fatturapa-1.2.3', valid: true }], issues: [], file_bytes: 2981 }, warnings: [], changes: [] }],
+  examples: [{ object: 'fatturapa_render', xml: '<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica …', validation: { ...VALIDATION_EXAMPLE, valid: true, schemas: [{ schema: 'fatturapa-1.2.3', valid: true }], issues: [], file_bytes: 2981 },
+    warnings: [{ code: 'fiscal.uncertain_default', pointer: '/issuer', invoice_pointer: '/social_security/0/base', uncertainty: 'U-19', message: 'A fiscal choice to confirm with the commercialista (U-19: Is the recharged stamp duty part of the recharge or cassa base?): OpenFatture used a conservative default, as it always does for a developer preset; to choose another value, send a full issuer profile with `/issuer/forfettario/recharge_in_social_security_base`.' }],
+    changes: [] }],
 });
 
 type Located = { readonly target?: string; readonly pointer?: string };
@@ -166,35 +171,78 @@ const CAUSALE_PATH = '/FatturaElettronica/FatturaElettronicaBody[1]/DatiGenerali
 const noteChanges = (notes: Parameters<typeof noteText>[0][] = []) => notes.flatMap((note, index) => sanitizeText(noteText(note), 'latin1', { pointer: `/invoice/notes/${index}` }).changes
   .map(change => ({ pointer: change.pointer, fatturapa_path: CAUSALE_PATH, original: change.original, replacement: change.replacement, reason: change.reason })));
 
+/** Invoice fields that choose an uncertain value for one invoice, besides the profile or the settings. */
+const INVOICE_CHOICES: Partial<Record<UncertaintyId, (input: RenderContext['input']) => { pointer: string; set: boolean }>> = {
+  'U-13': input => ({ pointer: '/invoice/overrides/withholding', set: (input as { overrides?: { withholding?: unknown } }).overrides?.withholding !== undefined }),
+  'U-14': input => ({ pointer: '/invoice/overrides/stamp_duty/charge_customer', set: input.overrides?.stamp_duty?.charge_customer !== undefined }),
+};
+/** U-05: the client line of a summary group that gave the group's Natura itself. */
+function lineNature(invoicePointer: string | undefined, context: RenderContext): string | undefined {
+  const group = context.derived?.vat_summary?.[Number(/^\/vat_summary\/(\d+)\//.exec(invoicePointer ?? '')?.[1] ?? -1)];
+  if (!group) return undefined;
+  const line = context.input.lines.findIndex((item, at) => item.vat?.nature !== undefined && item.vat.nature === group.nature && compareDecimals(context.derived?.lines?.[at]?.vat?.rate, group.rate, 'percentage') === 0);
+  return line >= 0 ? `/invoice/lines/${line}/vat/nature` : undefined;
+}
 /**
  * The domain's advice for a fiscal default ends "change it, or mark it as verified, in the settings". A stateless
- * caller has no settings, so the API names the item and says where this request chooses the value, when it can: a
- * field of the invoice, the issuer profile (not a preset), or nowhere (a register setting, which a company sets).
+ * caller has no settings, so the API names the item and says what chose the value and where this request can choose
+ * it: an invoice field, the issuer profile (a developer preset always takes the default), or nowhere (a setting a
+ * company makes).
  */
 function uncertainDefault(item: Notice, where: Where, context: RenderContext): { pointer: string; message: BilingualText } {
-  const setting = item.uncertainty ? uncertaintyItem(item.uncertainty) : undefined;
-  const title = setting ? { en: ` (${setting.id}: ${setting.title.en})`, it: ` (${setting.id}: ${setting.title.it})` } : { en: '', it: '' };
-  const head = { en: `A fiscal choice to confirm with the commercialista${title.en}: `, it: `Scelta fiscale da confermare con il commercialista${title.it}: ` };
-  const used = { en: 'OpenFatture used a conservative default', it: 'OpenFatture ha usato un valore predefinito prudente' };
-  const say = (pointer: string, en: string, it: string) => ({ pointer, message: { en: head.en + en, it: head.it + it } });
-  if (where.pointer && item.target === 'input') return say(where.pointer, `${used.en}; to choose another value, set \`${where.pointer}\`.`, `${used.it}; per sceglierne un altro, indica \`${where.pointer}\`.`);
-  const profilePointer = setting?.setting?.location === 'profile' ? setting.setting.profile_pointer : undefined;
+  const entry = item.uncertainty ? uncertaintyItem(item.uncertainty) : undefined;
+  const title = entry ? { en: ` (${entry.id}: ${entry.title.en})`, it: ` (${entry.id}: ${entry.title.it})` } : { en: '', it: '' };
+  const say = (pointer: string, en: string, it: string) => ({ pointer, message: { en: `A fiscal choice to confirm with the commercialista${title.en}: ${en}`, it: `Scelta fiscale da confermare con il commercialista${title.it}: ${it}` } });
+  const used = { en: 'OpenFatture used a conservative default', it: "OpenFatture ha usato un valore predefinito prudente" };
+  const fromRequest = (pointer: string) => say(pointer, `the value comes from the request (\`${pointer}\`).`, `il valore viene dalla richiesta (\`${pointer}\`).`);
+  const choice = item.uncertainty ? INVOICE_CHOICES[item.uncertainty]?.(context.input) : undefined;
+  if (choice?.set) return fromRequest(choice.pointer);
+  const nature = item.uncertainty === 'U-05' ? lineNature(where.invoice_pointer, context) : undefined;
+  if (nature) return fromRequest(nature);
+  const input = where.pointer && item.target === 'input' ? where.pointer : choice?.pointer;
+  const orInput = { en: input ? ` or set \`${input}\`` : '', it: input ? ` oppure imposta \`${input}\`` : '' };
+  const profilePointer = entry?.setting?.location === 'profile' ? entry.setting.profile_pointer : undefined;
   if (profilePointer !== undefined) {
     const field = `/issuer${profilePointer}`;
-    if (context.preset) return say('/issuer', `${used.en}, as it always does for a preset issuer; to choose another value, send a full issuer profile with \`${field}\`.`, `${used.it}, come sempre con un emittente predefinito; per sceglierne un altro, invia un profilo completo con \`${field}\`.`);
-    if (item.params?.is_default === false) return say(field, `the value comes from the issuer profile (\`${field}\`).`, `il valore viene dal profilo dell\u2019emittente (\`${field}\`).`);
-    return say(field, `${used.en}; to choose another value, set \`${field}\` in the issuer profile.`, `${used.it}; per sceglierne un altro, imposta \`${field}\` nel profilo dell\u2019emittente.`);
+    if (context.preset) {
+      return input
+        ? say(input, `${used.en}, as it always does for a developer preset; to choose another value, set \`${input}\` or send a full issuer profile with \`${field}\`.`, `${used.it}, come sempre con un preset per sviluppatori; per sceglierne un altro, imposta \`${input}\` oppure invia un profilo completo con \`${field}\`.`)
+        : say('/issuer', `${used.en}, as it always does for a developer preset; to choose another value, send a full issuer profile with \`${field}\`.`, `${used.it}, come sempre con un preset per sviluppatori; per sceglierne un altro, invia un profilo completo con \`${field}\`.`);
+    }
+    if (item.params?.is_default === false) return say(field, `the value comes from the issuer profile (\`${field}\`)${input ? `; \`${input}\` can override it` : ''}.`, `il valore viene dal profilo dell'emittente (\`${field}\`)${input ? `; \`${input}\` può sostituirlo` : ''}.`);
+    return say(field, `the issuer profile gives the default value (\`${field}\`); to choose another value, change it${orInput.en}.`, `il profilo dell'emittente indica il valore predefinito (\`${field}\`); per sceglierne un altro, modificalo${orInput.it}.`);
   }
-  if (setting?.setting?.location === 'register') return say(where.pointer, `${used.en}; this route always applies it (a company chooses its value in its settings).`, `${used.it}; questa rotta lo applica sempre (con un\u2019azienda configurata, il valore si sceglie nelle impostazioni).`);
+  if (input) return say(input, `${used.en}; to choose another value, set \`${input}\`.`, `${used.it}; per sceglierne un altro, imposta \`${input}\`.`);
+  if (entry?.setting?.location === 'register') return say(where.pointer, `${used.en}; this route always applies it (a company chooses its value in its settings).`, `${used.it}; questa rotta lo applica sempre (un'azienda configurata sceglie il valore nelle impostazioni).`);
   return say(where.pointer, `${used.en}.`, `${used.it}.`);
 }
+
+/** Domain texts that send the caller to the company settings, which a stateless caller does not have. */
+const STATELESS_TEXT: Partial<Record<string, BilingualText>> = {
+  'customer.foreign_consumer_placeholder_missing': {
+    en: 'The foreign private customer has no tax ID: give `/invoice/customer/tax_id`, or send a full issuer profile with a placeholder in `/issuer/foreign_consumer_placeholder` (to confirm with the commercialista).',
+    it: "Il cliente privato estero non ha un codice fiscale: indica `/invoice/customer/tax_id`, oppure invia un profilo completo dell'emittente con un codice segnaposto in `/issuer/foreign_consumer_placeholder` (da confermare con il commercialista).",
+  },
+  'customer.foreign_consumer_placeholder': {
+    en: "Foreign customer with no tax ID: OpenFatture used the issuer profile's placeholder (`/issuer/foreign_consumer_placeholder`), to confirm with the commercialista.",
+    it: "Cliente estero senza codice fiscale: OpenFatture ha usato il codice segnaposto del profilo dell'emittente (`/issuer/foreign_consumer_placeholder`), da confermare con il commercialista.",
+  },
+  'delivery.health_question_pending': {
+    en: 'Before invoicing a private customer, state whether the issuer is a health professional: set `/issuer/health_professional` in a full issuer profile. Health services to private patients must not be sent to SdI.',
+    it: "Prima di fatturare a un privato, indica se l'emittente è un operatore sanitario: imposta `/issuer/health_professional` in un profilo completo dell'emittente. Le prestazioni sanitarie ai privati non si inviano allo SdI.",
+  },
+  'regime.rf19.wording_2027': {
+    en: 'From 1 January 2027 the flat-rate scheme is in the new TUIR. The Agenzia delle Entrate has not published new wording yet: OpenFatture uses the 2026 wording, and this route always does (a company chooses with its commercialista, in its settings).',
+    it: "Dal 1° gennaio 2027 il regime forfettario è nel nuovo TUIR. L'Agenzia delle Entrate non ha ancora pubblicato le nuove diciture: OpenFatture usa quelle del 2026, e questa rotta le usa sempre (un'azienda sceglie con il commercialista, nelle impostazioni).",
+  },
+};
 
 /** The domain's relative element paths (`FatturaElettronicaBody/…`) as the absolute form of every other path. */
 const absolutePath = (path: string) => (path.startsWith('/') ? path : `/FatturaElettronica/${path.replace(/^FatturaElettronicaBody(?=\/|$)/, 'FatturaElettronicaBody[1]')}`);
 /** The render's date bound is the send date, not today: the domain's "in the future" would mislead. */
 const afterSendDate = ({ date, given }: { date: CivilDate; given: boolean }): BilingualText => ({
   en: `The invoice date is after the send date (${given ? '' : 'today, '}${date}): SdI refuses a file it receives before the invoice date (00403), and it can receive it on the send date.`,
-  it: `La data della fattura è successiva alla data di invio (${given ? '' : 'oggi, '}${date}): lo SdI scarta un file ricevuto prima della data della fattura (00403), e può riceverlo già il giorno dell\u2019invio.`,
+  it: `La data della fattura è successiva alla data di invio (${given ? '' : 'oggi, '}${date}): lo SdI scarta un file ricevuto prima della data della fattura (00403), e può riceverlo già il giorno dell'invio.`,
 });
 
 type Notice = Located & {
@@ -204,7 +252,7 @@ type Notice = Located & {
 const optional = <T>(key: string, value: T | undefined) => (value === undefined ? {} : { [key]: value });
 const notice = (item: Notice, locale: Locale, context: RenderContext) => {
   const located = locate(item, context) ?? { pointer: '' };
-  const { pointer, message } = item.code === 'fiscal.uncertain_default' ? uncertainDefault(item, located, context) : { pointer: located.pointer, message: item.message };
+  const { pointer, message } = item.code === 'fiscal.uncertain_default' ? uncertainDefault(item, located, context) : { pointer: located.pointer, message: STATELESS_TEXT[item.code] ?? item.message };
   return {
     code: item.code, pointer, ...optional('invoice_pointer', located.invoice_pointer), ...optional('uncertainty', item.uncertainty), message: message[locale],
     ...optional('sdi_code', item.sdi_code), ...optional('fatturapa_path', item.fatturapa_path && absolutePath(item.fatturapa_path)), ...optional('source_url', item.source_url),
@@ -216,7 +264,7 @@ const invalid = (errors: readonly Notice[], locale: Locale, context: RenderConte
     const where = locate(error, context);
     const late = error.code === 'date.in_future' && send !== undefined;
     return {
-      pointer: where?.pointer ?? '', ...optional('invoice_pointer', where?.invoice_pointer), code: error.code, detail: (late ? afterSendDate(send) : error.message)[locale],
+      pointer: where?.pointer ?? '', ...optional('invoice_pointer', where?.invoice_pointer), code: error.code, detail: (late ? afterSendDate(send) : STATELESS_TEXT[error.code] ?? error.message)[locale],
       ...optional('sdi_code', error.sdi_code), ...optional('fatturapa_path', error.fatturapa_path && absolutePath(error.fatturapa_path)),
       ...optional('source_url', error.source_url ?? (late ? RULE_SOURCES.elenco_controlli : undefined)),
     };

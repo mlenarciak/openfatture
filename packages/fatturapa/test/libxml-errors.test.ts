@@ -57,7 +57,8 @@ describe('redactXsdMessage', () => {
       expect(result!.issues).toEqual([expect.objectContaining({ code: '00200', reason: 'not_well_formed', message })]);
     }
     const long = `SECRET${'Q'.repeat(5000)}`;
-    for (const xml of [golden.replace(/<Denominazione>[^<]*<\/Denominazione>/, `<${long}>x</${long}>`), golden.replace(/xmlns:p="[^"]*"/, 'xmlns:p="urn:SECRET"')]) {
+    const apostrophe = golden.replace(/<Denominazione>([^<]*)<\/Denominazione>/, `<Denominazione xmlns="urn:a'SECRET">$1</Denominazione>`);
+    for (const xml of [golden.replace(/<Denominazione>[^<]*<\/Denominazione>/, `<${long}>x</${long}>`), golden.replace(/xmlns:p="[^"]*"/, 'xmlns:p="urn:SECRET"'), apostrophe]) {
       const [result] = await validateXsdAll(xml, ['fatturapa-1.2.4']);
       expect(result!.valid).toBe(false);
       for (const issue of result!.issues) {

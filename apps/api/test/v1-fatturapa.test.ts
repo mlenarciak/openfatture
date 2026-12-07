@@ -236,9 +236,22 @@ describe('POST /v1/fatturapa/render', () => {
     const profile = createPresetProfile('forfettario_professional');
     const chosen = await uncertain({ issuer: { ...profile, forfettario: { ...profile.forfettario, recharge_in_social_security_base: true } }, invoice });
     expect(chosen['U-19']).toMatchObject({ pointer: '/issuer/forfettario/recharge_in_social_security_base', message: expect.stringContaining('the value comes from the issuer profile') });
-    // An invoice field: the line's VAT for an EU business customer.
-    const eu = await uncertain({ issuer: 'forfettario_professional', invoice: { ...invoice, customer: { type: 'foreign_business', name: 'Kunde GmbH', country: 'DE', tax_id: '123456789', address: { street: 'Hauptstrasse 1', postal_code: '10115', city: 'Berlin', country: 'DE' } } } });
-    expect(eu['U-05']).toMatchObject({ pointer: '/invoice/lines/0/vat', message: expect.stringContaining('to choose another value, set `/invoice/lines/0/vat`') });
+    const full = await uncertain({ issuer: profile, invoice });
+    expect(full['U-19']).toMatchObject({ pointer: '/issuer/forfettario/recharge_in_social_security_base', message: expect.stringContaining('the issuer profile gives the default value') });
+    // An invoice field: the line's VAT for an EU business customer; a line that sets the Natura chose it.
+    const de = { type: 'foreign_business', name: 'Kunde GmbH', country: 'DE', tax_id: '123456789', address: { street: 'Hauptstrasse 1', postal_code: '10115', city: 'Berlin', country: 'DE' } };
+    const eu = await uncertain({ issuer: 'forfettario_professional', invoice: { ...invoice, customer: de } });
+    expect(eu['U-05']).toMatchObject({ pointer: '/invoice/lines/0/vat', message: expect.stringContaining('to choose another value, set `/invoice/lines/0/vat` or send a full issuer profile') });
+    const explicit = await uncertain({ issuer: 'forfettario_professional', invoice: { ...invoice, customer: de, lines: [{ ...invoice.lines[0], vat: { rate: '0.00', nature: 'N2.1' } }] } });
+    expect(explicit['U-05']).toMatchObject({ pointer: '/invoice/lines/0/vat/nature', message: expect.stringContaining('the value comes from the request') });
+    const profiled = await uncertain({ issuer: { ...profile, forfettario: { ...profile.forfettario, eu_services_nature: 'N2.1' } }, invoice: { ...invoice, customer: de } });
+    expect(profiled['U-05']).toMatchObject({ pointer: '/issuer/forfettario/eu_services_nature', message: expect.stringContaining('the value comes from the issuer profile') });
+    // An invoice override chooses it too (U-13, the withholding causale).
+    expect((await uncertain({ issuer: 'rf01_professional', invoice }))['U-13']).toMatchObject({ pointer: '/invoice/overrides/withholding' });
+    // Domain texts that point at the company settings are rewritten for a stateless caller.
+    const foreign = problem(await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice: { ...invoice, customer: { type: 'foreign_individual', first_name: 'John', last_name: 'Doe', country: 'US', address: { street: '1 Main St', postal_code: '10001', city: 'New York', country: 'US' } } } }), 'validation_failed');
+    expect(foreign.errors).toEqual([expect.objectContaining({ code: 'customer.foreign_consumer_placeholder_missing', detail: expect.stringContaining('give `/invoice/customer/tax_id`') })]);
+    for (const item of [...foreign.errors!, ...Object.values(eu)]) expect(JSON.stringify(item)).not.toMatch(/company settings/);
     const italian = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice }, { ...SESSION, 'accept-language': 'it' })).json()).warnings.find(item => item.uncertainty === 'U-06');
     expect(italian?.message).toContain('questa rotta lo applica sempre');
   });
