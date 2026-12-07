@@ -94,6 +94,9 @@ export function redactXsdMessage(message: string): string {
   const redacted = message
     .replace(/The value '[\s\S]*' (is not accepted by the pattern|has a length of|is not an element of the set|is less than|is greater than|has more digits|has more fractional digits)/, 'The value $1')
     .replace(/^(Element '[^']*'(?:, attribute '[^']*')?: )'[\s\S]*' (is not a valid value)/, '$1the value $2')
+    .replace(/The QName value '[\s\S]*?' (of the xsi:type attribute)/, 'The QName value $1')
+    .replace(/The QName value '[\s\S]*$/, 'The QName value (removed)')
+    .replace(/(Entity|Namespace prefix|xmlns:?[\w.-]*:?) '[^']*'?/g, '$1 (removed)')
     .replace(/The value '[\s\S]*$/, 'The value (removed)')
     .replace(/^(Element '[^']*'(?:, attribute '[^']*')?: )'[\s\S]*$/, '$1the value (removed)')
     .trim();
@@ -102,7 +105,7 @@ export function redactXsdMessage(message: string): string {
 
 /** The results for a document that could not be parsed (too large, DOCTYPE, not well-formed). */
 export function inputFailure(error: XmlInputError, schemas: readonly SchemaId[]): XsdResult[] {
-  const base = { reason: error.reason, message: error.message, ...(error.line ? { line: error.line } : {}), ...(error.column ? { column: error.column } : {}) };
+  const base = { reason: error.reason, message: redactXsdMessage(error.message), ...(error.line ? { line: error.line } : {}), ...(error.column ? { column: error.column } : {}) };
   const issue: XsdIssue = error.reason === 'too_large' ? { code: '00003', ...base } : { code: '00200', ...base };
   return schemas.map(schema => ({ schema, valid: false, issues: [issue] }));
 }

@@ -71,6 +71,9 @@ components:
               pointer:
                 description: JSON Pointer (RFC 6901) into the request body.
                 type: string
+              invoice_pointer:
+                description: "For a check on the invoice the request derives: the element's JSON Pointer in that invoice (`pointer` is empty when no request field gives it)."
+                type: string
               parameter:
                 description: Name of the path, query or header parameter.
                 type: string
@@ -412,7 +415,7 @@ components:
           description: "On a render: the JSON Pointer of the request field the element comes from."
           type: string
         invoice_pointer:
-          description: "On a render, for an element no request field gives (a default, a derived line or note): its JSON Pointer in the derived invoice."
+          description: "On a render: the element's JSON Pointer in the derived invoice. `pointer` is absent or empty when no request field gives it (a default, a derived line or note)."
           type: string
         source_url:
           type: string
@@ -566,7 +569,7 @@ components:
                 type: string
                 description: JSON Pointer into the request; empty when no request field gives the element (see `invoice_pointer`).
               invoice_pointer:
-                description: "For a default or a derived element: its JSON Pointer in the derived invoice."
+                description: The element's JSON Pointer in the derived invoice; `pointer` is empty when no request field gives it (a default, a derived line or note).
                 type: string
               message:
                 type: string
@@ -2071,8 +2074,14 @@ components:
               type: it_business
               name: Cliente Esempio Srl
               vat_number: "01234567897"
+              address:
+                street: Via di Prova
+                street_number: "1"
+                postal_code: "20121"
+                city: Milano
+                province: MI
               delivery:
-                recipient_code: "0000000"
+                recipient_code: SBX0000
             lines:
               - description: Consulenza
                 unit_price: "1000.00"
@@ -2277,6 +2286,9 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
           headers:
             Request-Id:
               $ref: "#/components/headers/RequestId"
@@ -2298,7 +2310,7 @@ paths:
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
         "429":
-          description: "`rate_limited`: more than 30 requests a minute from this credential. Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`."
+          description: "`rate_limited`: more than 30 requests a minute from this credential on this route (per container). Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`."
           content:
             application/problem+json:
               schema:
@@ -2381,6 +2393,9 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
           headers:
             Request-Id:
               $ref: "#/components/headers/RequestId"
@@ -2402,7 +2417,7 @@ paths:
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
         "429":
-          description: "`rate_limited`: more than 30 requests a minute from this credential. Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`."
+          description: "`rate_limited`: more than 30 requests a minute from this credential on this route (per container). Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`."
           content:
             application/problem+json:
               schema:
@@ -2456,4 +2471,4 @@ tags:
   - name: Meta
     description: "Reference data: code lists and fiscal rule packs. No credential is needed."
   - name: FatturaPA
-    description: "Stateless FatturaPA tools: validate a file, render an invoice. Any test API key or session, no company needed; nothing is stored."
+    description: "Stateless FatturaPA tools: validate a file, render an invoice. Any API key or session, no company needed; nothing is stored."

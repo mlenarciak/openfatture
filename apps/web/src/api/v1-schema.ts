@@ -216,7 +216,7 @@ export type components = {
             fatturapa_path?: string;
             /** @description How to fix it. */
             hint: string;
-            /** @description On a render, for an element no request field gives (a default, a derived line or note): its JSON Pointer in the derived invoice. */
+            /** @description On a render: the element's JSON Pointer in the derived invoice. `pointer` is absent or empty when no request field gives it (a default, a derived line or note). */
             invoice_pointer?: string;
             /**
              * @description `L0` the file and the XSD, `L1` the SdI-equivalent content checks, `L2` the identifier checksums.
@@ -287,7 +287,7 @@ export type components = {
             warnings: {
                 code: string;
                 fatturapa_path?: string;
-                /** @description For a default or a derived element: its JSON Pointer in the derived invoice. */
+                /** @description The element's JSON Pointer in the derived invoice; `pointer` is empty when no request field gives it (a default, a derived line or note). */
                 invoice_pointer?: string;
                 message: string;
                 /** @description JSON Pointer into the request; empty when no request field gives the element (see `invoice_pointer`). */
@@ -308,8 +308,15 @@ export type components = {
          *           "type": "it_business",
          *           "name": "Cliente Esempio Srl",
          *           "vat_number": "01234567897",
+         *           "address": {
+         *             "street": "Via di Prova",
+         *             "street_number": "1",
+         *             "postal_code": "20121",
+         *             "city": "Milano",
+         *             "province": "MI"
+         *           },
          *           "delivery": {
-         *             "recipient_code": "0000000"
+         *             "recipient_code": "SBX0000"
          *           }
          *         },
          *         "lines": [
@@ -1187,6 +1194,8 @@ export type components = {
                 detail: string;
                 /** @description The FatturaPA element the problem is about (`/FatturaElettronica/…`), when there is one. */
                 fatturapa_path?: string;
+                /** @description For a check on the invoice the request derives: the element's JSON Pointer in that invoice (`pointer` is empty when no request field gives it). */
+                invoice_pointer?: string;
                 /** @description Name of the path, query or header parameter. */
                 parameter?: string;
                 /** @description JSON Pointer (RFC 6901) into the request body. */
@@ -1301,6 +1310,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["Problem"];
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -1316,7 +1326,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `rate_limited`: more than 30 requests a minute from this credential. Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`. */
+            /** @description `rate_limited`: more than 30 requests a minute from this credential on this route (per container). Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`. */
             429: {
                 headers: {
                     "Content-Language": components["headers"]["ContentLanguage"];
@@ -1395,6 +1405,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["Problem"];
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -1410,7 +1421,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description `rate_limited`: more than 30 requests a minute from this credential. Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`. */
+            /** @description `rate_limited`: more than 30 requests a minute from this credential on this route (per container). Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`. */
             429: {
                 headers: {
                     "Content-Language": components["headers"]["ContentLanguage"];

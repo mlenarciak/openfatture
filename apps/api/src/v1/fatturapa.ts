@@ -6,7 +6,7 @@ import {
   sanitizeText, todayInRome, type AdapterId, type BilingualText, type CivilDate,
 } from '@openfatture/domain';
 import { selectSchema, XSD_SCHEMA, type SchemaSelection } from '@openfatture/fatturapa/schema-select';
-import type { SchemaId } from '@openfatture/fatturapa/references';
+import { REFERENCES, type SchemaId } from '@openfatture/fatturapa/references';
 import type { FatturapaWorker, WorkerReport } from '@openfatture/fatturapa-worker/contract';
 import type { Locale } from './errors/catalog.js';
 import { itemDetail, PROBLEM_CONTENT_TYPE, ProblemError, problemSchema, type ProblemItem } from './errors/problem.js';
@@ -47,7 +47,13 @@ export const renderRequestSchema = z.strictObject({
   ...sendOptions,
 }).meta({
   id: 'FatturapaRenderRequest', description: 'An invoice to derive, render as FatturaPA and validate. Nothing is stored.',
-  examples: [{ issuer: 'forfettario_professional', invoice: { customer: { type: 'it_business', name: 'Cliente Esempio Srl', vat_number: '01234567897', delivery: { recipient_code: '0000000' } }, lines: [{ description: 'Consulenza', unit_price: '1000.00' }] } }],
+  examples: [{
+    issuer: 'forfettario_professional',
+    invoice: {
+      customer: { type: 'it_business', name: 'Cliente Esempio Srl', vat_number: '01234567897', address: { street: 'Via di Prova', street_number: '1', postal_code: '20121', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'SBX0000' } },
+      lines: [{ description: 'Consulenza', unit_price: '1000.00' }],
+    },
+  }],
 });
 
 const issueSchema = z.object({
@@ -61,7 +67,7 @@ const issueSchema = z.object({
   line: z.int().positive().optional().describe('The line of the file, when the parser reports one.'),
   column: z.int().positive().optional().describe('The column, when the parser reports one.'),
   pointer: z.string().optional().describe('On a render: the JSON Pointer of the request field the element comes from.'),
-  invoice_pointer: z.string().optional().describe('On a render, for an element no request field gives (a default, a derived line or note): its JSON Pointer in the derived invoice.'),
+  invoice_pointer: z.string().optional().describe('On a render: the element\'s JSON Pointer in the derived invoice. `pointer` is absent or empty when no request field gives it (a default, a derived line or note).'),
   source_url: z.url().describe('The official source of the rule.'),
   params: z.record(z.string(), z.unknown()).optional().describe('Details: the schema, the `reason`, the parser message with the document\'s values removed (`detail_raw`), the amounts compared.'),
 }).meta({ id: 'FatturapaIssue', description: 'A failed check, with its SdI code.' });
@@ -94,7 +100,7 @@ export const validationSchema = z.object({
 
 const noticeSchema = z.object({
   code: z.string(), pointer: z.string().describe('JSON Pointer into the request; empty when no request field gives the element (see `invoice_pointer`).'),
-  invoice_pointer: z.string().optional().describe('For a default or a derived element: its JSON Pointer in the derived invoice.'),
+  invoice_pointer: z.string().optional().describe('The element\'s JSON Pointer in the derived invoice; `pointer` is empty when no request field gives it (a default, a derived line or note).'),
   message: z.string(), sdi_code: z.string().optional(), fatturapa_path: z.string().optional(), source_url: z.url().optional(),
 });
 export const renderSchema = z.object({
@@ -111,26 +117,39 @@ export const renderSchema = z.object({
 
 type Located = { readonly target?: string; readonly pointer?: string };
 type Where = { pointer: string; invoice_pointer?: string };
-interface RenderContext { readonly preset: boolean; readonly input: Readonly<Record<string, unknown>> & { readonly lines: readonly unknown[] } }
+interface RenderContext {
+  readonly preset: boolean;
+  readonly input: Readonly<Record<string, unknown>> & { readonly lines: readonly { readonly vat?: { readonly legal_reference?: string } }[] };
+  /** The derived invoice, to trace a summary's legal reference back to the client line that gave it. */
+  readonly derived?: { readonly vat_summary?: readonly { readonly legal_reference?: string }[] };
+}
 /** Derived-invoice fields that come straight from the request's invoice, under the same name. */
 const INPUT_FIELDS = new Set(['type', 'document_type', 'date', 'series', 'payment', 'related_document', 'references', 'altri_dati_gestionali', 'overrides', 'metadata']);
 /**
  * Where an engine pointer is in the request. `input` pointers are already into the invoice input; derived-invoice
  * pointers (`invoice`, and the renderer's) are translated when a request field gives the element (the customer, a
- * client line, a field of the same name), and otherwise kept as `invoice_pointer`, with an empty request pointer.
+ * client line, a line's legal reference, the stamp-duty override, a field of the same name), and are always kept as
+ * `invoice_pointer` too; with no request field the request pointer is empty.
  */
 function locate({ target, pointer }: Located, context: RenderContext): Where | undefined {
   if (pointer === undefined) return undefined;
   if (target === 'profile' || target === 'issuer') return { pointer: context.preset ? '/issuer' : `/issuer${pointer}` };
   if (target === 'input') return { pointer: `/invoice${pointer}` };
   if (pointer === '/number') return { pointer };
+  const derived = (request: string) => ({ pointer: request, invoice_pointer: pointer });
   const [, head = '', index] = /^\/([^/]+)(?:\/([^/]+))?/.exec(pointer) ?? [];
-  if (head === 'customer_details') return { pointer: `/invoice/customer${pointer.slice('/customer_details'.length)}` };
-  if (head === 'customer_tax_ids') return { pointer: '/invoice/customer', invoice_pointer: pointer };
-  if (head === 'delivery') return { pointer: `/invoice/customer${pointer}` };
-  if (head === 'lines' && index !== undefined && Number(index) < context.input.lines.length) return { pointer: `/invoice${pointer}` };
-  if (INPUT_FIELDS.has(head) && context.input[head] !== undefined) return { pointer: `/invoice${pointer}` };
-  return { pointer: '', invoice_pointer: pointer };
+  if (head === 'customer_details') return derived(`/invoice/customer${pointer.slice('/customer_details'.length)}`);
+  if (head === 'customer_tax_ids') return derived('/invoice/customer');
+  if (head === 'delivery') return derived(`/invoice/customer${pointer}`);
+  if (head === 'lines' && index !== undefined && Number(index) < context.input.lines.length) return derived(`/invoice${pointer}`);
+  if (head === 'stamp_duty' && pointer.startsWith('/stamp_duty/charged_to_customer')) return derived('/invoice/overrides/stamp_duty/charge_customer');
+  if (head === 'vat_summary' && pointer.endsWith('/legal_reference')) {
+    const text = context.derived?.vat_summary?.[Number(index)]?.legal_reference;
+    const line = text === undefined ? -1 : context.input.lines.findIndex(item => item.vat?.legal_reference === text);
+    if (line >= 0) return derived(`/invoice/lines/${line}/vat/legal_reference`);
+  }
+  if (INPUT_FIELDS.has(head) && context.input[head] !== undefined) return derived(`/invoice${pointer}`);
+  return derived('');
 }
 const NO_CONTEXT: RenderContext = { preset: false, input: { lines: [] } };
 
@@ -145,12 +164,17 @@ const noteChanges = (notes: Parameters<typeof noteText>[0][] = []) => notes.flat
  * caller has no settings, so the API says how to change it in the request.
  */
 const UNCERTAIN_DEFAULT: BilingualText = {
-  en: 'A fiscal choice to confirm with the commercialista: OpenFatture used a conservative default. To choose another value, set the field in the request.',
-  it: 'Scelta fiscale da confermare con il commercialista: OpenFatture ha usato un valore predefinito prudente. Per sceglierne un altro, indica il campo nella richiesta.',
+  en: 'A fiscal choice to confirm with the commercialista: OpenFatture used a conservative default (see `invoice_pointer`). This endpoint always applies it; a company chooses its own value in its settings.',
+  it: 'Scelta fiscale da confermare con il commercialista: OpenFatture ha usato un valore predefinito prudente (vedi `invoice_pointer`). Questo endpoint lo applica sempre; un\u2019azienda sceglie il proprio valore nelle impostazioni.',
 };
 
 /** The domain's relative element paths (`FatturaElettronicaBody/…`) as the absolute form of every other path. */
-const absolutePath = (path: string) => (path.startsWith('/') ? path : `/FatturaElettronica/${path}`);
+const absolutePath = (path: string) => (path.startsWith('/') ? path : `/FatturaElettronica/${path.replace(/^FatturaElettronicaBody(?=\/|$)/, 'FatturaElettronicaBody[1]')}`);
+/** The render's date bound is the send date, not today: the domain's "in the future" would mislead. */
+const afterSendDate = (sendDate: CivilDate): BilingualText => ({
+  en: `The invoice date is after the send date (${sendDate}): SdI would refuse it (00403).`,
+  it: `La data della fattura è successiva alla data di invio (${sendDate}): lo SdI la scarterebbe (00403).`,
+});
 
 type Notice = Located & { readonly code: string; readonly message: BilingualText; readonly sdi_code?: string; readonly fatturapa_path?: string; readonly source_url?: string };
 const optional = <T>(key: string, value: T | undefined) => (value === undefined ? {} : { [key]: value });
@@ -161,18 +185,20 @@ const notice = (item: Notice, locale: Locale, context: RenderContext) => {
     ...optional('sdi_code', item.sdi_code), ...optional('fatturapa_path', item.fatturapa_path && absolutePath(item.fatturapa_path)), ...optional('source_url', item.source_url),
   };
 };
-/** Blocking derivation or render errors, as `422 validation_failed` items pointing into the request. */
-const invalid = (errors: readonly Notice[], locale: Locale, context: RenderContext) => new ProblemError('validation_failed', {
-  errors: errors.map((error): ProblemItem => ({
-    pointer: locate(error, context)?.pointer ?? '', code: error.code, detail: error.message[locale],
-    ...optional('sdi_code', error.sdi_code), ...optional('fatturapa_path', error.fatturapa_path && absolutePath(error.fatturapa_path)), ...optional('source_url', error.source_url),
-  })),
+/** Blocking derivation or render errors, as `422 validation_failed` items pointing into the request (and the derived invoice). */
+const invalid = (errors: readonly Notice[], locale: Locale, context: RenderContext, sendDate?: CivilDate) => new ProblemError('validation_failed', {
+  errors: errors.map((error): ProblemItem => {
+    const where = locate(error, context);
+    const message = error.code === 'date.in_future' && sendDate ? afterSendDate(sendDate) : error.message;
+    return {
+      pointer: where?.pointer ?? '', ...optional('invoice_pointer', where?.invoice_pointer), code: error.code, detail: message[locale],
+      ...optional('sdi_code', error.sdi_code), ...optional('fatturapa_path', error.fatturapa_path && absolutePath(error.fatturapa_path)), ...optional('source_url', error.source_url),
+    };
+  }),
 });
 
-/** The schema each issue was found with: its official source, not always the in-force one. */
-const XSD_SOURCES: Partial<Record<string, string>> = {
-  'fatturapa-1.2.3': 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd',
-};
+/** The schema each issue was found with: its official source (`references/sources.json`), not always the in-force one. */
+const XSD_SOURCES: Partial<Record<string, string>> = Object.fromEntries(REFERENCES.sources.filter(source => source.kind === 'xsd').map(source => [source.id, source.url]));
 /** The fix for a file that is not XML at all; the 00200 rule's own fix is about field formats. */
 const NOT_WELL_FORMED_HINT: BilingualText = {
   en: 'Fix the XML syntax at the line shown: an unclosed tag, or a raw `&` or `<` in a text (write `&amp;`, `&lt;`).',
@@ -235,11 +261,12 @@ function schemaSelection(given: CivilDate | undefined, adapter: AdapterId, forma
 
 /** The first bytes of the file, enough to find its root element, and whether it is a container this version does not open. */
 function sniff(xml: string | undefined, base64: string | undefined): { format: Selection['format']; container: boolean } {
-  const head = xml !== undefined ? Buffer.from(xml.slice(0, 4096), 'utf8') : Buffer.from(base64!.slice(0, 5464), 'base64');
+  // 64 KiB: long enough for any prolog, comments included, before the root.
+  const head = xml !== undefined ? Buffer.from(xml.slice(0, 65_536), 'utf8') : Buffer.from(base64!.slice(0, 87_384), 'base64');
   const container = head[0] === 0x30 || head.subarray(0, 4).equals(Buffer.from('PK\x03\x04', 'latin1')) || head.subarray(0, 2).toString('latin1') === 'MI';
   // UTF-16 interleaves NULs: drop them, then the first element after the prolog names the format.
   const text = head.toString('latin1').replace(/\0/g, '').replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->/g, '');
-  const root = /<(?:[\w.-]+:)?([\w.-]+)[\s/>]/.exec(text)?.[1];
+  const root = /<(?:[^\s:/>!?]+:)?([^\s:/>!?]+)[\s/>]/.exec(text)?.[1];
   return { format: root === 'FatturaElettronicaSemplificata' ? 'FSM10' : 'FPR12', container };
 }
 
@@ -253,8 +280,8 @@ const security: Record<string, string[]>[] = [{ session: [] }, { api_key: [] }, 
 const route = { bodyLimit: FATTURAPA_BODY_LIMIT, config: { rateLimit: { ...FATTURAPA_RATE_LIMIT, keyGenerator: credentialKey } } };
 const problem = (description: string) => ({ description, content: { [PROBLEM_CONTENT_TYPE.split(';')[0]!]: { schema: problemSchema } } });
 const errorResponses = {
-  413: problem('`payload_too_large`: the body is over 5,767,168 bytes. A body of 6,000,000 bytes or more is refused at the edge, as `application/json`.'),
-  429: problem('`rate_limited`: more than 30 requests a minute from this credential. Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`.'),
+  413: { ...problem('`payload_too_large`: the body is over 5,767,168 bytes. A body of 6,000,000 bytes or more is refused at the edge, as `application/json`.'), content: { [PROBLEM_CONTENT_TYPE.split(';')[0]!]: { schema: problemSchema }, 'application/json': { schema: problemSchema } } },
+  429: problem('`rate_limited`: more than 30 requests a minute from this credential on this route (per container). Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`.'),
   503: problem('`service_unavailable`: every worker execution is busy. Retry after `Retry-After`.'),
   ...problemResponses,
 };
@@ -304,12 +331,13 @@ export function fatturapaRoutes(app: FastifyInstance, worker: FatturapaWorker | 
   }, async (request, reply) => {
     const locale = request.locale!;
     const { issuer: given, invoice: input, number = '1', send_date, adapter = 'sandbox' } = request.body;
-    const context: RenderContext = { preset: typeof given === 'string', input: input as RenderContext['input'] };
+    let context: RenderContext = { preset: typeof given === 'string', input: input as RenderContext['input'] };
     const issuer = typeof given === 'string' ? createPresetProfile(given) : given;
     const selection = schemaSelection(send_date, adapter, 'FPR12', now, locale);
     // The send date is "today" for the derivation: the default invoice date and the future-date bound (00403).
     const derived = derive(input, { profile: issuer, rules: IT_RULE_PACKS, today: selection.reception_date, adapter });
-    if (!derived.invoice || derived.errors.length > 0) throw invalid(derived.errors, locale, context);
+    if (!derived.invoice || derived.errors.length > 0) throw invalid(derived.errors, locale, context, selection.reception_date);
+    context = { ...context, derived: derived.invoice as RenderContext['derived'] };
     const response = await callWorker(worker, { op: 'render_check', invoice: derived.invoice, issuer, number, mode: 'test', schemas: [...selection.schemas], reception_date: selection.reception_date });
     if (response.op !== 'render_check' || (!response.ok && response.error !== 'render_failed')) throw new Error(`fatturapa worker answered ${response.op}`);
     if (!response.ok) throw invalid(response.errors, locale, context);

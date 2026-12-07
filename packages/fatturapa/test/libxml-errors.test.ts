@@ -42,4 +42,17 @@ describe('redactXsdMessage', () => {
     expect(redactXsdMessage(`Element 'Denominazione': [facet 'maxLength'] The value '${secret.slice(0, 500)}`)).toBe("Element 'Denominazione': [facet 'maxLength'] The value (removed)");
     expect(redactXsdMessage(`Element 'Data': '${secret.slice(0, 500)}`)).toBe("Element 'Data': the value (removed)");
   });
+
+  it('drops document text from xsi:type and parser messages too (round 2)', async () => {
+    const withType = golden.replace(/<Denominazione>/, '<Denominazione xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="MARIO-ROSSI-SECRET">');
+    const entity = golden.replace(/<Denominazione>[^<]*<\/Denominazione>/, `<Denominazione>Mario &RossiSECRET${'Q'.repeat(30_000)}; Srl</Denominazione>`);
+    for (const xml of [withType, entity]) {
+      const [result] = await validateXsdAll(xml, ['fatturapa-1.2.4']);
+      expect(result!.valid).toBe(false);
+      for (const issue of result!.issues) {
+        expect(issue.message).not.toMatch(/SECRET|QQQ/);
+        expect(issue.message.length).toBeLessThanOrEqual(MAX_REDACTED_MESSAGE + 1);
+      }
+    }
+  });
 });

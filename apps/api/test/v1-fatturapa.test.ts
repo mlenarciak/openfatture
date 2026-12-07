@@ -10,7 +10,7 @@ import { buildApp, type AppOptions } from '../src/app.js';
 import { MemoryStore } from '../src/store.js';
 import { generateApiKey } from '../src/v1/api-key-format.js';
 import { PROBLEM_CATALOG } from '../src/v1/errors/catalog.js';
-import { FATTURAPA_RATE_LIMIT, renderSchema, validationSchema } from '../src/v1/fatturapa.js';
+import { FATTURAPA_RATE_LIMIT, renderRequestSchema, renderSchema, validateRequestSchema, validationSchema } from '../src/v1/fatturapa.js';
 import { lambdaWorker } from '../src/v1/worker.js';
 
 const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../packages/fatturapa/test/fixtures');
@@ -89,6 +89,8 @@ describe('POST /v1/fatturapa/validate', () => {
     const fsm = (await post(app, '/v1/fatturapa/validate', { xml: fixture('fsm/rf19-over-400.xml'), send_date: '2026-12-07' })).json();
     expect(fsm).toMatchObject({ format: 'FSM10', schemas: [{ schema: 'fsm-1.0.3' }] });
     expect(fsm.issues.map((issue: { code: string }) => issue.code)).not.toContain('00200');
+    const badFsm = (await post(app, '/v1/fatturapa/validate', { xml: fixture('fsm/00460.xml').replace('<Divisa>EUR</Divisa>', '<Divisa>EURO</Divisa>'), send_date: '2026-12-07' })).json();
+    expect(badFsm.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: '00200', source_url: expect.stringMatching(/Schema_VFSM10_v1\.0\.3\.xsd$/) })]));
     for (const bytes of [Buffer.from([0x30, 0x80, 0x06, 0x09]), Buffer.from('PK\x03\x04rest', 'latin1')]) {
       const refused = problem(await post(app, '/v1/fatturapa/validate', { xml_base64: bytes.toString('base64') }), 'validation_failed');
       expect(refused.errors).toEqual([expect.objectContaining({ pointer: '/xml_base64', code: 'unsupported_container' })]);
@@ -164,6 +166,22 @@ describe('POST /v1/fatturapa/render', () => {
     expect(number.errors).toEqual([expect.objectContaining({ pointer: '/number', sdi_code: '00425', source_url: expect.stringMatching(/^https:/) })]);
     const missing = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { customer } }), 'validation_failed');
     expect(missing.errors).toEqual([expect.objectContaining({ pointer: '/invoice/lines', code: 'required' })]);
+    // A missing field is `required` whatever check it failed: a union, a code list.
+    const noIssuer = problem(await post(app, '/v1/fatturapa/render', { invoice }), 'validation_failed');
+    expect(noIssuer.errors).toEqual([expect.objectContaining({ pointer: '/issuer', code: 'required' })]);
+    const { type: _type, ...untyped } = customer;
+    expect(problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, customer: untyped } }), 'validation_failed').errors)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ pointer: '/invoice/customer/type', code: 'required' })]));
+  });
+
+  it('publishes request examples that the API accepts', async () => {
+    const app = api();
+    for (const [url, schema] of [['/v1/fatturapa/render', renderRequestSchema], ['/v1/fatturapa/validate', validateRequestSchema]] as const) {
+      for (const example of (schema.meta()?.examples ?? []) as object[]) {
+        const response = await post(app, url, url.endsWith('validate') ? { ...example, xml: fixture('golden/srl-22.xml') } : example);
+        expect(response.statusCode, `${url} ${response.body}`).toBe(200);
+      }
+    }
   });
 
   it('derives as of the send date, and keeps derived elements apart from the request\'s pointers', async () => {
@@ -172,8 +190,8 @@ describe('POST /v1/fatturapa/render', () => {
     const later = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice: undated, send_date: '2027-01-11' })).json());
     expect(later.xml).toContain('<Data>2027-01-11</Data>');
     expect(later.validation).toMatchObject({ valid: true, schemas: [{ schema: 'fatturapa-1.2.4', valid: true }] });
-    const future = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, date: '2026-12-10' }, send_date: '2026-12-09' }), 'validation_failed');
-    expect(future.errors).toEqual([expect.objectContaining({ pointer: '/invoice/date', sdi_code: '00403', fatturapa_path: expect.stringMatching(/^\/FatturaElettronica\//) })]);
+    const future = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, date: '2026-12-05' }, send_date: '2026-12-01' }), 'validation_failed');
+    expect(future.errors).toEqual([expect.objectContaining({ pointer: '/invoice/date', sdi_code: '00403', detail: 'The invoice date is after the send date (2026-12-01): SdI would refuse it (00403).', fatturapa_path: expect.stringMatching(/^\/FatturaElettronica\/FatturaElettronicaBody\[1\]\//) })]);
     // The forfettario stamp-duty recharge is a derived second line: no request field gives it.
     const derived = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice })).json());
     for (const item of [...derived.warnings, ...derived.changes]) {
@@ -181,9 +199,12 @@ describe('POST /v1/fatturapa/render', () => {
       expect(line === undefined || Number(line) < invoice.lines.length, item.pointer).toBe(true);
     }
     expect(derived.warnings.some(item => item.pointer === '' && item.invoice_pointer?.startsWith('/'))).toBe(true);
-    for (const item of derived.warnings.filter(warning => warning.code === 'fiscal.uncertain_default')) expect(item.message).toContain('set the field in the request');
+    for (const item of derived.warnings.filter(warning => warning.code === 'fiscal.uncertain_default')) expect(item.message).toContain('This endpoint always applies it');
     const noted = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, notes: ['L’acconto – ricevuto'] } })).json());
     expect(noted.xml).toContain("L'acconto - ricevuto");
     expect(noted.changes).toEqual(expect.arrayContaining([expect.objectContaining({ pointer: '/invoice/notes/0', original: '’', replacement: "'", fatturapa_path: expect.stringMatching(/\/Causale$/) })]));
+    // A summary's legal reference comes from the client line that wrote it.
+    const exempt = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, lines: [{ description: 'Corso', unit_price: '100.00', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10 – DPR 633/72' } }] } })).json());
+    expect(exempt.changes).toEqual(expect.arrayContaining([expect.objectContaining({ pointer: '/invoice/lines/0/vat/legal_reference', invoice_pointer: '/vat_summary/0/legal_reference', original: '–' })]));
   });
 });

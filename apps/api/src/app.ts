@@ -26,7 +26,7 @@ export type AppOptions = {
   resolveApiKey?: ResolveApiKey;
   /**
    * The fatturapa worker of `/v1/fatturapa/*`: by default the Lambda named by FATTURAPA_WORKER_FUNCTION (hosted). The
-   * local server passes the handler in process (src/server.ts); without either, those routes answer 503.
+   * local server passes the handler in process (src/server.ts); without either, those routes answer 500.
    */
   fatturapaWorker?: FatturapaWorker;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */

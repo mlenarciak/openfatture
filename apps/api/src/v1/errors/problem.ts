@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { fill, PROBLEM_CATALOG, problemType, type Locale, type ProblemCode } from './catalog.js';
 
 /** One entry of `errors[]`: a JSON Pointer into the body, or the name of a path, query or header parameter. */
-export interface ProblemItem { pointer?: string; parameter?: string; code: string; detail: string; sdi_code?: string; fatturapa_path?: string; source_url?: string }
+export interface ProblemItem { pointer?: string; invoice_pointer?: string; parameter?: string; code: string; detail: string; sdi_code?: string; fatturapa_path?: string; source_url?: string }
 
 /** A problem thrown by `/v1` code; the error handler renders it as RFC 9457 `application/problem+json`. */
 export class ProblemError extends Error {
@@ -26,6 +26,7 @@ export const problemSchema = z.object({
   retryable: z.boolean().describe('True when the same request can succeed later without changes.'),
   errors: z.array(z.object({
     pointer: z.string().optional().describe('JSON Pointer (RFC 6901) into the request body.'),
+    invoice_pointer: z.string().optional().describe('For a check on the invoice the request derives: the element\'s JSON Pointer in that invoice (`pointer` is empty when no request field gives it).'),
     parameter: z.string().optional().describe('Name of the path, query or header parameter.'),
     code: z.string(),
     detail: z.string(),

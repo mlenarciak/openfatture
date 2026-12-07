@@ -2,7 +2,7 @@ import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import type { FatturapaWorker, WorkerRequest, WorkerResponse } from '@openfatture/fatturapa-worker/contract';
 import { ProblemError } from './errors/problem.js';
 
-/** Seconds a client waits before retrying when the worker is busy (its reserved concurrency is full) or missing. */
+/** Seconds a client waits before retrying when the worker is busy (its reserved concurrency is full). */
 export const WORKER_RETRY_AFTER_SECONDS = 5;
 
 /**
@@ -30,7 +30,7 @@ export function lambdaWorker(functionName: string, client = new LambdaClient({ m
 
 /**
  * Calls the worker. Without one the deployment is misconfigured (`FATTURAPA_WORKER_FUNCTION` unset under Lambda): an
- * internal error, not a retryable 503 a client would retry for ever. A failure is rethrown as an error that carries
+ * internal error the logs and the ApiErrors alarm surface, not a 503 that tells a client to come back. A failure is rethrown as an error that carries
  * only its type, so no document text reaches the request log.
  */
 export async function callWorker(worker: FatturapaWorker | undefined, request: WorkerRequest): Promise<WorkerResponse> {

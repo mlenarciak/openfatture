@@ -24,7 +24,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
     tags: [
       { name: 'Me', description: 'The credential of a request.' },
       { name: 'Meta', description: 'Reference data: code lists and fiscal rule packs. No credential is needed.' },
-      { name: 'FatturaPA', description: 'Stateless FatturaPA tools: validate a file, render an invoice. Any test API key or session, no company needed; nothing is stored.' },
+      { name: 'FatturaPA', description: 'Stateless FatturaPA tools: validate a file, render an invoice. Any API key or session, no company needed; nothing is stored.' },
     ],
     components: {
       securitySchemes: {

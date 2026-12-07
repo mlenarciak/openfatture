@@ -18,7 +18,7 @@ declare module 'fastify' {
 export interface V1Options {
   verifySession: VerifySession;
   resolveApiKey?: ResolveApiKey;
-  /** The fatturapa worker behind `/v1/fatturapa/*`; without one those routes answer `503 service_unavailable`. */
+  /** The fatturapa worker behind `/v1/fatturapa/*`; without one those routes answer `500 internal_error` (a misconfiguration). */
   fatturapaWorker?: FatturapaWorker;
   now?: () => Date;
 }
@@ -58,14 +58,26 @@ const depth = (branch: ZodIssueLike[]) => Math.max(0, ...branch.map(issue => (is
  * customer with a bad VAT number is `invalid_vat_number` at `…/customer/vat_number`, not "invalid union". A domain
  * schema names its failure with a catalogue code (its message): the item keeps it, with its IT/EN text.
  */
-function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale): { pointer: string; code: string; detail: string }[] {
+/** True when the body has the parent of `pointer` but not the member itself: a missing field, whatever check failed. */
+function missingAt(body: unknown, pointer: string): boolean {
+  if (!pointer) return false;
+  const keys = pointer.slice(1).split('/').map(key => key.replace(/~1/g, '/').replace(/~0/g, '~'));
+  let parent: unknown = body;
+  for (const key of keys.slice(0, -1)) {
+    if (!parent || typeof parent !== 'object') return false;
+    parent = (parent as Record<string, unknown>)[key];
+  }
+  return !!parent && typeof parent === 'object' && !Array.isArray(parent) && !Object.hasOwn(parent, keys.at(-1)!);
+}
+function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale, body?: unknown): { pointer: string; code: string; detail: string }[] {
+  // A missing field is `required`, whichever check (a type, a union, a code list) it failed: never zod's own wording.
+  if (issue.code !== 'unrecognized_keys' && missingAt(body, pointer)) return [{ pointer, code: 'required', detail: itemDetail('required', locale) }];
   if (issue.code === 'invalid_union' && issue.errors?.length) {
     const branch = issue.errors.reduce((best, next) => (depth(next) > depth(best) ? next : best));
-    return branch.flatMap(inner => issueItems(inner, pointer + pointerOf(inner.path), locale));
+    return branch.flatMap(inner => issueItems(inner, pointer + pointerOf(inner.path), locale, body));
   }
-  // Each unknown field by name, and a missing field as `required`: never zod's own wording.
+  // Each unknown field by name.
   if (issue.code === 'unrecognized_keys' && issue.keys?.length) return issue.keys.map(key => ({ pointer: pointer + pointerOf([key]), code: issue.code, detail: itemDetail(issue.code, locale) }));
-  if (issue.code === 'invalid_type' && /received undefined$/.test(issue.message ?? '')) return [{ pointer, code: 'required', detail: itemDetail('required', locale) }];
   if (issue.code === 'custom' && issue.message && hasItemDetail(issue.message)) return [{ pointer, code: issue.message, detail: itemDetail(issue.message, locale) }];
   const domain = issue.message !== undefined && issue.message !== issue.code && isDomainIssueCode(issue.message) ? issue.message : undefined;
   const reason = typeof issue.params?.reason === 'string' ? issue.params.reason : undefined;
@@ -73,12 +85,12 @@ function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale): { poi
 }
 
 /** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */
-function classify(error: FastifyError, locale: Locale): { code: ProblemCode; errors?: ProblemItem[] } {
+function classify(error: FastifyError, locale: Locale, requestBody?: unknown): { code: ProblemCode; errors?: ProblemItem[] } {
   if (hasZodFastifySchemaValidationErrors(error)) {
     const where = (error as { validationContext?: string }).validationContext;
     const body = where === 'body';
     return { code: body ? 'validation_failed' : 'invalid_request', errors: error.validation.flatMap(issue => {
-      const items = issueItems({ ...(issue.params as object), code: issue.keyword, message: issue.message }, issue.instancePath === '/' ? '' : issue.instancePath, locale);
+      const items = issueItems({ ...(issue.params as object), code: issue.keyword, message: issue.message }, issue.instancePath === '/' ? '' : issue.instancePath, locale, body ? requestBody : undefined);
       // The body itself is the empty pointer (RFC 6901), as in every other /v1 item.
       return items.map(({ pointer, ...item }) => ({ ...(body ? { pointer } : { parameter: pointer.split('/')[1] || where || 'request' }), ...item }));
     }) };
@@ -136,7 +148,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
     stampV1(request, reply);
     if (error instanceof ProblemError) return sendProblem(reply, request, error.code, error.options);
-    const { code, errors } = classify(error, request.locale!);
+    const { code, errors } = classify(error, request.locale!, request.body);
     if (code === 'internal_error') request.log.error({ err: error, requestId: request.id }, 'Request failed');
     const retryAfter = reply.getHeader('retry-after');
     return sendProblem(reply, request, code, {

@@ -205,6 +205,17 @@ export function privilegedGrants(resource: CfnResource | undefined): Set<string>
  */
 const ISOLATED_ROLE = /^FatturapaWorker(?:Service)?Role[0-9A-F]{8}$/;
 const ISOLATED_FUNCTION = /^FatturapaWorker[0-9A-F]{8}$/;
+const ISOLATED_LOGS = /^FatturapaWorkerLogs[0-9A-F]{8}$/;
+/** Lambda resources that expose or wrap a function: on the worker, each is a way in. */
+const LAMBDA_EXPOSURES = new Set(['AWS::Lambda::Permission', 'AWS::Lambda::Url', 'AWS::Lambda::Alias', 'AWS::Lambda::Version', 'AWS::Lambda::EventSourceMapping', 'AWS::Lambda::EventInvokeConfig']);
+/** A Lambda Resource element that may cover the worker: it names it, or has a wildcard or an unresolved part in the function. */
+const coversWorker = (element: unknown) => {
+  if (refersTo(element, ISOLATED_FUNCTION)) return true;
+  const text = literalShape(element);
+  if (text === '*') return true;
+  const arn = /^arn:[^:]*:([^:]*):(.*)$/.exec(text);
+  return !!arn && (/[*?]/.test(arn[1]!) || (arn[1] === 'lambda' && /[*?]|\{\}/.test(arn[2]!)));
+};
 const WORKER_INVOKER = /^ApiServiceRole[0-9A-F]{8}$/;
 const ISOLATED_ROUTINE = new Set(['logs:createlogstream', 'logs:putlogevents', 'xray:puttracesegments', 'xray:puttelemetryrecords']);
 const statementsOf = (document: unknown) => list((document as { Statement?: unknown } | undefined)?.Statement) as Array<Record<string, unknown>>;
@@ -222,7 +233,8 @@ export function isolationGrants(id: string, resource: CfnResource | undefined): 
   const properties = resource?.Properties ?? {};
   const documents: Array<{ document: unknown; roles: unknown }> = resource?.Type === 'AWS::IAM::Role'
     ? list(properties.Policies).map((policy: any) => ({ document: policy?.PolicyDocument, roles: { Ref: id } }))
-    : resource?.Type === 'AWS::IAM::Policy' || resource?.Type === 'AWS::IAM::ManagedPolicy' ? [{ document: properties.PolicyDocument, roles: properties.Roles }] : [];
+    : resource?.Type === 'AWS::IAM::Policy' || resource?.Type === 'AWS::IAM::ManagedPolicy' ? [{ document: properties.PolicyDocument, roles: properties.Roles }]
+      : resource?.Type === 'AWS::IAM::RolePolicy' ? [{ document: properties.PolicyDocument, roles: properties.RoleName }] : [];
   for (const { document, roles } of documents) {
     const isolated = refersTo(roles, ISOLATED_ROLE);
     const invoker = !isolated && list(roles).length > 0 && list(roles).every(role => refersTo(role, WORKER_INVOKER));
@@ -231,16 +243,24 @@ export function isolationGrants(id: string, resource: CfnResource | undefined): 
       const scope = canonical({ Resource: statement.Resource, NotResource: statement.NotResource, Condition: statement.Condition });
       if (statement.NotAction !== undefined) { if (isolated) grants.add(`NotAction ${canonical(statement.NotAction)} ${scope}`); continue; }
       for (const action of list(statement.Action).map(String)) {
-        if (isolated && !ISOLATED_ROUTINE.has(action.toLowerCase())) grants.add(`worker role: ${action} ${scope}`);
+        // Its own logs are routine only on its own log group (a logs grant on `*` writes to every group).
+        const ownLogs = action.toLowerCase().startsWith('logs:') && list(statement.Resource).length > 0 && list(statement.Resource).every(element => refersTo(element, ISOLATED_LOGS));
+        const routine = ISOLATED_ROUTINE.has(action.toLowerCase()) && (action.toLowerCase().startsWith('xray:') || ownLogs);
+        if (isolated && !routine) grants.add(`worker role: ${action} ${scope}`);
         const lambda = globMatches(action.split(':')[0]!.toLowerCase(), 'lambda') || action === '*';
-        const onWorker = refersTo(statement.Resource, ISOLATED_FUNCTION) || list(statement.Resource).some(element => literalShape(element) === '*' || /:function:\*|:function:\{\}/.test(literalShape(element)));
+        const onWorker = statement.NotResource !== undefined || list(statement.Resource).some(coversWorker);
         const routineInvoke = invoker && action === 'lambda:InvokeFunction' && refersTo(statement.Resource, ISOLATED_FUNCTION) && list(statement.Resource).every(element => refersTo(element, ISOLATED_FUNCTION));
         if (!isolated && lambda && onWorker && !routineInvoke) grants.add(`${action} on the worker ${scope} for ${canonical(roles)}`);
       }
     }
   }
   if (resource?.Type === 'AWS::IAM::Role' && ISOLATED_ROLE.test(id)) for (const arn of list(properties.ManagedPolicyArns)) grants.add(`worker role: managed policy ${canonical(arn)}`);
-  if (resource?.Type === 'AWS::Lambda::Permission' && refersTo(properties.FunctionName, ISOLATED_FUNCTION)) grants.add(`permission ${canonical(properties)}`);
+  if (resource && LAMBDA_EXPOSURES.has(resource.Type) && refersTo(properties.FunctionName, ISOLATED_FUNCTION)) grants.add(`${resource.Type} ${canonical(properties)}`);
+  // The worker must run as its isolated role, with no layer: another role (the API's, a new one) would bring its grants.
+  if (resource?.Type === 'AWS::Lambda::Function' && ISOLATED_FUNCTION.test(id)) {
+    if (!refersTo(properties.Role, ISOLATED_ROLE)) grants.add(`worker runs as ${canonical(properties.Role)}`);
+    if (properties.Layers !== undefined) grants.add(`worker layers ${canonical(properties.Layers)}`);
+  }
   return grants;
 }
 
