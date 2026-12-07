@@ -670,6 +670,25 @@ function readsSecretsThroughRole(old: CfnResource | undefined, next: CfnResource
  * Resource or a NotResource with an S3 or KMS action. A canonical string per action and element, so that CDK merging
  * statements does not hide or invent a grant.
  */
+/**
+ * The IAM statements of a resource that may reach a DynamoDB index, canonical: a DynamoDB (or `*`) action on a
+ * resource that names an index in any form, or holds a wildcard. A plain table ARN reaches no index.
+ */
+function indexStatements(resource: CfnResource | undefined): Set<string> {
+  const found = new Set<string>();
+  const reachesIndex = (statement: any) => [statement?.Action ?? [], statement?.NotAction ?? []].flat().some((action: unknown) => /^(dynamodb:|\*$)/i.test(String(action)))
+    && /index|\*/i.test(JSON.stringify(statement?.Resource ?? statement?.NotResource ?? '*'));
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) { for (const item of value) walk(item); return; }
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (key === 'Statement') { for (const statement of list(item)) if (reachesIndex(statement)) found.add(canonical(statement)); } else walk(item);
+    }
+  };
+  walk(resource?.Properties);
+  return found;
+}
+
 export function protectedDataGrants(resource: CfnResource | undefined, stack: string, resolver: Resolver): Map<string, string> {
   const grants = new Map<string, string>();
   const statements = (value: unknown): void => {
@@ -736,6 +755,10 @@ export function runPreflight(input: PreflightInput): PreflightReport {
     for (const name of importedExports(template)) (importers.get(name) ?? importers.set(name, new Set()).get(name)!).add(stack.name);
   }
   let resourceChanges = 0, indexChanges = 0;
+  /** What else changes with an index creation or deletion: its table's other fields, its stack's template sections. */
+  const indexRiders: string[] = [], indexStacks = new Set<string>();
+  /** Stacks whose diff adds an IAM statement on a DynamoDB index: the index must be ACTIVE before they deploy. */
+  const indexGrants = new Set<string>();
   const resolver = referenceResolver(input);
 
   for (const stack of input.stacks) {
@@ -862,11 +885,32 @@ export function runPreflight(input: PreflightInput): PreflightReport {
           if (updated && (!same(index.KeySchema, updated.KeySchema) || !same(index.Projection, updated.Projection))) add('blocked', 'gsi-modified', stack.name, `GSI ${name} cannot change its keys or projection in place`, id);
         }
         // CloudFormation creates or deletes one GSI per table update; a renamed index is a delete plus a create.
-        indexChanges += [...nextIndexes.keys()].filter(name => !oldIndexes.has(name)).length + [...oldIndexes.keys()].filter(name => !nextIndexes.has(name)).length;
+        const created = [...nextIndexes.keys()].filter(name => !oldIndexes.has(name)), deleted = [...oldIndexes.keys()].filter(name => !nextIndexes.has(name));
+        indexChanges += created.length + deleted.length;
+        // An index created or deleted alone: nothing else of its table may change in the same update (the new index's
+        // key attribute definitions aside). UpdateTable takes nothing else until the index backfills, so a rider can fail
+        // after the creation started and roll back to a half-created index that CloudFormation leaves in place.
+        if (created.length + deleted.length) {
+          const changing = new Set([...created, ...deleted]);
+          const keys = new Set([...created.map(name => nextIndexes.get(name)), ...deleted.map(name => oldIndexes.get(name))].flatMap(index => list(index?.KeySchema).map((key: any) => key?.AttributeName)));
+          // Only a key attribute added with a created index, or removed with a deleted one, is part of the change: a
+          // definition on both sides is compared, its type included, in any order.
+          const defined = (resource: CfnResource) => new Set(list(resource.Properties?.AttributeDefinitions).map((definition: any) => definition?.AttributeName));
+          const rest = (resource: CfnResource, other: CfnResource): CfnResource => ({ ...resource, Properties: { ...resource.Properties,
+            AttributeDefinitions: list(resource.Properties?.AttributeDefinitions).filter((definition: any) => !(keys.has(definition?.AttributeName) && !defined(other).has(definition?.AttributeName)))
+              .sort((a: any, b: any) => String(a?.AttributeName).localeCompare(String(b?.AttributeName))),
+            GlobalSecondaryIndexes: list(resource.Properties?.GlobalSecondaryIndexes).filter((index: any) => !changing.has(index?.IndexName)) } });
+          if (marker?.impact || RESOURCE_FIELDS.some(field => !same(rest(old, next)[field], rest(next, old)[field]))) indexRiders.push(`${stack.name}/${id}`);
+          indexStacks.add(stack.name);
+        }
       }
       if (type.startsWith('Custom::') || type === 'AWS::CloudFormation::CustomResource') {
         const routine = !!old && !!next && ROUTINE_CUSTOM_RESOURCES.has(type) && old.Type === next.Type && same(old.Properties?.ServiceToken, next.Properties?.ServiceToken);
         if (!routine) add('owner', 'custom-resource', stack.name, `custom resource ${type} ${old ? (removed ? 'removed' : 'changed') : 'added'}: its handler can change any resource, Cognito settings included`, id);
+      }
+      if (role !== 'Data') {
+        const granted = indexStatements(old);
+        if ([...indexStatements(next)].some(statement => !granted.has(statement))) indexGrants.add(stack.name);
       }
       const oldGrants = privilegedGrants(old);
       const granted = [...privilegedGrants(next)].filter(grant => !oldGrants.has(grant));
@@ -894,6 +938,7 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       if ((resource.Type === 'AWS::DynamoDB::Table' || resource.Type === 'AWS::DynamoDB::GlobalTable') && streamOrTtlIntrinsic(resource)) add('blocked', 'ttl-alone', stack.name, 'TTL and stream view settings must be literal values', id);
     }
     const macro = stack.after?.Transform !== undefined || holdsKey(stack.after, 'Fn::Transform');
+    if (indexStacks.has(stack.name) && (macro || [...SECTIONS_OF_RESOURCES, 'Outputs'].some(section => !same(stack.before?.[section], stack.after?.[section])))) indexRiders.push(`${stack.name} template sections`);
     if (ttlChanges && (macro || SECTIONS_OF_RESOURCES.some(section => !same(stack.before?.[section], stack.after?.[section])))) otherChanges += 1;
     if (ttlChanges && (ttlChanges > 1 || otherChanges)) add('blocked', 'ttl-alone', stack.name, 'a TTL change deploys alone: one table, no other resource change of its stack (a new stream with only its view type on that table aside), no change to the template\'s Conditions, Mappings, Parameters or Transform, and no Transform or Fn::Transform in it (a macro reruns on every update). Deploy the stack\'s other pending changes from a main without the TTL change (before merging it), then plan again');
     const oldExports = exportsOf(stack.before), newExports = exportsOf(stack.after);
@@ -928,7 +973,19 @@ export function runPreflight(input: PreflightInput): PreflightReport {
   }
 
   if (indexChanges > 1) add('blocked', 'gsi-count', '*', `${indexChanges} GSI creations or deletions: at most one per deploy (a rename is both)`);
-  if (indexChanges === 1 && resourceChanges > 1) add('blocked', 'gsi-alone', '*', 'a deploy that creates or deletes a GSI must contain no other resource change');
+  if (indexChanges === 1 && (resourceChanges > 1 || indexRiders.length)) {
+    add('blocked', 'gsi-alone', '*', `a deploy that creates or deletes a GSI must contain no other change: no other resource, no other field of its table (the index's key attribute definitions aside), no change to its stack's Outputs, Conditions, Mappings, Parameters or Transform, and no macro${indexRiders.length ? ` (also changing: ${indexRiders.join(', ')})` : ''}`);
+  }
+  // A role that starts querying an index (an App or Identity grant on `<table>/index/<name>`) deploys only once every
+  // index of the Data stack it depends on is ACTIVE: CloudFormation completes before a new index is, and DynamoDB refuses
+  // queries on an index that is still CREATING.
+  if (indexGrants.size) {
+    for (const data of [...input.stacks, ...(input.dependencies ?? [])].filter(item => stackRole(item.name) === 'Data' && item.before)) {
+      if (gates.some(gate => gate.kind === 'indexes-active' && gate.stack === data.name)) continue;
+      const deployed = resourcesOf(data.before);
+      gates.push({ kind: 'indexes-active', stack: data.name, tables: Object.keys(deployed).filter(id => deployed[id].Type === 'AWS::DynamoDB::Table') });
+    }
+  }
   for (const problem of input.dependencyProblems ?? []) add('blocked', 'stack-dependencies', '*', problem);
   if (input.dependencies) {
     // A --stacks plan: what the selection imports must already be deployed, and the stacks it leaves out must be current.

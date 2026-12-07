@@ -19,6 +19,8 @@ import type { SdiOperatorReadiness } from '../../packages/domain/src/index.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 /** The API's Ledger actions: what the key-value port (packages/storage) and the legacy /api store call. */
 export const API_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:ConditionCheckItem'] as const;
+/** The indexes the API queries: the per-company lists of GSI1 (§4.5 AP2-AP7), never the global work queues of GSI2. */
+export const API_INDEXES = ['gsi1'] as const;
 /** Powerful browser features the app never uses (it uses the clipboard, which stays allowed for itself). */
 export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), browsing-topics=()';
 /**
@@ -243,9 +245,11 @@ export class ApplicationStack extends Stack {
           bundling: { minify: true, sourceMap: true, target: 'node24', externalModules: [], format: nodejs.OutputFormat.CJS },
         });
     // Item reads and writes, transactions included, and nothing else: no Scan (the lint rule bans it, plan §5.1), no
-    // batch calls and no stream reads. Index ARNs come with the first index (PR-18). The DataKey actions are the
-    // ones CDK's grantReadWriteData gives, unchanged.
-    data.table.grant(apiFunction, ...API_TABLE_ACTIONS);
+    // batch calls and no stream reads. Granted on the table ARN alone: CDK's table grant would also cover every index
+    // (`index/*`), GSI2's global work queues (PR-26) included, so the API's list index is granted by name (PR-18). The
+    // DataKey actions are the ones CDK's grantReadWriteData gives, unchanged.
+    iam.Grant.addToPrincipal({ grantee: apiFunction, actions: [...API_TABLE_ACTIONS], resourceArns: [data.table.tableArn] });
+    data.grantIndexQuery(apiFunction, API_INDEXES);
     data.encryptionKey.grant(apiFunction, 'kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*');
     // The API invokes the fatturapa worker (no data access, SEC-12) for /v1/fatturapa/* and, later, renders and imports.
     const worker = fatturapaWorker(this, { encryptionKey: data.encryptionKey, caller: apiFunction, code: props.workerCode });

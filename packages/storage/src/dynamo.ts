@@ -1,7 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
 import {
-  checkKey, checkOp, checkQuery, checkTransaction, ConditionFailedError, InvalidRequestError, isExpired, LEDGER_INDEXES, nowSeconds, projectedAttributes, TransactionConflictError, TransactionInProgressError, TTL_ATTRIBUTE,
+  checkKey, checkOp, checkQuery, checkTransaction, ConditionFailedError, InvalidRequestError, isExpired, LEDGER_INDEXES, nowSeconds, projects, TransactionConflictError, TransactionInProgressError, TTL_ATTRIBUTE,
   type Changes, type Condition, type IndexDefinition, type IndexName, type Item, type Key, type KeyValueStore, type Page, type Query, type StartKey, type WriteOp,
 } from './port.js';
 import { COMPARATORS, Expressions } from './expressions.js';
@@ -103,7 +103,7 @@ export class DynamoKV implements KeyValueStore {
       else keyCondition += ` AND ${sk} ${COMPARATORS[op as keyof typeof COMPARATORS]} ${expressions.value(bound)}`;
     }
     // Expired items stay hidden wherever `ttl` is readable: the base table and indexes that project it.
-    const hideExpired: Condition | undefined = !index || projectedAttributes(index).has(TTL_ATTRIBUTE)
+    const hideExpired: Condition | undefined = !index || projects(index, TTL_ATTRIBUTE)
       ? { op: 'or', all: [{ op: 'not_exists', attr: TTL_ATTRIBUTE }, { op: 'gt', attr: TTL_ATTRIBUTE, value: nowSeconds(this.clock) }] } : undefined;
     const filter = [hideExpired, query.filter].filter((condition): condition is Condition => condition !== undefined);
     const params = expressions.params(filter.length ? { op: 'and', all: filter } : undefined, 'FilterExpression');

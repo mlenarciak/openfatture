@@ -455,6 +455,60 @@ test('the fatturapa worker stays isolated: a data grant on its role, or an invok
   assert.deepEqual(rules(preflight(after => { delete after[APP].Resources!.FatturapaWorker0312A73D; Object.assign(after[APP].Resources!, { ParserFn1234ABCD: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['ApiServiceRole97B05F5A', 'Arn'] } } } }); }, {}, renamed)), ['isolated-role'], 'the worker renamed');
 });
 
+test('a GSI is created or deleted with nothing else of its table or stack, and a grant on an index waits for every index to be ACTIVE', () => {
+  const gsi = (name: string) => ({ IndexName: name, KeySchema: [{ AttributeName: `${name}pk`, KeyType: 'HASH' }], Projection: { ProjectionType: 'KEYS_ONLY' } });
+  const add = (properties: any) => { properties.AttributeDefinitions.push({ AttributeName: 'gsi1pk', AttributeType: 'S' }); properties.GlobalSecondaryIndexes = [gsi('gsi1')]; };
+  const ledger = (after: Record<string, CfnTemplate>) => after[DATA].Resources!.LedgerB7379752.Properties!;
+  assert.deepEqual(rules(preflight(after => { add(ledger(after)); })), ['data-stack'], 'the index and its key attribute');
+  assert.deepEqual(rules(preflight(after => { add(ledger(after)); ledger(after).AttributeDefinitions.reverse(); })), ['data-stack'], 'in any order');
+  const riders: Array<[string, (after: Record<string, CfnTemplate>) => void]> = [
+    ['a table setting', after => { ledger(after).PointInTimeRecoverySpecification = { PointInTimeRecoveryEnabled: true }; }],
+    ['another attribute definition', after => { ledger(after).AttributeDefinitions.push({ AttributeName: 'other', AttributeType: 'S' }); }],
+    ['the deletion policy', after => { after[DATA].Resources!.LedgerB7379752.DeletionPolicy = 'Delete'; }],
+    ['an output', after => { after[DATA].Outputs = { ...after[DATA].Outputs, Synthetic: { Value: 'synthetic' } }; }],
+    ['a condition', after => { after[DATA].Conditions = { Synthetic: { 'Fn::Equals': ['a', 'b'] } }; }],
+    ['the type of a key attribute already defined', after => { ledger(after).AttributeDefinitions[0].AttributeType = 'N'; }],
+  ];
+  for (const [what, rider] of riders) {
+    const report = preflight(after => { add(ledger(after)); rider(after); });
+    assert.ok(rules(report, 'blocked').includes('gsi-alone'), what);
+  }
+  // Deleting an index alone (its key attribute definition goes with it) is the back-out of a failed or unwanted one.
+  const withGsi = load('data.template.json');
+  add(withGsi.Resources!.LedgerB7379752.Properties!);
+  assert.deepEqual(rules(preflight(after => { const properties = ledger(after); delete properties.GlobalSecondaryIndexes; properties.AttributeDefinitions.pop(); }, {}, { [DATA]: withGsi, [APP]: load('app.template.json') })), ['data-stack']);
+  assert.ok(rules(preflight(after => { delete ledger(after).GlobalSecondaryIndexes; after[DATA].Outputs = { ...after[DATA].Outputs, Synthetic: { Value: 'synthetic' } }; }, {}, { [DATA]: withGsi, [APP]: load('app.template.json') }), 'blocked').includes('gsi-alone'));
+  // The API starts querying an index: the App deploy waits until every index of the Data stack is ACTIVE.
+  withGsi.Outputs!.ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC = { Value: { 'Fn::GetAtt': ['LedgerB7379752', 'Arn'] }, Export: { Name: 'Openfatture-prod-Data:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC' } };
+  const statement = (resource: unknown) => ({ Action: 'dynamodb:Query', Effect: 'Allow', Resource: resource });
+  const policy = (...statements: unknown[]) => ({ Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'synthetic', Roles: ['synthetic'], PolicyDocument: { Version: '2012-10-17', Statement: statements } } });
+  const indexArn = (name: string) => ({ 'Fn::Join': ['', [{ 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC' }, `/index/${name}`]] });
+  const app = load('app.template.json');
+  app.Resources!.ApiPolicy = policy(statement({ 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC' }));
+  const appOnly = (change: (resources: Record<string, any>) => void) => {
+    const after = structuredClone(app);
+    change(after.Resources!);
+    return runPreflight({ domainName: 'openfatture.com', stacks: [{ name: APP, before: app, after }], dependencies: [{ name: DATA, before: withGsi, after: withGsi }] });
+  };
+  const granted = appOnly(resources => { resources.ApiPolicy.Properties.PolicyDocument.Statement.push(statement(indexArn('gsi1'))); });
+  assert.deepEqual(granted.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }]);
+  assert.deepEqual(rules(granted, 'blocked'), []);
+  // Whatever the form: an index named through another join, or a wildcard under the table.
+  const joined = { 'Fn::Join': ['/', [{ 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC' }, 'index', 'gsi1']] };
+  const wildcard = { 'Fn::Join': ['', [{ 'Fn::ImportValue': 'Openfatture-prod-Data:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC' }, '/*']] };
+  for (const resource of [joined, wildcard]) assert.equal(appOnly(resources => { resources.ApiPolicy.Properties.PolicyDocument.Statement.push(statement(resource)); }).gates.length, 1, JSON.stringify(resource));
+  // A plan of every stack, the Data stack unchanged: the same gate.
+  const appAfter = structuredClone(app);
+  appAfter.Resources!.ApiPolicy.Properties!.PolicyDocument.Statement.push(statement(indexArn('gsi1')));
+  const full = runPreflight({ domainName: 'openfatture.com', stacks: [{ name: DATA, before: withGsi, after: withGsi }, { name: APP, before: app, after: appAfter }] });
+  assert.deepEqual(full.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }]);
+  assert.deepEqual(appOnly(resources => { resources.ApiF70053CD.Properties.Code.S3Key = '2222.zip'; }).gates, [], 'no new index grant, no gate');
+  const withGrant = structuredClone(app);
+  withGrant.Resources!.ApiPolicy.Properties!.PolicyDocument.Statement.push(statement(indexArn('gsi1')));
+  const kept = runPreflight({ domainName: 'openfatture.com', stacks: [{ name: APP, before: withGrant, after: { ...structuredClone(withGrant), Resources: { ...withGrant.Resources, ApiF70053CD: { ...withGrant.Resources!.ApiF70053CD, Properties: { ...withGrant.Resources!.ApiF70053CD.Properties, Code: { S3Bucket: 'b', S3Key: '3333.zip' } } } } } }], dependencies: [{ name: DATA, before: withGsi, after: withGsi }] });
+  assert.deepEqual(kept.gates, [], 'a grant already deployed adds no gate');
+});
+
 test('App changes through custom resources or privileged IAM grants need the owner (Cognito settings, Data control plane)', () => {
   const role = { Type: 'AWS::IAM::Role', Properties: { AssumeRolePolicyDocument: { Statement: [{ Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' } }] }, ManagedPolicyArns: [{ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':iam::aws:policy/service-role/AWSLambdaBasicExecutionRole']] }] } };
   const policy = (actions: string[], resource: unknown = '*') => ({ Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [{ Ref: 'FnRole' }], PolicyDocument: { Statement: [{ Effect: 'Allow', Action: actions, Resource: resource }] } } });
@@ -602,6 +656,12 @@ test('deploy gates query AWS read-only and refuse unverified SES or building ind
   const gates = [{ kind: 'ses-verified' as const, stack: IDENTITY, identities: ['openfatture.com'] }, { kind: 'indexes-active' as const, stack: DATA, tables: ['LedgerB7379752'] }];
   assert.deepEqual(gateProblems(gates, aws(true, 'ACTIVE')), []);
   assert.equal(gateProblems(gates, aws(false, 'CREATING')).length, 2);
+  // With the deployed template at hand, an index it does not declare (left by a rolled-back index deploy) blocks too.
+  const deployedWith = (declared: string[]): AwsReader => ({ ...aws(true, 'ACTIVE'), deployedStack: () => ({ status: 'UPDATE_ROLLBACK_COMPLETE', terminationProtection: true, template: { Resources: { LedgerB7379752: { Type: 'AWS::DynamoDB::Table', Properties: { GlobalSecondaryIndexes: declared.map(IndexName => ({ IndexName })) } } } } }) });
+  assert.deepEqual(gateProblems(gates, deployedWith(['GSI1'])), []);
+  assert.deepEqual(gateProblems(gates, deployedWith([])), ['GSI GSI1 on LedgerB7379752 is not declared by the deployed template: a rolled-back index deploy left it half-created, and the owner deletes it by hand first (infra/README.md#ledger-table)']);
+  const deleting = { ...deployedWith([]), table: () => ({ status: 'ACTIVE', indexes: [{ name: 'GSI1', status: 'DELETING' }] }) };
+  assert.deepEqual(gateProblems(gates, deleting), ['GSI GSI1 on LedgerB7379752 is DELETING: this deploy waits until describe-table no longer lists it'], 'a deletion under way, not a half-created index');
   for (const status of ['UPDATE_IN_PROGRESS', 'UPDATE_ROLLBACK_FAILED', 'ROLLBACK_COMPLETE']) assert.ok(unstableStatus(status), status);
   for (const status of ['CREATE_COMPLETE', 'UPDATE_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE']) assert.ok(!unstableStatus(status), status);
 });

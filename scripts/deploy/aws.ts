@@ -9,7 +9,7 @@ export interface AwsReader {
   deployedStack(name: string): { template: CfnTemplate; status: string; terminationProtection: boolean } | null;
   listImports(exportName: string): string[];
   physicalId(stack: string, logicalId: string): string;
-  table(name: string): { status: string; indexes: Array<{ name: string; status: string }> };
+  table(name: string): { status: string; indexes: Array<{ name: string; status: string; backfilling?: boolean }> };
   sendingVerified(identity: string): boolean;
   /** kms describe-key: the key's ARN. */
   keyArn(keyId: string): string;
@@ -58,7 +58,7 @@ export function awsReader(run: CliRunner): AwsReader {
     physicalId: (stack, logicalId) => json(['cloudformation', 'describe-stack-resource', '--stack-name', stack, '--logical-resource-id', logicalId]).StackResourceDetail.PhysicalResourceId,
     table(name) {
       const table = json(['dynamodb', 'describe-table', '--table-name', name]).Table;
-      return { status: table.TableStatus, indexes: (table.GlobalSecondaryIndexes ?? []).map((index: any) => ({ name: index.IndexName, status: index.IndexStatus })) };
+      return { status: table.TableStatus, indexes: (table.GlobalSecondaryIndexes ?? []).map((index: any) => ({ name: index.IndexName, status: index.IndexStatus, ...(typeof index.Backfilling === 'boolean' ? { backfilling: index.Backfilling } : {}) })) };
     },
     sendingVerified: identity => emailIdentityStatus(run, identity)?.verifiedForSending === true,
     keyArn: keyId => String(json(['kms', 'describe-key', '--key-id', keyId]).KeyMetadata.Arn),
@@ -113,8 +113,9 @@ function resolvePseudo(value: unknown, pseudo: Record<string, string>): string |
 
 /**
  * Deploy-time gates (§4.7, §8.0): SES verified before an Identity-pool deploy; every index ACTIVE before a Data
- * deploy; before a key-policy change, every log group already encrypted with the key still admitted (ADR-0027); and
- * before a REST stage starts access logging, the Region's API Gateway CloudWatch Logs role set (PR-10).
+ * deploy and before a grant on an index; before a key-policy change, every log group already encrypted with the key
+ * still admitted (ADR-0027); and before a REST stage starts access logging, the Region's API Gateway CloudWatch Logs
+ * role set (PR-10).
  */
 export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
   const problems: string[] = [];
@@ -137,10 +138,17 @@ export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
     } else if (gate.kind === 'apigateway-logging-role') {
       if (!aws.apiGatewayLoggingRole()) problems.push(`${gate.stack}: API Gateway has no CloudWatch Logs role in this Region (apigateway get-account shows no cloudwatchRoleArn), so the REST stage's access logs would fail the deploy. It is an account-wide setting shared with other workloads: the owner sets it once (infra/README.md#public-v1-api), never this stack`);
     } else {
+      const deployed = aws.deployedStack(gate.stack)?.template;
       for (const logicalId of gate.tables) {
         const table = aws.table(aws.physicalId(gate.stack, logicalId));
         if (table.status !== 'ACTIVE') problems.push(`table ${logicalId} is ${table.status}, not ACTIVE`);
-        for (const index of table.indexes) if (index.status !== 'ACTIVE') problems.push(`GSI ${index.name} on ${logicalId} is ${index.status}: the next Data deploy waits until it is ACTIVE`);
+        // An index the deployed template does not declare is what a rolled-back index deploy leaves behind.
+        const declared = [deployed?.Resources?.[logicalId]?.Properties?.GlobalSecondaryIndexes ?? []].flat().map((index: any) => index?.IndexName);
+        for (const index of table.indexes) {
+          if (index.status === 'DELETING') problems.push(`GSI ${index.name} on ${logicalId} is DELETING: this deploy waits until describe-table no longer lists it`);
+          else if (deployed && !declared.includes(index.name)) problems.push(`GSI ${index.name} on ${logicalId} is not declared by the deployed template: a rolled-back index deploy left it half-created, and the owner deletes it by hand first (infra/README.md#ledger-table)`);
+          else if (index.status !== 'ACTIVE') problems.push(`GSI ${index.name} on ${logicalId} is ${index.status}: this deploy waits until it is ACTIVE (npx tsx scripts/wait-gsi-active.ts ${index.name})`);
+        }
       }
     }
   }

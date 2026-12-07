@@ -33,14 +33,16 @@ export type Item = Key & { readonly [attribute: string]: Value | undefined };
 export type StartKey = Readonly<Record<string, string>>;
 
 export type IndexName = 'gsi1' | 'gsi2';
-export interface IndexDefinition { readonly pk: string; readonly sk: string; readonly projection: 'keys' | readonly string[] }
+/** An index projection: keys only, every attribute (`all`), or the keys plus the listed attributes (`INCLUDE`). */
+export interface IndexDefinition { readonly pk: string; readonly sk: string; readonly projection: 'keys' | 'all' | readonly string[] }
 /**
  * The Ledger's secondary indexes (§4.5). The attribute names are reserved from PR-14; GSI1 ships in PR-18 and GSI2
- * in PR-26, whose infra tests compare the table with this definition. GSI1 also projects `tenant` (the repository's
- * owner check) and `ttl` (so expired items stay hidden on lists).
+ * in PR-26, whose infra tests compare the table with this definition. GSI1 projects every attribute (`ALL`, the
+ * orchestrator's decision in PR-18, amending D-06), so a list row is the whole item, `tenant` (the repository's owner
+ * check) and `ttl` (expired items stay hidden on lists) included, and no list reads its rows back.
  */
 export const LEDGER_INDEXES: Readonly<Record<IndexName, IndexDefinition>> = Object.freeze({
-  gsi1: { pk: 'gsi1pk', sk: 'gsi1sk', projection: Object.freeze(['object', 'type', 'document_type', 'number', 'date', 'status', 'payment_status', 'series', 'counterparty_name', 'totals_gross', 'revenue_effect', 'livemode', 'inbox_state', 'updated', 'version', 'tenant', 'ttl']) },
+  gsi1: { pk: 'gsi1pk', sk: 'gsi1sk', projection: 'all' },
   gsi2: { pk: 'gsi2pk', sk: 'gsi2sk', projection: 'keys' },
 });
 export const TTL_ATTRIBUTE = 'ttl';
@@ -326,9 +328,9 @@ export function checkTransaction(ops: readonly WriteOp[]): WriteOp[] {
   return checked;
 }
 
-/** The attributes an index query returns: the base and index keys, plus the projection. */
-export const projectedAttributes = (index: IndexDefinition): ReadonlySet<string> =>
-  new Set(['pk', 'sk', index.pk, index.sk, ...(index.projection === 'keys' ? [] : index.projection)]);
+/** True when an index query returns the attribute: the base and index keys, plus the projection (`all`: every one). */
+export const projects = (index: IndexDefinition, attribute: string): boolean =>
+  index.projection === 'all' || ['pk', 'sk', index.pk, index.sk].includes(attribute) || (index.projection !== 'keys' && index.projection.includes(attribute));
 
 /** True when a sort-key value satisfies the condition (UTF-8 byte order). */
 export function inSortRange(value: string, condition: SortKeyCondition | undefined): boolean {
@@ -357,9 +359,8 @@ export function checkQuery(query: Query, indexes: Readonly<Record<IndexName, Ind
     checkCondition(query.filter);
     // Room is left for the expiry filter the back end adds (4 operators, under 64 characters).
     if (new Expressions().condition(query.filter).length > MAX_EXPRESSION_LENGTH - 64 || operatorCount(query.filter) > MAX_EXPRESSION_OPERATORS - 4) invalid('The filter exceeds DynamoDB\'s expression limits');
-    const projected = index && projectedAttributes(index);
     const attributes = conditionAttributes(query.filter);
-    if (projected && attributes.some(name => !projected.has(name))) invalid(`Index ${query.index} does not project every filter attribute`);
+    if (index && attributes.some(name => !projects(index, name))) invalid(`Index ${query.index} does not project every filter attribute`);
     const keyNames = index ? [index.pk, index.sk] : ['pk', 'sk'];
     if (attributes.some(name => keyNames.includes(name))) invalid('Filter Expression can only contain non-primary key attributes');
   }

@@ -345,6 +345,14 @@ test('--stacks takes roles or stack names, dedupes them, and blocks when a left-
   w.synth[DATA].Resources!.Workspace1234ABCD = { Type: 'AWS::S3::Bucket', DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' };
   assert.equal(run(w, '--stacks', 'App'), 1);
   assert.ok(w.logs.some(line => line.includes(`[blocked] dependency-pending ${DATA}`)), w.logs.join('\n'));
+  // A dependency mid-update or failed blocks too, even when its template already matches the synth.
+  const busy = world();
+  appChange(busy);
+  for (const [status, advice] of [['UPDATE_IN_PROGRESS', 'wait for a stable state'], ['UPDATE_ROLLBACK_FAILED', 'it will not recover by itself: stop and ask the owner']]) {
+    busy.deployed[DATA]!.status = status;
+    assert.equal(run(busy, '--stacks', 'App'), 1, status);
+    assert.ok(busy.logs.some(line => line.includes(`[blocked] stack-status ${DATA}: the selection depends on this stack, which is ${status}; ${advice}`)), busy.logs.join('\n'));
+  }
 });
 
 test('--help prints every option and the profile variables', () => {

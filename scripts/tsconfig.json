@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "target": "ES2023", "lib": ["ES2023"], "module": "NodeNext", "moduleResolution": "NodeNext" },
-  "include": ["deploy-prod.ts", "baseline.ts", "check-install-scripts.ts", "mail-check.ts", "invite-codes.ts", "docs-csp.ts", "docs-site-check.ts", "docs-serve.ts", "web-bundle-budget.ts", "legal-versions.ts", "openapi-web-types.ts", "deploy/**/*.ts", "test/**/*.ts"]
+  "include": ["deploy-prod.ts", "baseline.ts", "check-install-scripts.ts", "mail-check.ts", "invite-codes.ts", "wait-gsi-active.ts", "docs-csp.ts", "docs-site-check.ts", "docs-serve.ts", "web-bundle-budget.ts", "legal-versions.ts", "openapi-web-types.ts", "deploy/**/*.ts", "test/**/*.ts"]
 }
