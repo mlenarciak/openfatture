@@ -7,7 +7,8 @@ import { generateInviteCode, INVITE_CODE_ALPHABET, inviteCodeHash, normaliseInvi
 import { EMAILS, MESSAGE_LOCALES, normaliseLocale, rejectionCode, rejectionMessage, SIGN_UP_REJECTIONS } from '../src/identity/messages.js';
 import { isDisposableDomain, noActivationLinks, preSignUp, signUpConsents, signUpGate, SignUpRejected, type PreSignUpDeps } from '../src/identity/pre-sign-up.js';
 import type { ConsentRecord } from '../src/repo/consents.js';
-import { consumeInviteCodeUpdate, dynamoInviteCodes, INVITE_CODE_CLIENT_CONFIG, inviteCodeItem, inviteCodeKey } from '../src/repo/invite-codes.js';
+import { consumeInviteCodeUpdate, dynamoInviteCodes, INVITE_CODE_CLIENT_CONFIG, inviteCodeItem } from '../src/repo/invite-codes.js';
+import { keys } from '../src/repo/keys.js';
 
 // Synthetic addresses on reserved (example.*) and listed disposable domains only.
 const NOW = new Date('2026-12-07T10:00:00Z');
@@ -64,7 +65,7 @@ describe('invite codes', () => {
   it('are stored only as the sha256 of the normal form, under INVCODE#<sha256> / CODE, with uses, expiry and TTL', () => {
     const hash = inviteCodeHash('K7QF3MZD9WXA');
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(inviteCodeKey(hash)).toEqual({ pk: `INVCODE#${hash}`, sk: 'CODE' });
+    expect(keys.inviteCode(hash)).toEqual({ pk: `INVCODE#${hash}`, sk: 'CODE' });
     const item = inviteCodeItem({ code: 'k7qf-3mzd-9wxa', uses: 2, expiresAt: new Date('2027-01-06T10:00:00Z'), now: NOW, label: 'pilot-wave-1' });
     expect(item).toEqual({ pk: `INVCODE#${hash}`, sk: 'CODE', object: 'invite_code', uses_left: 2, expires_at: 1_799_229_600, ttl: 1_799_229_600 + 30 * 86_400, created_at: '2026-12-07T10:00:00.000Z', label: 'pilot-wave-1' });
     expect(JSON.stringify(item)).not.toContain('K7QF');

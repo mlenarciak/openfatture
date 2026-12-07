@@ -1,17 +1,13 @@
 import { ConditionalCheckFailedException, DynamoDBClient, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 import { inviteCodeHash, normaliseInviteCode } from '../identity/invite-codes.js';
+import { keys } from './keys.js';
 
 /**
  * Invite-code items in the Ledger (plan §4.5 "Invite codes", ADR-0019): `INVCODE#<sha256>` / `CODE`, with the uses
- * left and the expiry. This is the storage layer of PR-14 (`src/repo`, where key strings may be written), so the
- * trigger and the operator script compose no key themselves.
- *
- * Rebase point (PR-14): `inviteCodeKey` becomes `keys.inviteCode` from `./keys.ts`, which builds the same key
- * (`INVCODE#<hex sha256>` / `CODE`), so stored codes stay valid; the `ttl` attribute is the table's TTL attribute.
+ * left and the expiry. This is the storage layer (`src/repo`, where key strings may be written), so the trigger and
+ * the operator script compose no key themselves: the key is `keys.inviteCode` (PR-14), which also refuses anything
+ * but a lowercase hex sha256, and the `ttl` attribute is the table's TTL attribute.
  */
-
-/** The item key. */
-export const inviteCodeKey = (hash: string) => ({ pk: `INVCODE#${hash}`, sk: 'CODE' });
 
 /** Expired codes stay readable for this long (operator audit), then the table's TTL removes them. */
 export const INVITE_CODE_TTL_GRACE_DAYS = 30;
@@ -42,7 +38,7 @@ export function inviteCodeItem(input: { code: string; uses: number; expiresAt: D
   if (input.label !== undefined && !LABEL.test(input.label)) throw new Error('label must be 1-40 lowercase letters, digits, dot, underscore or hyphen (no names or addresses)');
   const expiresAt = Math.floor(input.expiresAt.getTime() / 1000);
   return {
-    ...inviteCodeKey(inviteCodeHash(code)), object: 'invite_code', uses_left: input.uses, expires_at: expiresAt,
+    ...keys.inviteCode(inviteCodeHash(code)), object: 'invite_code', uses_left: input.uses, expires_at: expiresAt,
     ttl: expiresAt + INVITE_CODE_TTL_GRACE_DAYS * 86_400, created_at: input.now.toISOString(),
     ...(input.label !== undefined ? { label: input.label } : {}),
   };
@@ -57,7 +53,7 @@ export function inviteCodeItem(input: { code: string; uses: number; expiresAt: D
  */
 export function consumeInviteCodeUpdate(hash: string, now: Date, consumer: string) {
   return {
-    Key: { pk: { S: inviteCodeKey(hash).pk }, sk: { S: 'CODE' } },
+    Key: { pk: { S: keys.inviteCode(hash).pk }, sk: { S: keys.inviteCode(hash).sk } },
     UpdateExpression: 'SET uses_left = uses_left - :one, last_used_at = :used ADD consumers :consumers',
     ConditionExpression: 'uses_left >= :one AND expires_at > :now AND NOT contains(consumers, :consumer)',
     ExpressionAttributeValues: {

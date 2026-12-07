@@ -14,6 +14,13 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      # DynamoDB Local for the key-value contract suite (PR-14, ARCH-06): DynamoKV must pass the very tests MemoryKV
+      # passes. Pinned by digest like the actions (SEC-12); it runs in memory and is reachable only from this job.
+      dynamodb:
+        image: amazon/dynamodb-local:3.3.2@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86
+        ports:
+          - 127.0.0.1:8000:8000
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -27,8 +34,14 @@ jobs:
       - name: npm audit (production dependencies, report only)
         run: npm audit --omit=dev
         continue-on-error: true
-      # Includes the web app's lint (no hard-coded UI text) and its bundle-size budget (PR-16).
+      # DynamoDB Local defines no health check: wait until it answers (with any HTTP status) before the suites use it.
+      - name: Wait for DynamoDB Local
+        run: for attempt in $(seq 30); do curl --silent --max-time 2 --output /dev/null http://127.0.0.1:8000 && exit 0; sleep 1; done; exit 1
+      # Includes the web app's lint (no hard-coded UI text), its bundle-size budget (PR-16), the API's storage-key lint
+      # rule and the storage and repository suites on DynamoDB Local (PR-14; both fail in CI without the endpoint).
       - run: npm run check
+        env:
+          OPENFATTURE_DYNAMODB_ENDPOINT: http://127.0.0.1:8000
       # The docs site (PR-12): parity between it/ and en/, fiscal-page frontmatter, and every internal link of the build.
       # `npm run check` built it and checked its inline scripts against apps/docs/csp-hashes.json; the docs Playwright
       # project below fails on any CSP violation.

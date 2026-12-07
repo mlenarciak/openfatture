@@ -12,7 +12,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { generateInviteCode, inviteCodeHash, normaliseInviteCode } from '../apps/api/src/identity/invite-codes.js';
-import { inviteCodeItem, inviteCodeKey, type InviteCodeItem } from '../apps/api/src/repo/invite-codes.js';
+import { inviteCodeItem, type InviteCodeItem } from '../apps/api/src/repo/invite-codes.js';
+import { keys } from '../apps/api/src/repo/keys.js';
 import { PROTECTED_RESOURCES } from '../infra/src/protected.js';
 import { awsCli, awsErrorCode, awsReader, type CliRunner } from './deploy/aws.js';
 import { askTerminal } from './deploy-prod.js';
@@ -46,7 +47,7 @@ export interface InviteCodesIo {
 }
 
 const marshal = (item: InviteCodeItem) => Object.fromEntries(Object.entries(item).map(([key, value]) => [key, typeof value === 'number' ? { N: String(value) } : { S: String(value) }]));
-const keyJson = (hash: string) => { const key = inviteCodeKey(hash); return JSON.stringify({ pk: { S: key.pk }, sk: { S: key.sk } }); };
+const keyJson = (hash: string) => { const key = keys.inviteCode(hash); return JSON.stringify({ pk: { S: key.pk }, sk: { S: key.sk } }); };
 
 function integer(value: string | undefined, fallback: number, min: number, max: number, name: string): number {
   if (value === undefined) return fallback;

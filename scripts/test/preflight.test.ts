@@ -308,6 +308,70 @@ test('Data changes need the owner and wait for ACTIVE indexes; GSIs deploy one a
   const dropped = preflight(after => { delete after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes; after[DATA].Resources!.DataKey17AFBB84.Properties!.EnableKeyRotation = false; }, {}, withGsi);
   assert.ok(rules(dropped, 'blocked').includes('gsi-alone'), 'a GSI deletion deploys alone too');
   assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes; }, {}, withGsi)), ['data-stack']);
+  // A TTL change deploys alone: DynamoDB cannot change it twice within an hour, so a rollback could not undo it.
+  const ttl = (after: Record<string, CfnTemplate>) => { after[DATA].Resources!.LedgerB7379752.Properties!.TimeToLiveSpecification = { AttributeName: 'ttl', Enabled: true }; };
+  assert.deepEqual(rules(preflight(ttl)), ['data-stack']);
+  const bundled = preflight(after => { ttl(after); after[DATA].Resources!.DataKey17AFBB84.Properties!.EnableKeyRotation = false; });
+  assert.ok(rules(bundled, 'blocked').includes('ttl-alone'));
+  const sameTable = preflight(after => { ttl(after); after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes = [gsi('GSI1')]; });
+  assert.ok(rules(sameTable, 'blocked').includes('ttl-alone'), 'not even an index of the same table');
+  assert.deepEqual(rules(preflight(after => { ttl(after); after[DATA].Resources!.LedgerB7379752.Properties!.StreamSpecification = { StreamViewType: 'NEW_IMAGE' }; })), ['data-stack'], 'its stream may come with it');
+  assert.ok(!rules(preflight(after => { ttl(after); after[APP].Resources!.ApiF70053CD.Properties!.Code.S3Key = '2222.zip'; })).includes('ttl-alone'), 'another stack is another CloudFormation update');
+  // Only a new stream: changing or removing an enabled one is another change (DynamoDB disables it first).
+  const deployed = (properties: Record<string, unknown>) => {
+    const data = load('data.template.json');
+    Object.assign(data.Resources!.LedgerB7379752.Properties!, properties);
+    return { [DATA]: data, [APP]: load('app.template.json') };
+  };
+  const streamed = (view?: string) => preflight(after => { ttl(after); after[DATA].Resources!.LedgerB7379752.Properties!.StreamSpecification = view && { StreamViewType: view }; },
+    {}, deployed({ StreamSpecification: { StreamViewType: 'NEW_IMAGE' } }));
+  assert.ok(rules(streamed('NEW_AND_OLD_IMAGES'), 'blocked').includes('ttl-alone'), 'stream view type changed');
+  assert.ok(rules(streamed(undefined), 'blocked').includes('ttl-alone'), 'stream removed');
+  // Renaming the attribute of an enabled TTL takes a disable, an hour, then an enable.
+  const ttlRenamed = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.TimeToLiveSpecification = { AttributeName: 'expires', Enabled: true }; },
+    {}, deployed({ TimeToLiveSpecification: { AttributeName: 'ttl', Enabled: true } }));
+  assert.ok(rules(ttlRenamed, 'blocked').includes('ttl-alone'), 'renamed');
+  const withPolicy = preflight(after => { ttl(after); after[DATA].Resources!.LedgerB7379752.Properties!.StreamSpecification = { StreamViewType: 'NEW_IMAGE', ResourcePolicy: { PolicyDocument: {} } }; });
+  assert.ok(rules(withPolicy, 'blocked').includes('ttl-alone'), 'a new stream with a resource policy');
+  const intrinsic = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.TimeToLiveSpecification = { 'Fn::If': ['Expire', { AttributeName: 'ttl', Enabled: true }, { Ref: 'AWS::NoValue' }] }; });
+  assert.ok(rules(intrinsic, 'blocked').includes('ttl-alone'), 'an intrinsic TTL');
+  const conditioned = preflight(after => { ttl(after); after[DATA].Conditions = { Flip: { 'Fn::Equals': ['a', 'b'] } }; });
+  assert.ok(rules(conditioned, 'blocked').includes('ttl-alone'), 'TTL with a Conditions change');
+  for (const [section, value] of [['Parameters', { Flip: { Type: 'String', Default: 'b' } }], ['Mappings', { Flip: { a: { b: 'c' } } }], ['Transform', 'AWS::Serverless-2016-10-31']] as const) {
+    assert.ok(rules(preflight(after => { ttl(after); after[DATA][section] = value; }), 'blocked').includes('ttl-alone'), `TTL with a ${section} change`);
+  }
+  // The literal rule reads keys, not text, and leaves a stream's resource policy free; it covers unchanged TTLs too.
+  const streamRead = { PolicyDocument: { Statement: [{ Effect: 'Allow', Principal: { AWS: { 'Fn::GetAtt': ['Role', 'Arn'] } }, Action: 'dynamodb:GetRecords', Resource: '*' }] } };
+  const streamPolicy = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.StreamSpecification = { StreamViewType: 'NEW_IMAGE', ResourcePolicy: streamRead }; });
+  assert.ok(!rules(streamPolicy).includes('ttl-alone'), 'a stream resource policy with an intrinsic, no TTL change');
+  assert.ok(!rules(preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.TimeToLiveSpecification = { AttributeName: 'Ref', Enabled: true }; })).includes('ttl-alone'), 'an attribute named Ref');
+  const resolved = preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!.StreamSpecification = { StreamViewType: '{{resolve:ssm:/view}}' }; });
+  assert.ok(rules(resolved, 'blocked').includes('ttl-alone'), 'a dynamic reference');
+  const transformed = (template: CfnTemplate) => { template.Transform = 'AWS::Serverless-2016-10-31'; };
+  const withTransform = structuredClone({ [DATA]: load('data.template.json'), [APP]: load('app.template.json') }); transformed(withTransform[DATA]);
+  assert.ok(rules(preflight(ttl, {}, withTransform), 'blocked').includes('ttl-alone'), 'a TTL change in a stack with a Transform');
+  assert.ok(rules(preflight(after => { after[DATA].Resources!.LedgerB7379752.Properties!['Fn::Transform'] = { Name: 'AWS::Include' }; }), 'blocked').includes('ttl-alone'), 'table properties a macro rewrites');
+  assert.ok(rules(preflight(after => { (after[DATA].Resources!.LedgerB7379752 as Record<string, unknown>)['Fn::Transform'] = { Name: 'AWS::Include' }; }), 'blocked').includes('ttl-alone'), 'a table a macro rewrites');
+  const withMacro = structuredClone({ [DATA]: load('data.template.json'), [APP]: load('app.template.json') });
+  (withMacro[DATA].Resources!.DataKey17AFBB84 as Record<string, unknown>)['Fn::Transform'] = { Name: 'AWS::Include', Parameters: { Location: 's3://bucket/snippet.yaml' } };
+  assert.ok(rules(preflight(ttl, {}, withMacro), 'blocked').includes('ttl-alone'), 'a TTL change with an unchanged macro on another resource');
+  assert.ok(!rules(preflight(() => {}, {}, withMacro)).includes('ttl-alone'), 'a macro without a TTL change');
+  const untouched = deployed({ TimeToLiveSpecification: { 'Fn::If': ['Expire', { AttributeName: 'ttl', Enabled: true }, { Ref: 'AWS::NoValue' }] } });
+  assert.ok(rules(preflight(after => { after[DATA].Conditions = { Expire: { 'Fn::Equals': ['a', 'a'] } }; }, {}, untouched), 'blocked').includes('ttl-alone'), 'an intrinsic TTL already deployed');
+  // Two tables' TTL changes are blocked; a new table with TTL has no rollback trap; global tables count too.
+  const withTable = (id: string, resource: NonNullable<CfnTemplate['Resources']>[string]) => { const before = deployed({}); before[DATA].Resources![id] = resource; return before; };
+  const ledgerCopy = () => ({ Type: 'AWS::DynamoDB::Table', Properties: structuredClone(load('data.template.json').Resources!.LedgerB7379752!.Properties) });
+  const twoTables = preflight(after => { ttl(after); after[DATA].Resources!.Other!.Properties!.TimeToLiveSpecification = { AttributeName: 'ttl', Enabled: true }; }, {}, withTable('Other', ledgerCopy()));
+  assert.ok(rules(twoTables, 'blocked').includes('ttl-alone'), 'two tables');
+  const newTable = preflight(after => { after[DATA].Resources!.Fresh = { ...ledgerCopy(), Properties: { ...ledgerCopy().Properties, TableName: 'fresh', TimeToLiveSpecification: { AttributeName: 'ttl', Enabled: true } } }; after[DATA].Resources!.DataKey17AFBB84.Properties!.EnableKeyRotation = false; });
+  assert.ok(!rules(newTable).includes('ttl-alone'), 'a new table');
+  const global = (change: (properties: Record<string, any>) => void) => preflight(after => {
+    const properties = after[DATA].Resources!.Global!.Properties!;
+    properties.TimeToLiveSpecification = { AttributeName: 'ttl', Enabled: true };
+    change(properties);
+  }, {}, withTable('Global', { Type: 'AWS::DynamoDB::GlobalTable', Properties: { TableName: 'global', Replicas: [{ Region: 'eu-south-1' }] } }));
+  assert.ok(rules(global(properties => { properties.Replicas.push({ Region: 'eu-west-1' }); }), 'blocked').includes('ttl-alone'), 'global table and a replica');
+  assert.ok(!rules(global(properties => { properties.StreamSpecification = { StreamViewType: 'NEW_IMAGE' }; })).includes('ttl-alone'), 'global table and a new stream');
 });
 
 test('the fatturapa worker stays isolated: a data grant on its role, or an invoke by anything but the API, needs the owner (SEC-12)', () => {

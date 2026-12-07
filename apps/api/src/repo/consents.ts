@@ -1,4 +1,6 @@
 import { ConditionalCheckFailedException, DynamoDBClient, PutItemCommand, QueryCommand, type AttributeValue } from '@aws-sdk/client-dynamodb';
+import { INVITE_CODE_CLIENT_CONFIG } from './invite-codes.js';
+import { consentPartition, keys } from './keys.js';
 
 /**
  * Acceptance records of the legal texts (plan §2.1.1, §5.6, PR-24): which version of the terms of service a user
@@ -7,8 +9,7 @@ import { ConditionalCheckFailedException, DynamoDBClient, PutItemCommand, QueryC
  *
  * The partition is not `USER#<sub>` on purpose: the pre-sign-up trigger writes these items, and IAM can confine a role
  * to a partition-key prefix only (`dynamodb:LeadingKeys`), so with `CONSENT#` it can never write a `USER#` membership.
- * This is the storage layer of PR-14 (`src/repo`, where key strings may be written). Rebase point (PR-14):
- * `consentKey` becomes `keys.consent` in `./keys.ts`, building the same key, so stored records stay valid.
+ * The keys come from PR-14's key builders (`keys.consent` and `consentPartition` in `./keys.ts`).
  */
 /**
  * `terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the
@@ -38,15 +39,10 @@ export interface ConsentRecord {
   ip_hash?: string;
 }
 
-/** A Cognito `sub` (UUID) or another opaque subject: never an email address. */
-const SUBJECT = /^[0-9A-Za-z_-]{1,128}$/;
-export function consentPartition(subject: string): string {
-  if (!SUBJECT.test(subject)) throw new Error('Invalid subject');
-  return `CONSENT#${subject}`;
-}
+/** The subject is a Cognito `sub` (UUID) or another opaque subject, never an email address (`keys.consent` checks it). */
 export function consentKey(subject: string, document: ConsentDocument, version: string) {
   if (!(CONSENT_DOCUMENTS as readonly string[]).includes(document) || !LEGAL_VERSION.test(version)) throw new Error('Invalid consent document or version');
-  return { pk: consentPartition(subject), sk: `${document}#${version}` };
+  return keys.consent(subject, document, version);
 }
 
 export interface ConsentStore {
@@ -110,3 +106,6 @@ export function dynamoConsents(tableName: string, client: Pick<DynamoDBClient, '
     },
   };
 }
+
+/** The pre-sign-up trigger's store: the trigger's short SDK timeouts (`INVITE_CODE_CLIENT_CONFIG`), within Cognito's 5 s. */
+export const dynamoTriggerConsents = (tableName: string) => dynamoConsents(tableName, new DynamoDBClient(INVITE_CODE_CLIENT_CONFIG));

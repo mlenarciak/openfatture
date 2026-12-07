@@ -3,6 +3,7 @@ import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompi
 import { z } from 'zod';
 import { codeLists, domainIssueMessage, isDomainIssueCode, type CodeListId } from '@openfatture/domain';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
+import { InvalidCursorError } from '../repo/cursor.js';
 import { authenticate, noApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
 import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
 import type { Locale, ProblemCode } from './errors/catalog.js';
@@ -167,6 +168,8 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
     stampV1(request, reply);
     if (error instanceof ProblemError) return sendProblem(reply, request, error.code, error.options);
+    // A cursor that fails its signature or names other filters, another list or another tenant (src/repo/cursor.ts).
+    if (error instanceof InvalidCursorError) return sendProblem(reply, request, 'invalid_cursor', { errors: [{ parameter: 'cursor', code: 'invalid', detail: itemDetail('invalid', request.locale!) }] });
     const { code, errors } = classify(error, request.locale!, request.body);
     if (code === 'internal_error') request.log.error({ err: error, requestId: request.id }, 'Request failed');
     const retryAfter = reply.getHeader('retry-after');

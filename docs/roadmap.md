@@ -501,7 +501,7 @@ Developer behaviour follows the DX spec in [R:dx-benchmark §7], with the amendm
 | **Money** (API-05) | **Decimal strings only**; JSON numbers are rejected with `422 invalid_decimal`. Patterns: amount `^-?\d{1,11}\.\d{2}$`; unit price `^-?\d{1,11}(\.\d{1,8})?$`; quantity `^\d{1,12}(\.\d{1,8})?$` (never negative, per the XSD); percentage `^\d{1,3}\.\d{2}$`. Values are canonicalised before fingerprinting. **Negative unit prices are allowed** (advance deductions, discount lines), with rounding **half away from zero**. A TD01/TD24 document total must be > 0 (otherwise `422 total_not_positive`, which suggests a credit note). `totals.revenue_effect` is signed per type |
 | **Derived amounts** (API-02) | Server-derived lines (bollo recharge) carry `derived: true` and `derived_by`. They are **stripped from input on every write**, with a `warnings[]` entry, so JSON Merge Patch round-trips are safe. Derivation is idempotent: `derive(derive(x)) = derive(x)`, enforced by a property test. Per-invoice overrides: `overrides: {stamp_duty: {charge_customer: bool}, social_security: {recharge: bool}}`, with the same shape in the request and in the invoice, so a Merge Patch against the representation stays consistent (amended in PR-09). **`expected_total`** on create, update, finalize and send returns `422 total_mismatch` with the computed breakdown when it differs. `target_total` on preview solves for the unit price of a single-line draft (or returns `422 target_total_unreachable` with the nearest totals). Drafts are re-derived on every write and at finalize; a read returns `derivation_stale: true` if the profile or rule pack changed since (API-10) |
 | **Idempotency** (API-04) | `Idempotency-Key`, 1–255 characters. **Required** on `POST` creates and fiscal actions in live mode (`400 idempotency_key_required`), optional elsewhere. Scope: company + mode + method + **concrete path**. Fingerprint: sha256 of the canonical body. The `IDEMP#` record is written **in the same `TransactWriteItems`** as the business change and stores the status code and resource ID. A replay returns that status with the resource's current representation and `Idempotent-Replayed: true`. An in-progress marker has a **60 s lease and a fencing token**, so a crash frees the key within a minute; a concurrent request gets `409 idempotency_request_in_progress` with `Retry-After: 1`. A different body → `422 idempotency_key_reused`. TTL 72 h |
-| **Pagination and sort** | `limit` (1–100, default 25) plus an opaque **HMAC-signed cursor** bound to the filter hash → `{object:"list", data, has_more, next_cursor}` plus a `Link` header. **Default sort per list** (API-10): invoices and self-invoices by `date desc, number desc`; received invoices by `received_at desc`; collections and payments by date desc; customers by name asc; events by `created desc`. Filtered pages may hold fewer than `limit` items; `has_more` stays correct. No totals on lists; aggregates live on summary endpoints |
+| **Pagination and sort** | `limit` (1–100, default 25) plus an opaque **HMAC-signed cursor** bound to the filter hash → `{object:"list", data, has_more, next_cursor}` plus a `Link` header. **Default sort per list** (API-10): invoices and self-invoices by `date desc, number desc`; received invoices by `received_at desc`; collections and payments by date desc; customers by name asc; events by `created desc`. Filtered pages may hold fewer than `limit` items, even none: a page reads at most 1,000 items, and `has_more: true` means the page stopped before the end of its key range, so the next page may be empty (amended in PR-14). No totals on lists; aggregates live on summary endpoints |
 | **Errors** | RFC 9457 `application/problem+json`: `type` (docs URL), `title`, `status`, `detail`, `instance`, `code`, `request_id`, `errors[{pointer, code, detail, sdi_code?, fatturapa_path?, hint?}]`, `retryable`. Localised by `Accept-Language` (`en` default for the API; the dashboard sends `it`). Raw Zod issues are never leaked. **Status codes** (API-08): `403 live_mode_not_activated`; `503 provider_unavailable` with `Retry-After`; `409` only for state conflicts |
 | **Rate limits and the provider queue** (API-06) | Pre-Lambda: WAF per-IP rate rules and the REST stage throttle (100 rps / burst 200). In-app: a per-key DynamoDB token bucket for writes, with `RateLimit`/`RateLimit-Policy` headers (IETF draft-12) plus `Retry-After` on 429. **`send` is never refused because of provider budget.** The invoice is accepted as `status: submitting` with `sdi.phase: "queued"` and `sdi.scheduled_for`, and `invoice.queued` is emitted. The scheduler drains within budget, ordered by legal deadline. Only if the estimated send time would breach the 12-day term is `send` refused, with **`429 sdi_deadline_at_risk`**: `retryable: false`, no `Retry-After`, and the estimated `scheduled_for` and the legal deadline in the body, because waiting cannot fix it. `GET /v1/company/readiness` exposes the remaining budget and the queue estimate. Hosted quotas are published in the docs |
 | **Webhooks** | Standard Webhooks **v1**: `webhook-id` = `evt_` (dedupe key), `webhook-timestamp`, `webhook-signature: v1,<base64 HMAC-SHA256(id.ts.body)>`, `whsec_` secrets, rotation with dual signatures for 24 h (up to 7 days). Snapshot-lite payloads under 20 KB, no XML or base64; an optional `payload: "thin"`. `data.object.version` is monotonic, so consumers can drop stale deliveries. Retries: 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 14 h, 20 h, 24 h (≈3 days), with delivery state per (event, endpoint) in DynamoDB (§4.4). 410 disables the endpoint; it auto-disables after 5 days of failures, with an email to the owners. A per-endpoint circuit breaker and concurrency cap. Redeliver API. Delivery log in the dashboard. **HTTPS only, in both modes**; **SSRF guard** (§5.4). Event types are listed in §4.4 |
@@ -1133,12 +1133,12 @@ The design is additive only on the retained `Ledger` table: `pk`/`sk` strings ar
 | AP15 | Companies of an account | `GET /v1/companies` | base `pk=ACC#a`, `sk=CMP#<cmp>` | created |
 | AP16 | Memberships of a user | session bootstrap | base `pk=USER#<sub>`, `sk=MEMBERSHIP#<acct\|cmp>` | — |
 | AP17 | Due jobs and deliveries (global) | scheduler | **GSI2** `gsi2pk=DUE#<0..3>`, `gsi2sk=<next_attempt_at>#<pk>#<sk>`, KEYS_ONLY | asc |
-| AP18 | Open transmissions by age (global) | stuck sweep | GSI2 `OPEN#<0..3>`, `gsi2sk=<state_entered_at>` | asc |
-| AP19 | Undispatched events (global) | reconciliation sweep | GSI2 `UNDISP#<0..3>`, `gsi2sk=<created>` | asc |
-| AP20 | Operator queues (verification, bindings, reconciling) | `/admin` | GSI2 `OPSQ#<kind>`, `gsi2sk=<created>` | asc |
+| AP18 | Open transmissions by age (global) | stuck sweep | GSI2 `OPEN#<0..3>`, `gsi2sk=<state_entered_at>#<pk>#<sk>` | asc |
+| AP19 | Undispatched events (global) | reconciliation sweep | GSI2 `UNDISP#<0..3>`, `gsi2sk=<created>#<pk>#<sk>` | asc |
+| AP20 | Operator queues (verification, bindings, reconciling) | `/admin` | GSI2 `OPSQ#<kind>`, `gsi2sk=<created>#<pk>#<sk>` | asc |
 | AP21 | Inbound routing by VAT | ingest | pointer `ROUTE#<provider>#<env>#<country><vat>` (verified companies only) | — |
 
-Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 uses an **`INCLUDE` projection** of the list-view attributes: `object`, `type`, `document_type`, `number`, `date`, `status`, `payment_status`, `series`, `counterparty_name`, `totals_gross`, `revenue_effect`, `livemode`, `inbox_state`, `updated`, `version`. GSI2 is `KEYS_ONLY`. Both attribute names are reserved from PR-14 on, even though GSI2 ships later.
+Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 uses an **`INCLUDE` projection** of the list-view attributes: `object`, `type`, `document_type`, `number`, `date`, `status`, `payment_status`, `series`, `counterparty_name`, `totals_gross`, `revenue_effect`, `livemode`, `inbox_state`, `updated`, `version`, plus `tenant` and `ttl` (amended in PR-14: the owner stamp the repository checks on every item it returns, and the expiry that keeps expired items off lists). Every GSI sort key ends with a unique value (GSI1 the object ID, GSI2 the item's `<pk>#<sk>`), because DynamoDB returns equal index sort keys in no particular order (amended in PR-14). GSI2 is `KEYS_ONLY`. Both attribute names are reserved from PR-14 on, even though GSI2 ships later.
 
 **Items**
 
@@ -1667,6 +1667,7 @@ The journey is run by a pilot forfettario. No real personal data goes into the r
     - every change to `arubaEnabled` or to a live-transport endpoint or configuration, including re-enabling after a disable, not only the first enablement.
   - **Never changed:** construct IDs of stateful resources, DynamoDB key schemas and immutable Cognito attributes of an existing pool. A different design means a new resource (as with `UsersV2`), and the preflight refuses any replacement. The SdI TEST trust pins change only through the reviewed, owner-approved rotation deploy (OPS-C, PR-06).
   - **A GSI PR deploys alone.** The next Data-stack deploy waits until the index is `ACTIVE`.
+  - **A TTL change deploys alone** (preflight `ttl-alone`; amended in PR-14): no other resource change of its stack (outputs and a new stream with only its view type on the same table aside), nor a change to the template's Conditions, Mappings, Parameters or Transform, nor any Transform or `Fn::Transform` in it (a macro reruns on every update), and TTL and stream view settings must be literal values, because DynamoDB takes one TTL change per table per hour and a rollback could not undo it. Deploys run only from `origin/main`, so every pending Data change (today PR-11's buckets) is deployed before a PR that changes a TTL merges, and no other Data change (a dependency bump that changes the Data synth included) merges until that TTL change is deployed.
   - Data-stack deploys are serial in this order: PR-05 → PR-11 → PR-14 → PR-18 → PR-26 → PR-51.
 - **Feature flags:** any user-facing flow that spans several PRs ships behind a flag in `config.json` (for example `onboarding.pathS`, `liveAdapters.aruba`), so `main` is always deployable and never shows a half-built path.
 - **Milestone order:** M1 PRs have merge and deploy priority. A non-M1 PR in an early wave is a library or an independent surface, and it never blocks an M1 deploy.
@@ -2061,7 +2062,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 
 #### PR-14: Key-value storage port, repositories, tenant scope, signed cursors; Ledger TTL and Stream (NEW_IMAGE)
 
-- **M1** · **Wave** 4 · **Depends on** PR-10, PR-11 · **Deploys** yes (**Data in place: TTL and Stream; owner approval**; App: code, IAM)
+- **M1** · **Wave** 4 · **Depends on** PR-10, PR-11 · **Deploys** yes (**Data in place: TTL and Stream, alone; owner approval**; App: code, IAM, the `cursor-hmac` secret and its resource policy; owner approval, preflight `fiscal-credential` (PR-19); amended in PR-14)
 - **Goal:** the storage foundation, defined once at the key-value level so DynamoDB, memory and SQLite cannot drift (ARCH-06).
 - **Scope:**
   - `packages/storage`: the `KeyValueStore` port (`get`, `put/update/delete` with conditions, `query(pk, skPrefix|range, index?)`, `transact(≤100)`, TTL); `DynamoKV` and `MemoryKV`; **one contract suite** (SQLite joins it in PR-52).
@@ -2075,18 +2076,18 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - TTL helpers;
     - entity schemas for account, company and profiles.
   - An ESLint rule bans `ScanCommand` and `pk` literals outside these folders.
-  - Infra (Data): `timeToLiveAttribute: 'ttl'`, `stream: NEW_IMAGE`, **no index changes**, the new export `LedgerStreamArn`.
-  - The legacy `/api` keeps the old store (different key prefixes; the table is empty).
+  - Infra (Data): `timeToLiveAttribute: 'ttl'`, `stream: NEW_IMAGE`, **no index changes**, the new export of the stream ARN, `Openfatture-<stage>-Data:ExportsOutputFnGetAttLedgerB7379752StreamArn0BDFE758` (the name CDK's automatic cross-stack reference gives it, so PR-21's reference reuses it; amended in PR-14).
+  - The legacy `/api` keeps the old store (different key prefixes, except the shared `USER#<sub>` membership partition, whose `/v1` items the legacy query skips; the table is empty; amended in PR-14).
 - **Acceptance:**
   - the contract suite passes on Memory and on DynamoDB Local (CI service container);
   - a cross-tenant, cross-account and cross-mode probe property test returns not-found;
   - a cursor with a tampered filter → `invalid_cursor`;
   - a simulated condition failure rolls back all items of a unit of work;
   - the Data `cdk diff` shows only the TTL and Stream specification changes and the new export;
-  - `DescribeTable` afterwards shows TTL ENABLED, the Stream with `NEW_IMAGE`, and PITR still enabled.
+  - Afterwards `DescribeTimeToLive` shows TTL ENABLED, `DescribeTable` the Stream with `NEW_IMAGE`, and `DescribeContinuousBackups` PITR still enabled (amended in PR-14).
 - **Tests:** contract tests; atomicity; the lint rule test.
 - **Docs:** [ADR-0006](adr/0006-single-table-key-design.md) (access patterns and keys, §4.5).
-- **Deploy impact:** **Data stack, in-place update of the retained table.** Owner approval. No other Data resource changes.
+- **Deploy impact:** **Data stack, in-place update of the retained table, deployed alone** (preflight `ttl-alone`): PR-11's Data diff is deployed from `main` before PR-14 merges (amended in PR-14). Owner approval. No other Data resource changes. App: the cursor secret and its resource policy (owner approval, `fiscal-credential`, PR-19's rule for any Secrets Manager resource; amended in PR-14). Identity: the pre-sign-up trigger builds the invite-code key with `keys.inviteCode` and PR-24's consent key with `keys.consent`, through `dynamoTriggerConsents` in `repo/consents.ts` (same keys, so its code asset changes; owner approval, like any Identity change; amended in PR-14). SdiTest: the image asset hash changes with the lockfile (content unchanged), as it already does on `main` (amended in PR-14).
 - **Addresses:** ARCH-02 (design), ARCH-06, ARCH-04 (NEW_IMAGE).
 
 ---
@@ -2188,7 +2189,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - the API role's grant on index ARNs;
   - `scripts/wait-gsi-active.ts`.
 - **Acceptance:** the `cdk diff` shows exactly one index addition and nothing else in Data; after the deploy, `IndexStatus=ACTIVE`; a smoke query returns empty.
-- **Tests:** infra test asserting exactly one new GSI with the expected key schema and projection.
+- **Tests:** infra test asserting exactly one new GSI with the expected key schema and projection, compared with `LEDGER_INDEXES` in `packages/storage` (amended in PR-14).
 - **Docs:** [ADR-0006](adr/0006-single-table-key-design.md) note.
 - **Deploy impact:** **Data stack, index creation only. No other resource may change in this deploy** [V: R:aws-live-state §9]. If a rollback occurs, delete the half-created index manually per the AWS guidance.
 - **Addresses:** ARCH-02.
@@ -2253,14 +2254,14 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Goal:** a transactional outbox that cannot silently lose events (ARCH-04).
 - **Scope:**
   - `apps/api/src/handlers/stream-router.ts`:
-    - an ESM filter `eventName=INSERT` and an sk prefix in {`EVT#`,`JOB#`,`DLV#`,`AUD#`};
+    - an ESM filter `eventName=INSERT`, an sk prefix in {`EVT#`,`JOB#`,`DLV#`,`AUD#`} and a mode-partition `pk` (amended in PR-14, [ADR-0006](adr/0006-single-table-key-design.md));
     - `bisectBatchOnFunctionError`, `maximumRetryAttempts 10`, `maximumRecordAgeInSeconds 21600`;
     - an on-failure SQS `StreamFailures`;
     - `EVT#` → `DLV#` fan-out (no endpoints exist yet, so a no-op) plus `dispatched_at`;
     - `JOB#` → Outbox (used from PR-35);
     - `AUD#` → the daily buffer.
   - The `WebhookDeliveries` queue + DLQ (App).
-  - A `scheduler` Lambda skeleton with EventBridge Scheduler `rate(1 minute)`. In this PR it runs only the UNDISP sweep, using a base-table fallback until GSI2 exists (PR-26), and writes the daily audit JSONL to `FiscalArchive/audit/` with 11-year retention.
+  - A `scheduler` Lambda skeleton with EventBridge Scheduler `rate(1 minute)`. In this PR it runs only the UNDISP sweep, using a base-table fallback until GSI2 exists (PR-26; the port, the lint rule and the API's grant have no scan, so see [ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs", which also gives the router its own method to mark events dispatched; amended in PR-14), and writes the daily audit JSONL to `FiscalArchive/audit/` with 11-year retention.
   - Alarms: `IteratorAge` > 5 min, StreamFailures depth > 0, DLQ depth > 0.
 - **Acceptance:**
   - a unit of work produces exactly one router invocation per `EVT#`;
@@ -2352,6 +2353,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M1** · **Wave** 6 · **Depends on** PR-08, PR-14, PR-19, PR-21 · **Deploys** yes (App code; agent-deployable)
 - **Goal:** the platform model from day one (API-01, UX-02, SEC-02).
 - **Scope:**
+  - Seams PR-14 leaves here ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): the credential-to-capability mapping (`administer`) and the owner-only checks of §5.2; scopes take the account from `META`; reads of `APIKEY#` and `META` before a scope exists; an account-scoped unit of work, a membership reader and an account-level idempotency key for `POST /v1/companies`; `reset_from_live` and `PATCH /v1/companies/{id}` run in a live scope, since a test-mode unit neither reads the live profile nor changes company items; the company's live-field guard refuses API keys only and the account item has none, so `platform_pilot` (§2.1.1) lives outside the `ACC#` `PROFILE`, in an item only the operator path writes, or this PR adds a guard only an operator capability or a system actor passes, tested against an account owner's session.
   - `POST /v1/companies` (segment F/O/S or `sandbox_only` + `preset`; idempotent; the §4.7 transaction; attestations stored), `GET /v1/companies`, `GET/PATCH /v1/companies/{id}`, the `/v1/company` alias.
   - `GET/PATCH /v1/company/profile?mode=` with **live writes only from live credentials**; `POST /v1/company/profile/test/reset_from_live`.
   - `GET /v1/me` (memberships across accounts and companies).
@@ -2379,7 +2381,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Goal:** global due-work, stuck-work and undispatched-event queries without scans (ARCH-02, ARCH-03, ARCH-04).
 - **Scope:** `gsi2` (`gsi2pk` S, `gsi2sk` S, `KEYS_ONLY`); grants for the scheduler and router roles; the wait script. The scheduler switches its UNDISP sweep to GSI2 behind a flag that flips after `ACTIVE`.
 - **Acceptance:** exactly one index addition; `ACTIVE`; a smoke query.
-- **Tests:** infra test.
+- **Tests:** infra test comparing the index with `LEDGER_INDEXES` in `packages/storage` (amended in PR-14).
 - **Docs:** [ADR-0006](adr/0006-single-table-key-design.md) note.
 - **Deploy impact:** Data stack, index creation only.
 - **Addresses:** ARCH-02, ARCH-03.
@@ -2419,6 +2421,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M1** · **Wave** 7 · **Depends on** PR-25, PR-18 · **Deploys** yes (App code; agent-deployable)
 - **Goal:** counterparties with the right types, flags and uniqueness rules.
 - **Scope:**
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): the first GSI1 list items, so the unit of work gains the check that `gsi1sk` ends with the object ID.
   - `customers` CRUD with the §2.1.4 types including `it_entity`, `is_withholding_agent` (defaults by type, editable), the optional foreign consumer `tax_id`;
   - `client_reference_id` **unique** via `UNQ#CUSREF#` guard items (`409 duplicate_client_reference`);
   - VAT lookup items `XCV#` (**non-unique**; a `duplicate_vat` warning);
@@ -2443,6 +2446,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M2** · **Wave** 7 · **Depends on** PR-25 · **Deploys** yes (App code; agent-deployable)
 - **Goal:** machine credentials for integrators and platforms (API-01, API-09, SEC-05).
 - **Scope:**
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): `APIKEY#` lookups commit with their `KEY#` item, so this PR gives them a unit-of-work zone with its tests, and deletes a lookup in the same unit as its `KEY#`; a test key is revoked from a live scope (a live admin event), and a roll is two units: the test unit creates the new key, then a live unit expires the old one.
   - `apps/api/src/v1/auth/keys.ts`:
     - key format, generation and checksum; sha256 lookup with a 60 s LRU and a 60 s **negative cache**;
     - Basic `-u key:`; mode from the prefix;
@@ -2552,6 +2556,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M3** · **Wave** 8 · **Depends on** PR-29, PR-07 · **Deploys** yes (App code; SES send grant; agent-deployable)
 - **Goal:** safe teams (SEC-08).
 - **Scope:**
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): members and invitations are company items both modes see, and a test-mode unit only creates there, and only in the unit that creates the company (§4.7), so every member and invitation write runs in a live scope.
   - `members` (list, update role, remove; emits the creator-removed notification for keys).
   - `invitations`:
     - a signed one-time token with a 7-day TTL and a fixed IT/EN template; only the sanitised inviter and company names vary;
@@ -2575,6 +2580,8 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M5** · **Wave** 8 · **Depends on** PR-25, PR-29 · **Deploys** yes (App code; web `/admin`; agent-deployable)
 - **Goal:** prove control of the P.IVA before anything is transmitted in a company's name (SEC-01).
 - **Scope:**
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): `ROUTE#` commits with `VATCLAIM#`, so this PR gives it a unit-of-work zone (system actor, §5.1) with its tests.
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): a live unit can queue a test-stamped `VERIF#` or `BINDING#` on `OPSQ#`, so the operator console and the verification worker skips or flags items stamped `test`, with a test.
   - `POST /v1/companies/{id}/vat_verification` (methods `operator_kyc`, `pec_challenge`; `aruba_delegation` set by the binding flow in PR-58);
   - `VERIF#` records; GSI2 `OPSQ#verification`;
   - the PEC challenge: an OTP to the given PEC, plus an operator confirmation against INI-PEC or a visura (manual, recorded);
@@ -2599,6 +2606,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M1** · **Wave** 9 · **Depends on** PR-31, PR-21, PR-26, PR-22 · **Deploys** yes (App: provider-worker on the existing Outbox, scheduler jobs, IAM; agent-deployable)
 - **Goal:** invoices move through an honest lifecycle in sandbox, with job state that survives deferrals (ARCH-03, API-06, SEC-06).
 - **Scope:**
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): `PREF#`/`SDIID#` pointers and AP20's `OPSQ#reconciling` on live transmissions get a unit-of-work zone and queue rule, with tests; `FNAME#` is live-only, so the sandbox needs its own file-name guard.
   - `POST /v1/invoices/{id}/send` (with `finalize: true`, `test_scenario` in test, `expected_total`). In one transaction: the attempt `TX#`, `JOB#send` (GSI2 `DUE#`), the invoice `submitting`/`queued` (GSI2 `OPEN#`), and the events `invoice.queued` and `invoice.submitting`.
   - `apps/api/src/handlers/provider-worker.ts`:
     - an Outbox consumer that **always deletes the message**;
@@ -2630,12 +2638,12 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Goal:** retries are safe, including commit-then-timeout (API-04).
 - **Scope:**
   - `idempotency.ts`:
-    - an in-progress marker with a 60 s lease and a fence (conditional put);
+    - an in-progress marker with a 60 s lease and a fence (conditional put), written by its own repository method: a lease is no business operation ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14);
     - the handler receives an `idem` context, and the unit of work commits `IDEMP#` (status, resource ID, fingerprint) **in the business transaction**, conditional on the fence;
     - a replay returns the stored status with the resource's current representation and `Idempotent-Replayed: true`;
     - the scope is the concrete path;
     - required on live `POST` creates and fiscal actions (`400 idempotency_key_required`).
-  - `ratelimit.ts`: a DynamoDB token bucket per key and route class, with `RateLimit`/`RateLimit-Policy`/`Retry-After`.
+  - `ratelimit.ts`: a DynamoDB token bucket per key and route class, with `RateLimit`/`RateLimit-Policy`/`Retry-After`; the `RATE#` buckets get their own repository method, like the idempotency lease ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14).
   - No S3 storage of responses; nothing is written to `Artifacts` (SEC-11).
 - **Acceptance:**
   - a simulated Lambda timeout **after** the commit, followed by a retry → the same resource, no second draft;
@@ -2808,6 +2816,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M5** · **Wave** 10 · **Depends on** PR-35, PR-23 · **Deploys** yes (App code; agent-deployable)
 - **Goal:** real invoices with no human at the operator (UX-05).
 - **Scope:** `packages/providers/src/manual/` and API wiring
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): `FNAME#` is live-only, so sandbox sends use their own file-name guard.
   - `prepare`: the transmitter = the user's CF; a random 5-character file name with the optional prefix character (FISC-11); the prepared artifact; `GET …/transmissions/{n}/file` (presigned) and a ZIP for several invoices;
   - `mark_sent{identificativo_sdi?}` → `submitted` (user-asserted);
   - `POST …/transmissions/{n}/receipts`: import the RC/NS/MC XML (or the F&C download); verify the **`Hash`** against the prepared bytes; on a match, promote the fiscal original to `FiscalArchive` and update status. On a mismatch, ask the user to upload the file they actually sent, then hash it and promote that file instead;
@@ -2831,6 +2840,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M5** · **Wave** 10 · **Depends on** PR-27, PR-35, PR-34 · **Deploys** yes (App: secrets placeholders, config; **first enablement of `arubaEnabled` needs owner approval**)
 - **Goal:** real Aruba capability, safely off until a human loads credentials and approves.
 - **Scope:**
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): `PREF#`/`SDIID#` pointers of Aruba transmissions use PR-35's unit-of-work zone; checking an active binding in the send transaction needs mode-specific binding keys or a `mode` attribute first.
   - Secrets: the Premium credentials secret (`openfatture/<stage>/aruba/<env>/premium`) and the callback hash placeholder. Resource policies deny everything except the worker, scheduler and authorizer roles. **No DEMO secret in prod.**
   - Worker:
     - adapter selection by `live_adapter`;
@@ -2955,6 +2965,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M5** · **Wave** 11 · **Depends on** PR-34, PR-43 · **Deploys** yes (App code; agent-deployable; live flows behind `live.enabled` until the owner flips it, which is an **owner-approved** config change)
 - **Goal:** the gate between test and real, for direct users and platforms (API-01, SEC-01, UX-08).
 - **Scope:**
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): checking an active binding in the activation transaction needs mode-specific binding keys or a `mode` attribute first; the activation-link gate reads `platform_pilot`, which an operator sets: keep it outside the `ACC#` `PROFILE` (the account item has no field guard, and the company's refuses API keys only), or PR-25 or this PR adds a guard only an operator capability or a system actor passes.
   - `POST /v1/live_activation` (§4.8): adapter choice, mandate texts per route (IT/EN, versioned), the typed VAT, an email OTP; `manual` without verification; `aruba` requires `verified` plus an active binding.
   - `GET /v1/company/readiness`: checklist items with state and detector, including "confermato da te" vs "verificato" (UX-10).
   - `POST /v1/companies/{id}/activation_links` and the hosted activation page API: single-use, 7 days, bound; it allows sign-up without an invite code through a signed token checked by the pre-sign-up trigger; the representative becomes owner; audited. While the sign-up gate is closed, only accounts flagged `platform_pilot` by an operator can create links, each within the cap on outstanding links (§2.1.1).
@@ -3130,6 +3141,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M5** · **Wave** 13 · **Depends on** PR-51, PR-55 · **Deploys** yes (App + web; agent-deployable; using it in prod depends on the human answers)
 - **Goal:** turn a verified company into an active Aruba binding with a visible, timed process (UX-05, SEC-01).
 - **Scope:**
+  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): a live unit can queue a test-stamped `VERIF#` or `BINDING#` on `OPSQ#`, so the operator task queue skips or flags items stamped `test`, with a test.
   - `provider_bindings` (request, status, actions).
   - Route A: the operator task with the **verified contact** prefilled and read-only; the customer consent step; multicedenti polling.
   - Route B: guided steps with deep links for the customer; detection by a read call; on success, `vat_verification` = `verified` (`aruba_delegation`).

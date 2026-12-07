@@ -153,6 +153,8 @@ describe('acceptance records in the Ledger', () => {
       Item: { pk: { S: `CONSENT#${SUBJECT}` }, sk: { S: 'terms#2026-12-07' }, object: { S: 'consent' }, document: { S: 'terms' }, version: { S: '2026-12-07' }, accepted_at: { S: NOW.toISOString() }, source: { S: 'api' }, ip_hash: { S: 'ab' } },
       ConditionExpression: 'attribute_not_exists(pk)',
     });
+    // The Ledger's TTL attribute is `ttl` (PR-14): an acceptance record must never carry it, or DynamoDB would delete it.
+    expect(consentPut(SUBJECT, { document: 'terms', version: '2026-12-07', accepted_at: NOW.toISOString(), source: 'sign_up', ttl: 1 } as never).Item).not.toHaveProperty('ttl');
   });
   it('ignore an existing record, surface every other error, and read every page of the partition', async () => {
     const failed = new ConditionalCheckFailedException({ message: 'exists', $metadata: {} });

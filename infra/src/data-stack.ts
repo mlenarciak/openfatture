@@ -67,7 +67,14 @@ export class DataStack extends Stack {
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       deletionProtection: true,
       removalPolicy: RemovalPolicy.RETAIN,
+      // PR-14, in place on the retained table (no key or index change): the `ttl` attribute (epoch seconds) expires
+      // idempotency records, events, deliveries and invitations; the stream feeds the PR-21 router, which needs only
+      // new images (ARCH-04), so no old image of customer data ever leaves the table.
+      timeToLiveAttribute: 'ttl',
+      stream: dynamodb.StreamViewType.NEW_IMAGE,
     });
+    // Exported now, under the name an automatic cross-stack reference uses, so the PR-21 router (App) needs no Data deploy.
+    this.exportValue(this.table.tableStreamArn!);
     this.artifacts = new s3.Bucket(this, 'Artifacts', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, enforceSSL: true, versioned: true,
       encryption: s3.BucketEncryption.KMS, encryptionKey: this.encryptionKey, bucketKeyEnabled: true,
