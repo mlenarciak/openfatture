@@ -39,6 +39,8 @@ export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
   { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'FiscalArchiveF2BE8571', grantsNeedOwner: true },
   { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Backups9A29A52D' },
   { id: 'ProviderInbox', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-51' },
+  // The HMAC key of the IP hashes in acceptance records (PR-24): a new key would leave every stored hash unverifiable.
+  { id: 'ConsentIpKey', stack: 'App', type: 'AWS::SecretsManager::Secret', deployedLogicalId: 'ConsentIpKey9884D9B9' },
 ];
 
 /** Protected wherever they appear, whatever their construct ID ("the SES identity", PR-07). */

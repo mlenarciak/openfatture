@@ -1168,6 +1168,7 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
 | Rate buckets | `RATE#<bucket>` | `STATE` | |
 | Provider token | `PTOK#<provider>#<env>#<user>` | `TOKEN` | KMS ciphertext + lease |
 | Invite codes (sign-up gate) | `INVCODE#<sha256>` | `CODE` | uses left, expiry, `ttl` (expiry + 30 days), label, created/last-used/revoked times, `consumers` (the Cognito user names that took a use: generated IDs, kept until the TTL; PR-15) |
+| Legal acceptances | `CONSENT#<sub>` | `<terms\|privacy>#<version>` | `accepted_at`, `source` (`sign_up`, `api`), `ip_hash` (HMAC-SHA256 under `consent-ip-key`; none at sign-up). Written once per version. A partition of its own, so the pre-sign-up role (`LeadingKeys` `CONSENT#*`) can never write `USER#` (PR-24) |
 | Negative key cache | (in-memory only) | — | 60 s per container |
 
 - **TTL** attribute `ttl`. **Streams** `NEW_IMAGE` (PR-14).
@@ -1183,7 +1184,8 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
   - `openfatture/<stage>/aruba/<env>/callback-key-hash`: authorizer only;
   - `openfatture/<stage>/cursor-hmac`: API only;
   - `openfatture/<stage>/invite-hmac`;
-  - `openfatture/<stage>/session-cookie-key`: API only (encrypts the refresh-token cookie).
+  - `openfatture/<stage>/session-cookie-key`: API only (encrypts the refresh-token cookie);
+  - `openfatture/<stage>/consent-ip-key`: API only, generated, retained and protected (the HMAC key of the IP hashes in acceptance records; never rotated; PR-24).
 - CDK creates **placeholders** (no values in code; random values generated in-stack where a human never needs them). A human sets the Aruba values. Agents never read secrets.
 - **Per-tenant secrets** (webhook signing secrets; later, own-credentials bindings): **KMS envelope encryption** stored in DynamoDB, with encryption context `{tenant, mode, purpose, id}`. The cost is about $0 per tenant, versus $0.40 per secret per month in Secrets Manager. Webhook secrets cannot be hashed, because we must sign with them.
 - API keys are stored as **sha256 only**.
@@ -2473,6 +2475,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - **Path D:** presets → test key reveal with copy and `curl`.
   - The account/company switcher.
   - The draft is saved server-side per step; the access-pending screen is replaced.
+  - The legal acceptance (amended in PR-24): the sign-up page links the privacy notice and the terms and sends their versions in `ClientMetadata` (`terms_version`, `privacy_version`; the pre-sign-up trigger refuses a sign-up without them). After sign-in, when `GET /v1/me/consents` reports `action_required`, the changed texts are shown and accepted (`POST /v1/me/consents`) before the workspace. PR-24 ships the records, the endpoint and the trigger check; the web steps need the `/v1` session (PR-19), and the web budget pays for the `/v1` client here.
   - A funnel event `onboarding.first_preview` (metadata only) for the UX-01 metric.
 - **Acceptance:**
   - Path F completes with about 13 inputs, keyboard-only, axe clean in IT and EN, with **a manual screen-reader pass recorded**;

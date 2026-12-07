@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
  *
  * Sign-up may open only when every document is reviewed and no placeholder lacks its value: the Identity stack
  * refuses to synthesize `signupGate=open` otherwise (infra/src/identity-stack.ts), so neither `npm run deploy:prod`
- * nor a hand-made synth can open the gate on drafts. `npm run legal:check` prints the same report.
+ * nor a hand-made synth can open the gate on drafts. The production profile loader runs the same check before any AWS
+ * call (infra/src/deploy-profile.ts).
  */
 export const LEGAL_DOCUMENTS = ['privacy', 'terms', 'dpa', 'cookie'] as const;
 export const LEGAL_LOCALES = ['it', 'en'] as const;

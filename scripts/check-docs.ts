@@ -209,6 +209,8 @@ function decode(value: string): string {
 
 /** Pages of the docs site (apps/docs); only their tables are checked here. */
 export const DOCS_SITE_CONTENT = 'apps/docs/src/content/';
+/** The legal texts link by the web app's paths (/privacy, /status); apps/web/test/legal.test.ts checks those (PR-24). */
+export const LEGAL_TEXTS = 'legal/';
 
 const SENSITIVE_SCOPE = /^docs\/(roadmap[^/]*|adr\/[^/]+)\.md$/;
 
@@ -241,7 +243,7 @@ export function runChecks(root: string, files: string[], options: CheckOptions =
   for (const file of files) {
     const markdown = read(file);
     // Docs-site pages link by site path (/docs/en/...): `npm run docs:site` resolves those against the build.
-    const siteLinks = file.startsWith(DOCS_SITE_CONTENT);
+    const siteLinks = file.startsWith(DOCS_SITE_CONTENT) || (file.startsWith(LEGAL_TEXTS) && file !== `${LEGAL_TEXTS}README.md`);
     for (const link of siteLinks ? [] : extractLinks(markdown)) {
       if (isExternal(link.target)) continue;
       const [rawPath = '', rawFragment] = link.target.split('#', 2);

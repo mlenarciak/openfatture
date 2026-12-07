@@ -162,6 +162,13 @@ describe('runChecks', () => {
     ]);
   });
 
+  test('legal texts link by the web app paths, which the web tests check; their README is an ordinary document', () => {
+    write('legal/terms.en.md', '# Terms\n\n[privacy](/privacy) [status](/status)\n');
+    write('legal/README.md', '[terms](terms.en.md) [gone](gone.md)\n');
+    const problems = runChecks(root, ['legal/terms.en.md', 'legal/README.md']).map((problem) => `${problem.file}:${problem.line}: ${problem.message}`);
+    assert.deepEqual(problems, ['legal/README.md:1: broken link: gone.md']);
+  });
+
   test('the sensitive check alone reports only account IDs and ARNs in the roadmap and the ADRs', () => {
     write('docs/other.md', 'Account 123456789012 in an operator record is out of scope.\n');
     const files = ['README.md', 'docs/adr/0001-first.md', 'docs/other.md', 'docs/roadmap.md'];
