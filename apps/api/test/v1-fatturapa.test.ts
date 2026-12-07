@@ -221,6 +221,8 @@ describe('POST /v1/fatturapa/render', () => {
       expect.objectContaining({ pointer: '/invoice/lines/1/vat/legal_reference', invoice_pointer: '/vat_summary/1/legal_reference' }),
       expect.objectContaining({ pointer: '/invoice/lines/2/vat/legal_reference', invoice_pointer: '/vat_summary/2/legal_reference' }),
     ]));
+    // The missing-reference advice points at A, the line without one.
+    expect(grouped.warnings.filter(item => item.code === 'vat.nature_reference_missing').map(item => item.pointer)).toEqual(['/invoice/lines/0/vat/legal_reference']);
     // The stamp-duty override is the request field only when the request sets it.
     const stamp = (overrides?: object) => post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, ...(overrides ? { overrides } : {}), lines: [{ description: 'Corso', unit_price: '100.00', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10 DPR 633/72' } }] } });
     expect(renderSchema.parse((await stamp()).json()).warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'stamp_duty.absorbed', pointer: '', invoice_pointer: '/stamp_duty/charged_to_customer' })]));
@@ -252,6 +254,12 @@ describe('POST /v1/fatturapa/render', () => {
     const explicitN22 = await uncertain({ issuer: 'forfettario_professional', invoice: { ...invoice, customer: de, lines: [{ ...invoice.lines[0], vat: { rate: '0.00', nature: 'N2.2' } }] } });
     expect(explicitN22['U-05']).toMatchObject({ pointer: '/invoice/lines/0/vat/nature', message: expect.stringContaining('the value comes from the request (`/invoice/lines/0/vat/nature`)') });
     expect(explicitN22['U-05']).not.toHaveProperty('invoice_pointer');
+    const italianN22 = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice: { ...invoice, customer: de, lines: [{ ...invoice.lines[0], vat: { rate: '0.00', nature: 'N2.2' } }] } }, { ...SESSION, 'accept-language': 'it' })).json()).warnings.find(item => item.uncertainty === 'U-05');
+    expect(italianN22).toMatchObject({ pointer: '/invoice/lines/0/vat/nature', message: expect.stringContaining('il valore viene dalla richiesta (`/invoice/lines/0/vat/nature`)') });
+    // A line that departs from the profile's Natura says the request chose it (a stateless caller cannot verify U-05).
+    const otherProfile = { ...profile, forfettario: { ...profile.forfettario, eu_services_nature: 'N2.1' } };
+    expect((await uncertain({ issuer: otherProfile, invoice: { ...invoice, customer: de, lines: [{ ...invoice.lines[0], vat: { rate: '0.00', nature: 'N2.2' } }] } }))['U-05']).toMatchObject({ pointer: '/invoice/lines/0/vat/nature', message: expect.stringContaining('the value comes from the request') });
+    for (const item of [explicitN22['U-05'], italianN22]) expect(JSON.stringify(item)).not.toMatch(/settings|impostazioni/);
     const profiled = await uncertain({ issuer: { ...profile, forfettario: { ...profile.forfettario, eu_services_nature: 'N2.1' } }, invoice: { ...invoice, customer: de } });
     expect(profiled['U-05']).toMatchObject({ pointer: '/issuer/forfettario/eu_services_nature', message: expect.stringContaining('the value comes from the issuer profile') });
     // An invoice override chooses it too (U-13, the withholding causale).

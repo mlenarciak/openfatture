@@ -1769,7 +1769,7 @@ components:
                           - N7
                       legal_reference:
                         type: string
-                        description: "FatturaPA RiferimentoNormativo: at most 100 Latin-1 characters after sanitising."
+                        description: "FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead."
                     required:
                       - rate
                     additionalProperties: false

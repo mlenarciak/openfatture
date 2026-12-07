@@ -24,12 +24,13 @@
 import { addDays, formatCivilDate, parseCivilDate, type CivilDate } from '../civil-date.js';
 import { compareDecimals, decimalToUnits, type Decimal } from '../money.js';
 import type { RulePack } from '../rule-pack.js';
-import { euB2bAdvisories, euServicesLineNature } from './advisories-eu.js';
+import { euB2bAdvisories, euServicesLineNatures, euServicesSettings } from './advisories-eu.js';
 import { isReverseCharge } from './derive-rf01.js';
 import type { DeriveContext } from './derive.js';
 import type { DefaultApplied } from './explain.js';
 import { invoiceIssue, type InvoiceIssue, type InvoiceIssueExtra } from './issues.js';
 import type { Invoice } from './model.js';
+import { summaryReferenceKey } from './totals.js';
 import { isVerifiedByAccountant, resolveRegisterSetting, uncertaintyItem, type UncertaintyId } from './uncertainty.js';
 
 export type L3Context = Pick<DeriveContext, 'profile' | 'today' | 'settings' | 'adapter' | 'series'> & { readonly rules: RulePack };
@@ -121,12 +122,18 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
   // The 2027 wording: one dismissible banner per company, never a badge on each invoice (FISC-06)
   if (defaults.some(entry => entry.uncertainty === 'U-01' && entry.setting?.is_default) && !verified('U-01')) warn('regime.rf19.wording_2027', '/notes/0', { uncertainty: 'U-01', display: 'company_banner' });
 
-  // VAT: point at the first line of the group, where the reference is given (for N6.x a missing reference is an error of derive())
+  // VAT: point at the first line of the group without a reference, where one is given (for N6.x a missing reference is an error of derive())
   if (invoice.tax_regime === 'RF01') {
     for (const [index, group] of invoice.vat_summary.entries()) {
       if (group.nature === undefined || group.legal_reference !== undefined || isReverseCharge(group.nature)) continue;
       const line = invoice.lines.findIndex(entry => !entry.derived && entry.vat.nature === group.nature && entry.vat.legal_reference === undefined && compareDecimals(entry.vat.rate, group.rate, 'percentage') === 0);
       warn('vat.nature_reference_missing', line >= 0 ? `/lines/${line}/vat/legal_reference` : `/vat_summary/${index}/legal_reference`, { params: { nature: group.nature } });
+    }
+    // A taxable rate has one summary, with the first reference given: another one on a line is not in the file.
+    for (const [index, line] of invoice.lines.entries()) {
+      if (line.derived || line.vat.nature !== undefined || line.vat.legal_reference === undefined) continue;
+      const group = invoice.vat_summary.find(entry => entry.nature === undefined && compareDecimals(entry.rate, line.vat.rate, 'percentage') === 0);
+      if (group && summaryReferenceKey(group.legal_reference) !== summaryReferenceKey(line.vat.legal_reference)) warn('vat.legal_reference_not_in_summary', `/lines/${index}/vat/legal_reference`, { params: { rate: line.vat.rate, ...(group.legal_reference !== undefined ? { summary_reference: group.legal_reference } : {}) } });
     }
   }
 
@@ -167,11 +174,17 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
     warn('fiscal.uncertain_default', entry.pointer, { params: { title: item.title, default: item.default, value: entry.setting?.value ?? entry.value, is_default: entry.setting?.is_default ?? true }, uncertainty: id });
   }
   // U-05 chosen on a line (an explicit N2.2 or N2.1 for an EU business) is the same open question as its
-  // default: it warns too, at the line's Natura, unless a default above already raised U-05.
-  const chosen = euServicesLineNature(invoice, context);
-  if (chosen && !seen.has('U-05') && !advised.has('U-05') && !verified('U-05')) {
+  // default: it warns too, at the line's Natura, unless a default above already raised U-05. Once U-05 is
+  // verified, the commercialista confirmed the profile's Natura: only a line that departs from it warns.
+  const chosen = euServicesLineNatures(invoice, context);
+  if (chosen.length > 0 && !seen.has('U-05') && !advised.has('U-05')) {
     const item = uncertaintyItem('U-05');
-    warn('fiscal.uncertain_default', `/lines/${chosen.index}/vat/nature`, { params: { title: item.title, default: item.default, value: chosen.nature, is_default: chosen.nature === item.setting?.default, reason: 'line_choice' }, uncertainty: 'U-05' });
+    const confirmed = verified('U-05') ? euServicesSettings(context.profile.forfettario).nature : undefined;
+    const line = confirmed === undefined ? chosen[0] : chosen.find(entry => entry.nature !== confirmed);
+    if (line) {
+      const params = { title: item.title, default: item.default, value: line.nature, is_default: false, reason: confirmed === undefined ? 'line_choice' : 'line_differs', ...(confirmed !== undefined ? { verified_value: confirmed } : {}) };
+      warn('fiscal.uncertain_default', `/lines/${line.index}/vat/nature`, { params, uncertainty: 'U-05' });
+    }
   }
   return issues;
 }

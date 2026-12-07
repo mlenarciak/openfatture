@@ -87,6 +87,7 @@
         <PrezzoUnitario>1000.00</PrezzoUnitario>
         <PrezzoTotale>1000.00</PrezzoTotale>
         <AliquotaIVA>0.00</AliquotaIVA>
+        <Ritenuta>SI</Ritenuta>
         <Natura>N4</Natura>
       </DettaglioLinee>
       <DettaglioLinee>
@@ -95,19 +96,20 @@
         <PrezzoUnitario>500.00</PrezzoUnitario>
         <PrezzoTotale>500.00</PrezzoTotale>
         <AliquotaIVA>0.00</AliquotaIVA>
+        <Ritenuta>SI</Ritenuta>
         <Natura>N4</Natura>
       </DettaglioLinee>
       <DatiRiepilogo>
         <AliquotaIVA>0.00</AliquotaIVA>
         <Natura>N4</Natura>
-        <ImponibileImporto>1060.00</ImponibileImporto>
+        <ImponibileImporto>1040.00</ImponibileImporto>
         <Imposta>0.00</Imposta>
         <RiferimentoNormativo>Esente art. 10 c.1 n. 18 DPR 633/1972</RiferimentoNormativo>
       </DatiRiepilogo>
       <DatiRiepilogo>
         <AliquotaIVA>0.00</AliquotaIVA>
         <Natura>N4</Natura>
-        <ImponibileImporto>500.00</ImponibileImporto>
+        <ImponibileImporto>520.00</ImponibileImporto>
         <Imposta>0.00</Imposta>
         <RiferimentoNormativo>Esente art. 10 c.1 n. 20 DPR 633/1972</RiferimentoNormativo>
       </DatiRiepilogo>

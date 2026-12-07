@@ -53,7 +53,7 @@ import {
   derivedLineKinds, DOCUMENT_TYPES_BY_TYPE, INVOICE_LIMITS, INVOICE_OUTPUT_FIELDS, invoiceInputSchema, invoiceToInput, noteText,
   type CustomerTaxIds, type DeliveryOutcome, type Invoice, type InvoiceDocumentLine, type InvoiceInput, type InvoiceNote, type LineVat, type SocialSecurityEntry, type StampDutyOutcome, type VatSource, type WithholdingEntry,
 } from './model.js';
-import { invoiceTotals, lineTotal, summarizeVat, type VatSummaryItem } from './totals.js';
+import { invoiceTotals, lineTotal, prorate, summarizeVat, summaryReferenceKey, type VatSummaryItem } from './totals.js';
 import { isVerifiedByAccountant, resolveRegisterSetting, type UncertaintyChoices, type UncertaintyId, type UncertaintyValue } from './uncertainty.js';
 import { validateL3 } from './validate-l3.js';
 
@@ -664,18 +664,48 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
     if (forfettario) return rules.forfettario.wording.riferimento_normativo.value[option!.option];
     return vat.legal_reference;
   };
-  // A cassa block is charged on the fees of its rate and Natura, which may cite different norms: its amount
-  // joins the summary of the first of them (any one keeps 00422, which sums every block of a rate).
-  const cassaReference = (vat: LineVat) => legalReference(lines.find(line => isFeeLine(line) && compareDecimals(line.vat.rate, vat.rate, 'percentage') === 0 && line.vat.nature === vat.nature)?.vat ?? vat);
+  const item = (vat: LineVat, amount: Decimal, reference: string | undefined): VatSummaryItem => ({ rate: vat.rate, ...(vat.nature ? { nature: vat.nature } : {}), ...(!vat.nature && esigibilita ? { esigibilita } : {}), amount, ...withReference(reference) });
+  // The norms the fees of a rate and Natura cite, in order, each with its fees' amounts.
+  const feeNorms = (vat: LineVat) => {
+    const norms = new Map<string, { reference: string | undefined; amounts: Decimal[] }>();
+    for (const line of lines) {
+      if (!isFeeLine(line) || compareDecimals(line.vat.rate, vat.rate, 'percentage') !== 0 || line.vat.nature !== vat.nature) continue;
+      const reference = legalReference(line.vat);
+      const key = JSON.stringify(summaryReferenceKey(reference));
+      const norm = norms.get(key) ?? { reference, amounts: [] };
+      norm.amounts.push(line.amount);
+      norms.set(key, norm);
+    }
+    return [...norms.values()];
+  };
+  // A cassa block is accessory to the fees it is charged on and follows their treatment (art. 12 DPR 633/1972).
+  // When they cite different norms of a Natura, it is shared among their summaries in proportion to the fees,
+  // to the cent, so 00422 still holds exactly. (An INPS recharge as a line is RF19 only, where the regime is the norm.)
+  const cassaItems = ({ vat, amount }: SocialSecurityEntry): VatSummaryItem[] => {
+    const norms = vat.nature === undefined ? [] : feeNorms(vat);
+    if (norms.length < 2) return [item(vat, amount, norms[0] ? norms[0].reference : legalReference(vat))];
+    const parts = prorate(amount, norms.map(norm => sumAmounts(norm.amounts)));
+    return norms.map((norm, index) => item(vat, parts[index]!, norm.reference));
+  };
+  // A derived line with no norm of its own is an RF01 stamp-duty recharge in N2.2 (U-02): it takes the first norm
+  // its Natura's fees cite, as before, rather than a summary with no RiferimentoNormativo the user cannot fill.
+  const lineItem = (line: InvoiceDocumentLine): VatSummaryItem => {
+    const reference = legalReference(line.vat);
+    if (!line.derived || reference !== undefined || line.vat.nature === undefined) return item(line.vat, line.amount, reference);
+    return item(line.vat, line.amount, feeNorms(line.vat).find(norm => norm.reference !== undefined)?.reference);
+  };
   const items: VatSummaryItem[] = [
-    ...allLines.map(line => ({ rate: line.vat.rate, ...(line.vat.nature ? { nature: line.vat.nature } : {}), ...(!line.vat.nature && esigibilita ? { esigibilita } : {}), amount: line.amount, ...withReference(legalReference(line.vat)) })),
-    ...social_security.filter(entry => entry.encoding === 'cassa_block').map(entry => ({ rate: entry.vat.rate, ...(entry.vat.nature ? { nature: entry.vat.nature } : {}), ...(!entry.vat.nature && esigibilita ? { esigibilita } : {}), amount: entry.amount, ...withReference(cassaReference(entry.vat)) })),
+    ...allLines.map(lineItem),
+    ...social_security.filter(entry => entry.encoding === 'cassa_block').flatMap(cassaItems),
   ];
   const vat_summary = summarizeVat(items);
+  // U-05 is recorded on the art. 7-ter reference only when the N2.1 is the profile's (a defaulted line); a Natura
+  // the client gave is advised by `validateL3` at the line.
+  const n21FromRegime = eu?.nature === 'N2.1' && lines.some(line => line.vat_source === 'regime' && line.vat.nature === 'N2.1');
   for (const [index, group] of vat_summary.entries()) {
     if (group.nature === 'N1' && group.legal_reference === stampRules.excluded_legal_reference.value) run.apply('vat.excluded_legal_reference', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference });
     const servicesReference = rules.forfettario.eu_services_riferimento_normativo;
-    if (servicesAbroad && group.nature === 'N2.1') run.apply('regime.rf19.eu_services_riferimento_normativo', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference, source_url: servicesReference.source_url, ...(eu ? { uncertainty: 'U-05' as const, setting: run.u05(eu.nature) } : {}) });
+    if (servicesAbroad && group.nature === 'N2.1') run.apply('regime.rf19.eu_services_riferimento_normativo', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference, source_url: servicesReference.source_url, ...(eu && n21FromRegime ? { uncertainty: 'U-05' as const, setting: run.u05(eu.nature) } : {}) });
     else if (forfettario && group.nature !== 'N1' && group.legal_reference) run.apply(wordingRule === 'regime.rf19.wording_2027' ? 'regime.rf19.wording_2027' : 'regime.rf19.riferimento_normativo', `/vat_summary/${index}/legal_reference`, { value: group.legal_reference, ...(option?.setting ? { setting: option.setting } : {}) });
     if (group.esigibilita) run.apply('regime.rf01.esigibilita_default', `/vat_summary/${index}/esigibilita`, { value: group.esigibilita });
   }

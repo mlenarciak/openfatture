@@ -76,9 +76,13 @@ describe('renderInvoice: the PR-09 golden cases', () => {
     ]);
     // Each block maps back to its own summary group.
     expect(exempt.pointers['/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DatiRiepilogo[3]/RiferimentoNormativo']).toEqual({ target: 'invoice', pointer: '/vat_summary/2/legal_reference' });
-    // The cassa block (60.00 on both fees) joins the first fee's summary: 00422 sums every 0.00 block.
+    // The cassa block (60.00 on both fees) is shared pro rata, 40.00 and 20.00: 00422 sums every 0.00 block.
     const cassa = ok(render(golden('professional-cassa-exempt-references')));
-    expect(summaries(cassa.xml)).toEqual([['N4', '1060.00', 'Esente art. 10 c.1 n. 18 DPR 633/1972'], ['N4', '500.00', 'Esente art. 10 c.1 n. 20 DPR 633/1972']]);
+    expect(summaries(cassa.xml)).toEqual([['N4', '1040.00', 'Esente art. 10 c.1 n. 18 DPR 633/1972'], ['N4', '520.00', 'Esente art. 10 c.1 n. 20 DPR 633/1972']]);
+    // The fees in the withholding base carry Ritenuta SI (Rappresentazione tabellare 2.2.1.13), between AliquotaIVA and Natura.
+    expect([...cassa.xml.matchAll(/<AliquotaIVA>0\.00<\/AliquotaIVA>\s*<Ritenuta>SI<\/Ritenuta>\s*<Natura>N4<\/Natura>/g)]).toHaveLength(2);
+    expect(cassa.pointers['/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DettaglioLinee[1]/Ritenuta']).toEqual({ target: 'invoice', pointer: '/lines/0/withholding' });
+    expect(exempt.xml).not.toContain('<Ritenuta>');
     for (const { xml } of [exempt, cassa]) {
       const report = await validateInvoiceXml(xml, { schemas: ['fatturapa-1.2.3', 'fatturapa-1.2.4'], reception_date: TODAY });
       expect(report.issues).toEqual([]);

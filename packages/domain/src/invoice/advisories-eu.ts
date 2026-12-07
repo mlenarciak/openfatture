@@ -60,12 +60,12 @@ export function euB2bAdvisories(invoice: Invoice, context: Pick<L3Context, 'prof
 }
 
 /**
- * The first client line of a forfettario professional's invoice to an EU business that sets its own
- * N2.2 or N2.1: the U-05 question, answered on the line instead of by the profile. `validateL3` warns
- * about it when no default has raised U-05 already.
+ * The client lines of a forfettario professional's invoice to an EU business that set their own N2.2 or
+ * N2.1: the U-05 question, answered on the line instead of by the profile. `validateL3` warns about the
+ * first (when no default has raised U-05 already), or, once the commercialista has verified U-05, about the
+ * first that departs from the profile's Natura.
  */
-export function euServicesLineNature(invoice: Invoice, context: Pick<L3Context, 'profile'>): { readonly index: number; readonly nature: 'N2.1' | 'N2.2' } | undefined {
-  if (invoice.tax_regime !== 'RF19' || !isForfettarioEuServices(context.profile, invoice.customer_details)) return undefined;
-  const index = invoice.lines.findIndex(line => !line.derived && line.vat_source === 'input' && (line.vat.nature === 'N2.1' || line.vat.nature === 'N2.2'));
-  return index < 0 ? undefined : { index, nature: invoice.lines[index]!.vat.nature as 'N2.1' | 'N2.2' };
+export function euServicesLineNatures(invoice: Invoice, context: Pick<L3Context, 'profile'>): readonly { readonly index: number; readonly nature: 'N2.1' | 'N2.2' }[] {
+  if (invoice.tax_regime !== 'RF19' || !isForfettarioEuServices(context.profile, invoice.customer_details)) return [];
+  return invoice.lines.flatMap((line, index) => (!line.derived && line.vat_source === 'input' && (line.vat.nature === 'N2.1' || line.vat.nature === 'N2.2') ? [{ index, nature: line.vat.nature }] : []));
 }

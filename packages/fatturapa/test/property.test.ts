@@ -11,7 +11,8 @@ const discount = fc.oneof(fc.integer({ min: 1, max: 5000 }).map(value => ({ perc
 const rf01Vat = fc.oneof(
   fc.constantFrom('22.00', '10.00', '5.00', '4.00').map(rate => ({ rate })),
   fc.constant({ rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 DPR 633/1972' }),
-  // C3-6: a second norm of the same Natura, and a norm on a taxable rate, each in a summary of its own (00421 per block, 00422 per rate).
+  // C3-6: a second norm of the same Natura gets a summary of its own (00421 per block, 00422 per rate); a norm on a
+  // taxable rate stays in the rate's one summary.
   fc.constant({ rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 20 DPR 633/1972' }),
   fc.constant({ rate: '10.00', legal_reference: 'Aliquota ridotta Tab. A parte III DPR 633/1972' }),
 );

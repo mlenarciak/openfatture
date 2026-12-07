@@ -794,7 +794,7 @@ export type components = {
                      */
                     unit_price: string;
                     vat?: {
-                        /** @description FatturaPA RiferimentoNormativo: at most 100 Latin-1 characters after sanitising. */
+                        /** @description FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead. */
                         legal_reference?: string;
                         /** @enum {string} */
                         nature?: "N1" | "N2.1" | "N2.2" | "N3.1" | "N3.2" | "N3.3" | "N3.4" | "N3.5" | "N3.6" | "N4" | "N5" | "N6.1" | "N6.2" | "N6.3" | "N6.4" | "N6.5" | "N6.6" | "N6.7" | "N6.8" | "N6.9" | "N7";

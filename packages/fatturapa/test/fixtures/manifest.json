@@ -290,7 +290,7 @@
     {
       "file": "golden/professional-cassa-exempt-references.xml",
       "kind": "golden",
-      "description": "C3-6: a professional's 4% cassa (N4) on fees under two exempt norms: the block joins the first fee's summary",
+      "description": "C3-6: a professional's 4% cassa (N4) on fees under two exempt norms, shared pro rata; the fees carry Ritenuta SI",
       "schemas": {
         "fatturapa-1.2.3": true,
         "fatturapa-1.2.4": true

@@ -95,7 +95,7 @@ export const GOLDEN_CASES: readonly GoldenCase[] = [
     fee('50.00', { description: 'Visita medica del lavoro', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 18 DPR 633/1972' } }),
     fee('25.00', { description: 'Materiale didattico del corso', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 20 DPR 633/1972' } }),
   ]), profile: srl(), number: 'FV-17/2026' },
-  { name: 'professional-cassa-exempt-references', description: 'C3-6: a professional\'s 4% cassa (N4) on fees under two exempt norms: the block joins the first fee\'s summary', input: doc([
+  { name: 'professional-cassa-exempt-references', description: 'C3-6: a professional\'s 4% cassa (N4) on fees under two exempt norms, shared pro rata; the fees carry Ritenuta SI', input: doc([
     fee('1000.00', { description: 'Prestazione esente (prima norma)', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 18 DPR 633/1972' } }),
     fee('500.00', { description: 'Prestazione esente (seconda norma)', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 20 DPR 633/1972' } }),
   ]), profile: createPresetProfile('rf01_professional', { seed: 13 }), number: 'P-1/2026' },
