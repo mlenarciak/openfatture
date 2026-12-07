@@ -48,8 +48,8 @@ export const PROBLEM_CATALOG = {
   },
   sign_in_code_invalid: {
     status: 400, retryable: false,
-    title: { en: 'Sign-in code not valid', it: 'Codice di accesso non valido' },
-    detail: { en: 'The sign-in code is not valid, has expired or was already used, or the code verifier does not match it. Start the sign-in again.', it: 'Il codice di accesso non è valido, è scaduto o è già stato usato, oppure il code verifier non corrisponde. Ricomincia l’accesso.' },
+    title: { en: 'Invalid authorization code', it: 'Codice di autorizzazione non valido' },
+    detail: { en: 'The authorization code of the sign-in is not valid, has expired or was already used, or the code verifier does not match it. Start the sign-in again.', it: 'Il codice di autorizzazione dell’accesso non è valido, è scaduto o è già stato usato, oppure il code verifier non corrisponde. Ricomincia l’accesso.' },
   },
   authentication_required: {
     status: 401, retryable: false,

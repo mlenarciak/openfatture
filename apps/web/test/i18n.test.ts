@@ -101,7 +101,7 @@ describe('translation', () => {
 
   it('writes a LocalizedError again in the language of the screen that shows it', async () => {
     const error = new LocalizedError('auth.sessionNotFound');
-    expect(error.message).toBe('Sessione di accesso non trovata. Ripetere l’accesso.');
+    expect(error.message).toBe('Sessione di accesso non trovata. Ripeti l’accesso.');
     await setLocale('en', { persist: false });
     expect(errorMessage(error)).toBe('Sign-in session not found. Sign in again.');
     expect(errorMessage(new Error('Service temporarily unavailable'))).toBe('Service temporarily unavailable');

@@ -124,6 +124,8 @@
 .login-card [data-slot=card-title] { font-size: 22px; letter-spacing: -.6px; }
 .login-card [data-slot=card-description] { margin-top: 6px; line-height: 1.9; font-size: 13px; }
 .login-help { font-size: 11px; line-height: 1.9; color: var(--muted-foreground); margin: 18px 0 24px; }
+.login-session-note { font-size: 13px; line-height: 1.6; margin: -8px 0 24px; }
+.login-session-ended { font-size: 14px; line-height: 1.5; margin: 0 0 16px; padding: 10px 12px; border-radius: var(--radius); background: var(--muted); }
 .login-no-invite { margin-top: 24px; }
 .login-no-invite>strong { font-size: 13px; font-weight: 500; }
 .login-no-invite>p { font-size: 12px; line-height: 1.9; color: var(--muted-foreground); margin: 10px 0 18px; }

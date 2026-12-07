@@ -112,7 +112,7 @@ export type paths = {
         put?: never;
         /**
          * Start a session from a sign-in code
-         * @description Redeems the authorization code of a PKCE sign-in on managed login. Answers with the access and ID tokens (keep them in memory) and sets the refresh token in the `__Host-of_rt` cookie: encrypted, HttpOnly, Secure, SameSite=Strict, host-only on the API host, for the 30 days of the sign-in. Browser-only: the request must come from the web app's origin (`Origin: https://openfatture.com`) and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before anything else. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         * @description Redeems the authorization code of a PKCE sign-in on managed login. Answers with the access and ID tokens (keep them in memory) and sets the refresh token in the `__Host-of_rt` cookie: encrypted, HttpOnly, Secure, SameSite=Strict, host-only on the API host, for the 30 days of the sign-in. Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only.
          */
         post: operations["createSession"];
         delete?: never;
@@ -132,7 +132,7 @@ export type paths = {
         put?: never;
         /**
          * End the session
-         * @description Revokes the session's refresh token at Cognito (and the access tokens issued from it) and deletes the cookie. Answers 204 also when there is no session. Browser-only: the request must come from the web app's origin (`Origin: https://openfatture.com`) and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before anything else. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         * @description Deletes the cookie and revokes the session's refresh token at Cognito. Answers 204 also without a session, and when Cognito cannot be reached (the revocation is then logged as failed and the token expires on its own). Access tokens are JWTs verified offline: one issued before the sign-out stays accepted until it expires (15 minutes at most). Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only.
          */
         post: operations["deleteSession"];
         delete?: never;
@@ -152,7 +152,7 @@ export type paths = {
         put?: never;
         /**
          * Get new tokens for the session
-         * @description Exchanges the session cookie for new access and ID tokens, and rotates the refresh token in the cookie. Without a session, or once it expired, was revoked or its token was already rotated out, the answer is `401 session_expired` and the cookie is deleted; a rotated-out token is also revoked. Browser-only: the request must come from the web app's origin (`Origin: https://openfatture.com`) and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before anything else. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         * @description Exchanges the session cookie for new access and ID tokens, and rotates the refresh token in the cookie. Without a session, or once it expired, was revoked or its token was rotated out (a cookie replayed after the 10-second rotation grace period), the answer is `401 session_expired`, the cookie is deleted and the refused token is revoked too. Cognito does not say whether that also ends the newer token of the same session. Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only.
          */
         post: operations["refreshSession"];
         delete?: never;
@@ -1361,6 +1361,8 @@ export type components = {
     parameters: {
         /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
         AcceptLanguage: string;
+        /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
+        OpenFattureCsrf: "1";
         /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
         OpenFattureVersion: "2026-12-01";
     };
@@ -1374,6 +1376,8 @@ export type components = {
         RequestId: string;
         /** @description Seconds to wait before retrying. */
         RetryAfter: number;
+        /** @description Sets the session cookie `__Host-of_rt` (encrypted; `HttpOnly; Secure; SameSite=Strict; Path=/`), or deletes it with an empty value and `Max-Age=0`. */
+        SetSessionCookie: string;
     };
     pathItems: never;
 };
@@ -1695,8 +1699,8 @@ export interface operations {
             header: {
                 /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
-                /** @description Required. A header a cross-site form cannot send. */
-                "openfatture-csrf": "1";
+                /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
+                "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -1719,6 +1723,7 @@ export interface operations {
                 headers: {
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1745,8 +1750,8 @@ export interface operations {
             header: {
                 /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
-                /** @description Required. A header a cross-site form cannot send. */
-                "openfatture-csrf": "1";
+                /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
+                "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -1760,6 +1765,7 @@ export interface operations {
                 headers: {
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1784,8 +1790,8 @@ export interface operations {
             header: {
                 /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
-                /** @description Required. A header a cross-site form cannot send. */
-                "openfatture-csrf": "1";
+                /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
+                "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
             };
@@ -1799,6 +1805,7 @@ export interface operations {
                 headers: {
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
                     [name: string]: unknown;
                 };
                 content: {

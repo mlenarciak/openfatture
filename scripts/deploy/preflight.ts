@@ -533,6 +533,37 @@ function userPoolSurface(stack: string, id: string, old: CfnResource | undefined
   return undefined;
 }
 
+/** A CloudFormation dynamic reference to a secret: CloudFormation reads it with the deployer's rights. */
+const SECRET_REFERENCE = /\{\{resolve:(?:secretsmanager|ssm-secure):/;
+/** Each dynamic reference to a secret in a resource's properties: the string, or the whole `Fn::Join`/`Fn::Sub` that builds one. */
+export function secretReferences(value: unknown, found = new Set<string>()): Set<string> {
+  if (typeof value === 'string') { if (SECRET_REFERENCE.test(value)) found.add(value); }
+  else if (Array.isArray(value)) for (const item of value) secretReferences(item, found);
+  else if (value && typeof value === 'object') {
+    const built = (value as Record<string, unknown>)['Fn::Join'] ?? (value as Record<string, unknown>)['Fn::Sub'];
+    if (built !== undefined && SECRET_REFERENCE.test(JSON.stringify(built))) found.add(canonical(value));
+    else for (const item of Object.values(value)) secretReferences(item, found);
+  }
+  return found;
+}
+/** Roles of a template that some policy lets use Secrets Manager (by logical ID): a function that runs as one can read secrets. */
+function secretRoles(resources: Record<string, CfnResource>): Set<string> {
+  const roles = new Set<string>();
+  const readsSecrets = (document: unknown) => JSON.stringify(document ?? null).toLowerCase().match(/"(?:secretsmanager:[^"]*|\*|secretsmanager\*)"/) !== null
+    && (list((document as { Statement?: unknown })?.Statement) as Array<Record<string, unknown>>).some(statement => statement?.Effect === 'Allow' && (statement.NotAction !== undefined || list(statement.Action).some(action => typeof action !== 'string' || /^(?:\*|secretsmanager:.*|secretsmanager\*)$/i.test(action))));
+  for (const [id, resource] of Object.entries(resources)) {
+    if (resource.Type === 'AWS::IAM::Role' && list(resource.Properties?.Policies).some((policy: any) => readsSecrets(policy?.PolicyDocument))) roles.add(id);
+    if (['AWS::IAM::Policy', 'AWS::IAM::ManagedPolicy'].includes(resource.Type) && readsSecrets(resource.Properties?.PolicyDocument)) {
+      for (const role of list(resource.Properties?.Roles)) if (role && typeof role === 'object' && 'Ref' in role) roles.add(String((role as { Ref: unknown }).Ref));
+    }
+  }
+  return roles;
+}
+const roleOf = (resource: CfnResource | undefined) => {
+  const role = resource?.Properties?.Role;
+  return role && typeof role === 'object' && Array.isArray(role['Fn::GetAtt']) ? String(role['Fn::GetAtt'][0]) : canonical(role);
+};
+
 /**
  * Grants that deploy rule 4 reserves to the owner (docs/deployment.md): per action, each Allow statement element (an
  * identity or resource policy, anywhere in the properties) that names a `grantsNeedOwner` resource, or a wildcard
@@ -672,8 +703,13 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         const immutable = old && next ? (COGNITO_IMMUTABLE[type] ?? []).filter(property => !same(old.Properties?.[property], next.Properties?.[property])) : [];
         if (immutable.length) add('blocked', 'cognito-immutable', stack.name, `${immutable.join(', ')} cannot change on an existing ${type}`, id);
       }
-      // Deploy rule 4: the fiscal-credential secrets and their resource policies change only with the owner (PR-19).
+      // Deploy rule 4: the fiscal-credential secrets and their resource policies change only with the owner (PR-19), and
+      // so does anything that reads one without a new grant: a dynamic reference, or a function newly running as a role
+      // that may read secrets.
       if (type.startsWith('AWS::SecretsManager::')) add('owner', 'fiscal-credential', stack.name, `${type} ${old ? (removed ? 'removed' : 'changed') : 'added'}: Secrets Manager holds the fiscal-credential secrets (deploy rule 4)`, id);
+      const oldReferences = secretReferences(old?.Properties);
+      if ([...secretReferences(next?.Properties)].some(reference => !oldReferences.has(reference))) add('owner', 'fiscal-credential', stack.name, `a new dynamic reference to a secret (${type}): CloudFormation resolves it with the deployer's rights (deploy rule 4)`, id);
+      if (type === 'AWS::Lambda::Function' && next && (!old || roleOf(old) !== roleOf(next)) && secretRoles(after).has(roleOf(next))) add('owner', 'fiscal-credential', stack.name, `the function ${old ? 'now runs' : 'runs'} as ${roleOf(next)}, which may read Secrets Manager secrets (deploy rule 4)`, id);
       const poolSurface = userPoolSurface(stack.name, id, old, next, [stack.before, stack.after], resolver);
       if (poolSurface) add('owner', 'cognito', stack.name, poolSurface, id);
       // CloudFormation writes the validation CNAME of a DNS-validated ACM certificate into the hosted zone itself.

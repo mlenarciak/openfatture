@@ -21,8 +21,15 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.components.securitySchemes.session_cookie).toMatchObject({ type: 'apiKey', in: 'cookie', name: '__Host-of_rt' });
     expect(document.paths['/v1/meta/rules'].get.security).toEqual([]);
     expect(document.paths['/v1/session'].post.security).toEqual([]);
-    for (const path of ['/v1/session/refresh', '/v1/session/logout']) expect(document.paths[path].post.security).toEqual([{ session_cookie: [] }]);
-    for (const path of ['/v1/session', '/v1/session/refresh', '/v1/session/logout']) expect(document.paths[path].post.parameters[0]).toMatchObject({ in: 'header', name: 'openfatture-csrf', required: true });
+    expect(document.paths['/v1/session/refresh'].post.security).toEqual([{ session_cookie: [] }]);
+    expect(document.paths['/v1/session/logout'].post.security).toEqual([{ session_cookie: [] }, {}]);
+    expect(document.components.parameters.OpenFattureCsrf).toMatchObject({ in: 'header', name: 'OpenFatture-CSRF', required: true, schema: { enum: ['1'] } });
+    for (const path of ['/v1/session', '/v1/session/refresh', '/v1/session/logout']) {
+      const operation = document.paths[path].post;
+      expect(operation.parameters[0]).toEqual({ $ref: '#/components/parameters/OpenFattureCsrf' });
+      for (const [status, response] of Object.entries<{ headers: Record<string, unknown> }>(operation.responses)) expect(Boolean(response.headers['Set-Cookie']), `${path} ${status}`).toBe(['200', '204', '401'].includes(status));
+    }
+    expect(document.paths['/v1/me'].get.responses['200'].headers['Set-Cookie']).toBeUndefined();
     expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList', 'Session']);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.
     expect(document.components.schemas.Problem.properties.code.enum).toBeUndefined();

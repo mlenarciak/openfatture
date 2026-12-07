@@ -15,13 +15,20 @@ interface Tokens { access: string; id: string; expiresAt: number }
 let tokens: Tokens | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let pending: Promise<boolean> | undefined;
+/** Bumped by every sign-out, here or in another tab: a refresh that was already in flight then changes nothing. */
+let epoch = 0;
+/** Refreshes that failed in a row for an outage: the first retry comes inside Cognito's 10-second rotation grace. */
+let failures = 0;
 const listeners = new Set<() => void>();
 const demoKey = 'openfatture.public-demo';
 const pkceKey = 'openfatture.pkce';
 /** "This browser may hold a session cookie": skips the refresh for visitors who never signed in. Not a credential. */
 const hintKey = 'openfatture.signed-in';
+/** Set when the server ended the session while the workspace was open: the sign-in page says so. */
+const endedKey = 'openfatture.session-ended';
 /** Tokens are refreshed this long before they expire. */
 const MARGIN_MS = 60_000;
+const FIRST_RETRY_MS = 2_000;
 const RETRY_MS = 30_000;
 
 const publicDemoEnabled = () => readFlag(getConfig()?.features, 'publicDemo');
@@ -43,7 +50,8 @@ function setTokens(next: Tokens | undefined, retryIn?: number) {
   const changed = (tokens === undefined) !== (next === undefined);
   tokens = next;
   clearTimeout(timer);
-  timer = next ? setTimeout(() => void refresh(), retryIn ?? Math.max(0, next.expiresAt - MARGIN_MS - Date.now())) : undefined;
+  const wait = retryIn ?? (next ? Math.max(0, next.expiresAt - MARGIN_MS - Date.now()) : undefined);
+  timer = wait === undefined ? undefined : setTimeout(() => void refresh(), wait);
   if (changed) listeners.forEach(listener => listener());
 }
 function endLocally() {
@@ -58,39 +66,56 @@ function accept(body: unknown): Tokens {
 }
 
 /** A call to the token handler: credentials included, the CSRF header, the pinned version and the page's language. */
-function sessionCall(path: '' | '/refresh' | '/logout', body?: object): Promise<Response> {
+function sessionCall(path: '' | '/refresh' | '/logout', body?: object, signal?: AbortSignal): Promise<Response> {
   const base = (getConfig().apiV1BaseUrl ?? '/v1').replace(/\/+$/, '');
   return fetch(`${base}/session${path}`, {
-    method: 'POST', credentials: 'include',
+    method: 'POST', credentials: 'include', signal,
     headers: { 'OpenFatture-CSRF': '1', 'OpenFatture-Version': API_VERSION, 'Accept-Language': getLocale(), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
 }
 
-/** Serialises refreshes across this origin's tabs: each one rotates the cookie the next one sends. */
+/** Serialises the session calls across this origin's tabs: each one rotates (or deletes) the cookie the next one sends. */
 const acrossTabs = async <T,>(task: () => Promise<T>): Promise<T> => typeof navigator !== 'undefined' && navigator.locks ? await navigator.locks.request('openfatture.session', task) : task();
 
 /**
- * New tokens from the session cookie. True when signed in afterwards. A 401 means there is no session (signed out
- * here); an outage keeps the current tokens and tries again shortly.
+ * New tokens from the session cookie. True when signed in afterwards. A 401 means there is no session: if it ended
+ * while the workspace was open, the sign-in page says so. An outage keeps the current tokens and tries again, first
+ * within Cognito's rotation grace (a lost answer may have rotated the cookie's token), then every 30 seconds.
  */
 export function refresh(): Promise<boolean> {
+  const started = epoch;
   pending ??= acrossTabs(async () => {
+    if (started !== epoch) return false;
     try {
       const response = await sessionCall('/refresh');
-      if (response.ok) { setTokens(accept(await response.json())); return true; }
-      if (response.status === 401 || response.status === 403) { endLocally(); return false; }
-    } catch { /* offline: as an outage */ }
-    if (tokens) setTokens(tokens, RETRY_MS);
+      if (started !== epoch) return false;
+      if (response.ok) { failures = 0; setTokens(accept(await response.json())); return true; }
+      if (response.status === 401 || response.status === 403) {
+        const ended = tokens !== undefined && hasHint();
+        endLocally();
+        if (ended) { sessionStorage.setItem(endedKey, '1'); location.assign('/login'); }
+        return false;
+      }
+    } catch { if (started !== epoch) return false; /* offline: as an outage */ }
+    failures += 1;
+    if (tokens || hasHint()) setTokens(tokens, failures === 1 ? FIRST_RETRY_MS : RETRY_MS);
     return false;
   }).finally(() => { pending = undefined; });
   return pending;
 }
 
+/** True once after the server ended the session while the workspace was open. */
+export function consumeSessionEnded(): boolean {
+  const ended = sessionStorage.getItem(endedKey) === '1';
+  sessionStorage.removeItem(endedKey);
+  return ended;
+}
+
 // Another tab signed in or out: follow it.
 if (typeof window !== 'undefined') window.addEventListener('storage', event => {
   if (event.key !== hintKey || getConfig()?.auth.mode !== 'cognito') return;
-  if (event.newValue === null) setTokens(undefined);
+  if (event.newValue === null) { epoch += 1; setTokens(undefined); }
   else if (!tokens && !isPublicDemo()) void refresh();
 });
 
@@ -129,8 +154,8 @@ export async function loadConfig() {
   if (location.pathname === '/login' || location.pathname === '/auth/callback') sessionStorage.removeItem(demoKey);
   if (config.auth.mode === 'cognito' && !isPublicDemo()) {
     if (location.pathname === '/auth/callback') await finishSignIn();
-    // The sign-in page asks explicitly; anywhere else a session cookie signs the visitor in silently.
-    else if (location.pathname !== '/login' && hasHint()) await refresh();
+    // A session cookie signs the visitor in silently, on the sign-in page too (a bookmark), which then opens the workspace.
+    else if (hasHint() && await refresh() && location.pathname === '/login') history.replaceState(null, '', '/');
   }
   return config;
 }
@@ -163,10 +188,11 @@ async function finishSignIn() {
   catch { throw new LocalizedError('auth.sessionInvalid'); }
   const code = params.get('code');
   if (!code || typeof stored.verifier !== 'string' || !stored.verifier || !stored.state || params.get('state') !== stored.state || !Number.isFinite(stored.createdAt) || stored.createdAt > Date.now() || Date.now() - stored.createdAt > 600_000) throw new LocalizedError('auth.sessionExpired');
-  let response: Response;
-  try { response = await sessionCall('', { code, code_verifier: stored.verifier }); }
-  catch { throw new LocalizedError('auth.tokenFailed'); }
+  // Under the lock: a refresh another tab has in flight cannot answer with a cookie deletion after this sign-in.
+  const response = await acrossTabs(() => sessionCall('', { code, code_verifier: stored.verifier })).catch(() => undefined);
+  if (!response || response.status === 429 || response.status >= 500) throw new LocalizedError('auth.serviceUnavailable');
   if (!response.ok) throw new LocalizedError('auth.tokenFailed');
+  failures = 0;
   setTokens(accept(await response.json()));
   history.replaceState(null, '', '/');
 }
@@ -175,8 +201,10 @@ async function finishSignIn() {
 export async function signOut() {
   const config = getConfig();
   if (isPublicDemo() || config.auth.mode === 'demo') { exitDemo(); return; }
+  epoch += 1;
   endLocally();
-  try { await sessionCall('/logout'); } catch { /* unreachable API: managed login still ends below */ }
+  // After any refresh in flight (in any tab), so the cookie it may have rotated is the one revoked and deleted.
+  await acrossTabs(() => sessionCall('/logout', undefined, AbortSignal.timeout(3_000))).catch(() => undefined);
   const url = new URL('/logout', config.auth.domain);
   url.search = new URLSearchParams({ client_id: config.auth.clientId, logout_uri: config.auth.logoutUri }).toString();
   location.assign(url.toString());

@@ -71,6 +71,7 @@ Il testo di riferimento è la sezione [Deploy boundary](deployment.md#deploy-bou
   - gli stack Data, Identity o SdiTest, qualsiasi record Route 53 e qualsiasi impostazione Cognito;
   - l'apertura o la chiusura delle registrazioni;
   - un diff App che CDK segnala come ampliamento di sicurezza e che tocca credenziali fiscali: i segreti `openfatture/<stage>/aruba/<env>/*`, `openfatture/<stage>/session-cookie-key`, le loro policy di risorsa e i permessi su `DataKey` o `FiscalArchive` (il preflight verifica i permessi dalla PR-11: il primo scrittore App di `FiscalArchive` richiede il proprietario);
+  - in qualsiasi stack, ogni modifica che può esporre un segreto (verificata dal preflight dalla PR-19): una risorsa Secrets Manager aggiunta, modificata o rimossa, un nuovo riferimento dinamico a un segreto, una funzione che passa a un ruolo autorizzato a leggere segreti, un nuovo permesso Secrets Manager;
   - ogni modifica di `arubaEnabled` o della configurazione e degli endpoint di un trasporto live, compresa la riattivazione dopo una disattivazione, non solo la prima attivazione.
 - **Una PR con un GSI si rilascia da sola**; il deploy Data successivo aspetta che l'indice sia `ACTIVE`. I deploy Data sono in serie: PR-05 → PR-11 → PR-14 → PR-18 → PR-26 → PR-51.
 - **Non cambiano mai:** gli ID dei costrutti delle risorse con stato, gli schemi delle chiavi DynamoDB e gli attributi immutabili di un pool Cognito esistente. Un disegno diverso richiede una risorsa nuova (come il pool `UsersV2`) e il preflight rifiuta ogni sostituzione.

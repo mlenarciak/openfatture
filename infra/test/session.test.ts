@@ -26,7 +26,7 @@ test('the cookie key: generated in-stack under openfatture/<stage>/session-cooki
   const { Tags: _tags, ...properties } = resource.Properties!;
   assert.deepEqual(properties, {
     Name: 'openfatture/prod/session-cookie-key',
-    Description: 'OpenFatture session token handler: encrypts the refresh-token cookie (ADR-0020). Read by the API function only.',
+    Description: 'OpenFatture session token handler: encrypts the refresh-token cookie (ADR-0020). Granted to the API function only.',
     GenerateSecretString: { ExcludePunctuation: true, IncludeSpace: false, PasswordLength: 64 },
   }, 'no SecretString in the template, no customer key (no DataKey grant), no rotation');
   assert.equal(resource.DeletionPolicy, 'Delete', 'losing it signs browsers out, nothing more');

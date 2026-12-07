@@ -300,10 +300,10 @@ test('the fatturapa worker stays isolated: a data grant on its role, or an invok
   // Round 3: the rule fails closed on anything it cannot resolve, and follows every way to name the worker.
   const W = { 'Fn::GetAtt': ['FatturapaWorker0312A73D', 'Arn'] };
   const api = { Ref: 'ApiServiceRole97B05F5A' }, ops = { Ref: 'OpsServiceRole1234ABCD' };
-  const isolated = (label: string, change: Record<string, unknown>, also: Record<string, unknown> = {}) => {
+  const isolated = (label: string, change: Record<string, unknown>, also: Record<string, unknown> = {}, expected = ['isolated-role']) => {
     const before = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') };
     Object.assign(before[APP].Resources!, worker, also);
-    assert.deepEqual([...new Set(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, also, change); }, {}, before)))], ['isolated-role'], label);
+    assert.deepEqual([...new Set(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, also, change); }, {}, before)))].sort(), expected, label);
   };
   const statementsOf = (role: unknown, Statement: unknown, extra: Record<string, unknown> = {}) => ({ OpsPolicy: { Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [role], PolicyDocument: { Statement }, ...extra } } });
   isolated('a function URL names its target in TargetFunctionArn', { WorkerUrl: { Type: 'AWS::Lambda::Url', Properties: { AuthType: 'AWS_IAM', TargetFunctionArn: W } } });
@@ -325,7 +325,8 @@ test('the fatturapa worker stays isolated: a data grant on its role, or an invok
   isolated('an invoke through an SSM parameter holding the worker ARN', { P: { Type: 'AWS::SSM::Parameter', Properties: { Type: 'String', Value: W } }, ...statementsOf(ops, [{ ...invoke, Resource: { 'Fn::GetAtt': ['P', 'Value'] } }]) });
   isolated('a fixed function name', withProps({ FunctionName: 'pdf-parser' }));
   isolated('a VPC', withProps({ VpcConfig: { SubnetIds: ['subnet-1'], SecurityGroupIds: ['sg-1'] } }));
-  isolated('a dynamic reference', withProps({ Environment: { Variables: { KEY: '{{resolve:secretsmanager:openfatture/prod/session-cookie-key}}' } } }));
+  // A dynamic reference to a secret is also deploy rule 4's (PR-19).
+  isolated('a dynamic reference', withProps({ Environment: { Variables: { KEY: '{{resolve:secretsmanager:openfatture/prod/session-cookie-key}}' } } }), {}, ['fiscal-credential', 'isolated-role']);
   isolated('a fixed role name', { FatturapaWorkerRoleE5D2A7F1: { ...lambdaRole, Properties: { ...lambdaRole.Properties, RoleName: 'parser-role' } } });
   isolated('a condition on the worker', { FatturapaWorker0312A73D: { ...fn, Condition: 'Never' } });
   isolated('an API pointed at another function', { ApiV2Fn1234ABCD: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['ApiServiceRole97B05F5A', 'Arn'] }, Environment: { Variables: { FATTURAPA_WORKER_FUNCTION: { 'Fn::GetAtt': ['ParserFn1234ABCD', 'Arn'] } } } } } });
@@ -378,6 +379,16 @@ test('App changes through custom resources or privileged IAM grants need the own
   assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { KeyPolicy: { Type: 'AWS::SecretsManager::ResourcePolicy', Properties: { SecretId: { Ref: 'SessionCookieKey' }, ResourcePolicy: { Statement: [] } } } }); })), ['fiscal-credential']);
   assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: policy(['secretsmanager:GetSecretValue'], { Ref: 'SessionCookieKey' }) }); })), ['iam-privileged']);
   assert.ok(controlPlaneAction('secretsmanager:DescribeSecret'));
+  // Reading a secret without a new grant: a dynamic reference (literal or built), or a function on a role that may read secrets.
+  const env = (Variables: Record<string, unknown>) => ({ Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['FnRole', 'Arn'] }, Environment: { Variables } } });
+  for (const value of ['{{resolve:secretsmanager:openfatture/prod/aruba/live/credentials:SecretString:password}}', { 'Fn::Join': ['', ['{{resolve:secretsmanager:', { Ref: 'Elsewhere' }, ':SecretString:::}}']] }, '{{resolve:ssm-secure:/x:1}}']) {
+    assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, Fn: env({ KEY: value }) }); })), ['fiscal-credential'], JSON.stringify(value));
+  }
+  const reader = policy(['secretsmanager:GetSecretValue'], { Ref: 'SessionCookieKey' });
+  const before = { [APP]: { Resources: { ...load('app.template.json').Resources, FnRole: role, FnPolicy: reader, Fn: env({}) } } };
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: reader, Fn: env({}), Other: env({}) }); }, {}, before)), ['fiscal-credential'], 'another function on the reading role');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: reader, Fn: env({ A: '1' }) }); }, {}, before)), [], 'the same function, same role: routine');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: policy(['dynamodb:GetItem'], { Ref: 'L' }), Fn: env({}), Other: env({}) }); }, {}, { [APP]: { Resources: { ...load('app.template.json').Resources, FnRole: role, FnPolicy: policy(['dynamodb:GetItem'], { Ref: 'L' }), Fn: env({}) } } })), [], 'a role that reads no secrets');
   assert.ok(controlPlaneAction('cognito-idp:AdminCreateUser') && controlPlaneAction('Dynamodb:Update*') && controlPlaneAction('*:*'));
   assert.ok(!controlPlaneAction('dynamodb:GetItem') && !controlPlaneAction('s3:PutObject') && !controlPlaneAction('lambda:InvokeFunction') && !controlPlaneAction('ses:SendEmail'));
 });

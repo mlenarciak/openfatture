@@ -13,12 +13,15 @@ const VERIFIER = 'v'.repeat(43);
 const apps: FastifyInstance[] = [];
 afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())); });
 
-/** A fake managed-login domain: one code, refresh tokens that rotate (the previous one dies at once) and revocation. */
-function fakeCognito() {
+/**
+ * A fake managed-login domain: one code, and refresh tokens that rotate as WebClientV2's do: the previous one stays
+ * valid for a 10-second grace period, then dies. Revocation ends one token.
+ */
+function fakeCognito(now: () => Date) {
   const calls: { path: string; form: Record<string, string> }[] = [];
-  const live = new Set<string>();
-  let serial = 0, mode: 'ok' | 'down' | 'error' | 'misconfigured' = 'ok';
-  const issue = () => { const token = `rt-${++serial}`; live.add(token); return token; };
+  const live = new Map<string, { rotatedAt?: number }>();
+  let serial = 0, mode: 'ok' | 'down' | 'error' | 'waf' | 'throttled' | 'misconfigured' = 'ok';
+  const issue = () => { const token = `rt-${++serial}`; live.set(token, {}); return token; };
   const tokens = (refresh: string) => ({ access_token: `access-${serial}`, id_token: `id-${serial}`, refresh_token: refresh, token_type: 'Bearer', expires_in: 900 });
   const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const fetch = (async (input: URL, init: RequestInit) => {
@@ -26,22 +29,24 @@ function fakeCognito() {
     calls.push({ path, form });
     if (mode === 'down') throw new TypeError('fetch failed');
     if (mode === 'error') return answer(500, { error: 'internal' });
+    if (mode === 'waf') return answer(403, { message: 'Forbidden' });
+    if (mode === 'throttled') return answer(429, { error: 'too_many_requests' });
     if (mode === 'misconfigured') return answer(400, { error: 'invalid_client' });
     if (form.client_id !== CLIENT) return answer(400, { error: 'invalid_client' });
     if (path === '/oauth2/revoke') { live.delete(form.token!); return new Response(null, { status: 200 }); }
     if (form.grant_type === 'authorization_code') {
       return form.code === 'good-code' && form.code_verifier === VERIFIER && form.redirect_uri === `${ORIGIN}/auth/callback` ? answer(200, tokens(issue())) : answer(400, { error: 'invalid_grant' });
     }
-    const presented = form.refresh_token!;
-    if (!live.has(presented)) return answer(400, { error: 'invalid_grant' });
-    live.delete(presented);
+    const presented = live.get(form.refresh_token!);
+    if (!presented || (presented.rotatedAt !== undefined && now().getTime() - presented.rotatedAt > 10_000)) return answer(400, { error: 'invalid_grant' });
+    presented.rotatedAt ??= now().getTime();
     return answer(200, tokens(issue()));
   }) as unknown as typeof globalThis.fetch;
   return { fetch, calls, setMode: (next: typeof mode) => { mode = next; } };
 }
 
 function setup(now = () => new Date()) {
-  const cognito = fakeCognito();
+  const cognito = fakeCognito(now);
   const session: SessionOptions = { domain: 'https://login.example.invalid', clientId: CLIENT, redirectUri: `${ORIGIN}/auth/callback`, origin: ORIGIN, key: async () => KEY, fetch: cognito.fetch, now };
   const app = buildApp({ store: new MemoryStore(), env: { AUTH_MODE: 'demo', CORS_ORIGINS: `${ORIGIN},https://d111111abcdef8.cloudfront.net` }, verifySession: async () => ({ subject: 's' }), session });
   apps.push(app);
@@ -78,6 +83,13 @@ describe('POST /v1/session: the code exchange', () => {
     expect(open(value!, KEY, CLIENT)).toMatchObject({ rt: 'rt-1' });
     expect(response.json()).not.toHaveProperty('refresh_token');
     expect(response.headers).toMatchObject({ 'access-control-allow-origin': ORIGIN, 'access-control-allow-credentials': 'true', 'cache-control': 'no-store' });
+  });
+  it('reads the cookie key before redeeming the code: an unreadable key spends no code', async () => {
+    const { cognito } = setup();
+    const app = buildApp({ store: new MemoryStore(), env: { AUTH_MODE: 'demo', CORS_ORIGINS: ORIGIN }, verifySession: async () => ({ subject: 's' }), session: { domain: 'https://login.example.invalid', clientId: CLIENT, redirectUri: `${ORIGIN}/auth/callback`, origin: ORIGIN, key: async () => { throw new Error('AccessDenied'); }, fetch: cognito.fetch } });
+    apps.push(app);
+    expectCode(await app.inject({ method: 'POST', url: '/v1/session', headers: browser, payload: { code: 'good-code', code_verifier: VERIFIER } }), 'internal_error');
+    expect(cognito.calls).toEqual([]);
   });
   it('refuses a bad code or verifier (400 sign_in_code_invalid) and malformed bodies (422) without setting a cookie', async () => {
     const { app, cognito } = setup();
@@ -120,10 +132,14 @@ describe('POST /v1/session/refresh', () => {
     for (const url of ['/v1/session', '/v1/session/logout']) expectCode(await app.inject({ method: 'POST', url, headers: { origin: 'https://evil.example', 'openfatture-csrf': '1', cookie: `${SESSION_COOKIE}=${cookie}` }, payload: { code: 'good-code', code_verifier: VERIFIER } }), 'csrf_check_failed');
     expect(cognito.calls).toHaveLength(1);
   });
-  it('a rotated-out token replayed (a copied cookie) gets 401, is revoked at Cognito, and the cookie is deleted', async () => {
-    const { app, cognito } = setup();
+  it('a rotated-out token replayed after the 10-second grace (a copied cookie) gets 401, is revoked at Cognito, and the cookie is deleted', async () => {
+    let clock = new Date('2026-12-07T10:00:00Z');
+    const { app, cognito } = setup(() => clock);
     const first = await signIn(app);
     expect((await refresh(app, first)).statusCode).toBe(200);
+    // Within the grace period (a second tab, a lost response) the old token still works, as at Cognito.
+    expect((await refresh(app, first)).statusCode).toBe(200);
+    clock = new Date('2026-12-07T10:00:11Z');
     const replay = await refresh(app, first);
     expectCode(replay, 'session_expired');
     expect(cookieOf(replay).header).toMatch(/^__Host-of_rt=; Max-Age=0; Path=\/; HttpOnly; Secure; SameSite=Strict$/);
@@ -143,8 +159,12 @@ describe('POST /v1/session/refresh', () => {
     const down = await refresh(app, cookie);
     expectCode(down, 'service_unavailable');
     expect([down.headers['retry-after'], down.headers['set-cookie']]).toEqual(['5', undefined]);
-    cognito.setMode('error');
-    expectCode(await refresh(app, cookie), 'service_unavailable');
+    for (const mode of ['error', 'waf', 'throttled'] as const) {
+      cognito.setMode(mode);
+      const response = await refresh(app, cookie);
+      expectCode(response, 'service_unavailable');
+      expect(response.headers['set-cookie']).toBeUndefined();
+    }
     cognito.setMode('misconfigured');
     expect((await refresh(app, cookie)).headers['set-cookie']).toBeUndefined();
     expectCode(await refresh(app, cookie), 'internal_error');
@@ -165,12 +185,12 @@ describe('POST /v1/session/logout', () => {
     const again = await app.inject({ method: 'POST', url: '/v1/session/logout', headers: browser });
     expect([again.statusCode, cookieOf(again).value]).toEqual([204, '']);
   });
-  it('still deletes the cookie when Cognito cannot revoke', async () => {
+  it('signs out (204, cookie deleted) also when Cognito cannot revoke', async () => {
     const { app, cognito } = setup();
     const cookie = await signIn(app);
     cognito.setMode('down');
     const response = await app.inject({ method: 'POST', url: '/v1/session/logout', headers: { ...browser, cookie: `${SESSION_COOKIE}=${cookie}` } });
-    expectCode(response, 'service_unavailable');
+    expect(response.statusCode).toBe(204);
     expect(cookieOf(response).header).toMatch(/^__Host-of_rt=; Max-Age=0;/);
   });
 });

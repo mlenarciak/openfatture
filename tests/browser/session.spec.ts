@@ -75,6 +75,30 @@ test('PKCE sign-in through the token handler; a reload, a new tab and a two-hour
   expect(errors).toEqual([]);
 });
 
+test('an account without a company gets the access-pending page and signs out from there; a session the server ends sends the workspace to the sign-in page', async ({ page, context }) => {
+  await cognitoConfig(context);
+  await context.route('**/api/companies', route => route.fulfill({ json: [] }));
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Continua con il tuo account' }).click();
+  await expect(page.getByText('Il tuo account è pronto. Manca il tuo spazio.')).toBeVisible();
+  await page.getByRole('button', { name: 'Esci dall’account' }).click();
+  await landing(page);
+  expect((await context.cookies()).some(item => item.name === '__Host-of_rt')).toBe(false);
+
+  // Signed in to the workspace, then the session ends on the server (the cookie is gone): the next refresh is a 401.
+  await context.unroute('**/api/companies');
+  await page.clock.install();
+  await page.goto('/login');
+  await page.getByRole('button', { name: 'Continua con il tuo account' }).click();
+  await workspace(page);
+  await context.clearCookies({ name: '__Host-of_rt' });
+  await page.clock.fastForward('00:15:00');
+  await expect(page).toHaveURL(`${origin}/login`);
+  await expect(page.getByRole('status').filter({ hasText: 'La sessione è terminata' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('La sessione è terminata')).toHaveCount(0);
+});
+
 test('the refresh route answers only the app: 403 without the CSRF header or from another origin', async ({ request }) => {
   for (const headers of [{ origin }, { origin: 'https://evil.example', 'openfatture-csrf': '1' }, { 'openfatture-csrf': '1' }]) {
     const response = await request.post('/v1/session/refresh', { headers });

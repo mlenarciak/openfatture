@@ -94,7 +94,7 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   assert.equal(acl.Properties.Scope, 'REGIONAL');
   assert.deepEqual(acl.Properties.DefaultAction, { Allow: {} });
   const rules = acl.Properties.Rules as any[];
-  assert.deepEqual(rules.map(rule => [rule.Priority, rule.Name]), [[0, 'aws-ip-reputation'], [1, 'session-per-ip'], [2, 'api-per-ip'], [3, 'fatturapa-per-ip'], [4, 'body-too-large'], [5, 'cognito-per-ip']]);
+  assert.deepEqual(rules.map(rule => [rule.Priority, rule.Name]), [[0, 'aws-ip-reputation'], [1, 'session-per-ip'], [2, 'api-per-ip'], [3, 'fatturapa-per-ip'], [4, 'body-too-large'], [5, 'cognito-per-ip'], [6, 'sign-in-per-ip']]);
   assert.deepEqual(rules[0].Statement, { ManagedRuleGroupStatement: { VendorName: 'AWS', Name: 'AWSManagedRulesAmazonIpReputationList' } });
   assert.deepEqual(rules[0].OverrideAction, { None: {} });
   const session = rules[1].Statement.RateBasedStatement;
@@ -134,7 +134,7 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   assert.ok(size.test('0006000000') && !size.test('6e6') && !size.test('-6000000'));
   const response = tooLarge.Action.Block.CustomResponse;
   assert.equal(response.ResponseCode, 413);
-  assert.deepEqual(Object.fromEntries(response.ResponseHeaders.map((h: any) => [h.Name, h.Value])), { 'Cache-Control': 'no-store', 'Content-Language': 'en', 'OpenFatture-Version': '2026-12-01', 'Access-Control-Allow-Origin': 'https://openfatture.it', Vary: 'Origin' });
+  assert.deepEqual(Object.fromEntries(response.ResponseHeaders.map((h: any) => [h.Name, h.Value])), { 'Cache-Control': 'no-store', 'Content-Language': 'en', 'OpenFatture-Version': '2026-12-01', 'Access-Control-Allow-Origin': 'https://openfatture.it', 'Access-Control-Allow-Credentials': 'true', Vary: 'Origin' });
   const body = acl.Properties.CustomResponseBodies[response.CustomResponseBodyKey];
   assert.equal(body.ContentType, 'APPLICATION_JSON');
   assert.deepEqual(JSON.parse(body.Content), { type: 'https://openfatture.com/docs/errors/payload_too_large', title: PROBLEM_CATALOG.payload_too_large.title.en, status: 413, detail: PROBLEM_CATALOG.payload_too_large.detail.en, code: 'payload_too_large', request_id: '${awswaf:request_id:}', retryable: false });
@@ -144,11 +144,24 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   assert.deepEqual([cognito.Limit, cognito.EvaluationWindowSec, cognito.AggregateKeyType, rules[5].Action], [EDGE_RATE_LIMITS.cognitoPerIp, 300, 'IP', { Block: {} }]);
   assert.equal(cognito.Limit, 100);
   const [forwarded, except] = cognito.ScopeDownStatement.AndStatement.Statements;
-  const token = except.NotStatement.Statement.RegexMatchStatement;
-  assert.deepEqual([token.FieldToMatch, token.TextTransformations.map((t: any) => t.Type)], [{ UriPath: {} }, ['URL_DECODE', 'NORMALIZE_PATH_WIN', 'LOWERCASE']]);
-  const tokenPattern = new RegExp(token.RegexString);
-  for (const uri of ['/oauth2/token', '/oauth2/revoke', '/OAuth2/Token', '/oauth2/./token']) assert.ok(tokenPattern.test(wafPath(uri)), uri);
-  for (const uri of ['/oauth2/authorize', '/login', '/oauth2/token/x', '/signup', '/oauth2/userInfo', '/oauth2/tokens']) assert.ok(!tokenPattern.test(wafPath(uri)), uri);
+  // Exempt only the exact token and revocation paths, raw (a variant spelling stays counted), on the managed-login host,
+  // and never a user pool API call: those name the operation in X-Amz-Target and ignore the path.
+  const [path, host, noTarget] = except.NotStatement.Statement.AndStatement.Statements;
+  assert.deepEqual([path.RegexMatchStatement.FieldToMatch, path.RegexMatchStatement.TextTransformations], [{ UriPath: {} }, [{ Priority: 0, Type: 'NONE' }]]);
+  const tokenPattern = new RegExp(path.RegexMatchStatement.RegexString);
+  for (const uri of ['/oauth2/token', '/oauth2/revoke']) assert.ok(tokenPattern.test(uri), uri);
+  for (const uri of ['/OAuth2/Token', '/oauth2/./token', '/x/../oauth2/token', '/oauth2//token', '/oauth2/authorize', '/login', '/oauth2/token/x', '/signup', '/oauth2/userInfo', '/oauth2/tokens', '/']) assert.ok(!tokenPattern.test(uri), uri);
+  assert.deepEqual(host.ByteMatchStatement, { FieldToMatch: { SingleHeader: { Name: 'host' } }, PositionalConstraint: 'ENDS_WITH', SearchString: '.amazoncognito.com', TextTransformations: [{ Priority: 0, Type: 'LOWERCASE' }] });
+  assert.deepEqual(noTarget.NotStatement.Statement.SizeConstraintStatement, { FieldToMatch: { SingleHeader: { Name: 'x-amz-target' } }, ComparisonOperator: 'GT', Size: 0, TextTransformations: [{ Priority: 0, Type: 'NONE' }] });
+  // PR-19: each sign-in costs a pool call from the API's shared addresses, so sign-ins have their own per-IP budget.
+  const signIn = rules[6].Statement.RateBasedStatement;
+  assert.deepEqual([signIn.Limit, signIn.EvaluationWindowSec, signIn.AggregateKeyType, rules[6].Action], [20, 300, 'IP', { Block: {} }]);
+  const [method, signInPath] = signIn.ScopeDownStatement.AndStatement.Statements;
+  assert.deepEqual([method.ByteMatchStatement.FieldToMatch, method.ByteMatchStatement.PositionalConstraint, method.ByteMatchStatement.SearchString], [{ Method: {} }, 'EXACTLY', 'POST']);
+  assert.deepEqual(signInPath.RegexMatchStatement.TextTransformations, transformations);
+  const signInPattern = new RegExp(signInPath.RegexMatchStatement.RegexString);
+  for (const uri of ['/v1/session', '/prod/v1/session', '/v1/./Session', '/v1/session/']) assert.ok(signInPattern.test(wafPath(uri)), uri);
+  for (const uri of ['/v1/session/refresh', '/v1/session/logout', '/v1/sessions', '/v1/me']) assert.ok(!signInPattern.test(wafPath(uri)), uri);
   const [marker, ...byteMatches] = forwarded.OrStatement.Statements;
   assert.deepEqual(marker, { SizeConstraintStatement: { FieldToMatch: { SingleHeader: { Name: 'x-amzn-cognito-client-id' } }, ComparisonOperator: 'GT', Size: 0, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } });
   const matches = byteMatches.map((statement: any) => statement.ByteMatchStatement);
@@ -176,6 +189,7 @@ test('API Gateway answers its own errors as English problem+json, and the templa
     assert.deepEqual(body, { type: `https://openfatture.com/docs/errors/${problem.code}`, title: PROBLEM_CATALOG[problem.code].title.en, status: PROBLEM_CATALOG[problem.code].status, detail: PROBLEM_CATALOG[problem.code].detail.en, code: problem.code, request_id: '$context.requestId', retryable: PROBLEM_CATALOG[problem.code].retryable });
     assert.equal(response.ResponseParameters['gatewayresponse.header.Content-Type'], "'application/problem+json'");
     assert.equal(response.ResponseParameters['gatewayresponse.header.Access-Control-Allow-Origin'], "'https://openfatture.it'");
+    assert.equal(response.ResponseParameters['gatewayresponse.header.Access-Control-Allow-Credentials'], "'true'");
     assert.equal(response.ResponseParameters['gatewayresponse.header.OpenFatture-Version'], "'2026-12-01'");
     assert.equal(response.ResponseParameters['gatewayresponse.header.Content-Language'], "'en'");
     assert.equal(response.ResponseParameters['gatewayresponse.header.Access-Control-Expose-Headers'], "'Retry-After, OpenFatture-Version'");

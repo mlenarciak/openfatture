@@ -194,7 +194,7 @@ export class ApplicationStack extends Stack {
     // Losing or rotating it signs every browser out, nothing more, so it is not retained.
     const sessionCookieKey = new secretsmanager.Secret(this, 'SessionCookieKey', {
       secretName: `openfatture/${stage}/session-cookie-key`,
-      description: 'OpenFatture session token handler: encrypts the refresh-token cookie (ADR-0020). Read by the API function only.',
+      description: 'OpenFatture session token handler: encrypts the refresh-token cookie (ADR-0020). Granted to the API function only.',
       generateSecretString: { passwordLength: 64, excludePunctuation: true, includeSpace: false },
     });
     // Keep log-group names generated (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (data-stack.ts).

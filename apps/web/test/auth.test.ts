@@ -79,15 +79,19 @@ describe('public entry and isolated demo session', () => {
     expect(auth.isPublicDemo()).toBe(false);
   });
 
-  it('the sign-in page leaves the demo and does not sign in silently', async () => {
+  it('the sign-in page leaves the demo; with a session cookie it opens the workspace instead', async () => {
     storage.setItem('openfatture.public-demo', 'true');
-    local.setItem(HINT, '1');
     locationMock.pathname = '/login';
-    const auth = await import('../src/auth');
+    let auth = await import('../src/auth');
     await auth.loadConfig();
-    expect(auth.authenticated()).toBe(false);
-    expect(auth.isPublicDemo()).toBe(false);
-    expect(sessionCalls()).toEqual([]);
+    expect([auth.authenticated(), auth.isPublicDemo(), sessionCalls()]).toEqual([false, false, []]);
+    vi.resetModules();
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('access-1'));
+    auth = await import('../src/auth');
+    await auth.loadConfig();
+    expect(auth.getToken()).toBe('access-1');
+    expect(history.replaceState).toHaveBeenLastCalledWith(null, '', '/');
   });
 });
 
@@ -137,13 +141,16 @@ describe('Cognito PKCE sign-in through the session token handler', () => {
     expect(storage.getItem('openfatture.pkce')).toBeNull();
   });
 
-  it('a refused code is a sign-in failure, without a session', async () => {
+  it.each([
+    [400, 'sign_in_code_invalid', 'Questo accesso non è più valido'],
+    [503, 'service_unavailable', 'Il servizio di accesso non risponde'],
+  ] as const)('a %s on the code exchange is a sign-in failure, without a session', async (status, code, message) => {
     storage.setItem('openfatture.pkce', JSON.stringify({ verifier: 'verifier', state: 'expected', createdAt: Date.now() }));
     locationMock.pathname = '/auth/callback';
     locationMock.search = '?code=code&state=expected';
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(problem(400, 'sign_in_code_invalid'));
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(problem(status, code));
     const auth = await import('../src/auth');
-    await expect(auth.loadConfig()).rejects.toThrow('Impossibile completare l’accesso');
+    await expect(auth.loadConfig()).rejects.toThrow(message);
     expect([auth.authenticated(), local.getItem(HINT)]).toEqual([false, null]);
   });
 });
@@ -182,7 +189,7 @@ describe('the session survives reloads, new tabs and idle time (UX-07)', () => {
     expect(sessionCalls()).toHaveLength(3);
   });
 
-  it('a 401 on refresh signs out and tells the screens; an outage keeps the tokens and retries', async () => {
+  it('an outage keeps the tokens and retries (first within the rotation grace); a 401 then ends the session and the sign-in page says so', async () => {
     vi.useFakeTimers({ now: new Date('2026-12-07T10:00:00Z') });
     local.setItem(HINT, '1');
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('access-1'));
@@ -190,13 +197,46 @@ describe('the session survives reloads, new tabs and idle time (UX-07)', () => {
     await auth.loadConfig();
     const listener = vi.fn();
     auth.subscribeAuth(listener);
-    fetchMock.mockResolvedValueOnce(problem(503, 'service_unavailable'));
+    fetchMock.mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce(problem(503, 'service_unavailable'));
     await vi.advanceTimersByTimeAsync(840_000);
-    expect([auth.authenticated(), auth.getToken(), listener.mock.calls.length]).toEqual([true, 'access-1', 0]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect([auth.authenticated(), auth.getToken(), listener.mock.calls.length, sessionCalls().length]).toEqual([true, 'access-1', 0, 3]);
     fetchMock.mockResolvedValueOnce(problem(401, 'session_expired'));
     await vi.advanceTimersByTimeAsync(30_000);
     expect([auth.authenticated(), auth.getToken(), local.getItem(HINT)]).toEqual([false, undefined, null]);
     expect(listener).toHaveBeenCalledTimes(1);
+    expect(locationMock.assign).toHaveBeenLastCalledWith('/login');
+    expect([auth.consumeSessionEnded(), auth.consumeSessionEnded()]).toEqual([true, false]);
+  });
+
+  it('an outage at start-up retries while the browser holds a session, and signs in once the API answers', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-07T10:00:00Z') });
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(problem(503, 'service_unavailable'));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    expect(auth.authenticated()).toBe(false);
+    fetchMock.mockResolvedValueOnce(session('access-1'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(auth.getToken()).toBe('access-1');
+    expect(locationMock.assign).not.toHaveBeenCalled();
+  });
+
+  it('a refresh in flight when the session ends (here or in another tab) changes nothing', async () => {
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('access-1'));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    let answer!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { answer = resolve; }));
+    const inFlight = auth.refresh();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const signedOut = auth.signOut();
+    answer(session('access-2'));
+    await Promise.all([inFlight, signedOut]);
+    expect([auth.authenticated(), auth.getToken(), local.getItem(HINT)]).toEqual([false, undefined, null]);
+    expect(sessionCalls().map(([url]) => url.split('/v1')[1])).toEqual(['/session/refresh', '/session/refresh', '/session/logout']);
   });
 
   it('follows a sign-out and a sign-in in another tab', async () => {
