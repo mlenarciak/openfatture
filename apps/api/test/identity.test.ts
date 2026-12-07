@@ -1,0 +1,206 @@
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import type { CustomMessageTriggerEvent, PreSignUpTriggerEvent } from 'aws-lambda';
+import { describe, expect, it, vi } from 'vitest';
+import { customMessage } from '../src/identity/custom-message.js';
+import disposableDomains from '../src/identity/disposable-domains.json';
+import { generateInviteCode, INVITE_CODE_ALPHABET, inviteCodeHash, normaliseInviteCode } from '../src/identity/invite-codes.js';
+import { EMAILS, MESSAGE_LOCALES, normaliseLocale, SIGN_UP_REJECTIONS } from '../src/identity/messages.js';
+import { isDisposableDomain, noActivationLinks, preSignUp, signUpGate, SignUpRejected, type PreSignUpDeps } from '../src/identity/pre-sign-up.js';
+import { consumeInviteCodeUpdate, dynamoInviteCodes, inviteCodeItem, inviteCodeKey } from '../src/repo/invite-codes.js';
+
+// Synthetic addresses on reserved (example.*) and listed disposable domains only.
+const NOW = new Date('2026-12-07T10:00:00Z');
+const CODE = 'K7QF-3MZD-9WXA';
+
+function signUp(overrides: { source?: string; email?: string; locale?: string; clientMetadata?: Record<string, string>; validationData?: Record<string, string> } = {}): PreSignUpTriggerEvent {
+  return {
+    version: '1', region: 'eu-south-1', userPoolId: 'eu-south-1_Example', userName: 'b3c1d2e4-0000-4000-8000-000000000001',
+    callerContext: { awsSdkVersion: 'aws-sdk-js-3', clientId: 'exampleclient0000000000001' },
+    triggerSource: (overrides.source ?? 'PreSignUp_SignUp') as PreSignUpTriggerEvent['triggerSource'],
+    request: {
+      userAttributes: { email: overrides.email ?? 'Test.User@Example.com', ...(overrides.locale ? { locale: overrides.locale } : {}) },
+      ...(overrides.validationData ? { validationData: overrides.validationData } : {}),
+      ...(overrides.clientMetadata ? { clientMetadata: overrides.clientMetadata } : {}),
+    },
+    response: { autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false },
+  } as PreSignUpTriggerEvent;
+}
+function deps(overrides: Partial<PreSignUpDeps> = {}) {
+  const consumed: string[] = [];
+  const value: PreSignUpDeps = {
+    gate: 'invite', now: () => NOW, resolveActivationLink: noActivationLinks,
+    consumeInviteCode: vi.fn(async (hash: string) => { consumed.push(hash); return hash === inviteCodeHash(normaliseInviteCode(CODE)!); }),
+    ...overrides,
+  };
+  return { deps: value, consumed };
+}
+async function rejection(promise: Promise<unknown>) {
+  const error = await promise.then(() => undefined, (caught: unknown) => caught);
+  expect(error).toBeInstanceOf(SignUpRejected);
+  return error as SignUpRejected;
+}
+
+describe('invite codes', () => {
+  it('are 12 Crockford base32 characters in three groups, from 60 random bits', () => {
+    expect(generateInviteCode(size => Buffer.alloc(size, 0xff))).toBe('ZZZZ-ZZZZ-ZZZZ');
+    expect(generateInviteCode(size => Buffer.from([...Array(size).keys()]))).toBe('0123-4567-89AB');
+    const code = generateInviteCode();
+    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect(new Set(INVITE_CODE_ALPHABET).size).toBe(32);
+  });
+  it('normalise case, spaces, hyphens and the O/I/L look-alikes, and refuse anything else', () => {
+    for (const typed of ['k7qf-3mzd-9wxa', ' K7QF 3MZD 9WXA ', 'K7QF3MZD9WXA']) expect(normaliseInviteCode(typed)).toBe('K7QF3MZD9WXA');
+    expect(normaliseInviteCode('ABCD-OOII-LLUX')).toBeUndefined();
+    expect(normaliseInviteCode('ABCD-OOII-LL11')).toBe('ABCD00111111');
+    for (const bad of [undefined, 42, '', 'K7QF-3MZD', 'K7QF-3MZD-9WXA-1', 'K7QF-3MZD-9WX!', 'x'.repeat(65)]) expect(normaliseInviteCode(bad)).toBeUndefined();
+  });
+  it('are stored only as the sha256 of the normal form, under INVCODE#<sha256> / CODE, with uses, expiry and TTL', () => {
+    const hash = inviteCodeHash('K7QF3MZD9WXA');
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(inviteCodeKey(hash)).toEqual({ pk: `INVCODE#${hash}`, sk: 'CODE' });
+    const item = inviteCodeItem({ code: 'k7qf-3mzd-9wxa', uses: 2, expiresAt: new Date('2027-01-06T10:00:00Z'), now: NOW, label: 'pilot-wave-1' });
+    expect(item).toEqual({ pk: `INVCODE#${hash}`, sk: 'CODE', object: 'invite_code', uses_left: 2, expires_at: 1_799_229_600, ttl: 1_799_229_600 + 30 * 86_400, created_at: '2026-12-07T10:00:00.000Z', label: 'pilot-wave-1' });
+    expect(JSON.stringify(item)).not.toContain('K7QF');
+    expect(() => inviteCodeItem({ code: 'nope', uses: 1, expiresAt: NOW, now: NOW })).toThrow(/not an invite code/);
+    for (const uses of [0, 101, 1.5]) expect(() => inviteCodeItem({ code: CODE, uses, expiresAt: new Date('2027-01-01'), now: NOW })).toThrow(/uses/);
+    expect(() => inviteCodeItem({ code: CODE, uses: 1, expiresAt: NOW, now: NOW })).toThrow(/future/);
+    for (const label of ['Mario Rossi', 'mario@example.com', '', 'x'.repeat(41)]) expect(() => inviteCodeItem({ code: CODE, uses: 1, expiresAt: new Date('2027-01-01'), now: NOW, label })).toThrow(/label/);
+  });
+  it('lose one use by a conditional decrement that refuses unknown, used-up and expired codes', () => {
+    expect(consumeInviteCodeUpdate('ab'.repeat(32), NOW)).toEqual({
+      Key: { pk: { S: `INVCODE#${'ab'.repeat(32)}` }, sk: { S: 'CODE' } },
+      UpdateExpression: 'SET uses_left = uses_left - :one, last_used_at = :used',
+      ConditionExpression: 'uses_left >= :one AND expires_at > :now',
+      ExpressionAttributeValues: { ':one': { N: '1' }, ':now': { N: '1796637600' }, ':used': { S: '2026-12-07T10:00:00.000Z' } },
+    });
+  });
+  it('map a failed condition to false and let every other DynamoDB error through', async () => {
+    const send = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new ConditionalCheckFailedException({ message: 'failed', $metadata: {} })).mockRejectedValueOnce(Object.assign(new Error('throttled'), { name: 'ProvisionedThroughputExceededException' }));
+    const consume = dynamoInviteCodes('Ledger', { send } as never);
+    await expect(consume('ab'.repeat(32), NOW)).resolves.toBe(true);
+    expect(send.mock.calls[0]![0].input).toMatchObject({ TableName: 'Ledger', ConditionExpression: 'uses_left >= :one AND expires_at > :now' });
+    await expect(consume('ab'.repeat(32), NOW)).resolves.toBe(false);
+    await expect(consume('ab'.repeat(32), NOW)).rejects.toThrow('throttled');
+  });
+});
+
+describe('pre-sign-up trigger', () => {
+  it('refuses a sign-up without a code, in the user locale or in both languages', async () => {
+    const { deps: d } = deps();
+    expect((await rejection(preSignUp(signUp({ locale: 'it-IT' }), d))).message).toBe(`[invite_required] ${SIGN_UP_REJECTIONS.invite_required.it}`);
+    expect((await rejection(preSignUp(signUp({ locale: 'en_GB' }), d))).message).toBe(`[invite_required] ${SIGN_UP_REJECTIONS.invite_required.en}`);
+    expect((await rejection(preSignUp(signUp({ clientMetadata: { locale: 'en', invite_code: '' } }), d))).code).toBe('invite_required');
+    expect((await rejection(preSignUp(signUp(), d))).message).toBe(`[invite_required] ${SIGN_UP_REJECTIONS.invite_required.it} / ${SIGN_UP_REJECTIONS.invite_required.en}`);
+    expect(d.consumeInviteCode).not.toHaveBeenCalled();
+  });
+  it('accepts a valid code from ClientMetadata or ValidationData and consumes one use of its hash', async () => {
+    const { deps: d, consumed } = deps();
+    const event = signUp({ clientMetadata: { invite_code: 'k7qf 3mzd 9wxa' } });
+    await expect(preSignUp(event, d)).resolves.toBe(event);
+    expect(event.response).toEqual({ autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false });
+    await preSignUp(signUp({ validationData: { invite_code: CODE } }), d);
+    expect(consumed).toEqual([inviteCodeHash('K7QF3MZD9WXA'), inviteCodeHash('K7QF3MZD9WXA')]);
+    expect(d.consumeInviteCode).toHaveBeenCalledWith(inviteCodeHash('K7QF3MZD9WXA'), NOW);
+  });
+  it('refuses an unknown, used-up or expired code, and a malformed one without a lookup', async () => {
+    const { deps: d } = deps();
+    expect((await rejection(preSignUp(signUp({ locale: 'en', clientMetadata: { invite_code: 'AAAA-BBBB-CCCC' } }), d))).message).toBe(`[invite_invalid] ${SIGN_UP_REJECTIONS.invite_invalid.en}`);
+    expect(d.consumeInviteCode).toHaveBeenCalledTimes(1);
+    expect((await rejection(preSignUp(signUp({ clientMetadata: { invite_code: 'not-a-code' } }), d))).code).toBe('invite_invalid');
+    expect(d.consumeInviteCode).toHaveBeenCalledTimes(1);
+  });
+  it('refuses disposable domains, subdomains included, before any code is consumed', async () => {
+    const { deps: d } = deps();
+    for (const email of ['someone@mailinator.com', 'someone@Sub.Mailinator.COM', 'someone@yopmail.com']) {
+      expect((await rejection(preSignUp(signUp({ email, clientMetadata: { invite_code: CODE } }), d))).code).toBe('email_disposable');
+    }
+    expect(d.consumeInviteCode).not.toHaveBeenCalled();
+    expect(isDisposableDomain('example.com')).toBe(false);
+    expect(isDisposableDomain('com')).toBe(false);
+    expect(isDisposableDomain('mailinator.com.')).toBe(true);
+    expect(disposableDomains.length).toBeGreaterThan(10_000);
+    for (const common of ['gmail.com', 'libero.it', 'virgilio.it', 'tiscali.it', 'outlook.it', 'icloud.com', 'pec.it', 'legalmail.it']) expect(isDisposableDomain(common), common).toBe(false);
+  });
+  it('lets administrator-created users through and refuses federated sign-ups', async () => {
+    const { deps: d } = deps();
+    await expect(preSignUp(signUp({ source: 'PreSignUp_AdminCreateUser' }), d)).resolves.toBeDefined();
+    expect((await rejection(preSignUp(signUp({ source: 'PreSignUp_ExternalProvider', clientMetadata: { invite_code: CODE } }), d))).code).toBe('sign_up_method_unavailable');
+    expect(d.consumeInviteCode).not.toHaveBeenCalled();
+  });
+  it('with the gate open, needs no code', async () => {
+    const { deps: d } = deps({ gate: 'open' });
+    await expect(preSignUp(signUp(), d)).resolves.toBeDefined();
+    expect(d.consumeInviteCode).not.toHaveBeenCalled();
+    expect(signUpGate('invite')).toBe('invite');
+    for (const value of [undefined, '', 'closed', 'OPEN']) expect(() => signUpGate(value)).toThrow(/SIGNUP_GATE/);
+  });
+  it('accepts an activation link instead of a code only from a platform_pilot issuer while the gate is closed', async () => {
+    const links: Record<string, { issuerPlatformPilot: boolean }> = { pilot: { issuerPlatformPilot: true }, other: { issuerPlatformPilot: false } };
+    const resolveActivationLink = async (token: string) => links[token];
+    const { deps: closed } = deps({ resolveActivationLink });
+    await expect(preSignUp(signUp({ clientMetadata: { activation_link: 'pilot' } }), closed)).resolves.toBeDefined();
+    expect((await rejection(preSignUp(signUp({ locale: 'it', clientMetadata: { activation_link: 'other', invite_code: CODE } }), closed))).message).toBe(`[activation_link_not_allowed] ${SIGN_UP_REJECTIONS.activation_link_not_allowed.it}`);
+    expect((await rejection(preSignUp(signUp({ clientMetadata: { activation_link: 'forged' } }), closed))).code).toBe('activation_link_invalid');
+    expect(closed.consumeInviteCode).not.toHaveBeenCalled();
+    const { deps: open } = deps({ gate: 'open', resolveActivationLink });
+    await expect(preSignUp(signUp({ clientMetadata: { activation_link: 'other' } }), open)).resolves.toBeDefined();
+    // No link is issued before PR-50: the production resolver refuses every token.
+    const { deps: production } = deps();
+    expect((await rejection(preSignUp(signUp({ clientMetadata: { activation_link: 'pilot' } }), production))).code).toBe('activation_link_invalid');
+  });
+});
+
+describe('locales and copy', () => {
+  it('normalise it/en tags and ignore other or malformed values', () => {
+    for (const [value, expected] of [['it', 'it'], ['it-IT', 'it'], ['IT_it', 'it'], ['en', 'en'], ['en-GB', 'en'], [' en_US ', 'en'], ['de-DE', undefined], ['italian', undefined], ['', undefined], ['e', undefined], [`it-${'x'.repeat(40)}`, undefined], [42, undefined]] as const) {
+      expect(normaliseLocale(value), String(value)).toBe(expected);
+    }
+  });
+  it('have every message and email in both languages', () => {
+    for (const texts of Object.values(SIGN_UP_REJECTIONS)) for (const locale of MESSAGE_LOCALES) expect(texts[locale].length).toBeGreaterThan(10);
+    for (const templates of Object.values(EMAILS)) {
+      for (const locale of MESSAGE_LOCALES) {
+        expect(templates[locale].subject.length).toBeLessThanOrEqual(140);
+        expect(templates[locale].lines.join(' ')).toContain('{code}');
+      }
+    }
+  });
+});
+
+function message(source: CustomMessageTriggerEvent['triggerSource'], attributes: Record<string, string> = {}, clientMetadata?: Record<string, string>): CustomMessageTriggerEvent {
+  return {
+    version: '1', region: 'eu-south-1', userPoolId: 'eu-south-1_Example', userName: 'b3c1d2e4-0000-4000-8000-000000000001',
+    callerContext: { awsSdkVersion: 'aws-sdk-js-3', clientId: 'exampleclient0000000000001' }, triggerSource: source,
+    request: { userAttributes: { email: 'test.user@example.com', ...attributes }, codeParameter: '{####}', linkParameter: '{##Click Here##}', usernameParameter: source === 'CustomMessage_AdminCreateUser' ? '{username}' : null, ...(clientMetadata ? { clientMetadata } : {}) },
+    response: { smsMessage: null, emailMessage: null, emailSubject: null },
+  } as CustomMessageTriggerEvent;
+}
+
+describe('custom-message trigger', () => {
+  it('writes the verification email in Italian when locale=it and by default, in English when locale=en', () => {
+    const it = customMessage(message('CustomMessage_SignUp', { locale: 'it' }));
+    expect(it.response.emailSubject).toBe(EMAILS.sign_up.it.subject);
+    expect(it.response.emailMessage).toContain('<html lang="it">');
+    expect(it.response.emailMessage).toContain('Il tuo codice per confermare l\'indirizzo e-mail è {####}.');
+    expect(customMessage(message('CustomMessage_SignUp')).response.emailSubject).toBe(EMAILS.sign_up.it.subject);
+    expect(customMessage(message('CustomMessage_SignUp', { locale: 'de' })).response.emailSubject).toBe(EMAILS.sign_up.it.subject);
+    const en = customMessage(message('CustomMessage_SignUp', { locale: 'en-GB' }));
+    expect(en.response.emailSubject).toBe('OpenFatture: your verification code');
+    expect(en.response.emailMessage).toContain('Your code to confirm your email address is {####}.');
+    expect(customMessage(message('CustomMessage_SignUp', {}, { locale: 'en' })).response.emailSubject).toBe(EMAILS.sign_up.en.subject);
+  });
+  it('covers every email Cognito sends with its placeholders', () => {
+    const kinds = { CustomMessage_SignUp: 'sign_up', CustomMessage_ResendCode: 'sign_up', CustomMessage_ForgotPassword: 'forgot_password', CustomMessage_UpdateUserAttribute: 'verify_email', CustomMessage_VerifyUserAttribute: 'verify_email', CustomMessage_Authentication: 'sign_in_code', CustomMessage_AdminCreateUser: 'admin_invitation' } as const;
+    for (const [source, kind] of Object.entries(kinds)) {
+      const event = customMessage(message(source as CustomMessageTriggerEvent['triggerSource'], { locale: 'en' }));
+      expect(event.response.emailSubject, source).toBe(EMAILS[kind].en.subject);
+      expect(event.response.emailMessage, source).toContain('{####}');
+      expect(event.response.smsMessage).toBeNull();
+    }
+    expect(customMessage(message('CustomMessage_AdminCreateUser')).response.emailMessage).toContain('{username}');
+  });
+  it('leaves an unknown trigger source untouched', () => {
+    const event = message('CustomMessage_Unknown' as CustomMessageTriggerEvent['triggerSource']);
+    expect(customMessage(event).response).toEqual({ smsMessage: null, emailMessage: null, emailSubject: null });
+  });
+});

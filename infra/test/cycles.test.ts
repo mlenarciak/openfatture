@@ -19,8 +19,9 @@ test('all production stacks synthesize without a cross-stack cycle and keep the 
   const { assembly, templates } = synthProfile();
   const graph = stackDependencies(assembly.manifest, templates);
   assert.deepEqual([...graph.keys()].sort(), ['Openfatture-prod-App', 'Openfatture-prod-Data', 'Openfatture-prod-Identity', 'Openfatture-prod-SdiTest']);
-  assert.deepEqual([...graph.get('Openfatture-prod-App')!], ['Openfatture-prod-Data']);
-  assert.deepEqual([...graph.get('Openfatture-prod-Identity')!], [], 'the mail identity references no other stack (PR-07)');
+  assert.deepEqual([...graph.get('Openfatture-prod-App')!].sort(), ['Openfatture-prod-Data', 'Openfatture-prod-Identity'], 'App reads UsersV2 and its client (PR-15)');
+  assert.deepEqual([...graph.get('Openfatture-prod-Identity')!], ['Openfatture-prod-Data'], 'Identity reads the Ledger and the DataKey (PR-15)');
+  assert.deepEqual([...graph.get('Openfatture-prod-Data')!], [], 'Data reads nothing');
   assert.equal(graph.get('Openfatture-prod-SdiTest')!.size, 0, 'the SdI TEST gateway stands alone');
   assert.deepEqual(dependencyProblems(graph), []);
 });
@@ -31,6 +32,14 @@ test('a Data → App reference fails the cycle test', () => {
   });
   assert.equal(found.length, 1);
   assert.match(found[0], /cross-stack cycle/);
+});
+
+test('an Identity → App reference fails the cycle test (the WAF association and the pool IDs live in App for this reason)', () => {
+  const found = problems(({ identity, application }) => {
+    new CfnOutput(identity!, 'BackReference', { value: (application.node.findChild('Web') as s3.Bucket).bucketName });
+  });
+  assert.ok(found.length >= 1);
+  assert.match(found.join('\n'), /cross-stack cycle|must not depend/);
 });
 
 test('the dependency check rejects reversed layers and cycles even without CDK references', () => {

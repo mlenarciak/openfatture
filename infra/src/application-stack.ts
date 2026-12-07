@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment } from 'aws-cdk-lib';
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack.js';
+import type { IdentityStack } from './identity-stack.js';
 import { deploymentCustomDomain, type CustomDomain } from './custom-domain.js';
 import { assertStackPrefix } from './log-groups.js';
 import { spaRouterCode } from './spa-router.js';
@@ -19,6 +20,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), browsing-topics=()';
 interface ApplicationStackProps extends StackProps {
   data: DataStack;
+  /** UsersV2 and WebClientV2 (PR-15): `/v1` verifies their tokens, and the edge ACL protects the pool. */
+  identity?: Required<Pick<IdentityStack, 'usersV2' | 'webClientV2'>>;
   stage: 'dev' | 'prod';
   multiTenant?: boolean;
   /** Anonymous, per-tab browser sandbox. Never enables anonymous API access. */
@@ -177,6 +180,8 @@ export class ApplicationStack extends Stack {
       environment: {
         NODE_ENV: 'production', AUTH_MODE: 'cognito', TABLE_NAME: data.table.tableName,
         COGNITO_USER_POOL_ID: data.userPool.userPoolId, COGNITO_CLIENT_ID: client.userPoolClientId,
+        // /v1 sessions: UsersV2 where the stage has it (apps/api/src/auth.ts); /api keeps the legacy pool until PR-57.
+        ...(props.identity ? { COGNITO_V2_USER_POOL_ID: props.identity.usersV2.userPoolId, COGNITO_V2_CLIENT_ID: props.identity.webClientV2.userPoolClientId } : {}),
         ARTIFACTS_BUCKET: data.artifacts.bucketName, OUTBOX_QUEUE_URL: data.outbox.queueUrl,
         CORS_ORIGINS: webOrigins.join(','), MULTI_TENANT: String(multiTenant),
         ...(props.sdiOperatorTenantId && props.sdiOperatorReadiness ? { SDI_OPERATOR_TENANT_ID: props.sdiOperatorTenantId, SDI_OPERATOR_READINESS_JSON: JSON.stringify(props.sdiOperatorReadiness) } : {}),
@@ -204,6 +209,8 @@ export class ApplicationStack extends Stack {
     api.addRoutes({ path: '/api/{proxy+}', methods: [apigw.HttpMethod.ANY], integration, authorizer: jwt, authorizationScopes: ['openid'] });
     // The public /v1 REST API at api.<domain>, behind the regional WAF ACL (PR-10). Same Lambda, same CORS origins.
     const apiV1 = publicApi(this, { stage, handler: apiFunction, encryptionKey: data.encryptionKey, webOrigin: webUrl, ...(customDomain && zone ? { domain: { apiHost: `api.${customDomain.domainName}`, zone } } : {}) });
+    // The same edge ACL protects UsersV2 (SEC-05). The association lives here, referencing Identity: no cycle (ARCH-01).
+    if (props.identity) new wafv2.CfnWebACLAssociation(this, 'EdgeUsersV2Association', { resourceArn: props.identity.usersV2.userPoolArn, webAclArn: apiV1.acl.attrArn });
     const accessLogs = new logs.LogGroup(this, 'AccessLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     new apigw.HttpStage(this, 'ApiStage', {
       httpApi: api, stageName: '$default', autoDeploy: true,

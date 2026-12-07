@@ -41,9 +41,10 @@ export function buildApp(options: AppOptions = {}) {
   const multiTenant = z.enum(['true', 'false']).default('true').parse(env.MULTI_TENANT) === 'true';
   const pinnedCompanyId = multiTenant ? undefined : validCompanyId.parse(env.SELF_HOSTED_COMPANY_ID);
   // An injected legacy authenticator (tests) defers the /v1 verifier, so its environment needs no pool settings.
+  // /v1 verifies UsersV2 tokens where the stage has that pool; /api keeps the legacy pool of its JWT authorizer.
   let lazyVerifier: VerifySession | undefined;
   const verifySession: VerifySession = options.verifySession ?? (options.authenticate ? token => (lazyVerifier ??= sessionVerifier(env))(token) : sessionVerifier(env));
-  const authenticate = options.authenticate ?? authenticator(env, verifySession);
+  const authenticate = options.authenticate ?? authenticator(env);
   if (!options.store && (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) && !env.TABLE_NAME) throw new Error('TABLE_NAME is required in production');
   const store = options.store ?? (env.TABLE_NAME ? new DynamoStore(env.TABLE_NAME) : new LocalStore(env.DATA_FILE ?? '.data/openfatture.json'));
   const now = options.now ?? (() => new Date());

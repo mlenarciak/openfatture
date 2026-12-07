@@ -34,7 +34,7 @@ export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
   { id: 'OutboxDeadLetters', stack: 'Data', type: 'AWS::SQS::Queue', deployedLogicalId: 'OutboxDeadLettersA73F12D9' },
   { id: 'Users', stack: 'Data', type: 'AWS::Cognito::UserPool', deployedLogicalId: 'Users0A0EEA89' },
   { id: 'SesIdentity', stack: 'Identity', type: 'AWS::SES::EmailIdentity', deployedLogicalId: 'SesIdentity3ED17C37' },
-  { id: 'UsersV2', stack: 'Identity', type: 'AWS::Cognito::UserPool', plannedIn: 'PR-15' },
+  { id: 'UsersV2', stack: 'Identity', type: 'AWS::Cognito::UserPool', deployedLogicalId: 'UsersV2ECFEBCAE' },
   { id: 'Workspace', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Workspace2F8C78CC' },
   { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'FiscalArchiveF2BE8571', grantsNeedOwner: true },
   { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Backups9A29A52D' },

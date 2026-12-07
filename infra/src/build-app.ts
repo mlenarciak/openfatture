@@ -1,6 +1,7 @@
 import { Tags, type App, type Environment, type aws_ecs as ecs, type aws_lambda as lambda } from 'aws-cdk-lib';
 import { DataStack } from './data-stack.js';
 import { IdentityStack } from './identity-stack.js';
+import { deploymentIdentity } from './identity-config.js';
 import { deploymentMail } from './mail-config.js';
 import { ApplicationStack } from './application-stack.js';
 import { deploymentFeatures, publicDemoFeature } from './features.js';
@@ -14,12 +15,16 @@ import { deploymentAlarmEmail, deploymentExpiryChecks } from './ops-context.js';
 export interface BuildOverrides {
   apiCode?: lambda.Code;
   opsCode?: lambda.Code;
+  /** The UsersV2 trigger functions (apps/api/src/identity). */
+  triggerCode?: lambda.Code;
   webDirectory?: string;
   docsDirectory?: string;
   docsCspAllowlist?: string;
   sdiContainerImage?: ecs.ContainerImage;
   /** The environment the prod profile's private values are read from (default process.env). */
   profileEnv?: NodeJS.ProcessEnv;
+  /** Tests only: a modified copy of infra/deploy/prod.context.json. */
+  profileFile?: string;
 }
 
 /**
@@ -30,7 +35,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   const context = (name: string) => app.node.tryGetContext(name);
   const stage = context('stage') ?? 'dev';
   if (!['dev', 'prod'].includes(stage)) throw new Error('stage must be dev or prod');
-  assertProfileContext(stage, context, overrides.profileEnv);
+  assertProfileContext(stage, context, overrides.profileEnv, overrides.profileFile);
   const features = deploymentFeatures(context('multiTenant'), context('selfHostedCompanyId'));
   const publicDemo = publicDemoFeature(context('publicDemo'));
   const customDomain = deploymentCustomDomain(context('domainName'), context('hostedZoneId'), context('certificateArn'));
@@ -43,10 +48,15 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   // Workspace accepts presigned POST uploads from the canonical web origin only (no CORS rule without a custom domain).
   const webOrigin = customDomain && `https://${customDomain.domainName}`;
   const data = new DataStack(app, `Openfatture-${stage}-Data`, { env, stage, webOrigin, terminationProtection: stage === 'prod', description: 'Openfatture retained company data and identities' });
-  // Identity references no other stack yet (PR-15 adds Data reads); App and Data never reference Identity's mail resources.
-  const identity = mail ? new IdentityStack(app, `Openfatture-${stage}-Identity`, { env, stage, mail, terminationProtection: stage === 'prod', description: 'Openfatture sending identity: SES domain, DKIM, MAIL FROM, configuration set, SPF and DMARC' }) : undefined;
+  // Identity reads Data (the Ledger, the DataKey); App reads Identity (UsersV2 and its client). Data never reads either.
+  // A mail domain requires the custom domain, so the pool's web origin always exists.
+  const pool = deploymentIdentity(context, stage, Boolean(mail));
+  const identity = mail && pool && webOrigin ? new IdentityStack(app, `Openfatture-${stage}-Identity`, {
+    env, stage, mail, data, webOrigin, identity: pool, triggerCode: overrides.triggerCode,
+    terminationProtection: stage === 'prod', description: 'Openfatture identity: SES sending identity, DKIM, MAIL FROM, SPF and DMARC; user pool UsersV2, its triggers, app client and managed login',
+  }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
-    env, data, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
+    env, data, identity: identity?.usersV2 && identity.webClientV2 ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2 } : undefined, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
     apiCode: overrides.apiCode, opsCode: overrides.opsCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,
     terminationProtection: stage === 'prod', description: 'Openfatture web application and protected API',
   });

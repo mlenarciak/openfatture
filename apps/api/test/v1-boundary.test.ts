@@ -88,28 +88,28 @@ describe('the current-pool session verifier (AUTH_MODE=cognito)', () => {
     })}`;
     return `${body}.${sign('sha256', Buffer.from(body), key).toString('base64url')}`;
   }
-  function cognitoApp() {
-    // The real verifier from sessionVerifier(env), with its JWKS preloaded instead of fetched.
+  function cognitoApp(extra: Record<string, string> = {}) {
+    // The real verifiers from sessionVerifier(env) and legacySessionVerifier(env), with their JWKS preloaded instead of fetched.
     const create = CognitoJwtVerifier.create.bind(CognitoJwtVerifier);
     const spy = vi.spyOn(CognitoJwtVerifier, 'create').mockImplementation(((...args: Parameters<typeof create>) => {
       const verifier = create(...args);
-      (verifier as unknown as { cacheJwks: (jwks: unknown, userPoolId: string) => void }).cacheJwks({ keys: [jwk] }, POOL);
+      (verifier as unknown as { cacheJwks: (jwks: unknown, userPoolId: string) => void }).cacheJwks({ keys: [jwk] }, (args[0] as unknown as { userPoolId: string }).userPoolId);
       return verifier;
     }) as typeof create);
-    const app = buildApp({ store: new MemoryStore(), env: { AUTH_MODE: 'cognito', COGNITO_USER_POOL_ID: POOL, COGNITO_CLIENT_ID: CLIENT } });
+    const app = buildApp({ store: new MemoryStore(), env: { AUTH_MODE: 'cognito', COGNITO_USER_POOL_ID: POOL, COGNITO_CLIENT_ID: CLIENT, ...extra } });
     apps.push(app);
     expect(spy).toHaveBeenCalledWith({ userPoolId: POOL, clientId: CLIENT, tokenUse: 'access', scope: 'openid' });
-    return app;
+    return { app, spy };
   }
   const me = (app: FastifyInstance, value: string) => app.inject({ url: '/v1/me', headers: { authorization: `Bearer ${value}` } });
 
   it('returns 200 for an access token of the current pool and app client', async () => {
-    const response = await me(cognitoApp(), token());
+    const response = await me(cognitoApp().app, token());
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ object: 'me', credential: { type: 'session' }, user: { subject: SUBJECT } });
   });
   it('refuses ID tokens, other app clients, other pools, expired tokens, tokens without openid and foreign signatures', async () => {
-    const app = cognitoApp();
+    const { app } = cognitoApp();
     const now = Math.floor(Date.now() / 1000);
     for (const [label, value] of [
       ['id token', token({ token_use: 'id', aud: CLIENT, client_id: undefined })],
@@ -122,6 +122,26 @@ describe('the current-pool session verifier (AUTH_MODE=cognito)', () => {
       const response = await me(app, value);
       expect(response.statusCode, label).toBe(401);
       expect(response.json().code, label).toBe('invalid_token');
+    }
+  });
+  it('with UsersV2 configured, /v1 accepts its tokens only, and /api keeps the legacy pool', async () => {
+    const POOL_V2 = 'eu-south-1_TestPool2', CLIENT_V2 = 'testclient0000000000000002';
+    const v2 = (claims: Record<string, unknown> = {}) => token({ iss: `https://cognito-idp.eu-south-1.amazonaws.com/${POOL_V2}`, client_id: CLIENT_V2, ...claims });
+    const { app, spy } = cognitoApp({ COGNITO_V2_USER_POOL_ID: POOL_V2, COGNITO_V2_CLIENT_ID: CLIENT_V2 });
+    expect(spy).toHaveBeenCalledWith({ userPoolId: POOL_V2, clientId: CLIENT_V2, tokenUse: 'access', scope: 'openid' });
+    const accepted = await me(app, v2());
+    expect(accepted.statusCode).toBe(200);
+    expect(accepted.json()).toMatchObject({ user: { subject: SUBJECT } });
+    for (const [label, value] of [['legacy pool', token()], ['v2 pool, legacy client', v2({ client_id: CLIENT })], ['v2 id token', v2({ token_use: 'id', aud: CLIENT_V2, client_id: undefined })]] as const) {
+      expect((await me(app, value)).statusCode, label).toBe(401);
+    }
+    const legacy = (value: string) => app.inject({ url: '/api/companies', headers: { authorization: ['Bearer', value].join(' ') } });
+    expect((await legacy(v2())).statusCode, 'the /api authenticator refuses UsersV2 tokens').toBe(401);
+    expect((await legacy(token())).statusCode).not.toBe(401);
+  });
+  it('refuses half a UsersV2 configuration', () => {
+    for (const extra of [{ COGNITO_V2_USER_POOL_ID: 'eu-south-1_TestPool2' }, { COGNITO_V2_CLIENT_ID: 'testclient0000000000000002' }]) {
+      expect(() => buildApp({ store: new MemoryStore(), env: { AUTH_MODE: 'cognito', COGNITO_USER_POOL_ID: POOL, COGNITO_CLIENT_ID: CLIENT, ...extra } })).toThrow(/COGNITO_V2_USER_POOL_ID and COGNITO_V2_CLIENT_ID/);
     }
   });
 });

@@ -5,7 +5,7 @@ import { CURRENT_API_VERSION } from '../../apps/api/src/v1/context.js';
 /** Stage throttle of the REST API (plan §2.2 "Rate limits", §4.9): 100 requests per second, bursts of 200. */
 export const API_V1_THROTTLE = { rateLimit: 100, burstLimit: 200 } as const;
 /** Per-IP rate rules of the regional WAF ACL `edge`, per 5-minute window (plan §4.9, SEC-05). */
-export const EDGE_RATE_LIMITS = { perIp: 2000, sessionPerIp: 100, windowSeconds: 300 } as const;
+export const EDGE_RATE_LIMITS = { perIp: 2000, sessionPerIp: 100, cognitoPerIp: 100, windowSeconds: 300 } as const;
 /** The text transformations of the `/v1/session*` scope-down match, in order. */
 export const SESSION_PATH_TRANSFORMATIONS = ['URL_DECODE', 'NORMALIZE_PATH_WIN', 'LOWERCASE'] as const;
 
@@ -124,10 +124,24 @@ export function publicApi(scope: Stack, props: PublicApiProps) {
 }
 
 /**
- * The regional WAF ACL `edge` (plan §4.9, SEC-05): the AWS IP-reputation list, a per-IP rate rule over the whole API,
- * and a stricter per-IP rule scoped to `/v1/session*` (the token handler, PR-19). The Cognito pool is associated in
- * PR-15. Blocked requests get the WAF_FILTERED edge problem (403 request_blocked).
+ * The regional WAF ACL `edge` (plan §4.9, SEC-05): the AWS IP-reputation list, a per-IP rate rule over everything it
+ * protects, and stricter per-IP rules scoped to `/v1/session*` (the token handler, PR-19) and to the user pool's
+ * requests. The App stack associates it with the REST stage and with UsersV2 (PR-15). Blocked REST requests get the
+ * WAF_FILTERED edge problem (403 request_blocked); Cognito answers a blocked request with its own 403.
  */
+/**
+ * Requests to the user pool, never to the REST API: managed login pages and `/oauth2/*` on the prefix domain
+ * (`<prefix>.auth.<region>.amazoncognito.com`), and user pool API calls (`X-Amz-Target:
+ * AWSCognitoIdentityProviderService.*`, for example `SignUp` or `InitiateAuth`). A client that adds the header to a
+ * REST request only puts itself under the lower limit.
+ */
+export const COGNITO_REQUESTS: wafv2.CfnWebACL.StatementProperty = {
+  orStatement: { statements: [
+    { byteMatchStatement: { fieldToMatch: { singleHeader: { Name: 'host' } }, positionalConstraint: 'ENDS_WITH', searchString: '.amazoncognito.com', textTransformations: [{ priority: 0, type: 'LOWERCASE' }] } },
+    { byteMatchStatement: { fieldToMatch: { singleHeader: { Name: 'x-amz-target' } }, positionalConstraint: 'STARTS_WITH', searchString: 'awscognitoidentityproviderservice.', textTransformations: [{ priority: 0, type: 'LOWERCASE' }] } },
+  ] },
+};
+
 function edgeAcl(scope: Stack, stage: string) {
   const visibility = (metricName: string) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: `openfatture-${stage}-edge-${metricName}` });
   const perIp = (limit: number, scopeDownStatement?: wafv2.CfnWebACL.StatementProperty): wafv2.CfnWebACL.StatementProperty => ({
@@ -141,12 +155,13 @@ function edgeAcl(scope: Stack, stage: string) {
   };
   return new wafv2.CfnWebACL(scope, 'Edge', {
     name: `openfatture-${stage}-edge`, scope: 'REGIONAL', defaultAction: { allow: {} },
-    description: 'OpenFatture edge ACL: IP reputation and per-IP rate limits for the /v1 REST API',
+    description: 'OpenFatture edge ACL: IP reputation and per-IP rate limits for the /v1 REST API and the user pool',
     visibilityConfig: visibility('acl'),
     rules: [
       { name: 'aws-ip-reputation', priority: 0, overrideAction: { none: {} }, visibilityConfig: visibility('ip-reputation'), statement: { managedRuleGroupStatement: { vendorName: 'AWS', name: 'AWSManagedRulesAmazonIpReputationList' } } },
       { name: 'session-per-ip', priority: 1, action: { block: {} }, visibilityConfig: visibility('session-per-ip'), statement: perIp(EDGE_RATE_LIMITS.sessionPerIp, sessionPaths) },
       { name: 'api-per-ip', priority: 2, action: { block: {} }, visibilityConfig: visibility('api-per-ip'), statement: perIp(EDGE_RATE_LIMITS.perIp) },
+      { name: 'cognito-per-ip', priority: 3, action: { block: {} }, visibilityConfig: visibility('cognito-per-ip'), statement: perIp(EDGE_RATE_LIMITS.cognitoPerIp, COGNITO_REQUESTS) },
     ],
   });
 }
