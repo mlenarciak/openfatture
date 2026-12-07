@@ -1,7 +1,6 @@
 import type { PreSignUpTriggerEvent } from 'aws-lambda';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { CONSENT_DOCUMENTS, dynamoConsents, LEGAL_VERSION, romeDate, type ConsentRecord } from '../repo/consents.js';
-import { dynamoInviteCodes, INVITE_CODE_CLIENT_CONFIG } from '../repo/invite-codes.js';
+import { CONSENT_DOCUMENTS, dynamoTriggerConsents, LEGAL_VERSION, romeDate, type ConsentRecord } from '../repo/consents.js';
+import { dynamoInviteCodes } from '../repo/invite-codes.js';
 import disposableDomains from './disposable-domains.json';
 import { inviteCodeHash, normaliseInviteCode } from './invite-codes.js';
 import { normaliseLocale, rejectionMessage, type MessageLocale, type SignUpRejection } from './messages.js';
@@ -115,7 +114,7 @@ export async function handler(event: PreSignUpTriggerEvent): Promise<PreSignUpTr
   deps ??= {
     gate: signUpGate(process.env.SIGNUP_GATE),
     consumeInviteCode: dynamoInviteCodes(process.env.TABLE_NAME!),
-    recordConsents: dynamoConsents(process.env.TABLE_NAME!, new DynamoDBClient(INVITE_CODE_CLIENT_CONFIG)).record,
+    recordConsents: dynamoTriggerConsents(process.env.TABLE_NAME!).record,
     resolveActivationLink: noActivationLinks,
     now: () => new Date(),
   };

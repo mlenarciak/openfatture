@@ -1,0 +1,388 @@
+/**
+ * The unit of work (plan §4.4 "Transactional outbox", ARCH-04): every business write that changes observable state
+ * commits its entity items together with an `EVT#` item, an `AUD#` audit item and, when one applies, the `IDEMP#`
+ * record, in one `TransactWriteItems`. Either all of them are written or none.
+ *
+ * It also holds the write side of tenant isolation (§5.1, §5.2):
+ * - every operation targets one of the scope's zones (`writeZone`), with exactly the stamp of its zone; an update
+ *   without one, or any update or non-creating put of the company or account item (`META`, the account `PROFILE`),
+ *   applies to an existing item only; an API key, binding or verification (whose key names no mode) is put only on an
+ *   absent key and never restamped (deleting it and putting the ID again makes a new item);
+ * - the company and account partitions hold only their §4.5 items, the company and account items with their own `id`;
+ *   index attributes stay in the item's own lists and queues;
+ * - company settings and account changes need the matching `administer` capability, granted by the handler after its
+ *   role check; owner-only actions (§5.2: live activation, bindings, deletion) and the credential-to-capability
+ *   mapping stay with the handlers (PR-25);
+ * - a test-mode unit never changes what live reads: beyond its own partition and profile it only creates, with the
+ *   company (§4.7), or its own API keys;
+ * - an API key never does what §5.2 reserves to people; global guards are live-mode only, and `VATCLAIM#` is written
+ *   by a system actor (the verification worker);
+ * - business operations never write `EVT#` or `AUD#` (the unit writes its own); only expiring items carry a `ttl`;
+ * - a check reads only what the scope may read; each operation has one kind and is copied when added;
+ * - the commit checks that the company belongs to the scope's account.
+ */
+import { checkOp, ConditionFailedError, InvalidRequestError, opKey, TransactionConflictError, when, type Changes, type Condition, type Item, type Key, type KeyValueStore, type Value, type WriteOp } from '@openfatture/storage';
+import { ulid } from '../v1/context.js';
+import { InvalidKeyError, keys, WORK_SHARDS, writeZone, type WriteZone } from './keys.js';
+import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
+import { ttlFor } from './ttl.js';
+
+/** Who acted (§4.9 "Audit log"): a user `sub`, an API key (with its agent flag), or a named system process. */
+export type Actor = { type: 'user'; subject: string } | { type: 'api_key'; key: string; agent: boolean } | { type: 'system'; name: string };
+export interface EventInput {
+  /** `invoice.finalized`, `company.created`, … (§4.4). */
+  readonly type: string;
+  /** The snapshot-lite: the object without its lines (§3.3). */
+  readonly object: Readonly<Record<string, Value>>;
+}
+export interface AuditInput { readonly action: string; readonly target: string; readonly details?: Readonly<Record<string, Value>> }
+
+/** A labelled operation failed its condition: `labels` name them (a guard's label maps to a 409, for example). */
+export class UnitOfWorkConflict extends Error {
+  override name = 'UnitOfWorkConflict';
+  constructor(readonly labels: readonly string[]) { super(`Unit of work conflict: ${labels.join(', ')}`); }
+}
+
+/**
+ * What a unit may administer beyond its mode partition (§5.2): `company`, the company's metadata, members,
+ * invitations, keys and bindings, the live profile, and from a live unit the test profile; `account`, also the
+ * account, its memberships and links, and the other mode's partition (company creation seeds both, §4.7). Handlers
+ * pass it only after the role check, per unit.
+ */
+export type Administration = 'company' | 'account';
+export interface UnitOfWorkOptions {
+  administer?: Administration;
+  clock?: () => number;
+  newId?: (prefix: string, now: number) => string;
+  /** Waits between attempts after a TransactionConflict (default: 25–100 ms times the attempt, with jitter). */
+  backoff?: (attempt: number) => Promise<void>;
+}
+const MAX_EVENT_OBJECT_BYTES = 16 * 1024;
+/** Room left in the 100-item transaction for the event, the audit record, the idempotency record and the company check. */
+export const MAX_BUSINESS_OPERATIONS = 96;
+const ATTEMPTS = 3;
+const sameKey = (a: Key, b: Key) => a.pk === b.pk && a.sk === b.sk;
+const stampKeys = (stamp: unknown) => stamp && typeof stamp === 'object' && !Array.isArray(stamp) ? stamp as Record<string, unknown> : {};
+/** Stamps compared field by field, whatever the property order, with no other own field. */
+const sameStamp = (a: unknown, b: TenantStamp) => ['account', 'company', 'mode'].every(name => stampKeys(a)[name] === (b as Record<string, unknown>)[name]) && Object.keys(stampKeys(a)).every(name => Object.hasOwn(b, name));
+const INDEX_ATTRIBUTES = new Set(['gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk']);
+/** The work queues of mode items (`gsi2`); operator queues (`operatorQueue`, OPERATOR_QUEUES) only from a live unit. */
+const WORK_QUEUE = new RegExp(`^(DUE|OPEN|UNDISP)#[0-${WORK_SHARDS - 1}]$`);
+/** Company items shared by both modes: they carry the shared stamp only. */
+const SHARED = /^(META$|MEMBER#|INVITE#)/;
+const ONE_MODE = 'An API key, binding or verification is created by a put on an absent key and then changed by updates without a stamp, so it keeps its mode';
+/** What a test-mode unit may seed in the live partition while it creates the company (§4.7): the default series. */
+const LIVE_SEED = /^(SER|SERCTR)#/;
+/** Company items a test-mode unit owns on its own when stamped with its mode: its API keys (`KEY#<key ID>`). */
+const OWN_MODE_COMPANY = new RegExp(`^KEY#${OBJECT_ID.source.slice(1)}`);
+/** Items that expire (ttl.ts), by zone: webhook deliveries; invitations; idempotency records. */
+const EXPIRING: Partial<Record<WriteZone, RegExp>> = { mode: /^DLV#/, company: /^INVITE#/, idempotency: /^/ };
+/** The unit writes its own event and audit record: business operations never touch either. */
+const OUTBOX = /^(EVT|AUD)#/;
+/** The §4.5 items of the company and account partitions (fiscal profiles are their own zone). */
+const COMPANY_ITEMS = /^(META$|MEMBER#|INVITE#|VERIF#|BINDING#|KEY#)/;
+const ACCOUNT_ITEMS = /^(PROFILE$|MEMBER#|CMP#|KEY#)/;
+/** AP20's operator queue of each company item that has one. */
+const OPERATOR_QUEUES: Record<string, string> = { VERIF: 'OPSQ#verification', BINDING: 'OPSQ#bindings' };
+const KINDS = ['put', 'update', 'delete', 'check'] as const;
+/** A private, validated copy of an operation of exactly one kind: what was checked is what commits. */
+function single(op: WriteOp): WriteOp {
+  if (!op || typeof op !== 'object' || KINDS.filter(kind => Object.hasOwn(op, kind)).length !== 1) throw new InvalidRequestError('An operation has exactly one of put, update, delete and check');
+  let copy: WriteOp;
+  try { copy = structuredClone(op); } catch { throw new InvalidRequestError('An operation is plain data'); }
+  checkOp(copy); // attribute names are strings, sizes and limits hold
+  return copy;
+}
+const text = (value: unknown) => typeof value === 'string' && value.length > 0;
+/** The three actors of §4.9, with exactly their fields. */
+function validActor(actor: Actor | undefined): actor is Actor {
+  if (!actor || typeof actor !== 'object') return false;
+  const fields = Object.keys(actor).sort().join();
+  if (actor.type === 'user') return fields === 'subject,type' && text(actor.subject);
+  if (actor.type === 'api_key') return fields === 'agent,key,type' && text(actor.key) && typeof actor.agent === 'boolean';
+  if (actor.type === 'system') return fields === 'name,type' && text(actor.name);
+  return false;
+}
+/** True when `condition` is exactly `when.itemAbsent`: the put creates the item. */
+const isItemAbsent = (condition: Condition | undefined) => !!condition && condition.op === 'not_exists' && condition.attr === 'pk' && Object.keys(condition).length === 2;
+/** The company fields only the owner changes, never with a key (§5.2: live activation, VAT verification, adapter). */
+const LIVE_FIELDS = ['live_status', 'vat_verification', 'sandbox_only', 'live_adapter'];
+/**
+ * §5.2 "never via key": members and invitations (of the company or the account), memberships, provider bindings,
+ * VAT verification, live activation, deleting or unlinking the company, closing the account. A key may still create a
+ * company.
+ */
+function neverByKey(zone: WriteZone, key: Key, op: WriteOp, creates: boolean): boolean {
+  if (zone === 'company_membership' || zone === 'account_membership') return true;
+  // Unlinking a company from its account is deleting it, as far as the account sees.
+  if (zone === 'account' && key.sk.startsWith('CMP#') && 'delete' in op) return true;
+  if ((zone === 'company' || zone === 'account') && /^(MEMBER|INVITE|BINDING|VERIF)#/.test(key.sk)) return true;
+  const root = zone === 'company' ? key.sk === 'META' : zone === 'account' && key.sk === 'PROFILE';
+  if (!root || 'check' in op) return false;
+  if ('delete' in op) return true;
+  if ('put' in op) return !creates;
+  return zone === 'company' && LIVE_FIELDS.some(name => name in (op.changes.set ?? {}) || name in (op.changes.add ?? {}) || op.changes.remove?.includes(name));
+}
+/** A new company starts inactive and unverified, without a live adapter (§4.7, §4.8). */
+function startsInactive(item: Item): boolean {
+  const verification = stampKeys(item.vat_verification);
+  return item.live_status === 'inactive' && verification.state === 'unverified' && verification.method === undefined && verification.verified_at === undefined && item.live_adapter === undefined;
+}
+const defaultBackoff = (attempt: number) => new Promise<void>(resolve => setTimeout(resolve, attempt * (25 + Math.random() * 75)));
+
+interface Entry { op: WriteOp; label: string; seeds?: boolean; createsCompany?: boolean }
+
+export class UnitOfWork {
+  readonly #ops: Entry[] = [];
+  /** `failed`: the store answered neither yes nor no, so the unit may have committed and cannot be committed again. */
+  #state: 'open' | 'committing' | 'committed' | 'failed' = 'open';
+  readonly #kv: KeyValueStore;
+  // Private and fixed at construction: a unit's scope, actor and capability never change afterwards.
+  readonly #scope: TenantScope;
+  readonly #actor: Actor;
+  readonly #administer?: Administration;
+  readonly #clock: () => number;
+  readonly #newId: (prefix: string, now: number) => string;
+  readonly #backoff: (attempt: number) => Promise<void>;
+
+  constructor(kv: KeyValueStore, scope: TenantScope, actor: Actor, options: UnitOfWorkOptions = {}) {
+    assertIssued(scope);
+    let copy: Actor | undefined;
+    try { copy = structuredClone(actor); } catch { copy = undefined; }
+    if (!validActor(copy)) throw new TypeError('An actor is a user (subject), an API key (key, agent) or a system process (name)');
+    if (options.administer !== undefined && options.administer !== 'company' && options.administer !== 'account') throw new TypeError('Unknown capability');
+    this.#kv = kv;
+    this.#scope = scope;
+    this.#actor = Object.freeze(copy);
+    this.#administer = options.administer;
+    this.#clock = options.clock ?? Date.now;
+    this.#newId = options.newId ?? ((prefix, now) => `${prefix}_${ulid(now)}`);
+    this.#backoff = options.backoff ?? defaultBackoff;
+    Object.freeze(this);
+  }
+
+  get scope(): TenantScope { return this.#scope; }
+  get actor(): Actor { return this.#actor; }
+
+  #closed() {
+    return new Error({ open: '', committing: 'This unit of work is committing', committed: 'This unit of work is already committed', failed: 'This unit of work failed with an unknown outcome' }[this.#state]);
+  }
+
+  /** Adds operations all or none: each is scoped and checked now, with its label, rather than at commit. */
+  #add(ops: readonly WriteOp[], label?: string) {
+    if (this.#state !== 'open') throw this.#closed();
+    if (this.#ops.length + ops.length > MAX_BUSINESS_OPERATIONS) throw new InvalidRequestError(`${label ?? 'operation'}: a unit of work holds at most ${MAX_BUSINESS_OPERATIONS} business operations`);
+    const entries = ops.map((op, index) => {
+      const name = label ?? `operation ${this.#ops.length + index}`;
+      try {
+        const entry = this.#scoped(single(op));
+        checkOp(entry.op);
+        return { ...entry, label: name };
+      } catch (error) {
+        if (error instanceof InvalidKeyError || error instanceof InvalidRequestError) { error.message = `${name}: ${error.message}`; throw error; }
+        throw new InvalidRequestError(`${name}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
+    });
+    this.#ops.push(...entries);
+    return this;
+  }
+
+  /**
+   * The rule of a zone for this unit: the capability it needs, whether it is outside what a test-mode unit owns, and
+   * the stamps its items carry.
+   */
+  #rule(zone: WriteZone, key: Key): { needs?: Administration; outside: boolean; stamps: TenantStamp[] } {
+    const { account, company, mode } = this.#scope;
+    const other = mode === 'test' ? 'live' : 'test';
+    const test = mode === 'test';
+    switch (zone) {
+      case 'mode': return { outside: false, stamps: [stampOf(this.#scope)] };
+      case 'other_mode': return { needs: 'account', outside: test, stamps: [{ account, company, mode: other }] };
+      case 'profile': {
+        // §5.2: the live profile is the owner's and admins'; from a live unit, the test copy too (reset_from_live).
+        if (key.sk === keys.profile(this.#scope).sk) return { needs: test ? undefined : 'company', outside: false, stamps: [stampOf(this.#scope)] };
+        return { needs: test ? 'account' : 'company', outside: test, stamps: [{ account, company, mode: other }] };
+      }
+      case 'company': return { needs: 'company', outside: test, stamps: [SHARED.test(key.sk) ? sharedStamp(this.#scope) : stampOf(this.#scope)] };
+      case 'account': return { needs: 'account', outside: test, stamps: [{ account }] };
+      case 'company_membership': return { needs: 'company', outside: test, stamps: [] };
+      case 'account_membership': return { needs: 'account', outside: test, stamps: [] };
+      default: return { outside: false, stamps: [] };
+    }
+  }
+
+  /** Index attributes only where they cannot reach another scope's lists or queues (§4.5). */
+  #checkIndexAttributes(zone: WriteZone, key: Key, values: Readonly<Record<string, unknown>>) {
+    const pk = values.gsi1pk, queue = values.gsi2pk, sk2 = values.gsi2sk;
+    const listed = zone === 'mode' || zone === 'other_mode';
+    if (pk !== undefined && !(listed && typeof pk === 'string' && pk.startsWith(`${key.pk}#`))) throw new InvalidKeyError('gsi1pk names a list of the item\'s own mode partition');
+    const operator = zone === 'company' && this.#scope.mode === 'live' ? OPERATOR_QUEUES[key.sk.split('#')[0]!] : undefined;
+    const queued = typeof queue === 'string' && (listed ? WORK_QUEUE.test(queue) : queue === operator);
+    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (mode items) or, from a live unit, the operator queue of verifications and bindings');
+    if (sk2 !== undefined && !((listed || zone === 'company') && typeof sk2 === 'string' && sk2.endsWith(`#${key.pk}#${key.sk}`))) throw new InvalidKeyError('gsi2sk ends with the item\'s own key');
+  }
+
+  /**
+   * A check needs no capability, and reads only items the scope reads whatever their stamp: its mode partition, its
+   * own profile, the company's shared items (META, members, invitations) and the account item.
+   */
+  #checked(op: WriteOp & { check: Key }, zone: WriteZone, key: Key): Omit<Entry, 'label'> {
+    const readable = zone === 'mode' || (zone === 'profile' && key.sk === keys.profile(this.#scope).sk) || (zone === 'company' && SHARED.test(key.sk)) || (zone === 'account' && key.sk === 'PROFILE');
+    if (!readable) throw new InvalidKeyError('A check reads only what the scope may read');
+    return { op: sameKey(key, keys.company(this.#scope)) ? { ...op, when: when.and(when.eq('account', this.#scope.account), op.when!) } : op };
+  }
+
+  /** Applies the rules of the operation's zone (see the module comment), or throws. */
+  #scoped(op: WriteOp): Omit<Entry, 'label'> {
+    const key = opKey(op);
+    const zone = writeZone(this.#scope, key);
+    if ('check' in op) return this.#checked(op, zone, key);
+    const { needs, outside, stamps } = this.#rule(zone, key);
+    // The company and account partitions hold only their §4.5 items: never router prefixes (EVT#, AUD#, JOB#, …).
+    if ((zone === 'company' && !COMPANY_ITEMS.test(key.sk)) || (zone === 'account' && !ACCOUNT_ITEMS.test(key.sk))) throw new InvalidKeyError('Only the §4.5 items of the company and account partitions are written there');
+    if ((zone === 'mode' || zone === 'other_mode') && OUTBOX.test(key.sk)) throw new InvalidKeyError('Business operations never write EVT# or AUD# items: the unit writes its own (§4.4)');
+    const changes = 'update' in op ? op.changes : undefined;
+    const expires = 'put' in op ? Object.hasOwn(op.put, 'ttl') : !!changes && (Object.hasOwn(changes.set ?? {}, 'ttl') || Object.hasOwn(changes.add ?? {}, 'ttl') || !!changes.remove?.includes('ttl'));
+    if (expires && !EXPIRING[zone]?.test(key.sk)) throw new InvalidKeyError('Only webhook deliveries, invitations and idempotency records carry a ttl; the unit sets the event\'s (ttl.ts)');
+    if (needs && this.#administer !== needs && this.#administer !== 'account') throw new InvalidKeyError(`Writing this item needs the ${needs} administration capability`);
+    const creates = 'put' in op && isItemAbsent(op.when);
+    let seeds = false;
+    if (outside) {
+      // A test-mode unit never changes what live reads. It creates a company (§4.7), which seeds both modes: those
+      // creations commit only with the company's own (`createsCompany`, checked at commit). Its own API keys, stamped
+      // with its mode, need no company creation.
+      if (!creates) throw new InvalidKeyError('A test-mode unit never changes what live reads: here it only creates absent items, with the company (§4.7)');
+      if (zone === 'other_mode' && !LIVE_SEED.test(key.sk)) throw new InvalidKeyError('A test-mode unit seeds only the default series in live (§4.7)');
+      seeds = !(zone === 'company' && 'put' in op && OWN_MODE_COMPANY.test(key.sk) && sameStamp(op.put.tenant, stampOf(this.#scope)));
+    }
+    if (this.#actor.type === 'api_key' && neverByKey(zone, key, op, creates)) throw new InvalidKeyError('§5.2: members, invitations, memberships, provider bindings, VAT verification, live activation and deletions are never done with an API key');
+    const written: Readonly<Record<string, unknown>> = 'put' in op ? op.put : 'update' in op ? op.changes.set ?? {} : {};
+    const and = (condition: Condition, user?: Condition) => user ? when.and(condition, user) : condition;
+    if (!stamps.length) {
+      // Unstamped zones: nothing a tenant read or list could pick up.
+      if (Object.keys(written).some(name => name === 'tenant' || INDEX_ATTRIBUTES.has(name))) throw new InvalidKeyError('Items outside the tenant partitions carry no tenant stamp and no index attribute');
+      if (zone === 'company_membership' || zone === 'account_membership') {
+        if ('put' in op && (op.put.account !== this.#scope.account || (zone === 'company_membership' ? op.put.company !== this.#scope.company : Object.hasOwn(op.put, 'company')))) throw new InvalidKeyError('A membership names the scope\'s account and company');
+        if (!('update' in op)) return { op, seeds };
+        const { set, add, remove } = op.changes;
+        if (['account', 'company'].some(name => name in (set ?? {}) || name in (add ?? {}) || remove?.includes(name))) throw new InvalidKeyError('A membership keeps its account and company');
+        // A membership is born by a put that names them.
+        return { op: { ...op, when: and(when.itemPresent, op.when) }, seeds };
+      }
+      if (zone !== 'guard') return { op };
+      // Global guards (live mode): FNAME# is claimed for ever by its company; VATCLAIM# is claimed and released only
+      // by the verification worker, for a company, with the company capability (§5.1, SEC-01).
+      const vat = key.pk.startsWith('VATCLAIM#');
+      if (this.#scope.mode !== 'live') throw new InvalidKeyError('Global guards belong to live mode');
+      if (vat && this.#actor.type !== 'system') throw new InvalidKeyError('VATCLAIM# is written only by a system actor, the verification worker (§5.1)');
+      if (vat && this.#administer !== 'company' && this.#administer !== 'account') throw new InvalidKeyError('Writing this item needs the company administration capability');
+      if ('put' in op && creates && op.put.company === this.#scope.company && (!vat || op.put.owner === this.#scope.company)) return { op };
+      if ('delete' in op && vat) return { op: { ...op, when: and(when.eq('company', this.#scope.company), op.when) } };
+      throw new InvalidKeyError('A global guard is only claimed (put on an absent key) by its company; only VATCLAIM# is ever released');
+    }
+    this.#checkIndexAttributes(zone, key, written);
+    const company = sameKey(key, keys.company(this.#scope));
+    // Keys, bindings and verifications name no mode: their stamp does, so a put only creates them and an update never
+    // restamps them (a live unit may still revoke a test key, which stays a test key).
+    const oneMode = zone === 'company' && !SHARED.test(key.sk);
+    // The company and the account items name themselves: `id` is the key's, never another one.
+    const rootId = company ? this.#scope.company : sameKey(key, keys.account(this.#scope)) ? this.#scope.account : undefined;
+    if ('put' in op) {
+      const tenant = op.put.tenant;
+      if (!stamps.some(stamp => sameStamp(tenant, stamp))) throw new InvalidKeyError('An item written in the scope\'s partitions carries exactly the stamp of its zone');
+      if (company && op.put.account !== this.#scope.account) throw new InvalidKeyError('A company belongs to the scope\'s account');
+      if (rootId && op.put.id !== rootId) throw new InvalidKeyError('The company and account items carry their own ID');
+      if (company && creates && !startsInactive(op.put)) throw new InvalidKeyError('A company starts inactive and unverified, without a live adapter (§4.7)');
+      if (oneMode && !creates) throw new InvalidKeyError(ONE_MODE);
+      // The company item is created (on an absent key, inactive), or rewritten by its own account: never taken over.
+      if (company) return { op: creates ? op : { ...op, when: and(when.eq('account', this.#scope.account), op.when) }, seeds, createsCompany: creates };
+      // The account item is created on an absent key, or rewritten in place: a plain put never re-creates it.
+      return { op: rootId && !creates ? { ...op, when: and(when.itemPresent, op.when) } : op, seeds };
+    }
+    if ('update' in op) {
+      const { set = {}, add = {}, remove = [] } = op.changes;
+      const touches = (name: string) => Object.hasOwn(set, name) || Object.hasOwn(add, name) || remove.includes(name);
+      const stamp = set.tenant;
+      if (stamp !== undefined && !stamps.some(allowed => sameStamp(stamp, allowed))) throw new InvalidKeyError('An update sets only the stamp of its zone');
+      if (oneMode && stamp !== undefined) throw new InvalidKeyError(ONE_MODE);
+      if (rootId && touches('id')) throw new InvalidKeyError('The company and account items carry their own ID');
+      if (remove.includes('tenant') || Object.hasOwn(add, 'tenant') || (company && touches('account'))) throw new InvalidKeyError('An update keeps the tenant stamp and the company\'s account');
+      // Without a stamp an update could create an unowned item, and the root items are born only by a checked put:
+      // such updates apply to an existing item only.
+      op = stamp === undefined || rootId ? { ...op, when: and(when.itemPresent, op.when) } : op;
+    }
+    return { op: company ? { ...op, when: and(when.eq('account', this.#scope.account), op.when) } as WriteOp : op };
+  }
+
+  put(item: Item, options: { when?: Condition; label?: string } = {}) { return this.#add([{ put: item, when: options.when }], options.label); }
+  update(key: Key, changes: Changes, options: { when?: Condition; label?: string } = {}) { return this.#add([{ update: key, changes, when: options.when }], options.label); }
+  delete(key: Key, options: { when?: Condition; label?: string } = {}) { return this.#add([{ delete: key, when: options.when }], options.label); }
+  check(key: Key, condition: Condition, label?: string) { return this.#add([{ check: key, when: condition }], label); }
+  /** Guards, index moves and other prepared operations (guards.ts), added all or none. */
+  include(ops: WriteOp | readonly WriteOp[], label?: string) { return this.#add([ops].flat(), label); }
+
+  /**
+   * Commits the business operations with the event, the audit record and the optional idempotency record. On a
+   * failed condition nothing is written and `UnitOfWorkConflict` names the failed operations (`company` when the
+   * company does not exist or belongs to another account). A conflict with a concurrent transaction is retried twice:
+   * nothing was written, and every condition is evaluated again. On any other error the outcome is unknown (the
+   * transaction may still commit), so the unit stays closed: the caller reads the state back instead.
+   */
+  async commit(request: { event: EventInput; audit: AuditInput; idempotency?: WriteOp }): Promise<{ event: string; audit: string }> {
+    if (this.#state !== 'open') throw this.#closed();
+    // Measured and written from one private copy.
+    let input: { event: EventInput; audit: AuditInput; idempotency?: WriteOp };
+    try { input = { event: structuredClone(request.event), audit: structuredClone(request.audit), idempotency: request.idempotency }; } catch { throw new InvalidRequestError('An event and an audit record are plain data'); }
+    const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+    if (!record(input.event) || !record(input.audit) || !text(input.event.type) || !record(input.event.object) || !text(input.audit.action) || !text(input.audit.target)
+      || (input.audit.details !== undefined && !record(input.audit.details))) throw new InvalidRequestError('An event has a type and an object, an audit record an action and a target');
+    if (!this.#ops.length) throw new InvalidRequestError('A unit of work commits at least one business operation');
+    if (this.#ops.some(entry => entry.seeds) && !this.#ops.some(entry => entry.createsCompany)) throw new InvalidKeyError('A test-mode unit writes what live reads only while it creates the company (§4.7)');
+    // Webhook payloads are snapshot-lite, under 20 KB (§2.2 "Webhooks"): never the lines of a document.
+    let size: number;
+    try { size = Buffer.byteLength(JSON.stringify(input.event.object)); } catch { throw new InvalidRequestError('An event object is plain data'); }
+    if (size > MAX_EVENT_OBJECT_BYTES) throw new InvalidRequestError(`An event object is at most ${MAX_EVENT_OBJECT_BYTES} bytes`);
+    let idempotency: WriteOp | undefined;
+    if (input.idempotency) {
+      const op = single(input.idempotency);
+      if ('check' in op || writeZone(this.#scope, opKey(op)) !== 'idempotency') throw new InvalidKeyError('The idempotency operation writes the scope\'s IDEMP# record');
+      idempotency = this.#scoped(op).op;
+    }
+    const now = this.#clock();
+    const created = new Date(now).toISOString();
+    const tenant = stampOf(this.#scope);
+    const event = this.#newId('evt', now);
+    const audit = this.#newId('aud', now);
+    const company = keys.company(this.#scope);
+    const touchesCompany = this.#ops.some(({ op }) => sameKey(opKey(op), company));
+    const all = [
+      ...this.#ops.map(({ op, label }) => ({ op, label })),
+      { label: 'event', op: { put: { ...keys.entity(this.#scope, 'EVT', event), tenant, object: 'event', id: event, type: input.event.type, livemode: this.#scope.mode === 'live', created, actor: this.#actor, data: { object: input.event.object }, ...ttlFor('event', now) }, when: when.itemAbsent } },
+      { label: 'audit', op: { put: { ...keys.entity(this.#scope, 'AUD', audit), tenant, id: audit, action: input.audit.action, target: input.audit.target, actor: this.#actor, at: created, ...(input.audit.details ? { details: input.audit.details } : {}) }, when: when.itemAbsent } },
+      ...(idempotency ? [{ label: 'idempotency', op: idempotency }] : []),
+      // The company must exist and belong to the scope's account at commit time. An operation on the company item
+      // itself carries that condition instead (scoped), and a put of it is checked by its stamp.
+      ...(touchesCompany ? [] : [{ label: 'company', op: { check: company, when: when.eq('account', this.#scope.account) } }]),
+    ];
+    // Everything above may still throw with nothing sent; from here on the unit is committing.
+    this.#state = 'committing';
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.#kv.transact(all.map(entry => entry.op));
+        this.#state = 'committed';
+        return { event, audit };
+      } catch (error) {
+        if (error instanceof TransactionConflictError && attempt < ATTEMPTS) {
+          // Nothing was written: a failing wait leaves the unit open.
+          try { await this.#backoff(attempt); } catch (wait) { this.#state = 'open'; throw wait; }
+          continue;
+        }
+        // Nothing was written on these three; anything else (a timeout, TransactionInProgress) may have committed.
+        const refused = error instanceof ConditionFailedError || error instanceof InvalidRequestError || error instanceof TransactionConflictError;
+        this.#state = refused ? 'open' : 'failed';
+        if (error instanceof ConditionFailedError) throw new UnitOfWorkConflict(error.failed.map(index => all[index]?.label ?? `operation ${index}`));
+        throw error;
+      }
+    }
+  }
+}

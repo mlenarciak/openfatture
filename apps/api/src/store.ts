@@ -64,7 +64,8 @@ export class DynamoStore implements Store {
     const members: Membership[] = []; let cursor: Record<string, unknown> | undefined;
     do {
       const result = await this.client.send(new QueryCommand({ TableName: this.table, KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)', ExpressionAttributeValues: { ':pk': `USER#${subject}`, ':prefix': 'MEMBERSHIP#' }, ConsistentRead: true, ExclusiveStartKey: cursor }));
-      for (const item of result.Items ?? []) if (['admin', 'editor', 'viewer'].includes(item.role)) members.push({ tenantId: item.sk.slice('MEMBERSHIP#'.length), role: item.role });
+      // `MEMBERSHIP#ACC#…` and `MEMBERSHIP#CMP#…` belong to the /v1 account layer (plan §4.5), never to this store.
+      for (const item of result.Items ?? []) if (['admin', 'editor', 'viewer'].includes(item.role) && !item.sk.includes('#', 'MEMBERSHIP#'.length)) members.push({ tenantId: item.sk.slice('MEMBERSHIP#'.length), role: item.role });
       cursor = result.LastEvaluatedKey;
     } while (cursor);
     return members;

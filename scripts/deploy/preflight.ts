@@ -5,11 +5,12 @@ import { importedExports } from '../../infra/src/stack-graph.js';
  * The deploy preflight guard (plan §8.0, ROAD-04). It compares each deployed template with the synthesized
  * one, cross-checks the saved `cdk diff`, and classifies every change:
  * - blocked: never deployable (protected resource replaced or deleted, frozen resource changed, export in use removed, Cognito
- *   immutable, key schema, GSI rules, termination protection off, cross-stack cycle, undeployed or pending
- *   dependency of a --stacks plan, context drift);
+ *   immutable, key schema, GSI rules, a TTL change with any other change of its stack (or of its Conditions, Mappings,
+ *   Parameters or Transform, or with a macro in it), non-literal TTL or stream view settings, termination protection off,
+ *   cross-stack cycle, undeployed or pending dependency of a --stacks plan, context drift);
  * - domain: the domain context changes (needs the owner and an explicit --allow-domain-change);
  * - owner: Data, Identity, SdiTest, DNS, Cognito, custom-resource, privileged IAM, protected-data grant, external
- *   bucket configuration or gated-context change (needs --owner-approved <sha>).
+ *   bucket configuration, fiscal-credential (any Secrets Manager resource) or gated-context change (needs --owner-approved <sha>).
  * Anything else is an App-only diff, which an agent may deploy after the saved diff is reviewed.
  */
 export interface CfnResource { Type: string; Properties?: Record<string, any>; DeletionPolicy?: string; UpdateReplacePolicy?: string; Metadata?: Record<string, unknown>; [key: string]: unknown }
@@ -110,6 +111,21 @@ const routineManagedPolicy = (arn: unknown) => ROUTINE_MANAGED_POLICY.test(built
 /** Custom resources run arbitrary handler code at deploy time; only the web asset deployment is routine. */
 const ROUTINE_CUSTOM_RESOURCES = new Set(['Custom::CDKBucketDeployment']);
 const RESOURCE_FIELDS = ['Type', 'Properties', 'DeletionPolicy', 'UpdateReplacePolicy', 'Condition', 'DependsOn'];
+/** Template sections that can change resources without changing their text. */
+const SECTIONS_OF_RESOURCES = ['Conditions', 'Mappings', 'Parameters', 'Transform'];
+/** True when a value holds the key `name` anywhere, however deep. */
+const holdsKey = (value: unknown, name: string): boolean => !!value && typeof value === 'object'
+  && (Array.isArray(value) ? value.some(inner => holdsKey(inner, name)) : Object.entries(value).some(([key, inner]) => key === name || holdsKey(inner, name)));
+/** True when a value holds a CloudFormation intrinsic (`Ref`, `Fn::*`, by its keys) or a dynamic reference (`{{resolve:…}}`). */
+const holdsIntrinsic = (value: unknown): boolean => typeof value === 'string' ? value.includes('{{resolve:') : !!value && typeof value === 'object'
+  && (Array.isArray(value) ? value.some(holdsIntrinsic) : Object.entries(value).some(([name, inner]) => name === 'Ref' || name.startsWith('Fn::') || holdsIntrinsic(inner)));
+/** A table's TTL or stream view settings computed by an intrinsic (a stream resource policy may use them freely), or a
+ * table a macro rewrites (`Fn::Transform` on the resource or in its properties). */
+const streamOrTtlIntrinsic = (resource: CfnResource) => {
+  const stream = resource.Properties?.StreamSpecification;
+  const view = stream && typeof stream === 'object' && !Array.isArray(stream) ? { ...stream, ResourcePolicy: undefined } : stream;
+  return Object.hasOwn(resource, 'Fn::Transform') || Object.hasOwn(resource.Properties ?? {}, 'Fn::Transform') || holdsIntrinsic(resource.Properties?.TimeToLiveSpecification) || holdsIntrinsic(view);
+};
 /**
  * Resources that configure the S3 bucket they name, and where they name it. S3 keeps one policy and one notification
  * configuration per bucket, so a second one, declared anywhere, replaces the first (PR-11 review).
@@ -732,6 +748,8 @@ export function runPreflight(input: PreflightInput): PreflightReport {
     const before = resourcesOf(stack.before), after = resourcesOf(stack.after);
     const stackMarkers = markers.get(stack.name) ?? new Map();
     let poolChanged = false;
+    // TTL changes of this stack's tables, and whether anything else of the stack changes with them.
+    let ttlChanges = 0, otherChanges = 0;
     for (const id of new Set([...Object.keys(before), ...Object.keys(after), ...stackMarkers.keys()])) {
       const old = before[id], next = after[id], marker = stackMarkers.get(id);
       if (!old && !next) continue;
@@ -739,6 +757,18 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       changed.add(stack.name);
       resourceChanges += 1;
       const type = (next ?? old)!.Type;
+      // A TTL change may come with a new stream on the same table (PR-14), nothing else of the stack.
+      if ((type === 'AWS::DynamoDB::Table' || type === 'AWS::DynamoDB::GlobalTable') && old && next && old.Type === next.Type
+        && !same(old.Properties?.TimeToLiveSpecification, next.Properties?.TimeToLiveSpecification)) {
+        ttlChanges += 1;
+        const was = old.Properties?.TimeToLiveSpecification, is = next.Properties?.TimeToLiveSpecification;
+        if (was?.Enabled && is?.Enabled && was.AttributeName !== is.AttributeName) add('blocked', 'ttl-alone', stack.name, 'renaming the TTL attribute takes two deploys at least an hour apart: disable TTL, then enable it on the new attribute', id);
+        // A new stream with only its view type: anything more (a resource policy) is another call, another change.
+        const stream = next.Properties?.StreamSpecification;
+        const streamAdded = !old.Properties?.StreamSpecification && !!stream && typeof stream === 'object' && Object.keys(stream).join() === 'StreamViewType';
+        const rest = (resource: CfnResource): CfnResource => ({ ...resource, Properties: { ...resource.Properties, TimeToLiveSpecification: undefined, ...(streamAdded ? { StreamSpecification: undefined } : {}) } });
+        if (marker?.impact || RESOURCE_FIELDS.some(field => !same(rest(old)[field], rest(next)[field]))) otherChanges += 1;
+      } else otherChanges += 1;
       const removed = !next;
       const replaced = !!old && !!next && (old.Type !== next.Type || marker?.impact === 'replace' || marker?.impact === 'may be replaced'
         || (REPLACEMENT_PROPERTIES[old.Type] ?? []).some(property => !same(old.Properties?.[property], next.Properties?.[property])));
@@ -854,6 +884,18 @@ export function runPreflight(input: PreflightInput): PreflightReport {
     if (role === 'App') for (const removal of isolationRemoved(before, after)) add('owner', 'isolated-role', stack.name, `the fatturapa worker's isolation checks need its logical IDs (SEC-12): ${removal}`);
     if (role === 'App') for (const part of opaqueTemplate(stack.before, stack.after)) add('owner', 'isolated-role', stack.name, `the preflight cannot read inside ${part}, so it cannot show the fatturapa worker stays isolated (SEC-12)`);
 
+    // DynamoDB takes one TTL change per table per hour: if anything else in the same stack update failed after it, the
+    // rollback could not undo it and the stack would stop in UPDATE_ROLLBACK_FAILED on a protected table.
+    // TTL and stream view settings are literal on every table, so the comparison above sees every change (CDK writes
+    // them so); a Conditions, Mappings, Parameters or Transform change could otherwise flip them unseen. A macro (a
+    // Transform, or an Fn::Transform anywhere) reruns on every update, unchanged or not, so a TTL change never goes out
+    // with one.
+    for (const [id, resource] of Object.entries(after)) {
+      if ((resource.Type === 'AWS::DynamoDB::Table' || resource.Type === 'AWS::DynamoDB::GlobalTable') && streamOrTtlIntrinsic(resource)) add('blocked', 'ttl-alone', stack.name, 'TTL and stream view settings must be literal values', id);
+    }
+    const macro = stack.after?.Transform !== undefined || holdsKey(stack.after, 'Fn::Transform');
+    if (ttlChanges && (macro || SECTIONS_OF_RESOURCES.some(section => !same(stack.before?.[section], stack.after?.[section])))) otherChanges += 1;
+    if (ttlChanges && (ttlChanges > 1 || otherChanges)) add('blocked', 'ttl-alone', stack.name, 'a TTL change deploys alone: one table, no other resource change of its stack (a new stream with only its view type on that table aside), no change to the template\'s Conditions, Mappings, Parameters or Transform, and no Transform or Fn::Transform in it (a macro reruns on every update). Deploy the stack\'s other pending changes from a main without the TTL change (before merging it), then plan again');
     const oldExports = exportsOf(stack.before), newExports = exportsOf(stack.after);
     for (const [name, value] of oldExports) {
       if (newExports.get(name) === value) continue;

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CfnOutput, Duration, Lazy, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment, aws_secretsmanager as secretsmanager, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Lazy, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_iam as iam, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment, aws_secretsmanager as secretsmanager, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack.js';
 import type { IdentityStack } from './identity-stack.js';
@@ -17,6 +17,8 @@ import type { ExpiryChecks } from './ops-context.js';
 import type { SdiOperatorReadiness } from '../../packages/domain/src/index.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+/** The API's Ledger actions: what the key-value port (packages/storage) and the legacy /api store call. */
+export const API_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:ConditionCheckItem'] as const;
 /** Powerful browser features the app never uses (it uses the clipboard, which stays allowed for itself). */
 export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), browsing-topics=()';
 /**
@@ -206,6 +208,13 @@ export class ApplicationStack extends Stack {
       // Retained once created; a failed first deploy deletes it, so a retry does not find its name taken.
       removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     });
+    // Signs /v1 list cursors (plan §4.6, PR-14). Secrets Manager generates the value at creation; nobody reads or sets
+    // it by hand, and only the API may read it. Replacing it only invalidates outstanding cursors.
+    const cursorHmac = new secretsmanager.Secret(this, 'CursorHmac', {
+      secretName: `openfatture/${stage}/cursor-hmac`,
+      description: 'OpenFatture /v1 list-cursor HMAC key: generated in-stack, read only by the API, never handled manually',
+      generateSecretString: { passwordLength: 64, excludePunctuation: true, includeSpace: false },
+    });
     // Keep log-group names generated (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (data-stack.ts).
     const apiLogs = new logs.LogGroup(this, 'ApiLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     const functionProps: Omit<lambda.FunctionProps, 'code' | 'handler'> = {
@@ -221,7 +230,7 @@ export class ApplicationStack extends Stack {
         COGNITO_OAUTH_DOMAIN: signIn.loginUrl, COGNITO_OAUTH_CLIENT_ID: signIn.client.userPoolClientId,
         SESSION_ORIGIN: webUrl, SESSION_REDIRECT_URI: `${webUrl}/auth/callback`, SESSION_COOKIE_KEY_ARN: sessionCookieKey.secretArn,
         ARTIFACTS_BUCKET: data.artifacts.bucketName, OUTBOX_QUEUE_URL: data.outbox.queueUrl,
-        CORS_ORIGINS: webOrigins.join(','), MULTI_TENANT: String(multiTenant), CONSENT_IP_KEY_SECRET_ARN: consentIpKey.secretArn,
+        CORS_ORIGINS: webOrigins.join(','), MULTI_TENANT: String(multiTenant), CONSENT_IP_KEY_SECRET_ARN: consentIpKey.secretArn, CURSOR_HMAC_SECRET_ARN: cursorHmac.secretArn,
         ...(props.sdiOperatorTenantId && props.sdiOperatorReadiness ? { SDI_OPERATOR_TENANT_ID: props.sdiOperatorTenantId, SDI_OPERATOR_READINESS_JSON: JSON.stringify(props.sdiOperatorReadiness) } : {}),
         ...(!multiTenant ? { SELF_HOSTED_COMPANY_ID: props.selfHostedCompanyId! } : {}),
       },
@@ -233,11 +242,21 @@ export class ApplicationStack extends Stack {
           depsLockFilePath: path.join(root, 'package-lock.json'), projectRoot: root,
           bundling: { minify: true, sourceMap: true, target: 'node24', externalModules: [], format: nodejs.OutputFormat.CJS },
         });
-    data.table.grantReadWriteData(apiFunction);
+    // Item reads and writes, transactions included, and nothing else: no Scan (the lint rule bans it, plan §5.1), no
+    // batch calls and no stream reads. Index ARNs come with the first index (PR-18). The DataKey actions are the
+    // ones CDK's grantReadWriteData gives, unchanged.
+    data.table.grant(apiFunction, ...API_TABLE_ACTIONS);
+    data.encryptionKey.grant(apiFunction, 'kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*');
     // The API invokes the fatturapa worker (no data access, SEC-12) for /v1/fatturapa/* and, later, renders and imports.
     const worker = fatturapaWorker(this, { encryptionKey: data.encryptionKey, caller: apiFunction, code: props.workerCode });
     sessionCookieKey.grantRead(apiFunction);
     consentIpKey.grantRead(apiFunction);
+    cursorHmac.grantRead(apiFunction);
+    // Nobody but the API reads the value, administrators of this shared account included (§4.6: never read manually).
+    cursorHmac.addToResourcePolicy(new iam.PolicyStatement({
+      sid: 'DenyReadExceptApi', effect: iam.Effect.DENY, principals: [new iam.AnyPrincipal()], actions: ['secretsmanager:GetSecretValue'], resources: ['*'],
+      conditions: { ArnNotEquals: { 'aws:PrincipalArn': apiFunction.role!.roleArn } },
+    }));
     // Artifacts and queue are reserved for the accredited transport adapter; no worker or unused grants are provisioned.
     const api = new apigw.HttpApi(this, 'HttpApi', {
       createDefaultStage: false,

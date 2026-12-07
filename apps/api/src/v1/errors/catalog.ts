@@ -31,6 +31,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Malformed JSON body', it: 'Corpo JSON non valido' },
     detail: { en: 'The request body is not valid JSON.', it: 'Il corpo della richiesta non è un JSON valido.' },
   },
+  invalid_cursor: {
+    status: 400, retryable: false,
+    title: { en: 'Invalid cursor', it: 'Cursore non valido' },
+    detail: { en: 'The cursor is not valid for this request: it was changed, is no longer valid, or was issued for another list, other filters, or another company or mode. Send it with the same filters and headers as the request that returned it, or start again from the first page without a cursor.', it: 'Il cursore non è valido per questa richiesta: è stato modificato, non è più valido oppure è stato emesso per un altro elenco, con altri filtri o per un’altra azienda o modalità. Invialo con gli stessi filtri e le stesse intestazioni della richiesta che lo ha restituito, oppure ricomincia dalla prima pagina senza cursore.' },
+  },
   unsupported_version: {
     status: 400, retryable: false,
     title: { en: 'Unsupported API version', it: 'Versione dell’API non supportata' },

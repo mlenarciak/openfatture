@@ -113,6 +113,7 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `packages/domain` | Fiscal vocabulary: code lists, decimal money, identifiers, parties, fiscal profiles, sanitiser; the legacy request contracts |
 | `packages/fatturapa` | FatturaPA renderer, vendored XSD 1.2.3/1.2.4, WebAssembly XSD validation and the SdI-equivalent L1 checks |
 | `packages/providers` | Provider SPI, transmission attempts and the derived status, rate budgets and the send queue, the environment matrix, and the sandbox SdI simulator ([README](packages/providers/README.md)) |
+| `packages/storage` | The key-value storage port (DynamoDB and memory) and its contract suite; keys and tenants live in `apps/api/src/repo` |
 | `infra` | Retained data/identity stack, application stack and optional SdI TEST gateway |
 | `docs` | Company onboarding, integration research and AWS review |
 | `docs/references/sdicoop` | Official v1.5 protocol schemas/WSDL and source checksums |
