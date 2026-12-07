@@ -1076,8 +1076,8 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `bisectBatchOnFunctionError: true`, `maximumRetryAttempts: 10`, `maximumRecordAgeInSeconds: 21600`, an **on-failure SQS destination** (`StreamFailures`), and an alarm on `IteratorAge` > 5 minutes;
   - for each `EVT#`: create one `DLV#<we>#<evt>` per subscribed endpoint (state `pending`, `next_attempt_at=now`), then set `dispatched_at` on the event and remove its `UNDISP` GSI2 key;
   - for each `JOB#` or `DLV#` insert: `SendMessage` to the Outbox (jobs) or `WebhookDeliveries` (deliveries) as the fast path;
-  - for each `AUD#`: append to the day's audit buffer. The scheduler writes daily JSONL to `FiscalArchive/audit/` with an 11-year retention (SEC-10).
-- **Reconciliation sweep:** every 5 minutes the scheduler queries GSI2 `UNDISP#*` for events older than 2 minutes without `dispatched_at` and re-dispatches them. Records older than the stream's 24 h window are therefore never lost.
+  - for each `AUD#`: append to the day's audit buffer and, like an event, set `dispatched_at` and remove its `UNDISP` GSI2 key in the same transaction, so an audit record lost by the stream is mirrored by the sweep (amended in PR-21, [ADR-0028](adr/0028-events-outbox-stream-router-and-audit-archive.md)). The scheduler writes daily JSONL to `FiscalArchive/audit/` with an 11-year retention (SEC-10).
+- **Reconciliation sweep:** every 5 minutes the scheduler queries GSI2 `UNDISP#*` for events and audit records older than 2 minutes without `dispatched_at` and re-dispatches them (audit records amended in PR-21). Records older than the stream's 24 h window are therefore never lost.
 - **Jobs** (ARCH-03):
   - `JOB#<kind>#<id>` items hold `state`, `attempt`, `next_attempt_at`, `reason`, `lease_until` and a `fence`;
   - the provider worker **always deletes the SQS message**, then either completes the job or writes the next `next_attempt_at` (deferrals such as `rate_limited`, `binding_inactive`, `storage_full` and `provider_unavailable` can last hours);
@@ -1087,7 +1087,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - a **stuck-transmission sweep** queries GSI2 `OPEN#<shard>` for invoices in `submitting` longer than 30 minutes with no live job, or in `submitted` longer than 5 days without RC/MC/NS, and alarms.
 - **Webhook delivery** (ARCH-04):
   - state is kept per (event, endpoint) in `DLV#` items (attempt, `next_attempt_at`, last status, response excerpt ≤ 2 KB), with TTL 30 days;
-  - the first attempt goes via SQS; short retries (5 s, 5 min) use **SQS `DelaySeconds`** (≤ 900 s); longer retries are written as `next_attempt_at` and picked up by the scheduler from GSI2 `DUE#`;
+  - the first attempt goes via SQS; short retries (5 s, 5 min) use **SQS `DelaySeconds`** (≤ 900 s); longer retries are written as `next_attempt_at` and picked up by the scheduler from GSI2 `DUE#`. A pending delivery is in `DUE#` from creation, so a lost first message is sent again; the deliverer claims each attempt with a lease (amended in PR-21, see PR-41);
   - SQS message bodies are never mutated, and the queue's retention needs to cover only one wait;
   - **a per-endpoint circuit breaker** opens after 5 consecutive failures for an exponential cool-down; deliveries for an open endpoint are rescheduled without being sent;
   - **a per-endpoint concurrency cap** of 2 uses a conditional in-flight counter;
@@ -1134,7 +1134,7 @@ The design is additive only on the retained `Ledger` table: `pk`/`sk` strings ar
 | AP16 | Memberships of a user | session bootstrap | base `pk=USER#<sub>`, `sk=MEMBERSHIP#<acct\|cmp>` | — |
 | AP17 | Due jobs and deliveries (global) | scheduler | **GSI2** `gsi2pk=DUE#<0..3>`, `gsi2sk=<next_attempt_at>#<pk>#<sk>`, KEYS_ONLY | asc |
 | AP18 | Open transmissions by age (global) | stuck sweep | GSI2 `OPEN#<0..3>`, `gsi2sk=<state_entered_at>#<pk>#<sk>` | asc |
-| AP19 | Undispatched events (global) | reconciliation sweep | GSI2 `UNDISP#<0..3>`, `gsi2sk=<created>#<pk>#<sk>` | asc |
+| AP19 | Undispatched events and audit records (global; audit records amended in PR-21) | reconciliation sweep | GSI2 `UNDISP#<0..3>`, `gsi2sk=<created>#<pk>#<sk>` | asc |
 | AP20 | Operator queues (verification, bindings, reconciling) | `/admin` | GSI2 `OPSQ#<kind>`, `gsi2sk=<created>#<pk>#<sk>` | asc |
 | AP21 | Inbound routing by VAT | ingest | pointer `ROUTE#<provider>#<env>#<country><vat>` (verified companies only) | — |
 
@@ -1169,6 +1169,8 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
 | Provider token | `PTOK#<provider>#<env>#<user>` | `TOKEN` | KMS ciphertext + lease |
 | Invite codes (sign-up gate) | `INVCODE#<sha256>` | `CODE` | uses left, expiry, `ttl` (expiry + 30 days), label, created/last-used/revoked times, `consumers` (the Cognito user names that took a use: generated IDs, kept until the TTL; PR-15) |
 | Legal acceptances | `CONSENT#<sub>` | `<terms\|privacy\|onerous_clauses>#<version>` | `accepted_at`, `source` (`sign_up`, `api`), `ip_hash` (HMAC-SHA256 under `consent-ip-key`; none at sign-up). Written once per version. A partition of its own, so the pre-sign-up role (`LeadingKeys` `CONSENT#*`) can never write `USER#` (PR-24) |
+| Audit buffer (amended in PR-21) | `AUDBUF#<UTC day>` | `<at>#<pk>#<sk>` | one line per audit record mirrored that day; TTL 90 days; router and scheduler only |
+| Events-core cursors (amended in PR-21) | `AUDARCH` / `SWEEP` | `CURSOR` | last archived audit day / where the scan sweep resumes; scheduler only |
 | Negative key cache | (in-memory only) | — | 60 s per container |
 
 - **TTL** attribute `ttl`. **Streams** `NEW_IMAGE` (PR-14).
@@ -2250,7 +2252,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 
 #### PR-21: Events core: stream router, dispatch markers, reconciliation sweep, audit mirroring
 
-- **M1** · **Wave** 5 · **Depends on** PR-14 (deployed), PR-11 · **Deploys** yes (App: a Lambda, an event-source mapping, SQS queues, alarms; agent-deployable)
+- **M1** · **Wave** 5 · **Depends on** PR-14 (deployed), PR-11 · **Deploys** yes (App: a Lambda, an event-source mapping, SQS queues, alarms; owner-approved for its `FiscalArchive` and `DataKey` grants, amended in PR-21)
 - **Goal:** a transactional outbox that cannot silently lose events (ARCH-04).
 - **Scope:**
   - `apps/api/src/handlers/stream-router.ts`:
@@ -2262,6 +2264,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - `AUD#` → the daily buffer.
   - The `WebhookDeliveries` queue + DLQ (App).
   - A `scheduler` Lambda skeleton with EventBridge Scheduler `rate(1 minute)`. In this PR it runs only the UNDISP sweep, using a base-table fallback until PR-35 switches it to GSI2 (PR-26 adds the index; amended in PR-26; the port, the lint rule and the API's grant have no scan, so see [ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs", which also gives the router its own method to mark events dispatched; amended in PR-14), and writes the daily audit JSONL to `FiscalArchive/audit/` with 11-year retention. The router and scheduler roles take their item actions on the table ARN by name, never CDK's table grants, which add `<table>/index/*` once the table has an index; the router takes no index grant, and the scheduler's GSI2 grant comes with PR-35 (amended in PR-26).
+  - As built (amended in PR-21, [ADR-0028](adr/0028-events-outbox-stream-router-and-audit-archive.md)): the fallback is a filtered, paginated `scan` in the storage port with a contract test, granted to the scheduler's role only; audit records join events in `UNDISP#`, so both are dispatched once and swept; the audit buffer is per UTC day of mirroring (`AUDBUF#<day>`), archived 10 minutes after the day ends to `audit/<yyyy>/<mm>/<yyyy-mm-dd>.jsonl`; event types are a closed catalogue (`apps/api/src/events/types.ts`); a delivery the fan-out creates is also due in AP17 (`DUE#`), so PR-35's due sweep recovers a lost fast-path message; the scan resumes from a cursor when it stops before the timeout; the alarms also cover scheduler errors, missed runs and anything the sweep had to dispatch (`SweepDispatched`).
   - Alarms: `IteratorAge` > 5 min, StreamFailures depth > 0, DLQ depth > 0.
 - **Acceptance:**
   - a unit of work produces exactly one router invocation per `EVT#`;
@@ -2269,8 +2272,8 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - a poison record is bisected and lands in StreamFailures without blocking the shard;
   - an audit JSONL object exists with retention set (S3 `GetObjectRetention`).
 - **Tests:** router unit tests; filter tests; infra tests (filter, bisect, destination, alarms).
-- **Docs:** ADR on events and jobs.
-- **Deploy impact:** App additive.
+- **Docs:** ADR on events and jobs ([ADR-0028](adr/0028-events-outbox-stream-router-and-audit-archive.md)).
+- **Deploy impact:** App additive. Its grants on `FiscalArchive` and the `DataKey` need the owner (deploy rule 4, preflight `protected-data-grant`); its new API dependencies change the root lockfile, which is in the SdI gateway's image context, so the SdiTest image is rebuilt too (owner); and the UsersV2 pre-sign-up trigger bundles `apps/api/src/repo/keys.ts`, which PR-21 extends, so its code asset changes and the Identity stack needs the owner as well (amended in PR-21).
 - **Addresses:** ARCH-04 (d, e, f, g), SEC-10 (audit retention).
 
 ---
@@ -2360,7 +2363,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - **`OpenFatture-Company` required on every company-scoped session call** (`400 company_required`; a company key naming another company → `403 company_mismatch`). The account-scoped routes of §2.2 (`/v1/session/*`, `/v1/me`, `/v1/companies…`, `/v1/fatturapa/*`) take no company header. `OpenFatture-Mode` is required for sessions on company-scoped calls, with no default (`400 mode_required`).
   - Account and company roles (§5.2) in the authz module, plus a table-driven matrix test harness (extended by later PRs).
   - The live gate: `finalize`/`send` in live return `403 live_mode_not_activated` (they arrive in PR-31/35).
-  - `company.created/updated` events.
+  - `company.created/updated` events. Only mode partitions (`CMP#<cmp>#test|live`) are routed and swept, so a unit of work scoped to an account writes its event and audit record in a company's mode partition, or this PR extends the router's filter and `outboxItem` to the account partition with an account stamp check ([ADR-0028](adr/0028-events-outbox-stream-router-and-audit-archive.md); amended in PR-21).
 - **Acceptance:**
   - a forfettario company has an RF19 live profile and a test copy; RF01 or VAT defaults are rejected for segment F;
   - a test credential PATCHing the live profile → 403;
@@ -2613,7 +2616,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - it claims the job with a lease and fence, runs prepare → store `prepared` → **last-line invariant** (SEC-03) → submit, and handles the outcome;
     - `deferred` writes `next_attempt_at`; `unknown` → reconcile → `reconciling`;
     - **timeout 60 s** (an infra-test assertion), reserved concurrency 2, partial-batch responses.
-  - `scheduler`: the `DUE#` re-enqueue, the `OPEN#` stuck sweep with alarms, budget draining with fair share, the sandbox clock jobs, the UNDISP sweep on GSI2. The scheduler role takes `DataStack.grantWorkQueueRead`; the UNDISP sweep moves from PR-21's base-table fallback to GSI2 behind a deploy-profile flag, off by default and turned on only after `npx tsx scripts/wait-gsi-active.ts gsi2` exits 0 in production; then the fallback and its grant are removed. The grant's `kms:Decrypt` on the DataKey makes that App deploy the owner's (`protected-data-grant`; amended in PR-26).
+  - `scheduler`: the `DUE#` re-enqueue (`DLV#` keys go to `WebhookDeliveries`; amended in PR-21), the `OPEN#` stuck sweep with alarms, budget draining with fair share, the sandbox clock jobs, the UNDISP sweep on GSI2. The scheduler role takes `DataStack.grantWorkQueueRead` (GSI2 by name, never CDK's table grants); the UNDISP sweep moves from PR-21's base-table fallback to GSI2 behind a deploy-profile flag (the scheduler's `UNDISPATCHED_SOURCE=gsi2`), off by default and turned on only after `npx tsx scripts/wait-gsi-active.ts gsi2` exits 0 in production; then the fallback and its grant are removed: PR-21's `scan` in the port, the scheduler's `dynamodb:Scan` grant, its `SWEEP` write partition and the `SWEEP`/`CURSOR` item (amended in PR-21). The grant's `kms:Decrypt` on the DataKey makes that App deploy the owner's (`protected-data-grant`; amended in PR-26).
   - API:
     - `GET /v1/invoices/{id}/transmissions`, `sdi_events`, `sdi_notifications`;
     - `test_helpers/*` (fire a notification, advance the clock, reset; 404 in live);
@@ -2762,7 +2765,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Goal:** reliable, signed, observable events for developers (ARCH-04, SEC-09).
 - **Scope:**
   - `webhook_endpoints` (CRUD, `roll_secret`, `test`; HTTPS only in both modes; ≤ 16 per company; explicit `enabled_events`); KMS-envelope secrets.
-  - The router fan-out to `DLV#` becomes active.
+  - The router fan-out to `DLV#` becomes active. Every pending `DLV#` is in GSI2 `DUE#` from creation (amended in PR-21, [ADR-0028](adr/0028-events-outbox-stream-router-and-audit-archive.md)), like `JOB#send`: the deliverer claims a delivery with a lease and fence, as the provider worker claims a job, moves `next_attempt_at` and `gsi2sk` together on every attempt (SQS-delayed retries and breaker reschedules included) and removes the GSI2 keys in a final state; PR-35's `DUE#` re-enqueue sends `DLV#` keys to `WebhookDeliveries`, so a lost fast-path message is sent again and a duplicate one finds the lease taken.
   - `webhook-deliverer.ts`:
     - Standard Webhooks v1 signing (`standardwebhooks` lib);
     - the §5.4 allow-list with IP pinning (`ipaddr.js`);

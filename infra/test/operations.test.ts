@@ -30,7 +30,8 @@ test('the production App stack has termination protection and every alarm notifi
   assert.deepEqual(subscription.Properties, { Endpoint: 'alarms@example.invalid', Protocol: 'email', TopicArn: { Ref: topicId } });
   assert.doesNotMatch(subscriptionId, /example|invalid/i, 'the address never reaches a logical ID, which saved diffs do not redact');
   const alarms = Object.entries(templates).flatMap(([stack, template]) => ofType((template as { Resources: Resources }).Resources, 'AWS::CloudWatch::Alarm').map(([id, alarm]) => [id, alarm, stack] as const));
-  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'ApiV1ServerErrors', 'CostForecast', 'CostMonthToDate', 'FatturapaWorkerErrors', 'FatturapaWorkerThrottles', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters']);
+  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'ApiV1ServerErrors', 'CostForecast', 'CostMonthToDate', 'FatturapaWorkerErrors', 'FatturapaWorkerThrottles', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters',
+    'SchedulerErrors', 'SchedulerMissedRun', 'StreamFailuresDepth', 'StreamRouterIteratorAge', 'SweepDispatched', 'WebhookDeliveriesDeadLettersDepth']);
   // The App alarms reference the topic; the Identity alarms (PR-07) reach it by its fixed name, never by a cross-stack reference.
   const target = (stack: string) => (stack === APP ? { Ref: topicId } : { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:${profile.region}:${profile.account}:openfatture-prod-alarms`]] });
   for (const [id, alarm, stack] of alarms) {
@@ -119,17 +120,19 @@ test('every App Lambda, the asset deployer included, logs to a group with retent
   }
 });
 
-test('reserved concurrency: API 60, fatturapa worker 20, ops 2, the Cognito triggers 5, and at most 150 across every OpenFatture function (SEC-05)', () => {
+test('reserved concurrency: API 60, fatturapa worker 20, ops 2, the Cognito triggers 5, stream router 5, scheduler 2, and at most 150 across every OpenFatture function (SEC-05)', () => {
   const { functions, total, unreserved } = reservedConcurrency(templates as any);
   const byKey = Object.fromEntries(functions.map(fn => [fn.key.replace(/[0-9A-F]{8}$/, ''), fn.reserved]));
   assert.equal(byKey[`${APP}/Api`], RESERVED_CONCURRENCY.api);
   assert.equal(byKey[`${APP}/FatturapaWorker`], RESERVED_CONCURRENCY.fatturapaWorker);
   assert.equal(byKey[`${APP}/Ops`], RESERVED_CONCURRENCY.ops);
+  assert.equal(byKey[`${APP}/StreamRouter`], RESERVED_CONCURRENCY.streamRouter);
+  assert.equal(byKey[`${APP}/Scheduler`], RESERVED_CONCURRENCY.scheduler);
   assert.equal(byKey['Openfatture-prod-Identity/PreSignUp'], RESERVED_CONCURRENCY.preSignUp);
   assert.equal(byKey['Openfatture-prod-Identity/CustomMessage'], RESERVED_CONCURRENCY.customMessage);
   assert.equal(RESERVED_CONCURRENCY.preSignUp + RESERVED_CONCURRENCY.customMessage, 5, 'plan §4.9: triggers 5');
-  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2 });
-  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops + 5);
+  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2 });
+  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops + 5 + RESERVED_CONCURRENCY.streamRouter + RESERVED_CONCURRENCY.scheduler);
   assert.deepEqual(unreserved, []);
   assert.deepEqual(reservedConcurrencyViolations(templates as any, RESERVED_CONCURRENCY_CEILING), []);
 });
@@ -223,7 +226,7 @@ test('the alarms address is a single e-mail; dev synthesis needs none and keeps 
   for (const value of ['ops', 'a@b', 'a@example.invalid,b@example.invalid', 'a @example.invalid', true]) assert.throws(() => deploymentAlarmEmail(value), /single e-mail/);
   const site = siteFixture('ops-web');
   const devApp = new App({ context: { stage: 'dev' } });
-  const { application } = buildOpenfattureApp(devApp, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode() });
+  const { application } = buildOpenfattureApp(devApp, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode(), eventsCode: inlineCode() });
   const dev = Template.fromStack(application);
   dev.hasResourceProperties('AWS::SNS::Topic', { TopicName: 'openfatture-dev-alarms' });
   dev.resourceCountIs('AWS::SNS::Subscription', 0);

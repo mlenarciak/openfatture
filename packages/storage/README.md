@@ -2,7 +2,7 @@
 
 [Italiano](README.it.md)
 
-The key-value storage port of OpenFatture (roadmap PR-14, §4.5, [ADR-0006](../../docs/adr/0006-single-table-key-design.md); review finding ARCH-06). Entity logic lives above it, in the API's repository layer (`apps/api/src/repo`), so the back ends implement only six operations and cannot drift:
+The key-value storage port of OpenFatture (roadmap PR-14, §4.5, [ADR-0006](../../docs/adr/0006-single-table-key-design.md); review finding ARCH-06). Entity logic lives above it, in the API's repository layer (`apps/api/src/repo`), so the back ends implement only seven operations and cannot drift:
 
 | Operation | Meaning |
 | --- | --- |
@@ -11,6 +11,7 @@ The key-value storage port of OpenFatture (roadmap PR-14, §4.5, [ADR-0006](../.
 | `update(key, {set, remove, add}, condition?)` | Change attributes; creates the item when absent (unless the condition says otherwise); returns the stored item |
 | `delete(key, condition?)` | Remove an item |
 | `query({pk, sk?, index?, order, limit, after, filter})` | One page of a partition, by sort-key prefix or range, on the table or on `gsi1`/`gsi2` |
+| `scan({filter, limit, after})` | One page of the whole table, filtered: only the scheduler's sweep of undispatched outbox items uses it, until GSI2 exists (PR-21, [ADR-0028](../../docs/adr/0028-events-outbox-stream-router-and-audit-archive.md)); removed by PR-35 |
 | `transact(ops)` | Up to 100 puts, updates, deletes and checks, all or nothing |
 
 Implementations: `MemoryKV` (`@openfatture/storage`, Node and browser: tests, local development, the in-browser demo) and `DynamoKV` (`@openfatture/storage/dynamo`, the retained `Ledger` table). The SQLite store of the self-host distribution joins in PR-52.

@@ -112,7 +112,16 @@ export const keys = Object.freeze({
   providerEvent: (provider: string, env: string, dedupeKey: string): Key => ({ pk: `PEVT#${slug(provider)}#${slug(env)}#${part(dedupeKey)}`, sk: 'PEVT' }),
   rateBucket: (bucket: string): Key => ({ pk: `RATE#${part(bucket)}`, sk: 'STATE' }),
   providerToken: (provider: string, env: string, user: string): Key => ({ pk: `PTOK#${slug(provider)}#${slug(env)}#${part(user)}`, sk: 'TOKEN' }),
+  // System items of the events core (§4.4, §4.9, ADR-0028): written only by the stream router and the scheduler
+  /** The daily audit buffer: one partition per UTC day of mirroring, ordered by the record's time. */
+  auditBuffer: (day: string, at: string, audit: Key): Key => ({ pk: auditBufferPartition(day), sk: `${part(at)}#${audit.pk}#${audit.sk}` }),
+  /** The last UTC day whose buffer the scheduler has written to `FiscalArchive/audit/`. */
+  auditArchiveCursor: (): Key => ({ pk: 'AUDARCH', sk: 'CURSOR' }),
+  /** Where the scan sweep resumes (until PR-35 moves the sweep to GSI2): the page a sweep stopped at before its Lambda timeout. */
+  sweepCursor: (): Key => ({ pk: 'SWEEP', sk: 'CURSOR' }),
 });
+/** The partition of one day's audit buffer, for the scheduler's query. */
+export const auditBufferPartition = (day: string) => `AUDBUF#${civilDate(day)}`;
 
 /**
  * The reserved GSI1 attributes of a listed item: `CMP#<cmp>#<mode>#<TYPE>` → `<sort parts>#<object ID>`. Numbers are
@@ -133,6 +142,11 @@ export const gsi2 = (queue: WorkQueue, shard: number, sort: string, itemKey: Key
 export const operatorQueue = (kind: string, created: string, itemKey: Key) => ({ gsi2pk: `OPSQ#${slug(kind)}`, gsi2sk: `${part(created)}#${itemKey.pk}#${itemKey.sk}` });
 /** A stable shard for an item, so retries land in the same queue partition. */
 export const shardOf = (itemKey: Key) => createHash('sha256').update(`${itemKey.pk}\u0000${itemKey.sk}`).digest()[0]! % WORK_SHARDS;
+/**
+ * AP19: the `UNDISP#` queue an outbox item (an `EVT#` event or an `AUD#` audit record) stays in until the router or
+ * the sweep has dispatched it (§4.4, ADR-0028). Only the unit of work writes it; the dispatch removes it.
+ */
+export const undispatched = (itemKey: Key, created: string) => gsi2('UNDISP', shardOf(itemKey), created, itemKey);
 /** The list's GSI1 partition value, for queries. */
 export const listPartition = (scope: TenantScope, type: ListType) => `${partition(scope)}#${type}`;
 

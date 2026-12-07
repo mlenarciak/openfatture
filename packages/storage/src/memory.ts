@@ -1,7 +1,7 @@
 import {
-  checkItem, checkKey, checkOp, checkQuery, checkTransaction, compareUtf8, ConditionFailedError, InvalidRequestError, inSortRange, isExpired,
+  checkItem, checkKey, checkOp, checkQuery, checkScan, checkTransaction, compareUtf8, ConditionFailedError, InvalidRequestError, inSortRange, isExpired,
   itemSize, LEDGER_INDEXES, MAX_ITEM_BYTES, nowSeconds, opKey, projects, TTL_ATTRIBUTE,
-  type Changes, type Condition, type IndexDefinition, type IndexName, type Item, type Key, type KeyValueStore, type Page, type Query, type StartKey, type Value, type WriteOp,
+  type Changes, type Condition, type IndexDefinition, type IndexName, type Item, type Key, type KeyValueStore, type Page, type Query, type Scan, type StartKey, type Value, type WriteOp,
 } from './port.js';
 
 export interface MemoryKVOptions {
@@ -100,6 +100,17 @@ export class MemoryKV implements KeyValueStore {
       return [];
     });
     for (const [key, item] of results) if (item) this.items.set(key, item); else this.items.delete(key);
+  }
+
+  /** Key order: one fixed order, so pages continue after the start key like DynamoDB's. */
+  async scan(input: Scan): Promise<Page> {
+    const scan = checkScan(input);
+    const order = (a: Key, b: Key) => compareUtf8(a.pk, b.pk) || compareUtf8(a.sk, b.sk);
+    const evaluated = [...this.items.values()].sort(order).filter(item => !scan.after || order(item, scan.after as unknown as Key) > 0).slice(0, scan.limit);
+    const last = evaluated.length === scan.limit ? evaluated[evaluated.length - 1] : undefined;
+    const now = nowSeconds(this.clock);
+    const items = evaluated.filter(item => !isExpired(item, now) && holds(scan.filter, item)).map(item => structuredClone(item));
+    return last ? { items, next: { pk: last.pk, sk: last.sk } } : { items };
   }
 
   async query(input: Query): Promise<Page> {

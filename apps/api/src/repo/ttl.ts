@@ -13,6 +13,11 @@ export const TTL_SECONDS = {
   delivery: 30 * 86_400,
   /** `INVITE#` invitations (§4.5). */
   invitation: 7 * 86_400,
+  /**
+   * `AUDBUF#` daily audit buffer lines (ADR-0028): the scheduler mirrors a day minutes after it ends; the margin covers
+   * a scheduler outage, which `SchedulerErrors` and `SchedulerMissedRun` report long before.
+   */
+  auditBuffer: 90 * 86_400,
 } as const;
 export type TtlKind = keyof typeof TTL_SECONDS;
 

@@ -48,7 +48,7 @@ export function synthProfile(mutate?: (stacks: ReturnType<typeof buildOpenfattur
   const app = new App({ outdir: options.outdir ?? tmp('profile-synth'), context: { ...profile.context, [PROFILE_MARKER]: profileDigest(profile) } });
   const site = siteFixture('profile-web');
   const stacks = buildOpenfattureApp(app, { account: profile.account, region: profile.region }, {
-    ...site, apiCode: inlineCode(), opsCode: inlineCode(), triggerCode: inlineCode(), workerCode: inlineCode(), profileEnv, profileFile: file,
+    ...site, apiCode: inlineCode(), opsCode: inlineCode(), triggerCode: inlineCode(), workerCode: inlineCode(), eventsCode: inlineCode(), profileEnv, profileFile: file,
     sdiContainerImage: options.realSdiImage ? undefined : ecs.ContainerImage.fromRegistry(`example.invalid/sdi-gateway@sha256:${'c'.repeat(64)}`),
   });
   mutate?.(stacks);

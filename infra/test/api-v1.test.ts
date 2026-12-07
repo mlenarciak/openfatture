@@ -20,7 +20,7 @@ function synth(withDomain: boolean) {
   const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod' });
   const site = siteFixture('api-v1');
   const customDomain = withDomain ? deploymentCustomDomain('openfatture.it', 'Z1234567890', certificateArn) : undefined;
-  const stack = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode() });
+  const stack = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode(), eventsCode: inlineCode() });
   return Template.fromStack(stack);
 }
 const only = (template: Template, type: string) => { const all = Object.entries(template.findResources(type)); assert.equal(all.length, 1, type); return all[0]!; };

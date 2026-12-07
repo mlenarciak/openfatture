@@ -18,7 +18,7 @@ const scopeOf = (account: number, company: number, mode: Mode) => tenantScope({ 
 const timestamps = { created: '2026-12-07T09:00:00.000Z', updated: '2026-12-07T09:00:00.000Z', version: 1 };
 const actor = { type: 'user', subject: 'synthetic-user-1' } as const;
 const codec = new CursorCodec(Buffer.alloc(32, 7));
-const created = { event: { type: 'customer.created', object: { object: 'customer' } }, audit: { action: 'customer.create', target: 'test' } };
+const created = { event: { type: 'customer.created' as const, object: { object: 'customer' } }, audit: { action: 'customer.create', target: 'test' } };
 
 /** Creates a company the way PR-25 will (§4.7): account, company metadata and the profile of the scope's mode, in one unit. */
 async function createCompany(repository: Repository, scope: TenantScope) {
