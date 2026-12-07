@@ -15,7 +15,7 @@ const CODE = 'K7QF-3MZD-9WXA';
 const USER = 'b3c1d2e4-0000-4000-8000-000000000001';
 
 /** The legal versions a sign-up page sends with the user's acceptance (PR-24). */
-const ACCEPTED = { terms_version: '2026-12-07', privacy_version: '2026-12-07' };
+const ACCEPTED = { terms_version: '2026-12-07', privacy_version: '2026-12-07', onerous_clauses_version: '2026-12-07' };
 
 function signUp(overrides: { source?: string; email?: string; locale?: string; clientMetadata?: Record<string, string>; validationData?: Record<string, string>; consent?: Record<string, string> } = {}): PreSignUpTriggerEvent {
   return {
@@ -173,34 +173,44 @@ describe('pre-sign-up trigger', () => {
 describe('pre-sign-up trigger: acceptance of the legal texts (PR-24)', () => {
   const declared = (version: string, accepted_at = NOW.toISOString()): ConsentRecord[] => [
     { document: 'terms', version, accepted_at, source: 'sign_up' }, { document: 'privacy', version, accepted_at, source: 'sign_up' },
+    { document: 'onerous_clauses', version, accepted_at, source: 'sign_up' },
   ];
-  it('refuses a sign-up without both versions, or with a malformed one, before any code is used', async () => {
+  it('refuses a sign-up without the three versions, with a malformed one or with one dated after today, before any code is used', async () => {
     const { deps: d } = deps();
-    for (const consent of <Array<Record<string, string>>>[{}, { terms_version: '2026-12-07' }, { privacy_version: '2026-12-07' }, { ...ACCEPTED, terms_version: '07/12/2026' }, { ...ACCEPTED, privacy_version: '2026-13-01' }, { ...ACCEPTED, terms_version: '' }]) {
+    const { onerous_clauses_version: _, ...withoutClauses } = ACCEPTED;
+    // NOW is 7 December in Rome: a version of 8 December is not published yet, so nobody can have read it.
+    for (const consent of <Array<Record<string, string>>>[{}, { terms_version: '2026-12-07' }, { privacy_version: '2026-12-07' }, withoutClauses, { ...ACCEPTED, terms_version: '07/12/2026' }, { ...ACCEPTED, privacy_version: '2026-13-01' }, { ...ACCEPTED, terms_version: '' }, { ...ACCEPTED, onerous_clauses_version: '2026-12-08' }, { ...ACCEPTED, privacy_version: '2027-03-01' }]) {
       const error = await rejection(preSignUp(signUp({ locale: 'it', consent, clientMetadata: { invite_code: CODE } }), d));
       expect(error.message, JSON.stringify(consent)).toBe(`[consent_required] ${SIGN_UP_REJECTIONS.consent_required.it}`);
     }
     expect(d.consumeInviteCode).not.toHaveBeenCalled();
     expect(d.recordConsents).not.toHaveBeenCalled();
-    expect(signUpConsents({ terms_version: ['2026-12-07'], privacy_version: '2026-12-07' }, NOW), 'only strings').toBeUndefined();
+    expect(signUpConsents({ ...ACCEPTED, terms_version: ['2026-12-07'] }, NOW), 'only strings').toBeUndefined();
+    // 23:30 UTC on 7 December is 00:30 on 8 December in Rome: a text published on the 8th can be accepted.
+    expect(signUpConsents({ ...ACCEPTED, terms_version: '2026-12-08' }, new Date('2026-12-07T23:30:00Z'))).toHaveLength(3);
+  });
+  it('tells a sign-up with neither an invite code nor a link about the invitation first, as managed login cannot send either', async () => {
+    const { deps: d } = deps();
+    expect((await rejection(preSignUp(signUp({ locale: 'en', consent: {} }), d))).message).toBe(`[invite_required] ${SIGN_UP_REJECTIONS.invite_required.en}`);
   });
   it('records both versions under the Cognito user name (the sub) once the code is used, from ClientMetadata or ValidationData', async () => {
     const { deps: d, recorded } = deps();
     const order: string[] = [];
     vi.mocked(d.consumeInviteCode).mockImplementation(async () => { order.push('consume'); return true; });
     vi.mocked(d.recordConsents).mockImplementation(async (subject, records) => { order.push('record'); recorded.push({ subject, records }); });
-    await preSignUp(signUp({ consent: {}, clientMetadata: { invite_code: CODE, terms_version: '2026-12-07', privacy_version: '2026-11-30' } }), d);
+    await preSignUp(signUp({ consent: {}, clientMetadata: { invite_code: CODE, terms_version: '2026-12-07', privacy_version: '2026-11-30', onerous_clauses_version: '2026-12-07' } }), d);
     expect(order).toEqual(['consume', 'record']);
     expect(recorded).toEqual([{ subject: USER, records: [
       { document: 'terms', version: '2026-12-07', accepted_at: '2026-12-07T10:00:00.000Z', source: 'sign_up' },
       { document: 'privacy', version: '2026-11-30', accepted_at: '2026-12-07T10:00:00.000Z', source: 'sign_up' },
+      { document: 'onerous_clauses', version: '2026-12-07', accepted_at: '2026-12-07T10:00:00.000Z', source: 'sign_up' },
     ] }]);
     expect(JSON.stringify(recorded), 'no address, no IP: Cognito gives the trigger none').not.toMatch(/@|ip_hash/);
   });
   it('records them with the gate open and for activation links too, but never for a refused sign-up or an administrator', async () => {
     const { deps: open, recorded: openRecorded } = deps({ gate: 'open' });
-    await preSignUp(signUp({ consent: { terms_version: '2027-01-01', privacy_version: '2027-01-01' } }), open);
-    expect(openRecorded).toEqual([{ subject: USER, records: declared('2027-01-01') }]);
+    await preSignUp(signUp({ consent: { terms_version: '2026-12-01', privacy_version: '2026-12-01', onerous_clauses_version: '2026-12-01' } }), open);
+    expect(openRecorded).toEqual([{ subject: USER, records: declared('2026-12-01') }]);
     const { deps: link, recorded: linkRecorded } = deps({ resolveActivationLink: async () => ({ issuerPlatformPilot: true }) });
     await preSignUp(signUp({ clientMetadata: { activation_link: 'pilot' } }), link);
     expect(linkRecorded).toEqual([{ subject: USER, records: declared('2026-12-07') }]);

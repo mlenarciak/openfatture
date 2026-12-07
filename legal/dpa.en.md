@@ -107,7 +107,7 @@ Taking into account the nature of the processing, we assist you by appropriate t
 
 - access and portability: you can export the data at any time (XML, PDF, CSV, JSON);
 - rectification: you can correct drafts and non-fiscal data in the app; a finalized invoice is not edited, it is corrected with a credit note (nota di credito);
-- erasure: fiscal originals cannot be erased before the end of the retention period required by law, except where the law requires it; in that case we proceed through a documented, audited procedure.
+- erasure: fiscal originals are not erased before the end of the retention period required by law, unless the law requires it or you give us a different instruction (section 11); in that case we proceed through a documented, audited procedure.
 
 If a data subject contacts us directly about data we process on your behalf, we forward the request to you without undue delay and do not respond on the merits without your instructions.
 
@@ -123,7 +123,7 @@ We notify you without undue delay after becoming aware of any personal data brea
 
 - Return: at any time, and before closing your account, you can export all your data (XML, PDF, CSV, JSON).
 - When the account is closed, the company is locked and non-fiscal data (sessions, API keys, webhooks, drafts, products, test data) is deleted after 30 days.
-- Fiscal originals (XML transmitted to the SdI, SdI receipts, received invoices) are kept, on your instruction given by this agreement, for the period required by law (10 years, art. 2220 c.c., or longer if the assessment terms are extended) in an archive with a retention lock, then purged by a scheduled procedure.
+- Fiscal originals (XML transmitted to the SdI, SdI receipts, received invoices) are kept, on your instruction given by this agreement, for at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if the assessment terms are extended, in an archive with an 11-year retention lock, and then deleted by a scheduled procedure. You may give us a different instruction in writing (Article 28(3)(g) GDPR), for example to delete them after exporting them: in that case we delete them through the documented erasure procedure, and you remain responsible for keeping them.
 - Test data, drafts, previews, voided documents and finalized documents never sent are not locked and are deleted under automatic rules or at closure.
 - Deleted data disappears from backups within about 90 days.
 
@@ -155,5 +155,5 @@ This agreement remains in force as long as the terms are in force and, after the
 | Place of processing | AWS region eu-south-1 (Milan, Italy) |
 | Sub-processors | Amazon Web Services EMEA SARL (Luxembourg); Aruba PEC S.p.A. (Italy), only if you activate the intermediary |
 | Recipients by law | Sistema di Interscambio of the Agenzia delle Entrate, independent controller |
-| Retention | non-fiscal data: deleted 30 days after closure; fiscal originals: 10 years, or longer if the assessment terms are extended; backups: about 90 days |
+| Retention | non-fiscal data: deleted 30 days after closure; fiscal originals: at least 10 years, longer if the assessment terms are extended, in an archive with an 11-year retention lock, then deleted (section 11); backups: about 90 days |
 | Security measures | section 6 |

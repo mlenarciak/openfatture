@@ -36,7 +36,7 @@ OpenFatture does not provide legally valid electronic conservation of invoices (
 
 ## 3. Pilot and price
 
-Sign-up to the hosted service is by invitation only, with an invite code. For the pilot, what the product states applies: "Free during the pilot · no credit card required · no surprise renewal".
+While sign-up to the hosted service is by invitation (the pilot), it needs an invite code or an activation link. For the pilot, what the product states applies: "Free during the pilot · no credit card required · no surprise renewal".
 
 During the pilot the service is free, we do not ask you for a credit card, there is no automatic renewal and we do not charge you any amount. Any future price applies only through a new version of these terms that you have accepted (section 12).
 
@@ -60,7 +60,7 @@ You may not use the service to:
 - issue invoices or other documents for non-existent transactions, which is a crime (art. 8 D.Lgs. 74/2000);
 - attack the service, other users or third parties, for example through unauthorised access, malicious software or requests meant to overload the systems;
 - exceed the request-rate limits (rate limits) applied to the application and the API;
-- circumvent or disable the security measures, the invitation requirement or the access controls;
+- circumvent or disable the security measures, any invitation requirement or the access controls;
 - access data of other users or of companies you are not a member of.
 
 If you find a vulnerability, report it as described in [security.txt](/.well-known/security.txt) and do not exploit it. If these rules are breached, section 11 applies.
@@ -132,7 +132,7 @@ When the account is closed, at your choice or on our initiative:
 - before closure you can export all your data;
 - the company is locked and can no longer be used;
 - non-fiscal data (sessions, API keys, webhooks, documents not yet finalized, products, test data) is deleted after 30 days;
-- live fiscal originals (the XML transmitted to the SdI), their SdI receipts and received invoices are kept until the end of their 10-year retention period (art. 2220 c.c.; longer if the assessment terms are extended) and then deleted automatically;
+- live fiscal originals (the XML transmitted to the SdI), their SdI receipts and received invoices are kept for at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if the assessment terms are extended, in an archive with an 11-year retention lock, and then deleted by a scheduled procedure;
 - the sign-in user (email address and sign-in data) is deleted;
 - deleted data disappears from backups within about 90 days.
 
@@ -140,7 +140,7 @@ Acceptance records are kept as described in the [privacy notice](/privacy). The 
 
 ## 12. Changes to the terms
 
-- Each version of these terms is identified by a number and a date, shown on this page.
+- Each version of these terms is identified by its publication date, shown at the top of the page.
 - When we publish a new version, we present it to you at your next sign-in and we record your acceptance (which version, when and how), as described in the [privacy notice](/privacy).
 - If you do not accept the new version, you can close your account and export your data, at no cost.
 - Any price always requires a new version of these terms and your acceptance.
@@ -161,4 +161,4 @@ Under arts. 1341 and 1342 c.c., the clauses that limit our liability or give us 
 - section 11.2 (suspension by us): right to suspend your access;
 - section 11.3 (termination by us): right to terminate the contract.
 
-The specific approval must be given through a separate step at sign-up, distinct from the general acceptance of these terms, and must be repeated if a new version changes these clauses.
+At sign-up, and again with each new version of these terms, you approve these clauses specifically with a separate action, distinct from the acceptance of the terms. The approval is recorded with its date and time.

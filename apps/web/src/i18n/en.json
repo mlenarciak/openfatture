@@ -724,7 +724,7 @@
       "privacy": "Privacy notice",
       "terms": "Terms of service",
       "dpa": "Data processing agreement (DPA)",
-      "cookie": "Cookies and browser storage"
+      "cookie": "Cookie notice"
     },
     "version": "Version of {date}",
     "draft": {
@@ -743,6 +743,7 @@
     },
     "table": "Table: {section}",
     "footer": "Legal information",
-    "status": "Service status"
+    "status": "Service status",
+    "backToApp": "Back to the app"
   }
 }

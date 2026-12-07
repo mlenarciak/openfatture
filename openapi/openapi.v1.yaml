@@ -713,7 +713,8 @@ components:
                 enum:
                   - terms
                   - privacy
-                description: "`terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice."
+                  - onerous_clauses
+                description: "`terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the specific approval of the terms' onerous clauses (arts. 1341-1342 c.c.), asked again with every terms version."
               current_version:
                 type: string
                 description: "The version in force: the date its text was published."
@@ -760,6 +761,11 @@ components:
               accepted_version: "2026-12-07"
               accepted_at: "2026-12-07T10:15:00.000Z"
               up_to_date: false
+            - document: onerous_clauses
+              current_version: "2026-12-07"
+              accepted_version: "2026-12-07"
+              accepted_at: "2026-12-07T10:15:00.000Z"
+              up_to_date: true
     FatturapaValidateRequest:
       type: object
       properties:
@@ -2218,16 +2224,23 @@ components:
           type: string
           pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
           description: "The version of the privacy notice the user confirms they have read: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`."
+        onerous_clauses_version:
+          type: string
+          pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
+          description: "The version of the terms whose onerous clauses (arts. 1341-1342 c.c., terms §15) the user specifically approves, with an action separate from accepting the terms: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`."
       additionalProperties: false
-      description: "The legal texts the signed-in user accepts, by version: at least one of `terms_version` and `privacy_version`."
+      description: "The legal texts the signed-in user accepts, by version: at least one of `terms_version`, `privacy_version` and `onerous_clauses_version`."
       anyOf:
         - required:
             - terms_version
         - required:
             - privacy_version
+        - required:
+            - onerous_clauses_version
       examples:
         - terms_version: "2026-12-07"
           privacy_version: "2026-12-07"
+          onerous_clauses_version: "2026-12-07"
   parameters:
     AcceptLanguage:
       name: Accept-Language

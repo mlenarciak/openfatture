@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,11 +23,40 @@ const PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g;
 
 export const defaultLegalDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../legal');
 
-type Manifest = { controller?: Record<string, unknown>; documents?: Record<string, { version?: unknown; reviewed?: unknown } | undefined> };
-const text = (value: unknown) => typeof value === 'string' && value.trim() !== '';
+type Manifest = { controller?: Record<string, unknown>; documents?: Record<string, { version?: unknown; reviewed?: unknown; sha256?: unknown } | undefined> };
+/** Not a value: empty, a leftover placeholder, or a stand-in such as "TBD". */
+const STAND_IN = /\{|\}|^\s*(?:tbd|todo|null|undefined|n\/?a|da definire|-+|\?+|x+)\s*$/i;
+/** The form a value must have, per field (the P.IVA with or without the IT prefix). */
+const FIELD_FORM: Partial<Record<string, RegExp>> = { vat_number: /^(?:IT)?\d{11}$/, email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ };
+const text = (value: unknown, field: string) => typeof value === 'string' && value.trim() !== '' && !STAND_IN.test(value) && (FIELD_FORM[field]?.test(value.trim()) ?? true);
 /** A controller value: one string for both languages, or `{ it, en }`. */
-const filled = (value: unknown) => text(value)
-  || (!!value && typeof value === 'object' && LEGAL_LOCALES.every(locale => text((value as Record<string, unknown>)[locale])));
+const filled = (value: unknown, field: string) => text(value, field)
+  || (!!value && typeof value === 'object' && LEGAL_LOCALES.every(locale => text((value as Record<string, unknown>)[locale], field)));
+
+const readManifest = (directory: string) => JSON.parse(readFileSync(path.join(directory, 'legal.json'), 'utf8')) as Manifest;
+
+/**
+ * What a version stands for: the sha256 of the document's Italian and English texts and of the controller values that
+ * fill them. `legal.json` records it next to the version, so a text (or the controller) cannot change behind the
+ * acceptances already given for that version: the test fails until the change gets a new version and its digest.
+ */
+export function legalDigest(directory: string, document: string, controller: unknown = readManifest(directory).controller ?? null): string {
+  const hash = createHash('sha256');
+  for (const locale of LEGAL_LOCALES) {
+    const file = path.join(directory, `${document}.${locale}.md`);
+    hash.update(existsSync(file) ? readFileSync(file) : '').update('\0');
+  }
+  return hash.update(JSON.stringify(controller)).digest('hex');
+}
+
+/** Documents whose recorded sha256 no longer matches their texts and controller: they need a new version. */
+export function legalDigestProblems(directory = defaultLegalDirectory): string[] {
+  const manifest = readManifest(directory);
+  return LEGAL_DOCUMENTS.flatMap(document => {
+    const digest = legalDigest(directory, document, manifest.controller ?? null);
+    return manifest.documents?.[document]?.sha256 === digest ? [] : [`legal.json: documents.${document} changed (its text or the controller): publish it as a new version (today's date) and set its sha256 to ${digest}`];
+  });
+}
 
 /**
  * What still stands between the texts in `directory` and an open sign-up: unreviewed documents, placeholders without
@@ -34,8 +64,8 @@ const filled = (value: unknown) => text(value)
  * annex of the terms, so a DPA newer than the terms is a problem too: accepting the terms must cover it.
  */
 export function legalProblems(directory = defaultLegalDirectory): string[] {
-  const manifest = JSON.parse(readFileSync(path.join(directory, 'legal.json'), 'utf8')) as Manifest;
-  const problems = new Set<string>();
+  const manifest = readManifest(directory);
+  const problems = new Set<string>(legalDigestProblems(directory));
   const empty = new Map<string, string[]>();
   for (const document of LEGAL_DOCUMENTS) {
     const entry = manifest.documents?.[document];
@@ -47,11 +77,11 @@ export function legalProblems(directory = defaultLegalDirectory): string[] {
       for (const [, name = ''] of readFileSync(file, 'utf8').matchAll(PLACEHOLDER)) {
         const field = /^controller\.([a-z_]+)$/.exec(name)?.[1];
         if (!field || !(CONTROLLER_FIELDS as readonly string[]).includes(field)) problems.add(`${document}.${locale}.md: unknown placeholder {{${name}}}`);
-        else if (!filled(manifest.controller?.[field])) empty.set(field, [...new Set([...(empty.get(field) ?? []), `${document}.${locale}.md`])]);
+        else if (!filled(manifest.controller?.[field], field)) empty.set(field, [...new Set([...(empty.get(field) ?? []), `${document}.${locale}.md`])]);
       }
     }
   }
-  for (const [field, files] of empty) problems.add(`legal.json: controller.${field} is empty ({{controller.${field}}} in ${files.join(', ')})`);
+  for (const [field, files] of empty) problems.add(`legal.json: controller.${field} is empty or not a valid value ({{controller.${field}}} in ${files.join(', ')})`);
   const terms = manifest.documents?.terms?.version, dpa = manifest.documents?.dpa?.version;
   if (typeof terms === 'string' && typeof dpa === 'string' && dpa > terms) problems.add('legal.json: the DPA is newer than the terms; publish a new terms version so that accepting the terms covers it');
   return [...problems];

@@ -204,7 +204,8 @@ export class ApplicationStack extends Stack {
       secretName: `openfatture/${stage}/consent-ip-key`,
       description: 'OpenFatture: HMAC key of the IP-address hashes in acceptance records (POST /v1/me/consents). Never rotate: old hashes would stop matching.',
       generateSecretString: { passwordLength: 64, excludePunctuation: true, includeSpace: false },
-      removalPolicy: RemovalPolicy.RETAIN,
+      // Retained once created; a failed first deploy deletes it, so a retry does not find its name taken.
+      removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     });
     const apiLogs = new logs.LogGroup(this, 'ApiLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     const functionProps: Omit<lambda.FunctionProps, 'code' | 'handler'> = {

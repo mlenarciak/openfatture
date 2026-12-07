@@ -1,6 +1,6 @@
 # Privacy notice
 
-This notice explains how OpenFatture processes the personal data of people who visit openfatture.com and of people who use the hosted service: the web app, the public API at api.openfatture.com and the documentation. It is given under art. 13 of Regulation (EU) 2016/679 (GDPR). The rules for using the service are in the [terms of service](/termini); cookies and browser storage are described on the [Cookies and browser storage](/cookie) page.
+This notice explains how OpenFatture processes the personal data of people who visit openfatture.com and of people who use the hosted service: the web app, the public API at api.openfatture.com and the documentation. It is given under art. 13 of Regulation (EU) 2016/679 (GDPR). The rules for using the service are in the [terms of service](/termini); cookies and browser storage are described in the [cookie notice](/cookie).
 
 ## Controller and contacts
 
@@ -26,9 +26,9 @@ The data subjects are your customers, your suppliers and their contact people, a
 
 ## Data we process as controller
 
-- **Account**: email address (required), name (optional), language, time zone, sign-in events, optional two-factor authentication settings, the invite code used (stored only as a hash).
+- **Account**: email address (required), name (optional), language, time zone, sign-in events, optional two-factor authentication settings, the invite code used, if any (stored only as a hash).
 - **Acceptances**: which version of the terms you accepted and which version of this notice you acknowledged, when and how. At sign-up we record it with your user ID; for later acceptances in the app we also record a keyed hash (HMAC) of your IP address, never the address itself.
-- **Technical data**: IP address and request data in logs (method, path without query parameters, request ID, response status, timing); security events of the web application firewall (AWS WAF).
+- **Technical data**: IP address and request data in logs (HTTP method, path without query parameters, request ID, response status, timing); security events of the web application firewall (AWS WAF).
 - **Communications**: the messages you send to our contact address.
 - **Company and fiscal profile**: name or company name, codice fiscale, partita IVA, address, tax regime, IBAN, PEC or codice destinatario. These are personal data when you are a natural person, for example a professional under the forfettario regime.
 
@@ -38,10 +38,10 @@ We do no marketing and no profiling, we do not sell data and we show no advertis
 
 | Purpose | Data | Legal basis | Retention |
 | --- | --- | --- | --- |
-| Creating and managing your account: sign-up with an invite code, email verification, sign-in, two-factor authentication, service emails such as verification and sign-in codes | Account | Performance of the contract and pre-contractual steps: art. 6(1)(b) GDPR | For the life of the account; at closure we delete the sign-in user (email and sign-in data); invite codes are deleted 30 days after they expire |
+| Creating and managing your account: sign-up (with an invite code while sign-up is by invitation), email verification, sign-in, two-factor authentication, service emails such as verification and sign-in codes | Account | Performance of the contract and pre-contractual steps: art. 6(1)(b) GDPR | For the life of the account; at closure we delete the sign-in user (email and sign-in data); invite codes are deleted 30 days after they expire |
 | Providing the service: using your data as the issuer in the invoices and other documents you prepare with OpenFatture | Company and fiscal profile | Performance of the contract: art. 6(1)(b) GDPR | For the life of the account; after closure, no longer than the retention period of the fiscal originals in which it appears (next row) |
-| Keeping live fiscal originals (the XML sent to the SdI), SdI receipts and received invoices, also after the account is closed | Your data as issuer or recipient contained in these documents | Art. 6(1)(b) GDPR while the account is active; after closure, legitimate interest: art. 6(1)(f) GDPR | 10 years (art. 2220 c.c.), longer if assessment terms are extended; then deletion by a scheduled procedure |
-| Recording your acceptances of the terms and your acknowledgments of this notice | Acceptances | Legitimate interest: art. 6(1)(f) GDPR | For the life of the account and then 10 years (ordinary limitation period, art. 2946 c.c.); proposed period, awaiting legal review |
+| Keeping live fiscal originals (the XML sent to the SdI), SdI receipts and received invoices, also after the account is closed | Your data as issuer or recipient contained in these documents | Art. 6(1)(b) GDPR while the account is active; after closure we keep them as your processor, on the instruction you give in the [data processing agreement](/dpa) (art. 28 GDPR), because the law requires you to keep them | At least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972), longer if the assessment terms are extended; archive with an 11-year retention lock, then deletion by a scheduled procedure |
+| Recording your acceptances of the terms and your acknowledgments of this notice | Acceptances | Legitimate interest: art. 6(1)(f) GDPR | For the life of the account and then 10 years (ordinary limitation period, art. 2946 c.c.) |
 | Protecting the service, preventing abuse and diagnosing faults | Technical data | Legitimate interest: art. 6(1)(f) GDPR | Request logs: 30 days; security events: for as long as needed to handle them |
 | Keeping audit records of security-relevant actions and of the actions of our operators | The data that identify the recorded action and who performed it | Legitimate interest: art. 6(1)(f) GDPR | 11 years |
 | Answering your messages and your requests to exercise your rights | Communications | Art. 6(1)(b) GDPR if the message concerns the service; art. 6(1)(c) GDPR for requests about your rights (arts. 12-22 GDPR); otherwise art. 6(1)(f) GDPR | For as long as needed to handle the request and to show that we handled it |
@@ -56,7 +56,6 @@ Where we rely on legitimate interest, the interests pursued are:
 - **security**: protecting the service, your data and that of other users, limiting abuse and finding the cause of faults;
 - **proof of acceptances**: being able to show which version of the terms you accepted and which notice you acknowledged, and defending our rights in a dispute; for this we record a keyed hash of the IP address, not the address;
 - **audit records**: being able to reconstruct security-relevant actions and the actions of our operators;
-- **fiscal originals after closure**: keeping the fiscal documents processed with the service for the period set by law and defending your rights and ours in a tax assessment or dispute;
 - **communications**: answering messages that do not concern the contract.
 
 You can object to this processing at any time (see "Your rights").
@@ -64,7 +63,7 @@ You can object to this processing at any time (see "Your rights").
 ## Providing your data
 
 - The email address is required to create the account and sign in: without it we cannot provide the service. The name and two-factor authentication are optional.
-- During the pilot, sign-up requires an invite code.
+- While sign-up is by invitation (the pilot), signing up needs an invite code or an activation link.
 - The profile data that FatturaPA requires for the issuer are needed to issue electronic invoices: without them you cannot issue invoices with the service.
 - Accepting the terms and acknowledging this notice is required to use the service.
 - Technical data are processed automatically when you use the website and the API: without them the service cannot work.
@@ -89,7 +88,7 @@ For any transfer outside the EEA by AWS, the European Commission's standard cont
 ## Retention: details
 
 - **Account closure**: before closing you can export everything; the company is locked; non-fiscal data (sessions, API keys, webhooks, drafts, products, test data) is deleted after 30 days; fiscal records are kept until the end of their retention period and then deleted by a scheduled procedure; the sign-in user (email and sign-in data) is deleted.
-- **Live fiscal originals** (the XML sent to the SdI, SdI receipts, received invoices): 10 years (art. 2220 c.c.; longer if assessment terms are extended), in an archive with an 11-year retention lock.
+- **Live fiscal originals** (the XML sent to the SdI, SdI receipts, received invoices): at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if the assessment terms are extended; we keep them in an archive with an 11-year retention lock and then delete them by a scheduled procedure.
 - **Test-mode data, drafts, previews, voided documents and finalized documents never sent**: not locked; we delete them under lifecycle rules or when the account is closed.
 - **Backups**: point-in-time recovery over a rolling 35-day window, and table exports deleted after about 90 days. Data deleted from the service disappears from backups within about 90 days.
 
@@ -134,7 +133,7 @@ You exercise many rights directly in the app: you can export your data at any ti
 
 - Access to fiscal documents is provided through the export.
 - A finalized invoice is not edited: it is corrected with a credit note (nota di credito).
-- Fiscal originals (the XML sent to the SdI, SdI receipts, received invoices) cannot be erased before the end of the legal retention period, except where the law requires it; in that case we delete them through a documented, audited procedure.
+- Fiscal originals (the XML sent to the SdI, SdI receipts, received invoices) are not erased before the end of the legal retention period, unless the law requires it or you give us a different written instruction under the [data processing agreement](/dpa); in that case we delete them through a documented, audited procedure.
 - For the data of your customers, suppliers and team members you are the controller: their requests must be addressed to you.
 
 ### Complaint
@@ -143,8 +142,8 @@ If you believe that the processing of your data infringes the GDPR, you can lodg
 
 ## Cookies and browser storage
 
-We use only strictly necessary cookies and browser storage: to keep you signed in, to complete sign-in and to remember language and theme. We use no analytics, profiling or advertising cookies and no third-party cookies. The details are on the [Cookies and browser storage](/cookie) page.
+We use only strictly necessary cookies and browser storage: to keep you signed in, to complete sign-in and to remember language and theme. We use no analytics, profiling or advertising cookies and no third-party cookies. The details are in the [cookie notice](/cookie).
 
 ## Changes to this notice
 
-We may update this notice, for example if our providers, the data we process or the purposes change. The version in force and its date are shown on this page. When we publish a new version, we show it to you at your next sign-in and record your acknowledgment. If we intend to process your data for a purpose other than those described here, we will inform you beforehand (art. 13(3) GDPR).
+We may update this notice, for example if our providers, the data we process or the purposes change. The version in force is identified by its publication date, shown at the top of the page. When we publish a new version, we show it to you at your next sign-in and record your acknowledgment. If we intend to process your data for a purpose other than those described here, we will inform you beforehand (art. 13(3) GDPR).

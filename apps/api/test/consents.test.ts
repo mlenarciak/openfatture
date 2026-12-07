@@ -15,7 +15,7 @@ import legal from '../../../legal/legal.json';
 const SUBJECT = '3f6c2a9e-0b1d-4c55-9a7e-2d8f1e4b6c0a';
 const NOW = new Date('2026-12-07T10:15:00Z');
 const KEY = Buffer.from('k'.repeat(64));
-const CURRENT = { terms_version: legal.documents.terms.version, privacy_version: legal.documents.privacy.version };
+const CURRENT = { terms_version: legal.documents.terms.version, privacy_version: legal.documents.privacy.version, onerous_clauses_version: legal.documents.terms.version };
 const apps: FastifyInstance[] = [];
 afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())); });
 
@@ -37,17 +37,20 @@ describe('/v1/me/consents', () => {
     expect(fresh.json()).toEqual({ object: 'consent_status', action_required: true, documents: [
       { document: 'terms', current_version: CURRENT.terms_version, accepted_version: null, accepted_at: null, up_to_date: false },
       { document: 'privacy', current_version: CURRENT.privacy_version, accepted_version: null, accepted_at: null, up_to_date: false },
+      { document: 'onerous_clauses', current_version: CURRENT.terms_version, accepted_version: null, accepted_at: null, up_to_date: false },
     ] });
     // Recorded at sign-up (the trigger) for an older privacy notice: terms are up to date, the notice is not.
     await consents.record(SUBJECT, [
       { document: 'terms', version: CURRENT.terms_version, accepted_at: '2026-12-07T09:00:00.000Z', source: 'sign_up' },
       { document: 'privacy', version: '2026-01-01', accepted_at: '2026-12-07T09:00:00.000Z', source: 'sign_up' },
+      { document: 'onerous_clauses', version: CURRENT.terms_version, accepted_at: '2026-12-07T09:00:00.000Z', source: 'sign_up' },
     ]);
     const status = (await app.inject({ url: '/v1/me/consents', headers: session })).json();
     expect(status.action_required).toBe(true);
     expect(status.documents).toEqual([
       { document: 'terms', current_version: CURRENT.terms_version, accepted_version: CURRENT.terms_version, accepted_at: '2026-12-07T09:00:00.000Z', up_to_date: true },
       { document: 'privacy', current_version: CURRENT.privacy_version, accepted_version: '2026-01-01', accepted_at: '2026-12-07T09:00:00.000Z', up_to_date: false },
+      { document: 'onerous_clauses', current_version: CURRENT.terms_version, accepted_version: CURRENT.terms_version, accepted_at: '2026-12-07T09:00:00.000Z', up_to_date: true },
     ]);
   });
 
@@ -58,11 +61,12 @@ describe('/v1/me/consents', () => {
     expect(response.json()).toMatchObject({ object: 'consent_status', action_required: false });
     const stored = await consents.list(SUBJECT);
     expect(stored).toEqual([
+      { document: 'onerous_clauses', version: CURRENT.terms_version, accepted_at: NOW.toISOString(), source: 'api', ip_hash: hmacIp(KEY, '192.0.2.10') },
       { document: 'privacy', version: CURRENT.privacy_version, accepted_at: NOW.toISOString(), source: 'api', ip_hash: hmacIp(KEY, '192.0.2.10') },
       { document: 'terms', version: CURRENT.terms_version, accepted_at: NOW.toISOString(), source: 'api', ip_hash: hmacIp(KEY, '192.0.2.10') },
     ]);
     expect(JSON.stringify([...consents.items])).not.toContain('192.0.2.10');
-    expect([...consents.items.keys()]).toEqual([`CONSENT#${SUBJECT}|terms#${CURRENT.terms_version}`, `CONSENT#${SUBJECT}|privacy#${CURRENT.privacy_version}`]);
+    expect([...consents.items.keys()]).toEqual([`CONSENT#${SUBJECT}|terms#${CURRENT.terms_version}`, `CONSENT#${SUBJECT}|privacy#${CURRENT.privacy_version}`, `CONSENT#${SUBJECT}|onerous_clauses#${CURRENT.terms_version}`]);
   });
 
   it('is idempotent: a repeated acceptance keeps the first record', async () => {
@@ -93,6 +97,10 @@ describe('/v1/me/consents', () => {
       expect(response.statusCode, JSON.stringify(payload)).toBe(422);
       expect(response.json().code).toBe('validation_failed');
     }
+    // An empty body names what is missing, in the request's language, never a raw validator code.
+    for (const [locale, detail] of [['en', 'Send at least one of `terms_version`, `privacy_version` and `onerous_clauses_version`.'], ['it', 'Invia almeno uno tra `terms_version`, `privacy_version` e `onerous_clauses_version`.']]) {
+      expect((await post(app, {}, { 'accept-language': locale! })).json().errors).toEqual([{ pointer: '', code: 'at_least_one_version', detail }]);
+    }
   });
 
   it('is for signed-in people only: 401 without a token, 403 permission_denied for an API key', async () => {
@@ -106,13 +114,20 @@ describe('/v1/me/consents', () => {
     }
   });
 
-  it('serves the versions of legal/legal.json, and the status reads the current version even after a later one was declared', () => {
-    expect(CURRENT_LEGAL_VERSIONS).toEqual({ terms: CURRENT.terms_version, privacy: CURRENT.privacy_version });
+  it('serves the versions of legal/legal.json; the onerous clauses follow the terms version', () => {
+    expect(CURRENT_LEGAL_VERSIONS).toEqual({ terms: CURRENT.terms_version, privacy: CURRENT.privacy_version, onerous_clauses: CURRENT.terms_version });
+  });
+
+  it('never counts an acceptance given before its version was published (Europe/Rome), nor an unreadable one', () => {
+    const current = { terms: '2027-03-01', privacy: '2026-12-07', onerous_clauses: '2027-03-01' };
     const status = consentStatus([
-      { document: 'terms', version: '2099-01-01', accepted_at: '2026-12-07T09:00:00.000Z', source: 'sign_up' },
-      { document: 'terms', version: '2026-12-07', accepted_at: '2026-12-08T09:00:00.000Z', source: 'api' },
-    ], { terms: '2026-12-07', privacy: '2026-12-07' });
-    expect(status.documents[0]).toMatchObject({ accepted_version: '2026-12-07', up_to_date: true });
+      // Declared at sign-up months before that text existed: it does not count once the text is published.
+      { document: 'terms', version: '2027-03-01', accepted_at: '2026-12-08T09:00:00.000Z', source: 'sign_up' },
+      // 23:30 UTC on 28 February is 00:30 on 1 March in Rome: the day the text is published, so it counts.
+      { document: 'onerous_clauses', version: '2027-03-01', accepted_at: '2027-02-28T23:30:00.000Z', source: 'api' },
+      { document: 'privacy', version: '2026-12-07', accepted_at: 'not a date', source: 'api' },
+    ], current);
+    expect(status.documents.map(document => [document.document, document.accepted_version, document.up_to_date])).toEqual([['terms', null, false], ['privacy', null, false], ['onerous_clauses', '2027-03-01', true]]);
   });
 });
 

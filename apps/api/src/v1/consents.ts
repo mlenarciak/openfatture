@@ -3,13 +3,18 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import legal from '../../../../legal/legal.json';
 import type { IpHasher } from '../consent-ip.js';
-import { CONSENT_DOCUMENTS, LEGAL_VERSION, type ConsentDocument, type ConsentRecord, type ConsentStore } from '../repo/consents.js';
+import { CONSENT_DOCUMENTS, LEGAL_VERSION, romeDate, type ConsentDocument, type ConsentRecord, type ConsentStore } from '../repo/consents.js';
 import { fill, type Locale } from './errors/catalog.js';
 import { ProblemError } from './errors/problem.js';
 import { json, problemResponses } from './schemas.js';
 
-/** The versions in force: the dates in legal/legal.json, published with the web app's legal pages (PR-24). */
-export const CURRENT_LEGAL_VERSIONS: Readonly<Record<ConsentDocument, string>> = { terms: legal.documents.terms.version, privacy: legal.documents.privacy.version };
+/**
+ * The versions in force: the dates in legal/legal.json, published with the web app's legal pages (PR-24). The onerous
+ * clauses are part of the terms, so their specific approval is asked again with every terms version.
+ */
+export const CURRENT_LEGAL_VERSIONS: Readonly<Record<ConsentDocument, string>> = {
+  terms: legal.documents.terms.version, privacy: legal.documents.privacy.version, onerous_clauses: legal.documents.terms.version,
+};
 
 export interface ConsentOptions { consents: ConsentStore; ipHash: IpHasher; now: () => Date }
 
@@ -17,17 +22,18 @@ const version = (what: string) => z.string().regex(LEGAL_VERSION).describe(`${wh
 export const consentRequestSchema = z.strictObject({
   terms_version: version('The version of the terms of service the user accepts').optional(),
   privacy_version: version('The version of the privacy notice the user confirms they have read').optional(),
-}).refine(body => body.terms_version !== undefined || body.privacy_version !== undefined, { message: 'at_least_one_version' }).meta({
+  onerous_clauses_version: version('The version of the terms whose onerous clauses (arts. 1341-1342 c.c., terms §15) the user specifically approves, with an action separate from accepting the terms').optional(),
+}).refine(body => body.terms_version !== undefined || body.privacy_version !== undefined || body.onerous_clauses_version !== undefined, { message: 'at_least_one_version' }).meta({
   id: 'ConsentRequest',
-  description: 'The legal texts the signed-in user accepts, by version: at least one of `terms_version` and `privacy_version`.',
-  anyOf: [{ required: ['terms_version'] }, { required: ['privacy_version'] }],
-  examples: [{ terms_version: '2026-12-07', privacy_version: '2026-12-07' }],
+  description: 'The legal texts the signed-in user accepts, by version: at least one of `terms_version`, `privacy_version` and `onerous_clauses_version`.',
+  anyOf: [{ required: ['terms_version'] }, { required: ['privacy_version'] }, { required: ['onerous_clauses_version'] }],
+  examples: [{ terms_version: '2026-12-07', privacy_version: '2026-12-07', onerous_clauses_version: '2026-12-07' }],
 });
 
 export const consentStatusSchema = z.object({
   object: z.literal('consent_status'),
   documents: z.array(z.object({
-    document: z.enum(CONSENT_DOCUMENTS).describe('`terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice.'),
+    document: z.enum(CONSENT_DOCUMENTS).describe('`terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the specific approval of the terms\' onerous clauses (arts. 1341-1342 c.c.), asked again with every terms version.'),
     current_version: z.string().describe('The version in force: the date its text was published.'),
     accepted_version: z.string().nullable().describe('The current version when the user accepted it, otherwise the latest version they accepted; null when none.'),
     accepted_at: z.iso.datetime().nullable().describe('When the user accepted `accepted_version`.'),
@@ -41,14 +47,23 @@ export const consentStatusSchema = z.object({
     object: 'consent_status', action_required: true, documents: [
       { document: 'terms', current_version: '2026-12-07', accepted_version: '2026-12-07', accepted_at: '2026-12-07T10:15:00.000Z', up_to_date: true },
       { document: 'privacy', current_version: '2027-02-01', accepted_version: '2026-12-07', accepted_at: '2026-12-07T10:15:00.000Z', up_to_date: false },
+      { document: 'onerous_clauses', current_version: '2026-12-07', accepted_version: '2026-12-07', accepted_at: '2026-12-07T10:15:00.000Z', up_to_date: true },
     ],
   }],
 });
 
-/** Per document: the current version when it is recorded, else the latest recorded one. */
+const publishedBy = (record: ConsentRecord) => {
+  const at = new Date(record.accepted_at);
+  return !Number.isNaN(at.getTime()) && romeDate(at) >= record.version;
+};
+
+/**
+ * Per document: the current version when it is recorded, else the latest recorded one. A record dated (Europe/Rome)
+ * before its version was published does not count: it accepted a text that did not exist yet.
+ */
 export function consentStatus(records: readonly ConsentRecord[], current: Readonly<Record<ConsentDocument, string>> = CURRENT_LEGAL_VERSIONS): z.output<typeof consentStatusSchema> {
   const documents = CONSENT_DOCUMENTS.map(document => {
-    const own = records.filter(record => record.document === document).sort((a, b) => a.version.localeCompare(b.version));
+    const own = records.filter(record => record.document === document && publishedBy(record)).sort((a, b) => a.version.localeCompare(b.version));
     const accepted = own.find(record => record.version === current[document]) ?? own.at(-1);
     return { document, current_version: current[document], accepted_version: accepted?.version ?? null, accepted_at: accepted?.accepted_at ?? null, up_to_date: accepted?.version === current[document] };
   });

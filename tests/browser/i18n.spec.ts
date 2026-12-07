@@ -128,8 +128,8 @@ for (const locale of ['it', 'en'] as const) {
 
     test(`the legal pages are linked from every public screen, translated, readable at 320 px and pass axe (${locale})`, async ({ page }) => {
       const legal = locale === 'it'
-        ? { footer: 'Informazioni legali', pages: { 'Informativa privacy': '/privacy', 'Termini di servizio': '/termini', 'Accordo sul trattamento dei dati (DPA)': '/dpa', 'Cookie e memoria del browser': '/cookie' }, titles: ['Informativa privacy', 'Termini di servizio', 'Accordo sul trattamento dei dati', 'Informativa sui cookie'], draft: 'Bozza in attesa di revisione legale', missing: '[da completare: denominazione del titolare]', version: /^Versione del 7 dicembre 2026$/, status: 'Stato del servizio' }
-        : { footer: 'Legal information', pages: { 'Privacy notice': '/privacy', 'Terms of service': '/termini', 'Data processing agreement (DPA)': '/dpa', 'Cookies and browser storage': '/cookie' }, titles: ['Privacy notice', 'Terms of service', 'Data processing agreement', 'Cookie notice'], draft: 'Draft awaiting legal review', missing: '[to be completed: name of the controller]', version: /^Version of 7 December 2026$/, status: 'Service status' };
+        ? { footer: 'Informazioni legali', pages: { 'Informativa privacy': '/privacy', 'Termini di servizio': '/termini', 'Accordo sul trattamento dei dati (DPA)': '/dpa', 'Informativa sui cookie': '/cookie' }, titles: ['Informativa privacy', 'Termini di servizio', 'Accordo sul trattamento dei dati', 'Informativa sui cookie'], draft: 'Bozza in attesa di revisione legale', missing: '[da completare: denominazione del titolare]', version: /^Versione del 7 dicembre 2026$/, status: 'Stato del servizio' }
+        : { footer: 'Legal information', pages: { 'Privacy notice': '/privacy', 'Terms of service': '/termini', 'Data processing agreement (DPA)': '/dpa', 'Cookie notice': '/cookie' }, titles: ['Privacy notice', 'Terms of service', 'Data processing agreement', 'Cookie notice'], draft: 'Draft awaiting legal review', missing: '[to be completed: name of the controller]', version: /^Version of 7 December 2026$/, status: 'Service status' };
       const errors: string[] = [];
       page.on('pageerror', error => errors.push(error.message));
       await publicConfig(page);
@@ -165,15 +165,29 @@ for (const locale of ['it', 'en'] as const) {
       await accessible(page, 'legal text unavailable');
       await page.unroute('**/legal/terms.*.md');
       await page.getByRole('button', { name: locale === 'it' ? 'Riprova' : 'Try again' }).click();
-      await expect(page.getByRole('heading', { level: 1, name: legal.titles[1], exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: legal.titles[1], exact: true })).toBeFocused();
+      await expect(page.locator('.legal-document h2').first()).toBeVisible();
       // The status page and security.txt are static files outside the app.
       await page.goto('/status');
       await expect(page.getByRole('heading', { level: 1, name: 'Stato del servizio' })).toBeVisible();
       await accessible(page, '/status');
       const securityTxt = await page.request.get('/.well-known/security.txt');
       expect(securityTxt.ok()).toBe(true);
-      expect(await securityTxt.text()).toMatch(/^Contact: https:\/\/github\.com\/mlenarciak\/openfatture\/security\/advisories\/new$/m);
+      expect(await securityTxt.text()).toMatch(/^Contact: mailto:security@openfatture\.com$/m);
       expect(errors).toEqual([]);
+    });
+
+    test(`a signed-in user reaches the legal pages from the workspace footer and goes back to the app (${locale})`, async ({ page }) => {
+      await mockSignedIn(page, {});
+      await page.goto('/');
+      await expect(page.getByRole('heading', { level: 1, name: copy.headings[0] })).toBeVisible();
+      const footer = page.getByRole('navigation', { name: locale === 'it' ? 'Informazioni legali' : 'Legal information' });
+      await footer.getByRole('link', { name: locale === 'it' ? 'Termini di servizio' : 'Terms of service', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: locale === 'it' ? 'Termini di servizio' : 'Terms of service', exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: locale === 'it' ? 'Accedi' : 'Sign in' })).toHaveCount(0);
+      await page.getByRole('link', { name: locale === 'it' ? "Torna all'app" : 'Back to the app' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: copy.headings[0] })).toBeVisible();
+      await accessible(page, 'signed-in overview with the legal links');
     });
 
     test(`the workspace reflows at 320 px on every screen, with the menu open too (${locale})`, async ({ page }) => {

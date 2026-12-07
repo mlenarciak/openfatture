@@ -1,5 +1,5 @@
 {
-  "$comment": "OpenFatture legal pages (plan §2.1.1, §5.6, PR-24; legal/README.md). Fill the controller once the legal entity is decided (roadmap §9.3 Q-10); a value is a string or {\"it\": …, \"en\": …}. Set reviewed to true only after a lawyer has reviewed that document; a new text gets a new version (the date it is published).",
+  "$comment": "OpenFatture legal pages (plan §2.1.1, §5.6, PR-24; legal/README.md). Fill the controller once the legal entity is decided (roadmap §9.3 Q-10); a value is a string or {\"it\": …, \"en\": …}. Set reviewed to true only after a lawyer has reviewed that document. A changed text (or controller) gets a new version, the date it is published, and its new sha256, which infra/test/legal.test.ts prints.",
   "controller": {
     "name": null,
     "address": null,
@@ -8,9 +8,9 @@
     "dpo": null
   },
   "documents": {
-    "privacy": { "version": "2026-12-07", "reviewed": false },
-    "terms": { "version": "2026-12-07", "reviewed": false },
-    "dpa": { "version": "2026-12-07", "reviewed": false },
-    "cookie": { "version": "2026-12-07", "reviewed": false }
+    "privacy": { "version": "2026-12-07", "reviewed": false, "sha256": "37a2012d79a54809b8be593f124b59176f9e36f06f399ebfdc64f13ab377b0e7" },
+    "terms": { "version": "2026-12-07", "reviewed": false, "sha256": "64e16f5fbd7e66c8e9b1adfc35373209119232248489764d4b4eb5cb8665d5bf" },
+    "dpa": { "version": "2026-12-07", "reviewed": false, "sha256": "dcb2de4bfb748dfcf87149a8d82359eaf483a46bdb8acb41c64497b10f18bc3f" },
+    "cookie": { "version": "2026-12-07", "reviewed": false, "sha256": "33a7de5990593101d53424ed4cb5b441ba7478bd95902e259900af0b3997b4f9" }
   }
 }

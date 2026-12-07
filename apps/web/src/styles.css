@@ -456,6 +456,8 @@
 /* Legal pages (PR-24): long-form text, readable at 200% zoom and 320 px (WCAG 1.4.10). */
 .public-footer>.legal-links { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 11px; }
 .legal-links a { text-decoration: underline; text-underline-offset: 3px; }
+.app-footer>.legal-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.legal-document h1:focus { outline: none; }
 .legal-page { width: min(1100px,100%); margin: auto; padding: 56px 48px 72px; display: grid; grid-template-columns: minmax(0,1fr) 220px; gap: 56px; align-items: start; }
 .legal-document { min-width: 0; max-width: 760px; font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
 .legal-document h1 { font-size: 36px; line-height: 1.2; letter-spacing: -1px; }

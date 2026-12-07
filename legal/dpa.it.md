@@ -107,7 +107,7 @@ Tenendo conto della natura del trattamento, ti assistiamo con misure tecniche e 
 
 - accesso e portabilità: puoi esportare i dati in qualsiasi momento (XML, PDF, CSV, JSON);
 - rettifica: puoi correggere nell'app le bozze e i dati non fiscali; una fattura finalizzata non si modifica, si corregge con una nota di credito;
-- cancellazione: gli originali fiscali non possono essere cancellati prima della fine del periodo di conservazione previsto dalla legge, salvo che la legge lo imponga; in tal caso procediamo con una procedura documentata e soggetta ad audit.
+- cancellazione: gli originali fiscali non vengono cancellati prima della fine del periodo di conservazione previsto dalla legge, salvo che la legge lo imponga o che tu ci dia un'istruzione diversa (sezione 11); in tal caso procediamo con una procedura documentata e soggetta ad audit.
 
 Se un interessato si rivolge direttamente a noi per dati che trattiamo per tuo conto, ti inoltriamo la richiesta senza ingiustificato ritardo e non rispondiamo nel merito senza tue istruzioni.
 
@@ -123,7 +123,7 @@ Ti notifichiamo senza ingiustificato ritardo, dopo esserne venuti a conoscenza, 
 
 - Restituzione: in qualsiasi momento, e prima di chiudere l'account, puoi esportare tutti i tuoi dati (XML, PDF, CSV, JSON).
 - Alla chiusura dell'account l'azienda viene bloccata e i dati non fiscali (sessioni, chiavi API, webhook, bozze, prodotti, dati di test) sono cancellati dopo 30 giorni.
-- Gli originali fiscali (XML trasmessi al SdI, ricevute del SdI, fatture ricevute) sono conservati, su tua istruzione data con questo accordo, per il periodo previsto dalla legge (10 anni, art. 2220 c.c., o più a lungo se i termini di accertamento sono prorogati) in un archivio con blocco di conservazione, poi eliminati da una procedura programmata.
+- Gli originali fiscali (XML trasmessi al SdI, ricevute del SdI, fatture ricevute) sono conservati, su tua istruzione data con questo accordo, per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se i termini di accertamento sono prorogati, in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata. Puoi darci per iscritto un'istruzione diversa (art. 28, par. 3, lett. g), GDPR), per esempio di cancellarli dopo averli esportati: in tal caso li cancelliamo con la procedura di cancellazione documentata, e la loro conservazione resta a tuo carico.
 - Dati di test, bozze, anteprime, documenti annullati e documenti finalizzati mai inviati non sono bloccati e sono cancellati secondo regole automatiche o alla chiusura.
 - I dati cancellati scompaiono dai backup entro circa 90 giorni.
 
@@ -155,5 +155,5 @@ Questo accordo resta in vigore finché sono in vigore i termini e, dopo la chius
 | Luogo del trattamento | regione AWS eu-south-1 (Milano, Italia) |
 | Sub-responsabili | Amazon Web Services EMEA SARL (Lussemburgo); Aruba PEC S.p.A. (Italia), solo se attivi l'intermediario |
 | Destinatari per legge | Sistema di Interscambio dell'Agenzia delle Entrate, titolare autonomo |
-| Conservazione | dati non fiscali: cancellati 30 giorni dopo la chiusura; originali fiscali: 10 anni o più se i termini di accertamento sono prorogati; backup: circa 90 giorni |
+| Conservazione | dati non fiscali: cancellati 30 giorni dopo la chiusura; originali fiscali: almeno 10 anni, più a lungo se i termini di accertamento sono prorogati, in un archivio con blocco di conservazione di 11 anni, poi cancellati (sezione 11); backup: circa 90 giorni |
 | Misure di sicurezza | sezione 6 |

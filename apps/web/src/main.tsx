@@ -26,7 +26,7 @@ function EntryShell() {
   const { t } = useI18n();
   const signedIn = useAuthenticated();
   const legal = legalDocumentAt(location.pathname);
-  if (legal) return <PublicPage><Suspense fallback={<main id="public-content" className="legal-page" role="status">{t('legal.loading')}</main>}><LegalDocumentPage document={legal} /></Suspense></PublicPage>;
+  if (legal) return <PublicPage><Suspense fallback={<main id="public-content" className="legal-page"><p role="status">{t('legal.loading')}</p></main>}><LegalDocumentPage document={legal} /></Suspense></PublicPage>;
   return signedIn ? <Suspense fallback={<main className="boot-error" role="status">{t('common.loadingWorkspaceEllipsis')}</main>}><AppShell /></Suspense> : <PublicEntry />;
 }
 function NotFound() {

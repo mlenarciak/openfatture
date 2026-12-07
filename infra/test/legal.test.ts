@@ -8,7 +8,7 @@ import { App, aws_lambda as lambda } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { createSyntheticIdentifiers } from '../../packages/domain/src/index.js';
 import { buildOpenfattureApp } from '../src/build-app.js';
-import { CONTROLLER_FIELDS, defaultLegalDirectory, LEGAL_DOCUMENTS, LEGAL_LOCALES, legalProblems } from '../src/legal.js';
+import { CONTROLLER_FIELDS, defaultLegalDirectory, LEGAL_DOCUMENTS, LEGAL_LOCALES, legalDigest, legalDigestProblems, legalProblems } from '../src/legal.js';
 import { spaRouterCode } from '../src/spa-router.js';
 import { approvalClass, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { synthProfile } from './support/synth-profile.js';
@@ -16,8 +16,11 @@ import { siteFixture } from './support/site.js';
 
 const IDENTITY = 'Openfatture-dev-Identity';
 
-/** A copy of legal/ that is ready for an open gate: every document reviewed, a fictional controller (synthetic P.IVA). */
-function readyLegal(change: (manifest: any, directory: string) => void = () => {}) {
+/**
+ * A copy of legal/ that is ready for an open gate: every document reviewed, a fictional controller (synthetic P.IVA),
+ * each digest recomputed after `change` unless `stale` (a text edited without a new version).
+ */
+function readyLegal(change: (manifest: any, directory: string) => void = () => {}, stale = false) {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'openfatture-legal-'));
   cpSync(defaultLegalDirectory, directory, { recursive: true });
   const manifest = JSON.parse(readFileSync(path.join(directory, 'legal.json'), 'utf8'));
@@ -26,7 +29,9 @@ function readyLegal(change: (manifest: any, directory: string) => void = () => {
     email: 'privacy@example.invalid', dpo: { it: 'non designato', en: 'not designated' },
   };
   for (const document of LEGAL_DOCUMENTS) manifest.documents[document].reviewed = true;
+  if (stale) for (const document of LEGAL_DOCUMENTS) manifest.documents[document].sha256 = legalDigest(directory, document, manifest.controller);
   change(manifest, directory);
+  if (!stale) for (const document of LEGAL_DOCUMENTS) manifest.documents[document].sha256 = legalDigest(directory, document, manifest.controller);
   writeFileSync(path.join(directory, 'legal.json'), JSON.stringify(manifest));
   return directory;
 }
@@ -51,9 +56,21 @@ test('legal/: four documents in Italian and English with dated versions and know
   for (const field of CONTROLLER_FIELDS) assert.equal(manifest.controller[field], null, `no controller value is committed before Q-10 is answered (${field})`);
 });
 
-test('a ready copy passes; each missing review, empty or unknown placeholder, missing file, bad version or DPA newer than the terms fails', () => {
+test('each version pins its text: legal.json records the sha256 of both languages and the controller values', () => {
+  assert.deepEqual(legalDigestProblems(), [], 'the committed texts match their recorded digests');
+  const edited = readyLegal((_, directory) => { writeFileSync(path.join(directory, 'privacy.it.md'), `${readFileSync(path.join(directory, 'privacy.it.md'), 'utf8')}\nUna riga in più.\n`); }, true);
+  assert.deepEqual(legalDigestProblems(edited).map(problem => problem.replace(/ to [0-9a-f]{64}$/, '')), ['legal.json: documents.privacy changed (its text or the controller): publish it as a new version (today\'s date) and set its sha256']);
+  // Naming the controller changes what every text says, so each one needs a new version and new acceptances.
+  assert.equal(legalDigestProblems(readyLegal(manifest => { manifest.controller.name = 'Altro Esempio S.r.l.'; }, true)).length, LEGAL_DOCUMENTS.length);
+});
+
+test('a ready copy passes; each missing review, empty, stand-in or malformed value, unknown placeholder, missing file, bad version or DPA newer than the terms fails', () => {
   assert.deepEqual(legalProblems(readyLegal()), []);
   const failing: Array<[string, (manifest: any, directory: string) => void, RegExp]> = [
+    ['a leftover placeholder as a value', manifest => { manifest.controller.name = '{{controller.name}}'; }, /controller\.name is empty or not a valid value/],
+    ['a stand-in value', manifest => { manifest.controller.address = 'TBD'; }, /controller\.address is empty or not a valid value/],
+    ['a P.IVA that is not 11 digits', manifest => { manifest.controller.vat_number = '1234'; }, /controller\.vat_number is empty or not a valid value/],
+    ['an address that is not an email', manifest => { manifest.controller.email = 'privacy at example'; }, /controller\.email is empty or not a valid value/],
     ['an unreviewed document', manifest => { manifest.documents.cookie.reviewed = 'yes'; }, /documents\.cookie\.reviewed is not true/],
     ['an empty controller field', manifest => { manifest.controller.address = '  '; }, /controller\.address is empty/],
     ['a value for one language only', manifest => { manifest.controller.dpo = { it: 'non designato' }; }, /controller\.dpo is empty/],
@@ -106,7 +123,7 @@ test('/status is a static page: the router serves status.html, never the SPA', (
 test('App: the IP-hash key of acceptance records is a retained, generated secret that only the API reads', () => {
   const app = Template.fromJSON(devApp({})['Openfatture-dev-App'] as Record<string, unknown>);
   app.hasResource('AWS::SecretsManager::Secret', {
-    DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain',
+    DeletionPolicy: 'RetainExceptOnCreate', UpdateReplacePolicy: 'Retain',
     Properties: { Name: 'openfatture/dev/consent-ip-key', GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true, IncludeSpace: false } },
   });
   const [secret] = Object.keys(app.findResources('AWS::SecretsManager::Secret'));

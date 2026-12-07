@@ -10,10 +10,21 @@ import { ConditionalCheckFailedException, DynamoDBClient, PutItemCommand, QueryC
  * This is the storage layer of PR-14 (`src/repo`, where key strings may be written). Rebase point (PR-14):
  * `consentKey` becomes `keys.consent` in `./keys.ts`, building the same key, so stored records stay valid.
  */
-export const CONSENT_DOCUMENTS = ['terms', 'privacy'] as const;
+/**
+ * `terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the
+ * separate, specific approval of the terms' onerous clauses (arts. 1341-1342 c.c., terms §15), per terms version.
+ */
+export const CONSENT_DOCUMENTS = ['terms', 'privacy', 'onerous_clauses'] as const;
 export type ConsentDocument = typeof CONSENT_DOCUMENTS[number];
 /** A version is the date its text was published (legal/legal.json). */
 export const LEGAL_VERSION = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
+const ROME_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
+/**
+ * The Europe/Rome civil date of an instant (`YYYY-MM-DD`), the rule of `todayInRome` in @openfatture/domain, kept
+ * here so that the pre-sign-up trigger's bundle does not take the domain package. A text's version is the civil date
+ * it is published, so no acceptance can be of a version dated after the day it was given.
+ */
+export const romeDate = (instant: Date) => ROME_DAY.format(instant);
 /** `sign_up`: declared in `SignUp` and recorded by the pre-sign-up trigger; `api`: `POST /v1/me/consents`. */
 export type ConsentSource = 'sign_up' | 'api';
 

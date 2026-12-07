@@ -56,7 +56,14 @@ const REPLACEMENT_PROPERTIES: Record<string, string[]> = {
   'AWS::KMS::Key': ['KeySpec', 'KeyUsage', 'MultiRegion'],
   'AWS::Cognito::UserPool': ['UsernameAttributes', 'AliasAttributes', 'UsernameConfiguration', 'Schema'],
   'AWS::SES::EmailIdentity': ['EmailIdentity'],
+  'AWS::SecretsManager::Secret': ['Name'],
 };
+/**
+ * The properties that give a secret a new value: CloudFormation updates it in place, with a new version, so the
+ * replacement check does not see it. For a protected secret (the consent IP key) a new value is as bad as a new
+ * resource: whatever it keyed can no longer be checked.
+ */
+const SECRET_VALUE_PROPERTIES = ['GenerateSecretString', 'SecretString'];
 /** Settings that cannot change on an existing Cognito resource; the diff engine does not always flag them. */
 const COGNITO_IMMUTABLE: Record<string, string[]> = {
   'AWS::Cognito::UserPool': ['UsernameAttributes', 'AliasAttributes', 'UsernameConfiguration', 'Schema'],
@@ -728,6 +735,9 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         add('blocked', 'protected-retain', stack.name, `protected ${entry.id} must keep DeletionPolicy Retain (or RetainExceptOnCreate) and UpdateReplacePolicy Retain`, id);
       } else if (!entry && retains(old?.DeletionPolicy) && (removed || replaced)) {
         add('owner', 'retained-resource', stack.name, `retained ${type} would be ${removed ? 'removed' : 'replaced'} and the old one orphaned`, id);
+      }
+      if (entry && old && next && type === 'AWS::SecretsManager::Secret' && SECRET_VALUE_PROPERTIES.some(property => !same(old.Properties?.[property], next.Properties?.[property]))) {
+        add('blocked', 'protected-secret-value', stack.name, `protected ${entry.id} would get a new value (a changed ${SECRET_VALUE_PROPERTIES.join(' or ')})`, id);
       }
       // A resource that configures a bucket (policy, access point, notifications): its bucket may be frozen or
       // protected even when the resource itself lives in another construct or stack.

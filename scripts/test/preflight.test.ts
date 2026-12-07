@@ -46,6 +46,13 @@ test('replacing or deleting a protected resource is blocked, even with owner app
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.DeletionPolicy = 'RetainExceptOnCreate'; })), ['data-stack'], 'RetainExceptOnCreate never deletes a created resource');
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.DataKey17AFBB84.UpdateReplacePolicy = 'RetainExceptOnCreate'; }), 'blocked'), ['protected-retain']);
   assert.deepEqual(rules(preflight(after => { after[DATA].Resources!.LedgerB7379752.Type = 'AWS::DynamoDB::GlobalTable'; }), 'blocked'), ['protected-resource']);
+  // A protected secret keeps its value: a new generator or string is a new version, and the old hashes stop matching.
+  const secret = (length: number, name = 'openfatture/prod/consent-ip-key') => ({ Type: 'AWS::SecretsManager::Secret', DeletionPolicy: 'RetainExceptOnCreate', UpdateReplacePolicy: 'Retain', Properties: { Name: name, GenerateSecretString: { PasswordLength: length, ExcludePunctuation: true } } });
+  const withSecret = (template: CfnTemplate, value: ReturnType<typeof secret>) => ({ ...template, Resources: { ...template.Resources, ConsentIpKey9884D9B9: value } });
+  const secretBefore = { [DATA]: load('data.template.json'), [APP]: withSecret(load('app.template.json'), secret(64)) };
+  assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(64)); }, {}, secretBefore), 'blocked'), []);
+  assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(32)); }, {}, secretBefore), 'blocked'), ['protected-secret-value']);
+  assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(64, 'renamed')); }, {}, secretBefore), 'blocked'), ['protected-resource']);
   const moved = preflight(after => { const ledger = after[DATA].Resources!.LedgerB7379752; delete after[DATA].Resources!.LedgerB7379752; after[DATA].Resources!.TablesLedger1234ABCD = { ...ledger, Metadata: { 'aws:cdk:path': `${DATA}/Tables/Ledger/Resource` } }; });
   assert.ok(rules(moved, 'blocked').includes('protected-resource'), 'a moved construct path deletes the deployed resource');
 });

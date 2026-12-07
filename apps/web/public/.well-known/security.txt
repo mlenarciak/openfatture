@@ -1,7 +1,7 @@
 # OpenFatture security contact (RFC 9116; plan §4.9, §5.6, ROAD-05; PR-24).
-# Report vulnerabilities privately through a GitHub security advisory. Once the security@openfatture.com mailbox
-# exists (PR-45), add it as the first Contact line. Renew Expires before it passes (apps/web/test/static-pages.test.ts).
-Contact: https://github.com/mlenarciak/openfatture/security/advisories/new
+# The security@ mailbox is set up with the others in PR-45; until it receives mail, this contact does not work yet.
+# Renew Expires before it passes: apps/web/test/legal.test.ts fails 30 days before.
+Contact: mailto:security@openfatture.com
 Expires: 2027-11-30T23:00:00.000Z
 Preferred-Languages: it, en
 Canonical: https://openfatture.com/.well-known/security.txt

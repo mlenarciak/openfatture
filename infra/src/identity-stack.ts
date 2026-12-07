@@ -152,11 +152,12 @@ export class IdentityStack extends Stack {
       actions: ['dynamodb:UpdateItem'], resources: [data.table.tableArn],
       conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['INVCODE#*'] } },
     }));
-    // The acceptance of the terms and the privacy notice at sign-up (PR-24): a conditional PutItem of CONSENT# items
-    // only. Consents have a partition of their own so that this role can never write a USER# membership.
+    // The acceptance of the legal texts at sign-up (PR-24). IAM confines the role to CONSENT# partitions, which hold
+    // nothing else, so it can never write a USER# membership or an invite code, and it cannot read an old item back
+    // (ReturnValues). The code itself writes conditionally (attribute_not_exists), keeping the first acceptance.
     preSignUp.addToRolePolicy(new iam.PolicyStatement({
       actions: ['dynamodb:PutItem'], resources: [data.table.tableArn],
-      conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['CONSENT#*'] } },
+      conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['CONSENT#*'] }, StringEqualsIfExists: { 'dynamodb:ReturnValues': 'NONE' } },
     }));
     preSignUp.addToRolePolicy(new iam.PolicyStatement({
       actions: ['kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*'], resources: [data.encryptionKey.keyArn],

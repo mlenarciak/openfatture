@@ -36,8 +36,8 @@ export const SIGN_UP_REJECTIONS: Record<SignUpRejection, Record<MessageLocale, s
     en: 'Use a permanent email address: temporary addresses are not accepted',
   },
   consent_required: {
-    it: 'Per registrarti devi accettare i termini di servizio e dichiarare di aver letto l\'informativa privacy, dalla pagina di registrazione di OpenFatture',
-    en: 'To sign up you must accept the terms of service and confirm that you have read the privacy notice, on the OpenFatture sign-up page',
+    it: 'Per registrarti devi accettare i termini di servizio, approvarne specificamente le clausole indicate e dichiarare di aver letto l\'informativa privacy, dalla pagina di registrazione di OpenFatture',
+    en: 'To sign up you must accept the terms of service, specifically approve the clauses they list and confirm that you have read the privacy notice, on the OpenFatture sign-up page',
   },
   activation_link_invalid: {
     it: 'Il link di attivazione non è valido o è scaduto',

@@ -289,18 +289,21 @@ export type components = {
             };
         };
         /**
-         * @description The legal texts the signed-in user accepts, by version: at least one of `terms_version` and `privacy_version`.
+         * @description The legal texts the signed-in user accepts, by version: at least one of `terms_version`, `privacy_version` and `onerous_clauses_version`.
          * @example {
          *       "terms_version": "2026-12-07",
-         *       "privacy_version": "2026-12-07"
+         *       "privacy_version": "2026-12-07",
+         *       "onerous_clauses_version": "2026-12-07"
          *     }
          */
         ConsentRequest: {
+            /** @description The version of the terms whose onerous clauses (arts. 1341-1342 c.c., terms §15) the user specifically approves, with an action separate from accepting the terms: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`. */
+            onerous_clauses_version?: string;
             /** @description The version of the privacy notice the user confirms they have read: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`. */
             privacy_version?: string;
             /** @description The version of the terms of service the user accepts: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`. */
             terms_version?: string;
-        } | unknown | unknown;
+        } | unknown | unknown | unknown;
         /**
          * @description Which versions of the terms of service and the privacy notice the signed-in user has accepted.
          * @example {
@@ -320,6 +323,13 @@ export type components = {
          *           "accepted_version": "2026-12-07",
          *           "accepted_at": "2026-12-07T10:15:00.000Z",
          *           "up_to_date": false
+         *         },
+         *         {
+         *           "document": "onerous_clauses",
+         *           "current_version": "2026-12-07",
+         *           "accepted_version": "2026-12-07",
+         *           "accepted_at": "2026-12-07T10:15:00.000Z",
+         *           "up_to_date": true
          *         }
          *       ]
          *     }
@@ -335,10 +345,10 @@ export type components = {
                 /** @description The version in force: the date its text was published. */
                 current_version: string;
                 /**
-                 * @description `terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice.
+                 * @description `terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the specific approval of the terms' onerous clauses (arts. 1341-1342 c.c.), asked again with every terms version.
                  * @enum {string}
                  */
-                document: "terms" | "privacy";
+                document: "terms" | "privacy" | "onerous_clauses";
                 /** @description True when the user accepted the current version. */
                 up_to_date: boolean;
             }[];

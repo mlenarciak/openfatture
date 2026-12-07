@@ -107,7 +107,7 @@ test('the triggers: 5 s, reserved concurrency 3 + 2, DataKey-encrypted logs; onl
   assert.deepEqual(policies[0].Properties.PolicyDocument.Statement, [
     { Action: 'dynamodb:UpdateItem', Effect: 'Allow', Resource: { 'Fn::ImportValue': `${DATA}:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC` }, Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['INVCODE#*'] } } },
     // PR-24: the acceptance records of the sign-up, in their own partition (never USER#, where memberships live).
-    { Action: 'dynamodb:PutItem', Effect: 'Allow', Resource: { 'Fn::ImportValue': `${DATA}:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC` }, Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['CONSENT#*'] } } },
+    { Action: 'dynamodb:PutItem', Effect: 'Allow', Resource: { 'Fn::ImportValue': `${DATA}:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC` }, Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['CONSENT#*'] }, StringEqualsIfExists: { 'dynamodb:ReturnValues': 'NONE' } } },
     { Action: ['kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*'], Effect: 'Allow', Resource: { 'Fn::ImportValue': `${DATA}:ExportsOutputFnGetAttDataKey17AFBB84ArnCE2A1BC6` }, Condition: { StringEquals: { 'kms:ViaService': 'dynamodb.eu-south-1.amazonaws.com' } } },
   ]);
   for (const role of Object.values(identity.findResources('AWS::IAM::Role'))) {

@@ -6,7 +6,7 @@ Questi termini regolano il contratto tra {{controller.name}}, con sede in {{cont
 
 Il servizio è destinato a professionisti e imprese che agiscono nell'esercizio della propria attività imprenditoriale o professionale, e agli sviluppatori che integrano l'API per la propria attività. Non è pensato per i consumatori. Accettando questi termini dichiari di usare il servizio per la tua attività imprenditoriale o professionale e, se agisci per conto di un'impresa o di un ente, di avere il potere di vincolarlo.
 
-Fanno parte del contratto questi termini e l'accordo sul trattamento dei dati ([DPA](/dpa)), che ne è allegato integrante. L'[informativa privacy](/privacy) e l'[informativa cookie](/cookie) descrivono come trattiamo i dati personali e come usiamo i cookie e la memoria del browser. Il testo italiano fa fede; il testo inglese ha lo stesso contenuto.
+Fanno parte del contratto questi termini e l'accordo sul trattamento dei dati ([DPA](/dpa)), che ne è allegato integrante. L'[informativa privacy](/privacy) e l'[informativa sui cookie](/cookie) descrivono come trattiamo i dati personali e come usiamo i cookie e la memoria del browser. Il testo italiano fa fede; il testo inglese ha lo stesso contenuto.
 
 ## 2. Il servizio
 
@@ -36,7 +36,7 @@ OpenFatture non fornisce la conservazione elettronica a norma delle fatture. L'A
 
 ## 3. Fase pilota e prezzo
 
-La registrazione al servizio ospitato avviene solo su invito, con un codice di invito. Per la fase pilota vale quanto indicato nel prodotto: "Gratis durante la fase pilota · nessuna carta di credito richiesta · nessun rinnovo a sorpresa".
+Finché la registrazione al servizio ospitato è su invito (fase pilota), serve un codice di invito o un link di attivazione. Per la fase pilota vale quanto indicato nel prodotto: "Gratis durante la fase pilota · nessuna carta di credito richiesta · nessun rinnovo a sorpresa".
 
 Durante la fase pilota il servizio è gratuito, non ti chiediamo una carta di credito, non c'è alcun rinnovo automatico e non ti addebitiamo alcun importo. Un eventuale prezzo futuro si applica solo con una nuova versione di questi termini che tu abbia accettato (sezione 12).
 
@@ -60,7 +60,7 @@ Non puoi usare il servizio per:
 - emettere fatture o altri documenti per operazioni inesistenti, che costituisce reato (art. 8 D.Lgs. 74/2000);
 - attaccare il servizio, altri utenti o terzi, per esempio con accessi non autorizzati, software dannoso o richieste volte a sovraccaricare i sistemi;
 - superare i limiti di frequenza delle richieste (rate limit) applicati all'applicazione e all'API;
-- aggirare o disattivare le misure di sicurezza, l'obbligo di invito o i controlli di accesso;
+- aggirare o disattivare le misure di sicurezza, l'eventuale obbligo di invito o i controlli di accesso;
 - accedere a dati di altri utenti o di aziende di cui non sei membro.
 
 Se scopri una vulnerabilità, segnalala come indicato in [security.txt](/.well-known/security.txt) e non sfruttarla. In caso di violazione di queste regole si applica la sezione 11.
@@ -132,7 +132,7 @@ Quando l'account viene chiuso, per tua scelta o per nostra iniziativa:
 - prima della chiusura puoi esportare tutti i tuoi dati;
 - l'azienda viene bloccata e non può più essere usata;
 - i dati non fiscali (sessioni, chiavi API, webhook, documenti non finalizzati, prodotti, dati di test) sono cancellati dopo 30 giorni;
-- gli originali fiscali live (gli XML trasmessi al SdI), le relative ricevute del SdI e le fatture ricevute sono conservati fino al termine del periodo di conservazione di 10 anni (art. 2220 c.c.; più a lungo se i termini di accertamento sono prorogati) e poi eliminati automaticamente;
+- gli originali fiscali live (gli XML trasmessi al SdI), le relative ricevute del SdI e le fatture ricevute sono conservati per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se i termini di accertamento sono prorogati, in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata;
 - l'utente di accesso (indirizzo email e dati di accesso) viene cancellato;
 - i dati cancellati scompaiono dalle copie di backup entro circa 90 giorni.
 
@@ -140,7 +140,7 @@ Le registrazioni delle accettazioni sono conservate come indicato nell'[informat
 
 ## 12. Modifiche ai termini
 
-- Ogni versione di questi termini è identificata da un numero e da una data, indicati in questa pagina.
+- Ogni versione di questi termini è identificata dalla data di pubblicazione, indicata in cima alla pagina.
 - Quando pubblichiamo una nuova versione, te la presentiamo al primo accesso successivo e registriamo la tua accettazione (quale versione, quando e in che modo), come descritto nell'[informativa privacy](/privacy).
 - Se non accetti la nuova versione, puoi chiudere l'account ed esportare i tuoi dati, senza costi.
 - Un eventuale prezzo richiede sempre una nuova versione di questi termini e la tua accettazione.
@@ -161,4 +161,4 @@ Ai sensi degli artt. 1341 e 1342 c.c., le clausole che limitano la nostra respon
 - sezione 11.2 (sospensione da parte nostra): facoltà di sospendere il tuo accesso;
 - sezione 11.3 (recesso da parte nostra): facoltà di recedere dal contratto.
 
-L'approvazione specifica deve essere data con un passaggio separato della registrazione, distinto dall'accettazione generale di questi termini, e va ripetuta se una nuova versione modifica queste clausole.
+Al momento della registrazione, e di nuovo a ogni nuova versione di questi termini, approvi specificamente queste clausole con un'azione separata, distinta dall'accettazione dei termini. L'approvazione viene registrata con la data e l'ora.

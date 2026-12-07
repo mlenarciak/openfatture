@@ -34,6 +34,19 @@ describe('the legal texts (legal/*.md)', () => {
       expect(neutral(links(text(document, 'en'))), document).toEqual(neutral(links(text(document, 'it'))));
     }
   });
+  it('carry no review note or draft marker: the page shows the draft banner, the version and the date', () => {
+    for (const document of LEGAL_DOCUMENTS) for (const locale of ['it', 'en']) {
+      expect(text(document, locale), `${document}.${locale}`).not.toMatch(/\b(?:bozza|draft|revisione legale|legal review|todo|tbd)\b/i);
+    }
+  });
+  it('the cookie notice lists every key the app keeps in the browser and every cookie the API sets', () => {
+    const sources = (directory: string) => (readdirSync(directory, { recursive: true }) as string[]).filter(file => /\.tsx?$/.test(file)).map(file => readFileSync(path.join(directory, file), 'utf8')).join('\n');
+    const web = sources(path.resolve(__dirname, '../src')), api = sources(path.resolve(__dirname, '../../api/src'));
+    const keys = new Set([...web.matchAll(/Storage\.(?:get|set|remove)Item\(\s*'([^']+)'|\b\w*(?:KEY|Key)\s*=\s*'(openfatture\.[^']+)'/g)].map(match => match[1] ?? match[2]!));
+    const cookies = new Set([...api.matchAll(/\b__(?:Host|Secure)-[A-Za-z0-9_-]+/g)].map(match => match[0]));
+    expect(keys.size, 'the scan finds the keys').toBeGreaterThanOrEqual(6);
+    for (const locale of ['it', 'en']) for (const name of [...keys, ...cookies]) expect(text('cookie', locale), `cookie.${locale}.md lists ${name}`).toContain(`| ${name} |`);
+  });
   it('link only to pages that exist, over https or mailto', () => {
     const pages = new Set<string>([...Object.values(LEGAL_PATHS), '/status', '/.well-known/security.txt', '/']);
     for (const document of LEGAL_DOCUMENTS) for (const locale of ['it', 'en']) for (const href of links(text(document, locale))) {
@@ -58,7 +71,7 @@ describe('the Markdown reader', () => {
     expect(render(parseMarkdown('# T\n\n[out](https://www.garanteprivacy.it)'))).toContain('<a href="https://www.garanteprivacy.it" rel="noopener noreferrer">out</a>');
   });
   it('refuses, in strict mode, every construct the legal texts must not use', () => {
-    for (const source of ['Testo senza titolo', '# A\n\n# B', '# A\n\n#### quattro', '# A\n\n> citazione', '# A\n\n```\ncodice\n```', '# A\n\nun `codice`', '# A\n\n*corsivo*', '# A\n\nun _corsivo_', '# A\n\n- uno\n  - annidato', '# A\n\n<b>html</b>', '# A\n\n![img](/x.png)', '# A\n\n[x](ftp://x)', '# A\n\n| a | b |\n| --- | --- |\n| solo uno |']) {
+    for (const source of ['# A\n\n- uno\ncontinua', '# A\n\n| a |\n| --- |\n| b |\ncontinua', '# A\n\n{{controller.name}', '# A\n\nTesto con } graffa', 'Testo senza titolo', '# A\n\n# B', '# A\n\n#### quattro', '# A\n\n> citazione', '# A\n\n```\ncodice\n```', '# A\n\nun `codice`', '# A\n\n*corsivo*', '# A\n\nun _corsivo_', '# A\n\n- uno\n  - annidato', '# A\n\n<b>html</b>', '# A\n\n![img](/x.png)', '# A\n\n[x](ftp://x)', '# A\n\n| a | b |\n| --- | --- |\n| solo uno |']) {
       expect(() => strictMarkdown(source), source).toThrow(MarkdownError);
     }
     expect(strictMarkdown('# A\n\nIl cookie __Host-of_rt e la chiave openfatture.browser-demo.v1.')).toHaveLength(2);
@@ -81,7 +94,7 @@ describe('the legal pages', () => {
     expect(controllerValue('toString', 'it', controller)).toBeUndefined();
   });
   it('give the sign-up page the versions the pre-sign-up trigger records', () => {
-    expect(signUpConsentMetadata()).toEqual({ terms_version: legal.documents.terms.version, privacy_version: legal.documents.privacy.version });
+    expect(signUpConsentMetadata()).toEqual({ terms_version: legal.documents.terms.version, privacy_version: legal.documents.privacy.version, onerous_clauses_version: legal.documents.terms.version });
   });
 });
 
@@ -89,7 +102,8 @@ describe('the static pages', () => {
   const publicDir = path.resolve(__dirname, '../public');
   it('security.txt (RFC 9116): a working contact, the canonical URL, and an expiry within a year that has not passed', () => {
     const fields = new Map(readFileSync(path.join(publicDir, '.well-known/security.txt'), 'utf8').split('\n').filter(line => line && !line.startsWith('#')).map(line => [line.split(':')[0]!, line.slice(line.indexOf(':') + 1).trim()]));
-    expect(fields.get('Contact')).toMatch(/^(?:https:\/\/|mailto:)/);
+    // The repository is private, so a GitHub security-advisory URL would not reach anyone: the mailbox (PR-45).
+    expect(fields.get('Contact')).toBe('mailto:security@openfatture.com');
     expect(fields.get('Canonical')).toBe('https://openfatture.com/.well-known/security.txt');
     const expires = Date.parse(fields.get('Expires')!);
     // Renew it before this fails: an expired security.txt tells researchers to ignore it.

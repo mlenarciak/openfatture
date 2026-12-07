@@ -11,7 +11,7 @@ Similar technologies, such as localStorage and sessionStorage, let a website sav
 ## Technical cookies only, no banner
 
 OpenFatture uses only strictly necessary (technical) cookies and browser storage.
-They let you sign in, keep you signed in, make the public demo work and remember the language and theme you choose.
+They let you sign in, keep you signed in, make the public demo work and remember the language and theme you choose, and the open sections of the documentation menu.
 We use no analytics, profiling, advertising or third-party cookies, no tracking pixels and no social network widgets.
 Technical cookies, and browser storage used for the same purposes, do not require your consent (art. 122(1) of d.lgs. 196/2003, the Italian Data Protection Code; Garante per la protezione dei dati personali, "Linee guida cookie e altri strumenti di tracciamento", 10 June 2021).
 This is why we do not ask for your consent and show no cookie banner.
@@ -22,14 +22,15 @@ This is the complete list.
 
 | Name | Where (domain) | Purpose | Duration | Type |
 | --- | --- | --- | --- | --- |
-| __Host-of_rt | api.openfatture.com (this host only) | Holds the encrypted refresh token that keeps you signed in. Attributes: HttpOnly, Secure, SameSite=Strict, host-only | At most 30 days; ends earlier if you sign out | Technical cookie |
-| Amazon Cognito sign-in cookies (names set by Amazon Cognito) | openfatture.auth.eu-south-1.amazoncognito.com (sign-in pages) | Complete the sign-in: session of the sign-in flow and protection against cross-site request forgery (CSRF) | Set by Amazon Cognito | Technical cookies |
+| Amazon Cognito sign-in cookies (names set by Amazon Cognito) | The Amazon Cognito sign-in pages (a subdomain of amazoncognito.com) | Complete the sign-in: session of the sign-in flow and protection against cross-site request forgery (CSRF) | Set by Amazon Cognito | Technical cookies |
+| openfatture.session | openfatture.com | Holds the access token of your sign-in in this tab | Until you sign out or it expires; at most until the tab is closed | sessionStorage, technical |
+| openfatture.pkce | openfatture.com | Verification code used during sign-in | Removed after sign-in; at most until the tab is closed | sessionStorage, technical |
 | openfatture.locale | openfatture.com | Remembers the language you choose | Until you delete it from the browser | localStorage, technical |
 | openfatture.theme | openfatture.com | Remembers the light or dark theme you choose | Until you delete it from the browser | localStorage, technical |
-| openfatture.pkce | openfatture.com | Verification code used during sign-in | Removed after sign-in; at most until the tab is closed | sessionStorage, technical |
 | openfatture.public-demo | openfatture.com | Shows that you are using the public demo | Until the tab is closed | sessionStorage, technical |
 | openfatture.browser-demo.v1 | openfatture.com | Invented sample data of the public demo, which stay in the browser tab | Until the tab is closed | sessionStorage, technical |
-| Documentation theme preference | openfatture.com/docs | Remembers the theme you choose in the documentation | Until you delete it from the browser | localStorage, technical |
+| starlight-theme | openfatture.com/docs | Remembers the theme you choose in the documentation | Until you delete it from the browser | localStorage, technical |
+| sl-sidebar-state | openfatture.com/docs | Remembers which sections of the documentation menu are open | Until the tab is closed | sessionStorage, technical |
 
 ## How to delete or block them
 
@@ -38,13 +39,13 @@ Closing the tab also deletes sessionStorage.
 Your browser's help pages explain how.
 If you delete or block them:
 
-- without the __Host-of_rt cookie you do not stay signed in: if you delete it, you have to sign in again;
+- without openfatture.session you do not stay signed in: if you delete it, you have to sign in again;
 - without the Amazon Cognito cookies or without openfatture.pkce you cannot complete the sign-in;
 - without localStorage the language and theme you chose, including in the documentation, are not remembered.
 
 ## Changes to this list
 
-If we add a cookie or another browser storage technology, we update the list by publishing a new version of this notice.
+If we add a cookie or another item saved in browser storage, we update the list by publishing a new version of this notice.
 A non-technical cookie or technology (for example for analytics or profiling) would require your prior consent: we would not use it before asking for and obtaining it.
 
 ## Controller and contacts

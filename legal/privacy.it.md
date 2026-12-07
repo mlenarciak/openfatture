@@ -1,6 +1,6 @@
 # Informativa privacy
 
-Questa informativa spiega come OpenFatture tratta i dati personali di chi visita openfatture.com e di chi usa il servizio ospitato: l'app web, l'API pubblica su api.openfatture.com e la documentazione. È resa ai sensi dell'art. 13 del Regolamento (UE) 2016/679 (GDPR). Le regole d'uso del servizio sono nei [termini di servizio](/termini); cookie e memoria del browser sono descritti nella pagina [Cookie e memoria del browser](/cookie).
+Questa informativa spiega come OpenFatture tratta i dati personali di chi visita openfatture.com e di chi usa il servizio ospitato: l'app web, l'API pubblica su api.openfatture.com e la documentazione. È resa ai sensi dell'art. 13 del Regolamento (UE) 2016/679 (GDPR). Le regole d'uso del servizio sono nei [termini di servizio](/termini); cookie e memoria del browser sono descritti nell'[informativa sui cookie](/cookie).
 
 ## Titolare del trattamento e contatti
 
@@ -26,9 +26,9 @@ Gli interessati sono i tuoi clienti, i tuoi fornitori e le loro persone di conta
 
 ## Dati che trattiamo come titolari
 
-- **Account**: indirizzo email (obbligatorio), nome (facoltativo), lingua, fuso orario, eventi di accesso, impostazioni facoltative di autenticazione a due fattori, codice di invito usato (conservato solo come hash).
+- **Account**: indirizzo email (obbligatorio), nome (facoltativo), lingua, fuso orario, eventi di accesso, impostazioni facoltative di autenticazione a due fattori, codice di invito eventualmente usato (conservato solo come hash).
 - **Accettazioni**: quale versione dei termini hai accettato e di quale versione di questa informativa hai preso visione, quando e come. All'iscrizione la registriamo con il tuo identificativo utente; per le accettazioni successive nell'app registriamo anche un hash con chiave (HMAC) del tuo indirizzo IP, mai l'indirizzo stesso.
-- **Dati tecnici**: indirizzo IP e dati delle richieste nei log (metodo, percorso senza parametri di query, identificativo della richiesta, esito, tempi); eventi di sicurezza del firewall per applicazioni web (AWS WAF).
+- **Dati tecnici**: indirizzo IP e dati delle richieste nei log (metodo HTTP, percorso senza parametri di query, identificativo della richiesta, esito, tempi); eventi di sicurezza del firewall per applicazioni web (AWS WAF).
 - **Comunicazioni**: i messaggi che invii al nostro indirizzo di contatto.
 - **Profilo aziendale e fiscale**: nome o ragione sociale, codice fiscale, partita IVA, indirizzo, regime fiscale, IBAN, PEC o codice destinatario. Sono dati personali quando sei una persona fisica, per esempio un professionista in regime forfettario.
 
@@ -38,10 +38,10 @@ Non facciamo marketing né profilazione, non vendiamo dati e non mostriamo pubbl
 
 | Finalità | Dati | Base giuridica | Conservazione |
 | --- | --- | --- | --- |
-| Creare e gestire il tuo account: iscrizione con codice di invito, verifica dell'email, accesso, autenticazione a due fattori, email di servizio come i codici di verifica e di accesso | Account | Esecuzione del contratto e misure precontrattuali: art. 6, par. 1, lett. b), GDPR | Per la durata dell'account; alla chiusura cancelliamo l'utente di accesso (email e dati di accesso); i codici di invito sono cancellati 30 giorni dopo la scadenza |
+| Creare e gestire il tuo account: iscrizione (con un codice di invito finché l'iscrizione è su invito), verifica dell'email, accesso, autenticazione a due fattori, email di servizio come i codici di verifica e di accesso | Account | Esecuzione del contratto e misure precontrattuali: art. 6, par. 1, lett. b), GDPR | Per la durata dell'account; alla chiusura cancelliamo l'utente di accesso (email e dati di accesso); i codici di invito sono cancellati 30 giorni dopo la scadenza |
 | Fornirti il servizio: usare i tuoi dati come emittente nelle fatture e negli altri documenti che prepari con OpenFatture | Profilo aziendale e fiscale | Esecuzione del contratto: art. 6, par. 1, lett. b), GDPR | Per la durata dell'account; dopo la chiusura, non oltre il periodo di conservazione degli originali fiscali in cui compaiono (riga seguente) |
-| Conservare gli originali fiscali live (XML trasmessi allo SdI), le ricevute dello SdI e le fatture ricevute, anche dopo la chiusura dell'account | I tuoi dati di emittente o di destinatario contenuti in questi documenti | Art. 6, par. 1, lett. b), GDPR finché l'account è attivo; dopo la chiusura, legittimo interesse: art. 6, par. 1, lett. f), GDPR | 10 anni (art. 2220 c.c.), più a lungo se i termini di accertamento sono prorogati; poi cancellazione con una procedura programmata |
-| Registrare le tue accettazioni dei termini e le tue prese visione di questa informativa | Accettazioni | Legittimo interesse: art. 6, par. 1, lett. f), GDPR | Per la durata dell'account e poi 10 anni (prescrizione ordinaria, art. 2946 c.c.); periodo proposto, in attesa di revisione legale |
+| Conservare gli originali fiscali live (XML trasmessi allo SdI), le ricevute dello SdI e le fatture ricevute, anche dopo la chiusura dell'account | I tuoi dati di emittente o di destinatario contenuti in questi documenti | Art. 6, par. 1, lett. b), GDPR finché l'account è attivo; dopo la chiusura li conserviamo come tuo responsabile del trattamento, sull'istruzione che ci dai con l'[accordo sul trattamento dei dati](/dpa) (art. 28 GDPR), perché la legge ti impone di conservarli | Almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972), più a lungo se i termini di accertamento sono prorogati; archivio con blocco di conservazione di 11 anni, poi cancellazione con una procedura programmata |
+| Registrare le tue accettazioni dei termini e le tue prese visione di questa informativa | Accettazioni | Legittimo interesse: art. 6, par. 1, lett. f), GDPR | Per la durata dell'account e poi 10 anni (prescrizione ordinaria, art. 2946 c.c.) |
 | Proteggere il servizio, prevenire gli abusi e diagnosticare i malfunzionamenti | Dati tecnici | Legittimo interesse: art. 6, par. 1, lett. f), GDPR | Log delle richieste: 30 giorni; eventi di sicurezza: per il tempo necessario a gestirli |
 | Tenere registri di audit delle azioni rilevanti per la sicurezza e delle azioni dei nostri operatori | I dati che identificano l'azione registrata e chi l'ha compiuta | Legittimo interesse: art. 6, par. 1, lett. f), GDPR | 11 anni |
 | Rispondere ai tuoi messaggi e alle richieste di esercizio dei diritti | Comunicazioni | Art. 6, par. 1, lett. b), GDPR se il messaggio riguarda il servizio; art. 6, par. 1, lett. c), GDPR per le richieste sui diritti (artt. 12-22 GDPR); negli altri casi art. 6, par. 1, lett. f), GDPR | Per il tempo necessario a gestire la richiesta e a dimostrare di averla gestita |
@@ -56,7 +56,6 @@ Quando ci basiamo sul legittimo interesse, gli interessi perseguiti sono:
 - **sicurezza**: proteggere il servizio, i tuoi dati e quelli degli altri utenti, limitare gli abusi e capire la causa dei malfunzionamenti;
 - **prova delle accettazioni**: poter dimostrare quale versione dei termini hai accettato e di quale informativa hai preso visione, e difendere i nostri diritti in caso di contestazione; per questo registriamo un hash con chiave dell'indirizzo IP e non l'indirizzo;
 - **registri di audit**: poter ricostruire le azioni rilevanti per la sicurezza e quelle dei nostri operatori;
-- **originali fiscali dopo la chiusura**: conservare i documenti fiscali trattati con il servizio per il periodo previsto dalla legge e difendere i diritti tuoi e nostri in caso di accertamento o contestazione;
 - **comunicazioni**: rispondere ai messaggi che non riguardano il contratto.
 
 Puoi opporti a questi trattamenti in qualsiasi momento (vedi "I tuoi diritti").
@@ -64,7 +63,7 @@ Puoi opporti a questi trattamenti in qualsiasi momento (vedi "I tuoi diritti").
 ## Conferimento dei dati
 
 - L'indirizzo email è necessario per creare l'account e accedere: senza, non possiamo fornirti il servizio. Il nome e l'autenticazione a due fattori sono facoltativi.
-- Durante la fase pilota l'iscrizione richiede un codice di invito.
+- Finché l'iscrizione è su invito (fase pilota), per iscriverti serve un codice di invito o un link di attivazione.
 - I dati del profilo che la FatturaPA richiede per l'emittente sono necessari per emettere fatture elettroniche: senza, non puoi emettere fatture con il servizio.
 - Accettare i termini e prendere visione di questa informativa è necessario per usare il servizio.
 - I dati tecnici sono trattati automaticamente quando usi il sito e l'API: senza, il servizio non può funzionare.
@@ -89,7 +88,7 @@ Per ogni trasferimento fuori dal SEE da parte di AWS si applicano le clausole co
 ## Conservazione: dettagli
 
 - **Chiusura dell'account**: prima della chiusura puoi esportare tutto; l'azienda viene bloccata; i dati non fiscali (sessioni, chiavi API, webhook, bozze, prodotti, dati di test) sono cancellati dopo 30 giorni; i documenti fiscali restano fino alla fine del loro periodo di conservazione e poi sono cancellati da una procedura programmata; l'utente di accesso (email e dati di accesso) è cancellato.
-- **Originali fiscali live** (XML trasmessi allo SdI, ricevute dello SdI, fatture ricevute): 10 anni (art. 2220 c.c.; più a lungo se i termini di accertamento sono prorogati), in un archivio con blocco di conservazione di 11 anni.
+- **Originali fiscali live** (XML trasmessi allo SdI, ricevute dello SdI, fatture ricevute): almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se i termini di accertamento sono prorogati; li conserviamo in un archivio con blocco di conservazione di 11 anni e poi li cancelliamo con una procedura programmata.
 - **Dati di test, bozze, anteprime, documenti annullati e documenti finalizzati mai inviati**: non sono bloccati; li cancelliamo secondo regole di ciclo di vita o alla chiusura dell'account.
 - **Backup**: ripristino point-in-time su una finestra mobile di 35 giorni ed esportazioni delle tabelle cancellate dopo circa 90 giorni. I dati cancellati dal servizio spariscono dai backup entro circa 90 giorni.
 
@@ -134,7 +133,7 @@ Molti diritti li eserciti direttamente nell'app: puoi esportare i tuoi dati in q
 
 - L'accesso ai documenti fiscali avviene tramite l'esportazione.
 - Una fattura finalizzata non si modifica: si corregge con una nota di credito.
-- Gli originali fiscali (XML trasmessi allo SdI, ricevute dello SdI, fatture ricevute) non possono essere cancellati prima della fine del periodo legale di conservazione, salvo che la legge lo imponga; in quel caso li cancelliamo con una procedura documentata e tracciata.
+- Gli originali fiscali (XML trasmessi allo SdI, ricevute dello SdI, fatture ricevute) non vengono cancellati prima della fine del periodo legale di conservazione, salvo che la legge lo imponga o che tu ci dia per iscritto un'istruzione diversa secondo l'[accordo sul trattamento dei dati](/dpa); in quel caso li cancelliamo con una procedura documentata e tracciata.
 - Per i dati dei tuoi clienti, fornitori e collaboratori il titolare sei tu: le loro richieste vanno rivolte a te.
 
 ### Reclamo
@@ -143,8 +142,8 @@ Se ritieni che il trattamento dei tuoi dati violi il GDPR, puoi proporre reclamo
 
 ## Cookie e memoria del browser
 
-Usiamo solo cookie e memoria del browser strettamente necessari: per mantenerti connesso, completare l'accesso e ricordare lingua e tema. Non usiamo cookie di analisi, profilazione o pubblicità, né cookie di terze parti. I dettagli sono nella pagina [Cookie e memoria del browser](/cookie).
+Usiamo solo cookie e memoria del browser strettamente necessari: per mantenerti connesso, completare l'accesso e ricordare lingua e tema. Non usiamo cookie di analisi, profilazione o pubblicità, né cookie di terze parti. I dettagli sono nell'[informativa sui cookie](/cookie).
 
 ## Modifiche a questa informativa
 
-Possiamo aggiornare questa informativa, per esempio se cambiano i fornitori, i dati trattati o le finalità. La versione in vigore e la sua data sono indicate in questa pagina. Quando pubblichiamo una nuova versione te la mostriamo al tuo accesso successivo e registriamo la tua presa visione. Se intendiamo trattare i tuoi dati per una finalità diversa da quelle descritte qui, ti informiamo prima (art. 13, par. 3, GDPR).
+Possiamo aggiornare questa informativa, per esempio se cambiano i fornitori, i dati trattati o le finalità. La versione in vigore è identificata dalla data di pubblicazione, indicata in cima alla pagina. Quando pubblichiamo una nuova versione te la mostriamo al tuo accesso successivo e registriamo la tua presa visione. Se intendiamo trattare i tuoi dati per una finalità diversa da quelle descritte qui, ti informiamo prima (art. 13, par. 3, GDPR).

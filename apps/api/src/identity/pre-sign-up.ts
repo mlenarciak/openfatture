@@ -1,6 +1,6 @@
 import type { PreSignUpTriggerEvent } from 'aws-lambda';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { dynamoConsents, LEGAL_VERSION, type ConsentRecord } from '../repo/consents.js';
+import { CONSENT_DOCUMENTS, dynamoConsents, LEGAL_VERSION, romeDate, type ConsentRecord } from '../repo/consents.js';
 import { dynamoInviteCodes, INVITE_CODE_CLIENT_CONFIG } from '../repo/invite-codes.js';
 import disposableDomains from './disposable-domains.json';
 import { inviteCodeHash, normaliseInviteCode } from './invite-codes.js';
@@ -19,11 +19,12 @@ import { normaliseLocale, rejectionMessage, type MessageLocale, type SignUpRejec
  * `activation_link`. Managed login cannot carry either, so a sign-up there is refused while the gate is closed.
  *
  * Every self-service sign-up also carries the versions of the legal texts the user accepted (PR-24, plan §2.1.1):
- * `terms_version` and `privacy_version`, as `legal/legal.json` dates them. Without both, the sign-up is refused before
- * any code is used; once it passes, both are recorded under the user's ID (the Cognito user name, which is the `sub`
- * in a pool with email usernames). The trigger checks their form, not that they are current: the API compares them
- * with the published versions at sign-in and asks again (`GET /v1/me/consents`), so publishing a new text never needs
- * an Identity deploy. Cognito gives the trigger no client address, so these records carry no IP hash. A
+ * `terms_version`, `privacy_version` and `onerous_clauses_version` (the separate approval of the terms' onerous
+ * clauses), as `legal/legal.json` dates them. Without all three, or with one dated after today, the sign-up is refused
+ * before any code is used; once it passes, they are recorded under the user's ID (the Cognito user name, which is the
+ * `sub` in a pool with email usernames). The trigger does not check that they are current: the API compares them with
+ * the published versions at sign-in and asks again (`GET /v1/me/consents`), so publishing a new text never needs an
+ * Identity deploy. Cognito gives the trigger no client address, so these records carry no IP hash. A
  * rejection message is `[<code>] <text>`, in the user's `locale` or in Italian and English when it is unknown; Cognito
  * wraps it (`PreSignUp failed with error [<code>] <text>.`), so clients find the code with `rejectionCode`.
  * Nothing about the user is logged.
@@ -64,12 +65,14 @@ export function signUpGate(value: string | undefined): SignUpGate {
   throw new Error('SIGNUP_GATE must be invite or open');
 }
 
-/** The acceptance a sign-up declares: both versions, well formed; undefined otherwise. */
+/**
+ * The acceptance a sign-up declares: `terms_version`, `privacy_version` and `onerous_clauses_version`, each a date no
+ * later than today in Europe/Rome (a version not yet published cannot have been read); undefined otherwise.
+ */
 export function signUpConsents(input: Record<string, unknown>, now: Date): ConsentRecord[] | undefined {
-  const terms = input.terms_version, privacy = input.privacy_version;
-  if (typeof terms !== 'string' || typeof privacy !== 'string' || !LEGAL_VERSION.test(terms) || !LEGAL_VERSION.test(privacy)) return undefined;
-  const accepted_at = now.toISOString();
-  return [{ document: 'terms', version: terms, accepted_at, source: 'sign_up' }, { document: 'privacy', version: privacy, accepted_at, source: 'sign_up' }];
+  const today = romeDate(now), accepted_at = now.toISOString();
+  const records = CONSENT_DOCUMENTS.map(document => ({ document, version: input[`${document}_version`], accepted_at, source: 'sign_up' as const }));
+  return records.every(record => typeof record.version === 'string' && LEGAL_VERSION.test(record.version) && record.version <= today) ? records as ConsentRecord[] : undefined;
 }
 
 /** No activation link exists before PR-50, so every token is refused. */
@@ -85,16 +88,18 @@ export async function preSignUp(event: PreSignUpTriggerEvent, deps: PreSignUpDep
 
   const domain = String(request.userAttributes.email ?? '').split('@').pop() ?? '';
   if (isDisposableDomain(domain)) throw fail('email_disposable');
+  // A link replaces the code when present; an empty field counts as absent. While the gate is closed, a sign-up with
+  // neither (managed login's own page, say) is told about the invitation first.
+  const link = input.activation_link !== undefined && input.activation_link !== '';
+  if (!link && deps.gate !== 'open' && (input.invite_code === undefined || input.invite_code === '')) throw fail('invite_required');
   const now = deps.now();
   const consents = signUpConsents(input, now);
   if (!consents) throw fail('consent_required');
-  // A link replaces the code when present; an empty field counts as absent.
-  if (input.activation_link !== undefined && input.activation_link !== '') {
+  if (link) {
     const link = await deps.resolveActivationLink(String(input.activation_link));
     if (!link) throw fail('activation_link_invalid');
     if (deps.gate === 'invite' && !link.issuerPlatformPilot) throw fail('activation_link_not_allowed');
   } else if (deps.gate !== 'open') {
-    if (input.invite_code === undefined || input.invite_code === '') throw fail('invite_required');
     const code = normaliseInviteCode(input.invite_code);
     if (!code || !(await deps.consumeInviteCode(inviteCodeHash(code), now, event.userName))) throw fail('invite_invalid');
   }

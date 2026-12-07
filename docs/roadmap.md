@@ -1168,7 +1168,7 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
 | Rate buckets | `RATE#<bucket>` | `STATE` | |
 | Provider token | `PTOK#<provider>#<env>#<user>` | `TOKEN` | KMS ciphertext + lease |
 | Invite codes (sign-up gate) | `INVCODE#<sha256>` | `CODE` | uses left, expiry, `ttl` (expiry + 30 days), label, created/last-used/revoked times, `consumers` (the Cognito user names that took a use: generated IDs, kept until the TTL; PR-15) |
-| Legal acceptances | `CONSENT#<sub>` | `<terms\|privacy>#<version>` | `accepted_at`, `source` (`sign_up`, `api`), `ip_hash` (HMAC-SHA256 under `consent-ip-key`; none at sign-up). Written once per version. A partition of its own, so the pre-sign-up role (`LeadingKeys` `CONSENT#*`) can never write `USER#` (PR-24) |
+| Legal acceptances | `CONSENT#<sub>` | `<terms\|privacy\|onerous_clauses>#<version>` | `accepted_at`, `source` (`sign_up`, `api`), `ip_hash` (HMAC-SHA256 under `consent-ip-key`; none at sign-up). Written once per version. A partition of its own, so the pre-sign-up role (`LeadingKeys` `CONSENT#*`) can never write `USER#` (PR-24) |
 | Negative key cache | (in-memory only) | — | 60 s per container |
 
 - **TTL** attribute `ttl`. **Streams** `NEW_IMAGE` (PR-14).
@@ -2329,20 +2329,20 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 
 #### PR-24: Legal pages and consent records; the sign-up gate switch
 
-- **M5** · **Wave** 5 · **Depends on** PR-15, PR-16 · **Deploys** yes (web; App: consent endpoint; the gate flag itself is an Identity context value that stays **closed**)
+- **M5** · **Wave** 5 · **Depends on** PR-15, PR-16 · **Deploys** yes (web; App: consent endpoint; Identity, owner-gated: the pre-sign-up check and its `CONSENT#` grant (amended in PR-24); the gate flag itself is an Identity context value that stays **closed**)
 - **Goal:** no public collection of personal data without the notices, a named controller and recorded consent (ROAD-01).
 - **Scope:**
   - `apps/web` routes `/privacy`, `/termini`, `/dpa`, `/cookie` (IT and EN), rendered from versioned Markdown in `legal/` with **placeholders for the controller's identity** (name, address, VAT, contact). The build **fails** if placeholders remain while `signupGate=open`.
   - `POST /v1/me/consents` and a pre-sign-up check: the terms and privacy versions are recorded per user (user, version, timestamp, IP hash).
   - `signupGate: invite|open` context in the Identity stack (the pre-sign-up trigger reads it), default `invite`.
-  - `security.txt` (contact `security@openfatture.com` once the mailbox exists, otherwise a GitHub security-advisory URL) and `/status` (static).
+  - `security.txt` (contact `security@openfatture.com` once the mailbox exists, otherwise a GitHub security-advisory URL) and `/status` (static). Amended in PR-24: the repository is private, so the GitHub fallback reaches no one; the contact is the `security@` mailbox, which works from PR-45.
 - **Acceptance:**
   - the pages render in both locales;
-  - consent is recorded at sign-up and on version change;
+  - consent is recorded at sign-up and on version change (the web steps that ask for it are PR-30's; amended in PR-24);
   - the gate cannot be set to `open` by an agent deploy (the preflight requires owner approval for that context key).
 - **Tests:** web tests; API tests; a preflight test for the gate key.
 - **Docs:** this provides the legal docs; the text is reviewed by a human (checkbox).
-- **Deploy impact:** web and App code. The gate stays closed.
+- **Deploy impact:** web and App code; Identity (the pre-sign-up trigger and its grant, owner-gated; amended in PR-24). The gate stays closed.
 - **Addresses:** ROAD-01, ROAD-05 (security.txt, status).
 
 ---
@@ -2475,7 +2475,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - **Path D:** presets → test key reveal with copy and `curl`.
   - The account/company switcher.
   - The draft is saved server-side per step; the access-pending screen is replaced.
-  - The legal acceptance (amended in PR-24): the sign-up page links the privacy notice and the terms and sends their versions in `ClientMetadata` (`terms_version`, `privacy_version`; the pre-sign-up trigger refuses a sign-up without them). After sign-in, when `GET /v1/me/consents` reports `action_required`, the changed texts are shown and accepted (`POST /v1/me/consents`) before the workspace. PR-24 ships the records, the endpoint and the trigger check; the web steps need the `/v1` session (PR-19), and the web budget pays for the `/v1` client here.
+  - The legal acceptance (amended in PR-24): the sign-up page links the privacy notice and the terms, asks for the specific approval of the terms' onerous clauses (arts. 1341–1342 c.c.) with a separate action, and sends the three versions in `ClientMetadata` (`terms_version`, `privacy_version`, `onerous_clauses_version`; the pre-sign-up trigger refuses a sign-up without them). After sign-in, when `GET /v1/me/consents` reports `action_required`, the changed texts are shown and accepted (`POST /v1/me/consents`) before the workspace. PR-24 ships the records, the endpoint and the trigger check; the web steps need the `/v1` session (PR-19), and the web budget pays for the `/v1` client here.
   - A funnel event `onboarding.first_preview` (metadata only) for the UX-01 metric.
 - **Acceptance:**
   - Path F completes with about 13 inputs, keyboard-only, axe clean in IT and EN, with **a manual screen-reader pass recorded**;

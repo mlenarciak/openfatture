@@ -14,7 +14,7 @@ The `/v1` plugin lives in `src/v1/` and is registered under the `/v1` prefix. Ho
 | Method | Path | Credential | Returns |
 | --- | --- | --- | --- |
 | GET | `/v1/me` | session access token or API key (none issued yet) | `{object: "me", credential, user, locale}`: who the request authenticates as |
-| GET, POST | `/v1/me/consents` | session access token only (an API key gets `403 permission_denied`) | `{object: "consent_status", documents, action_required}`: which versions of the terms of service and the privacy notice the user accepted; POST records the acceptance of the versions in force (`409 legal_version_outdated` for any other), with the time and an HMAC of the client IP address ([legal/README.md](../../legal/README.md#acceptance-records)) |
+| GET, POST | `/v1/me/consents` | session access token only (an API key gets `403 permission_denied`) | `{object: "consent_status", documents, action_required}`: which versions of the terms of service, of the privacy notice and of the specific approval of the terms' onerous clauses the user gave; POST records the acceptance of the versions in force (`409 legal_version_outdated` for any other), with the time and an HMAC of the client IP address ([legal/README.md](../../legal/README.md#acceptance-records)) |
 | GET | `/v1/meta/codes/{list}` | none | A FatturaPA code list (`tipo_documento`, `natura`, `regime_fiscale`, …) with Italian and English labels and its sources |
 | GET | `/v1/meta/rules` | none | The fiscal rule packs, as a list. A stub: empty until the first rule pack ships |
 | POST | `/v1/fatturapa/validate` | any API key or session; no company | `{object: "fatturapa_validation", valid, issues, …}`: the SdI-equivalent checks of a FatturaPA file ([below](#stateless-fatturapa-tools)) |

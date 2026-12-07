@@ -201,7 +201,7 @@ The legacy pool `Users` stays in Data, retained, empty and explicitly exported u
 
 **The invite gate** (`signupGate=invite`). The pre-sign-up trigger lets a self-service sign-up through only when the `SignUp` request carries an invite code. The code goes in `ClientMetadata` (or `ValidationData`) under `invite_code`. The trigger consumes one use with a conditional `UpdateItem` on `INVCODE#<sha256>` / `CODE`.
 
-**Legal acceptance at sign-up** (PR-24). Every self-service sign-up also carries the versions of the legal texts the user accepted, `terms_version` and `privacy_version` (the dates in [`legal/legal.json`](../legal/README.md)), in the same `ClientMetadata`. Without both the trigger refuses the sign-up before a code is used. Otherwise it records them as `CONSENT#<sub>` items with a conditional `PutItem`; its role may write that partition only (`dynamodb:LeadingKeys` `CONSENT#*`), never a `USER#` item. The trigger checks their form, not that they are current: the API compares them with the versions in force (`GET /v1/me/consents`), so a new text never needs an Identity deploy.
+**Legal acceptance at sign-up** (PR-24). Every self-service sign-up also carries, in the same `ClientMetadata`, the versions of the legal texts the user accepted: `terms_version`, `privacy_version` and `onerous_clauses_version` (the separate, specific approval of the terms' onerous clauses, arts. 1341–1342 c.c.; it follows the terms version). They are the dates in [`legal/legal.json`](../legal/README.md). While the gate is `invite`, a sign-up with neither a code nor a link is refused with `[invite_required]` first. Without all three versions, or with one dated after today (Europe/Rome), the trigger refuses the sign-up before a code is used. Otherwise it consumes the code and records them as `CONSENT#<sub>` items with a conditional `PutItem`. Its role may write that partition only (`dynamodb:LeadingKeys` `CONSENT#*`, no `ReturnValues`), never a `USER#` item or an invite code. The trigger does not check that the versions are current: the API compares them with the versions in force (`GET /v1/me/consents`), so a new text never needs an Identity deploy.
 
 Managed login cannot carry a code, so its own sign-up page is refused. The SPA's sign-up page (PR-30) collects the code and calls `SignUp`; the user then enters the emailed code and signs in through managed login.
 
@@ -209,7 +209,7 @@ A refusal is `[<code>] <text>`, with the text in the language of the `locale` at
 
 | Code | When |
 | --- | --- |
-| `consent_required` | `terms_version` or `privacy_version` missing or not a `YYYY-MM-DD` date; checked before a code is consumed |
+| `consent_required` | `terms_version`, `privacy_version` or `onerous_clauses_version` missing, not a `YYYY-MM-DD` date, or later than today; checked before a code is consumed |
 | `invite_required` | no code |
 | `invite_invalid` | unknown, used-up or expired code (deliberately not told apart) |
 | `email_disposable` | the email domain or one of its parents is on the vendored [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) list (CC0, commit `dca9932`, `apps/api/src/identity/disposable-domains.json`); checked before a code is consumed |
@@ -219,7 +219,7 @@ A refusal is `[<code>] <text>`, with the text in the language of the `locale` at
 **How uses are counted:**
 
 - `AdminCreateUser` (an AWS administrator) passes without a code.
-- A use is consumed as soon as the trigger passes, even if the user never confirms the email. Issue codes with the number of uses you mean to hand out, and create a new code when one is lost this way.
+- A use is consumed as soon as the trigger passes, even if the user never confirms the email (or if recording the acceptance fails right after, which fails the sign-up). Issue codes with the number of uses you mean to hand out, and create a new code when one is lost this way.
 - A sign-up takes its use once. The code item records the Cognito user names (generated IDs, never addresses) that took a use, so a retried trigger call is recognised instead of taking a second use or refusing the user. Cognito retries a slow trigger, and the SDK retries a stalled call (1.5 s, once). A new `SignUp` call after an error is a new sign-up with a new user name, and takes a new use.
 
 **Context** (the production profile sets `signupGate`; the other keys keep their defaults):
@@ -255,7 +255,7 @@ npm run deploy:prod -- deploy --owner-approved <sha256 of diff.txt>
 ```sh
 read -rsp 'Password (12+ characters): ' PASSWORD; echo; read -rsp 'Invite code: ' CODE; echo
 aws cognito-idp sign-up --region eu-south-1 --client-id <WebClientV2Id> --username Test.User@<your domain> --password "$PASSWORD" \
-  --user-attributes Name=email,Value=Test.User@<your domain> Name=locale,Value=it --client-metadata "$(jq -nc --arg c "$CODE" --slurpfile l legal/legal.json '{invite_code: $c, terms_version: $l[0].documents.terms.version, privacy_version: $l[0].documents.privacy.version}')"
+  --user-attributes Name=email,Value=Test.User@<your domain> Name=locale,Value=it --client-metadata "$(jq -nc --arg c "$CODE" --slurpfile l legal/legal.json '{invite_code: $c, terms_version: $l[0].documents.terms.version, privacy_version: $l[0].documents.privacy.version, onerous_clauses_version: $l[0].documents.terms.version}')"
 aws cognito-idp confirm-sign-up --region eu-south-1 --client-id <WebClientV2Id> --username test.user@<your domain> --confirmation-code <emailed code>
 aws cognito-idp initiate-auth --region eu-south-1 --client-id <WebClientV2Id> --auth-flow USER_AUTH \
   --auth-parameters "$(jq -nc --arg p "$PASSWORD" '{USERNAME: "test.user@<your domain>", PREFERRED_CHALLENGE: "PASSWORD", PASSWORD: $p}')"
@@ -263,9 +263,9 @@ aws cognito-idp initiate-auth --region eu-south-1 --client-id <WebClientV2Id> --
 
 - The verification email arrives in Italian from `no-reply@openfatture.com`, with `dkim=pass` in `Authentication-Results`.
 - `invite-codes status` shows one use fewer.
-- The user has two acceptance records (`source: sign_up`): `aws dynamodb query --table-name <Ledger> --key-condition-expression 'pk = :p' --expression-attribute-values '{":p":{"S":"CONSENT#<sub>"}}' --projection-expression 'sk, accepted_at, #s' --expression-attribute-names '{"#s":"source"}'`, with the `sub` from `admin-get-user`.
+- The user has three acceptance records (`source: sign_up`): `aws dynamodb query --table-name <Ledger> --key-condition-expression 'pk = :p' --expression-attribute-values '{":p":{"S":"CONSENT#<sub>"}}' --projection-expression 'sk, accepted_at, #s' --expression-attribute-names '{"#s":"source"}'`, with the `sub` from `admin-get-user`.
 - `initiate-auth` with the lower-case address returns an `AuthenticationResult`. Its access token has no `openid` scope, so `curl -H "Authorization: Bearer <AccessToken>" https://api.openfatture.com/v1/me` answers `401` `invalid_token`, which shows that `/v1` checks the scope. The positive check is a sign-in at `https://openfatture.com/login` once PR-19 is deployed ([Session token handler](#session-token-handler)).
-- A `sign-up` with a new address (a `+` alias of yours; the confirmed one would only answer `UsernameExistsException`) and without `--client-metadata` fails with `[consent_required]`, with only the two versions with `[invite_required]`; with a disposable domain such as `mailinator.com` it fails with `[email_disposable]`.
+- A `sign-up` with a new address (a `+` alias of yours; the confirmed one would only answer `UsernameExistsException`) and without `--client-metadata` fails with `[invite_required]`. With only the invite code it fails with `[consent_required]`, and the code keeps its use. With a disposable domain such as `mailinator.com` it fails with `[email_disposable]`.
 
 Record the results in the PR, never the address or the code. Delete the test user with `aws cognito-idp admin-delete-user` when you are done.
 
@@ -316,10 +316,11 @@ Caratteristiche del pool:
 
 **App.** Associa al pool la stessa ACL WAF `edge`: 100 richieste per IP ogni 5 minuti verso Cognito, riconosciute dall'intestazione `x-amzn-cognito-client-id`, dall'host `*.amazoncognito.com` o da `X-Amz-Target`. Passa inoltre all'API `COGNITO_V2_USER_POOL_ID` e `COGNITO_V2_CLIENT_ID`, quindi `/v1` accetta solo i token di accesso di UsersV2. Il preflight tratta associazione, ACL e queste variabili come impostazioni Cognito: le cambia solo il titolare.
 
-**Registrazione su invito.** Il trigger di pre-registrazione accetta una registrazione solo con un codice d'invito nella richiesta `SignUp`: in `ClientMetadata` (o `ValidationData`), chiave `invite_code`. Ogni registrazione porta anche le versioni accettate dei testi legali (`terms_version`, `privacy_version`): senza, è rifiutata con `[consent_required]` prima di consumare il codice; con, il trigger le registra come elementi `CONSENT#<sub>`. Consuma un utilizzo con un aggiornamento condizionale di `INVCODE#<sha256>`, una sola volta per registrazione: se Cognito o l'SDK ripetono la chiamata, il trigger la riconosce. Una nuova chiamata `SignUp` dopo un errore è una nuova registrazione e consuma un nuovo utilizzo. Il login gestito non può trasportare il codice, quindi la pagina di registrazione della SPA (PR-30) lo raccoglie e chiama `SignUp`.
+**Registrazione su invito.** Il trigger di pre-registrazione accetta una registrazione solo con un codice d'invito nella richiesta `SignUp`: in `ClientMetadata` (o `ValidationData`), chiave `invite_code`. Ogni registrazione porta anche le versioni accettate dei testi legali (`terms_version`, `privacy_version` e `onerous_clauses_version`, l'approvazione specifica delle clausole vessatorie dei termini): senza, è rifiutata con `[consent_required]` prima di consumare il codice; con, il trigger le registra come elementi `CONSENT#<sub>`. Consuma un utilizzo con un aggiornamento condizionale di `INVCODE#<sha256>`, una sola volta per registrazione: se Cognito o l'SDK ripetono la chiamata, il trigger la riconosce. Una nuova chiamata `SignUp` dopo un errore è una nuova registrazione e consuma un nuovo utilizzo. Il login gestito non può trasportare il codice, quindi la pagina di registrazione della SPA (PR-30) lo raccoglie e chiama `SignUp`.
 
 Cognito risponde con `UserLambdaValidationException` e il messaggio `PreSignUp failed with error [<codice>] <testo>.`. Il client ricava il codice con `/\[([a-z_]+)\]/` e mostra un testo suo. Il testo del trigger è nella lingua dell'utente, o in entrambe se è ignota. I codici sono:
-- `invite_required`: manca il codice;
+- `invite_required`: manca il codice (o il link);
+- `consent_required`: mancano le versioni accettate (`terms_version`, `privacy_version`, `onerous_clauses_version`), una non è una data `AAAA-MM-GG` o è successiva a oggi; il controllo avviene prima di consumare il codice;
 - `invite_invalid`: codice sconosciuto, esaurito o scaduto, senza distinguere;
 - `email_disposable`: il dominio email, o un suo dominio padre, è nell'elenco CC0 dei domini temporanei incluso nel repository; il controllo avviene prima di consumare il codice;
 - `activation_link_invalid` e `activation_link_not_allowed`: un link di attivazione (PR-50) sostituisce il codice solo se emesso da un account `platform_pilot` (un campo vuoto conta come assente); finché PR-50 non esiste, ogni link è rifiutato;
