@@ -3,15 +3,17 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import { LEDGER_INDEXES, type IndexName } from '../../packages/storage/src/port.js';
 import { API_INDEXES, API_TABLE_ACTIONS } from '../src/application-stack.js';
 import { LEDGER_GSIS } from '../src/ledger-indexes.js';
+import { gateProblems, type AwsReader } from '../../scripts/deploy/aws.js';
 import { runPreflight, type CfnResource, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { synthProfile } from './support/synth-profile.js';
 
 // PR-14 (plan §4.5, ADR-0006, ARCH-04): TTL and a NEW_IMAGE stream on the retained Ledger, in place; the stream ARN
-// exported for the PR-21 router; the API's cursor secret and its narrowed table grant. PR-18: GSI1, the API's Query on
-// it, and nothing else.
+// exported for the PR-21 router; the API's cursor secret and its narrowed table grant. PR-18: GSI1 and the API's Query
+// on it. PR-26: GSI2, and nothing else.
 const DATA = 'Openfatture-prod-Data', APP = 'Openfatture-prod-App', IDENTITY = 'Openfatture-prod-Identity';
 const { templates } = synthProfile();
 const data = templates[DATA] as CfnTemplate, app = templates[APP] as CfnTemplate;
@@ -29,11 +31,12 @@ function cfnIndex(name: IndexName) {
     Projection: index.projection === 'keys' ? { ProjectionType: 'KEYS_ONLY' } : index.projection === 'all' ? { ProjectionType: 'ALL' } : { ProjectionType: 'INCLUDE', NonKeyAttributes: [...index.projection] },
   };
 }
-const INDEX_ATTRIBUTES = new Set(Object.values(LEDGER_INDEXES).flatMap(index => [index.pk, index.sk]));
-/** The Ledger without its indexes, as PR-14 left it. */
-function withoutIndexes(resource: CfnResource): CfnResource {
-  const { GlobalSecondaryIndexes: _indexes, AttributeDefinitions, ...rest } = resource.Properties!;
-  return { ...resource, Properties: { ...rest, AttributeDefinitions: (AttributeDefinitions as Array<{ AttributeName: string }>).filter(definition => !INDEX_ATTRIBUTES.has(definition.AttributeName)) } };
+/** The Ledger without the named indexes and their key attributes: by default all of them, as PR-14 left it. */
+function withoutIndexes(resource: CfnResource, names: readonly IndexName[] = LEDGER_GSIS): CfnResource {
+  const { GlobalSecondaryIndexes: indexes = [], AttributeDefinitions, ...rest } = resource.Properties!;
+  const kept = (indexes as Array<{ IndexName: IndexName }>).filter(index => !names.includes(index.IndexName));
+  const dropped = new Set(names.flatMap(name => [LEDGER_INDEXES[name].pk, LEDGER_INDEXES[name].sk]));
+  return { ...resource, Properties: { ...rest, AttributeDefinitions: (AttributeDefinitions as Array<{ AttributeName: string }>).filter(definition => !dropped.has(definition.AttributeName)), ...(kept.length ? { GlobalSecondaryIndexes: kept } : {}) } };
 }
 /**
  * The templates as PR-14 synthesizes them: the Ledger without its index, and the API's Ledger grant as CDK's table
@@ -48,6 +51,13 @@ function pr14State(): Record<string, CfnTemplate> {
   return state;
 }
 const pr14 = pr14State();
+/** The templates as PR-18 synthesizes them: the Ledger without GSI2; the App stack is PR-26's. */
+function pr18State(): Record<string, CfnTemplate> {
+  const state = structuredClone(templates) as Record<string, CfnTemplate>;
+  state[DATA].Resources!.LedgerB7379752 = withoutIndexes(state[DATA].Resources!.LedgerB7379752!, ['gsi2']);
+  return state;
+}
+const pr18 = pr18State();
 /** The Data template before PR-14: the Ledger as deployed (no TTL, stream or index) and no stream export. */
 function beforePr14(state: Record<string, CfnTemplate>): Record<string, CfnTemplate> {
   const before = structuredClone(state);
@@ -67,42 +77,65 @@ test('apart from its indexes, the Ledger is the PR-14 table: same keys, TTL and 
   assert.deepEqual(data.Outputs![STREAM_EXPORT], { Value: { 'Fn::GetAtt': ['LedgerB7379752', 'StreamArn'] }, Export: { Name: `${DATA}:${STREAM_EXPORT}` } });
 });
 
-test('the Ledger has exactly the indexes of LEDGER_GSIS as LEDGER_INDEXES defines them: GSI1, string keys, ALL projection', () => {
-  assert.deepEqual(LEDGER_GSIS, ['gsi1']);
+test('the Ledger has exactly the indexes of LEDGER_GSIS as LEDGER_INDEXES defines them: GSI1 ALL, GSI2 KEYS_ONLY', () => {
+  assert.deepEqual(LEDGER_GSIS, ['gsi1', 'gsi2']);
   assert.deepEqual(ledger.Properties!.GlobalSecondaryIndexes, LEDGER_GSIS.map(cfnIndex));
   assert.deepEqual(ledger.Properties!.GlobalSecondaryIndexes[0], {
     IndexName: 'gsi1', KeySchema: [{ AttributeName: 'gsi1pk', KeyType: 'HASH' }, { AttributeName: 'gsi1sk', KeyType: 'RANGE' }],
     Projection: { ProjectionType: 'ALL' },
   }, 'every attribute (the orchestrator\'s decision in PR-18, amending D-06); on demand, so no throughput, warm throughput or contributor insights');
-  // Only the keys of created indexes are defined: GSI2's attributes stay reserved names until PR-26.
-  assert.deepEqual(ledger.Properties!.AttributeDefinitions, ['pk', 'sk', 'gsi1pk', 'gsi1sk'].map(AttributeName => ({ AttributeName, AttributeType: 'S' })));
+  assert.deepEqual(ledger.Properties!.GlobalSecondaryIndexes[1], {
+    IndexName: 'gsi2', KeySchema: [{ AttributeName: 'gsi2pk', KeyType: 'HASH' }, { AttributeName: 'gsi2sk', KeyType: 'RANGE' }], Projection: { ProjectionType: 'KEYS_ONLY' },
+  }, 'sparse (only work-queue items carry gsi2pk) and keys only: a reader gets the item key and reads the item from the table');
+  assert.deepEqual(ledger.Properties!.AttributeDefinitions, ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk'].map(AttributeName => ({ AttributeName, AttributeType: 'S' })));
+});
+
+test('PR-26 alone adds to the Data plan one index and nothing else, in no other stack: owner-approved, gated on every index being ACTIVE', () => {
+  assert.deepEqual(changedResources(pr18[DATA], data), ['LedgerB7379752']);
+  const { GlobalSecondaryIndexes: before, ...restBefore } = pr18[DATA].Resources!.LedgerB7379752!.Properties!;
+  const { GlobalSecondaryIndexes: after, ...restAfter } = data.Resources!.LedgerB7379752!.Properties!;
+  assert.deepEqual([before, after.slice(0, 1)], [[cfnIndex('gsi1')], [cfnIndex('gsi1')]], 'GSI1 unchanged');
+  assert.deepEqual({ ...restAfter, AttributeDefinitions: restAfter.AttributeDefinitions.slice(0, 4) }, restBefore, 'only the GSI2 key attributes are new');
+  for (const name of Object.keys(templates).filter(name => name !== DATA)) assert.deepEqual(changedResources(pr18[name]!, templates[name] as CfnTemplate), [], `${name} unchanged`);
+  const report = runPreflight({ stacks: Object.keys(templates).map(name => ({ name, before: pr18[name]!, after: templates[name] as CfnTemplate })), domainName: 'openfatture.com' });
+  assert.deepEqual(report.changedStacks, [DATA]);
+  assert.deepEqual(rules(report), ['owner data-stack'], 'no App part: even a plan of every stack has the index alone');
+  assert.deepEqual(report.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }]);
+});
+
+test('GSI2 waits for GSI1: with PR-18 undeployed both indexes are blocked, and while GSI1 is not ACTIVE the deploy tool refuses', () => {
+  assert.deepEqual(rules(runPreflight({ stacks: [{ name: DATA, before: pr14[DATA], after: data }] })), ['blocked gsi-count', 'owner data-stack']);
+  const report = runPreflight({ stacks: [{ name: DATA, before: pr18[DATA], after: data }] });
+  const reader = (indexes: Array<{ name: string; status: string }>) => ({ physicalId: () => 'Ledger-synthetic', table: () => ({ status: 'ACTIVE', indexes }), deployedStack: () => ({ template: pr18[DATA], status: 'UPDATE_COMPLETE', terminationProtection: true }) }) as unknown as AwsReader;
+  assert.deepEqual(gateProblems(report.gates, reader([{ name: 'gsi1', status: 'CREATING' }])), ['GSI gsi1 on LedgerB7379752 is CREATING: this deploy waits until it is ACTIVE (npx tsx scripts/wait-gsi-active.ts gsi1)']);
+  assert.deepEqual(gateProblems(report.gates, reader([{ name: 'gsi1', status: 'ACTIVE' }])), []);
 });
 
 // Models, not the real plans: they start from the synthesized templates with the later changes rolled back, so the
 // merged, undeployed PR-11 buckets are not part of them. The real plans are in each PR's Deploy impact.
 test('PR-18 alone adds to the Data plan the one index and nothing else, owner-approved and gated on every index being ACTIVE', () => {
-  assert.deepEqual(changedResources(pr14[DATA], data), ['LedgerB7379752']);
-  const report = runPreflight({ stacks: [{ name: DATA, before: pr14[DATA], after: data }] });
+  assert.deepEqual(changedResources(pr14[DATA], pr18[DATA]), ['LedgerB7379752']);
+  const report = runPreflight({ stacks: [{ name: DATA, before: pr14[DATA], after: pr18[DATA] }] });
   assert.deepEqual(report.changedStacks, [DATA]);
   assert.deepEqual(rules(report), ['owner data-stack']);
   assert.deepEqual(report.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }]);
 });
 
 test('the App part (the API\'s Query on gsi1) is a reviewed App diff that waits for the Data deploy and gsi1 ACTIVE, and never rides with it', () => {
-  assert.deepEqual(changedResources(pr14[APP], app), [API_POLICY]);
+  assert.deepEqual(changedResources(pr14[APP], pr18[APP]), [API_POLICY]);
   // App also imports UsersV2 and its client from Identity (PR-15), modelled as deployed and unchanged.
   const identity = templates[IDENTITY] as CfnTemplate;
-  const plan = (dataBefore: CfnTemplate) => runPreflight({ stacks: [{ name: APP, before: pr14[APP], after: app }], dependencies: [{ name: DATA, before: dataBefore, after: data }, { name: IDENTITY, before: identity, after: identity }], domainName: 'openfatture.com' });
+  const plan = (dataBefore: CfnTemplate) => runPreflight({ stacks: [{ name: APP, before: pr14[APP], after: pr18[APP] }], dependencies: [{ name: DATA, before: dataBefore, after: pr18[DATA] }, { name: IDENTITY, before: identity, after: identity }], domainName: 'openfatture.com' });
   assert.deepEqual(rules(plan(pr14[DATA])), ['blocked dependency-pending']);
-  const afterData = plan(data);
+  const afterData = plan(pr18[DATA]);
   assert.deepEqual([afterData.changedStacks, afterData.appOnly, afterData.findings], [[APP], true, []]);
   assert.deepEqual(afterData.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }], 'DynamoDB refuses queries on an index still CREATING');
-  const together = runPreflight({ stacks: [{ name: DATA, before: pr14[DATA], after: data }, { name: APP, before: pr14[APP], after: app }], domainName: 'openfatture.com' });
+  const together = runPreflight({ stacks: [{ name: DATA, before: pr14[DATA], after: pr18[DATA] }, { name: APP, before: pr14[APP], after: pr18[APP] }], domainName: 'openfatture.com' });
   assert.deepEqual(rules(together), ['blocked gsi-alone', 'owner data-stack'], 'a plan of every stack is blocked: plan --stacks Data first');
 });
 
 test('until PR-14\'s TTL change is deployed, the index is blocked with it: PR-18 merges after the PR-14 Data deploy', () => {
-  const report = runPreflight({ stacks: [{ name: DATA, before: beforePr14(pr14)[DATA], after: data }] });
+  const report = runPreflight({ stacks: [{ name: DATA, before: beforePr14(pr14)[DATA], after: pr18[DATA] }] });
   assert.deepEqual(rules(report), ['blocked gsi-alone', 'blocked ttl-alone', 'owner data-stack'], 'each must deploy alone, the other is a rider');
 });
 
@@ -145,6 +178,7 @@ test('the API reads the generated cursor secret; its Ledger grant is the table a
     { Action: 'dynamodb:Query', Effect: 'Allow', Resource: { 'Fn::Join': ['', [TABLE_ARN, '/index/gsi1']] } },
   ]);
   assert.deepEqual(API_INDEXES, ['gsi1'], 'never GSI2: its work queues span every tenant');
+  assert.ok(!JSON.stringify(statements).includes('/index/gsi2'), 'no App role reads the work queues yet: the scheduler takes them with PR-35');
   assert.ok(!JSON.stringify(statements).includes('index/*'), 'no role in the App stack holds every index');
   assert.ok(!JSON.stringify(statements).includes('dynamodb:Scan'), 'no role in the App stack may scan');
   assert.ok(!JSON.stringify(app).includes('StreamArn'), 'the App stack does not read the stream yet (PR-21)');
@@ -155,11 +189,21 @@ test('the API reads the generated cursor secret; its Ledger grant is the table a
   }]]], 'nobody but the API role reads the value, administrators included');
 });
 
-test('an index grant names created Ledger indexes only', () => {
-  synthProfile(({ data: stack }) => {
-    assert.throws(() => stack.grantIndexQuery(stack.fiscalArchiveBreakGlass, []), /no index is not a Ledger index \(gsi1\)/);
-    assert.throws(() => stack.grantIndexQuery(stack.fiscalArchiveBreakGlass, ['gsi2']), /gsi2 is not a Ledger index \(gsi1\)/);
+test('an index grant names created Ledger indexes only; a work-queue reader in another stack gets Query on gsi2, GetItem and Decrypt via DynamoDB', () => {
+  const { templates: granted } = synthProfile(({ data: stack, application }) => {
+    assert.throws(() => stack.grantIndexQuery(stack.fiscalArchiveBreakGlass, []), /no index is not a Ledger index \(gsi1, gsi2\)/);
+    assert.throws(() => stack.grantIndexQuery(stack.fiscalArchiveBreakGlass, ['gsi3' as IndexName]), /gsi3 is not a Ledger index \(gsi1, gsi2\)/);
+    stack.grantWorkQueueRead(new iam.Role(application, 'SyntheticQueueReader', { assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com') }));
   });
+  assert.deepEqual(granted[DATA], templates[DATA], 'the Data stack is unchanged: no key-policy statement, no new export');
+  const policy = Object.values((granted[APP] as CfnTemplate).Resources!).find(resource => resource.Type === 'AWS::IAM::Policy' && JSON.stringify(resource.Properties!.Roles).includes('SyntheticQueueReader'))!;
+  const dataKeyArn = JSON.stringify(policy.Properties!.PolicyDocument.Statement[2].Resource);
+  assert.match(dataKeyArn, /"Fn::ImportValue":"Openfatture-prod-Data:ExportsOutputFnGetAttDataKey17AFBB84Arn/);
+  assert.deepEqual(policy.Properties!.PolicyDocument.Statement, [
+    { Action: 'dynamodb:Query', Effect: 'Allow', Resource: { 'Fn::Join': ['', [TABLE_ARN, '/index/gsi2']] } },
+    { Action: 'dynamodb:GetItem', Effect: 'Allow', Resource: TABLE_ARN },
+    { Action: 'kms:Decrypt', Condition: { StringEquals: { 'kms:ViaService': 'dynamodb.eu-south-1.amazonaws.com' } }, Effect: 'Allow', Resource: JSON.parse(dataKeyArn) },
+  ]);
 });
 
 /**

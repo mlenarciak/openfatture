@@ -132,6 +132,19 @@ export class DataStack extends Stack {
     return iam.Grant.addToPrincipal({ grantee, actions: ['dynamodb:Query'], resourceArns: indexes.map(name => `${this.table.tableArn}/index/${name}`) });
   }
 
+  /**
+   * What a reader of GSI2's global work queues needs (ADR-0006, PR-26): `dynamodb:Query` on `gsi2`, which returns
+   * item keys only; `dynamodb:GetItem` on the table to read each item (any item: queue items carry no attribute an IAM
+   * condition could scope the read to); and `kms:Decrypt` on the DataKey through DynamoDB only (`kms:ViaService`).
+   * Never for a tenant-facing role: the queues span every tenant. Writes are granted separately. The DataKey grant
+   * makes the grantee's deploy the owner's (preflight `protected-data-grant`).
+   */
+  grantWorkQueueRead(grantee: iam.IGrantable): iam.Grant {
+    return this.grantIndexQuery(grantee, ['gsi2'])
+      .combine(iam.Grant.addToPrincipal({ grantee, actions: ['dynamodb:GetItem'], resourceArns: [this.table.tableArn] }))
+      .combine(iam.Grant.addToPrincipal({ grantee, actions: ['kms:Decrypt'], resourceArns: [this.encryptionKey.keyArn], conditions: { StringEquals: { 'kms:ViaService': `dynamodb.${this.region}.amazonaws.com` } } }));
+  }
+
   /** The three storage classes of ADR-0021, each retained, private, TLS-only and encrypted with the DataKey. */
   private createStorage(props: DataStackProps) {
     if (props.webOrigin !== undefined && !/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(props.webOrigin)) {

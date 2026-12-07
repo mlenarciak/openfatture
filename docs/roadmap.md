@@ -2261,7 +2261,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - `JOB#` → Outbox (used from PR-35);
     - `AUD#` → the daily buffer.
   - The `WebhookDeliveries` queue + DLQ (App).
-  - A `scheduler` Lambda skeleton with EventBridge Scheduler `rate(1 minute)`. In this PR it runs only the UNDISP sweep, using a base-table fallback until GSI2 exists (PR-26; the port, the lint rule and the API's grant have no scan, so see [ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs", which also gives the router its own method to mark events dispatched; amended in PR-14), and writes the daily audit JSONL to `FiscalArchive/audit/` with 11-year retention.
+  - A `scheduler` Lambda skeleton with EventBridge Scheduler `rate(1 minute)`. In this PR it runs only the UNDISP sweep, using a base-table fallback until PR-35 switches it to GSI2 (PR-26 adds the index; amended in PR-26; the port, the lint rule and the API's grant have no scan, so see [ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs", which also gives the router its own method to mark events dispatched; amended in PR-14), and writes the daily audit JSONL to `FiscalArchive/audit/` with 11-year retention. The router and scheduler roles take their item actions on the table ARN by name, never CDK's table grants, which add `<table>/index/*` once the table has an index; the router takes no index grant, and the scheduler's GSI2 grant comes with PR-35 (amended in PR-26).
   - Alarms: `IteratorAge` > 5 min, StreamFailures depth > 0, DLQ depth > 0.
 - **Acceptance:**
   - a unit of work produces exactly one router invocation per `EVT#`;
@@ -2379,7 +2379,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 
 - **M1** · **Wave** 6 · **Depends on** PR-18 (deployed, ACTIVE) · **Deploys** yes (**Data only, single index addition; owner approval**)
 - **Goal:** global due-work, stuck-work and undispatched-event queries without scans (ARCH-02, ARCH-03, ARCH-04).
-- **Scope:** `gsi2` (`gsi2pk` S, `gsi2sk` S, `KEYS_ONLY`); grants for the scheduler and router roles; the wait script. The scheduler switches its UNDISP sweep to GSI2 behind a flag that flips after `ACTIVE`.
+- **Scope:** `gsi2` (`gsi2pk` S, `gsi2sk` S, `KEYS_ONLY`); the wait script. No reader role exists yet, so the spec's grants for the scheduler and router roles and the UNDISP sweep's flag moved to PR-35 (the router needs no index): PR-26 ships the index and `DataStack.grantWorkQueueRead` (Query on `gsi2`, GetItem on the table, Decrypt on the DataKey through DynamoDB only), and the wait script already serves every index from PR-18 (amended in PR-26).
 - **Acceptance:** exactly one index addition; `ACTIVE`; a smoke query.
 - **Tests:** infra test comparing the index with `LEDGER_INDEXES` in `packages/storage` (amended in PR-14).
 - **Docs:** [ADR-0006](adr/0006-single-table-key-design.md) note.
@@ -2577,13 +2577,13 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 
 #### PR-34: VAT-ownership verification, operator role and minimal operator console
 
-- **M5** · **Wave** 8 · **Depends on** PR-25, PR-29 · **Deploys** yes (App code; web `/admin`; agent-deployable)
+- **M5** · **Wave** 8 · **Depends on** PR-25, PR-29, PR-26 (deployed, ACTIVE; amended in PR-26) · **Deploys** yes (App code; web `/admin`; agent-deployable)
 - **Goal:** prove control of the P.IVA before anything is transmitted in a company's name (SEC-01).
 - **Scope:**
   - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): `ROUTE#` commits with `VATCLAIM#`, so this PR gives it a unit-of-work zone (system actor, §5.1) with its tests.
   - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): a live unit can queue a test-stamped `VERIF#` or `BINDING#` on `OPSQ#`, so the operator console and the verification worker skips or flags items stamped `test`, with a test.
   - `POST /v1/companies/{id}/vat_verification` (methods `operator_kyc`, `pec_challenge`; `aruba_delegation` set by the binding flow in PR-58);
-  - `VERIF#` records; GSI2 `OPSQ#verification`;
+  - `VERIF#` records; GSI2 `OPSQ#verification`, read by the console through a dedicated role with `DataStack.grantWorkQueueRead`, never the tenant-facing API role: GSI2's partitions span every tenant, and the grant's `kms:Decrypt` on the DataKey makes that App deploy the owner's (`protected-data-grant`; amended in PR-26);
   - the PEC challenge: an OTP to the given PEC, plus an operator confirmation against INI-PEC or a visura (manual, recorded);
   - the KYC checklist form for operators: no document storage; document type and last 4 characters; the video-call checkbox; operator and time;
   - the decision → `vat_verification` state, `VATCLAIM#IT<vat>` creation (conditional: one verified company per P.IVA), `company.vat_verification_changed`, audit.
@@ -2603,7 +2603,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 
 #### PR-35: Jobs, provider worker, scheduler, send and the queue, status derivation, test helpers, sweeps
 
-- **M1** · **Wave** 9 · **Depends on** PR-31, PR-21, PR-26, PR-22 · **Deploys** yes (App: provider-worker on the existing Outbox, scheduler jobs, IAM; agent-deployable)
+- **M1** · **Wave** 9 · **Depends on** PR-31, PR-21, PR-26 (deployed, ACTIVE; amended in PR-26), PR-22 · **Deploys** yes (App: provider-worker on the existing Outbox, scheduler jobs, IAM; agent-deployable)
 - **Goal:** invoices move through an honest lifecycle in sandbox, with job state that survives deferrals (ARCH-03, API-06, SEC-06).
 - **Scope:**
   - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): `PREF#`/`SDIID#` pointers and AP20's `OPSQ#reconciling` on live transmissions get a unit-of-work zone and queue rule, with tests; `FNAME#` is live-only, so the sandbox needs its own file-name guard.
@@ -2613,7 +2613,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - it claims the job with a lease and fence, runs prepare → store `prepared` → **last-line invariant** (SEC-03) → submit, and handles the outcome;
     - `deferred` writes `next_attempt_at`; `unknown` → reconcile → `reconciling`;
     - **timeout 60 s** (an infra-test assertion), reserved concurrency 2, partial-batch responses.
-  - `scheduler`: the `DUE#` re-enqueue, the `OPEN#` stuck sweep with alarms, budget draining with fair share, the sandbox clock jobs, the UNDISP sweep on GSI2.
+  - `scheduler`: the `DUE#` re-enqueue, the `OPEN#` stuck sweep with alarms, budget draining with fair share, the sandbox clock jobs, the UNDISP sweep on GSI2. The scheduler role takes `DataStack.grantWorkQueueRead`; the UNDISP sweep moves from PR-21's base-table fallback to GSI2 behind a deploy-profile flag, off by default and turned on only after `npx tsx scripts/wait-gsi-active.ts gsi2` exits 0 in production; then the fallback and its grant are removed. The grant's `kms:Decrypt` on the DataKey makes that App deploy the owner's (`protected-data-grant`; amended in PR-26).
   - API:
     - `GET /v1/invoices/{id}/transmissions`, `sdi_events`, `sdi_notifications`;
     - `test_helpers/*` (fire a notification, advance the clock, reset; 404 in live);
