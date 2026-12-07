@@ -307,7 +307,8 @@ test('the fatturapa worker stays isolated: a data grant on its role, or an invok
   };
   const statementsOf = (role: unknown, Statement: unknown, extra: Record<string, unknown> = {}) => ({ OpsPolicy: { Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [role], PolicyDocument: { Statement }, ...extra } } });
   isolated('a function URL names its target in TargetFunctionArn', { WorkerUrl: { Type: 'AWS::Lambda::Url', Properties: { AuthType: 'AWS_IAM', TargetFunctionArn: W } } });
-  isolated('the worker role chosen by Fn::If', { FatturapaWorker0312A73D: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::If': ['C', { 'Fn::GetAtt': ['FatturapaWorkerRoleE5D2A7F1', 'Arn'] }, { 'Fn::GetAtt': ['ApiServiceRole97B05F5A', 'Arn'] }] } } } });
+  // A role the preflight cannot name may read secrets too: deploy rule 4 fails closed (PR-19).
+  isolated('the worker role chosen by Fn::If', { FatturapaWorker0312A73D: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::If': ['C', { 'Fn::GetAtt': ['FatturapaWorkerRoleE5D2A7F1', 'Arn'] }, { 'Fn::GetAtt': ['ApiServiceRole97B05F5A', 'Arn'] }] } } } }, {}, ['fiscal-credential', 'isolated-role']);
   isolated('the API invoking Fn::Select over the worker and *', statementsOf(api, [{ ...invoke, Resource: { 'Fn::Select': [1, [W, '*']] } }]));
   isolated('an invoke on the worker by its physical name', statementsOf(ops, [{ ...invoke, Resource: 'arn:aws:lambda:eu-south-1:111111111111:function:Openfatture-prod-App-FatturapaWorker0312A73D-AbCd:live' }]));
   isolated('an Effect built from an intrinsic', statementsOf(ops, [{ ...invoke, Effect: { 'Fn::Sub': 'Allow' } }]));
@@ -389,6 +390,21 @@ test('App changes through custom resources or privileged IAM grants need the own
   assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: reader, Fn: env({}), Other: env({}) }); }, {}, before)), ['fiscal-credential'], 'another function on the reading role');
   assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: reader, Fn: env({ A: '1' }) }); }, {}, before)), [], 'the same function, same role: routine');
   assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: policy(['dynamodb:GetItem'], { Ref: 'L' }), Fn: env({}), Other: env({}) }); }, {}, { [APP]: { Resources: { ...load('app.template.json').Resources, FnRole: role, FnPolicy: policy(['dynamodb:GetItem'], { Ref: 'L' }), Fn: env({}) } } })), [], 'a role that reads no secrets');
+  // Fail closed (round 2): every other way to name the role, and every other way to let it read secrets.
+  const on = (Role: unknown, extra: Record<string, unknown> = {}) => rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, FnPolicy: reader, Fn: env({}), ...extra, Other: { Type: 'AWS::Lambda::Function', Properties: { Role } } }); }, {}, before));
+  for (const Role of [{ 'Fn::Sub': '${FnRole.Arn}' }, { 'Fn::Join': ['', ['arn:aws:iam::111111111111:role/', { Ref: 'FnRole' }]] }, { 'Fn::If': ['C', { 'Fn::GetAtt': ['FnRole', 'Arn'] }, 'arn:aws:iam::111111111111:role/x'] }, { 'Fn::GetAtt': 'FnRole.Arn' }, 'arn:aws:iam::111111111111:role/other']) {
+    assert.deepEqual(on(Role), ['fiscal-credential'], JSON.stringify(Role));
+  }
+  const plain = { ...role, Properties: { ...role.Properties } };
+  const reads = (attach: Record<string, unknown>) => rules(preflight(after => { Object.assign(after[APP].Resources!, { Plain: plain, ...attach, New: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['Plain', 'Arn'] } } } }); }, {}, { [APP]: { Resources: { ...load('app.template.json').Resources, Plain: plain, ...attach } } }));
+  assert.deepEqual(reads({}), [], 'a new function on a role with the Lambda execution policy only');
+  assert.deepEqual(reads({ Plain: { ...plain, Properties: { ...plain.Properties, ManagedPolicyArns: ['arn:aws:iam::aws:policy/SecretsManagerReadWrite'] } } }), ['fiscal-credential'], 'an AWS managed policy');
+  assert.deepEqual(reads({ Mp: { Type: 'AWS::IAM::ManagedPolicy', Properties: { PolicyDocument: { Statement: [{ Effect: 'Allow', Action: 'secretsmanager:GetSecretValue', Resource: '*' }] } } }, Plain: { ...plain, Properties: { ...plain.Properties, ManagedPolicyArns: [{ Ref: 'Mp' }] } } }), ['fiscal-credential'], 'a managed policy of the template');
+  assert.deepEqual(reads({ Named: { Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: ['some-role-name'], PolicyDocument: { Statement: [{ Effect: 'Allow', Action: 'secretsmanager:*', Resource: '*' }] } } } }), ['fiscal-credential'], 'a policy on a role named literally');
+  for (const value of [{ 'Fn::Join': ['', ['{{resolve:', 'secretsmanager:openfatture/prod/aruba/live/credentials}}']] }, { 'Fn::Join': [':', ['{{resolve', 'secretsmanager', 'x}}']] }, { 'Fn::Sub': ['{{resolve:${S}:x}}', { S: 'secretsmanager' }] }, { 'Fn::Sub': '{{resolve:${Service}:x}}' }]) {
+    assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, Fn: env({ KEY: value }) }); })), ['fiscal-credential'], JSON.stringify(value));
+  }
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, { FnRole: role, Fn: env({ KEY: '{{resolve:ssm:/openfatture/plain}}' }) }); })), [], 'a plain SSM parameter is no secret');
   assert.ok(controlPlaneAction('cognito-idp:AdminCreateUser') && controlPlaneAction('Dynamodb:Update*') && controlPlaneAction('*:*'));
   assert.ok(!controlPlaneAction('dynamodb:GetItem') && !controlPlaneAction('s3:PutObject') && !controlPlaneAction('lambda:InvokeFunction') && !controlPlaneAction('ses:SendEmail'));
 });

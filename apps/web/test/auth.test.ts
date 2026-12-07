@@ -12,7 +12,7 @@ const runtime = {
 };
 const HINT = 'openfatture.signed-in';
 const session = (access: string, expiresIn = 900) => new Response(JSON.stringify({ object: 'session', access_token: access, id_token: `id-${access}`, token_type: 'Bearer', expires_in: expiresIn }), { status: 200 });
-const problem = (status: number, code: string) => new Response(JSON.stringify({ code, status }), { status, headers: { 'Content-Type': 'application/problem+json' } });
+const problem = (status: number, code: string, headers: Record<string, string> = {}) => new Response(JSON.stringify({ code, status }), { status, headers: { 'Content-Type': 'application/problem+json', ...headers } });
 let storage: Storage;
 let local: Storage;
 let locationMock: { pathname: string; search: string; hostname: string; assign: ReturnType<typeof vi.fn> };
@@ -144,6 +144,7 @@ describe('Cognito PKCE sign-in through the session token handler', () => {
   it.each([
     [400, 'sign_in_code_invalid', 'Questo accesso non è più valido'],
     [503, 'service_unavailable', 'Il servizio di accesso non risponde'],
+    [403, 'request_blocked', 'Il servizio di accesso non risponde'],
   ] as const)('a %s on the code exchange is a sign-in failure, without a session', async (status, code, message) => {
     storage.setItem('openfatture.pkce', JSON.stringify({ verifier: 'verifier', state: 'expected', createdAt: Date.now() }));
     locationMock.pathname = '/auth/callback';
@@ -206,7 +207,45 @@ describe('the session survives reloads, new tabs and idle time (UX-07)', () => {
     expect([auth.authenticated(), auth.getToken(), local.getItem(HINT)]).toEqual([false, undefined, null]);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(locationMock.assign).toHaveBeenLastCalledWith('/login');
-    expect([auth.consumeSessionEnded(), auth.consumeSessionEnded()]).toEqual([true, false]);
+    // The sign-in page that loads next says so, once.
+    for (const expected of [true, false]) {
+      vi.resetModules();
+      const next = await import('../src/auth');
+      await next.loadConfig();
+      expect(next.sessionEndedNotice()).toBe(expected);
+    }
+  });
+
+  it('a WAF block or a throttle is an outage (Retry-After honoured); a permanent refusal ends the session without a notice', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-07T10:00:00Z') });
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('access-1'));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    fetchMock.mockResolvedValueOnce(problem(403, 'request_blocked', { 'Retry-After': '60' }));
+    await vi.advanceTimersByTimeAsync(840_000);
+    expect([auth.getToken(), local.getItem(HINT), sessionCalls().length]).toEqual(['access-1', '1', 2]);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(sessionCalls()).toHaveLength(2);
+    fetchMock.mockResolvedValueOnce(problem(404, 'route_not_found'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect([auth.authenticated(), local.getItem(HINT), sessionCalls().length]).toEqual([false, null, 3]);
+    expect(locationMock.assign).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(sessionCalls()).toHaveLength(3);
+  });
+
+  it('another tab that sees the server end the session goes to the sign-in page too', async () => {
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('access-1'));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    local.setItem('openfatture.session-ended', String(Date.now()));
+    local.removeItem(HINT);
+    page.dispatchEvent(Object.assign(new Event('storage'), { key: HINT, newValue: null }));
+    expect(auth.authenticated()).toBe(false);
+    expect(locationMock.assign).toHaveBeenLastCalledWith('/login');
+    expect(storage.getItem('openfatture.session-ended')).toBe('1');
   });
 
   it('an outage at start-up retries while the browser holds a session, and signs in once the API answers', async () => {
@@ -228,15 +267,20 @@ describe('the session survives reloads, new tabs and idle time (UX-07)', () => {
     const auth = await import('../src/auth');
     await auth.loadConfig();
     let answer!: (response: Response) => void;
-    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { answer = resolve; }));
+    let answered = false, logoutAfterAnswer: boolean | undefined;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { answer = response => { answered = true; resolve(response); }; }));
     const inFlight = auth.refresh();
     await vi.waitFor(() => expect(answer).toBeDefined());
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    // The cross-tab lock: the sign-out is sent only once the refresh in flight has answered (and rotated the cookie).
+    fetchMock.mockImplementationOnce(async () => { logoutAfterAnswer = answered; return new Response(null, { status: 204 }); });
     const signedOut = auth.signOut();
+    await new Promise(resolve => setTimeout(resolve, 20));
     answer(session('access-2'));
     await Promise.all([inFlight, signedOut]);
+    expect(logoutAfterAnswer).toBe(true);
     expect([auth.authenticated(), auth.getToken(), local.getItem(HINT)]).toEqual([false, undefined, null]);
     expect(sessionCalls().map(([url]) => url.split('/v1')[1])).toEqual(['/session/refresh', '/session/refresh', '/session/logout']);
+    expect(sessionCalls().at(-1)![1]).toMatchObject({ keepalive: true });
   });
 
   it('follows a sign-out and a sign-in in another tab', async () => {

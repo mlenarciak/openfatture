@@ -2363,6 +2363,21 @@ paths:
               $ref: "#/components/headers/OpenFattureVersion"
             Set-Cookie:
               $ref: "#/components/headers/SetSessionCookie"
+        "401":
+          description: "No session, or it ended (`session_expired`): the cookie is deleted."
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            Set-Cookie:
+              $ref: "#/components/headers/SetSessionCookie"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
@@ -2382,7 +2397,7 @@ paths:
       summary: End the session
       tags:
         - Session
-      description: "Deletes the cookie and revokes the session's refresh token at Cognito. Answers 204 also without a session, and when Cognito cannot be reached (the revocation is then logged as failed and the token expires on its own). Access tokens are JWTs verified offline: one issued before the sign-out stays accepted until it expires (15 minutes at most). Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only."
+      description: "Deletes the cookie and revokes the session's refresh token at Cognito. Answers 204 also without a session, and when Cognito does not answer within 2 seconds: the browser no longer holds the token, but a copy of the cookie made earlier stays usable until the session's 30 days end, and the failed revocation is logged as an error. Access tokens are JWTs verified offline: one issued before the sign-out stays accepted until it expires (15 minutes at most). Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only."
       parameters:
         - $ref: "#/components/parameters/OpenFattureCsrf"
         - $ref: "#/components/parameters/AcceptLanguage"

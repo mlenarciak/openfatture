@@ -30,6 +30,8 @@ export interface SessionOptions {
 
 /** Cognito is called synchronously inside the 29-second API Gateway budget. */
 const COGNITO_TIMEOUT_MS = 8_000;
+/** Sign-out waits less for the revocation than the web app waits for sign-out (5 s), so the cookie deletion arrives. */
+const LOGOUT_REVOKE_TIMEOUT_MS = 2_000;
 export const CSRF_HEADER = 'openfatture-csrf';
 
 const hosted = (env: NodeJS.ProcessEnv) => env.NODE_ENV === 'production' || Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
@@ -80,12 +82,12 @@ type Tokens = z.infer<typeof tokensSchema>;
 type Grant = { tokens: Tokens } | { refused: true };
 
 /** A form POST to the pool's OAuth endpoint. No answer, a throttle or a 5xx is a retryable 503. */
-async function oauth(options: SessionOptions, request: FastifyRequest, path: '/oauth2/token' | '/oauth2/revoke', form: Record<string, string>): Promise<Response> {
+async function oauth(options: SessionOptions, request: FastifyRequest, path: '/oauth2/token' | '/oauth2/revoke', form: Record<string, string>, timeoutMs = COGNITO_TIMEOUT_MS): Promise<Response> {
   let response: Response;
   try {
     response = await (options.fetch ?? fetch)(new URL(path, options.domain), {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-      body: new URLSearchParams(form).toString(), redirect: 'error', signal: AbortSignal.timeout(COGNITO_TIMEOUT_MS),
+      body: new URLSearchParams(form).toString(), redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     request.log.warn({ err: error, path }, 'Cognito did not answer');
@@ -115,8 +117,8 @@ async function grant(options: SessionOptions, request: FastifyRequest, form: Rec
 }
 
 /** Revokes a refresh token and the access tokens issued from it. Cognito answers 200 for one already invalid. */
-async function revoke(options: SessionOptions, request: FastifyRequest, token: string): Promise<void> {
-  const response = await oauth(options, request, '/oauth2/revoke', { client_id: options.clientId, token });
+async function revoke(options: SessionOptions, request: FastifyRequest, token: string, timeoutMs?: number): Promise<void> {
+  const response = await oauth(options, request, '/oauth2/revoke', { client_id: options.clientId, token }, timeoutMs);
   if (!response.ok) { request.log.error({ status: response.status }, 'Cognito refused the revocation'); throw new ProblemError('internal_error'); }
 }
 
@@ -164,7 +166,7 @@ export function sessionRoutes(app: FastifyInstance, options: SessionOptions) {
       operationId: 'refreshSession', summary: 'Get new tokens for the session', tags: ['Session'],
       description: `Exchanges the session cookie for new access and ID tokens, and rotates the refresh token in the cookie. Without a session, or once it expired, was revoked or its token was rotated out (a cookie replayed after the 10-second rotation grace period), the answer is \`401 session_expired\`, the cookie is deleted and the refused token is revoked too. Cognito does not say whether that also ends the newer token of the same session. ${describeCsrf}`,
       security: [{ session_cookie: [] }], 'x-openfatture-scopes': [], headers: csrfHeaders,
-      response: { 200: json('New tokens for the session.', sessionSchema), ...problemResponses },
+      response: { 200: json('New tokens for the session.', sessionSchema), 401: { ...problemResponses.default, description: 'No session, or it ended (`session_expired`): the cookie is deleted.' }, ...problemResponses },
     },
   }, async (request, reply) => {
     const cookie = readSessionCookie(request.headers.cookie);
@@ -185,7 +187,7 @@ export function sessionRoutes(app: FastifyInstance, options: SessionOptions) {
     ...common,
     schema: {
       operationId: 'deleteSession', summary: 'End the session', tags: ['Session'],
-      description: `Deletes the cookie and revokes the session's refresh token at Cognito. Answers 204 also without a session, and when Cognito cannot be reached (the revocation is then logged as failed and the token expires on its own). Access tokens are JWTs verified offline: one issued before the sign-out stays accepted until it expires (15 minutes at most). ${describeCsrf}`,
+      description: `Deletes the cookie and revokes the session's refresh token at Cognito. Answers 204 also without a session, and when Cognito does not answer within 2 seconds: the browser no longer holds the token, but a copy of the cookie made earlier stays usable until the session's 30 days end, and the failed revocation is logged as an error. Access tokens are JWTs verified offline: one issued before the sign-out stays accepted until it expires (15 minutes at most). ${describeCsrf}`,
       security: [{ session_cookie: [] }, {}], 'x-openfatture-scopes': [], headers: csrfHeaders,
       response: { 204: z.null().describe('The session ended.'), ...problemResponses },
     },
@@ -193,8 +195,9 @@ export function sessionRoutes(app: FastifyInstance, options: SessionOptions) {
     reply.header('Set-Cookie', clearedSessionCookie);
     const cookie = readSessionCookie(request.headers.cookie);
     const session = cookie ? open(cookie, await options.key(), options.clientId) : undefined;
-    // Signing out always succeeds in the browser: a failed revocation leaves a token nobody holds any more.
-    if (session) await revoke(options, request, session.rt).catch((error: unknown) => request.log.warn({ err: error }, 'The refresh token could not be revoked at sign-out'));
+    // Signing out always succeeds in the browser. A failed revocation leaves the token valid for whoever copied the
+    // cookie before (until the session's 30 days end): an error, for the logs and their alarms.
+    if (session) await revoke(options, request, session.rt, LOGOUT_REVOKE_TIMEOUT_MS).catch((error: unknown) => request.log.error({ err: error }, 'The refresh token could not be revoked at sign-out'));
     return reply.code(204).send(null);
   });
 }

@@ -20,7 +20,7 @@ afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())
 function fakeCognito(now: () => Date) {
   const calls: { path: string; form: Record<string, string> }[] = [];
   const live = new Map<string, { rotatedAt?: number }>();
-  let serial = 0, mode: 'ok' | 'down' | 'error' | 'waf' | 'throttled' | 'misconfigured' = 'ok';
+  let serial = 0, mode: 'ok' | 'down' | 'hang' | 'error' | 'waf' | 'throttled' | 'misconfigured' = 'ok';
   const issue = () => { const token = `rt-${++serial}`; live.set(token, {}); return token; };
   const tokens = (refresh: string) => ({ access_token: `access-${serial}`, id_token: `id-${serial}`, refresh_token: refresh, token_type: 'Bearer', expires_in: 900 });
   const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -28,6 +28,7 @@ function fakeCognito(now: () => Date) {
     const path = new URL(input).pathname, form = Object.fromEntries(new URLSearchParams(String(init.body)));
     calls.push({ path, form });
     if (mode === 'down') throw new TypeError('fetch failed');
+    if (mode === 'hang') return new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)));
     if (mode === 'error') return answer(500, { error: 'internal' });
     if (mode === 'waf') return answer(403, { message: 'Forbidden' });
     if (mode === 'throttled') return answer(429, { error: 'too_many_requests' });
@@ -185,13 +186,17 @@ describe('POST /v1/session/logout', () => {
     const again = await app.inject({ method: 'POST', url: '/v1/session/logout', headers: browser });
     expect([again.statusCode, cookieOf(again).value]).toEqual([204, '']);
   });
-  it('signs out (204, cookie deleted) also when Cognito cannot revoke', async () => {
+  it('signs out (204, cookie deleted) also when Cognito cannot revoke, waiting 2 s at most', async () => {
     const { app, cognito } = setup();
     const cookie = await signIn(app);
-    cognito.setMode('down');
-    const response = await app.inject({ method: 'POST', url: '/v1/session/logout', headers: { ...browser, cookie: `${SESSION_COOKIE}=${cookie}` } });
-    expect(response.statusCode).toBe(204);
-    expect(cookieOf(response).header).toMatch(/^__Host-of_rt=; Max-Age=0;/);
+    for (const mode of ['down', 'hang'] as const) {
+      cognito.setMode(mode);
+      const started = Date.now();
+      const response = await app.inject({ method: 'POST', url: '/v1/session/logout', headers: { ...browser, cookie: `${SESSION_COOKIE}=${cookie}` } });
+      expect(Date.now() - started).toBeLessThan(4_000);
+      expect(response.statusCode).toBe(204);
+      expect(cookieOf(response).header).toMatch(/^__Host-of_rt=; Max-Age=0;/);
+    }
   });
 });
 

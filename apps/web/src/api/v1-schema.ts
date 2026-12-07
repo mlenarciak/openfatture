@@ -132,7 +132,7 @@ export type paths = {
         put?: never;
         /**
          * End the session
-         * @description Deletes the cookie and revokes the session's refresh token at Cognito. Answers 204 also without a session, and when Cognito cannot be reached (the revocation is then logged as failed and the token expires on its own). Access tokens are JWTs verified offline: one issued before the sign-out stays accepted until it expires (15 minutes at most). Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         * @description Deletes the cookie and revokes the session's refresh token at Cognito. Answers 204 also without a session, and when Cognito does not answer within 2 seconds: the browser no longer holds the token, but a copy of the cookie made earlier stays usable until the session's 30 days end, and the failed revocation is logged as an error. Access tokens are JWTs verified offline: one issued before the sign-out stays accepted until it expires (15 minutes at most). Browser-only: the request must come from the web app's origin and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before its body is read or Cognito is called. CORS with credentials is allowed for that origin on `/v1/session*` only.
          */
         post: operations["deleteSession"];
         delete?: never;
@@ -1810,6 +1810,19 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description No session, or it ended (`session_expired`): the cookie is deleted. */
+            401: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Set-Cookie": components["headers"]["SetSessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

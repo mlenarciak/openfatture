@@ -2220,7 +2220,8 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `/api` and the legacy HTTP API's JWT authorizer verify the stage's sign-in pool (`UsersV2`/`WebClientV2`), like `/v1`: the SPA signs in once and still calls `/api` until PR-57;
   - the deploy is owner-approved, not agent-deployable: the new secret is a fiscal-credential resource (§8.0), and the same App diff changes a function's `COGNITO_*` environment, the authorizer and the ACL that protects the pool. The preflight now enforces deploy rule 4's secret items itself;
   - "reuse of a rotated token → revoke and 401" holds after WebClientV2's 10-second grace period. The revocation reaches the replayed token only; ending the whole session on a replay needs a server-side session record [U];
-  - the edge ACL exempts the token handler's own calls to the pool (exactly `/oauth2/token` and `/oauth2/revoke` on the managed-login host, without `X-Amz-Target`) from the 100-request pool rule, and caps sign-ins (`POST /v1/session`) at 20 per IP per 5 minutes, since each one costs a pool call from the API's shared addresses.
+  - the edge ACL exempts the token handler's own calls to the pool (exactly `/oauth2/token` and `/oauth2/revoke` on the managed-login host, without `X-Amz-Target`) from the 100-request pool rule, and caps sign-ins (`POST /v1/session`) at 20 per IP per 5 minutes, since each one costs a pool call from the API's shared addresses. Residual risk: a few dozen attacking addresses could still get those shared addresses blocked at the pool for minutes (sign-in and refresh then answer `503`); see infra/README.md "Session token handler";
+  - sign-out answers `204` and deletes the cookie even when the revocation fails (logged as an error), so the web app always signs out.
 
 ---
 

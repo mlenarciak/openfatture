@@ -533,36 +533,84 @@ function userPoolSurface(stack: string, id: string, old: CfnResource | undefined
   return undefined;
 }
 
-/** A CloudFormation dynamic reference to a secret: CloudFormation reads it with the deployer's rights. */
-const SECRET_REFERENCE = /\{\{resolve:(?:secretsmanager|ssm-secure):/;
-/** Each dynamic reference to a secret in a resource's properties: the string, or the whole `Fn::Join`/`Fn::Sub` that builds one. */
+/** Unknown text inside a built string: an intrinsic or a `${…}` the preflight cannot evaluate. */
+const UNKNOWN = '\u0001';
+/** The text a `Fn::Join` or `Fn::Sub` builds, with UNKNOWN for whatever only CloudFormation can evaluate. */
+function builtText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return UNKNOWN;
+  const intrinsic = value as Record<string, unknown>;
+  if (Array.isArray(intrinsic['Fn::Join'])) {
+    const [separator, parts] = intrinsic['Fn::Join'] as [unknown, unknown];
+    return Array.isArray(parts) ? parts.map(builtText).join(typeof separator === 'string' ? separator : UNKNOWN) : UNKNOWN;
+  }
+  if (intrinsic['Fn::Sub'] !== undefined) {
+    const [template, variables] = (Array.isArray(intrinsic['Fn::Sub']) ? intrinsic['Fn::Sub'] : [intrinsic['Fn::Sub']]) as [unknown, Record<string, unknown> | undefined];
+    let text = builtText(template);
+    for (const [name, item] of Object.entries(variables ?? {})) text = text.replaceAll(`\${${name}}`, builtText(item));
+    return text.replace(/\$\{[^}]*\}/g, UNKNOWN);
+  }
+  return UNKNOWN;
+}
+/**
+ * A dynamic reference that may read a secret (CloudFormation resolves it with the deployer's rights): any
+ * `{{resolve:` but a plain `ssm:` parameter, including one whose service only CloudFormation can work out.
+ */
+const SECRET_REFERENCE = /\{\{\s*resolve\s*:(?!ssm:)/;
+/** Each dynamic reference that may read a secret in a resource's properties: the string, or the whole `Fn::Join`/`Fn::Sub` that builds one. */
 export function secretReferences(value: unknown, found = new Set<string>()): Set<string> {
   if (typeof value === 'string') { if (SECRET_REFERENCE.test(value)) found.add(value); }
   else if (Array.isArray(value)) for (const item of value) secretReferences(item, found);
   else if (value && typeof value === 'object') {
-    const built = (value as Record<string, unknown>)['Fn::Join'] ?? (value as Record<string, unknown>)['Fn::Sub'];
-    if (built !== undefined && SECRET_REFERENCE.test(JSON.stringify(built))) found.add(canonical(value));
+    const intrinsic = value as Record<string, unknown>;
+    const built = intrinsic['Fn::Join'] !== undefined || intrinsic['Fn::Sub'] !== undefined;
+    if (built && SECRET_REFERENCE.test(builtText(value))) found.add(canonical(value));
     else for (const item of Object.values(value)) secretReferences(item, found);
   }
   return found;
 }
-/** Roles of a template that some policy lets use Secrets Manager (by logical ID): a function that runs as one can read secrets. */
-function secretRoles(resources: Record<string, CfnResource>): Set<string> {
+/** A policy document with an Allow that may use Secrets Manager (an action of it, `*`, a service wildcard or NotAction). */
+const readsSecrets = (document: unknown) => (list((document as { Statement?: unknown })?.Statement) as Array<Record<string, unknown>>)
+  .some(statement => statement && statement.Effect !== 'Deny' && (statement.NotAction !== undefined || list(statement.Action).some(action => typeof action !== 'string' || /^(?:\*|secretsmanager:.*|secretsmanager\*.*)$/i.test(action))));
+/**
+ * The roles of a template that may read secrets, by logical ID, or `all` when a policy that may read them is attached
+ * to a role the preflight cannot name (a literal role name, an intrinsic): it then fails closed.
+ */
+function secretRoles(resources: Record<string, CfnResource>): Set<string> | 'all' {
   const roles = new Set<string>();
-  const readsSecrets = (document: unknown) => JSON.stringify(document ?? null).toLowerCase().match(/"(?:secretsmanager:[^"]*|\*|secretsmanager\*)"/) !== null
-    && (list((document as { Statement?: unknown })?.Statement) as Array<Record<string, unknown>>).some(statement => statement?.Effect === 'Allow' && (statement.NotAction !== undefined || list(statement.Action).some(action => typeof action !== 'string' || /^(?:\*|secretsmanager:.*|secretsmanager\*)$/i.test(action))));
+  const managed = new Set(Object.entries(resources).filter(([, resource]) => resource.Type === 'AWS::IAM::ManagedPolicy' && readsSecrets(resource.Properties?.PolicyDocument)).map(([id]) => id));
   for (const [id, resource] of Object.entries(resources)) {
-    if (resource.Type === 'AWS::IAM::Role' && list(resource.Properties?.Policies).some((policy: any) => readsSecrets(policy?.PolicyDocument))) roles.add(id);
+    if (resource.Type === 'AWS::IAM::Role') {
+      const inline = list(resource.Properties?.Policies).some((policy: any) => readsSecrets(policy?.PolicyDocument));
+      // A managed policy of this template that may read secrets, or any other than the routine Lambda execution policies.
+      const attached = list(resource.Properties?.ManagedPolicyArns).some(arn => (arn && typeof arn === 'object' && 'Ref' in arn) ? managed.has(String((arn as { Ref: unknown }).Ref)) : !ROUTINE_MANAGED_POLICY.test(canonical(arn)));
+      if (inline || attached) roles.add(id);
+    }
     if (['AWS::IAM::Policy', 'AWS::IAM::ManagedPolicy'].includes(resource.Type) && readsSecrets(resource.Properties?.PolicyDocument)) {
-      for (const role of list(resource.Properties?.Roles)) if (role && typeof role === 'object' && 'Ref' in role) roles.add(String((role as { Ref: unknown }).Ref));
+      for (const role of list(resource.Properties?.Roles)) {
+        if (role && typeof role === 'object' && 'Ref' in role) roles.add(String((role as { Ref: unknown }).Ref));
+        else return 'all';
+      }
     }
   }
   return roles;
 }
-const roleOf = (resource: CfnResource | undefined) => {
+/** The logical ID of a function's role when it is this template's role by `Fn::GetAtt` (array or `Role.Arn` form); undefined otherwise. */
+const localRole = (resource: CfnResource | undefined): string | undefined => {
   const role = resource?.Properties?.Role;
-  return role && typeof role === 'object' && Array.isArray(role['Fn::GetAtt']) ? String(role['Fn::GetAtt'][0]) : canonical(role);
+  const target = role && typeof role === 'object' ? (role as Record<string, unknown>)['Fn::GetAtt'] : undefined;
+  if (Array.isArray(target) && target[1] === 'Arn') return String(target[0]);
+  if (typeof target === 'string' && target.endsWith('.Arn')) return target.slice(0, -'.Arn'.length);
+  return undefined;
 };
+/** A function that may now read secrets through its role: a new one, or one whose role changed, on a role that may, or on one the preflight cannot name. */
+function readsSecretsThroughRole(old: CfnResource | undefined, next: CfnResource | undefined, resources: Record<string, CfnResource>): string | undefined {
+  if (next?.Type !== 'AWS::Lambda::Function' || (old && same(old.Properties?.Role, next.Properties?.Role))) return undefined;
+  const role = localRole(next), readers = secretRoles(resources);
+  if (role === undefined) return `the function ${old ? 'now runs' : 'runs'} as a role the preflight cannot name (${canonical(next.Properties?.Role)}), which may read secrets`;
+  if (readers === 'all' || readers.has(role)) return `the function ${old ? 'now runs' : 'runs'} as ${role}, which may read Secrets Manager secrets`;
+  return undefined;
+}
 
 /**
  * Grants that deploy rule 4 reserves to the owner (docs/deployment.md): per action, each Allow statement element (an
@@ -709,7 +757,8 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       if (type.startsWith('AWS::SecretsManager::')) add('owner', 'fiscal-credential', stack.name, `${type} ${old ? (removed ? 'removed' : 'changed') : 'added'}: Secrets Manager holds the fiscal-credential secrets (deploy rule 4)`, id);
       const oldReferences = secretReferences(old?.Properties);
       if ([...secretReferences(next?.Properties)].some(reference => !oldReferences.has(reference))) add('owner', 'fiscal-credential', stack.name, `a new dynamic reference to a secret (${type}): CloudFormation resolves it with the deployer's rights (deploy rule 4)`, id);
-      if (type === 'AWS::Lambda::Function' && next && (!old || roleOf(old) !== roleOf(next)) && secretRoles(after).has(roleOf(next))) add('owner', 'fiscal-credential', stack.name, `the function ${old ? 'now runs' : 'runs'} as ${roleOf(next)}, which may read Secrets Manager secrets (deploy rule 4)`, id);
+      const roleRead = readsSecretsThroughRole(old, next, after);
+      if (roleRead) add('owner', 'fiscal-credential', stack.name, `${roleRead} (deploy rule 4)`, id);
       const poolSurface = userPoolSurface(stack.name, id, old, next, [stack.before, stack.after], resolver);
       if (poolSurface) add('owner', 'cognito', stack.name, poolSurface, id);
       // CloudFormation writes the validation CNAME of a DNS-validated ACM certificate into the hosted zone itself.

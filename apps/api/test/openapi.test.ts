@@ -30,6 +30,7 @@ describe('the committed /v1 OpenAPI document', () => {
       for (const [status, response] of Object.entries<{ headers: Record<string, unknown> }>(operation.responses)) expect(Boolean(response.headers['Set-Cookie']), `${path} ${status}`).toBe(['200', '204', '401'].includes(status));
     }
     expect(document.paths['/v1/me'].get.responses['200'].headers['Set-Cookie']).toBeUndefined();
+    expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
     expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList', 'Session']);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.
     expect(document.components.schemas.Problem.properties.code.enum).toBeUndefined();
