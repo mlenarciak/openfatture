@@ -48,7 +48,7 @@ Four storage classes (roadmap [§4.9](../roadmap.md#49-rate-limiting-audit-stora
 ## Consequences
 
 - Test, draft, pre-send, voided and unsent documents are never locked, so data deleted at closure disappears from backups in about 90 days, as the privacy notice will state (an export is removed about 91 days after it is written; see [Implementation](#implementation-pr-11)).
-- Governance mode allows a documented, audited break-glass erasure where the law requires it.
+- Governance mode allows a documented, audited break-glass erasure where the law requires it. Amended in PR-24: that includes a user's written request for the early erasure of their fiscal originals and a customer's written instruction under the DPA (roadmap §5.6), pending the lawyer's review.
 - `FiscalArchive` is **not** "conservazione a norma"; users are pointed to the free AdE conservation service.
 - All new buckets are retained Data-stack resources, deployed with owner approval.
 - A break-glass erasure is a deliberate owner action: an audit entry, the operator role created for a named person, the deletion of every version with the bypass header, and the operator role's deletion. CloudTrail event history (90 days; the account has no trail) shows the `CreateRole`, `AssumeRole` and `DeleteRole` calls. Object-level deletes appear in CloudTrail only if S3 data events are enabled for the bucket, which is an account-level decision (roadmap §4.9).

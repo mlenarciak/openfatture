@@ -14,7 +14,7 @@ This agreement does not cover the data we process as controller to run your acco
 
 **Subject matter.** The processing of the personal data of third parties that you enter or import into OpenFatture, to the extent needed to provide you with the service described in the terms.
 
-**Duration.** For as long as the terms are in force, that is until your account is closed, and afterwards for the time needed for the deletion described in section 11; for fiscal originals, at least 10 years in an archive with an 11-year retention lock, longer if you ask us in writing because the assessments for that period are not yet final, or less if you instruct us in writing to delete them earlier (section 11).
+**Duration.** For as long as the terms are in force, that is until your account is closed, and afterwards for the time needed for the deletion described in section 11; for fiscal originals, at least 10 years in an archive with an 11-year retention lock, or less if you instruct us in writing to delete them earlier (section 11).
 
 **Nature and purpose.** We process the data only to provide you with the service, through these operations:
 
@@ -123,7 +123,7 @@ We notify you without undue delay after becoming aware of any personal data brea
 
 - Return: at any time, and before closing your account, you can export all your data (XML, PDF, CSV, JSON).
 - When the account is closed, the company is locked and non-fiscal data (sessions, API keys, webhooks, drafts, products, test data) is deleted after 30 days.
-- Fiscal originals (XML transmitted to the SdI, SdI receipts, received invoices) are kept, on your instruction given by this agreement, for at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if you ask us in writing because the assessments for that period are not yet final, in an archive with an 11-year retention lock, and then deleted by a scheduled procedure. You may give us a different instruction in writing (Article 28(3)(g) GDPR), for example to delete them after exporting them: in that case we delete them through the documented erasure procedure, and you remain responsible for keeping them.
+- Fiscal originals (XML transmitted to the SdI, SdI receipts, received invoices) are kept, on your instruction given by this agreement, for at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), in an archive with an 11-year retention lock, and then deleted by a scheduled procedure. You may give us a different instruction in writing (Article 28(3)(g) GDPR), for example to delete them after exporting them: in that case we delete them through the documented erasure procedure, and you remain responsible for keeping them.
 - Test data, drafts, previews, voided documents and finalized documents never sent are not locked and are deleted under automatic rules or at closure.
 - Deleted data disappears from backups within about 90 days.
 
@@ -155,5 +155,5 @@ This agreement remains in force as long as the terms are in force and, after the
 | Place of processing | AWS region eu-south-1 (Milan, Italy) |
 | Sub-processors | Amazon Web Services EMEA SARL (Luxembourg); Aruba PEC S.p.A. (Italy), only if you activate the intermediary |
 | Recipients by law | Sistema di Interscambio of the Agenzia delle Entrate, independent controller |
-| Retention | non-fiscal data: deleted 30 days after closure; fiscal originals: at least 10 years in an archive with an 11-year retention lock and then deleted, longer if you ask us in writing because the assessments for that period are not yet final, earlier if you instruct us in writing to delete them (section 11); backups: about 90 days |
+| Retention | non-fiscal data: deleted 30 days after closure; fiscal originals: at least 10 years in an archive with an 11-year retention lock and then deleted, earlier if you instruct us in writing to delete them (section 11); backups: about 90 days |
 | Security measures | section 6 |

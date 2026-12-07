@@ -1,7 +1,7 @@
 /**
  * The legal pages (plan §2.1.1, §5.6, PR-24): the privacy notice, the terms of service, the DPA and the cookie notice,
  * in Italian and English. Their text lives in the repository's legal/ directory as `<document>.<locale>.md`, served
- * as plain files at `/legal/…` (vite.config.ts); legal/legal.json holds each version, whether a lawyer has reviewed
+ * as plain files at `/legal/<version>/…` (vite.config.ts); legal/legal.json holds each version, whether a lawyer has reviewed
  * it, and the controller's identity that fills the `{{controller.*}}` placeholders.
  */
 import legal from '../../../../../legal/legal.json';
@@ -19,7 +19,8 @@ export function legalDocumentAt(pathname: string): LegalDocument | undefined {
 }
 
 export const legalInfo = (document: LegalDocument): { version: string; reviewed: boolean } => legal.documents[document];
-export const legalTextUrl = (document: LegalDocument, locale: Locale) => `/legal/${document}.${locale}.md`;
+/** The text of the version the page shows: a version keeps its text (legal/README.md), so the path binds the two. */
+export const legalTextUrl = (document: LegalDocument, locale: Locale) => `/legal/${legal.documents[document].version}/${document}.${locale}.md`;
 
 /** The controller's value in `locale`, or undefined while it is still a placeholder (roadmap §9.3 Q-10). */
 export function controllerValue(field: string, locale: Locale, controller: Record<string, unknown> = legal.controller): string | undefined {

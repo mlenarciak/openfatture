@@ -70,7 +70,7 @@ export type paths = {
         };
         /**
          * Retrieve the legal acceptance status
-         * @description Which versions of the terms of service, of the privacy notice and of the specific approval of the terms' onerous clauses (arts. 1341-1342 c.c.) the signed-in user has given, and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.
+         * @description Which versions of the terms of service and of the privacy notice the signed-in user has accepted, for which terms version they specifically approved the onerous clauses (arts. 1341-1342 c.c.), and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.
          */
         get: operations["retrieveMyConsents"];
         put?: never;
@@ -305,7 +305,7 @@ export type components = {
             terms_version?: string;
         } | unknown | unknown | unknown;
         /**
-         * @description Which versions of the terms of service, of the privacy notice and of the specific approval of the terms' onerous clauses the signed-in user has given.
+         * @description Which versions of the terms of service and of the privacy notice the signed-in user has accepted, and for which terms version they specifically approved the onerous clauses (arts. 1341-1342 c.c.).
          * @example {
          *       "object": "consent_status",
          *       "action_required": true,
@@ -342,7 +342,7 @@ export type components = {
                 accepted_at: string | null;
                 /** @description The current version when the user accepted it, otherwise the latest version they accepted; null when none. */
                 accepted_version: string | null;
-                /** @description The version in force: the date its text was published. */
+                /** @description The version in force: a `YYYY-MM-DD` date, no later than the day its text went live. */
                 current_version: string;
                 /**
                  * @description `terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the specific approval of the terms' onerous clauses (arts. 1341-1342 c.c.), asked again with every terms version.

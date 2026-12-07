@@ -118,6 +118,15 @@ describe('/v1/me/consents', () => {
     expect(CURRENT_LEGAL_VERSIONS).toEqual({ terms: CURRENT.terms_version, privacy: CURRENT.privacy_version, onerous_clauses: CURRENT.terms_version });
   });
 
+  it('skips a record whose time cannot be read, and serves a readable one as an ISO instant', () => {
+    const status = consentStatus([
+      { document: 'terms', version: '2026-12-07', accepted_at: 'not a date', source: 'api' },
+      { document: 'privacy', version: '2026-12-07', accepted_at: '', source: 'api' },
+      { document: 'onerous_clauses', version: '2026-12-07', accepted_at: '2026-12-07T10:15:00Z', source: 'sign_up' },
+    ], { terms: '2026-12-07', privacy: '2026-12-07', onerous_clauses: '2026-12-07' });
+    expect(status.documents.map(document => [document.document, document.accepted_version, document.accepted_at])).toEqual([['terms', null, null], ['privacy', null, null], ['onerous_clauses', '2026-12-07', '2026-12-07T10:15:00.000Z']]);
+  });
+
   it('reads the version in force when it is recorded, else the latest one, per document', () => {
     const status = consentStatus([
       { document: 'terms', version: '2026-12-07', accepted_at: '2026-12-07T09:00:00.000Z', source: 'sign_up' },

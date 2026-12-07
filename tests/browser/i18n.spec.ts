@@ -159,11 +159,11 @@ for (const locale of ['it', 'en'] as const) {
       await page.goto('/privacy');
       await expect(page.locator('mark.legal-placeholder').first()).toHaveText(legal.missing);
       // A text that does not load says so in the page's language and offers a retry.
-      await page.route('**/legal/terms.*.md', route => route.fulfill({ status: 503, body: 'synthetic failure' }));
+      await page.route('**/legal/*/terms.*.md', route => route.fulfill({ status: 503, body: 'synthetic failure' }));
       await page.goto('/termini');
       await expect(page.getByRole('alert')).toContainText(locale === 'it' ? 'Il testo non si è caricato.' : 'The text did not load.');
       await accessible(page, 'legal text unavailable');
-      await page.unroute('**/legal/terms.*.md');
+      await page.unroute('**/legal/*/terms.*.md');
       await page.getByRole('button', { name: locale === 'it' ? 'Riprova' : 'Try again' }).click();
       await expect(page.getByRole('heading', { level: 1, name: legal.titles[1], exact: true })).toBeFocused();
       await expect(page.locator('.legal-document h2').first()).toBeVisible();

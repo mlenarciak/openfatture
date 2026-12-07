@@ -37,6 +37,8 @@ describe('the legal texts (legal/*.md)', () => {
   it('carry no review note or draft marker: the page shows the draft banner, the version and the date', () => {
     for (const document of LEGAL_DOCUMENTS) for (const locale of ['it', 'en']) {
       expect(text(document, locale), `${document}.${locale}`).not.toMatch(/\b(?:bozza|draft|revisione legale|legal review|todo|tbd)\b/i);
+      // The page shows the version from legal.json: a date or version number in the text would contradict it one day.
+      expect(text(document, locale), `${document}.${locale}`).not.toMatch(/\b\d{4}-\d{2}-\d{2}\b|(?<![\w.-])v(?:ersione?|\.)?\s*\d/i);
     }
   });
   it('the cookie notice lists every key the app keeps in the browser and every cookie the API sets', () => {
@@ -83,7 +85,7 @@ describe('the legal pages', () => {
     expect(LEGAL_PATHS).toEqual({ privacy: '/privacy', terms: '/termini', dpa: '/dpa', cookie: '/cookie' });
     for (const [document, at] of Object.entries(LEGAL_PATHS)) { expect(legalDocumentAt(at)).toBe(document); expect(legalDocumentAt(`${at}/`)).toBe(document); }
     for (const other of ['/', '/terms', '/privacy/x', '/login']) expect(legalDocumentAt(other)).toBeUndefined();
-    expect(legalTextUrl('terms', 'en')).toBe('/legal/terms.en.md');
+    expect(legalTextUrl('terms', 'en')).toBe(`/legal/${legal.documents.terms.version}/terms.en.md`);
   });
   it('show the controller once legal.json names it, per language, and a marker until then', () => {
     expect(controllerValue('name', 'it')).toBeUndefined();

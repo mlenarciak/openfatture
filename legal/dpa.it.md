@@ -14,7 +14,7 @@ Questo accordo non riguarda i dati che trattiamo come titolare per gestire il tu
 
 **Oggetto.** Il trattamento dei dati personali di terzi che inserisci o importi in OpenFatture, nella misura necessaria a fornirti il servizio descritto nei termini.
 
-**Durata.** Per tutta la durata dei termini, cioè fino alla chiusura del tuo account, e in seguito per il tempo necessario alla cancellazione descritta nella sezione 11; per gli originali fiscali, almeno 10 anni in un archivio con blocco di conservazione di 11 anni, più a lungo se ce lo chiedi per iscritto perché gli accertamenti relativi a quel periodo non sono ancora definitivi, oppure meno se ci dai per iscritto l'istruzione di cancellarli prima (sezione 11).
+**Durata.** Per tutta la durata dei termini, cioè fino alla chiusura del tuo account, e in seguito per il tempo necessario alla cancellazione descritta nella sezione 11; per gli originali fiscali, almeno 10 anni in un archivio con blocco di conservazione di 11 anni, oppure meno se ci dai per iscritto l'istruzione di cancellarli prima (sezione 11).
 
 **Natura e finalità.** Trattiamo i dati al solo scopo di fornirti il servizio, con queste operazioni:
 
@@ -23,9 +23,9 @@ Questo accordo non riguarda i dati che trattiamo come titolare per gestire il tu
 - validazione dei documenti rispetto alle regole del formato FatturaPA;
 - generazione (rendering) dei file XML e PDF;
 - trasmissione al Sistema di Interscambio (SdI) attraverso il canale che scegli: manuale (scarichi l'XML, lo invii tu, ad esempio dal portale dell'Agenzia delle Entrate, e poi importi la ricevuta) oppure tramite l'intermediario accreditato indicato nella sezione 7, solo se lo attivi;
-- archiviazione delle copie degli originali fiscali, delle ricevute del SdI e delle fatture ricevute;
+- archiviazione delle copie degli originali fiscali, delle ricevute dello SdI e delle fatture ricevute;
 - esportazione dei dati in formato XML, PDF, CSV e JSON;
-- modalità di test (sandbox), in cui nulla viene inviato al SdI e gli esiti sono simulati.
+- modalità di test (sandbox), in cui nulla viene inviato allo SdI e gli esiti sono simulati.
 
 Non usiamo i dati per finalità nostre: niente marketing, profilazione, pubblicità o vendita di dati. L'archiviazione delle copie non è conservazione elettronica a norma: OpenFatture non la fornisce e resta a tuo carico; l'Agenzia delle Entrate offre un servizio gratuito a cui puoi aderire.
 
@@ -52,7 +52,7 @@ Trattiamo i dati soltanto su tue istruzioni documentate, anche per quanto riguar
 Le tue istruzioni sono:
 
 - i termini di servizio e questo accordo;
-- le impostazioni che scegli nel prodotto, compreso il canale di trasmissione al SdI;
+- le impostazioni che scegli nel prodotto, compreso il canale di trasmissione allo SdI;
 - le azioni che tu e i membri del team che inviti compiete nell'app e attraverso l'API, compresi i webhook che configuri.
 
 Le istruzioni ulteriori vanno inviate per iscritto a {{controller.email}}; se richiedono funzioni che il servizio non offre, devono essere concordate tra le parti. Se riteniamo che un'istruzione violi il GDPR o altre disposizioni in materia di protezione dei dati, te lo comunichiamo immediatamente.
@@ -75,7 +75,7 @@ Adottiamo misure tecniche e organizzative adeguate al rischio (art. 32 GDPR). Le
 | Archivio fiscale | originali fiscali conservati in Amazon S3 in un archivio con blocco di conservazione (retention lock) |
 | Log | log delle richieste conservati 30 giorni; query string e chiavi API vengono rimosse |
 | Backup | ripristino point-in-time di DynamoDB (finestra mobile di 35 giorni) ed esportazioni delle tabelle cancellate dopo circa 90 giorni |
-| Modalità di test | nulla viene inviato al SdI; gli esiti sono simulati |
+| Modalità di test | nulla viene inviato allo SdI; gli esiti sono simulati |
 | Sito web | Amazon CloudFront distribuisce solo i file statici del sito; nessun dato dell'account o delle fatture passa dalle sue cache |
 
 Puoi rafforzare la sicurezza del tuo account attivando l'autenticazione a due fattori e custodendo le credenziali e le chiavi API. Possiamo aggiornare le misure nel tempo senza ridurre il livello complessivo di protezione.
@@ -87,7 +87,7 @@ Ci dai un'autorizzazione scritta generale a ricorrere ai sub-responsabili elenca
 | Sub-responsabile | Sede | Attività | Quando |
 | --- | --- | --- | --- |
 | Amazon Web Services EMEA SARL | Lussemburgo | infrastruttura cloud nella regione eu-south-1 (Milano): accesso (Amazon Cognito), dati (Amazon DynamoDB), file (Amazon S3), email (Amazon SES), API (AWS Lambda, API Gateway, AWS WAF) | sempre |
-| Aruba PEC S.p.A. | Italia | intermediario accreditato per la trasmissione delle fatture al SdI | solo se attivi questo canale (disattivato per impostazione predefinita; nella fase pilota solo se il prodotto lo rende disponibile) |
+| Aruba PEC S.p.A. | Italia | intermediario accreditato per la trasmissione delle fatture allo SdI | solo se attivi questo canale (disattivato per impostazione predefinita; nella fase pilota solo se il prodotto lo rende disponibile) |
 
 Imponiamo a ogni sub-responsabile, con un contratto scritto, gli stessi obblighi in materia di protezione dei dati previsti da questo accordo e rispondiamo nei tuoi confronti del loro adempimento (art. 28, par. 4, GDPR).
 
@@ -123,7 +123,7 @@ Ti notifichiamo senza ingiustificato ritardo, dopo esserne venuti a conoscenza, 
 
 - Restituzione: in qualsiasi momento, e prima di chiudere l'account, puoi esportare tutti i tuoi dati (XML, PDF, CSV, JSON).
 - Alla chiusura dell'account l'azienda viene bloccata e i dati non fiscali (sessioni, chiavi API, webhook, bozze, prodotti, dati di test) sono cancellati dopo 30 giorni.
-- Gli originali fiscali (XML trasmessi al SdI, ricevute del SdI, fatture ricevute) sono conservati, su tua istruzione data con questo accordo, per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se ce lo chiedi per iscritto perché gli accertamenti relativi a quel periodo non sono ancora definitivi, in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata. Puoi darci per iscritto un'istruzione diversa (art. 28, par. 3, lett. g), GDPR), per esempio di cancellarli dopo averli esportati: in tal caso li cancelliamo con la procedura di cancellazione documentata, e la loro conservazione resta a tuo carico.
+- Gli originali fiscali (XML trasmessi allo SdI, ricevute dello SdI, fatture ricevute) sono conservati, su tua istruzione data con questo accordo, per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata. Puoi darci per iscritto un'istruzione diversa (art. 28, par. 3, lett. g), GDPR), per esempio di cancellarli dopo averli esportati: in tal caso li cancelliamo con la procedura di cancellazione documentata, e la loro conservazione resta a tuo carico.
 - Dati di test, bozze, anteprime, documenti annullati e documenti finalizzati mai inviati non sono bloccati e sono cancellati secondo regole automatiche o alla chiusura.
 - I dati cancellati scompaiono dai backup entro circa 90 giorni.
 
@@ -147,7 +147,7 @@ Questo accordo resta in vigore finché sono in vigore i termini e, dopo la chius
 | Responsabile | {{controller.name}}, {{controller.address}}, partita IVA {{controller.vat_number}}; contatti: {{controller.email}}; RPD: {{controller.dpo}} |
 | Oggetto | dati personali di terzi che inserisci o importi in OpenFatture |
 | Durata | durata dei termini; dopo la chiusura, i tempi di cancellazione e di conservazione degli originali fiscali indicati nella sezione 11 |
-| Natura | hosting, redazione, validazione, generazione di XML e PDF, trasmissione al SdI tramite il canale che scegli, archiviazione, esportazione |
+| Natura | hosting, redazione, validazione, generazione di XML e PDF, trasmissione allo SdI tramite il canale che scegli, archiviazione, esportazione |
 | Finalità | fornirti il servizio di fatturazione elettronica descritto nei termini |
 | Tipi di dati | dati di clienti e fornitori (nomi, codice fiscale, partita IVA, indirizzi, PEC o codice destinatario, email); righe, descrizioni e importi delle fatture; IBAN; fatture ricevute; email e ruolo dei membri del team |
 | Interessati | tuoi clienti, fornitori e loro referenti; membri del tuo team |
@@ -155,5 +155,5 @@ Questo accordo resta in vigore finché sono in vigore i termini e, dopo la chius
 | Luogo del trattamento | regione AWS eu-south-1 (Milano, Italia) |
 | Sub-responsabili | Amazon Web Services EMEA SARL (Lussemburgo); Aruba PEC S.p.A. (Italia), solo se attivi l'intermediario |
 | Destinatari per legge | Sistema di Interscambio dell'Agenzia delle Entrate, titolare autonomo |
-| Conservazione | dati non fiscali: cancellati 30 giorni dopo la chiusura; originali fiscali: almeno 10 anni in un archivio con blocco di conservazione di 11 anni e poi cancellati, più a lungo se ce lo chiedi per iscritto perché gli accertamenti relativi a quel periodo non sono ancora definitivi, prima se ci dai per iscritto l'istruzione di cancellarli (sezione 11); backup: circa 90 giorni |
+| Conservazione | dati non fiscali: cancellati 30 giorni dopo la chiusura; originali fiscali: almeno 10 anni in un archivio con blocco di conservazione di 11 anni e poi cancellati, prima se ci dai per iscritto l'istruzione di cancellarli (sezione 11); backup: circa 90 giorni |
 | Misure di sicurezza | sezione 6 |

@@ -34,7 +34,7 @@ export const consentStatusSchema = z.object({
   object: z.literal('consent_status'),
   documents: z.array(z.object({
     document: z.enum(CONSENT_DOCUMENTS).describe('`terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the specific approval of the terms\' onerous clauses (arts. 1341-1342 c.c.), asked again with every terms version.'),
-    current_version: z.string().describe('The version in force: the date its text was published.'),
+    current_version: z.string().describe('The version in force: a `YYYY-MM-DD` date, no later than the day its text went live.'),
     accepted_version: z.string().nullable().describe('The current version when the user accepted it, otherwise the latest version they accepted; null when none.'),
     accepted_at: z.iso.datetime().nullable().describe('When the user accepted `accepted_version`.'),
     up_to_date: z.boolean().describe('True when the user accepted the current version.'),
@@ -42,7 +42,7 @@ export const consentStatusSchema = z.object({
   action_required: z.boolean().describe('True when a current version is not accepted yet: show the text and record the acceptance with `POST /v1/me/consents`.'),
 }).meta({
   id: 'ConsentStatus',
-  description: 'Which versions of the terms of service, of the privacy notice and of the specific approval of the terms\' onerous clauses the signed-in user has given.',
+  description: 'Which versions of the terms of service and of the privacy notice the signed-in user has accepted, and for which terms version they specifically approved the onerous clauses (arts. 1341-1342 c.c.).',
   examples: [{
     object: 'consent_status', action_required: true, documents: [
       { document: 'terms', current_version: '2026-12-07', accepted_version: '2026-12-07', accepted_at: '2026-12-07T10:15:00.000Z', up_to_date: true },
@@ -53,14 +53,17 @@ export const consentStatusSchema = z.object({
 });
 
 /**
- * Per document: the current version when it is recorded, else the latest recorded one. A sign-up cannot record a
- * version dated after its day (the trigger refuses it), and a deploy cannot publish one (infra/src/legal.ts).
+ * Per document: the current version when it is recorded, else the latest recorded one. A record counts by its version:
+ * a version is dated no later than the day it goes live (the deploy refuses a later date, infra/src/legal.ts), and a
+ * sign-up cannot declare one dated after its day. One declared between a version's date and its deploy counts once
+ * that version is live, which is why a version is deployed on its date (legal/README.md). A record whose time cannot be
+ * read is skipped rather than served.
  */
 export function consentStatus(records: readonly ConsentRecord[], current: Readonly<Record<ConsentDocument, string>> = CURRENT_LEGAL_VERSIONS): z.output<typeof consentStatusSchema> {
   const documents = CONSENT_DOCUMENTS.map(document => {
-    const own = records.filter(record => record.document === document).sort((a, b) => a.version.localeCompare(b.version));
+    const own = records.filter(record => record.document === document && !Number.isNaN(Date.parse(record.accepted_at))).sort((a, b) => a.version.localeCompare(b.version));
     const accepted = own.find(record => record.version === current[document]) ?? own.at(-1);
-    return { document, current_version: current[document], accepted_version: accepted?.version ?? null, accepted_at: accepted?.accepted_at ?? null, up_to_date: accepted?.version === current[document] };
+    return { document, current_version: current[document], accepted_version: accepted?.version ?? null, accepted_at: accepted ? new Date(accepted.accepted_at).toISOString() : null, up_to_date: accepted?.version === current[document] };
   });
   return { object: 'consent_status', documents, action_required: documents.some(document => !document.up_to_date) };
 }
@@ -79,7 +82,7 @@ function sessionSubject(request: FastifyRequest): string {
 
 /**
  * `GET` and `POST /v1/me/consents` (plan §2.1.1, §5.6, PR-24): the signed-in user's acceptance of the terms of service
- * and the privacy notice. Sign-up records the versions the user accepted (the pre-sign-up trigger); when a text
+ * and the privacy notice, and their specific approval of the terms' onerous clauses. Sign-up records the versions the user accepted (the pre-sign-up trigger); when a text
  * changes, the app reads the status here, shows the new version and records its acceptance with the time and a keyed
  * hash of the client IP address. Only the version in force can be accepted, and a version is recorded once.
  */
@@ -89,7 +92,7 @@ export function consentRoutes(app: FastifyInstance, options: ConsentOptions) {
   api.get('/me/consents', {
     schema: {
       operationId: 'retrieveMyConsents', summary: 'Retrieve the legal acceptance status', tags: ['Me'],
-      description: 'Which versions of the terms of service, of the privacy notice and of the specific approval of the terms\' onerous clauses (arts. 1341-1342 c.c.) the signed-in user has given, and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.',
+      description: 'Which versions of the terms of service and of the privacy notice the signed-in user has accepted, for which terms version they specifically approved the onerous clauses (arts. 1341-1342 c.c.), and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.',
       security, 'x-openfatture-scopes': [],
       response: { 200: json('The acceptance status.', consentStatusSchema), ...problemResponses },
     },

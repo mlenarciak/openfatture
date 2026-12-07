@@ -8,9 +8,9 @@
     "dpo": null
   },
   "documents": {
-    "privacy": { "version": "2026-12-07", "reviewed": false, "sha256": "a841e2f467365e041dad72004a9691dec08271658258cd63ed49ef9719778ba2" },
-    "terms": { "version": "2026-12-07", "reviewed": false, "sha256": "43cda2b3e350e53db18111c490286a0b4c44147423ddf7f04c38a04c6dfca29e" },
-    "dpa": { "version": "2026-12-07", "reviewed": false, "sha256": "3619bfffe2140af151742c32b40c5c3a360fa9c018787824b5b03e9ca5e11253" },
+    "privacy": { "version": "2026-12-07", "reviewed": false, "sha256": "e9bee4e6997eb8fe5fe872df6dcfa7ec482edb41dbbd2629c1ca75f953cb8270" },
+    "terms": { "version": "2026-12-07", "reviewed": false, "sha256": "f3d77997f2f224e056c65c04b6135cb75540dd86941f8b8e5d2ec6725c287503" },
+    "dpa": { "version": "2026-12-07", "reviewed": false, "sha256": "91b83219dcb99486cb5ec8555affd54d8343cc5dd5ab10ef5b788d55f7a43b03" },
     "cookie": { "version": "2026-12-07", "reviewed": false, "sha256": "5b0c656b5b65d3d0a516b83df87b6199dbf5cef4779d326ccd8b13badaea866d" }
   }
 }

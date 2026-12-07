@@ -132,7 +132,7 @@ When the account is closed, at your choice or on our initiative:
 - before closure you can export all your data;
 - the company is locked and can no longer be used;
 - non-fiscal data (sessions, API keys, webhooks, documents not yet finalized, products, test data) is deleted after 30 days;
-- live fiscal originals (the XML transmitted to the SdI), their SdI receipts and received invoices are kept for at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if you ask us in writing because the assessments for that period are not yet final, in an archive with an 11-year retention lock, and then deleted by a scheduled procedure, unless you ask us in writing to delete them earlier, after exporting them: keeping them is then your responsibility;
+- live fiscal originals (the XML transmitted to the SdI), their SdI receipts and received invoices are kept for at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), in an archive with an 11-year retention lock, and then deleted by a scheduled procedure, unless you ask us in writing to delete them earlier: we recommend exporting them beforehand, because keeping them is then your responsibility;
 - the sign-in user (email address and sign-in data) is deleted;
 - deleted data disappears from backups within about 90 days.
 

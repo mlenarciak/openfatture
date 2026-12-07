@@ -435,7 +435,7 @@ const literalShape = (value: unknown): string => {
   if (object && typeof object['Fn::Sub'] === 'string') return object['Fn::Sub'].replace(/\$\{[^}]*\}/g, '{}');
   return '{}';
 };
-/** A policy Resource element that covers every bucket or key (`*`, or a wildcard in the S3 bucket or KMS key part). */
+/** A policy Resource element that covers every bucket, key or secret (`*`, or a wildcard in the bucket, key or secret part). */
 export function wildcardResource(element: unknown): boolean {
   const text = literalShape(element);
   if (text === '*') return true;
@@ -444,11 +444,11 @@ export function wildcardResource(element: unknown): boolean {
   const [, service, rest] = arn;
   if (/[*?]/.test(service)) return true;
   if (service === 's3') return /[*?]/.test(rest.split('/')[0]);
-  return service === 'kms' && /[*?]/.test(rest);
+  return (service === 'kms' || service === 'secretsmanager') && /[*?]/.test(rest);
 }
 const reachesStorage = (action: string) => {
   const service = action.split(':')[0];
-  return globMatches(service, 's3') || globMatches(service, 'kms');
+  return globMatches(service, 's3') || globMatches(service, 'kms') || globMatches(service, 'secretsmanager');
 };
 
 /**
@@ -660,7 +660,7 @@ export function protectedDataGrants(resource: CfnResource | undefined, stack: st
           const wide = statement.NotResource !== undefined || wildcardResource(element);
           for (const action of actions) {
             if (!named.length && !(wide && (statement.NotAction !== undefined || reachesStorage(action)))) continue;
-            grants.set(`${action} ${canonical(element)} ${scope}`, named.length ? named.join(', ') : `every bucket and key (${action} on ${literalShape(element) || 'NotResource'})`);
+            grants.set(`${action} ${canonical(element)} ${scope}`, named.length ? named.join(', ') : `every bucket, key and secret (${action} on ${literalShape(element) || 'NotResource'})`);
           }
         }
       }
@@ -741,11 +741,14 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       if (entry && old && next && type === 'AWS::SecretsManager::Secret' && SECRET_VALUE_PROPERTIES.some(property => !same(old.Properties?.[property], next.Properties?.[property]))) {
         add('blocked', 'protected-secret-value', stack.name, `protected ${entry.id} would get a new value (a changed ${SECRET_VALUE_PROPERTIES.join(' or ')})`, id);
       }
-      // Rotation, or an attachment that rewrites the value, gives a protected secret a new value from outside it.
-      const secretRef = next && SECRET_WRITERS.includes(type) ? (next.Properties?.SecretId as { Ref?: unknown } | undefined)?.Ref : undefined;
-      const target = typeof secretRef === 'string' ? after[secretRef] ?? before[secretRef] : undefined;
-      const targetEntry = typeof secretRef === 'string' && target?.Type === 'AWS::SecretsManager::Secret' ? protectedEntry(stack.name, secretRef, target) : undefined;
-      if (targetEntry) add('blocked', 'protected-secret-value', stack.name, `${type} would give protected ${targetEntry.id} a new value`, id);
+      // Rotation, or an attachment that rewrites the value, gives a protected secret a new value from outside it. Fails
+      // closed: a SecretId that does not resolve to unprotected secrets of this stack (a name, an ARN) may be one.
+      if (next && SECRET_WRITERS.includes(type) && !same(old?.Properties, next.Properties)) {
+        const references = resolver.resolve(next.Properties?.SecretId, stack.name);
+        const hit = references.map(reference => resolver.describe(reference).entry).find(entry => entry?.type === 'AWS::SecretsManager::Secret');
+        const known = references.length > 0 && references.every(reference => reference.local && (after[reference.logicalId] ?? before[reference.logicalId])?.Type === 'AWS::SecretsManager::Secret');
+        if (hit || !known) add('blocked', 'protected-secret-value', stack.name, hit ? `${type} would give protected ${hit.id} a new value` : `${type} names a secret the preflight cannot resolve to an unprotected one of this stack`, id);
+      }
       // A resource that configures a bucket (policy, access point, notifications): its bucket may be frozen or
       // protected even when the resource itself lives in another construct or stack.
       const configures = BUCKET_CONFIG[type];

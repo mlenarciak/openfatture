@@ -13,7 +13,7 @@ served from S3 and CloudFront (`WebDeployment` in the App stack). `npm run dev` 
 | `src/public-entry.tsx` | Landing, sign-in, access-pending and error screens (no workspace code) |
 | `src/app/` | The workspace frame: `shell.tsx` (one sidebar for desktop and the mobile sheet), `workspace.ts` (selected company, shell actions) |
 | `src/features/{overview,documents,clients,payments,connections}/` | One folder per screen, with its dialogs |
-| `src/features/legal/` | The legal pages `/privacy`, `/termini`, `/dpa` and `/cookie` (PR-24): a small Markdown reader for the texts in the repository's [`legal/`](../../legal/README.md), which a Vite plugin serves and emits as plain files at `/legal/<document>.<locale>.md`, outside the JavaScript bundle. `public/status.html` (`/status`) and `public/.well-known/security.txt` are static |
+| `src/features/legal/` | The legal pages `/privacy`, `/termini`, `/dpa` and `/cookie` (PR-24): a small Markdown reader for the texts in the repository's [`legal/`](../../legal/README.md), which a Vite plugin serves and emits as plain files at `/legal/<version>/<document>.<locale>.md`, outside the JavaScript bundle. `public/status.html` (`/status`) and `public/.well-known/security.txt` are static |
 | `src/components/app-ui.tsx` | Shared workspace pieces: page header, metric card, dialog, form field, empty, loading and error states |
 | `src/components/locale-switch.tsx` | The IT/EN switch on every screen |
 | `src/components/ui/` | shadcn/ui primitives (their screen-reader labels are translated too) |

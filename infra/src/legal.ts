@@ -53,18 +53,28 @@ export function legalDigest(directory: string, document: string, controller: unk
 }
 
 /**
- * Versions that a published version's text would change: a document that keeps the `base` branch's version but whose
- * texts or controller differ. CI compares a pull request with its base (`npm run legal:versions`), so a change can only
- * be published under a new version, which the users then accept again.
+ * What a change may not do to the versions of the `base` branch (CI: `npm run legal:versions`), since users who
+ * accepted a version accepted its text:
+ * - change a document's texts or controller and keep its version (a reused version);
+ * - move a version back (a back-dated one could be a version already accepted for another text);
+ * - change the DPA without a later terms version: it is an annex of the terms, and accepting the terms covers it.
  */
 export function changedPublishedVersions(base: string, head = defaultLegalDirectory): string[] {
   const before = readManifest(base), after = readManifest(head);
-  return LEGAL_DOCUMENTS.flatMap(document => {
-    const version = after.documents?.[document]?.version;
-    if (typeof version !== 'string' || before.documents?.[document]?.version !== version) return [];
-    return legalDigest(base, document, before.controller ?? null) === legalDigest(head, document, after.controller ?? null) ? []
-      : [`legal/${document}: version ${version} is already published with a different text or controller; give the change a new version (legal/README.md)`];
+  const version = (manifest: Manifest, document: string) => {
+    const value = manifest.documents?.[document]?.version;
+    return typeof value === 'string' ? value : undefined;
+  };
+  const changed = (document: string) => legalDigest(base, document, before.controller ?? null) !== legalDigest(head, document, after.controller ?? null);
+  const problems = LEGAL_DOCUMENTS.flatMap(document => {
+    const old = version(before, document), next = version(after, document);
+    if (!old || !next) return [];
+    if (next < old) return [`legal/${document}: version ${next} is older than the published ${old}; a version never moves back (legal/README.md)`];
+    return next === old && changed(document) ? [`legal/${document}: version ${old} is already published with a different text or controller; give the change a later version (legal/README.md)`] : [];
   });
+  const terms = version(before, 'terms');
+  if (terms && changed('dpa') && version(after, 'terms') === terms) problems.push(`legal/dpa: the DPA changes but the terms keep version ${terms}; give the terms a later version, so that accepting them covers the new DPA`);
+  return problems;
 }
 
 /** Versions dated after `today` (Europe/Rome): a deploy would publish a text under a date that has not come yet. */

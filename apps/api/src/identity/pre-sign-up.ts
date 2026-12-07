@@ -20,8 +20,8 @@ import { normaliseLocale, rejectionMessage, type MessageLocale, type SignUpRejec
  *
  * Every self-service sign-up also carries the versions of the legal texts the user accepted (PR-24, plan §2.1.1):
  * `terms_version`, `privacy_version` and `onerous_clauses_version` (the separate approval of the terms' onerous
- * clauses), as `legal/legal.json` dates them. Without all three, or with one dated after today, the sign-up is refused
- * before any code is used; once it passes, they are recorded under the user's ID (the Cognito user name, which is the
+ * clauses, so the terms version), as `legal/legal.json` dates them. Without all three, with one dated after today, or
+ * with an onerous-clauses version other than the terms version, the sign-up is refused before any code is used; once it passes, they are recorded under the user's ID (the Cognito user name, which is the
  * `sub` in a pool with email usernames). The trigger does not check that they are current: the API compares them with
  * the published versions at sign-in and asks again (`GET /v1/me/consents`), so publishing a new text never needs an
  * Identity deploy. Cognito gives the trigger no client address, so these records carry no IP hash. A

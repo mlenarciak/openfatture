@@ -11,7 +11,7 @@ The privacy notice, the terms of service, the data processing agreement (DPA) an
 
 `legal.json` holds, for each document:
 
-- `version`: the date the text is published, `YYYY-MM-DD`;
+- `version`: a date no later than the day the text goes live, `YYYY-MM-DD` (deploy it on that day);
 - `reviewed`: whether a lawyer has reviewed it;
 - `sha256`: the digest of its two languages and the controller values.
 
@@ -19,7 +19,7 @@ It also holds the `controller` that fills the placeholders `{{controller.name}}`
 
 ## Status: drafts
 
-Every text is a draft awaiting legal review. The controller is not decided yet (roadmap §9.3 Q-10), so every placeholder is empty. The pages say so: each one shows a draft banner, and a visible marker wherever a controller value is missing. The Markdown never says "draft" and carries no date (a test enforces it). The page shows the banner while `reviewed` is false, and takes the version from `legal.json`.
+Every text is a draft awaiting legal review. The controller is not decided yet (roadmap §9.3 Q-10), so every placeholder is empty. The pages say so: each one shows a draft banner, and a visible marker wherever a controller value is missing. The Markdown never says "draft" and carries no version date or number of its own (a test refuses both). The page shows the banner while `reviewed` is false, and takes the version from `legal.json`.
 
 Review is recorded per document by setting `reviewed` to `true` in a pull request that a human approves.
 
@@ -66,18 +66,19 @@ Review is recorded per document by setting `reviewed` to `true` in a pull reques
 - the names and durations of Amazon Cognito's sign-in cookies;
 - whether those cookies count as the controller's technical cookies.
 
-**Retention of fiscal originals.** At least 10 years under art. 2220 c.c. and art. 39 d.P.R. 633/1972 (which refers to art. 22 d.P.R. 600/1973), with an 11-year lock. It runs longer on the user's written request, while assessments for the period are not final, and shorter on their written instruction after export. This is flagged unverified in roadmap §5.6.
+**Retention of fiscal originals.** At least 10 years under art. 2220 c.c. and art. 39 d.P.R. 633/1972 (which refers to art. 22 d.P.R. 600/1973), with an 11-year lock, then a scheduled deletion. Only the 10-year term is flagged unverified in roadmap §5.6. Deletion before the end of the period is a drafting choice for the lawyer: on the user's written request (terms §11.4, art. 17 GDPR) or the customer's written instruction (DPA §11, art. 28(3)(g) GDPR), through the break-glass erasure (roadmap §5.6, amended in PR-24); the texts recommend exporting first but do not require it.
 
 ## Changing a text
 
 1. Edit both languages in the same pull request. They must keep the same sections, lists, tables, placeholders and links (`apps/web/test/legal.test.ts` compares them).
-2. Give the document a new `version`, the date it goes live, and its new `sha256`. `infra/test/legal.test.ts` fails until the digest matches and prints the value to use.
-   - In a pull request, CI fails when a version already on `main` changes its text (`npm run legal:versions`).
+2. Give the document a new `version`, later than the published one and no later than the day it goes live, and its new `sha256`. `infra/test/legal.test.ts` fails until the digest matches and prints the value to use.
+   - CI fails when a change keeps a version already on `main`, moves a version back, or changes the DPA without a later terms version (`npm run legal:versions`, on pull requests and on pushes to `main`).
    - The production deploy refuses a version dated after the deploy day (`futureLegalVersions`). A sign-up cannot declare such a version either.
+   - Deploy a new version on its date. The trigger refuses only future dates, so a sign-up between a version's date and its deploy may already declare it, and that record counts once the version is live.
    - Naming the controller changes every text, so every document gets a new version.
    - Publish at most one version of a document per day.
 3. A new version of the terms or the privacy notice makes `GET /v1/me/consents` report `action_required`, and the user gives their acceptance again (`POST /v1/me/consents`). The approval of the onerous clauses follows the terms version.
-4. The DPA is part of the terms. A new DPA version needs a new terms version too: the open-gate check refuses a DPA newer than the terms.
+4. The DPA is part of the terms. A new DPA version needs a new terms version too: CI refuses a DPA change without one, and the open-gate check refuses a DPA newer than the terms.
 5. A new text deploys with the web app and the API (the App stack); the Identity stack is not involved.
 
 Older versions remain in the git history, where each one is identified by its version and digest.
@@ -111,13 +112,13 @@ Each acceptance is a `CONSENT#<sub>` / `<terms|privacy|onerous_clauses>#<version
 - `source`;
 - for `POST /v1/me/consents`, an HMAC-SHA256 of the client IP address under the App secret `ConsentIpKey` (never the address).
 
-The pre-sign-up trigger records the sign-up acceptances from the `terms_version`, `privacy_version` and `onerous_clauses_version` of `SignUp` `ClientMetadata`. It refuses a sign-up without them, or with a version dated after today (`[consent_required]`). A version is recorded once, and the first acceptance is kept.
+The pre-sign-up trigger records the sign-up acceptances from the `terms_version`, `privacy_version` and `onerous_clauses_version` of `SignUp` `ClientMetadata`. It refuses a sign-up without them, with a version dated after today, or with an onerous-clauses version other than the terms version (`[consent_required]`). A version is recorded once, and the first acceptance is kept.
 
 ## In italiano
 
 Questa cartella contiene i testi legali del servizio ospitato su openfatture.com, in italiano e in inglese: l'informativa privacy (`/privacy`), i termini di servizio (`/termini`), l'accordo sul trattamento dei dati (DPA, `/dpa`) e l'informativa sui cookie (`/cookie`). Per ogni documento, `legal.json` indica:
 
-- la versione, cioè la data in cui il testo entra in vigore;
+- la versione: una data `AAAA-MM-GG` non successiva al giorno in cui il testo entra in vigore (va pubblicato quel giorno);
 - se un legale l'ha rivisto (`reviewed`);
 - l'impronta `sha256` dei due testi e dei dati del titolare.
 
@@ -125,11 +126,15 @@ Contiene anche i dati del titolare che sostituiscono i segnaposto `{{controller.
 
 - **Stato.** Tutti i testi sono bozze in attesa di revisione legale. Il titolare non è ancora deciso (domanda Q-10 della roadmap), quindi i segnaposto sono vuoti. Le pagine mostrano un avviso di bozza e un segno dove manca un dato del titolare. I punti aperti per la revisione sono elencati sopra.
 - **Modificare un testo.**
-  - Si modificano le due lingue nella stessa pull request. Si assegnano una nuova versione (la data in cui entra in vigore) e la nuova impronta, che il test stampa.
-  - La CI rifiuta un testo cambiato sotto una versione già su `main`, e il deploy di produzione rifiuta una versione con data futura.
+  - Si modificano le due lingue nella stessa pull request. Si assegnano una nuova versione, successiva a quella pubblicata, e la nuova impronta, che il test stampa.
+  - La CI, sulle pull request e sui push su `main`, rifiuta un testo cambiato sotto una versione già su `main`, una versione che torna indietro e un DPA cambiato senza una nuova versione dei termini.
+  - Il deploy di produzione rifiuta una versione con data futura. Una nuova versione va pubblicata nel giorno della sua data: una registrazione fatta tra quella data e il deploy può già dichiararla.
+  - Si pubblica al massimo una versione al giorno per documento.
+  - Un nuovo testo va in produzione con lo stack App, non con lo stack Identity.
   - Indicare il titolare cambia tutti i testi.
   - Una nuova versione dei termini o dell'informativa privacy va accettata di nuovo dagli utenti, e con i termini si approvano di nuovo le clausole vessatorie (artt. 1341–1342 c.c.).
-  - Il DPA fa parte dei termini: una sua nuova versione richiede una nuova versione dei termini.
-- **Aprire la registrazione.** `signupGate` resta `invite`. Diventa `open` solo con tutti i documenti rivisti, il titolare indicato e le impronte aggiornate; altrimenti il profilo di produzione e lo stack Identity lo rifiutano. Il cambio richiede comunque l'approvazione del titolare del progetto.
+  - Il DPA fa parte dei termini: una sua nuova versione richiede una nuova versione dei termini, e il controllo di apertura rifiuta un DPA più recente dei termini.
+- **Aprire la registrazione.** `signupGate` resta `invite`. Diventa `open` solo con tutti i documenti rivisti, il titolare indicato e le impronte aggiornate; altrimenti il profilo di produzione e lo stack Identity lo rifiutano. Il cambio richiede comunque l'approvazione del titolare del progetto. Prima di aprire, aggiornare anche `apps/web/public/status.html`, che descrive la fase pilota su invito.
 - **Registri di accettazione.** Ogni accettazione è un elemento `CONSENT#<sub>` con versione, data e ora e, se registrata dall'API, un hash HMAC dell'indirizzo IP (mai l'indirizzo).
-  - Alla registrazione lo scrive il trigger di pre-registrazione. Rifiuta una registrazione senza le tre versioni accettate, o con una versione successiva a oggi (`[consent_required]`).
+  - Alla registrazione lo scrive il trigger di pre-registrazione. Rifiuta una registrazione senza le tre versioni accettate, con una versione successiva a oggi, o con la versione delle clausole vessatorie diversa da quella dei termini (`[consent_required]`).
+  - Ogni versione si registra una volta e resta la prima accettazione; il campo `source` indica `sign_up` (registrazione) o `api`.

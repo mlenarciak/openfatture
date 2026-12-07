@@ -13,7 +13,7 @@ servita da S3 e CloudFront (`WebDeployment` nello stack App). `npm run dev` nell
 | `src/public-entry.tsx` | Pagina iniziale, accesso, schermate di accesso in attesa e di errore (senza codice del workspace) |
 | `src/app/` | La cornice del workspace: `shell.tsx` (un'unica barra laterale per desktop e per il pannello mobile), `workspace.ts` (azienda selezionata, azioni della cornice) |
 | `src/features/{overview,documents,clients,payments,connections}/` | Una cartella per schermata, con le sue finestre di dialogo |
-| `src/features/legal/` | Le pagine legali `/privacy`, `/termini`, `/dpa` e `/cookie` (PR-24): un piccolo lettore Markdown per i testi della cartella [`legal/`](../../legal/README.md), che un plugin di Vite serve e copia nella build come file semplici in `/legal/<documento>.<lingua>.md`, fuori dal bundle JavaScript. `public/status.html` (`/status`) e `public/.well-known/security.txt` sono statici |
+| `src/features/legal/` | Le pagine legali `/privacy`, `/termini`, `/dpa` e `/cookie` (PR-24): un piccolo lettore Markdown per i testi della cartella [`legal/`](../../legal/README.md), che un plugin di Vite serve e copia nella build come file semplici in `/legal/<versione>/<documento>.<lingua>.md`, fuori dal bundle JavaScript. `public/status.html` (`/status`) e `public/.well-known/security.txt` sono statici |
 | `src/components/app-ui.tsx` | Elementi condivisi del workspace: intestazione di pagina, scheda metrica, finestra di dialogo, campo di modulo, stati vuoto, caricamento ed errore |
 | `src/components/locale-switch.tsx` | Il selettore IT/EN su ogni schermata |
 | `src/components/ui/` | Primitive shadcn/ui (anche le loro etichette per i lettori di schermo sono tradotte) |

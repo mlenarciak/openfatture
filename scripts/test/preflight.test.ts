@@ -53,10 +53,29 @@ test('replacing or deleting a protected resource is blocked, even with owner app
   assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(64)); }, {}, secretBefore), 'blocked'), []);
   assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(32)); }, {}, secretBefore), 'blocked'), ['protected-secret-value']);
   assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(64, 'renamed')); }, {}, secretBefore), 'blocked'), ['protected-resource']);
+  // Every shape CDK emits for the secret (a Ref, its name split out of the ARN, an imported name) and a GetAtt.
+  const secretIds: unknown[] = [
+    { Ref: 'ConsentIpKey9884D9B9' }, { 'Fn::GetAtt': ['ConsentIpKey9884D9B9', 'Id'] },
+    { 'Fn::Join': ['-', [{ 'Fn::Select': [0, { 'Fn::Split': ['-', { 'Fn::Select': [6, { 'Fn::Split': [':', { Ref: 'ConsentIpKey9884D9B9' }] }] }] }] }]] },
+    'arn:aws:secretsmanager:eu-south-1:000000000000:secret:openfatture/prod/consent-ip-key',
+  ];
   for (const writer of ['AWS::SecretsManager::RotationSchedule', 'AWS::SecretsManager::SecretTargetAttachment']) {
-    const rotated = preflight(after => { after[APP] = withSecret(after[APP]!, secret(64)); after[APP]!.Resources!.ConsentIpKeyWriter1234ABCD = { Type: writer, Properties: { SecretId: { Ref: 'ConsentIpKey9884D9B9' } } }; }, {}, secretBefore);
-    assert.deepEqual(rules(rotated, 'blocked'), ['protected-secret-value'], writer);
+    for (const secretId of secretIds) {
+      const rotated = preflight(after => { after[APP] = withSecret(after[APP]!, secret(64)); after[APP]!.Resources!.ConsentIpKeyWriter1234ABCD = { Type: writer, Properties: { SecretId: secretId } }; }, {}, secretBefore);
+      assert.deepEqual(rules(rotated, 'blocked'), ['protected-secret-value'], `${writer} ${JSON.stringify(secretId)}`);
+    }
+    // An unprotected secret of the same stack may rotate.
+    const other = preflight(after => { after[APP]!.Resources!.OtherSecret1234ABCD = secret(32, 'other'); after[APP]!.Resources!.OtherWriter1234ABCD = { Type: writer, Properties: { SecretId: { Ref: 'OtherSecret1234ABCD' } } }; });
+    assert.ok(!rules(other, 'blocked').includes('protected-secret-value'), writer);
   }
+  // Reading or writing the key from code is a grant on it: the owner's, like a wildcard on every secret.
+  const grant = (actions: string[], resource: unknown) => preflight(after => {
+    after[APP] = withSecret(after[APP]!, secret(64));
+    after[APP]!.Resources!.KeyReaderPolicy1234ABCD = { Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'reader', Roles: [{ Ref: 'ApiServiceRole' }], PolicyDocument: { Version: '2012-10-17', Statement: [{ Effect: 'Allow', Action: actions, Resource: resource }] } } };
+  }, {}, secretBefore);
+  assert.ok(rules(grant(['secretsmanager:PutSecretValue', 'secretsmanager:UpdateSecret'], { Ref: 'ConsentIpKey9884D9B9' }), 'owner').includes('protected-data-grant'));
+  assert.ok(rules(grant(['secretsmanager:*'], '*'), 'owner').includes('protected-data-grant'));
+  assert.ok(rules(grant(['secretsmanager:RotateSecret'], 'arn:aws:secretsmanager:eu-south-1:000000000000:secret:*'), 'owner').includes('protected-data-grant'));
   const moved = preflight(after => { const ledger = after[DATA].Resources!.LedgerB7379752; delete after[DATA].Resources!.LedgerB7379752; after[DATA].Resources!.TablesLedger1234ABCD = { ...ledger, Metadata: { 'aws:cdk:path': `${DATA}/Tables/Ledger/Resource` } }; });
   assert.ok(rules(moved, 'blocked').includes('protected-resource'), 'a moved construct path deletes the deployed resource');
 });
@@ -327,6 +346,7 @@ test('the fatturapa worker stays isolated: a data grant on its role, or an invok
   isolated('roles chosen by Fn::If', statementsOf({ 'Fn::If': ['C', api, ops] }, [invoke]));
   isolated('the API policy also attached to users', statementsOf(api, [invoke], { Users: ['ci-deployer'] }));
   isolated('a user policy', { CiPolicy: { Type: 'AWS::IAM::UserPolicy', Properties: { PolicyName: 'P', UserName: 'ci-deployer', PolicyDocument: { Statement: [invoke] } } } });
+  // (Not secretsmanager on `*`: that reads every secret, the protected key included, and is a protected-data grant too.)
   isolated('a policy on the worker role by its physical name', statementsOf('Openfatture-prod-App-FatturapaWorkerRoleE5D2A7F1-AbCd', [{ Effect: 'Allow', Action: 'ssm:GetParameter', Resource: '*' }]));
   isolated('a permission on an alias of the worker, whatever its name', { Pub: { Type: 'AWS::Lambda::Permission', Properties: { Action: 'lambda:InvokeFunction', FunctionName: { Ref: 'LiveAlias' }, Principal: '*' } } }, { LiveAlias: { Type: 'AWS::Lambda::Alias', Properties: { FunctionName: { Ref: 'FatturapaWorker0312A73D' }, FunctionVersion: '1', Name: 'live' } } });
   isolated('a code loader in the environment', { FatturapaWorker0312A73D: { ...worker.FatturapaWorker0312A73D, Properties: { ...worker.FatturapaWorker0312A73D.Properties, Environment: { Variables: { NODE_OPTIONS: '--import=data:text/javascript,' } } } } });

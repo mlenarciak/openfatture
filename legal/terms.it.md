@@ -14,17 +14,17 @@ OpenFatture è un servizio di fatturazione elettronica nel formato FatturaPA, tr
 
 ### 2.1 Modalità di test e modalità live
 
-- **Modalità di test** (sandbox): nulla viene inviato al SdI e gli esiti sono simulati. Serve a provare il servizio e le integrazioni.
-- **Modalità live**: i documenti sono destinati alla trasmissione reale al SdI, con uno dei canali descritti nella sezione 2.2.
+- **Modalità di test** (sandbox): nulla viene inviato allo SdI e gli esiti sono simulati. Serve a provare il servizio e le integrazioni.
+- **Modalità live**: i documenti sono destinati alla trasmissione reale allo SdI, con uno dei canali descritti nella sezione 2.2.
 
 ### 2.2 Canali di trasmissione
 
-In modalità live le fatture possono essere trasmesse al SdI in due modi:
+In modalità live le fatture possono essere trasmesse allo SdI in due modi:
 
-1. **Manuale**: scarichi il file XML della fattura finalizzata e lo invii tu al SdI (per esempio dal portale dell'Agenzia delle Entrate), poi importi la ricevuta in OpenFatture.
+1. **Manuale**: scarichi il file XML della fattura finalizzata e lo invii tu allo SdI (per esempio dal portale dell'Agenzia delle Entrate), poi importi la ricevuta in OpenFatture.
 2. **Tramite intermediario accreditato**: Aruba PEC S.p.A. trasmette le fatture solo se attivi questo canale. Il canale è disattivato per impostazione predefinita e non è disponibile nella fase pilota attuale, salvo diversa indicazione nel prodotto.
 
-Il SdI è un sistema dell'Agenzia delle Entrate: la sua disponibilità e i suoi tempi di risposta non dipendono da noi.
+Lo SdI è un sistema dell'Agenzia delle Entrate: la sua disponibilità e i suoi tempi di risposta non dipendono da noi.
 
 ### 2.3 Nessuna consulenza fiscale
 
@@ -72,7 +72,7 @@ Se scopri una vulnerabilità, segnalala come indicato in [security.txt](/.well-k
 - Il [DPA](/dpa) è parte integrante di questi termini e disciplina il trattamento di questi dati di terzi.
 - Ti impegni a trattare i dati di terzi in modo lecito e a informare gli interessati come richiesto dalla legge.
 - Non inserire categorie particolari di dati (art. 9 GDPR) né dati relativi a condanne penali e reati (art. 10 GDPR), salvo che sia lecito e strettamente necessario.
-- L'Agenzia delle Entrate, che riceve tramite il SdI le fatture trasmesse, è destinataria per legge e titolare autonomo del trattamento, non nostra responsabile.
+- L'Agenzia delle Entrate, che riceve tramite lo SdI le fatture trasmesse, è destinataria per legge e titolare autonomo del trattamento, non nostra responsabile.
 - I dati sono memorizzati nella regione AWS eu-south-1 (Milano, Italia). Non usiamo i dati per marketing, profilazione o pubblicità e non li vendiamo.
 
 ## 7. I tuoi dati ed esportazione
@@ -87,7 +87,7 @@ Una fattura finalizzata non si modifica: si corregge con una nota di credito. Pu
 
 Durante la fase pilota non garantiamo livelli di servizio (SLA) né una disponibilità minima. Il servizio può essere interrotto o rallentato per manutenzione, aggiornamenti, interventi di sicurezza o guasti, anche dei fornitori dell'infrastruttura. Quando possibile, annunciamo in anticipo le manutenzioni programmate. Lo stato del servizio è pubblicato nella [pagina di stato](/status).
 
-Non attendere l'ultimo momento per le scadenze fiscali: tieni conto di possibili interruzioni del servizio, del SdI o, se lo usi, dell'intermediario.
+Non attendere l'ultimo momento per le scadenze fiscali: tieni conto di possibili interruzioni del servizio, dello SdI o, se lo usi, dell'intermediario.
 
 ## 9. Proprietà intellettuale
 
@@ -99,7 +99,7 @@ Rispondiamo dei danni causati da un nostro inadempimento secondo la legge, con i
 
 - Nessuna clausola di questi termini esclude o limita la nostra responsabilità per dolo o colpa grave, né per la violazione di obblighi derivanti da norme di ordine pubblico (art. 1229 c.c.), né i diritti degli interessati previsti dall'art. 82 GDPR.
 - Per colpa lieve rispondiamo solo dei danni diretti e prevedibili al momento della conclusione del contratto, e non del mancato guadagno né dei danni indiretti.
-- Salvo dolo o colpa grave, non rispondiamo del contenuto e della correttezza fiscale dei tuoi documenti (sezione 2.3), delle scelte che fai sulle impostazioni fiscali proposte, della disponibilità del SdI o dell'intermediario, né delle interruzioni del servizio durante la fase pilota (sezione 8).
+- Salvo dolo o colpa grave, non rispondiamo del contenuto e della correttezza fiscale dei tuoi documenti (sezione 2.3), delle scelte che fai sulle impostazioni fiscali proposte, della disponibilità dello SdI o dell'intermediario, né delle interruzioni del servizio durante la fase pilota (sezione 8).
 
 Rispondi verso di noi, secondo la legge, dei danni causati da una tua violazione di questi termini.
 
@@ -132,7 +132,7 @@ Quando l'account viene chiuso, per tua scelta o per nostra iniziativa:
 - prima della chiusura puoi esportare tutti i tuoi dati;
 - l'azienda viene bloccata e non può più essere usata;
 - i dati non fiscali (sessioni, chiavi API, webhook, documenti non finalizzati, prodotti, dati di test) sono cancellati dopo 30 giorni;
-- gli originali fiscali live (gli XML trasmessi al SdI), le relative ricevute del SdI e le fatture ricevute sono conservati per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se ce lo chiedi per iscritto perché gli accertamenti relativi a quel periodo non sono ancora definitivi, in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata, salvo che tu ci chieda per iscritto di cancellarli prima, dopo averli esportati: in tal caso la loro conservazione resta a tuo carico;
+- gli originali fiscali live (gli XML trasmessi allo SdI), le relative ricevute dello SdI e le fatture ricevute sono conservati per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata, salvo che tu ci chieda per iscritto di cancellarli prima: ti consigliamo di esportarli in anticipo, perché da quel momento la loro conservazione resta a tuo carico;
 - l'utente di accesso (indirizzo email e dati di accesso) viene cancellato;
 - i dati cancellati scompaiono dalle copie di backup entro circa 90 giorni.
 

@@ -40,7 +40,7 @@ We do no marketing and no profiling, we do not sell data and we show no advertis
 | --- | --- | --- | --- |
 | Creating and managing your account: sign-up (with an invite code while sign-up is by invitation), email verification, sign-in, two-factor authentication, service emails such as verification and sign-in codes | Account | Performance of the contract and pre-contractual steps: art. 6(1)(b) GDPR | For the life of the account; at closure we delete the sign-in user (email and sign-in data); invite codes are deleted 30 days after they expire |
 | Providing the service: using your data as the issuer in the invoices and other documents you prepare with OpenFatture | Company and fiscal profile | Performance of the contract: art. 6(1)(b) GDPR | For the life of the account; after closure, only as contained in the fiscal originals (next row) |
-| Keeping live fiscal originals (the XML sent to the SdI), SdI receipts and received invoices, also after the account is closed | Your data as issuer or recipient contained in these documents | Art. 6(1)(b) GDPR, also after the account is closed: the [terms](/termini) commit us to keep them for the period the law requires you to keep them (section 11.4 of the terms) | At least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if you ask us in writing because the assessments for that period are not yet final; archive with an 11-year retention lock, then deletion by a scheduled procedure; earlier deletion if you ask us for it in writing after exporting them |
+| Keeping live fiscal originals (the XML sent to the SdI), SdI receipts and received invoices, also after the account is closed | Your data as issuer or recipient contained in these documents | Art. 6(1)(b) GDPR, also after the account is closed: the [terms](/termini) commit us to keep them for the period the law requires you to keep them (section 11.4 of the terms) | At least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973); archive with an 11-year retention lock, then deletion by a scheduled procedure; earlier deletion if you ask us for it in writing (we recommend exporting them beforehand) |
 | Recording your acceptances of the terms, your specific approvals of the clauses listed in section 15 of the terms (arts. 1341 and 1342 c.c.) and your acknowledgments of this notice | Acceptances | Legitimate interest: art. 6(1)(f) GDPR | For the life of the account and then 10 years (ordinary limitation period, art. 2946 c.c.) |
 | Protecting the service, preventing abuse and diagnosing faults | Technical data | Legitimate interest: art. 6(1)(f) GDPR | Request logs: 30 days; security events: for as long as needed to handle them |
 | Keeping audit records of security-relevant actions and of the actions of our operators | The data that identify the recorded action and who performed it | Legitimate interest: art. 6(1)(f) GDPR | 11 years |
@@ -65,7 +65,7 @@ You can object to this processing at any time (see "Your rights").
 - The email address is required to create the account and sign in: without it we cannot provide the service. The name and two-factor authentication are optional.
 - While sign-up is by invitation (the pilot), signing up needs an invite code or an activation link.
 - The profile data that FatturaPA requires for the issuer are needed to issue electronic invoices: without them you cannot issue invoices with the service.
-- Accepting the terms and acknowledging this notice is required to use the service.
+- Accepting the terms, specifically approving the clauses listed in their section 15 and acknowledging this notice is required to sign up and use the service.
 - Technical data are processed automatically when you use the website and the API: without them the service cannot work.
 
 Providing your data is a contractual requirement, not a legal obligation towards us. The fiscal obligations to issue, send and keep invoices remain yours.
@@ -88,7 +88,7 @@ For any transfer outside the EEA by AWS, the European Commission's standard cont
 ## Retention: details
 
 - **Account closure**: before closing you can export everything; the company is locked; non-fiscal data (sessions, API keys, webhooks, drafts, products, test data) is deleted after 30 days; fiscal records are kept until the end of their retention period and then deleted by a scheduled procedure; the sign-in user (email and sign-in data) is deleted.
-- **Live fiscal originals** (the XML sent to the SdI, SdI receipts, received invoices): at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if you ask us in writing because the assessments for that period are not yet final; we keep them in an archive with an 11-year retention lock and then delete them by a scheduled procedure, unless you ask us in writing to delete them earlier, after exporting them (section 11.4 of the terms).
+- **Live fiscal originals** (the XML sent to the SdI, SdI receipts, received invoices): at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973); we keep them in an archive with an 11-year retention lock and then delete them by a scheduled procedure, unless you ask us in writing to delete them earlier (section 11.4 of the terms); we recommend exporting them beforehand.
 - **Test-mode data, drafts, previews, voided documents and finalized documents never sent**: not locked; we delete them under lifecycle rules or when the account is closed.
 - **Backups**: point-in-time recovery over a rolling 35-day window, and table exports deleted after about 90 days. Data deleted from the service disappears from backups within about 90 days.
 
@@ -133,7 +133,7 @@ You exercise many rights directly in the app: you can export your data at any ti
 
 - Access to fiscal documents is provided through the export.
 - A finalized invoice is not edited: it is corrected with a credit note (nota di credito).
-- Fiscal originals (the XML sent to the SdI, SdI receipts, received invoices) are not erased before the end of the legal retention period, unless the law requires it or you ask us in writing to delete them earlier, after exporting them, under the [terms](/termini) and, for third-party data, the [data processing agreement](/dpa); in that case we delete them through a documented, audited procedure.
+- Fiscal originals (the XML sent to the SdI, SdI receipts, received invoices) are not erased before the end of the legal retention period, unless the law requires it or you ask us in writing to delete them earlier (we recommend exporting them beforehand), under the [terms](/termini) and, for third-party data, the [data processing agreement](/dpa); in that case we delete them through a documented, audited procedure.
 - For the data of your customers, suppliers and team members you are the controller: their requests must be addressed to you.
 
 ### Complaint

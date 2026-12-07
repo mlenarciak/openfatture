@@ -12,13 +12,16 @@ const api = `http://127.0.0.1:${Number(process.env.API_PORT || 3001)}`;
 const docs = `http://127.0.0.1:${Number(process.env.DOCS_PORT || 4321)}`;
 
 /**
- * The legal texts of the repository's legal/ directory (PR-24) at `/legal/<document>.<locale>.md`: served by the dev
- * server and emitted into the build as plain files, so they are fetched on the legal pages only and never enter the
- * JavaScript bundle. Their versions and the controller come from legal/legal.json, which the app imports.
+ * The legal texts of the repository's legal/ directory (PR-24) at `/legal/<version>/<document>.<locale>.md`: served by
+ * the dev server and emitted into the build as plain files, so they are fetched on the legal pages only and never
+ * enter the JavaScript bundle. Their versions and the controller come from legal/legal.json, which the app imports; the
+ * version in the path binds a text to the version the page shows, so a tab opened before a deploy never labels a new
+ * text with the old version.
  */
 function legalTexts(): Plugin {
   const directory = fileURLToPath(new URL('../../legal', import.meta.url));
-  const texts = () => readdirSync(directory).filter(name => /^[a-z]+\.(?:it|en)\.md$/.test(name));
+  const version = (name: string) => (JSON.parse(readFileSync(path.join(directory, 'legal.json'), 'utf8')) as { documents: Record<string, { version: string }> }).documents[name.split('.')[0]!]?.version;
+  const texts = () => readdirSync(directory).filter(name => /^[a-z]+\.(?:it|en)\.md$/.test(name)).map(name => `${version(name)}/${name}`);
   return {
     name: 'openfatture-legal-texts',
     configureServer(server) {
@@ -31,11 +34,11 @@ function legalTexts(): Plugin {
         const name = (request.url ?? '').split('?')[0]!.slice(1);
         if (!texts().includes(name)) return next();
         response.setHeader('Content-Type', 'text/markdown; charset=utf-8');
-        response.end(readFileSync(path.join(directory, name)));
+        response.end(readFileSync(path.join(directory, name.split('/')[1]!)));
       });
     },
     generateBundle() {
-      for (const name of texts()) this.emitFile({ type: 'asset', fileName: `legal/${name}`, source: readFileSync(path.join(directory, name), 'utf8') });
+      for (const name of texts()) this.emitFile({ type: 'asset', fileName: `legal/${name}`, source: readFileSync(path.join(directory, name.split('/')[1]!), 'utf8') });
     },
   };
 }

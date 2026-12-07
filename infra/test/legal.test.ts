@@ -70,12 +70,23 @@ test('a version already on the base branch keeps its text (CI: npm run legal:ver
   // A new digest under the same version passes the digest test, but not the comparison with the base.
   const sameVersion = readyLegal((_, directory) => { writeFileSync(path.join(directory, 'dpa.en.md'), `${readFileSync(path.join(directory, 'dpa.en.md'), 'utf8')}\nOne more clause.\n`); });
   assert.deepEqual(legalDigestProblems(sameVersion), []);
-  assert.deepEqual(changedPublishedVersions(base, sameVersion), ['legal/dpa: version 2026-12-07 is already published with a different text or controller; give the change a new version (legal/README.md)']);
-  const newVersion = readyLegal((manifest, directory) => {
+  assert.deepEqual(changedPublishedVersions(base, sameVersion), [
+    'legal/dpa: version 2026-12-07 is already published with a different text or controller; give the change a later version (legal/README.md)',
+    'legal/dpa: the DPA changes but the terms keep version 2026-12-07; give the terms a later version, so that accepting them covers the new DPA',
+  ]);
+  const edited = (dpa: string, terms: string) => readyLegal((manifest, directory) => {
     writeFileSync(path.join(directory, 'dpa.en.md'), `${readFileSync(path.join(directory, 'dpa.en.md'), 'utf8')}\nOne more clause.\n`);
-    manifest.documents.dpa.version = '2026-12-09'; manifest.documents.terms.version = '2026-12-09';
+    manifest.documents.dpa.version = dpa; manifest.documents.terms.version = terms;
   });
+  const newVersion = edited('2026-12-09', '2026-12-09');
   assert.deepEqual(changedPublishedVersions(base, newVersion), []);
+  // A back-dated version may be one users already accepted for another text; a DPA alone is not accepted by anyone.
+  assert.deepEqual(changedPublishedVersions(base, edited('2026-12-01', '2026-12-09')), ['legal/dpa: version 2026-12-01 is older than the published 2026-12-07; a version never moves back (legal/README.md)']);
+  assert.deepEqual(changedPublishedVersions(newVersion, edited('2026-12-09', '2026-12-07')), ['legal/terms: version 2026-12-07 is older than the published 2026-12-09; a version never moves back (legal/README.md)']);
+  assert.deepEqual(changedPublishedVersions(base, readyLegal((manifest, directory) => {
+    writeFileSync(path.join(directory, 'dpa.en.md'), `${readFileSync(path.join(directory, 'dpa.en.md'), 'utf8')}\nOne more clause.\n`);
+    manifest.documents.dpa.version = '2026-12-08';
+  })), ['legal/dpa: the DPA changes but the terms keep version 2026-12-07; give the terms a later version, so that accepting them covers the new DPA']);
   assert.deepEqual(futureLegalVersions('2026-12-08', newVersion), ['legal/terms: version 2026-12-09 is after today (2026-12-08); deploy it on that date, or date it today', 'legal/dpa: version 2026-12-09 is after today (2026-12-08); deploy it on that date, or date it today']);
   assert.deepEqual(futureLegalVersions('2026-12-09', newVersion), []);
   assert.deepEqual(futureLegalVersions(), [], 'the committed versions are not in the future');
