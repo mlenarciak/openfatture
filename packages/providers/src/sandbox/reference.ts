@@ -88,9 +88,9 @@ export function sandboxReference() {
     clock: {
       description: t('Ogni azienda ha un orologio della sandbox che va solo avanti, al massimo di 10 anni. I ritardi e SL00000 lo seguono.', 'Each company has a sandbox clock that only moves forward, at most 10 years ahead. Delays and SL00000 follow it.'),
       max_ahead: 'P3653D',
-      moves: { by: t('Una durata ISO 8601, per esempio P15D.', 'An ISO 8601 duration, for example P15D.'), to: t('Un istante RFC 3339 con fuso, per esempio 2027-01-16T09:00:00+01:00.', 'An RFC 3339 instant with an offset, for example 2027-01-16T09:00:00+01:00.') },
+      moves: { by: t('Una durata ISO 8601 in settimane, giorni, ore, minuti o secondi (senza anni né mesi), per esempio P15D.', 'An ISO 8601 duration in weeks, days, hours, minutes or seconds (no years or months), for example P15D.'), to: t('Un istante RFC 3339 con fuso, per esempio 2027-01-16T09:00:00+01:00.', 'An RFC 3339 instant with an offset, for example 2027-01-16T09:00:00+01:00.') },
       errors: [
-        { reason: 'invalid_duration', message: t('Non è una durata ISO 8601.', 'Not an ISO 8601 duration.') },
+        { reason: 'invalid_duration', message: t('Non è una durata ISO 8601 in settimane, giorni, ore, minuti o secondi.', 'Not an ISO 8601 duration in weeks, days, hours, minutes or seconds.') },
         { reason: 'invalid_instant', message: t('Non è un istante RFC 3339 con una data reale.', 'Not an RFC 3339 instant with a real date.') },
         { reason: 'backwards', message: t('L\'orologio della sandbox va solo avanti.', 'The sandbox clock only moves forward.') },
         { reason: 'too_far', message: t('L\'orologio della sandbox va al massimo 10 anni avanti.', 'The sandbox clock goes at most 10 years ahead.') },

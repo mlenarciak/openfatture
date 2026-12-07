@@ -66,7 +66,7 @@ export interface SandboxRegistry {
   /**
    * Records the attempt's answer and, for a file SdI accepted, its invoice, in one atomic write. Resolves `false`,
    * recording nothing, when the invoices held for that supplier and number moved past `version` (another file was
-   * decided first): look again. An attempt that already has an answer keeps it.
+   * decided first): look again. An attempt that already has an answer keeps it, and the call resolves `true`.
    */
   record(company: string, entry: { readonly idempotency_key: string; readonly answer: SandboxAnswer; readonly invoice?: HeldInvoice; readonly version: number }): Promise<boolean>;
 }

@@ -323,8 +323,8 @@
     "max_ahead": "P3653D",
     "moves": {
       "by": {
-        "it": "Una durata ISO 8601, per esempio P15D.",
-        "en": "An ISO 8601 duration, for example P15D."
+        "it": "Una durata ISO 8601 in settimane, giorni, ore, minuti o secondi (senza anni né mesi), per esempio P15D.",
+        "en": "An ISO 8601 duration in weeks, days, hours, minutes or seconds (no years or months), for example P15D."
       },
       "to": {
         "it": "Un istante RFC 3339 con fuso, per esempio 2027-01-16T09:00:00+01:00.",
@@ -335,8 +335,8 @@
       {
         "reason": "invalid_duration",
         "message": {
-          "it": "Non è una durata ISO 8601.",
-          "en": "Not an ISO 8601 duration."
+          "it": "Non è una durata ISO 8601 in settimane, giorni, ore, minuti o secondi.",
+          "en": "Not an ISO 8601 duration in weeks, days, hours, minutes or seconds."
         }
       },
       {

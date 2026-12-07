@@ -40,7 +40,7 @@ deriveTransmission([attempt]); // { status: 'delivered', fiscal_issuance: 'issue
 ## Attempts and the derived status
 
 - Each `send` creates an attempt. The core applies the outcome of `submit()` with `applySubmitOutcome`, each event with `applyEvent` once the clock reaches its `occurred_at`, a reconcile with `applyReconcile`, and an operator choice with `applyOperatorDecision`. `nextAction(attempt, now)` tells the worker what to do next: `submit`, `wait` (until `retry_at`), `reconcile`, `await_operator`, `await_events` or `none`.
-- Every event names its file. `applyEvent` refuses, with `AttemptEventMismatchError`, an event that names no file or belongs to another one (adapter, file name, IdSdI, receipt name). A receipt whose `Hash` differs from the prepared file is kept but flagged (`hash_mismatch`, with the operator alarm, §3.7). The check is skipped for a provider that signs the file (`provider_signs`), whose receipts hash the signed `.p7m`.
+- Every event names its file. `applyEvent` refuses, with `AttemptEventMismatchError`, an event that names no file or belongs to another one (adapter, file name, IdSdI, receipt name). A receipt whose `Hash` differs from the prepared file is kept but flagged (`hash_mismatch`, with the operator alarm until the operator acknowledges it, §3.7). The check is skipped for a provider that signs the file (`provider_signs`), whose receipts hash the signed `.p7m`.
 - `deriveTransmission(attempts)` returns:
   - `status`: `submitting` (with `phase` `queued`, `in_flight` or `reconciling`), `submitted`, `delivered`, `not_delivered`, `rejected` or `transmission_failed`;
   - `fiscal_issuance`: `issued` for RC and B2B MC, `pending` while in flight, otherwise `not_issued`;
@@ -48,7 +48,7 @@ deriveTransmission([attempt]); // { status: 'delivered', fiscal_issuance: 'issue
 
   The result does not depend on the order of the attempts.
 - **An NS never overrides an RC or MC on another attempt.** An NS 00404 on a resubmission is `duplicate_of_earlier_attempt` when an earlier attempt may have reached SdI. SdI's uniqueness check ignores the files it rejected, and a file the provider refused synchronously never reached SdI. A duplicate keeps the invoice out of `rejected`.
-- **When no earlier attempt is known to be at SdI**, every earlier failed attempt that may be the original is listed in `lookup`, for one reconcile each. If none is found, the operator alarm stays on. The operator then imports the original's receipt, which `applyEvent` accepts on a failed attempt, or rules the 00404 a plain rejection (`dismiss_duplicate`). `operatorChoices(attempts)` lists the decisions the console offers at each moment. An NS 00404 on attempt 1 is an ordinary rejection: its code tells the user the number is already at SdI.
+- **When no earlier attempt is known to be at SdI**, every earlier failed attempt that may be the original is listed in `lookup`, for one reconcile each. If none is found, the operator alarm stays on. The operator then imports the original's receipt, which `applyEvent` accepts on a failed attempt, or rules the 00404 a plain rejection (`dismiss_duplicate`). `operatorChoices(attempts)` lists the decisions the console offers at each moment; `applyOperatorDecision` given the invoice's attempts accepts only those. An NS 00404 on attempt 1 is an ordinary rejection: its code tells the user the number is already at SdI.
 - **`reconciling`** (SEC-06): `unknown` and a provider `duplicate` (Aruba 0034) force one `reconcile()`. A certain match resumes the attempt, with the file name the provider assigned. A probable match waits for the operator (`confirm_candidate`, `reject_candidate`). A miss leaves the attempt `reconciling` with the operator alarm on, and it is never resubmitted automatically. The operator either resubmits the same bytes under the same key or marks the attempt failed.
 - Deferrals that waiting cannot fix (`binding_inactive`, `storage_full`, `quota_exhausted`) raise the operator alarm and wait for the operator (`resume`). A provider or auth outage without a `retry_after` waits 15 minutes (`DEFAULT_OUTAGE_WAIT_MS`).
 - SdI's outcome is final for a file. Later state changes are ignored, but notifications that do not change the state are kept. SdI evidence (an RC, say) still overrides a provider-side failure. A failure the provider reports after accepting the file (`provider_failed`, Aruba "Errore elaborazione") may have reached SdI.
@@ -58,15 +58,15 @@ deriveTransmission([attempt]); // { status: 'delivered', fiscal_issuance: 'issue
 ## The send queue and budgets
 
 - **`send` is never refused for budget: it queues** (API-06, ADR-0007).
-- **Drain order** (`queueOrder(today, allowance_days)`): priority class first, then the legal deadline (`transmissionDeadline` in `@openfatture/domain`: TD01 and TD05 within 12 days, TD24 by the 15th of the next month), then the oldest `Data`.
-  - Deadlines that can still be met come first.
-  - Deadlines that can no longer be met (today plus the adapter allowance is past them) come next, so they do not jump the line.
+- **Drain order** (`queueOrder(today)`): priority class first, then the legal deadline (`transmissionDeadline` in `@openfatture/domain`: TD01 and TD05 within 12 days, TD24 by the 15th of the next month), then the oldest `Data`.
+  - Deadlines from today on come first, earliest first. The adapter allowance is a worst case for the warnings (`late`, `at_risk`), not a reason to send an invoice due today after one due later.
+  - Deadlines already passed come next, so they do not jump the line.
   - Items with no deadline come last. A corrupt priority drains last instead of stopping the drain.
 - **Resend after an NS:** if the rejected file was sent on time, the deadline is the later of the legal one and 5 days after the rejection, as circ. 13/E/2018 allows (`rejected: { sent_on, rejected_on }`).
 - **Self-invoices** (TD17, TD18, TD19) get a deadline with PR-49, which adds them.
 - **Fair share** (`planDrain`), in three steps, linear in the queue after the sort:
   1. Items due by `due_by` go first, day by day. Within a day, companies take turns, the one served least this hour first, so what is due today never waits for what is due later.
-  2. Then, class by class, a company at 20% of the hourly budget waits while another company in the same class waits.
+  2. Then, class by class, a company at 20% of the hourly budget waits while another company in the same class waits; the class uses what is left before the next class.
   3. Budget nobody else can use now is not left idle.
 - **The estimate** (`estimateSend`) finds the item's place in the drain (`planDrain` with the worker's `drain` options; otherwise the drain order) and when every bucket a send consumes will have tokens for that many sends together. It returns `scheduled_for` and `expected_by`, which is `scheduled_for` plus the adapter allowance.
   - `at_risk` is set when a send that can be on time now would miss the legal deadline by `expected_by`. This is the only case `send` is refused (`429 sdi_deadline_at_risk`, not retryable).
@@ -122,7 +122,7 @@ The sandbox runs **the same validator as live** (`validateInvoiceXml`, with the 
   - `delay` is an ISO 8601 duration of at most `P30D`, not allowed with TF.
   - A refusal carries stable codes (`test_scenario.delay_too_long`, …) with JSON pointers, parameters and IT/EN messages. The API answers 422 with them. `assertSubmitOptions` uses the same code, `test_scenario.not_allowed_in_live`.
 - **Speed**: `instant` (the default) or `realistic`. With `realistic`, a rejection (NS) arrives 1 to 30 minutes after sending, and a delivery (RC) or non-delivery (MC) 5 minutes to 6 hours after. The delay is always the same for the same invoice.
-- **Clock**: an offset per company that only moves forward, at most 10 years ahead (`advanceSandboxClock` with an ISO 8601 `by` or an RFC 3339 `to` with a real date; `SandboxClockError` otherwise). Delays and `SL00000` run on it. The core writes a new offset only if it is not smaller than the stored one.
+- **Clock**: an offset per company that only moves forward, at most 10 years ahead (`advanceSandboxClock` with an ISO 8601 `by` in weeks, days, hours, minutes or seconds, or an RFC 3339 `to` with a real date; `SandboxClockError` otherwise). Delays and `SL00000` run on it. The core writes a new offset only if it is not smaller than the stored one.
 - **Receipts**: B2B `MessaggiFatturaTypes_v1.0`, schema-valid.
   - `Hash` is the SHA-256 of the transmitted file, and timestamps are in Europe/Rome.
   - The IdSdI is 12 digits from SHA-256 of `invoiceId:attempt`.

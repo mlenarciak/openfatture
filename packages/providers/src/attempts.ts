@@ -55,6 +55,8 @@ export interface TransmissionAttempt {
   readonly provider_signs?: boolean;
   /** A receipt's `Hash` differs from the prepared file (§3.7): shown to the user, with an operator alarm. */
   readonly hash_mismatch?: boolean;
+  /** The operator has looked into the hash mismatch: it stays shown, the alarm goes. */
+  readonly hash_mismatch_acknowledged?: boolean;
   /** The prepared bytes (their sha256 is in the ref); set before the first submit. */
   readonly prepared?: ArtifactRef;
   readonly file_name?: string;
@@ -173,12 +175,17 @@ export type OperatorDecision =
   /** An NS 00404 classified as a duplicate is a plain rejection (the earlier attempt never reached SdI). */
   | 'dismiss_duplicate'
   /** A send deferred for a reason only a person can fix (`binding_inactive`, `storage_full`, `quota_exhausted`): try again. */
-  | 'resume';
+  | 'resume'
+  /** The operator has looked into a receipt hash mismatch: it stays shown, the alarm goes. */
+  | 'acknowledge_hash_mismatch';
 
-
-/** The operator's choice (console, SEC-06). */
-export function applyOperatorDecision(attempt: TransmissionAttempt, decision: OperatorDecision, now: Date): TransmissionAttempt {
+/**
+ * The operator's choice (console, SEC-06). Pass the invoice's `attempts` to accept only what `operatorChoices` offers
+ * now, as the console endpoint must; without them only the attempt's own state is checked.
+ */
+export function applyOperatorDecision(attempt: TransmissionAttempt, decision: OperatorDecision, now: Date, attempts?: readonly TransmissionAttempt[]): TransmissionAttempt {
   const refuse = () => new AttemptTransitionError(attempt.state, decision);
+  if (attempts && !operatorChoices(attempts).some(choice => choice.attempt === attempt.number && choice.decisions.includes(decision))) throw refuse();
   switch (decision) {
     case 'resubmit_same_bytes':
     case 'mark_failed':
@@ -200,6 +207,9 @@ export function applyOperatorDecision(attempt: TransmissionAttempt, decision: Op
     case 'resume':
       if (attempt.state !== 'queued' || !attempt.defer_reason || !OPERATOR_DEFERRALS.has(attempt.defer_reason)) throw refuse();
       return touch(attempt, now, { defer_reason: undefined, retry_at: undefined, operator_alarm: false });
+    case 'acknowledge_hash_mismatch':
+      if (!attempt.hash_mismatch) throw refuse();
+      return touch(attempt, now, { hash_mismatch_acknowledged: true });
   }
 }
 
@@ -225,6 +235,7 @@ function assertBelongs(attempt: TransmissionAttempt, event: ProviderEvent): void
   const fail = (field: AttemptEventMismatchError['field']) => { throw new AttemptEventMismatchError(field, event.dedupe_key); };
   if (event.adapter !== attempt.adapter || event.ref.adapter !== attempt.adapter) fail('adapter');
   const fileName = event.ref.file_name;
+  // An attempt whose submit outcome is unknown has no file name yet: the core routes the provider's event to it.
   if (!fileName || (attempt.file_name !== undefined && fileName !== attempt.file_name)) fail('file_name');
   const ids = [event.ref.sdi_id, event.type === 'outbound.message' ? event.message.sdi_id : undefined].filter((id): id is string => id !== undefined);
   if (ids.some(id => !/^\d{1,20}$/.test(id)) || new Set(ids).size > 1 || (attempt.sdi_id && ids.some(id => id !== attempt.sdi_id))) fail('sdi_id');
@@ -346,13 +357,14 @@ export function deriveTransmission(attempts: readonly TransmissionAttempt[]): De
   // Every original a duplicate may point at was looked up without a certain answer: the operator decides.
   const unresolved = unknown.some(originals => originals.length > 0 && originals.every(lookedUp));
   const hash_mismatch = attempts.some(attempt => attempt.hash_mismatch === true);
+  const unacknowledged = attempts.some(attempt => attempt.hash_mismatch === true && !attempt.hash_mismatch_acknowledged);
   const duplicate = isDuplicate.has(best.number);
   const status = duplicate ? 'submitting' : STATUS[best.state];
   const phase = duplicate ? 'reconciling' : status === 'submitting' ? (best.state as 'queued' | 'in_flight' | 'reconciling') : undefined;
   const fiscal_issuance: FiscalIssuance = status === 'delivered' || status === 'not_delivered' ? 'issued' : status === 'submitting' || status === 'submitted' ? 'pending' : 'not_issued';
   return {
     status, ...(phase ? { phase } : {}), fiscal_issuance, best_attempt: best.number, duplicates, lookup,
-    operator_alarm: unresolved || hash_mismatch || attempts.some(attempt => attempt.operator_alarm), hash_mismatch,
+    operator_alarm: unresolved || unacknowledged || attempts.some(attempt => attempt.operator_alarm), hash_mismatch,
     ...(best.sdi_id ? { sdi_id: best.sdi_id } : {}), ...(best.delivered_at ? { delivered_at: best.delivered_at } : {}), ...(best.available_at ? { available_at: best.available_at } : {}),
     ...(status === 'rejected' && best.errors ? { errors: best.errors } : {}), ...(status === 'transmission_failed' && best.issues ? { issues: best.issues } : {}),
   };
@@ -371,6 +383,7 @@ export function operatorChoices(attempts: readonly TransmissionAttempt[]): reado
     if (attempt.candidate) decisions.push('confirm_candidate', 'reject_candidate');
     else if (attempt.state === 'reconciling' && attempt.operator_alarm) decisions.push('resubmit_same_bytes', 'mark_failed');
     if (attempt.state === 'queued' && attempt.defer_reason && OPERATOR_DEFERRALS.has(attempt.defer_reason)) decisions.push('resume');
+    if (attempt.hash_mismatch && !attempt.hash_mismatch_acknowledged) decisions.push('acknowledge_hash_mismatch');
     if (derived.duplicates.some(entry => entry.attempt === attempt.number)) {
       const originals = unknownOriginals(attempt.number, attempts);
       if (originals.length > 0 && originals.every(original => original.lookup_missed)) decisions.push('dismiss_duplicate');

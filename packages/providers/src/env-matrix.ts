@@ -103,7 +103,8 @@ export function assertArubaEndpoints(input: { readonly stage: Stage; readonly mo
   const authHost = new URL(input.auth).hostname.toLowerCase();
   if (authHost !== hosts.auth) throw new EnvironmentMatrixError('not_allowed', `auth role: ${authHost}`);
   const wsKind = assertEnvironment({ stage: input.stage, mode: input.mode, host: input.ws, ...(input.flags ? { flags: input.flags } : {}) });
+  if (wsKind !== kind) throw new EnvironmentMatrixError('not_allowed', `ws role: ${wsKind}`);
   const wsHost = new URL(input.ws).hostname.toLowerCase();
-  if (wsKind !== kind || wsHost !== hosts.ws) throw new EnvironmentMatrixError('not_allowed', `ws role: ${wsHost}`);
+  if (wsHost !== hosts.ws) throw new EnvironmentMatrixError('not_allowed', `ws role: ${wsHost}`);
   return kind;
 }

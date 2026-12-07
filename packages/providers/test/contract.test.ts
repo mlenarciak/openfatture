@@ -66,6 +66,7 @@ describe('the environment matrix (SEC-07)', () => {
     expect(assertArubaEndpoints({ stage: 'ci', mode: 'live', auth, ws: DEMO })).toBe('aruba_demo');
     expect(reasonOf(() => assertArubaEndpoints({ stage: 'ci', mode: 'live', auth: DEMO, ws: auth }))[0]).toBe('not_allowed');
     expect(reasonOf(() => assertArubaEndpoints({ stage: 'prod', mode: 'live', auth: `https://${ARUBA_HOSTS.production.auth}/`, ws: DEMO, flags: { aruba_enabled: true } }))[0]).toBe('not_allowed');
+    expect(reasonOf(() => assertArubaEndpoints({ stage: 'prod', mode: 'live', auth: `https://${ARUBA_HOSTS.production.auth}/`, ws: 'manual', flags: { aruba_enabled: true } }))[0]).toBe('not_allowed');
   });
 });
 

@@ -351,6 +351,7 @@ describe('test_scenario and the sandbox clock', () => {
     expect(() => sandboxNow({ offset_ms: Number.NaN }, real)).toThrow(SandboxClockError);
     expect(reason({ to: '+275760-09-13T00:00:00Z' })).toBe('invalid_instant');
     expect(reason({ by: '15d' })).toBe('invalid_duration');
+    expect(reason({ by: 'P1Y' })).toBe('invalid_duration');
     expect(reason({ by: 'P9999W' })).toBe('too_far');
   });
 });

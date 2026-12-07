@@ -75,10 +75,10 @@ describe('the send queue (API-06)', () => {
     expect([credit, sweep, late, td24, td01].sort(queueOrder(TODAY)).map(entry => entry.id)).toEqual(['a', 'b', 'l', 'c', 'd']);
     // A corrupt priority drains last instead of stopping the drain for everyone.
     expect([item('x', 'c', { priority: 'urgent' as never }), td01].sort(queueOrder(TODAY)).map(entry => entry.id)).toEqual(['a', 'x']);
-    // With Aruba's 2 days, a deadline the day after tomorrow can still be met; tomorrow's can no longer be.
+    // The adapter allowance (Aruba's 2 days) is for the warnings: what is due tomorrow still goes before what is due later.
     const tomorrow = item('t', 'c', { deadline: '2026-12-02' });
     const dayAfter = item('u', 'c', { deadline: '2026-12-03' });
-    expect([tomorrow, dayAfter, credit].sort(queueOrder(TODAY, 2)).map(entry => entry.id)).toEqual(['u', 't', 'c']);
+    expect([dayAfter, credit, tomorrow].sort(queueOrder(TODAY)).map(entry => entry.id)).toEqual(['t', 'u', 'c']);
   });
 
   it('gives a resend after an NS of a file sent on time 5 days from the rejection (circ. 13/E/2018)', () => {
@@ -116,8 +116,15 @@ describe('the send queue (API-06)', () => {
     const days = [...['a-0', 'a-1', 'a-2'].map(id => item(id, 'a', { deadline: '2026-12-01' })), ...['b-0', 'b-1', 'b-2'].map(id => item(id, 'b', { deadline: '2026-12-03' }))];
     expect(planDrain(days, { today: TODAY, available: 3, hourly_limit: 60, due_by: '2026-12-03' }).map(entry => entry.id)).toEqual(['a-0', 'a-1', 'a-2']);
     expect(planDrain(greedy, { today: TODAY, available: 1, hourly_limit: 60, due_by: '2026-12-02', served_last_hour: { a: 3 } }).map(entry => entry.id)).toEqual(['b-0']);
-    // Deadlines that can no longer be met (tomorrow, with Aruba's 2 days) are not due and do not jump the line.
-    expect(planDrain([item('late', 'x', { deadline: '2026-12-02' }), item('ok', 'y', { deadline: '2026-12-04' })], { today: TODAY, allowance_days: 2, available: 1, hourly_limit: 60, due_by: '2026-12-04' }).map(entry => entry.id)).toEqual(['ok']);
+    // Under a backlog, invoices due today and tomorrow go before those due later; a passed deadline does not jump the line.
+    const backlog = [...Array.from({ length: 20 }, (_, index) => item(`later-${index}`, 'z', { deadline: '2026-12-06' })), item('today', 'x', { deadline: '2026-12-01' }), item('tomorrow', 'y', { deadline: '2026-12-02' }), item('passed', 'w', { deadline: '2026-11-30' })];
+    expect(planDrain(backlog, { today: TODAY, available: 3, hourly_limit: 60, due_by: '2026-12-06' }).map(entry => entry.id)).toEqual(['today', 'tomorrow', 'later-0']);
+  });
+
+  it('lets a class use what is left by its capped companies before the next class', () => {
+    const queue = [item('a-send', 'a'), item('c-send', 'c'), item('b-backfill', 'b', { priority: 'backfill' })];
+    expect(planDrain(queue, { today: TODAY, available: 2, hourly_limit: 60, served_last_hour: { a: 40 } }).map(entry => entry.id)).toEqual(['c-send', 'a-send']);
+    expect(planDrain(queue, { today: TODAY, available: 3, hourly_limit: 60, served_last_hour: { a: 40 } }).map(entry => entry.id)).toEqual(['c-send', 'a-send', 'b-backfill']);
   });
 
   it('places a send as the drain would: a flood from one company does not put another company\'s send at risk', () => {

@@ -67,6 +67,11 @@ describe('attempt transitions and the reconciling rule (SEC-06)', () => {
     const signed = applyEvent({ ...attempt, provider_signs: true }, message('RC', 'rc', undefined, { hash: 'f'.repeat(64) }));
     expect(signed.hash_mismatch).toBeUndefined();
     expect(newAttempt({ invoice_id: 'inv_1', number: 1, adapter: 'aruba', now: NOW, provider_signs: true }).provider_signs).toBe(true);
+    // The operator acknowledges it: still shown, no alarm; and only once.
+    expect(operatorChoices([flagged])).toEqual([{ attempt: 1, decisions: ['acknowledge_hash_mismatch'] }]);
+    const acknowledged = applyOperatorDecision(flagged, 'acknowledge_hash_mismatch', NOW, [flagged]);
+    expect(deriveTransmission([acknowledged])).toMatchObject({ status: 'delivered', hash_mismatch: true, operator_alarm: false });
+    expect(() => applyOperatorDecision(acknowledged, 'acknowledge_hash_mismatch', NOW, [acknowledged])).toThrow(AttemptTransitionError);
   });
 
   it('unknown → reconcile once; a miss keeps it reconciling with an operator alarm, and it is never resubmitted automatically', () => {
@@ -177,8 +182,11 @@ describe('the NS 00404 duplicate classification', () => {
     const one = [{ ...attempts[0]!, lookup_missed: true }, attempts[1]!, attempts[2]!];
     expect(deriveTransmission(one)).toMatchObject({ lookup: [2], operator_alarm: false });
     expect(operatorChoices(one)).toEqual([]);
+    // Given the invoice's attempts, a decision the console does not offer yet is refused.
+    expect(() => applyOperatorDecision(one[2]!, 'dismiss_duplicate', NOW, one)).toThrow(AttemptTransitionError);
     const both = [one[0]!, { ...attempts[1]!, lookup_missed: true }, attempts[2]!];
     expect(deriveTransmission(both)).toMatchObject({ lookup: [], operator_alarm: true });
+    expect(applyOperatorDecision(both[2]!, 'dismiss_duplicate', NOW, both).duplicate_dismissed).toBe(true);
   });
 });
 

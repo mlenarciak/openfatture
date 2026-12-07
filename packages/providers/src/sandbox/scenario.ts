@@ -24,7 +24,7 @@ export const DURATION_PATTERN = '^P(?!$)(\\d{1,4}W)?(\\d{1,4}D)?(T(?=\\d)(\\d{1,
 /** An ISO 8601 duration of weeks, days, hours, minutes and seconds (`P2D`, `PT2H`, `P1DT30M`), in milliseconds. */
 export function parseDuration(value: string): number {
   const match = DURATION.exec(value);
-  if (!match || value === 'P' || value.endsWith('T')) throw new RangeError(`Not an ISO 8601 duration: ${value}`);
+  if (!match || value === 'P' || value.endsWith('T')) throw new RangeError(`Not an ISO 8601 duration in weeks, days, hours, minutes or seconds: ${value}`);
   const [w, d, h, m, s] = match.slice(1).map(part => Number(part ?? 0)) as [number, number, number, number, number];
   return ((((w * 7 + d) * 24 + h) * 60 + m) * 60 + s) * 1000;
 }
