@@ -12,7 +12,7 @@ export type paths = {
         put?: never;
         /**
          * Render an invoice as FatturaPA
-         * @description Derives the invoice with the issuer's regime defaults, renders it as a FatturaPA **test** file and validates the result like `POST /v1/fatturapa/validate`. An invoice that cannot be derived or rendered is `422 validation_failed`, each error pointing into the request. Test API keys and sessions only; no company needed. Nothing is stored and nothing is numbered.
+         * @description Derives the invoice with the issuer's regime defaults, renders it as a FatturaPA **test** file and validates the result like `POST /v1/fatturapa/validate`. The invoice date defaults to `send_date` and must not be after it. Any API key or session; no company needed. Nothing is stored and nothing is numbered.
          */
         post: operations["renderFatturapa"];
         delete?: never;
@@ -32,7 +32,7 @@ export type paths = {
         put?: never;
         /**
          * Validate a FatturaPA file
-         * @description Runs the checks SdI runs that need no registry: the XSD (L0), the SdI content checks (L1) and the identifier checksums (L2), each failure with its SdI code, the element, an explanation and a fix. An invalid file is a `200` with `valid: false`. Test API keys and sessions only; no company needed. The body is at most 5.5 MB (`413 payload_too_large`); the file itself at most 5 MB (00003). Nothing is stored.
+         * @description Runs the checks SdI runs that need no registry: the XSD (L0), the SdI content checks (L1) and the identifier checksums (L2), each failure with its SdI code, the element, an explanation and a fix. An invalid file is a `200` with `valid: false`. Any API key or session; no company needed. The body is at most 5,767,168 bytes (`413 payload_too_large`); the file itself at most 5 MiB (00003). Signed (`.p7m`) and ZIP files are not opened yet (`422`, `unsupported_container`). Nothing is stored.
          */
         post: operations["validateFatturapa"];
         delete?: never;
@@ -208,25 +208,32 @@ export type components = {
         FatturapaIssue: {
             /** @description The rule ID: the SdI error code it mirrors. */
             code: string;
+            /** @description The column, when the parser reports one. */
+            column?: number;
             /** @description For a schema error, what exactly is wrong. */
             detail?: string;
             /** @description The element, with the index of repeated elements. Absent for a file-level issue. */
             fatturapa_path?: string;
             /** @description How to fix it. */
             hint: string;
+            /** @description On a render, for an element no request field gives (a default, a derived line or note): its JSON Pointer in the derived invoice. */
+            invoice_pointer?: string;
             /**
              * @description `L0` the file and the XSD, `L1` the SdI-equivalent content checks, `L2` the identifier checksums.
              * @enum {string}
              */
             layer: "L0" | "L1" | "L2";
+            /** @description The line of the file, when the parser reports one. */
+            line?: number;
             /** @description What SdI checks, in the language of `Accept-Language`. */
             message: string;
-            /** @description Details: the schema, the `reason`, the line and column, the parser message with the document's values removed (`detail_raw`), the amounts compared. */
+            /** @description Details: the schema, the `reason`, the parser message with the document's values removed (`detail_raw`), the amounts compared. */
             params?: {
                 [key: string]: unknown;
             };
             /** @description On a render: the JSON Pointer of the request field the element comes from. */
             pointer?: string;
+            /** @description The SdI error code (`00200`, `00423`, …) SdI would answer with. */
             sdi_code: string;
             /**
              * Format: uri
@@ -242,6 +249,7 @@ export type components = {
          *       "validation": {
          *         "object": "fatturapa_validation",
          *         "valid": true,
+         *         "format": "FPR12",
          *         "send_date": "2026-12-07",
          *         "adapter": "sandbox",
          *         "expected_reception_date": "2026-12-07",
@@ -250,7 +258,7 @@ export type components = {
          *         "schemas": [
          *           {
          *             "schema": "fatturapa-1.2.3",
-         *             "valid": false
+         *             "valid": true
          *           }
          *         ],
          *         "issues": [],
@@ -262,9 +270,10 @@ export type components = {
          *     }
          */
         FatturapaRender: {
-            /** @description What the sanitiser changed to fit the FatturaPA character set: `’` to `'`, `€` to `EUR`, `–` to `-`. */
+            /** @description What the sanitiser changed to fit the FatturaPA character set: `’` to `'`, `€` to `EUR`, `–` to `-`. A change in a note points at the note and at `Causale`. */
             changes: {
                 fatturapa_path: string;
+                invoice_pointer?: string;
                 original: string;
                 pointer: string;
                 reason: string;
@@ -274,24 +283,47 @@ export type components = {
             object: "fatturapa_render";
             /** @description The validation of `xml`, with pointers back into the request. */
             validation: components["schemas"]["FatturapaValidation"];
-            /** @description Advisories of the derivation and the renderer. */
+            /** @description Advisories of the derivation and the renderer, such as a default the regime applied. */
             warnings: {
                 code: string;
                 fatturapa_path?: string;
+                /** @description For a default or a derived element: its JSON Pointer in the derived invoice. */
+                invoice_pointer?: string;
                 message: string;
-                /** @description JSON Pointer into the request. */
+                /** @description JSON Pointer into the request; empty when no request field gives the element (see `invoice_pointer`). */
                 pointer: string;
                 sdi_code?: string;
                 /** Format: uri */
                 source_url?: string;
             }[];
-            /** @description The FatturaPA file (FPR12, UTF-8). Always a test document: its first Causale is the test marker, and DatiTrasmissione is the neutral profile of a canonical render. */
+            /** @description The FatturaPA file (FPR12, UTF-8). Always a test document: its first Causale is the test marker, and DatiTrasmissione is the neutral profile of a canonical render. It is still a well-formed FatturaPA file; never send it. */
             xml: string;
         };
-        /** @description An invoice to derive, render as FatturaPA and validate. Nothing is stored. */
-        FatturapaRenderRequestInput: {
+        /**
+         * @description An invoice to derive, render as FatturaPA and validate. Nothing is stored.
+         * @example {
+         *       "issuer": "forfettario_professional",
+         *       "invoice": {
+         *         "customer": {
+         *           "type": "it_business",
+         *           "name": "Cliente Esempio Srl",
+         *           "vat_number": "01234567897",
+         *           "delivery": {
+         *             "recipient_code": "0000000"
+         *           }
+         *         },
+         *         "lines": [
+         *           {
+         *             "description": "Consulenza",
+         *             "unit_price": "1000.00"
+         *           }
+         *         ]
+         *       }
+         *     }
+         */
+        FatturapaRenderRequest: {
             /**
-             * @description The transmission channel, for its latency allowance; default `sandbox`. `aruba` also validates against XSD 1.2.3, the version Aruba declares.
+             * @description The transmission channel, for its latency allowance: `sandbox` (default) and `manual` 0 days, `pec` 1, `aruba` 2. `aruba` also validates against XSD 1.2.3, the version Aruba declares.
              * @enum {string}
              */
             adapter?: "sandbox" | "manual" | "aruba" | "pec";
@@ -981,15 +1013,22 @@ export type components = {
             number?: string;
             /**
              * Format: date
-             * @description The day the file is handed to the transmission channel, Europe/Rome; default today. With the channel's latency allowance it gives the expected SdI reception date, which picks the XSD (1.2.4 from 2027-01-11) and the SdI rule set, and bounds the invoice date (00403).
+             * @description The day the file is handed to the transmission channel, Europe/Rome; default today. It is the earliest day SdI can receive the file, so it bounds the invoice date (00403); with the channel's latency allowance it gives the latest (`expected_reception_date`). The file is checked against every XSD in force on either day (1.2.4 from 2027-01-11).
              * @example 2026-12-01
              */
             send_date?: string;
         };
-        /** @description A FatturaPA file to validate: exactly one of `xml` and `xml_base64`. */
-        FatturapaValidateRequestInput: {
+        /**
+         * @description A FatturaPA file to validate: exactly one of `xml` and `xml_base64`.
+         * @example {
+         *       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><p:FatturaElettronica versione=\"FPR12\" …>…</p:FatturaElettronica>",
+         *       "file_name": "IT01234567890_00001.xml",
+         *       "adapter": "sandbox"
+         *     }
+         */
+        FatturapaValidateRequest: {
             /**
-             * @description The transmission channel, for its latency allowance; default `sandbox`. `aruba` also validates against XSD 1.2.3, the version Aruba declares.
+             * @description The transmission channel, for its latency allowance: `sandbox` (default) and `manual` 0 days, `pec` 1, `aruba` 2. `aruba` also validates against XSD 1.2.3, the version Aruba declares.
              * @enum {string}
              */
             adapter?: "sandbox" | "manual" | "aruba" | "pec";
@@ -997,23 +1036,21 @@ export type components = {
             file_name?: string;
             /**
              * Format: date
-             * @description The day the file is handed to the transmission channel, Europe/Rome; default today. With the channel's latency allowance it gives the expected SdI reception date, which picks the XSD (1.2.4 from 2027-01-11) and the SdI rule set, and bounds the invoice date (00403).
+             * @description The day the file is handed to the transmission channel, Europe/Rome; default today. It is the earliest day SdI can receive the file, so it bounds the invoice date (00403); with the channel's latency allowance it gives the latest (`expected_reception_date`). The file is checked against every XSD in force on either day (1.2.4 from 2027-01-11).
              * @example 2026-12-01
              */
             send_date?: string;
             /** @description The FatturaPA file as text. Text is read as UTF-8 whatever the XML declaration says; send `xml_base64` for a file in another encoding. */
             xml?: string;
-            /**
-             * Format: base64
-             * @description The exact bytes of the file, base64-encoded: for ISO-8859-1 or Windows-1252 files, or to check the 5 MB limit (00003) byte for byte.
-             */
+            /** @description The exact bytes of the file, base64-encoded (RFC 4648; line breaks are ignored): for ISO-8859-1 or Windows-1252 files. Base64 adds a third, so within the body limit the largest file is about 4.1 MiB; send a larger UTF-8 file as `xml`. */
             xml_base64?: string;
-        };
+        } & (unknown | unknown);
         /**
          * @description The result of validating a FatturaPA file. Nothing is stored.
          * @example {
          *       "object": "fatturapa_validation",
          *       "valid": false,
+         *       "format": "FPR12",
          *       "send_date": "2026-12-07",
          *       "adapter": "sandbox",
          *       "expected_reception_date": "2026-12-07",
@@ -1034,13 +1071,12 @@ export type components = {
          *           "detail": "The value does not have the format this field requires.",
          *           "hint": "Fix the field shown; text fields accept Latin characters only (Latin-1).",
          *           "fatturapa_path": "/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione",
-         *           "source_url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Schema_VFPR12_v1.2.4.xsd",
+         *           "line": 48,
+         *           "source_url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd",
          *           "params": {
-         *             "schema": "fatturapa-1.2.4",
+         *             "schema": "fatturapa-1.2.3",
          *             "reason": "pattern",
-         *             "element": "Denominazione",
-         *             "line": 48,
-         *             "column": 0
+         *             "element": "Denominazione"
          *           }
          *         }
          *       ],
@@ -1053,35 +1089,40 @@ export type components = {
             adapter: "sandbox" | "manual" | "aruba" | "pec";
             /**
              * Format: date
-             * @description `send_date` plus the channel's latency allowance.
+             * @description The latest reception date: `send_date` plus the channel's latency allowance.
              * @example 2026-12-01
              */
             expected_reception_date: string;
             /** @description The size of the file validated (UTF-8 bytes for `xml`). */
             file_bytes: number;
+            /**
+             * @description `FPR12` an ordinary invoice, `FSM10` a simplified one (FatturaElettronicaSemplificata, XSD 1.0.3), from the root element.
+             * @enum {string}
+             */
+            format: "FPR12" | "FSM10";
             /** @description Every failed check: L0, then L1 and L2. SdI stops at the first failing layer; this list does not. */
             issues: components["schemas"]["FatturapaIssue"][];
             /** @description True when there were more issues than the 200 listed. */
             issues_truncated: boolean;
             /** @constant */
             object: "fatturapa_validation";
-            /** @description The SdI rule set in force on that date, such as `sdi-1.8.4`. */
+            /** @description The SdI rule set in force on the expected reception date, such as `sdi-1.8.4`; the checks are those of the Elenco controlli 2.1. */
             rule_set: string;
-            /** @description Each schema the file was validated against. */
+            /** @description Each schema the file was validated against: every one in force between `send_date` and `expected_reception_date`, plus any the channel declares. */
             schemas: {
                 schema: string;
                 valid: boolean;
             }[];
             /**
              * Format: date
-             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @description The earliest reception date: the bound of the invoice date (00403).
              * @example 2026-12-01
              */
             send_date: string;
             /** @description True when the file passes every schema and every check. SdI may still refuse it for what needs its registries: a reused file name (00002), a duplicate invoice (00404) or a recipient code that does not exist. */
             valid: boolean;
             /**
-             * @description The XSD in force on the expected reception date.
+             * @description The FPR12 XSD in force on the expected reception date.
              * @enum {string}
              */
             xsd_version: "1.2.3" | "1.2.4";
@@ -1140,7 +1181,7 @@ export type components = {
             code: string;
             /** @description What happened and what to do, localised by `Accept-Language`. */
             detail: string;
-            /** @description Field-level problems, when there are any. */
+            /** @description Field-level problems, when there are any. `code` is a JSON Schema check (`invalid_type`, `required`, `too_big`, …), a domain check (`invalid_vat_number`, `date.in_future`, …) or a renderer check (`render.…`). */
             errors?: {
                 code: string;
                 detail: string;
@@ -1152,6 +1193,11 @@ export type components = {
                 pointer?: string;
                 /** @description The SdI error code the rule mirrors (`00200`, `00423`, …), when it has one. */
                 sdi_code?: string;
+                /**
+                 * Format: uri
+                 * @description The official source of the fiscal rule, when the problem is one.
+                 */
+                source_url?: string;
             }[];
             /** @description The request path. Absent on problems generated by the API gateway. */
             instance?: string;
@@ -1196,19 +1242,21 @@ export type components = {
     };
     responses: never;
     parameters: {
-        /** @description Language of problem messages: `en` (default) or `it`. */
+        /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
         AcceptLanguage: string;
         /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
         OpenFattureVersion: "2026-12-01";
     };
     requestBodies: never;
     headers: {
-        /** @description Language of the problem messages in the body. */
+        /** @description Language of the localised text in the body: problem messages, and the issues and warnings of the FatturaPA tools. */
         ContentLanguage: "en" | "it";
         /** @description The API version that served the request. */
         OpenFattureVersion: string;
         /** @description The request ID (`req_…`); quote it to support. A problem generated by the API gateway itself (WAF block, throttle, unrouted path) carries the gateway request ID in `x-amzn-RequestId` and in `request_id` instead. */
         RequestId: string;
+        /** @description Seconds to wait before retrying. */
+        RetryAfter: number;
     };
     pathItems: never;
 };
@@ -1218,7 +1266,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages: `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -1228,19 +1276,70 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FatturapaRenderRequestInput"];
+                "application/json": components["schemas"]["FatturapaRenderRequest"];
             };
         };
         responses: {
             /** @description The rendered file and its validation. */
             200: {
                 headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["FatturapaRender"];
+                };
+            };
+            /** @description `payload_too_large`: the body is over 5,767,168 bytes. A body of 6,000,000 bytes or more is refused at the edge, as `application/json`. */
+            413: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: the request is malformed, or the invoice cannot be derived or rendered; each item points at the request field, with its code and, for a fiscal rule, `sdi_code`, `fatturapa_path` and `source_url`. */
+            422: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `rate_limited`: more than 30 requests a minute from this credential. Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`. */
+            429: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `service_unavailable`: every worker execution is busy. Retry after `Retry-After`. */
+            503: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
@@ -1261,7 +1360,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages: `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -1271,19 +1370,70 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FatturapaValidateRequestInput"];
+                "application/json": components["schemas"]["FatturapaValidateRequest"];
             };
         };
         responses: {
             /** @description The validation result. */
             200: {
                 headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["FatturapaValidation"];
+                };
+            };
+            /** @description `payload_too_large`: the body is over 5,767,168 bytes. A body of 6,000,000 bytes or more is refused at the edge, as `application/json`. */
+            413: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation_failed`: the request is malformed; each item points at the field. */
+            422: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `rate_limited`: more than 30 requests a minute from this credential. Wait for `Retry-After`. Past 300 requests per IP in 5 minutes the edge answers `403 request_blocked`. */
+            429: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `service_unavailable`: every worker execution is busy. Retry after `Retry-After`. */
+            503: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
@@ -1304,7 +1454,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages: `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -1343,7 +1493,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages: `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -1385,7 +1535,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages: `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];

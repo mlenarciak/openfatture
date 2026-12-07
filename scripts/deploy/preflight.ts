@@ -198,6 +198,52 @@ export function privilegedGrants(resource: CfnResource | undefined): Set<string>
   return grants;
 }
 
+/**
+ * SEC-12: the fatturapa worker parses untrusted files, so its role holds no data permission. Any Allow on it beyond
+ * its own logs and X-Ray needs the owner, and so does any grant that lets something other than the API's role invoke
+ * or change the worker (a policy statement on it or on `*`, or a resource-based permission).
+ */
+const ISOLATED_ROLE = /^FatturapaWorker(?:Service)?Role[0-9A-F]{8}$/;
+const ISOLATED_FUNCTION = /^FatturapaWorker[0-9A-F]{8}$/;
+const WORKER_INVOKER = /^ApiServiceRole[0-9A-F]{8}$/;
+const ISOLATED_ROUTINE = new Set(['logs:createlogstream', 'logs:putlogevents', 'xray:puttracesegments', 'xray:puttelemetryrecords']);
+const statementsOf = (document: unknown) => list((document as { Statement?: unknown } | undefined)?.Statement) as Array<Record<string, unknown>>;
+const refersTo = (value: unknown, pattern: RegExp): boolean => {
+  if (Array.isArray(value)) return value.some(item => refersTo(item, pattern));
+  if (!value || typeof value !== 'object') return false;
+  const object = value as Record<string, unknown>;
+  if (typeof object.Ref === 'string' && pattern.test(object.Ref)) return true;
+  if (Array.isArray(object['Fn::GetAtt']) && pattern.test(String(object['Fn::GetAtt'][0]))) return true;
+  return Object.values(object).some(item => refersTo(item, pattern));
+};
+/** The grants a resource gives to, or on, the isolated worker, as canonical strings (`isolated-role`). */
+export function isolationGrants(id: string, resource: CfnResource | undefined): Set<string> {
+  const grants = new Set<string>();
+  const properties = resource?.Properties ?? {};
+  const documents: Array<{ document: unknown; roles: unknown }> = resource?.Type === 'AWS::IAM::Role'
+    ? list(properties.Policies).map((policy: any) => ({ document: policy?.PolicyDocument, roles: { Ref: id } }))
+    : resource?.Type === 'AWS::IAM::Policy' || resource?.Type === 'AWS::IAM::ManagedPolicy' ? [{ document: properties.PolicyDocument, roles: properties.Roles }] : [];
+  for (const { document, roles } of documents) {
+    const isolated = refersTo(roles, ISOLATED_ROLE);
+    const invoker = !isolated && list(roles).length > 0 && list(roles).every(role => refersTo(role, WORKER_INVOKER));
+    for (const statement of statementsOf(document)) {
+      if (statement.Effect !== 'Allow') continue;
+      const scope = canonical({ Resource: statement.Resource, NotResource: statement.NotResource, Condition: statement.Condition });
+      if (statement.NotAction !== undefined) { if (isolated) grants.add(`NotAction ${canonical(statement.NotAction)} ${scope}`); continue; }
+      for (const action of list(statement.Action).map(String)) {
+        if (isolated && !ISOLATED_ROUTINE.has(action.toLowerCase())) grants.add(`worker role: ${action} ${scope}`);
+        const lambda = globMatches(action.split(':')[0]!.toLowerCase(), 'lambda') || action === '*';
+        const onWorker = refersTo(statement.Resource, ISOLATED_FUNCTION) || list(statement.Resource).some(element => literalShape(element) === '*' || /:function:\*|:function:\{\}/.test(literalShape(element)));
+        const routineInvoke = invoker && action === 'lambda:InvokeFunction' && refersTo(statement.Resource, ISOLATED_FUNCTION) && list(statement.Resource).every(element => refersTo(element, ISOLATED_FUNCTION));
+        if (!isolated && lambda && onWorker && !routineInvoke) grants.add(`${action} on the worker ${scope} for ${canonical(roles)}`);
+      }
+    }
+  }
+  if (resource?.Type === 'AWS::IAM::Role' && ISOLATED_ROLE.test(id)) for (const arn of list(properties.ManagedPolicyArns)) grants.add(`worker role: managed policy ${canonical(arn)}`);
+  if (resource?.Type === 'AWS::Lambda::Permission' && refersTo(properties.FunctionName, ISOLATED_FUNCTION)) grants.add(`permission ${canonical(properties)}`);
+  return grants;
+}
+
 const servicesOnly = (principal: unknown) => !!principal && typeof principal === 'object' && !Array.isArray(principal) && Object.keys(principal).length > 0 && Object.keys(principal).every(kind => kind === 'Service');
 
 /** A resource a template value points at: `local` when it is a Ref or GetAtt in the template that holds the value. */
@@ -469,6 +515,9 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         const oldData = protectedDataGrants(old, stack.name, resolver);
         const dataGrants = [...new Set([...protectedDataGrants(next, stack.name, resolver)].filter(([grant]) => !oldData.has(grant)).map(([, target]) => target))];
         if (dataGrants.length) add('owner', 'protected-data-grant', stack.name, `new grant on ${dataGrants.join('; ')}: deploy rule 4 reserves it to the owner`, id);
+        const oldIsolation = isolationGrants(id, old);
+        const isolation = [...isolationGrants(id, next)].filter(grant => !oldIsolation.has(grant));
+        if (isolation.length) add('owner', 'isolated-role', stack.name, `the fatturapa worker holds no data access and only the API invokes it (SEC-12): ${isolation.slice(0, 2).join('; ')}${isolation.length > 2 ? ` (+${isolation.length - 2} more)` : ''}`, id);
       }
     }
 

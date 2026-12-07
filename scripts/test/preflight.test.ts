@@ -224,6 +224,25 @@ test('Data changes need the owner and wait for ACTIVE indexes; GSIs deploy one a
   assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes; }, {}, withGsi)), ['data-stack']);
 });
 
+test('the fatturapa worker stays isolated: a data grant on its role, or an invoke by anything but the API, needs the owner (SEC-12)', () => {
+  const trust = { Statement: [{ Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' } }] };
+  const worker = { FatturapaWorker0312A73D: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['FatturapaWorkerRoleE5D2A7F1', 'Arn'] } } } };
+  const workerRole = (statements: unknown[]) => ({ Type: 'AWS::IAM::Role', Properties: { AssumeRolePolicyDocument: trust, Policies: [{ PolicyName: 'Worker', PolicyDocument: { Statement: statements } }] } });
+  const policy = (role: string, statements: unknown[]) => ({ Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [{ Ref: role }], PolicyDocument: { Statement: statements } } });
+  const logs = { Effect: 'Allow', Action: ['logs:CreateLogStream', 'logs:PutLogEvents'], Resource: { 'Fn::GetAtt': ['FatturapaWorkerLogs2CAA20F7', 'Arn'] } };
+  const xray = { Effect: 'Allow', Action: ['xray:PutTraceSegments', 'xray:PutTelemetryRecords'], Resource: '*' };
+  const invoke = { Effect: 'Allow', Action: 'lambda:InvokeFunction', Resource: { 'Fn::GetAtt': ['FatturapaWorker0312A73D', 'Arn'] } };
+  const routine = preflight(after => { Object.assign(after[APP].Resources!, worker, { FatturapaWorkerRoleE5D2A7F1: workerRole([logs, xray]), ApiServiceRoleDefaultPolicyB24862FE: policy('ApiServiceRole97B05F5A', [invoke]) }); });
+  assert.deepEqual(rules(routine), [], 'its own logs, X-Ray, and the API invoking it are routine');
+  const read = preflight(after => { Object.assign(after[APP].Resources!, worker, { FatturapaWorkerRoleE5D2A7F1: workerRole([logs, xray, { Effect: 'Allow', Action: 'dynamodb:GetItem', Resource: '*' }]) }); });
+  assert.deepEqual(rules(read), ['isolated-role']);
+  assert.match(read.findings[0].message, /worker role: dynamodb:GetItem/);
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { Extra: policy('FatturapaWorkerRoleE5D2A7F1', [{ Effect: 'Allow', Action: 's3:GetObject', Resource: 'arn:aws:s3:::bucket/*' }]) }); })), ['isolated-role'], 'an attached policy too');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { OpsPolicy: policy('OpsServiceRole1234ABCD', [invoke]) }); })), ['isolated-role'], 'another role invoking it');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { OpsPolicy: policy('OpsServiceRole1234ABCD', [{ Effect: 'Allow', Action: 'lambda:*', Resource: '*' }]) }); })), ['isolated-role'], 'or every function');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { Url: { Type: 'AWS::Lambda::Permission', Properties: { Action: 'lambda:InvokeFunction', FunctionName: { 'Fn::GetAtt': ['FatturapaWorker0312A73D', 'Arn'] }, Principal: 'apigateway.amazonaws.com' } } }); })), ['isolated-role'], 'or a resource-based permission');
+});
+
 test('App changes through custom resources or privileged IAM grants need the owner (Cognito settings, Data control plane)', () => {
   const role = { Type: 'AWS::IAM::Role', Properties: { AssumeRolePolicyDocument: { Statement: [{ Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' } }] }, ManagedPolicyArns: [{ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':iam::aws:policy/service-role/AWSLambdaBasicExecutionRole']] }] } };
   const policy = (actions: string[], resource: unknown = '*') => ({ Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [{ Ref: 'FnRole' }], PolicyDocument: { Statement: [{ Effect: 'Allow', Action: actions, Resource: resource }] } } });

@@ -19,7 +19,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.paths['/v1/me'].get.security).toEqual([{ session: [] }, { api_key: [] }, { api_key_basic: [] }]);
     expect(Object.keys(document.components.securitySchemes).sort()).toEqual(['api_key', 'api_key_basic', 'session']);
     expect(document.paths['/v1/meta/rules'].get.security).toEqual([]);
-    expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequestInput', 'FatturapaValidateRequestInput', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList']);
+    expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList']);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.
     expect(document.components.schemas.Problem.properties.code.enum).toBeUndefined();
     expect(Object.keys(PROBLEM_CATALOG).length).toBeGreaterThan(10);
@@ -30,11 +30,11 @@ describe('the committed /v1 OpenAPI document', () => {
       ? Object.entries(node).flatMap(([key, value]) => key === 'additionalProperties' && value === false ? [path] : closed(value, `${path}/${key}`))
       : [];
     // Request bodies stay closed (an unknown field is refused); everything a response reaches is open.
-    const requests = new Set(Object.keys(document.components.schemas).filter(name => name.endsWith('RequestInput')));
+    const requests = new Set(Object.keys(document.components.schemas).filter(name => name.endsWith('Request')));
     const responses = Object.fromEntries(Object.entries(document.components.schemas).filter(([name]) => !requests.has(name)));
     expect(closed(responses, '#/components/schemas')).toEqual([]);
     expect(closed(Object.values<any>(document.paths).flatMap(item => Object.values<any>(item).map(operation => operation.responses)), '#/paths')).toEqual([]);
-    expect(closed(document.components.schemas.FatturapaValidateRequestInput, 'request')).toEqual(['request']);
+    expect(closed(document.components.schemas.FatturapaValidateRequest, 'request')).toEqual(['request']);
     expect(document.components.schemas.RulePackList.required).toEqual(expect.arrayContaining(['object', 'data', 'has_more', 'next_cursor']));
   });
   it('reads the same under YAML 1.1 parsers (PyYAML, js-yaml 3): date-like strings are quoted', () => {

@@ -23,22 +23,29 @@ const actionsOf = (statements: any[]) => statements.flatMap(statement => [statem
 const [workerId, worker] = byPrefix('FatturapaWorker', 'AWS::Lambda::Function');
 const workerRole = worker.Properties!.Role['Fn::GetAtt'][0] as string;
 
-test('the fatturapa worker has no data access: no DynamoDB, Secrets Manager, KMS or S3 action, only logs and traces (SEC-12)', () => {
-  const actions = actionsOf(statementsOf(workerRole));
+test('the fatturapa worker has no data access: no DynamoDB, Secrets Manager, KMS or S3 action, only its own logs and traces (SEC-12)', () => {
+  const statements = statementsOf(workerRole);
+  const actions = actionsOf(statements);
   for (const service of ['dynamodb', 'secretsmanager', 'kms', 's3', 'sqs', 'ses', 'iam', 'lambda']) {
     assert.deepEqual(actions.filter(action => action.toLowerCase().startsWith(`${service}:`) || action === '*'), [], `no ${service} action`);
   }
-  assert.deepEqual([...new Set(actions)].sort(), ['xray:PutTelemetryRecords', 'xray:PutTraceSegments'], 'X-Ray tracing only');
-  const managed = JSON.stringify(app.Resources[workerRole]!.Properties!.ManagedPolicyArns);
-  assert.match(managed, /service-role\/AWSLambdaBasicExecutionRole"/);
-  assert.equal(app.Resources[workerRole]!.Properties!.ManagedPolicyArns.length, 1, 'the basic execution role (logs) and nothing else');
+  assert.deepEqual([...new Set(actions)].sort(), ['logs:CreateLogStream', 'logs:PutLogEvents', 'xray:PutTelemetryRecords', 'xray:PutTraceSegments']);
+  // No managed policy: AWSLambdaBasicExecutionRole grants logs on every log group of the account.
+  assert.equal(app.Resources[workerRole]!.Properties!.ManagedPolicyArns, undefined);
+  const [logsId] = byPrefix('FatturapaWorkerLogs', 'AWS::Logs::LogGroup');
+  for (const statement of statements) {
+    if (actionsOf([statement]).some(action => action.startsWith('logs:'))) assert.deepEqual(statement.Resource, { 'Fn::GetAtt': [logsId, 'Arn'] }, 'its own log group only');
+    else assert.deepEqual(actionsOf([statement]).sort(), ['xray:PutTelemetryRecords', 'xray:PutTraceSegments'], 'the only `*` resource is X-Ray, which has no narrower one');
+  }
   assert.doesNotMatch(JSON.stringify(worker.Properties!.Environment ?? {}), /TABLE|BUCKET|QUEUE|SECRET/i, 'no data resource is even named to it');
 });
 
-test('the worker is sized and reserved as the plan says: 1024 MB, 30 s, 20 executions, its own encrypted log group', () => {
+test('the worker is sized and reserved as the plan says: 1024 MB, 20 executions, 25 s (under the API\'s 29 s), its own encrypted log group', () => {
   const properties = worker.Properties!;
-  assert.deepEqual([properties.MemorySize, properties.Timeout, properties.ReservedConcurrentExecutions], [1024, 30, 20]);
-  assert.deepEqual(FATTURAPA_WORKER, { memorySize: 1024, timeoutSeconds: 30 });
+  assert.deepEqual([properties.MemorySize, properties.Timeout, properties.ReservedConcurrentExecutions], [1024, 25, 20]);
+  assert.deepEqual(FATTURAPA_WORKER, { memorySize: 1024, timeoutSeconds: 25 });
+  const [, api] = byPrefix('Api', 'AWS::Lambda::Function');
+  assert.ok(properties.Timeout < api.Properties!.Timeout, 'the worker gives up before its caller');
   assert.deepEqual([properties.Runtime, properties.Architectures, properties.Handler, properties.TracingConfig], ['nodejs24.x', ['arm64'], 'index.handler', { Mode: 'Active' }]);
   const [logsId, logs] = byPrefix('FatturapaWorkerLogs', 'AWS::Logs::LogGroup');
   assert.deepEqual(properties.LoggingConfig.LogGroup, { Ref: logsId });

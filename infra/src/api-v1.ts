@@ -147,7 +147,8 @@ export function publicApi(scope: Stack, props: PublicApiProps) {
  * PR-15. Blocked requests get the WAF_FILTERED edge problem (403 request_blocked).
  */
 function edgeAcl(scope: Stack, stage: string, webOrigin: string) {
-  const visibility = (metricName: string) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: `openfatture-${stage}-edge-${metricName}` });
+  // No sampled requests: WAF keeps every header of a sample for 3 hours, Authorization included (plan §5.3).
+  const visibility = (metricName: string) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: false, metricName: `openfatture-${stage}-edge-${metricName}` });
   const perIp = (limit: number, scopeDownStatement?: wafv2.CfnWebACL.StatementProperty): wafv2.CfnWebACL.StatementProperty => ({
     rateBasedStatement: { limit, evaluationWindowSec: EDGE_RATE_LIMITS.windowSeconds, aggregateKeyType: 'IP', ...(scopeDownStatement ? { scopeDownStatement } : {}) },
   });
@@ -155,7 +156,8 @@ function edgeAcl(scope: Stack, stage: string, webOrigin: string) {
   // decoded, then normalised (`.`, `..`, `//` and `\` resolved, as the Lambda adapter's URL parser would) and lower-cased,
   // so `/v1/./session` or `/v1/x/../session` cannot skip the rule. The app also refuses such paths (src/gateway.ts).
   const paths = (prefix: string): wafv2.CfnWebACL.StatementProperty => ({
-    regexMatchStatement: { regexString: `^/(${stage}/)?v1/${prefix}`, fieldToMatch: { uriPath: {} }, textTransformations: SESSION_PATH_TRANSFORMATIONS.map((type, priority) => ({ priority, type })) },
+    // No group: AWS WAF's regex syntax has no capturing subexpressions.
+    regexMatchStatement: { regexString: `^/v1/${prefix}|^/${stage}/v1/${prefix}`, fieldToMatch: { uriPath: {} }, textTransformations: SESSION_PATH_TRANSFORMATIONS.map((type, priority) => ({ priority, type })) },
   });
   const header = (name: string, value: string) => ({ name, value });
   const tooLarge: wafv2.CfnWebACL.RuleActionProperty = { block: { customResponse: {

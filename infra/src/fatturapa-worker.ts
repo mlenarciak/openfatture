@@ -3,8 +3,11 @@ import { AssetHashType, DockerImage, Duration, RemovalPolicy, type Stack, aws_ia
 import { bundleWorker, WORKER_ENTRY, WORKER_HANDLER } from '../../apps/fatturapa-worker/src/bundle.js';
 import { RESERVED_CONCURRENCY } from './operations.js';
 
-/** The fatturapa worker's size (plan PR-20): libxml2 WebAssembly validation of files up to 5 MB within 30 seconds. */
-export const FATTURAPA_WORKER = { memorySize: 1024, timeoutSeconds: 30 } as const;
+/**
+ * The fatturapa worker's size (plan PR-20: 1024 MB; 30 s, shortened to 25 s): its only caller, the API, answers
+ * within API Gateway's 29 s, so a worker that ran longer would hold one of its 20 executions for nobody.
+ */
+export const FATTURAPA_WORKER = { memorySize: 1024, timeoutSeconds: 25 } as const;
 
 export interface FatturapaWorkerProps {
   encryptionKey: kms.IKey;
@@ -16,8 +19,9 @@ export interface FatturapaWorkerProps {
 
 /**
  * The fatturapa worker (plan §3.7, §4.1, §5.1, SEC-12): the Lambda that parses and validates untrusted FatturaPA
- * bytes. Its role has **no data permission at all**: no DynamoDB, no Secrets Manager, no KMS, no S3, only the logs
- * and traces of its basic execution role, so a parser bug cannot reach a tenant's data. The operations that will
+ * bytes. Its role has **no data permission at all**: no DynamoDB, no Secrets Manager, no KMS, no S3, and no managed
+ * policy (whose logs grant is on every log group): it writes to its own log group and to X-Ray, nothing else, so a
+ * parser bug cannot reach a tenant's data. Preflight's `isolated-role` rule keeps it so (owner for any other grant). The operations that will
  * read or write `Workspace` (PR-23, PR-38, PR-42) add their own prefix-scoped grant, which also needs the DataKey and
  * so the owner (deploy rule 4). The caller passes everything in the invoke payload.
  */
@@ -30,7 +34,10 @@ export function fatturapaWorker(scope: Stack, props: FatturapaWorkerProps): lamb
     assetHashType: AssetHashType.OUTPUT,
     bundling: { image: DockerImage.fromRegistry('local-bundling-only'), local: { tryBundle: outputDir => { bundleWorker(outputDir); return true; } } },
   });
+  const role = new iam.Role(scope, 'FatturapaWorkerRole', { assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'), description: 'The fatturapa worker: its own logs and X-Ray only (SEC-12)' });
+  logGroup.grantWrite(role);
   const worker = new lambda.Function(scope, 'FatturapaWorker', {
+    role,
     description: 'OpenFatture fatturapa worker: FatturaPA XSD and SdI-equivalent validation and render checks, with no data access (SEC-12)',
     runtime: lambda.Runtime.NODEJS_24_X, architecture: lambda.Architecture.ARM_64, handler: WORKER_HANDLER, code,
     memorySize: FATTURAPA_WORKER.memorySize, timeout: Duration.seconds(FATTURAPA_WORKER.timeoutSeconds), logGroup,

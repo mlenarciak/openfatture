@@ -18,7 +18,9 @@ Una richiesta malformata riceve `{ ok: false, error: 'invalid_request' }`. Il co
 
 ## Limiti
 
-1024 MB, 30 secondi, 20 esecuzioni concorrenti riservate (piano §4.9). Un'invocazione sincrona porta al massimo 6 MB per direzione: l'API inoltra il file nella codifica in cui l'ha ricevuto (quindi la richiesta non supera mai il suo stesso evento) e un report elenca al massimo 200 problemi.
+1024 MB, 25 secondi, 20 esecuzioni concorrenti riservate (piano §4.9; i 30 s del piano sono ridotti perché il worker si fermi prima del suo chiamante, che API Gateway interrompe a 29 s). Un'invocazione sincrona porta al massimo 6 MB per direzione: l'API inoltra il file nella codifica in cui l'ha ricevuto (quindi la richiesta non supera mai il suo stesso evento) e un report elenca al massimo 200 problemi. libxml2 conserva solo i primi 64 errori di un file, senza calcolare gli altri, quindi un file con decine di migliaia di elementi errati non costa più di uno valido (`packages/fatturapa/src/libxml.ts`).
+
+**Rischio residuo.** IAM tiene un parser compromesso lontano dai dati, non dalla rete né dalle richieste successive: il worker può uscire su Internet (nessuna VPC; una subnet isolata richiederebbe un endpoint X-Ray, circa 8 USD per zona al mese) e un ambiente di esecuzione già avviato serve le richieste successive, che portano file di altri chiamanti. Le difese sono l'irrobustimento di libxml2 (niente DTD, rete né entità esterne; SEC-04), la sandbox WebAssembly e il riciclo degli ambienti da parte di Lambda.
 
 ## Bundle
 

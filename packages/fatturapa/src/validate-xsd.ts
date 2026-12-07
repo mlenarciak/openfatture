@@ -84,12 +84,20 @@ function reasonOf(message: string): XsdIssueReason {
   return 'other';
 }
 
-/** libxml2's message without any value of the document; the names of elements, types and facets stay. */
+/** The longest redacted message kept: the names of an element, a type and a facet fit easily. */
+export const MAX_REDACTED_MESSAGE = 300;
+/**
+ * libxml2's message without any value of the document; the names of elements, types and facets stay. libxml2 cuts a
+ * message at 64,000 bytes, so a long value can lose its closing quote: everything from the value on is then dropped.
+ */
 export function redactXsdMessage(message: string): string {
-  return message
+  const redacted = message
     .replace(/The value '[\s\S]*' (is not accepted by the pattern|has a length of|is not an element of the set|is less than|is greater than|has more digits|has more fractional digits)/, 'The value $1')
     .replace(/^(Element '[^']*'(?:, attribute '[^']*')?: )'[\s\S]*' (is not a valid value)/, '$1the value $2')
+    .replace(/The value '[\s\S]*$/, 'The value (removed)')
+    .replace(/^(Element '[^']*'(?:, attribute '[^']*')?: )'[\s\S]*$/, '$1the value (removed)')
     .trim();
+  return redacted.length > MAX_REDACTED_MESSAGE ? `${redacted.slice(0, MAX_REDACTED_MESSAGE)}…` : redacted;
 }
 
 /** The results for a document that could not be parsed (too large, DOCTYPE, not well-formed). */

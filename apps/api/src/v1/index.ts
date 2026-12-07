@@ -6,7 +6,7 @@ import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { authenticate, noApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
 import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
 import type { Locale, ProblemCode } from './errors/catalog.js';
-import { itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
+import { hasItemDetail, itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
 
@@ -50,7 +50,7 @@ export const isV1Path = (url: string) => /^\/v1(?:[/?#]|$)/.test(unreserved(url)
 /** The informational headers of the per-container safety-net limiter (plan §4.9): never part of the /v1 contract. */
 const CONTAINER_RATE_LIMIT_HEADERS = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
 
-interface ZodIssueLike { code: string; message?: string; path?: PropertyKey[]; params?: { reason?: unknown }; errors?: ZodIssueLike[][] }
+interface ZodIssueLike { code: string; message?: string; path?: PropertyKey[]; params?: { reason?: unknown }; errors?: ZodIssueLike[][]; keys?: string[] }
 const pointerOf = (path: readonly PropertyKey[] = []) => path.map(key => `/${String(key).replace(/~/g, '~0').replace(/\//g, '~1')}`).join('');
 const depth = (branch: ZodIssueLike[]) => Math.max(0, ...branch.map(issue => (issue.path?.length ?? 0) + (issue.errors ? 1 : 0)));
 /**
@@ -63,6 +63,10 @@ function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale): { poi
     const branch = issue.errors.reduce((best, next) => (depth(next) > depth(best) ? next : best));
     return branch.flatMap(inner => issueItems(inner, pointer + pointerOf(inner.path), locale));
   }
+  // Each unknown field by name, and a missing field as `required`: never zod's own wording.
+  if (issue.code === 'unrecognized_keys' && issue.keys?.length) return issue.keys.map(key => ({ pointer: pointer + pointerOf([key]), code: issue.code, detail: itemDetail(issue.code, locale) }));
+  if (issue.code === 'invalid_type' && /received undefined$/.test(issue.message ?? '')) return [{ pointer, code: 'required', detail: itemDetail('required', locale) }];
+  if (issue.code === 'custom' && issue.message && hasItemDetail(issue.message)) return [{ pointer, code: issue.message, detail: itemDetail(issue.message, locale) }];
   const domain = issue.message !== undefined && issue.message !== issue.code && isDomainIssueCode(issue.message) ? issue.message : undefined;
   const reason = typeof issue.params?.reason === 'string' ? issue.params.reason : undefined;
   return [{ pointer, code: domain ?? issue.code, detail: (domain && domainIssueMessage(domain, locale, reason)) ?? itemDetail(issue.code, locale) }];
@@ -75,7 +79,8 @@ function classify(error: FastifyError, locale: Locale): { code: ProblemCode; err
     const body = where === 'body';
     return { code: body ? 'validation_failed' : 'invalid_request', errors: error.validation.flatMap(issue => {
       const items = issueItems({ ...(issue.params as object), code: issue.keyword, message: issue.message }, issue.instancePath === '/' ? '' : issue.instancePath, locale);
-      return items.map(({ pointer, ...item }) => ({ ...(body ? { pointer: pointer || '/' } : { parameter: pointer.split('/')[1] || where || 'request' }), ...item }));
+      // The body itself is the empty pointer (RFC 6901), as in every other /v1 item.
+      return items.map(({ pointer, ...item }) => ({ ...(body ? { pointer } : { parameter: pointer.split('/')[1] || where || 'request' }), ...item }));
     }) };
   }
   if (error.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') return { code: 'unsupported_media_type' };

@@ -18,7 +18,9 @@ A malformed request gets `{ ok: false, error: 'invalid_request' }`. The contract
 
 ## Limits
 
-1024 MB, 30 seconds, 20 reserved concurrent executions (plan §4.9). A synchronous invoke carries at most 6 MB each way: the API forwards the file in the encoding it received (so the request is never larger than its own event), and a report lists at most 200 issues.
+1024 MB, 25 seconds, 20 reserved concurrent executions (plan §4.9; the plan's 30 s is shortened so the worker gives up before its caller, which API Gateway stops at 29 s). A synchronous invoke carries at most 6 MB each way: the API forwards the file in the encoding it received (so the request is never larger than its own event), and a report lists at most 200 issues. libxml2 keeps only the first 64 errors of a file, without computing the rest, so a file of tens of thousands of failing elements costs no more than a valid one (`packages/fatturapa/src/libxml.ts`).
+
+**Residual risk.** IAM keeps a compromised parser away from the data, not from the network or from later requests: the worker has internet egress (no VPC; an isolated subnet would need an X-Ray endpoint, about USD 8 per zone per month), and a warm execution environment serves later requests, which carry other callers' files. The defences are libxml2's hardening (no DTD, no network, no external entity; SEC-04), the WebAssembly sandbox, and Lambda's recycling of environments.
 
 ## Bundle
 
