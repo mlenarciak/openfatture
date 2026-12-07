@@ -162,6 +162,26 @@ test('an index grant names created Ledger indexes only', () => {
   });
 });
 
+/**
+ * An Allow statement that may grant DynamoDB access: any `NotAction` (it allows every other action), `*`, or a
+ * `dynamodb:` action other than exactly `dynamodb:ListStreams`, which has no resource-level permission, so a stream
+ * reader (the PR-21 router) holds it on `*`. ListStreams next to another DynamoDB action still counts.
+ */
+function dynamoGrant(statement: any): boolean {
+  return statement.Effect === 'Allow' && (statement.NotAction !== undefined
+    || ([statement.Action ?? []].flat() as string[]).some(action => /^(dynamodb:|\*$)/i.test(action) && action !== 'dynamodb:ListStreams'));
+}
+
+test('the grant filter exempts ListStreams alone, never with another DynamoDB action, as NotAction or as a wildcard', () => {
+  const onEverything = (statement: Record<string, unknown>) => dynamoGrant({ Effect: 'Allow', Resource: '*', ...statement });
+  assert.equal(onEverything({ Action: 'dynamodb:ListStreams' }), false);
+  assert.equal(onEverything({ Action: ['dynamodb:ListStreams'] }), false);
+  for (const statement of [{ Action: ['dynamodb:ListStreams', 'dynamodb:GetRecords'] }, { NotAction: 'dynamodb:ListStreams' }, { NotAction: 's3:*' }, { Action: 'dynamodb:List*' }, { Action: 'DynamoDB:ListStreams' }, { Action: '*' }]) {
+    assert.equal(onEverything(statement), true, JSON.stringify(statement));
+  }
+  assert.equal(dynamoGrant({ Effect: 'Deny', Action: 'dynamodb:*', Resource: '*' }), false);
+});
+
 test('in every stack, whatever carries the policy, no DynamoDB grant holds an index but the API\'s gsi1, and none is a wildcard', () => {
   const documents: Array<[string, any]> = [];
   for (const [stack, template] of Object.entries(templates) as Array<[string, CfnTemplate]>) {
@@ -171,10 +191,7 @@ test('in every stack, whatever carries the policy, no DynamoDB grant holds an in
     }
   }
   assert.ok(documents.length > 0);
-  const actions = (statement: any) => [statement.Action ?? [], statement.NotAction ?? []].flat() as string[];
-  // dynamodb:ListStreams has no resource-level permission, so a stream reader (the PR-21 router) holds it on `*`; any
-  // other DynamoDB action in the same statement still counts.
-  const dynamo = documents.flatMap(([owner, document]) => [document.Statement].flat().filter((statement: any) => statement.Effect === 'Allow' && actions(statement).some(action => /^(dynamodb:|\*$)/i.test(action) && action !== 'dynamodb:ListStreams'))
+  const dynamo = documents.flatMap(([owner, document]) => [document.Statement].flat().filter(dynamoGrant)
     .flatMap((statement: any) => [statement.Resource ?? '*'].flat().map((resource: unknown) => [owner, JSON.stringify(resource)])));
   assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('/index/')), [[`${APP}/${API_POLICY}`, JSON.stringify({ 'Fn::Join': ['', [TABLE_ARN, '/index/gsi1']] })]]);
   assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('*')), [], 'no `*`, `index/*` or wildcard ARN');
