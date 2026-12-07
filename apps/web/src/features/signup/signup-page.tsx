@@ -151,8 +151,10 @@ function VerifyStep({ title, email: known, onConfirmed, onRestart }: StepProps &
     if (errors.email) { setSubmitted(true); return; }
     setBusy('resend');
     try { await resendCode(address); setResent(true); }
-    catch (error) { setFailure(error instanceof SignUpError ? error : new SignUpError('unknown', 'signup.errors.generic')); }
-    finally { setBusy(null); }
+    catch (error) {
+      if (error instanceof SignUpError && error.key === 'signup.errors.alreadyConfirmed') { onConfirmed(address); return; }
+      setFailure(error instanceof SignUpError ? error : new SignUpError('unknown', 'signup.errors.generic'));
+    } finally { setBusy(null); }
   }
   return <>
     <CardHeader><div className="login-card-icon"><MailCheck size={24} aria-hidden="true" /></div><h2 className="signup-step-title" ref={title} tabIndex={-1}>{t('signup.verify.title')}</h2><p className="signup-step-lead">{known ? <Trans k="signup.verify.description" params={{ email: known }} components={{ strong: <strong /> }} /> : t('signup.verify.descriptionNoEmail')}</p></CardHeader>

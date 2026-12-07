@@ -830,7 +830,8 @@
       "unavailable": "Il servizio di registrazione non risponde. Riprova tra qualche minuto.",
       "network": "Non riusciamo a raggiungere il servizio di registrazione. Controlla la connessione e riprova.",
       "notConfigured": "La registrazione non è disponibile in questo ambiente.",
-      "generic": "La registrazione non è riuscita. Riprova tra qualche minuto."
+      "generic": "La registrazione non è riuscita. Riprova tra qualche minuto.",
+      "blocked": "La richiesta è stata bloccata dai nostri controlli di sicurezza. Riprova tra qualche minuto."
     },
     "rejection": {
       "invite_required": "Serve un codice d’invito: OpenFatture è in una fase pilota su invito.",
@@ -897,7 +898,7 @@
       "soon": "In arrivo",
       "f": {
         "label": "Partita IVA forfettaria",
-        "description": "Sei una persona con partita IVA nel regime forfettario: niente IVA in fattura e un’unica imposta del 5% o del 15% al posto di IRPEF e IVA."
+        "description": "Sei una persona con partita IVA nel regime forfettario: niente IVA in fattura e un’imposta sostitutiva del 5% o del 15% al posto di IRPEF, addizionali e IRAP."
       },
       "o": {
         "label": "Ditta individuale o professionista, regime ordinario o semplificato",
@@ -989,7 +990,7 @@
           "artigiani_commercianti": "Gestione artigiani o commercianti INPS",
           "artigiani_commerciantiHint": "Per chi ha un’impresa: artigiani, negozianti, agenti di commercio.",
           "unknown": "Non lo so",
-          "unknownHint": "Va bene lo stesso: le fatture restano corrette e ti ricordiamo di controllarlo.",
+          "unknownHint": "Va bene lo stesso: per ora le fatture non aggiungono contributi previdenziali. Controllalo con il tuo commercialista.",
           "why": "Decide se in fattura puoi aggiungere la rivalsa INPS del 4% (solo con la Gestione separata) o il contributo della tua cassa. Non cambia l’imposta che paghi."
         },
         "cassa": {
@@ -1003,14 +1004,14 @@
           "yesHint": "Per esempio medico, psicologo, infermiere, biologo, farmacista, veterinario.",
           "no": "No",
           "noHint": "La mia attività non riguarda prestazioni sanitarie.",
-          "why": "Le fatture per prestazioni sanitarie a persone private non si possono inviare al Sistema di Interscambio: si emettono in PDF (d.lgs. 81/2025, art. 2). Se rispondi sì, OpenFatture ti avvisa prima di ogni invio. Quali prestazioni rientrino nel divieto non è sempre chiaro: è un punto da verificare con il tuo commercialista."
+          "why": "Le fatture per prestazioni sanitarie a persone private non si possono inviare al Sistema di Interscambio (d.lgs. 81/2025, art. 2). Se rispondi sì, le fatture a persone private non vengono inviate: OpenFatture le prepara in PDF e, quando serve, ti ricorda la marca da bollo cartacea. Quali prestazioni rientrino nel divieto non è sempre chiaro: è un punto da verificare con il tuo commercialista."
         },
         "recharge": {
           "legend": "Vuoi addebitare la rivalsa INPS del 4%?",
           "no": "No",
           "noHint": "La scelta predefinita: la fattura riporta solo il tuo compenso.",
           "yes": "Sì, aggiungo il 4%",
-          "yesHint": "Il cliente ti paga il 4% in più sul compenso, come contributo previdenziale.",
+          "yesHint": "Il cliente ti paga il 4% in più sul compenso: è una maggiorazione del compenso.",
           "why": "La rivalsa INPS del 4% è facoltativa ed è prevista solo per i professionisti iscritti alla Gestione separata (legge 662/1996, art. 1, comma 212). Se la applichi, quel 4% fa parte del tuo compenso: entra nel totale della fattura e nei tuoi ricavi. Il 4% si calcola sul compenso, senza la marca da bollo: è la scelta più prudente, perché la legge non lo dice in modo esplicito, e il tuo commercialista può cambiarla."
         },
         "stamp": {
@@ -1020,7 +1021,7 @@
           "charge_customerHint": "In fattura compare una riga di 2 euro a carico del cliente: è la scelta più diffusa.",
           "absorb": "La pago io",
           "absorbHint": "Il totale della fattura non cambia: i 2 euro restano a tuo carico.",
-          "why": "La legge non dice chi debba sostenere il costo del bollo (d.P.R. 642/1972): si decide tra te e il cliente. Se lo addebiti, la riga del bollo è indicata come operazione non soggetta a IVA (Natura N2.2). È la scelta più diffusa, ma alcuni commercialisti preferiscono N1: è un punto da verificare. Se lo paghi tu, i 2 euro non entrano nel totale della fattura."
+          "why": "La legge non dice chi debba sostenere il costo del bollo (d.P.R. 642/1972): si decide tra te e il cliente. Se lo addebiti, la riga del bollo è indicata come operazione non soggetta a IVA (Natura N2.2). È la scelta più diffusa, ma alcuni commercialisti preferiscono N1: è un punto da verificare. Se lo paghi tu, come scelta predefinita i 2 euro non entrano nel totale della fattura."
         },
         "nextNumber": {
           "label": "Numero della prossima fattura",
@@ -1030,6 +1031,11 @@
         "iban": {
           "label": "IBAN",
           "hint": "Facoltativo. Il conto su cui vuoi essere pagato: compare in fattura per il pagamento con bonifico. Puoi aggiungerlo anche dopo."
+        },
+        "cassaRate": {
+          "label": "Contributo integrativo da addebitare (%)",
+          "hint": "Facoltativo. La percentuale che la tua cassa ti chiede di aggiungere in fattura, per esempio 4: la trovi sul sito della cassa. Se lo lasci vuoto, le fatture non la aggiungono.",
+          "why": "Le casse professionali chiedono di addebitare al cliente un contributo integrativo: una percentuale del compenso, indicata in fattura. La percentuale la decide la tua cassa: controllala sul suo sito o con il tuo commercialista."
         }
       },
       "summary": {
@@ -1066,13 +1072,25 @@
           },
           "numbering": {
             "title": "Numerazione",
-            "body": "La prossima fattura avrà il numero {number}; la numerazione ricomincia da 1 ogni anno."
+            "body": "La prossima fattura avrà il numero {number}. Come scelta predefinita di OpenFatture la numerazione ricomincia da 1 ogni anno."
           },
           "test": {
             "title": "Si parte in modalità test",
             "body": "Le fatture di prova non vengono mai inviate all’Agenzia delle Entrate. Passerai alla modalità reale quando sarai pronto."
-          },
-          "uncertain": "Alcuni punti di legge non sono ancora del tutto chiari: in quei casi usiamo la scelta più prudente e te la mostriamo, così il tuo commercialista può confermarla o cambiarla."
+          }
+        },
+        "cassaRate": "Contributo integrativo",
+        "health": "Prestazioni sanitarie",
+        "healthYes": "Sì: le fatture a persone private non vanno al Sistema di Interscambio",
+        "uncertain": {
+          "title": "Scelte da confermare con il tuo commercialista",
+          "lead": "Su questi punti la legge non è del tutto chiara: usiamo la scelta più prudente, che il tuo commercialista può confermare o cambiare.",
+          "u05": "Servizi a clienti con partita IVA di un altro Paese dell’UE: li indichiamo come non soggetti a IVA con la Natura N2.2; alcuni preferiscono N2.1.",
+          "u20": "Sulle stesse fatture aggiungiamo la dicitura «Inversione contabile».",
+          "u19": "La marca da bollo addebitata al cliente non entra nel calcolo della rivalsa o del contributo della cassa.",
+          "u23": "Anche sulle fatture della tua impresa riportiamo la frase sulla ritenuta d’acconto non applicata (legge 190/2014, art. 1, comma 67).",
+          "u03": "Se paghi tu il bollo, i 2 euro non entrano nel totale della fattura.",
+          "u01": "Dal 2027 cambiano i riferimenti di legge scritti in fattura: finché l’Agenzia delle Entrate non pubblica le nuove formule usiamo quelle del 2026."
         }
       },
       "errors": {
@@ -1088,12 +1106,14 @@
         "province": "Scrivi la sigla di due lettere, per esempio RM.",
         "email": "Scrivi un indirizzo email completo, per esempio nome@esempio.it.",
         "nextNumber": "Scrivi un numero intero da 1 in su.",
-        "iban": "L’IBAN non è corretto: ricontrolla lettere e cifre."
+        "iban": "L’IBAN non è corretto: ricontrolla lettere e cifre.",
+        "characters": "Usa lettere dell’alfabeto latino, numeri e la punteggiatura comune: alcuni caratteri non si possono scrivere in una fattura elettronica.",
+        "cassaRate": "Scrivi una percentuale maggiore di zero, per esempio 4."
       }
     },
     "done": {
       "title": "La tua attività è pronta",
-      "lead": "Il profilo fiscale è completo: da ora le fatture partono con le impostazioni giuste.",
+      "lead": "Il profilo fiscale è pronto: le fatture partono con le impostazioni che hai scelto.",
       "next": "Prossimo passo: la prima fattura",
       "testMode": "La prima fattura sarà in modalità test: vedrai l’anteprima e il file per l’Agenzia delle Entrate, ma niente verrà inviato davvero.",
       "firstInvoice": "Crea la prima fattura",
@@ -1132,7 +1152,8 @@
         "lead": "Le trovi nella pagina della tua attività, sempre in modalità test.",
         "key": "La tua chiave API di test",
         "keySoon": "Le chiavi API arrivano con il prossimo aggiornamento: qui vedrai la chiave di test, che inizia con <code>of_test_</code>, con il pulsante per copiarla e un comando curl pronto da provare."
-      }
+      },
+      "accountExisting": "Le sandbox vanno nel tuo account «{name}»."
     }
   }
 }

@@ -59,23 +59,25 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   const consents = useQuery({ queryKey: ['v1', 'consents'], queryFn: () => unwrap(v1().GET('/v1/me/consents')) });
   const ready = consents.data?.action_required === false;
   const me = useQuery({ queryKey: ['v1', 'me'], queryFn: () => unwrap(v1().GET('/v1/me')), enabled: ready });
+  // The legacy store's companies (operator-provisioned before PR-30): such a user keeps the legacy workspace until
+  // PR-57, whatever /v1 holds. Only a successful empty answer counts as "none": an outage never starts onboarding.
+  const legacy = useQuery({ queryKey: ['companies'], queryFn: () => request<unknown[]>('/api/companies'), enabled: ready });
   const companies = me.data?.memberships?.companies ?? [];
-  // Only for a user with no /v1 company: the legacy store's companies (operator-provisioned before PR-30).
-  const legacy = useQuery({ queryKey: ['companies'], queryFn: () => request<unknown[]>('/api/companies'), enabled: me.isSuccess && companies.length === 0 });
+  const legacyUser = (legacy.data?.length ?? 0) > 0;
   const onboarding = location.pathname.startsWith('/onboarding');
-  // The legacy store is a fallback only: when it cannot answer, the user is not kept from onboarding.
-  const toOnboarding = me.isSuccess && companies.length === 0 && (legacy.isError || legacy.data?.length === 0) && !onboarding;
+  const toOnboarding = me.isSuccess && legacy.isSuccess && !legacyUser && companies.length === 0 && !onboarding;
   useEffect(() => { if (toOnboarding) void navigate({ to: '/onboarding/$step', params: { step: 'start' }, replace: true }); }, [toOnboarding, navigate]);
   if (consents.isPending) return <Waiting />;
   if (consents.error) return <Failure error={consents.error} retry={() => void consents.refetch()} />;
   if (consents.data.action_required) return <ConsentUpdate status={consents.data} onAccepted={status => cache.setQueryData(['v1', 'consents'], status)} />;
-  if (me.isPending) return <Waiting />;
+  if (me.isPending || legacy.isPending) return <Waiting />;
   if (me.error) return <Failure error={me.error} retry={() => void me.refetch()} />;
+  if (legacy.error) return <Failure error={legacy.error} retry={() => void legacy.refetch()} />;
+  if (legacyUser) return legacyWorkspace;
   const refresh = () => cache.invalidateQueries({ queryKey: ['v1', 'me'] });
   if (onboarding) return <Frame><Onboarding me={me.data} step={location.pathname.split('/')[2] ?? 'start'} onCreated={refresh} /></Frame>;
   if (companies.length) return <Home me={me.data} />;
-  if (legacy.isPending || toOnboarding || legacy.isError) return <Waiting />;
-  return legacyWorkspace;
+  return <Waiting />;
 }
 
 // --- Legal texts changed ---------------------------------------------------------------------------------------------

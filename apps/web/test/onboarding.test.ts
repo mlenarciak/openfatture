@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { codiceFiscaleCheckCharacter, companyFiscalProfileRequestSchema, createSyntheticIdentifiers, developerPresetIds, forfettarioSettings, HEALTH_CASSE as DOMAIN_HEALTH_CASSE } from '@openfatture/domain';
 import {
-  emptyAnswers, fieldOf, HEALTH_CASSE, idempotencyKey, identityErrors, invoicingErrors, loadDraft, nameMismatch, pathFRequest, PRESETS, saveDraft,
-  screenOf, type PathFAnswers,
+  cassaRate, emptyAnswers, fieldOf, HEALTH_CASSE, idempotencyKey, IDENTITY_FIELDS, identityErrors, invoicingErrors, INVOICING_FIELDS, loadDraft, nameMismatch,
+  pathFRequest, POINTERS, PRESETS, saveDraft, screenOf, type PathFAnswers,
 } from '../src/features/onboarding/draft';
 
 class MemoryStorage {
@@ -52,6 +52,16 @@ describe('Path F answers (plan §2.1.2)', () => {
     });
   });
 
+  it('refuses here what the API\'s sanitiser refuses: characters a FatturaPA field cannot hold, or too long once written', () => {
+    expect(identityErrors(answers({ first_name: '李', city: 'Москва', street_number: '12°' }))).toEqual({
+      first_name: 'onboarding.f.errors.characters', city: 'onboarding.f.errors.characters', street_number: 'onboarding.f.errors.characters',
+    });
+    // Œ is written as OE, so 60 characters become 61.
+    expect(identityErrors(answers({ last_name: `Œ${'a'.repeat(59)}` })).last_name).toBe('onboarding.f.errors.tooLong60');
+    expect(identityErrors(answers({ first_name: 'Mària Luìsa', street: "Via dell'Àrco 3/b" })), 'Latin-1 letters are fine').toEqual({});
+    expect(identityErrors(answers({ email: 'a@b.it' })).email, 'the API wants at least 7 characters').toBe('onboarding.f.errors.email');
+  });
+
   it('warns, without blocking, when the codice fiscale\'s letters do not follow from the names (DM 23/12/1976)', () => {
     expect(nameMismatch(answers())).toBe(false);
     expect(nameMismatch(answers({ first_name: 'Luigi' }))).toBe(true);
@@ -67,6 +77,9 @@ describe('Path F answers (plan §2.1.2)', () => {
     expect(invoicingErrors(answers({ scheme: 'cassa' })).cassa).toBe('onboarding.f.errors.choose');
     expect(invoicingErrors(answers({ scheme: 'cassa', cassa: 'TC09' })).health_professional, 'ENPAM: a health cassa (U-18)').toBe('onboarding.f.errors.choose');
     expect(invoicingErrors(answers({ scheme: 'cassa', cassa: 'TC04' }))).toEqual({});
+    expect(invoicingErrors(answers({ scheme: 'cassa', cassa: 'TC04', cassa_rate: '0' })).cassa_rate).toBe('onboarding.f.errors.cassaRate');
+    expect(invoicingErrors(answers({ activity_kind: 'business', scheme: 'cassa', cassa: 'TC04', cassa_rate: 'x' })).cassa_rate, 'not asked of a business').toBeUndefined();
+    expect(['4', '4,5', '04.00', '0', '0,00', '100', '4.567', ''].map(cassaRate)).toEqual(['4.00', '4.50', '4.00', undefined, undefined, undefined, undefined, undefined]);
     expect(invoicingErrors(answers({ next_invoice_number: '0', iban: 'IT00X0000000000000000000000' }))).toEqual({ next_invoice_number: 'onboarding.f.errors.nextNumber', iban: 'onboarding.f.errors.iban' });
     expect(HEALTH_CASSE, 'the domain\'s list').toEqual([...DOMAIN_HEALTH_CASSE]);
     expect(PRESETS, 'the domain\'s developer presets').toEqual([...developerPresetIds]);
@@ -78,6 +91,7 @@ describe('Path F answers (plan §2.1.2)', () => {
       { inps_recharge: 'yes', iban: 'IT60 X054 2811 1010 0000 0123 456', stamp_duty_policy: 'absorb', next_invoice_number: '17' },
       { activity_kind: 'business', scheme: 'artigiani_commercianti', inps_recharge: 'yes' },
       { scheme: 'cassa', cassa: 'TC21', health_professional: 'yes' },
+      { scheme: 'cassa', cassa: 'TC04', cassa_rate: '4' },
       { scheme: 'unknown', street_number: '' },
     ];
     for (const change of cases) {
@@ -97,10 +111,22 @@ describe('Path F answers (plan §2.1.2)', () => {
     expect(pathFRequest(answers({ activity_kind: 'business', inps_recharge: 'yes' })).profile).toMatchObject({ forfettario: { inps_recharge: { enabled: false } } });
     expect(pathFRequest(answers({ scheme: 'cassa', cassa: 'TC21', health_professional: 'no' })).profile).toMatchObject({ social_security: { scheme: 'cassa', cassa: 'TC21' }, health_professional: false });
     expect(pathFRequest(answers()).profile).not.toHaveProperty('health_professional');
+    // A professional in a cassa charges its contributo integrativo; without a rate, none is sent.
+    expect(pathFRequest(answers({ scheme: 'cassa', cassa: 'TC04', cassa_rate: '4' })).profile).toMatchObject({ forfettario: { cassa: { type: 'TC04', rate: '4.00' } } });
+    expect((pathFRequest(answers({ scheme: 'cassa', cassa: 'TC04' })).profile as { forfettario: object }).forfettario).not.toHaveProperty('cassa');
+    expect((pathFRequest(answers({ activity_kind: 'business', scheme: 'cassa', cassa: 'TC04', cassa_rate: '4' })).profile as { forfettario: object }).forfettario).not.toHaveProperty('cassa');
     expect(pathFRequest(answers(), 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCD')).toMatchObject({ account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCD' });
   });
 
-  it('maps the API\'s problem pointers back to the field and its screen', () => {
+  it('maps the API\'s problem pointers back to the field and its screen; every pointer is a place in the body sent', () => {
+    const full = pathFRequest(answers({ scheme: 'cassa', cassa: 'TC21', cassa_rate: '2', health_professional: 'yes', iban: 'IT60X0542811101000000123456' }));
+    const at = (pointer: string) => pointer.split('/').slice(1).reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], full);
+    // The recharge flag is sent for every profile; Gestione separata replaces the cassa in its own body.
+    for (const [pointer, field] of Object.entries(POINTERS)) {
+      expect(at(pointer) ?? at(pointer.replace('/forfettario/inps_recharge/enabled', '/forfettario/inps_recharge')), pointer).toBeDefined();
+      expect([...IDENTITY_FIELDS, ...INVOICING_FIELDS], pointer).toContain(field);
+    }
+    expect(new Set(Object.values(POINTERS)), 'every answer the API checks has a pointer').toEqual(new Set([...IDENTITY_FIELDS, ...INVOICING_FIELDS]));
     expect(fieldOf('/profile/identity/vat_number')).toBe('vat_number');
     expect(fieldOf('/profile/seat/province')).toBe('province');
     expect(fieldOf('/profile/forfettario/inps_recharge/enabled')).toBe('inps_recharge');

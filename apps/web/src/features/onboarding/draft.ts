@@ -10,6 +10,7 @@
  *   back to the fields.
  */
 import { validateCodiceFiscale, validateIban, validatePartitaIva } from '@openfatture/domain/identifiers';
+import { FATTURAPA_TEXT_FIELDS, sanitizeText, type TextFieldSpec } from '@openfatture/domain/sanitize';
 import type { components } from '@/api/v1-schema';
 import { ONBOARDING_DRAFT_KEY } from '@/auth';
 import type { MessageKey } from '@/i18n';
@@ -23,12 +24,12 @@ export interface PathFAnswers {
   vat_number: string; tax_code: string; first_name: string; last_name: string;
   street: string; street_number: string; postal_code: string; city: string; province: string;
   activity_kind: '' | 'professional' | 'business'; email: string;
-  scheme: '' | Scheme; cassa: string; health_professional: YesNo; inps_recharge: YesNo;
+  scheme: '' | Scheme; cassa: string; cassa_rate: string; health_professional: YesNo; inps_recharge: YesNo;
   stamp_duty_policy: 'charge_customer' | 'absorb'; next_invoice_number: string; iban: string;
 }
 export type PathFField = keyof PathFAnswers;
 export const IDENTITY_FIELDS = ['vat_number', 'tax_code', 'first_name', 'last_name', 'street', 'street_number', 'postal_code', 'city', 'province', 'activity_kind', 'email'] as const satisfies readonly PathFField[];
-export const INVOICING_FIELDS = ['scheme', 'cassa', 'health_professional', 'inps_recharge', 'stamp_duty_policy', 'next_invoice_number', 'iban'] as const satisfies readonly PathFField[];
+export const INVOICING_FIELDS = ['scheme', 'cassa', 'cassa_rate', 'health_professional', 'inps_recharge', 'stamp_duty_policy', 'next_invoice_number', 'iban'] as const satisfies readonly PathFField[];
 
 /** Developer presets (`packages/domain/src/presets.ts` `developerPresetIds`). */
 export const PRESETS = ['forfettario_professional', 'forfettario_trader', 'srl', 'rf01_professional'] as const;
@@ -45,7 +46,7 @@ export interface Draft {
 
 export const emptyAnswers = (email = ''): PathFAnswers => ({
   vat_number: '', tax_code: '', first_name: '', last_name: '', street: '', street_number: '', postal_code: '', city: '', province: '',
-  activity_kind: '', email, scheme: '', cassa: '', health_professional: '', inps_recharge: 'no',
+  activity_kind: '', email, scheme: '', cassa: '', cassa_rate: '', health_professional: '', inps_recharge: 'no',
   // The plan's defaults (§2.1.2 Screen 2): the client bears the stamp duty [U-02]; numbering starts at 1.
   stamp_duty_policy: 'charge_customer', next_invoice_number: '1', iban: '',
 });
@@ -74,6 +75,14 @@ export const HEALTH_CASSE = ['TC09', 'TC10', 'TC11', 'TC19', 'TC20', 'TC21'] as 
 export const healthCassa = (answers: PathFAnswers) => answers.scheme === 'cassa' && (HEALTH_CASSE as readonly string[]).includes(answers.cassa);
 /** The 4% INPS surcharge exists only for professionals in Gestione separata (L. 662/1996 art. 1 c. 212). */
 export const rechargeApplies = (answers: PathFAnswers) => answers.scheme === 'gestione_separata' && answers.activity_kind === 'professional';
+/** A professional in a cassa charges its contributo integrativo on the invoice (`forfettario.cassa`, rate "da verificare"). */
+export const cassaRateApplies = (answers: PathFAnswers) => answers.scheme === 'cassa' && answers.activity_kind === 'professional' && answers.cassa !== '';
+/** "4", "4,5" or "4.00" as the API's percentage ("4.00"); undefined when it is not a rate above zero. */
+export function cassaRate(value: string): string | undefined {
+  const match = /^(\d{1,2})(?:[.,](\d{1,2}))?$/.exec(value.trim());
+  const rate = match ? `${Number(match[1])}.${(match[2] ?? '').padEnd(2, '0')}` : undefined;
+  return rate && Number(rate) > 0 ? rate : undefined;
+}
 
 const letters = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
 function triplet(text: string, isFirstName: boolean): string {
@@ -92,8 +101,19 @@ export function nameMismatch(answers: PathFAnswers): boolean {
   return check.normalized.slice(0, 6) !== triplet(answers.last_name, false) + triplet(answers.first_name, true);
 }
 
-const LIMITS = { first_name: 60, last_name: 60, street: 60, street_number: 8, city: 60 } as const;
+/** The FatturaPA element each text answer fills: the API sanitises it into that element and refuses what does not fit. */
+const TEXT_FIELDS: Partial<Record<PathFField, TextFieldSpec>> = {
+  first_name: FATTURAPA_TEXT_FIELDS.nome, last_name: FATTURAPA_TEXT_FIELDS.cognome, street: FATTURAPA_TEXT_FIELDS.indirizzo,
+  street_number: FATTURAPA_TEXT_FIELDS.numero_civico, city: FATTURAPA_TEXT_FIELDS.comune,
+};
 type Errors = Partial<Record<PathFField, MessageKey>>;
+/** What the domain's sanitiser (the API's) says of a text answer: characters it cannot write, or too long once written. */
+function textError(value: string, spec: TextFieldSpec): MessageKey | undefined {
+  const issues = sanitizeText(value, spec).issues.map(issue => issue.code);
+  if (issues.includes('text_unmappable')) return 'onboarding.f.errors.characters';
+  if (issues.includes('text_too_long')) return spec.max_length === 8 ? 'onboarding.f.errors.tooLong8' : 'onboarding.f.errors.tooLong60';
+  return undefined;
+}
 
 /** Screen 1's problems, by field: what the API would refuse, so the user fixes it here. */
 export function identityErrors(answers: PathFAnswers): Errors {
@@ -103,11 +123,15 @@ export function identityErrors(answers: PathFAnswers): Errors {
   if (!taxCode.valid) errors.tax_code = answers.tax_code.trim() ? 'onboarding.f.errors.taxCode' : 'onboarding.f.errors.required';
   else if (taxCode.kind !== 'person') errors.tax_code = 'onboarding.f.errors.taxCodePerson';
   for (const field of ['first_name', 'last_name', 'street', 'city'] as const) if (!answers[field].trim()) errors[field] = 'onboarding.f.errors.required';
-  for (const [field, limit] of Object.entries(LIMITS) as [keyof typeof LIMITS, number][]) if (answers[field].trim().length > limit) errors[field] = limit === 8 ? 'onboarding.f.errors.tooLong8' : 'onboarding.f.errors.tooLong60';
+  for (const [field, spec] of Object.entries(TEXT_FIELDS) as [PathFField, TextFieldSpec][]) {
+    const error = answers[field].trim() ? textError(answers[field], spec) : undefined;
+    if (error) errors[field] = error;
+  }
   if (!/^\d{5}$/.test(answers.postal_code.trim())) errors.postal_code = 'onboarding.f.errors.postalCode';
   if (!/^[A-Za-z]{2}$/.test(answers.province.trim())) errors.province = 'onboarding.f.errors.province';
   if (!answers.activity_kind) errors.activity_kind = 'onboarding.f.errors.choose';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(answers.email.trim()) || answers.email.trim().length > 256) errors.email = 'onboarding.f.errors.email';
+  const email = answers.email.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length < 7 || email.length > 256) errors.email = 'onboarding.f.errors.email';
   return errors;
 }
 
@@ -116,6 +140,7 @@ export function invoicingErrors(answers: PathFAnswers): Errors {
   const errors: Errors = {};
   if (!answers.scheme) errors.scheme = 'onboarding.f.errors.choose';
   if (answers.scheme === 'cassa' && !answers.cassa) errors.cassa = 'onboarding.f.errors.choose';
+  if (cassaRateApplies(answers) && answers.cassa_rate.trim() && !cassaRate(answers.cassa_rate)) errors.cassa_rate = 'onboarding.f.errors.cassaRate';
   if (healthCassa(answers) && !answers.health_professional) errors.health_professional = 'onboarding.f.errors.choose';
   if (!/^\d{1,9}$/.test(answers.next_invoice_number.trim()) || Number(answers.next_invoice_number) < 1) errors.next_invoice_number = 'onboarding.f.errors.nextNumber';
   if (answers.iban.trim() && !validateIban(answers.iban).valid) errors.iban = 'onboarding.f.errors.iban';
@@ -134,7 +159,10 @@ export function pathFRequest(answers: PathFAnswers, account?: string): CompanyCr
       contacts: { email: text(answers.email) },
       bank_accounts: text(answers.iban) ? [{ iban: text(answers.iban), default: true }] : [],
       social_security: answers.scheme === 'cassa' ? { scheme: 'cassa', cassa: answers.cassa as never } : { scheme: answers.scheme || 'unknown' },
-      forfettario: { inps_recharge: { enabled: rechargeApplies(answers) && answers.inps_recharge === 'yes' }, stamp_duty_policy: answers.stamp_duty_policy },
+      forfettario: {
+        inps_recharge: { enabled: rechargeApplies(answers) && answers.inps_recharge === 'yes' }, stamp_duty_policy: answers.stamp_duty_policy,
+        ...(cassaRateApplies(answers) && cassaRate(answers.cassa_rate) ? { cassa: { type: answers.cassa as never, rate: cassaRate(answers.cassa_rate)! } } : {}),
+      },
       ...(healthCassa(answers) ? { health_professional: answers.health_professional === 'yes' } : {}),
     },
     next_invoice_number: Number(answers.next_invoice_number),
@@ -150,14 +178,14 @@ export function idempotencyKey(draft: Draft, body: unknown): { draft: Draft; key
   return { draft: { ...draft, idempotency: { key, body: text } }, key };
 }
 
-const POINTERS: Record<string, PathFField> = {
+export const POINTERS: Readonly<Record<string, PathFField>> = {
   '/profile/identity/vat_number': 'vat_number', '/profile/identity/tax_code': 'tax_code',
   '/profile/identity/name/first_name': 'first_name', '/profile/identity/name/last_name': 'last_name', '/profile/identity/name': 'last_name',
   '/profile/seat/street': 'street', '/profile/seat/street_number': 'street_number', '/profile/seat/postal_code': 'postal_code',
   '/profile/seat/city': 'city', '/profile/seat/province': 'province', '/profile/activity_kind': 'activity_kind', '/profile/contacts/email': 'email',
   '/profile/social_security': 'scheme', '/profile/social_security/scheme': 'scheme', '/profile/social_security/cassa': 'cassa',
   '/profile/health_professional': 'health_professional', '/profile/forfettario/inps_recharge/enabled': 'inps_recharge',
-  '/profile/forfettario/stamp_duty_policy': 'stamp_duty_policy', '/profile/bank_accounts/0/iban': 'iban', '/profile/bank_accounts': 'iban',
+  '/profile/forfettario/stamp_duty_policy': 'stamp_duty_policy', '/profile/forfettario/cassa': 'cassa_rate', '/profile/forfettario/cassa/rate': 'cassa_rate', '/profile/forfettario/cassa/type': 'cassa', '/profile/bank_accounts/0/iban': 'iban', '/profile/bank_accounts': 'iban',
   '/next_invoice_number': 'next_invoice_number',
 };
 /** The field a problem item's JSON pointer names, if it is one the user typed. */

@@ -40,7 +40,7 @@ Choose the situation that describes you. **Flat-rate VAT number (forfettario)** 
 
 **Tax identity.** VAT number, tax code, first and last name, tax address (street, number, postal code, town, province), whether you are a professional or run a business, and the business email (proposed: the one you sign in with). VAT number and tax code are checked as you type.
 
-**How you invoice.** Where you pay your social security contributions (INPS *Gestione separata*, a professional fund, the INPS scheme for craftspeople and traders, or "I don't know"), whether you add the 4% INPS surcharge, who pays the stamp duty, the number of your next invoice and, optionally, your IBAN.
+**How you invoice.** Where you pay your social security contributions (INPS *Gestione separata*, a professional fund, the INPS scheme for craftspeople and traders, or "I don't know"), whether you add the 4% INPS surcharge, who pays the stamp duty, the number of your next invoice and, optionally, your IBAN. With a professional fund you say which one and, optionally, the supplementary contribution (*contributo integrativo*) to charge; with a healthcare fund we also ask whether you provide healthcare services.
 
 Every choice has a **Why?** that explains what it changes on the invoice. Your answers stay in this browser tab until the business is created, so a reload does not lose them.
 
@@ -55,10 +55,10 @@ The summary shows your answers and what we set up for you:
 | No withholding tax | The invoice states it with the prescribed sentence. | Law 190/2014, art. 1, para. 67 |
 | 4% INPS surcharge, if you choose it | Only for professionals in *Gestione separata*; worked out on the fee without the stamp duty (the cautious choice, to be confirmed). | [Law 662/1996, art. 1, para. 212](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1996-12-23;662~art1) |
 | €2 stamp duty | On invoices over €77.47; you charge it to the customer (recommended) or pay it yourself. | [Presidential Decree 642/1972](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;642) |
-| Numbering | Sequential, from 1 every year, starting at the number you give. | [Presidential Decree 633/1972, art. 21](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art21) |
-| Health services, with a health professionals' fund | Invoices to private patients must not go to the SdI: we warn you before each sending. | [Legislative Decree 81/2025, art. 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-06-12;81~art2) |
+| Numbering | Sequential with no gaps or duplicates, from the number you give; as an OpenFatture default it starts again from 1 every year. | [Presidential Decree 633/1972, art. 21](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art21) |
+| Healthcare services, with a healthcare fund and a yes | Invoices to private individuals do not go to the SdI: we prepare them as PDF, with a paper stamp duty when needed. | [Legislative Decree 81/2025, art. 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-06-12;81~art2) |
 
-Where the law is not entirely clear we use the more cautious choice and show it to you, so your accountant can confirm or change it.
+Where the law is not entirely clear we use the more cautious choice, and the summary lists it under **Choices to confirm with your accountant**: for example Natura N2.2 on services to EU customers with a VAT number, the "Inversione contabile" note on the same invoices and, from 2027, the new legal references on invoices.
 
 **Create my business** creates it in **test mode**: test invoices are never sent to the Revenue Agency. The first invoice is the next step.
 

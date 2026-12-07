@@ -106,7 +106,8 @@ function userPoolApi(request: import('node:http').IncomingMessage, response: Ser
         return answer(200, { UserConfirmed: false, UserSub: `e2e-sub-${email}`, CodeDeliveryDetails: { DeliveryMedium: 'EMAIL', AttributeName: 'email', Destination: 'e***' } });
       case 'AWSCognitoIdentityProviderService.ConfirmSignUp': {
         const user = users.get(email);
-        if (!user) return fail('UserNotFoundException', 'Username/client id combination not found.');
+        // The pool hides unknown users (PreventUserExistenceErrors): a wrong code, as for a known one.
+        if (!user) return fail('CodeMismatchException', 'Invalid verification code provided, please try again.');
         if (user.confirmed) return fail('NotAuthorizedException', 'User cannot be confirmed. Current status is CONFIRMED');
         if (body.ConfirmationCode !== '123456') return fail('CodeMismatchException', 'Invalid verification code provided, please try again.');
         user.confirmed = true; stats.confirmations += 1; signedInEmail = email;

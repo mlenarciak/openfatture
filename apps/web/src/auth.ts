@@ -74,8 +74,13 @@ function setTokens(next: Tokens | undefined, retryIn?: number) {
   timer = wait === undefined ? undefined : setTimeout(() => void refresh(), wait);
   if (changed) listeners.forEach(listener => listener());
 }
+/** The onboarding answers are personal data: they go with the session, in this tab and when another tab ends it. */
+function forgetPersonalData() {
+  try { sessionStorage.removeItem(ONBOARDING_DRAFT_KEY); } catch { /* storage may be blocked */ }
+}
 function endLocally() {
-  try { localStorage.removeItem(hintKey); sessionStorage.removeItem(ONBOARDING_DRAFT_KEY); } catch { /* storage may be blocked */ }
+  try { localStorage.removeItem(hintKey); } catch { /* storage may be blocked */ }
+  forgetPersonalData();
   setTokens(undefined);
 }
 const recentlyEnded = () => { try { return Date.now() - Number(localStorage.getItem(endedKey)) < 10_000; } catch { return false; } };
@@ -163,6 +168,7 @@ if (typeof window !== 'undefined') window.addEventListener('storage', event => {
   if (event.newValue === null) {
     const open = tokens !== undefined;
     epoch += 1;
+    forgetPersonalData();
     setTokens(undefined);
     if (open && recentlyEnded()) toSignIn();
   } else if (!tokens && !isPublicDemo()) void refresh();

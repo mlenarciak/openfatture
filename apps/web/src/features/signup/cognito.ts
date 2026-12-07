@@ -25,14 +25,13 @@ export class SignUpError extends LocalizedError {
   }
 }
 
+type Operation = 'SignUp' | 'ConfirmSignUp' | 'ResendConfirmationCode';
 const FAILURES: Record<string, MessageKey> = {
   UsernameExistsException: 'signup.errors.exists',
   InvalidPasswordException: 'signup.errors.password',
   InvalidParameterException: 'signup.errors.invalid',
   CodeMismatchException: 'signup.errors.codeMismatch',
   ExpiredCodeException: 'signup.errors.codeExpired',
-  // ConfirmSignUp of an account already confirmed.
-  NotAuthorizedException: 'signup.errors.alreadyConfirmed',
   AliasExistsException: 'signup.errors.exists',
   UserNotFoundException: 'signup.errors.userNotFound',
   CodeDeliveryFailureException: 'signup.errors.delivery',
@@ -41,20 +40,23 @@ const FAILURES: Record<string, MessageKey> = {
   TooManyFailedAttemptsException: 'signup.errors.tooMany',
 };
 
-/** The copy for a failed call, from the pool's exception name, its message and the HTTP status. */
-export function failureKey(type: string, message: string, status: number): MessageKey {
+/** The copy for a failed call, from the operation, the pool's exception name, its message and the HTTP status. */
+export function failureKey(operation: Operation, type: string, message: string, status: number): MessageKey {
   if (type === 'UserLambdaValidationException') {
     const code = /\[([a-z_]+)\]/.exec(message)?.[1];
     return code && (REJECTIONS as readonly string[]).includes(code) ? `signup.rejection.${code as Rejection}` : 'signup.errors.generic';
   }
+  // An account confirmed already (another tab, a second click): ConfirmSignUp refuses it, ResendConfirmationCode too.
+  if ((operation === 'ConfirmSignUp' && type === 'NotAuthorizedException') || (operation === 'ResendConfirmationCode' && type === 'InvalidParameterException' && /already confirmed/i.test(message))) return 'signup.errors.alreadyConfirmed';
   if (FAILURES[type]) return FAILURES[type];
-  // The edge ACL's per-IP limit answers 403 (WAF), the pool 429 or 400 with a throttling type; 5xx is an outage.
-  if (status === 403 || status === 429) return 'signup.errors.tooMany';
+  // The pool's edge ACL (per-IP limit, IP reputation) answers 403 ForbiddenException; 5xx is an outage.
+  if (status === 403 || type === 'ForbiddenException') return 'signup.errors.blocked';
+  if (status === 429) return 'signup.errors.tooMany';
   if (status >= 500) return 'signup.errors.unavailable';
   return 'signup.errors.generic';
 }
 
-async function call<T>(operation: 'SignUp' | 'ConfirmSignUp' | 'ResendConfirmationCode', body: Record<string, unknown>): Promise<T> {
+async function call<T>(operation: Operation, body: Record<string, unknown>): Promise<T> {
   const { signUpEndpoint, clientId } = getConfig().auth;
   if (!signUpEndpoint) throw new SignUpError('unavailable', 'signup.errors.notConfigured');
   let response: Response;
@@ -69,7 +71,7 @@ async function call<T>(operation: 'SignUp' | 'ConfirmSignUp' | 'ResendConfirmati
   if (response.ok) return data as T;
   // `__type` is `ExceptionName` or `prefix#ExceptionName`.
   const type = String(data.__type ?? '').split('#').pop() ?? '';
-  throw new SignUpError(type || `http_${response.status}`, failureKey(type, String(data.message ?? data.Message ?? ''), response.status));
+  throw new SignUpError(type || `http_${response.status}`, failureKey(operation, type, String(data.message ?? data.Message ?? ''), response.status));
 }
 
 export interface SignUpInput { email: string; password: string; inviteCode: string }

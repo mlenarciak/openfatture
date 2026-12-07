@@ -40,7 +40,7 @@ Scegli la situazione che ti descrive. Oggi è attiva **Partita IVA forfettaria**
 
 **Identità fiscale.** Partita IVA, codice fiscale, nome e cognome, domicilio fiscale (via, numero civico, CAP, comune, provincia), se sei un professionista o un'impresa, e l'email dell'attività (proposta: quella con cui accedi). Controlliamo subito che partita IVA e codice fiscale siano scritti bene.
 
-**Come fatturi.** Dove versi i contributi (Gestione separata INPS, una cassa professionale, gestione artigiani o commercianti, oppure «non lo so»), se aggiungi la rivalsa INPS del 4%, chi paga la marca da bollo, il numero della prossima fattura e, se vuoi, l'IBAN.
+**Come fatturi.** Dove versi i contributi (Gestione separata INPS, una cassa professionale, gestione artigiani o commercianti, oppure «non lo so»), se aggiungi la rivalsa INPS del 4%, chi paga la marca da bollo, il numero della prossima fattura e, se vuoi, l'IBAN. Con una cassa professionale indichi quale e, se vuoi, la percentuale del contributo integrativo da addebitare; con una cassa sanitaria ti chiediamo anche se fai prestazioni sanitarie.
 
 Ogni scelta ha un **Perché?** che spiega cosa cambia in fattura. Le risposte restano in questa scheda del browser finché l'attività non è creata: se ricarichi la pagina non le perdi.
 
@@ -55,10 +55,10 @@ Il riepilogo mostra le tue risposte e cosa impostiamo per te:
 | Nessuna ritenuta d'acconto | La fattura lo dichiara con la frase prevista. | legge 190/2014, art. 1, c. 67 |
 | Rivalsa INPS 4%, se la scegli | Solo per i professionisti in Gestione separata; si calcola sul compenso, senza il bollo (scelta prudente, da confermare). | [legge 662/1996, art. 1, c. 212](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1996-12-23;662~art1) |
 | Marca da bollo da 2 euro | Sulle fatture oltre 77,47 euro; la addebiti al cliente (consigliato) o la paghi tu. | [d.P.R. 642/1972](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;642) |
-| Numerazione | Progressiva, da 1 ogni anno, dal numero che indichi. | [d.P.R. 633/1972, art. 21](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art21) |
-| Prestazioni sanitarie, se hai una cassa sanitaria | Le fatture a privati non vanno al Sistema di Interscambio: ti avvisiamo prima di ogni invio. | [d.lgs. 81/2025, art. 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-06-12;81~art2) |
+| Numerazione | Progressiva, senza buchi né doppioni, dal numero che indichi; per scelta di OpenFatture ricomincia da 1 ogni anno. | [d.P.R. 633/1972, art. 21](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art21) |
+| Prestazioni sanitarie, se hai una cassa sanitaria e rispondi sì | Le fatture a persone private non vanno al Sistema di Interscambio: le prepariamo in PDF, con la marca da bollo cartacea quando serve. | [d.lgs. 81/2025, art. 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-06-12;81~art2) |
 
-Dove la legge non è del tutto chiara usiamo la scelta più prudente e te la mostriamo, così il tuo commercialista può confermarla o cambiarla.
+Dove la legge non è del tutto chiara usiamo la scelta più prudente e il riepilogo la elenca sotto **Scelte da confermare con il tuo commercialista**: per esempio la Natura N2.2 sui servizi a clienti UE con partita IVA, la dicitura «Inversione contabile» sulle stesse fatture e, dal 2027, i nuovi riferimenti di legge in fattura.
 
 Con **Crea la mia attività** l'attività nasce in **modalità test**: le fatture di prova non vengono mai inviate all'Agenzia delle Entrate. La prima fattura è il passo successivo.
 

@@ -830,7 +830,8 @@
       "unavailable": "The sign-up service is not answering. Try again in a few minutes.",
       "network": "We cannot reach the sign-up service. Check your connection and try again.",
       "notConfigured": "Sign-up is not available in this environment.",
-      "generic": "The sign-up did not go through. Try again in a few minutes."
+      "generic": "The sign-up did not go through. Try again in a few minutes.",
+      "blocked": "The request was blocked by our security checks. Try again in a few minutes."
     },
     "rejection": {
       "invite_required": "You need an invite code: OpenFatture is in an invite-only pilot.",
@@ -897,7 +898,7 @@
       "soon": "Coming soon",
       "f": {
         "label": "Flat-rate VAT number (forfettario)",
-        "description": "You are a person with a VAT number under the flat-rate scheme: no VAT on your invoices and a single 5% or 15% tax instead of income tax and VAT."
+        "description": "You are a person with a VAT number under the flat-rate scheme: no VAT on your invoices and a 5% or 15% substitute tax instead of income tax, its local surcharges and IRAP."
       },
       "o": {
         "label": "Sole trader or professional, standard or simplified regime",
@@ -989,7 +990,7 @@
           "artigiani_commercianti": "INPS fund for craftspeople or traders",
           "artigiani_commerciantiHint": "For people running a business: craftspeople, shopkeepers, sales agents.",
           "unknown": "I don't know",
-          "unknownHint": "That is fine: your invoices stay correct and we remind you to check it.",
+          "unknownHint": "That is fine: for now your invoices add no social security contributions. Check it with your accountant.",
           "why": "It decides whether you can add the 4% INPS surcharge to your invoices (INPS separate fund only) or the contribution of your professional pension fund. It does not change the tax you pay."
         },
         "cassa": {
@@ -1003,14 +1004,14 @@
           "yesHint": "For example doctor, psychologist, nurse, biologist, pharmacist, veterinarian.",
           "no": "No",
           "noHint": "My work does not involve healthcare services.",
-          "why": "Invoices for healthcare services to private individuals cannot be sent through the Exchange System (SdI): they are issued as PDF (Legislative Decree 81/2025, art. 2). If you answer yes, OpenFatture warns you before each sending. Which services the ban covers is not always clear: it is a point to check with your accountant."
+          "why": "Invoices for healthcare services to private individuals cannot be sent through the Exchange System (SdI) (Legislative Decree 81/2025, art. 2). If you answer yes, invoices to private individuals are not sent: OpenFatture prepares them as PDF and, when needed, reminds you of the paper stamp duty. Which services the ban covers is not always clear: it is a point to check with your accountant."
         },
         "recharge": {
           "legend": "Do you want to charge the 4% INPS surcharge?",
           "no": "No",
           "noHint": "The default: the invoice shows only your fee.",
           "yes": "Yes, I add 4%",
-          "yesHint": "The customer pays you 4% more on your fee, as a pension contribution.",
+          "yesHint": "The customer pays you 4% more on your fee: it is an increase of your fee.",
           "why": "The 4% INPS surcharge is optional and only for professionals in the INPS separate fund (Law 662/1996, art. 1, paragraph 212). If you apply it, that 4% is part of your fee: it goes into the invoice total and into your revenue. The 4% is worked out on your fee without the stamp duty: the more cautious choice, because the law does not say so explicitly, and your accountant can change it."
         },
         "stamp": {
@@ -1020,7 +1021,7 @@
           "charge_customerHint": "The invoice shows a €2 line paid by the customer: this is the most common choice.",
           "absorb": "I pay it myself",
           "absorbHint": "The invoice total does not change: the €2 is on you.",
-          "why": "The law does not say who must bear the cost of the stamp duty (Presidential Decree 642/1972): you and the customer decide. If you charge it, the stamp duty line is marked as not subject to VAT (Natura N2.2). It is the most common choice, but some accountants prefer N1: it is a point to check. If you pay it yourself, the €2 is not part of the invoice total."
+          "why": "The law does not say who must bear the cost of the stamp duty (Presidential Decree 642/1972): you and the customer decide. If you charge it, the stamp duty line is marked as not subject to VAT (Natura N2.2). It is the most common choice, but some accountants prefer N1: it is a point to check. If you pay it yourself, by default the €2 is not part of the invoice total."
         },
         "nextNumber": {
           "label": "Number of the next invoice",
@@ -1030,6 +1031,11 @@
         "iban": {
           "label": "IBAN",
           "hint": "Optional. The account you want to be paid on: it appears on the invoice for payment by bank transfer. You can add it later."
+        },
+        "cassaRate": {
+          "label": "Supplementary contribution to charge (%)",
+          "hint": "Optional. The percentage your fund asks you to add to your invoices, for example 4: you find it on the fund’s website. If you leave it empty, your invoices do not add it.",
+          "why": "Professional pension funds ask you to charge the customer a supplementary contribution (contributo integrativo): a percentage of your fee, shown on the invoice. Your fund sets the percentage: check it on its website or with your accountant."
         }
       },
       "summary": {
@@ -1066,13 +1072,25 @@
           },
           "numbering": {
             "title": "Numbering",
-            "body": "The next invoice will have number {number}; numbering starts again from 1 every year."
+            "body": "The next invoice will have number {number}. As an OpenFatture default, numbering starts again from 1 every year."
           },
           "test": {
             "title": "You start in test mode",
             "body": "Test invoices are never sent to the Revenue Agency. You switch to live mode when you are ready."
-          },
-          "uncertain": "Some points of the law are not fully settled yet: there we use the most prudent choice and show it to you, so your accountant can confirm or change it."
+          }
+        },
+        "cassaRate": "Supplementary contribution",
+        "health": "Healthcare services",
+        "healthYes": "Yes: invoices to private individuals do not go through the Exchange System",
+        "uncertain": {
+          "title": "Choices to confirm with your accountant",
+          "lead": "On these points the law is not fully clear: we use the more cautious choice, which your accountant can confirm or change.",
+          "u05": "Services to customers with a VAT number in another EU country: we mark them as not subject to VAT with Natura N2.2; some prefer N2.1.",
+          "u20": "On the same invoices we add the note “Inversione contabile” (reverse charge).",
+          "u19": "The stamp duty charged to the customer is not included when the surcharge or the fund contribution is worked out.",
+          "u23": "Your business invoices also carry the sentence about withholding tax not being applied (Law 190/2014, art. 1, paragraph 67).",
+          "u03": "If you pay the stamp duty yourself, the €2 is not part of the invoice total.",
+          "u01": "From 2027 the legal references written on invoices change: until the Revenue Agency publishes the new wording we use the 2026 one."
         }
       },
       "errors": {
@@ -1088,12 +1106,14 @@
         "province": "Enter the two-letter code, for example RM.",
         "email": "Enter a complete email address, for example name@example.com.",
         "nextNumber": "Enter a whole number from 1 up.",
-        "iban": "The IBAN is not correct: check the letters and digits."
+        "iban": "The IBAN is not correct: check the letters and digits.",
+        "characters": "Use Latin letters, digits and common punctuation: some characters cannot be written in an electronic invoice.",
+        "cassaRate": "Enter a percentage above zero, for example 4."
       }
     },
     "done": {
       "title": "Your business is ready",
-      "lead": "The tax profile is complete: from now on your invoices start with the right settings.",
+      "lead": "The tax profile is ready: your invoices start with the settings you chose.",
       "next": "Next step: your first invoice",
       "testMode": "Your first invoice will be in test mode: you will see the preview and the file for the Revenue Agency, but nothing is sent for real.",
       "firstInvoice": "Create the first invoice",
@@ -1132,7 +1152,8 @@
         "lead": "You find them on your business page, always in test mode.",
         "key": "Your test API key",
         "keySoon": "API keys arrive with the next update: here you will see your test key, starting with <code>of_test_</code>, with a button to copy it and a ready-to-run curl command."
-      }
+      },
+      "accountExisting": "The sandboxes go into your account “{name}”."
     }
   }
 }

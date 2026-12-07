@@ -56,19 +56,23 @@ describe('sign-up through the pool\'s API (PR-30)', () => {
       expect(error!.key).toBe(`signup.rejection.${code}`);
       expect(error!.message, 'the page\'s copy, never the pool\'s text').not.toContain('Testo del trigger');
     }
-    expect(failureKey('UserLambdaValidationException', 'PreSignUp failed with error [something_new] x.', 400)).toBe('signup.errors.generic');
+    expect(failureKey('SignUp', 'UserLambdaValidationException', 'PreSignUp failed with error [something_new] x.', 400)).toBe('signup.errors.generic');
   });
 
-  it('maps the pool\'s exceptions and the edge ACL\'s block to the page\'s copy', () => {
-    expect(failureKey('UsernameExistsException', '', 400)).toBe('signup.errors.exists');
-    expect(failureKey('InvalidPasswordException', '', 400)).toBe('signup.errors.password');
-    expect(failureKey('CodeMismatchException', '', 400)).toBe('signup.errors.codeMismatch');
-    expect(failureKey('ExpiredCodeException', '', 400)).toBe('signup.errors.codeExpired');
-    expect(failureKey('NotAuthorizedException', 'User cannot be confirmed. Current status is CONFIRMED', 400)).toBe('signup.errors.alreadyConfirmed');
-    expect(failureKey('LimitExceededException', '', 400)).toBe('signup.errors.tooMany');
-    expect(failureKey('', '', 403), 'a WAF block (cognito-per-ip)').toBe('signup.errors.tooMany');
-    expect(failureKey('', '', 503)).toBe('signup.errors.unavailable');
-    expect(failureKey('SomethingElse', '', 400)).toBe('signup.errors.generic');
+  it('maps the pool\'s exceptions and the edge ACL\'s block to the page\'s copy, by operation', () => {
+    expect(failureKey('SignUp', 'UsernameExistsException', '', 400)).toBe('signup.errors.exists');
+    expect(failureKey('SignUp', 'InvalidPasswordException', '', 400)).toBe('signup.errors.password');
+    expect(failureKey('ConfirmSignUp', 'CodeMismatchException', '', 400)).toBe('signup.errors.codeMismatch');
+    expect(failureKey('ConfirmSignUp', 'ExpiredCodeException', '', 400)).toBe('signup.errors.codeExpired');
+    // Confirmed already: ConfirmSignUp says NotAuthorized, ResendConfirmationCode InvalidParameter; SignUp's NotAuthorized is not that.
+    expect(failureKey('ConfirmSignUp', 'NotAuthorizedException', 'User cannot be confirmed. Current status is CONFIRMED', 400)).toBe('signup.errors.alreadyConfirmed');
+    expect(failureKey('ResendConfirmationCode', 'InvalidParameterException', 'User is already confirmed.', 400)).toBe('signup.errors.alreadyConfirmed');
+    expect(failureKey('SignUp', 'NotAuthorizedException', 'SignUp is not permitted for this user pool', 400)).toBe('signup.errors.generic');
+    expect(failureKey('SignUp', 'LimitExceededException', '', 400)).toBe('signup.errors.tooMany');
+    expect(failureKey('SignUp', 'ForbiddenException', '', 403), 'the pool\'s edge ACL (cognito-per-ip, IP reputation)').toBe('signup.errors.blocked');
+    expect(failureKey('SignUp', '', '', 429)).toBe('signup.errors.tooMany');
+    expect(failureKey('SignUp', '', '', 503)).toBe('signup.errors.unavailable');
+    expect(failureKey('SignUp', 'SomethingElse', '', 400)).toBe('signup.errors.generic');
   });
 
   it('reads `prefix#Exception` types, and turns no answer or no endpoint into its own errors', async () => {

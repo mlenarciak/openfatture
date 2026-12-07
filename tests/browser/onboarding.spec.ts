@@ -20,7 +20,7 @@ const TAX_CODE = 'XXXMRA80A01H501' + codiceFiscaleCheckCharacter('XXXMRA80A01H50
 const COMPANY = { object: 'company', id: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD', account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCD', display_name: 'Mario Xx', segment: 'forfettario', sandbox_only: false, role: 'company_admin' };
 
 /** The /v1 API after sign-in: consents (`accepted` first), /v1/me, and POST /v1/companies, which records its requests. */
-async function mockV1(target: BrowserContext | Page, options: { accepted: boolean }) {
+async function mockV1(target: BrowserContext | Page, options: { accepted: boolean; refuseFirst?: boolean }) {
   const state = { accepted: options.accepted, companies: [] as typeof COMPANY[], consents: [] as unknown[], creates: [] as { key: string | null; body: Record<string, unknown> }[] };
   const headers = { 'Access-Control-Allow-Origin': origin };
   await target.route('**/v1/me/consents', async route => {
@@ -30,6 +30,7 @@ async function mockV1(target: BrowserContext | Page, options: { accepted: boolea
   await target.route('**/v1/me', route => route.fulfill({ json: { ...NO_COMPANIES, memberships: { accounts: state.companies.map(company => ({ id: company.account, name: 'Mario Xx', kind: 'standard', role: 'account_owner' })), companies: state.companies } }, headers }));
   await target.route('**/v1/companies', async route => {
     state.creates.push({ key: await route.request().headerValue('idempotency-key'), body: route.request().postDataJSON() as Record<string, unknown> });
+    if (options.refuseFirst && state.creates.length === 1) return route.fulfill({ status: 422, headers: { ...headers, 'Content-Type': 'application/problem+json' }, body: JSON.stringify({ type: 'https://openfatture.com/problems/validation_failed', title: 'Dati non validi', status: 422, code: 'validation_failed', detail: 'Alcuni dati non sono validi.', retryable: false, request_id: 'req_synthetic', errors: [{ pointer: '/profile/seat/city', code: 'text_unmappable', detail: 'Il comune contiene caratteri non ammessi.' }] }) });
     state.companies = [COMPANY];
     return route.fulfill({ status: 201, json: COMPANY, headers });
   });
@@ -178,3 +179,55 @@ for (const locale of ['it', 'en'] as const) {
     });
   });
 }
+
+test('Path F by keyboard alone, with a cassa and the health question; a refusal of the API names the field to fix', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.route('**/config.json', route => route.fulfill({ json: config }));
+  await mockSession(page, 'synthetic-browser-token', origin);
+  const api = await mockV1(page, { accepted: true, refuseFirst: true });
+  await page.route('**/v1/meta/codes/tipo_cassa', route => route.fulfill({ json: { object: 'code_list', entries: [
+    { code: 'TC04', label: { it: 'Cassa nazionale previdenza e assistenza ingegneri e architetti liberi professionisti', en: 'Engineers and architects (Inarcassa)' } },
+    { code: 'TC09', label: { it: 'Ente nazionale previdenza e assistenza medici (ENPAM)', en: 'Doctors (ENPAM)' } },
+  ] }, headers: { 'Access-Control-Allow-Origin': origin } }));
+  await page.goto('/');
+  const next = page.getByRole('button', { name: 'Continua' });
+  await page.getByRole('radio', { name: /^Partita IVA forfettaria/ }).press('Space');
+  await next.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Identità fiscale' })).toBeFocused();
+  const fields = { 'Partita IVA': VAT_NUMBER, 'Codice fiscale': TAX_CODE, Nome: 'Mario', Cognome: 'Xx', 'Via o piazza': 'Via di Prova', CAP: '00100', Comune: 'Roma', Provincia: 'rm', 'Email dell’attività': 'studio@example.invalid' };
+  for (const [label, value] of Object.entries(fields)) await page.getByLabel(label, { exact: true }).pressSequentially(value);
+  await page.getByRole('radio', { name: /^Professionista/ }).press('Space');
+  await next.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Come fatturi' })).toBeFocused();
+  await page.getByRole('radio', { name: /^Una cassa professionale/ }).press('Space');
+  await page.getByLabel('Quale cassa?').selectOption('TC09');
+  await page.getByLabel('Contributo integrativo da addebitare (%)').pressSequentially('2');
+  // ENPAM is a health cassa: the question is asked, and required.
+  await next.press('Enter');
+  await expect(page.getByRole('group', { name: 'Fai prestazioni sanitarie?' }).getByText('Scegli una delle opzioni.')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^Sì, sono un professionista sanitario/ })).toBeFocused();
+  await page.keyboard.press('Space');
+  await accessible(page, 'Path F screen 2 with a cassa');
+  await next.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Controlla e conferma' })).toBeFocused();
+  const summary = page.locator('.summary-section');
+  await expect(summary.getByText('Dove versi i contributi previdenziali?', { exact: true }).locator('xpath=following-sibling::dd[1]')).toHaveText('Una cassa professionale (Ente nazionale previdenza e assistenza medici (ENPAM))');
+  await expect(summary.getByText('2.00%')).toBeVisible();
+  await expect(summary.getByText('Sì: le fatture a persone private non vanno al Sistema di Interscambio')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Scelte da confermare con il tuo commercialista' })).toBeVisible();
+  await accessible(page, 'Path F summary with a cassa');
+  // The API refuses the first request: the issue names the field, and "Correggi" opens its screen.
+  await page.getByRole('button', { name: 'Crea la mia attività' }).press('Enter');
+  const issues = page.getByRole('alert');
+  await expect(issues).toContainText('Comune: Il comune contiene caratteri non ammessi.');
+  await expect(issues).toBeFocused();
+  await issues.getByRole('button', { name: 'Correggi' }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Identità fiscale' })).toBeFocused();
+  await next.press('Enter');
+  await next.press('Enter');
+  await page.getByRole('button', { name: 'Crea la mia attività' }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'La tua attività è pronta' })).toBeFocused();
+  expect(api.creates).toHaveLength(2);
+  expect(api.creates[1]!.key, 'the same body: the same key').toBe(api.creates[0]!.key);
+  expect(api.creates[1]!.body).toMatchObject({ profile: { seat: { province: 'RM' }, contacts: { email: 'studio@example.invalid' }, social_security: { scheme: 'cassa', cassa: 'TC09' }, health_professional: true, forfettario: { cassa: { type: 'TC09', rate: '2.00' }, inps_recharge: { enabled: false } } } });
+});
