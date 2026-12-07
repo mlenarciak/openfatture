@@ -344,7 +344,8 @@ export function deployProd(argv: string[], io: DeployIo = processIo()): number {
   return status;
 }
 
-function askTerminal(question: string): string | undefined {
+/** A line typed at an interactive terminal; undefined when stdin or stdout is not a TTY (an agent, CI, a pipe). */
+export function askTerminal(question: string): string | undefined {
   // isatty() instead of process.stdin.isTTY: creating process.stdin would switch fd 0 to non-blocking reads.
   if (!isatty(0) || !isatty(1)) return undefined;
   process.stdout.write(question);

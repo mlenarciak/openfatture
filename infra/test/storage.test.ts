@@ -213,9 +213,18 @@ test('Artifacts and its policy are synthesized exactly as deployed, and the pref
 });
 
 test('a fresh environment (a rebuild or the move to a member account) deploys Artifacts: frozen means "as deployed"', () => {
-  const report = runPreflight({ stacks: Object.keys(templates).map(name => ({ name, before: null, after: templates[name] as CfnTemplate })), domainName: 'openfatture.com' });
+  const fresh = (after: Record<string, unknown>) => runPreflight({ stacks: Object.keys(after).map(name => ({ name, before: null, after: after[name] as CfnTemplate })), domainName: 'openfatture.com' });
+  // UsersV2 sends through the SES identity, which must be verified first (ARCH-01): the profile as committed waits for it.
+  assert.deepEqual(findings(fresh(templates), 'blocked'), ['ses-first']);
+  // identityPool=false: the first deploy creates every stack without the pool, and the owner can deploy it.
+  const { templates: first } = synthProfile(undefined, { context: { identityPool: false } });
+  const report = fresh(first);
   assert.deepEqual(findings(report, 'blocked'), []);
   assert.equal(decide(report, SHA, { ownerApproved: SHA }).deploy, true, 'the owner can recreate every stack from the repo through deploy:prod');
+  // Once SES has verified the identity, the committed profile adds the pool behind the ses-verified gate.
+  const second = runPreflight({ stacks: Object.keys(templates).map(name => ({ name, before: first[name] as CfnTemplate, after: templates[name] as CfnTemplate })), domainName: 'openfatture.com' });
+  assert.deepEqual(findings(second, 'blocked'), []);
+  assert.deepEqual(second.gates.filter(gate => gate.kind === 'ses-verified'), [{ kind: 'ses-verified', stack: 'Openfatture-prod-Identity', identities: ['openfatture.com'] }]);
 });
 
 test('no stack but the Data bucket itself configures a protected bucket: a second policy anywhere replaces the first (PR-11 review)', () => {

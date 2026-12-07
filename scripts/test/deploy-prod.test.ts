@@ -45,8 +45,8 @@ interface World {
   records: string[];
 }
 
-/** The PR-07 Identity stack, reduced to its SES identity and one DNS record. */
-const identityTemplate = (): CfnTemplate => ({ Resources: {
+/** The Identity stack, reduced to its SES identity, one DNS record and the profile's signupGate (PR-15). */
+const identityTemplate = (): CfnTemplate => ({ Metadata: { 'OpenFatture::GatedContext': { signupGate: 'invite' } }, Resources: {
   SesIdentity3ED17C37: { Type: 'AWS::SES::EmailIdentity', Properties: { EmailIdentity: 'openfatture.com' }, DeletionPolicy: 'RetainExceptOnCreate', UpdateReplacePolicy: 'Retain', Metadata: { 'aws:cdk:path': `${IDENTITY}/SesIdentity/Resource` } },
   Dmarc65510571: { Type: 'AWS::Route53::RecordSet', Properties: { HostedZoneId: 'Z0205029353SA9C8BO1GN', Name: '_dmarc.openfatture.com.', Type: 'TXT', ResourceRecords: ['"v=DMARC1; p=reject"'] } },
 } });
@@ -240,7 +240,7 @@ test('the first Identity deploy is owner-gated, deploys only that stack and poin
   assert.equal(run(w), 0);
   const report = JSON.parse(readFileSync(path.join(out(w), 'preflight.json'), 'utf8')).report;
   assert.deepEqual(report.changedStacks, [IDENTITY]);
-  assert.deepEqual(report.findings.map((finding: { rule: string }) => finding.rule).sort(), ['dns', 'identity-stack']);
+  assert.deepEqual(report.findings.map((finding: { rule: string }) => finding.rule).sort(), ['dns', 'gated-context', 'identity-stack'], 'the first template to record signupGate is owner-gated too');
   assert.deepEqual(report.gates, []);
   w.answer = `deploy ${diffSha(w).slice(0, 12)}`;
   assert.equal(run(w, 'deploy', '--owner-approved', diffSha(w)), 0);

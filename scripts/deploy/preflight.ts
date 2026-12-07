@@ -131,6 +131,7 @@ export function logsAdmission(keyPolicy: unknown): KeyLogGroups['admits'] {
 }
 const at = (value: any, path: string) => path.split('.').reduce((item, key) => item?.[key], value);
 const resourcesOf = (template: CfnTemplate | null) => Object.fromEntries(Object.entries(template?.Resources ?? {}).filter(([, resource]) => !IGNORED_TYPES.has(resource.Type)));
+
 const exportsOf = (template: CfnTemplate | null) => new Map(Object.values(template?.Outputs ?? {}).filter(output => output.Export).map(output => [typeof output.Export!.Name === 'string' ? output.Export!.Name : canonical(output.Export!.Name), canonical(output.Value)]));
 const indexesOf = (table: CfnResource) => new Map<string, any>((table.Properties?.GlobalSecondaryIndexes ?? []).map((index: any) => [index.IndexName, index]));
 /**
@@ -505,6 +506,32 @@ export function referenceResolver(input: Pick<PreflightInput, 'stacks' | 'depend
 }
 type Resolver = ReturnType<typeof referenceResolver>;
 
+/** A value naming a user pool: a Cognito ARN, or a reference that lands on an `AWS::Cognito::UserPool` in any stack. */
+function namesUserPool(value: unknown, stack: string, resolver: Resolver, templates: Array<CfnTemplate | null>): boolean {
+  if (value === undefined) return false;
+  if (/arn:aws[a-z-]*:cognito-idp:/.test(JSON.stringify(value))) return true;
+  return resolver.resolve(value, stack).some(reference => resolver.describe(reference).entry?.type === 'AWS::Cognito::UserPool'
+    || (reference.local && templates.some(template => template?.Resources?.[reference.logicalId]?.Type === 'AWS::Cognito::UserPool')));
+}
+const cognitoEnvironment = (resource: CfnResource | undefined) => Object.fromEntries(Object.entries(resource?.Properties?.Environment?.Variables ?? {}).filter(([name]) => name.startsWith('COGNITO_')));
+const AUTHORIZERS: Record<string, string> = { 'AWS::ApiGatewayV2::Authorizer': 'JwtConfiguration', 'AWS::ApiGateway::Authorizer': 'ProviderARNs' };
+/**
+ * Cognito settings that live outside `AWS::Cognito::*` (PR-15, plan §8.0 "any Cognito setting"): the WAF association
+ * of a user pool, a web ACL that protects one, the pool and client an API authorizer or a function trusts.
+ */
+function userPoolSurface(stack: string, id: string, old: CfnResource | undefined, next: CfnResource | undefined, templates: Array<CfnTemplate | null>, resolver: Resolver): string | undefined {
+  const type = (next ?? old)!.Type;
+  const protectsPool = (resource: CfnResource | undefined) => resource?.Type === 'AWS::WAFv2::WebACLAssociation' && namesUserPool(resource.Properties?.ResourceArn, stack, resolver, templates);
+  if (protectsPool(old) || protectsPool(next)) return `the WAF association of a user pool changes (${type})`;
+  if (type === 'AWS::WAFv2::WebACL' && templates.some(template => Object.values(template?.Resources ?? {}).some(resource => protectsPool(resource) && JSON.stringify(resource.Properties?.WebACLArn ?? null).includes(`"${id}"`)))) {
+    return `the web ACL that protects a user pool changes (${type})`;
+  }
+  const authorizer = AUTHORIZERS[type];
+  if (authorizer && !same(old?.Properties?.[authorizer], next?.Properties?.[authorizer])) return `the user pool or app client an API authorizer trusts changes (${type} ${authorizer})`;
+  if (type === 'AWS::Lambda::Function' && !same(cognitoEnvironment(old), cognitoEnvironment(next))) return 'the user pool or app client a function trusts changes (COGNITO_* environment)';
+  return undefined;
+}
+
 /**
  * Grants that deploy rule 4 reserves to the owner (docs/deployment.md): per action, each Allow statement element (an
  * identity or resource policy, anywhere in the properties) that names a `grantsNeedOwner` resource, or a wildcard
@@ -644,6 +671,8 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         const immutable = old && next ? (COGNITO_IMMUTABLE[type] ?? []).filter(property => !same(old.Properties?.[property], next.Properties?.[property])) : [];
         if (immutable.length) add('blocked', 'cognito-immutable', stack.name, `${immutable.join(', ')} cannot change on an existing ${type}`, id);
       }
+      const poolSurface = userPoolSurface(stack.name, id, old, next, [stack.before, stack.after], resolver);
+      if (poolSurface) add('owner', 'cognito', stack.name, poolSurface, id);
       // CloudFormation writes the validation CNAME of a DNS-validated ACM certificate into the hosted zone itself.
       if (type === 'AWS::CertificateManager::Certificate' && [old, next].some(resource => list(resource?.Properties?.DomainValidationOptions).some((option: any) => option?.HostedZoneId))) {
         add('owner', 'dns', stack.name, `ACM DNS validation ${old ? (removed ? 'removal' : 'change') : 'addition'}: CloudFormation writes a validation CNAME into the hosted zone (${type})`, id);

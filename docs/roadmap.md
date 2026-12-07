@@ -1167,7 +1167,7 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
 | File-name guard | `FNAME#<prefix>#<5 chars>` | `USED` | Random allocation (FISC-11) |
 | Rate buckets | `RATE#<bucket>` | `STATE` | |
 | Provider token | `PTOK#<provider>#<env>#<user>` | `TOKEN` | KMS ciphertext + lease |
-| Invite codes (sign-up gate) | `INVCODE#<sha256>` | `CODE` | uses left, expiry |
+| Invite codes (sign-up gate) | `INVCODE#<sha256>` | `CODE` | uses left, expiry, `ttl` (expiry + 30 days), label, created/last-used/revoked times, `consumers` (the Cognito user names that took a use: generated IDs, kept until the TTL; PR-15) |
 | Negative key cache | (in-memory only) | — | 60 s per container |
 
 - **TTL** attribute `ttl`. **Streams** `NEW_IMAGE` (PR-14).
@@ -2121,6 +2121,15 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Docs:** `infra/README.md` identity section; the operator runbook for invite codes.
 - **Deploy impact:** Identity (additive pool), then App (association, env). **`config.json`'s client ID changes** when PR-19 switches the SPA. Owner approval. 0 users, so rollback is trivial.
 - **Addresses:** ARCH-01, ROAD-01, SEC-08 (password policy, operator group), SEC-05 (pool association).
+- **Amended in PR-15:**
+  - managed login cannot carry an invite code, so the code travels in the `ClientMetadata` (or `ValidationData`) of Cognito `SignUp`, under `invite_code`, and a managed-login sign-up is refused while the gate is closed (PR-30's `/signup` calls `SignUp`);
+  - a pre-sign-up trigger cannot rewrite attributes: both triggers normalise the `locale` they read to `it` or `en`, and the stored attribute stays as the client sent it (PR-19 and the SPA normalise it the same way);
+  - an invite code is consumed once per sign-up: the item records the Cognito user names that took a use, so a retried trigger call does not take a second one;
+  - the activation-link rule is enforced in the trigger through a link resolver that PR-50 supplies; until then every link token is refused;
+  - `signupGate` is parsed and recorded now (`invite`; `open` is refused until PR-24), and `identityPool=false` lets a fresh environment deploy Identity once without the pool while SES verifies;
+  - §4.9's 100/5 min pool limit is its own ACL rule, `cognito-per-ip`, matched by Cognito's `x-amzn-cognito-client-id` header, a `*.amazoncognito.com` host or `X-Amz-Target`;
+  - `WebClientV2` can also write `email`: Cognito requires every required attribute to be writable, and a new address takes effect only once verified;
+  - the preflight treats the pool's WAF association, the ACL protecting it and a function's `COGNITO_*` environment as Cognito settings (owner only).
 
 ---
 
@@ -2451,7 +2460,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M1** · **Wave** 7 · **Depends on** PR-25, PR-16, PR-19 · **Deploys** yes (web; agent-deployable)
 - **Goal:** a forfettario gets a correct profile in two screens; a developer gets a test key in under 2 minutes (UX-01, UX-02).
 - **Scope:**
-  - Routes `/signup` (managed login sign-up with `lang`, an invite-code field explained), `/onboarding/:step`.
+  - Routes `/signup` (an invite-code field explained; the page calls Cognito `SignUp` with `ClientMetadata.invite_code`, because managed login cannot carry the code, then signs in through managed login with `lang`; amended in PR-15), `/onboarding/:step`.
   - The fork screen with the four cards and the side doors. **O and S cards show "in arrivo"** behind `onboarding.pathO/S` until PR-32.
   - **Path F:** the two screens (§2.1.2) with CF/P.IVA live validation, the VIES pre-fill and "professionista o impresa?"; the summary → [Crea la prima fattura].
   - **Path D:** presets → test key reveal with copy and `curl`.

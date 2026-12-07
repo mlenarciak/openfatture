@@ -4,8 +4,8 @@ import { CURRENT_API_VERSION } from '../../apps/api/src/v1/context.js';
 
 /** Stage throttle of the REST API (plan §2.2 "Rate limits", §4.9): 100 requests per second, bursts of 200. */
 export const API_V1_THROTTLE = { rateLimit: 100, burstLimit: 200 } as const;
-/** Per-IP rate rules of the regional WAF ACL `edge`, per 5-minute window (plan §4.9, SEC-05; `/v1/fatturapa*` PR-20). */
-export const EDGE_RATE_LIMITS = { perIp: 2000, sessionPerIp: 100, fatturapaPerIp: 300, windowSeconds: 300 } as const;
+/** Per-IP rate rules of the regional WAF ACL `edge`, per 5-minute window (plan §4.9, SEC-05; `/v1/fatturapa*` PR-20; user pool PR-15). */
+export const EDGE_RATE_LIMITS = { perIp: 2000, sessionPerIp: 100, cognitoPerIp: 100, fatturapaPerIp: 300, windowSeconds: 300 } as const;
 /**
  * The edge refuses a declared body of this many bytes or more with `413 payload_too_large`: such a body cannot reach
  * the Lambda (a synchronous invoke carries at most 6 MB, the event included), and API Gateway would otherwise answer
@@ -142,10 +142,26 @@ export function publicApi(scope: Stack, props: PublicApiProps) {
 }
 
 /**
- * The regional WAF ACL `edge` (plan §4.9, SEC-05): the AWS IP-reputation list, a per-IP rate rule over the whole API,
- * and a stricter per-IP rule scoped to `/v1/session*` (the token handler, PR-19). The Cognito pool is associated in
- * PR-15. Blocked requests get the WAF_FILTERED edge problem (403 request_blocked).
+ * The regional WAF ACL `edge` (plan §4.9, SEC-05): the AWS IP-reputation list, a per-IP rate rule over everything it
+ * protects, and stricter per-IP rules scoped to `/v1/session*` (the token handler, PR-19) and to the user pool's
+ * requests. The App stack associates it with the REST stage and with UsersV2 (PR-15). Blocked REST requests get the
+ * WAF_FILTERED edge problem (403 request_blocked); Cognito answers a blocked request with its own 403.
  */
+/**
+ * Requests to the user pool, never to the REST API: managed login pages and `/oauth2/*` on the prefix domain
+ * (`<prefix>.auth.<region>.amazoncognito.com`), and user pool API calls (`X-Amz-Target:
+ * AWSCognitoIdentityProviderService.*`, for example `SignUp` or `InitiateAuth`). A client that adds the header to a
+ * REST request only puts itself under the lower limit.
+ */
+export const COGNITO_REQUESTS: wafv2.CfnWebACL.StatementProperty = {
+  orStatement: { statements: [
+    // Cognito marks every request it forwards, managed login included (docs.aws.amazon.com/cognito/latest/developerguide/user-pool-waf.html).
+    { sizeConstraintStatement: { fieldToMatch: { singleHeader: { Name: 'x-amzn-cognito-client-id' } }, comparisonOperator: 'GT', size: 0, textTransformations: [{ priority: 0, type: 'NONE' }] } },
+    { byteMatchStatement: { fieldToMatch: { singleHeader: { Name: 'host' } }, positionalConstraint: 'ENDS_WITH', searchString: '.amazoncognito.com', textTransformations: [{ priority: 0, type: 'LOWERCASE' }] } },
+    { byteMatchStatement: { fieldToMatch: { singleHeader: { Name: 'x-amz-target' } }, positionalConstraint: 'STARTS_WITH', searchString: 'awscognitoidentityproviderservice.', textTransformations: [{ priority: 0, type: 'LOWERCASE' }] } },
+  ] },
+};
+
 function edgeAcl(scope: Stack, stage: string, webOrigin: string) {
   // No sampled requests: WAF keeps every header of a sample for 3 hours, Authorization included (plan §5.3).
   const visibility = (metricName: string) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: false, metricName: `openfatture-${stage}-edge-${metricName}` });
@@ -166,7 +182,7 @@ function edgeAcl(scope: Stack, stage: string, webOrigin: string) {
   } } };
   return new wafv2.CfnWebACL(scope, 'Edge', {
     name: `openfatture-${stage}-edge`, scope: 'REGIONAL', defaultAction: { allow: {} },
-    description: 'OpenFatture edge ACL: IP reputation and per-IP rate limits for the /v1 REST API',
+    description: 'OpenFatture edge ACL: IP reputation and per-IP rate limits for the /v1 REST API and the user pool',
     visibilityConfig: visibility('acl'),
     customResponseBodies: { 'payload-too-large': { contentType: 'APPLICATION_JSON', content: wafProblemBody('payload_too_large') } },
     rules: [
@@ -177,6 +193,7 @@ function edgeAcl(scope: Stack, stage: string, webOrigin: string) {
       { name: 'fatturapa-per-ip', priority: 3, action: { block: {} }, visibilityConfig: visibility('fatturapa-per-ip'), statement: perIp(EDGE_RATE_LIMITS.fatturapaPerIp, paths('fatturapa')) },
       // `Name` is capitalised: singleHeader is untyped in CDK and passes to CloudFormation as written.
       { name: 'body-too-large', priority: 4, action: tooLarge, visibilityConfig: visibility('body-too-large'), statement: { regexMatchStatement: { regexString: EDGE_BODY_TOO_LARGE_PATTERN, fieldToMatch: { singleHeader: { Name: 'content-length' } }, textTransformations: [{ priority: 0, type: 'NONE' }] } } },
+      { name: 'cognito-per-ip', priority: 5, action: { block: {} }, visibilityConfig: visibility('cognito-per-ip'), statement: perIp(EDGE_RATE_LIMITS.cognitoPerIp, COGNITO_REQUESTS) },
     ],
   });
 }

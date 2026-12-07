@@ -31,16 +31,24 @@ export interface SynthOptions {
   outdir?: string;
   /** Stage the real SdI gateway Docker build context instead of a registry image (no Docker build runs). */
   realSdiImage?: boolean;
+  /** Context values that replace the committed profile's, through a temporary copy of the profile. */
+  context?: Record<string, string | boolean>;
 }
 
 /** Synthesizes every stack from the checked-in production profile, offline (no bundling, Docker or AWS calls). */
 export function synthProfile(mutate?: (stacks: ReturnType<typeof buildOpenfattureApp>) => void, options: SynthOptions = {}) {
   const profileEnv = syntheticProfileEnv();
-  const profile = loadDeployProfile(profileFile, profileEnv);
+  let file = profileFile;
+  if (options.context) {
+    const raw = JSON.parse(readFileSync(profileFile, 'utf8'));
+    file = path.join(tmp('profile'), 'prod.context.json');
+    writeFileSync(file, JSON.stringify({ ...raw, context: { ...raw.context, ...options.context } }));
+  }
+  const profile = loadDeployProfile(file, profileEnv);
   const app = new App({ outdir: options.outdir ?? tmp('profile-synth'), context: { ...profile.context, [PROFILE_MARKER]: profileDigest(profile) } });
   const site = siteFixture('profile-web');
   const stacks = buildOpenfattureApp(app, { account: profile.account, region: profile.region }, {
-    ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode(), profileEnv,
+    ...site, apiCode: inlineCode(), opsCode: inlineCode(), triggerCode: inlineCode(), workerCode: inlineCode(), profileEnv, profileFile: file,
     sdiContainerImage: options.realSdiImage ? undefined : ecs.ContainerImage.fromRegistry(`example.invalid/sdi-gateway@sha256:${'c'.repeat(64)}`),
   });
   mutate?.(stacks);

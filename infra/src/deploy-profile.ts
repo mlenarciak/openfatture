@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentFeatures, publicDemoFeature } from './features.js';
 import { deploymentMail, MAIL_CONTEXT_KEYS } from './mail-config.js';
+import { deploymentIdentity, IDENTITY_CONTEXT_KEYS } from './identity-config.js';
 import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
 import { OWNER_GATED_CONTEXT_KEYS, stackRole } from './protected.js';
 import { deploymentAlarmEmail, deploymentExpiryChecks } from './ops-context.js';
@@ -37,7 +38,7 @@ export const PROFILE_MARKER = 'deployProfileSha';
 export const CONTEXT_KEYS = new Set([
   'stage', 'publicDemo', 'multiTenant', 'selfHostedCompanyId', 'domainName', 'hostedZoneId', 'certificateArn',
   'sdiGateway', 'sdiServerCertificateArn', 'sdiTruststoreBucketName', 'sdiTruststoreKey', 'sdiTruststoreVersion',
-  'sdiTestPeerSha256', 'sdiProviderContext', 'sdiReceiverDesiredCount', 'sdiOperatorTenantId', 'sdiReadinessFile', 'alarmEmail', ...MAIL_CONTEXT_KEYS, ...OWNER_GATED_CONTEXT_KEYS,
+  'sdiTestPeerSha256', 'sdiProviderContext', 'sdiReceiverDesiredCount', 'sdiOperatorTenantId', 'sdiReadinessFile', 'alarmEmail', ...MAIL_CONTEXT_KEYS, ...IDENTITY_CONTEXT_KEYS, ...OWNER_GATED_CONTEXT_KEYS,
   'sdiTestPeerNotAfter',
 ]);
 /** Keys that identify a person or a workstation: only ever supplied through the environment. */
@@ -85,6 +86,7 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
   deploymentAlarmEmail(read('alarmEmail'));
   deploymentExpiryChecks(read, customDomain, sdiGateway);
   const mail = deploymentMail(read);
+  deploymentIdentity(read, stage, Boolean(mail));
   const expected = [`Openfatture-${stage}-Data`, ...(mail ? [`Openfatture-${stage}-Identity`] : []), `Openfatture-${stage}-App`, ...(sdiGateway ? [`Openfatture-${stage}-SdiTest`] : [])];
   if (!Array.isArray(stacks) || stacks.some(name => typeof name !== 'string' || !stackRole(name) || !name.startsWith(`Openfatture-${stage}-`))) fail(`stacks must list Openfatture-${stage}-* stacks`);
   for (const name of expected) if (!(stacks as string[]).includes(name)) fail(`stacks must include ${name}`);
@@ -101,10 +103,10 @@ export function profileDigest(profile: DeployProfile): string {
  * profile, plus the marker that only `npm run deploy:prod` sets. Hand-typed `-c stage=prod` deploys
  * (`npm run infra:deploy`, raw `cdk deploy`) fail here instead of reverting the domain or operator context.
  */
-export function assertProfileContext(stage: string, context: (key: string) => unknown, env: NodeJS.ProcessEnv = process.env): void {
+export function assertProfileContext(stage: string, context: (key: string) => unknown, env: NodeJS.ProcessEnv = process.env, file = profilePath('prod')): void {
   if (stage !== 'prod') return;
   const refuse = (detail: string): never => { throw new Error(`stage=prod is synthesized only by \`npm run deploy:prod\` from infra/deploy/prod.context.json (infra/README.md#production-deploy-profile-and-preflight): ${detail}`); };
-  const profile = loadDeployProfile(profilePath('prod'), env);
+  const profile = loadDeployProfile(file, env);
   for (const key of CONTEXT_KEYS) {
     const given = context(key);
     if ((given === undefined ? undefined : String(given)) !== profile.context[key]) refuse(`context ${key} differs from the profile`);

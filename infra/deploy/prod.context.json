@@ -11,6 +11,7 @@
     "hostedZoneId": "Z0205029353SA9C8BO1GN",
     "certificateArn": "arn:aws:acm:us-east-1:509581811464:certificate/1cd10045-fa13-4a9e-8cc9-18e8b0db43c4",
     "mailDomain": "openfatture.com",
+    "signupGate": "invite",
     "sdiGateway": true,
     "sdiServerCertificateArn": "arn:aws:acm:eu-south-1:509581811464:certificate/3c4ef5e2-2edb-4755-94a4-a361c57a5055",
     "sdiTruststoreBucketName": "openfatture-prod-data-artifacts82dd59a1-sfgvyr7v8iwc",

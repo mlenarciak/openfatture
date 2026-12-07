@@ -138,16 +138,19 @@ test('the App stack honours the alarms-topic contract, and the contract catches 
   assert.match(alarmsTopicProblems(withoutTopic, 'prod').join('\n'), /\(found 0\)/, 'alarm actions without the topic fail');
 });
 
-test('Identity references no other stack, and its first deploy is owner-gated with no change to Data, App or SdiTest', () => {
+test('Identity reads only Data, nothing reads Identity but App, and PR-15 is an owner-gated Identity + App deploy behind the SES gate', () => {
   const graph = stackDependencies(assembly.manifest, templates);
-  assert.deepEqual([...graph.get(IDENTITY)!], [], 'no reference into App (or Data, until PR-15)');
-  for (const [name, deps] of graph) assert.ok(!deps.has(IDENTITY), `${name} does not depend on the mail identity`);
-  assert.ok(!JSON.stringify(templates[IDENTITY]).includes('Fn::ImportValue'));
-  const stacks = Object.entries(templates).map(([name, template]) => ({ name, before: name === IDENTITY ? null : template as CfnTemplate, after: template as CfnTemplate }));
+  assert.deepEqual([...graph.get(IDENTITY)!], ['Openfatture-prod-Data'], 'the Ledger and the DataKey; never App');
+  for (const [name, deps] of graph) assert.equal(deps.has(IDENTITY), name === 'Openfatture-prod-App', `${name} ${name === 'Openfatture-prod-App' ? 'reads' : 'does not read'} Identity`);
+  // The PR-07 state: the same profile without the pool, as deployed (no gate record yet).
+  const { templates: pr07 } = synthProfile(undefined, { context: { identityPool: false } });
+  delete (pr07[IDENTITY] as CfnTemplate).Metadata;
+  assert.deepEqual(pr07['Openfatture-prod-Data'], templates['Openfatture-prod-Data'], 'Data is byte-identical: Ledger, DataKey, Artifacts and the legacy pool unchanged');
+  const stacks = Object.entries(templates).map(([name, template]) => ({ name, before: pr07[name] as CfnTemplate, after: template as CfnTemplate }));
   const report = runPreflight({ stacks, domainName: 'openfatture.com' });
-  assert.deepEqual(report.changedStacks, [IDENTITY]);
-  assert.deepEqual([...new Set(report.findings.map(finding => `${finding.severity} ${finding.rule}`))].sort(), ['owner dns', 'owner identity-stack']);
-  assert.deepEqual(report.gates, [], 'no user pool yet, so no SES gate');
+  assert.deepEqual(report.changedStacks, [IDENTITY, 'Openfatture-prod-App']);
+  assert.deepEqual([...new Set(report.findings.map(finding => `${finding.severity} ${finding.rule}`))].sort(), ['owner cognito', 'owner gated-context', 'owner identity-stack']);
+  assert.deepEqual(report.gates, [{ kind: 'ses-verified', stack: IDENTITY, identities: ['openfatture.com'] }], 'the pool deploys only once SES reports VerifiedForSendingStatus=true');
   assert.equal(approvalClass(report), 'owner');
 });
 
@@ -157,16 +160,33 @@ function devApp(context: Record<string, string>) {
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-mail-synth-')), context: {
     stage: 'dev', domainName: 'fatture.example.it', hostedZoneId: 'Z1234567890', certificateArn: 'arn:aws:acm:us-east-1:111111111111:certificate/12345678-1234-1234-1234-123456789abc', ...context,
   } });
-  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: lambda.Code.fromInline('exports.handler=async()=>({})') });
+  const code = lambda.Code.fromInline('exports.handler=async()=>({})');
+  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: code, opsCode: code, triggerCode: code });
   return { stacks, templates: Object.fromEntries(app.synth().stacks.map(stack => [stack.stackName, stack.template])) };
 }
 
-test('the mail identity is opt-in: without mailDomain there is no Identity stack, and with it Data and App are unchanged', () => {
+test('the mail identity is opt-in: without mailDomain there is no Identity stack; with it Data is unchanged and App gains only the pool', () => {
   const without = devApp({});
   assert.equal(without.stacks.identity, undefined);
   assert.deepEqual(Object.keys(without.templates).sort(), ['Openfatture-dev-App', 'Openfatture-dev-Data']);
   const withMail = devApp({ mailDomain: 'fatture.example.it', dmarcReportMailbox: 'dmarc', dnsCaa: 'true' });
-  for (const name of ['Openfatture-dev-Data', 'Openfatture-dev-App']) assert.deepEqual(withMail.templates[name], without.templates[name], `${name} is unchanged`);
+  assert.deepEqual(withMail.templates['Openfatture-dev-Data'], without.templates['Openfatture-dev-Data'], 'Data is unchanged');
+  // App: the edge ACL association with UsersV2 and the two /v1 environment variables, nothing else.
+  const app = structuredClone(withMail.templates['Openfatture-dev-App']) as CfnTemplate;
+  const [association] = Object.keys(app.Resources!).filter(id => id.startsWith('EdgeUsersV2Association'));
+  assert.ok(association);
+  const after = app.Resources![association!].DependsOn as string[];
+  assert.ok(after.includes('EdgeApiV1Association') && after.some(id => id.startsWith('ApiV1Domain')), `a new ACL reaches Cognito after the REST stage and the API domain: ${after}`);
+  delete app.Resources![association!];
+  const [api] = Object.keys(app.Resources!).filter(id => /^Api[0-9A-F]{8}$/.test(id));
+  const variables = app.Resources![api!].Properties!.Environment.Variables;
+  assert.deepEqual(Object.keys(variables).filter(key => key.startsWith('COGNITO_V2_')), ['COGNITO_V2_USER_POOL_ID', 'COGNITO_V2_CLIENT_ID']);
+  delete variables.COGNITO_V2_USER_POOL_ID; delete variables.COGNITO_V2_CLIENT_ID;
+  assert.deepEqual(app, without.templates['Openfatture-dev-App']);
+  Template.fromJSON(withMail.templates['Openfatture-dev-Identity'] as Record<string, unknown>).hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'openfatture-dev' });
+  const noPool = devApp({ mailDomain: 'fatture.example.it', identityPool: 'false' });
+  assert.deepEqual(noPool.templates['Openfatture-dev-App'], without.templates['Openfatture-dev-App'], 'identityPool=false: App as without the pool');
+  assert.equal(Object.values((noPool.templates['Openfatture-dev-Identity'] as CfnTemplate).Resources!).filter(resource => resource.Type.startsWith('AWS::Cognito::')).length, 0);
   const dev = Template.fromJSON(withMail.templates['Openfatture-dev-Identity'] as Record<string, unknown>);
   dev.hasResourceProperties('AWS::Route53::RecordSet', { Name: '_dmarc.fatture.example.it.', ResourceRecords: ['"v=DMARC1; p=reject; rua=mailto:dmarc@fatture.example.it"'] });
   dev.hasResourceProperties('AWS::Route53::RecordSet', { Name: 'fatture.example.it.', Type: 'CAA', ResourceRecords: ['0 issue "amazon.com"'] });

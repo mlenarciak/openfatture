@@ -119,14 +119,17 @@ test('every App Lambda, the asset deployer included, logs to a group with retent
   }
 });
 
-test('reserved concurrency: API 60, fatturapa worker 20, ops 2, and at most 150 across every OpenFatture function (SEC-05)', () => {
+test('reserved concurrency: API 60, fatturapa worker 20, ops 2, the Cognito triggers 5, and at most 150 across every OpenFatture function (SEC-05)', () => {
   const { functions, total, unreserved } = reservedConcurrency(templates as any);
   const byKey = Object.fromEntries(functions.map(fn => [fn.key.replace(/[0-9A-F]{8}$/, ''), fn.reserved]));
   assert.equal(byKey[`${APP}/Api`], RESERVED_CONCURRENCY.api);
   assert.equal(byKey[`${APP}/FatturapaWorker`], RESERVED_CONCURRENCY.fatturapaWorker);
   assert.equal(byKey[`${APP}/Ops`], RESERVED_CONCURRENCY.ops);
-  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2 });
-  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops);
+  assert.equal(byKey['Openfatture-prod-Identity/PreSignUp'], RESERVED_CONCURRENCY.preSignUp);
+  assert.equal(byKey['Openfatture-prod-Identity/CustomMessage'], RESERVED_CONCURRENCY.customMessage);
+  assert.equal(RESERVED_CONCURRENCY.preSignUp + RESERVED_CONCURRENCY.customMessage, 5, 'plan §4.9: triggers 5');
+  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2 });
+  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops + 5);
   assert.deepEqual(unreserved, []);
   assert.deepEqual(reservedConcurrencyViolations(templates as any, RESERVED_CONCURRENCY_CEILING), []);
 });

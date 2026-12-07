@@ -94,7 +94,7 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   assert.equal(acl.Properties.Scope, 'REGIONAL');
   assert.deepEqual(acl.Properties.DefaultAction, { Allow: {} });
   const rules = acl.Properties.Rules as any[];
-  assert.deepEqual(rules.map(rule => [rule.Priority, rule.Name]), [[0, 'aws-ip-reputation'], [1, 'session-per-ip'], [2, 'api-per-ip'], [3, 'fatturapa-per-ip'], [4, 'body-too-large']]);
+  assert.deepEqual(rules.map(rule => [rule.Priority, rule.Name]), [[0, 'aws-ip-reputation'], [1, 'session-per-ip'], [2, 'api-per-ip'], [3, 'fatturapa-per-ip'], [4, 'body-too-large'], [5, 'cognito-per-ip']]);
   assert.deepEqual(rules[0].Statement, { ManagedRuleGroupStatement: { VendorName: 'AWS', Name: 'AWSManagedRulesAmazonIpReputationList' } });
   assert.deepEqual(rules[0].OverrideAction, { None: {} });
   const session = rules[1].Statement.RateBasedStatement;
@@ -138,6 +138,17 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   const body = acl.Properties.CustomResponseBodies[response.CustomResponseBodyKey];
   assert.equal(body.ContentType, 'APPLICATION_JSON');
   assert.deepEqual(JSON.parse(body.Content), { type: 'https://openfatture.com/docs/errors/payload_too_large', title: PROBLEM_CATALOG.payload_too_large.title.en, status: 413, detail: PROBLEM_CATALOG.payload_too_large.detail.en, code: 'payload_too_large', request_id: '${awswaf:request_id:}', retryable: false });
+  // The user pool (PR-15): 100 per IP per 5 minutes on what Cognito forwards (its client-ID header), managed login and user pool API calls.
+  const cognito = rules[5].Statement.RateBasedStatement;
+  assert.deepEqual([cognito.Limit, cognito.EvaluationWindowSec, cognito.AggregateKeyType, rules[5].Action], [EDGE_RATE_LIMITS.cognitoPerIp, 300, 'IP', { Block: {} }]);
+  assert.equal(cognito.Limit, 100);
+  const [marker, ...byteMatches] = cognito.ScopeDownStatement.OrStatement.Statements;
+  assert.deepEqual(marker, { SizeConstraintStatement: { FieldToMatch: { SingleHeader: { Name: 'x-amzn-cognito-client-id' } }, ComparisonOperator: 'GT', Size: 0, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } });
+  const matches = byteMatches.map((statement: any) => statement.ByteMatchStatement);
+  assert.deepEqual(matches.map((match: any) => [match.FieldToMatch.SingleHeader.Name, match.PositionalConstraint, match.SearchString, match.TextTransformations]), [
+    ['host', 'ENDS_WITH', '.amazoncognito.com', [{ Priority: 0, Type: 'LOWERCASE' }]],
+    ['x-amz-target', 'STARTS_WITH', 'awscognitoidentityproviderservice.', [{ Priority: 0, Type: 'LOWERCASE' }]],
+  ]);
   for (const rule of rules) assert.equal(rule.VisibilityConfig.CloudWatchMetricsEnabled, true);
   const [, association] = only(template, 'AWS::WAFv2::WebACLAssociation');
   assert.deepEqual(association.Properties.WebACLArn, { 'Fn::GetAtt': [aclId, 'Arn'] });

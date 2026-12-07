@@ -93,6 +93,9 @@ export class DataStack extends Stack {
       passwordPolicy: { minLength: 14, requireLowercase: true, requireUppercase: true, requireDigits: true, requireSymbols: true, tempPasswordValidity: Duration.days(3) },
       removalPolicy: RemovalPolicy.RETAIN,
     });
+    // The legacy pool stays retained, empty and exported until OPS-B (plan §4.7, ADR-0004): explicit, so the export
+    // survives the day App stops importing it (PR-19, PR-57). The name is the one App imports today.
+    this.exportValue(this.userPool.userPoolId);
   }
 
   /** The three storage classes of ADR-0021, each retained, private, TLS-only and encrypted with the DataKey. */
