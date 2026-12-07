@@ -70,6 +70,13 @@ test('waits while the stack updates and the index allocates and backfills, then 
   assert.deepEqual([...new Set(aws.calls.map(args => args.slice(0, 2).join(' ')))].sort(), ['cloudformation describe-stack-resource', 'cloudformation describe-stacks', 'cloudformation get-template', 'dynamodb describe-table', 'dynamodb query', 'sts get-caller-identity']);
 });
 
+test('GSI2 (keys only) is waited for the same way; its smoke query names gsi2pk', async () => {
+  const aws = fake([active('gsi1', 'gsi2')]);
+  assert.equal(await waitForIndex({ ...OPTIONS, index: 'gsi2' }, aws.io), EXIT.ok);
+  const query = aws.calls.find(args => args[1] === 'query')!;
+  assert.deepEqual([query[5], query[9]], ['gsi2', '{"#p":"gsi2pk"}']);
+});
+
 test('ready means the stack completed and every index of the table is declared and ACTIVE, not only the one asked for', async () => {
   const other = fake([{ stack: 'UPDATE_COMPLETE', declared: ['gsi1', 'gsi2'], indexes: [['gsi1', 'ACTIVE'], ['gsi2', 'CREATING', true]] }, active('gsi1', 'gsi2')]);
   assert.equal(await waitForIndex(OPTIONS, other.io), EXIT.ok);

@@ -8,4 +8,4 @@ import type { IndexName } from '../../packages/storage/src/port.js';
  * waits until the index is ACTIVE (deploy gate `indexes-active`, `scripts/wait-gsi-active.ts`). Never remove, rename or
  * reorder an entry: an index cannot change in place (preflight `gsi-modified`).
  */
-export const LEDGER_GSIS: readonly IndexName[] = Object.freeze(['gsi1']);
+export const LEDGER_GSIS: readonly IndexName[] = Object.freeze(['gsi1', 'gsi2']);
