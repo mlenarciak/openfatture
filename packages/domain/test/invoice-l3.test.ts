@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { companyFiscalProfileSchema, derive, explainDefaults, rulePackFor } from '../src/index.js';
+import { companyFiscalProfileSchema, derive, explainDefaults, rulePackFor, transmissionDeadline } from '../src/index.js';
 import { context, fee, forfettarioProfessional, forfettarioTrader, invoice, srl } from './fixtures/invoice.js';
 
 const issue = (code: string) => expect.objectContaining({ code });
@@ -13,6 +13,14 @@ describe('L3 advisories (plan §3.5)', () => {
     expect(derive(invoice([fee('100.00')], { date: '2026-11-28' }), context(srl(), { series, settings: { 'U-24': { value: 'off' } } })).warnings).not.toContainEqual(issue('numbering.date_order'));
     expect(derive(invoice([fee('100.00')], { date: '2026-12-02' }), context(srl())).errors).toEqual([expect.objectContaining({ code: 'date.in_future', sdi_code: '00403' })]);
     expect(derive(invoice([fee('100.00')]), context(srl(), { series: { year: 2027 } })).errors).toEqual([issue('numbering.date_other_year')]);
+  });
+
+  it('gives the legal transmission deadline per document type (the send queue drains by it, API-06)', () => {
+    const rules = rulePackFor('2026-12-01');
+    expect(transmissionDeadline('TD01', '2026-11-20', rules)).toBe('2026-12-02');
+    expect(transmissionDeadline('TD05', '2026-12-25', rules)).toBe('2027-01-06');
+    expect(transmissionDeadline('TD24', '2026-12-31', rules)).toBe('2027-01-15');
+    expect(transmissionDeadline('TD04', '2026-11-20', rules)).toBeUndefined();
   });
 
   it('computes the transmission deadline with the adapter allowance (FISC-10)', () => {

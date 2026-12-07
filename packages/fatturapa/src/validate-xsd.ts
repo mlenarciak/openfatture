@@ -84,17 +84,83 @@ function reasonOf(message: string): XsdIssueReason {
   return 'other';
 }
 
-/** libxml2's message without any value of the document; the names of elements, types and facets stay. */
+/** The longest redacted message kept: the names of an element, a type and a facet fit easily. */
+export const MAX_REDACTED_MESSAGE = 300;
+const capped = (path: string) => {
+  const short = path.split('/').map(step => (step.length > 64 ? '…' : step)).join('/');
+  return short.length > MAX_REDACTED_MESSAGE ? `${short.slice(0, MAX_REDACTED_MESSAGE)}…` : short;
+};
+/**
+ * libxml2's message without any value of the document; the names of elements, types and facets stay. libxml2 cuts a
+ * message at 64,000 bytes, so a long value can lose its closing quote: everything from the value on is then dropped.
+ */
 export function redactXsdMessage(message: string): string {
-  return message
+  const redacted = message
+    // A namespace URI is the document's text too, unless it is one of the format's own.
+    // Only in a name ('{uri}Local'): an enumeration set or a pattern quantifier is the schema's text and stays.
+    .replace(/\{([^}]*)\}(?=[A-Za-z_][\w.-]*(?:'|[\s,)]|$))/g, (whole, uri: string) => (KNOWN_NAMESPACES.has(uri) ? whole : '{…}'))
+    // No FatturaPA name is this long: such a name is made of the document's text.
+    .replace(/(Element|attribute) '[^']{65,}(?:'|$)/g, "$1 '(name removed)'")
     .replace(/The value '[\s\S]*' (is not accepted by the pattern|has a length of|is not an element of the set|is less than|is greater than|has more digits|has more fractional digits)/, 'The value $1')
     .replace(/^(Element '[^']*'(?:, attribute '[^']*')?: )'[\s\S]*' (is not a valid value)/, '$1the value $2')
+    .replace(/The QName value '[\s\S]*?' (of the xsi:type attribute)/, 'The QName value $1')
+    .replace(/The QName value '[\s\S]*$/, 'The QName value (removed)')
+    .replace(/(Entity|Namespace prefix|xmlns:?[\w.-]*:?) '[^']*'?/g, '$1 (removed)')
+    .replace(/The value '[\s\S]*$/, 'The value (removed)')
+    .replace(/^(Element '[^']*'(?:, attribute '[^']*')?: )'[\s\S]*$/, '$1the value (removed)')
     .trim();
+  return redacted.length > MAX_REDACTED_MESSAGE ? `${redacted.slice(0, MAX_REDACTED_MESSAGE)}…` : redacted;
+}
+
+/** Namespaces a FatturaPA file uses: naming them leaks nothing. */
+const KNOWN_NAMESPACES = new Set([
+  'http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2', 'http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.0',
+  'http://www.w3.org/2000/09/xmldsig#', 'http://www.w3.org/2001/XMLSchema-instance',
+]);
+
+/**
+ * libxml2's well-formedness errors, by template: most quote the document (the text of an unfinished CDATA section or
+ * comment, a name made of text after a raw `<`), so only the template is kept, never the rest of the message.
+ */
+const WELL_FORMEDNESS: readonly (readonly [RegExp, string])[] = [
+  [/^Opening and ending tag mismatch/, 'Opening and ending tag mismatch'],
+  [/^Premature end of data in tag/, 'Premature end of data in a tag'],
+  [/^Couldn't find end of Start Tag/, 'A start tag is not closed'],
+  [/^Extra content at the end of the document/, 'Extra content at the end of the document'],
+  [/^Start tag expected/, 'Start tag expected'],
+  [/^Document is empty/, 'The document is empty'],
+  [/^CData section not finished/, 'A CDATA section is not finished'],
+  [/^Comment not terminated/, 'A comment is not terminated'],
+  [/^Double hyphen within comment/, 'A comment contains a double hyphen'],
+  [/^Specification mandates value for attribute/, 'An attribute has no value'],
+  [/^Attribute .* redefined/s, 'An attribute is repeated'],
+  [/^AttValue: /, 'An attribute value is not quoted'],
+  [/^attributes construct error/, 'Malformed attributes'],
+  [/^error parsing attribute name/, 'Malformed attribute name'],
+  [/^StartTag: invalid element name/, 'Invalid element name'],
+  [/^EndTag: /, 'Malformed end tag'],
+  [/^(?:xmlParseEntityRef: no name|EntityRef: expecting ';'|Entity '.*' not defined)/s, 'A raw `&` or an undefined entity'],
+  [/^(?:ParsePI|xmlParsePI)/, 'Malformed processing instruction'],
+  [/^Failed to parse QName/, 'Invalid qualified name'],
+  [/^(?:Unsupported encoding|Document labelled UTF-16)/, 'Unsupported or wrong encoding'],
+  [/^Input is not proper UTF-8/, 'The input is not proper UTF-8'],
+  [/^Namespace prefix .* is not defined/s, 'A namespace prefix is not defined'],
+  [/^xmlns.*(?:not a valid URI|is not absolute|redefined)/s, 'Invalid namespace declaration'],
+  [/^(?:Char 0x[0-9A-F]+ out of allowed range|PCDATA invalid Char value|xmlParseCharRef: invalid xmlChar value|invalid character in attribute value)/, 'A character not allowed in XML'],
+  [/^Sequence '\]\]>' not allowed in content/, "The sequence ']]>' is not allowed in text"],
+  [/^XML declaration allowed only at the start of the document/, 'The XML declaration is not at the start'],
+  [/^(?:String not closed|Blank needed here|Malformed declaration|Unsupported version|parsing XML declaration|Missing encoding|standalone)/, 'Malformed XML declaration'],
+  [/^Excessive depth in document/, 'The document is nested too deeply'],
+];
+/** The template of a libxml2 well-formedness error, or a generic sentence: never the document's text. */
+export function wellFormednessMessage(message: string): string {
+  const text = message.replace(/^not_well_formed:\s*/, '');
+  return WELL_FORMEDNESS.find(([pattern]) => pattern.test(text))?.[1] ?? 'The document is not well-formed XML';
 }
 
 /** The results for a document that could not be parsed (too large, DOCTYPE, not well-formed). */
 export function inputFailure(error: XmlInputError, schemas: readonly SchemaId[]): XsdResult[] {
-  const base = { reason: error.reason, message: error.message, ...(error.line ? { line: error.line } : {}), ...(error.column ? { column: error.column } : {}) };
+  const base = { reason: error.reason, message: error.reason === 'not_well_formed' ? wellFormednessMessage(error.message) : redactXsdMessage(error.message), ...(error.line ? { line: error.line } : {}), ...(error.column ? { column: error.column } : {}) };
   const issue: XsdIssue = error.reason === 'too_large' ? { code: '00003', ...base } : { code: '00200', ...base };
   return schemas.map(schema => ({ schema, valid: false, issues: [issue] }));
 }
@@ -111,10 +177,11 @@ export async function validateParsed(document: Awaited<ReturnType<typeof parseDo
     } catch (error) {
       if (!(error instanceof lib.XmlValidateError)) throw error;
       const issues: XsdIssue[] = error.details.slice(0, MAX_FORMAT_ERRORS).map(detail => {
-        const element = /^Element '(?:[^':]*:)?([^':]+)'/.exec(detail.message)?.[1];
+        // A FatturaPA element name: anything longer or stranger is the document's, and is left out.
+        const element = /^Element '(?:\{[^}]*\})?(?:[^':{}]*:)?([A-Za-z_][\w.-]{0,63})'/.exec(detail.message)?.[1];
         return {
           code: '00200', reason: reasonOf(detail.message), message: redactXsdMessage(detail.message), ...(element ? { element } : {}), line: detail.line, column: detail.col,
-          ...(detail.xpath ? { path: fatturapaPathOf(detail.xpath) } : {}),
+          ...(detail.xpath ? { path: capped(fatturapaPathOf(detail.xpath)) } : {}),
         };
       });
       // An invalid verdict always carries at least one issue, so no report can call it valid.

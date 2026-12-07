@@ -33,7 +33,7 @@ test('cloud deployment retains company data, restricts API access and serves onl
   const env = { account: '111111111111', region: 'eu-south-1' };
   const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod', terminationProtection: true });
   const site = siteFixture('infra');
-  const application = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', multiTenant: false, selfHostedCompanyId: 'acme', publicDemo: true, ...site, apiCode: inlineCode(), opsCode: inlineCode() });
+  const application = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', multiTenant: false, selfHostedCompanyId: 'acme', publicDemo: true, ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode() });
   const d = Template.fromStack(data);
   d.hasResource('AWS::DynamoDB::Table', { DeletionPolicy: 'Retain', Properties: Match.objectLike({ DeletionProtectionEnabled: true, PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true } }) });
   d.hasResourceProperties('AWS::Cognito::UserPool', { AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
@@ -88,7 +88,7 @@ test('custom domain attaches TLS and A plus AAAA aliases and keeps auth and API 
   const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod' });
   const site = siteFixture('web-test');
   const customDomain = deploymentCustomDomain('openfatture.it', 'Z1234567890', certificateArn)!;
-  const application = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, ...site, apiCode: inlineCode(), opsCode: inlineCode() });
+  const application = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode() });
   const template = Template.fromStack(application);
   assertApiPreflightBoundary(template);
   template.hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({ Aliases: ['openfatture.it'], IPV6Enabled: true, ViewerCertificate: Match.objectLike({ AcmCertificateArn: certificateArn, SslSupportMethod: 'sni-only' }) }) });

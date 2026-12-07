@@ -160,7 +160,7 @@ test('the docs get their own behaviour, policy and deployment, and the SPA deplo
   const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-docs-synth-')) });
   const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod' });
   const site = siteFixture('docs-stack');
-  const template = Template.fromStack(new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', ...site, apiCode: inlineCode(), opsCode: inlineCode() }));
+  const template = Template.fromStack(new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode() }));
 
   const policies = template.findResources('AWS::CloudFront::ResponseHeadersPolicy');
   const policyId = (prefix: string) => Object.keys(policies).find(id => id.startsWith(prefix))!;
@@ -223,7 +223,7 @@ test('synthesis fails without a docs build, and the web build may not claim the 
   const build = (overrides: Partial<ReturnType<typeof siteFixture>>) => {
     const app = new App({ outdir: mkdtempSync(path.join(os.tmpdir(), 'openfatture-docs-missing-')) });
     const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod' });
-    return () => new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', ...siteFixture('docs-missing'), ...overrides, apiCode: inlineCode(), opsCode: inlineCode() });
+    return () => new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', ...siteFixture('docs-missing'), ...overrides, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode() });
   };
   assert.throws(build({ docsDirectory: mkdtempSync(path.join(os.tmpdir(), 'openfatture-docs-empty-')) }), /Build the docs first/);
   assert.throws(build({ docsCspAllowlist: path.join(os.tmpdir(), 'openfatture-no-such-csp-hashes.json') }), /Cannot read the docs CSP allowlist/);

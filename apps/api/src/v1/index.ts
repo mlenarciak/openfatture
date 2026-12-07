@@ -1,11 +1,13 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { codeLists, type CodeListId } from '@openfatture/domain';
+import { codeLists, domainIssueMessage, isDomainIssueCode, type CodeListId } from '@openfatture/domain';
+import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { authenticate, noApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
 import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
 import type { Locale, ProblemCode } from './errors/catalog.js';
-import { itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
+import { hasItemDetail, itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
+import { fatturapaRoutes } from './fatturapa.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
 
 declare module 'fastify' {
@@ -13,7 +15,13 @@ declare module 'fastify' {
   interface FastifyContextConfig { public?: boolean }
 }
 
-export interface V1Options { verifySession: VerifySession; resolveApiKey?: ResolveApiKey }
+export interface V1Options {
+  verifySession: VerifySession;
+  resolveApiKey?: ResolveApiKey;
+  /** The fatturapa worker behind `/v1/fatturapa/*`; without one those routes answer `500 internal_error` (a misconfiguration). */
+  fatturapaWorker?: FatturapaWorker;
+  now?: () => Date;
+}
 
 /**
  * CORS for `/v1` (plan §2.2, PR-10): exact origins from CORS_ORIGINS, the methods the API will use, the `OpenFatture-*`
@@ -42,15 +50,51 @@ export const isV1Path = (url: string) => /^\/v1(?:[/?#]|$)/.test(unreserved(url)
 /** The informational headers of the per-container safety-net limiter (plan §4.9): never part of the /v1 contract. */
 const CONTAINER_RATE_LIMIT_HEADERS = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
 
+interface ZodIssueLike { code: string; message?: string; path?: PropertyKey[]; params?: { reason?: unknown }; errors?: ZodIssueLike[][]; keys?: string[] }
+const pointerOf = (path: readonly PropertyKey[] = []) => path.map(key => `/${String(key).replace(/~/g, '~0').replace(/\//g, '~1')}`).join('');
+const depth = (branch: ZodIssueLike[]) => Math.max(0, ...branch.map(issue => (issue.path?.length ?? 0) + (issue.errors ? 1 : 0)));
+/**
+ * A failed check as a problem item. A union reports the branch that got furthest (the deepest path), so an inline
+ * customer with a bad VAT number is `invalid_vat_number` at `…/customer/vat_number`, not "invalid union". A domain
+ * schema names its failure with a catalogue code (its message): the item keeps it, with its IT/EN text.
+ */
+/** True when the body has the parent of `pointer` but not the member itself: a missing field, whatever check failed. */
+function missingAt(body: unknown, pointer: string): boolean {
+  if (!pointer) return false;
+  const keys = pointer.slice(1).split('/').map(key => key.replace(/~1/g, '/').replace(/~0/g, '~'));
+  let parent: unknown = body;
+  for (const key of keys.slice(0, -1)) {
+    if (!parent || typeof parent !== 'object') return false;
+    parent = (parent as Record<string, unknown>)[key];
+  }
+  return !!parent && typeof parent === 'object' && !Array.isArray(parent) && !Object.hasOwn(parent, keys.at(-1)!);
+}
+function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale, body?: unknown): { pointer: string; code: string; detail: string }[] {
+  // A missing field is `required`, whichever check (a type, a union, a code list) it failed: never zod's own wording.
+  // A domain rule on a missing field (`vat.nature_required`, 00400) is more precise and keeps its own code.
+  if (issue.code !== 'unrecognized_keys' && issue.code !== 'custom' && missingAt(body, pointer)) return [{ pointer, code: 'required', detail: itemDetail('required', locale) }];
+  if (issue.code === 'invalid_union' && issue.errors?.length) {
+    const branch = issue.errors.reduce((best, next) => (depth(next) > depth(best) ? next : best));
+    return branch.flatMap(inner => issueItems(inner, pointer + pointerOf(inner.path), locale, body));
+  }
+  // Each unknown field by name.
+  if (issue.code === 'unrecognized_keys' && issue.keys?.length) return issue.keys.map(key => ({ pointer: pointer + pointerOf([key]), code: issue.code, detail: itemDetail(issue.code, locale) }));
+  if (issue.code === 'custom' && issue.message && hasItemDetail(issue.message)) return [{ pointer, code: issue.message, detail: itemDetail(issue.message, locale) }];
+  const domain = issue.message !== undefined && issue.message !== issue.code && isDomainIssueCode(issue.message) ? issue.message : undefined;
+  const reason = typeof issue.params?.reason === 'string' ? issue.params.reason : undefined;
+  return [{ pointer, code: domain ?? issue.code, detail: (domain && domainIssueMessage(domain, locale, reason)) ?? itemDetail(issue.code, locale) }];
+}
+
 /** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */
-function classify(error: FastifyError): { code: ProblemCode; errors?: ProblemItem[] } {
+function classify(error: FastifyError, locale: Locale, requestBody?: unknown): { code: ProblemCode; errors?: ProblemItem[] } {
   if (hasZodFastifySchemaValidationErrors(error)) {
     const where = (error as { validationContext?: string }).validationContext;
     const body = where === 'body';
-    return { code: body ? 'validation_failed' : 'invalid_request', errors: error.validation.map(issue => ({
-      ...(body ? { pointer: issue.instancePath || '/' } : { parameter: issue.instancePath.split('/')[1] || where || 'request' }),
-      code: issue.keyword, detail: '',
-    })) };
+    return { code: body ? 'validation_failed' : 'invalid_request', errors: error.validation.flatMap(issue => {
+      const items = issueItems({ ...(issue.params as object), code: issue.keyword, message: issue.message }, issue.instancePath === '/' ? '' : issue.instancePath, locale, body ? requestBody : undefined);
+      // The body itself is the empty pointer (RFC 6901), as in every other /v1 item.
+      return items.map(({ pointer, ...item }) => ({ ...(body ? { pointer } : { parameter: pointer.split('/')[1] || where || 'request' }), ...item }));
+    }) };
   }
   if (error.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') return { code: 'unsupported_media_type' };
   if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return { code: 'payload_too_large' };
@@ -105,11 +149,11 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
     stampV1(request, reply);
     if (error instanceof ProblemError) return sendProblem(reply, request, error.code, error.options);
-    const { code, errors } = classify(error);
+    const { code, errors } = classify(error, request.locale!, request.body);
     if (code === 'internal_error') request.log.error({ err: error, requestId: request.id }, 'Request failed');
     const retryAfter = reply.getHeader('retry-after');
     return sendProblem(reply, request, code, {
-      ...(errors ? { errors: errors.map(item => ({ ...item, detail: itemDetail(item.code, request.locale!) })) } : {}),
+      ...(errors ? { errors } : {}),
       ...(code === 'rate_limited' && retryAfter === undefined ? { headers: { 'Retry-After': '60' } } : {}),
     });
   });
@@ -158,4 +202,6 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
     // The domain lists are deeply readonly; the response schema re-validates the shape on the way out.
     return { object: 'code_list' as const, ...(list as unknown as Omit<z.output<typeof codeListSchema>, 'object'>) };
   });
+
+  fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
 }
