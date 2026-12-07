@@ -1,0 +1,71 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { createPresetProfile, createSyntheticIdentifiers, derive, IT_RULE_PACKS } from '@openfatture/domain';
+import { bundleWorker } from '../src/bundle.js';
+import { MAX_REPORTED_ISSUES } from '../src/contract.js';
+import { handle } from '../src/handler.js';
+
+const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../packages/fatturapa/test/fixtures');
+const golden = readFileSync(path.join(fixtures, 'golden/srl-22.xml'));
+const checked = { schemas: ['fatturapa-1.2.3', 'fatturapa-1.2.4'], reception_date: '2026-12-07' };
+
+describe('validate', () => {
+  it('validates a file given as text or as exact bytes, and reports a probe file as 00200 with the element', async () => {
+    expect(await handle({ op: 'validate', xml: golden.toString('utf8'), ...checked })).toMatchObject({ ok: true, op: 'validate', report: { valid: true, issues: [], truncated: false, file_bytes: golden.byteLength } });
+    const latin1 = Buffer.from(golden.toString('utf8').replace('encoding="UTF-8"', 'encoding="ISO-8859-1"'), 'latin1');
+    expect(await handle({ op: 'validate', xml_base64: latin1.toString('base64'), ...checked })).toMatchObject({ ok: true, report: { valid: true } });
+    const probe = await handle({ op: 'validate', xml: readFileSync(path.join(fixtures, 'schema/raw-apostrophe.xml'), 'utf8'), ...checked });
+    expect(probe.ok && probe.op === 'validate' && probe.report.issues[0]).toMatchObject({ code: '00200', layer: 'L0', fatturapa_path: expect.stringMatching(/Denominazione$/), detail: { en: expect.any(String), it: expect.any(String) } });
+  });
+
+  it('caps the issues it reports, so a pathological file cannot overflow the 6 MB response', async () => {
+    const lines = Array.from({ length: 400 }, (_, index) => `<DettaglioLinee><NumeroLinea>${index + 1}</NumeroLinea><Descrizione>x</Descrizione><PrezzoUnitario>1.00</PrezzoUnitario><PrezzoTotale>9.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>`).join('');
+    const xml = golden.toString('utf8').replace(/<DettaglioLinee>[\s\S]*<\/DettaglioLinee>/, lines);
+    const response = await handle({ op: 'validate', xml, ...checked });
+    expect(response.ok && response.op === 'validate' && response.report).toMatchObject({ valid: false, truncated: true, issues: { length: MAX_REPORTED_ISSUES } });
+  });
+
+  it('refuses a malformed request, and answers not_implemented for the operations later PRs fill', async () => {
+    expect(await handle({ op: 'validate', xml: '<a/>', xml_base64: 'PGEvPg==', ...checked })).toEqual({ ok: false, op: 'validate', error: 'invalid_request' });
+    expect(await handle({ op: 'validate', xml: '<a/>', schemas: ['fatturapa-9'], reception_date: '2026-12-07' })).toEqual({ ok: false, op: 'validate', error: 'invalid_request' });
+    expect(await handle({ op: 'scan' })).toEqual({ ok: false, op: 'unknown', error: 'invalid_request' });
+    expect(await handle(null)).toEqual({ ok: false, op: 'unknown', error: 'invalid_request' });
+    for (const op of ['parse', 'unwrap', 'pdf']) expect(await handle({ op })).toEqual({ ok: false, op, error: 'not_implemented' });
+  });
+});
+
+describe('render_check', () => {
+  const issuer = createPresetProfile('srl');
+  const customer = { type: 'it_business', name: 'Cliente Sandbox SRL', vat_number: createSyntheticIdentifiers(77).partitaIva(), address: { street: 'Via di Prova', street_number: '7', postal_code: '20121', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'SBX0000' } };
+  const { invoice } = derive({ customer, date: '2026-12-07', lines: [{ description: 'Consulenza', unit_price: '100.00' }] }, { profile: issuer, rules: IT_RULE_PACKS, today: '2026-12-07' });
+
+  it('renders a derived invoice and validates the result, with pointers into the invoice', async () => {
+    const response = await handle({ op: 'render_check', invoice, issuer, number: '7', mode: 'test', ...checked });
+    expect(response).toMatchObject({ ok: true, op: 'render_check', report: { valid: true, issues: [] } });
+    expect(response.ok && response.op === 'render_check' && response.xml).toContain('<Numero>7</Numero>');
+  });
+
+  it('returns the renderer errors when the invoice cannot be rendered, and renders nothing', async () => {
+    const response = await handle({ op: 'render_check', invoice, issuer, number: 'ABC', mode: 'test', ...checked });
+    expect(response).toMatchObject({ ok: false, op: 'render_check', error: 'render_failed', errors: [expect.objectContaining({ code: 'render.number_invalid', pointer: '/number' })] });
+    expect(response).not.toHaveProperty('xml');
+  });
+});
+
+describe('the Lambda bundle', () => {
+  it('loads libxml2 and the embedded schemas, and validates as the handler does', async () => {
+    const outdir = mkdtempSync(path.join(os.tmpdir(), 'fatturapa-worker-bundle-'));
+    try {
+      bundleWorker(outdir);
+      const { handler } = await import(pathToFileURL(path.join(outdir, 'index.mjs')).href) as { handler: (event: unknown) => Promise<unknown> };
+      expect(await handler({ op: 'validate', xml: golden.toString('utf8'), ...checked })).toMatchObject({ ok: true, report: { valid: true } });
+      expect(await handler({ op: 'pdf' })).toEqual({ ok: false, op: 'pdf', error: 'not_implemented' });
+      await expect(handler({ op: 'render_check', invoice: {}, issuer: {}, number: '1', mode: 'test', ...checked })).rejects.toThrow(/^fatturapa-worker failed \(TypeError\)$/);
+    } finally {
+      rmSync(outdir, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

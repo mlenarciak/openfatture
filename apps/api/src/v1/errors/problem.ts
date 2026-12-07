@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { fill, PROBLEM_CATALOG, problemType, type Locale, type ProblemCode } from './catalog.js';
 
 /** One entry of `errors[]`: a JSON Pointer into the body, or the name of a path, query or header parameter. */
-export interface ProblemItem { pointer?: string; parameter?: string; code: string; detail: string }
+export interface ProblemItem { pointer?: string; invoice_pointer?: string; parameter?: string; code: string; detail: string; sdi_code?: string; fatturapa_path?: string; source_url?: string }
 
 /** A problem thrown by `/v1` code; the error handler renders it as RFC 9457 `application/problem+json`. */
 export class ProblemError extends Error {
@@ -26,10 +26,14 @@ export const problemSchema = z.object({
   retryable: z.boolean().describe('True when the same request can succeed later without changes.'),
   errors: z.array(z.object({
     pointer: z.string().optional().describe('JSON Pointer (RFC 6901) into the request body.'),
+    invoice_pointer: z.string().optional().describe('Present when the check failed on an element of the invoice the request derives (not returned): its JSON Pointer there. `pointer` is then the request field that gives the element, or empty when none does.'),
     parameter: z.string().optional().describe('Name of the path, query or header parameter.'),
     code: z.string(),
     detail: z.string(),
-  })).optional().describe('Field-level problems, when there are any.'),
+    sdi_code: z.string().optional().describe('The SdI error code the rule mirrors (`00200`, `00423`, …), when it has one.'),
+    fatturapa_path: z.string().optional().describe('The FatturaPA element the problem is about (`/FatturaElettronica/…`), when there is one.'),
+    source_url: z.url().optional().describe('The official source of the fiscal rule, when the problem is one.'),
+  })).optional().describe('Field-level problems, when there are any. `code` is a JSON Schema check (`invalid_type`, `too_big`, …), a domain check (`invalid_vat_number`, `date.in_future`, …) or a renderer check (`render.…`). A missing field is `required`, whatever its type, unless a domain rule about it says more (`vat.nature_required`).'),
 }).meta({
   id: 'Problem',
   description: 'An RFC 9457 problem (`application/problem+json`).',
@@ -49,9 +53,13 @@ const ITEM_DETAIL: Record<string, { en: string; it: string }> = {
   too_small: { en: 'This value is too short or too small.', it: 'Il valore è troppo corto o troppo piccolo.' },
   too_big: { en: 'This value is too long or too large.', it: 'Il valore è troppo lungo o troppo grande.' },
   unrecognized_keys: { en: 'This field is not part of the API.', it: 'Questo campo non fa parte dell’API.' },
+  required: { en: 'This field is required.', it: 'Questo campo è obbligatorio.' },
+  exactly_one_of_xml: { en: 'Send exactly one of `xml` and `xml_base64`.', it: 'Invia uno solo tra `xml` e `xml_base64`.' },
+  unsupported_container: { en: 'Signed (.p7m) and ZIP files are not supported yet: send the XML inside them.', it: 'I file firmati (.p7m) e ZIP non sono ancora supportati: invia l’XML che contengono.' },
   invalid: { en: 'This value is not valid.', it: 'Il valore non è valido.' },
 };
 export const itemDetail = (kind: string, locale: Locale) => (ITEM_DETAIL[kind] ?? ITEM_DETAIL.invalid)[locale];
+export const hasItemDetail = (kind: string) => Object.hasOwn(ITEM_DETAIL, kind);
 
 export function problemBody(code: ProblemCode, request: FastifyRequest, options: ProblemError['options'] = {}): Problem {
   const entry = PROBLEM_CATALOG[code];

@@ -11,6 +11,7 @@ import { assetCacheHeadersCode } from './asset-cache.js';
 import { DOCS_ASSET_PATH_PATTERNS, DOCS_CSP_ALLOWLIST, DOCS_KEY_PREFIX, DOCS_NOT_FOUND_PAGE, DOCS_PATH_PATTERN, DOCS_PRUNE_EXCLUDE, docsCspForBuild } from './docs-site.js';
 import { alarmsTopic, DEFAULT_MONTHLY_BUDGET_USD, notify, opsMonitor, RESERVED_CONCURRENCY } from './operations.js';
 import { publicApi } from './api-v1.js';
+import { FATTURAPA_WORKER, fatturapaWorker } from './fatturapa-worker.js';
 import type { ExpiryChecks } from './ops-context.js';
 import type { SdiOperatorReadiness } from '../../packages/domain/src/index.js';
 
@@ -35,6 +36,7 @@ interface ApplicationStackProps extends StackProps {
   /** Unit tests supply tiny local assets; production always bundles the real handlers. */
   apiCode?: lambda.Code;
   opsCode?: lambda.Code;
+  workerCode?: lambda.Code;
   webDirectory?: string;
   /** The docs build (apps/docs/dist) and the reviewed list of its inline-script hashes (apps/docs/csp-hashes.json). */
   docsDirectory?: string;
@@ -191,6 +193,8 @@ export class ApplicationStack extends Stack {
           bundling: { minify: true, sourceMap: true, target: 'node24', externalModules: [], format: nodejs.OutputFormat.CJS },
         });
     data.table.grantReadWriteData(apiFunction);
+    // The API invokes the fatturapa worker (no data access, SEC-12) for /v1/fatturapa/* and, later, renders and imports.
+    const worker = fatturapaWorker(this, { encryptionKey: data.encryptionKey, caller: apiFunction, code: props.workerCode });
     // Artifacts and queue are reserved for the accredited transport adapter; no worker or unused grants are provisioned.
     const api = new apigw.HttpApi(this, 'HttpApi', {
       createDefaultStage: false,
@@ -217,6 +221,8 @@ export class ApplicationStack extends Stack {
       new cloudwatch.Alarm(this, 'ApiErrors', { metric: apiFunction.metricErrors(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: errori della Lambda API, leggi ApiLogs. EN: API Lambda errors, read ApiLogs.' }),
       new cloudwatch.Alarm(this, 'OutboxDeadLetters', { metric: data.outboxDlq.metricApproximateNumberOfMessagesVisible(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: 'IT: messaggi nella dead-letter queue dell\'outbox; ispeziona il messaggio nella coda DLQ dalla console SQS, nessun consumer esiste ancora. EN: messages in the outbox dead-letter queue; inspect the message in the DLQ from the SQS console, no consumer exists yet.' }),
       // Reserved concurrency caps the API: reaching the cap is an incident, not a silent 429.
+      new cloudwatch.Alarm(this, 'FatturapaWorkerErrors', { alarmName: `openfatture-${stage}-fatturapa-worker-errors`, metric: worker.metricErrors(), threshold: 5, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: `IT: il worker fatturapa fallisce (crash, timeout di ${FATTURAPA_WORKER.timeoutSeconds} s o memoria esaurita su un file); leggi FatturapaWorkerLogs: il log riporta solo il tipo di errore, mai il documento. EN: the fatturapa worker fails (a crash, the ${FATTURAPA_WORKER.timeoutSeconds} s timeout or memory on a file); read FatturapaWorkerLogs: the log names the error type only, never the document.` }),
+      new cloudwatch.Alarm(this, 'FatturapaWorkerThrottles', { alarmName: `openfatture-${stage}-fatturapa-worker-throttles`, metric: worker.metricThrottles(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: `IT: il worker fatturapa ha raggiunto la concorrenza riservata (${RESERVED_CONCURRENCY.fatturapaWorker}) e /v1/fatturapa risponde 503; leggi ApiV1AccessLogs per un picco di richieste. EN: the fatturapa worker reached its reserved concurrency (${RESERVED_CONCURRENCY.fatturapaWorker}) and /v1/fatturapa answers 503; read ApiV1AccessLogs for a request flood.` }),
       new cloudwatch.Alarm(this, 'ApiThrottles', { alarmName: `openfatture-${stage}-api-throttles`, metric: apiFunction.metricThrottles(), threshold: 1, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, alarmDescription: `IT: l'API ha raggiunto la concorrenza riservata (${RESERVED_CONCURRENCY.api}); leggi AccessLogs per un picco di richieste e alza la riserva solo nel limite di 150 (infra/README.md). EN: the API reached its reserved concurrency (${RESERVED_CONCURRENCY.api}); read AccessLogs for a request flood and raise the reservation only within the 150 limit (infra/README.md).` }),
     );
     const expiryChecks = props.expiryChecks ?? { certificates: [], pins: [] };
@@ -254,5 +260,6 @@ export class ApplicationStack extends Stack {
     new CfnOutput(this, 'OutboxQueueUrl', { value: data.outbox.queueUrl });
     new CfnOutput(this, 'AlarmTopicArn', { value: alarms.topicArn });
     new CfnOutput(this, 'OpsFunctionName', { value: ops.functionName });
+    new CfnOutput(this, 'FatturapaWorkerFunctionName', { value: worker.functionName });
   }
 }

@@ -15,6 +15,30 @@ import type { XmlElement } from './xml.js';
 
 type Libxml = typeof import('libxml2-wasm');
 let runtime: Promise<Libxml> | undefined;
+
+/** The errors kept per parse or validation: SdI lists at most 50 format errors, then 00201 (`validate-xsd.ts`). */
+export const MAX_COLLECTED_ERRORS = 64;
+type Internals = typeof import('libxml2-wasm/lib/libxml2.mjs') & { addFunction: (fn: (index: number, err: number) => void, signature: string) => number };
+/**
+ * Bounds libxml2-wasm's error collector (SEC-04, denial of service). For every error the stock collector builds the
+ * failing node's XPath, which costs O(preceding siblings), so a 2 MB file of 80,000 failing siblings held the worker
+ * for 30 s or more. This one records only the first `MAX_COLLECTED_ERRORS` errors and drops the rest, uncomputed;
+ * the validation itself still runs to the end. libxml2-wasm is pinned to an exact version: an upgrade must keep
+ * `error.errorCollector` and `XmlErrorStruct`, which `test/libxml-errors.test.ts` checks.
+ */
+async function boundErrorCollector(): Promise<void> {
+  const { addFunction, error, XmlErrorStruct, xmlGetNodePath } = await import('libxml2-wasm/lib/libxml2.mjs') as Internals;
+  error.errorCollector = addFunction((index, err) => {
+    const details = error.storage.get(index);
+    if (!details || details.length >= MAX_COLLECTED_ERRORS) return;
+    const file = XmlErrorStruct.file(err);
+    const xpath = xmlGetNodePath(XmlErrorStruct.node(err));
+    details.push({
+      message: XmlErrorStruct.message(err), level: XmlErrorStruct.level(err), line: XmlErrorStruct.line(err), col: XmlErrorStruct.col(err),
+      ...(file != null ? { file } : {}), ...(xpath != null ? { xpath } : {}),
+    });
+  }, 'vii');
+}
 /** Exact URL → vendored file name, served by the pinned input provider. */
 const pinned = new Map<string, Uint8Array>();
 /** The base URL of the vendored schemas, for their relative imports. Reserved TLD: never resolvable. */
@@ -23,7 +47,8 @@ export const REFERENCE_BASE_URL = 'https://references.openfatture.invalid/fattur
 /** Loads the WebAssembly module once and registers the pinned input provider. A failed load is retried on the next call. */
 export function libxml(): Promise<Libxml> {
   if (runtime) return runtime;
-  const loading = import('libxml2-wasm').then(module => {
+  const loading = import('libxml2-wasm').then(async module => {
+    await boundErrorCollector();
     const open = new Map<number, number>();
     module.xmlRegisterInputProvider({
       match: url => pinned.has(url),

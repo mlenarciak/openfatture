@@ -224,6 +224,84 @@ test('Data changes need the owner and wait for ACTIVE indexes; GSIs deploy one a
   assert.deepEqual(rules(preflight(after => { delete after[DATA].Resources!.LedgerB7379752.Properties!.GlobalSecondaryIndexes; }, {}, withGsi)), ['data-stack']);
 });
 
+test('the fatturapa worker stays isolated: a data grant on its role, or an invoke by anything but the API, needs the owner (SEC-12)', () => {
+  const trust = { Statement: [{ Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' } }] };
+  // The roles the policies below attach to: a Ref to no resource would be a parameter, which may be the worker's role.
+  const lambdaRole = { Type: 'AWS::IAM::Role', Properties: { AssumeRolePolicyDocument: trust } };
+  const worker = {
+    FatturapaWorker0312A73D: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['FatturapaWorkerRoleE5D2A7F1', 'Arn'] } } },
+    ApiServiceRole97B05F5A: lambdaRole, OpsServiceRole1234ABCD: lambdaRole,
+  };
+  const workerRole = (statements: unknown[]) => ({ Type: 'AWS::IAM::Role', Properties: { AssumeRolePolicyDocument: trust, Policies: [{ PolicyName: 'Worker', PolicyDocument: { Statement: statements } }] } });
+  const policy = (role: string, statements: unknown[]) => ({ Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [{ Ref: role }], PolicyDocument: { Statement: statements } } });
+  const logs = { Effect: 'Allow', Action: ['logs:CreateLogStream', 'logs:PutLogEvents'], Resource: { 'Fn::GetAtt': ['FatturapaWorkerLogs2CAA20F7', 'Arn'] } };
+  const xray = { Effect: 'Allow', Action: ['xray:PutTraceSegments', 'xray:PutTelemetryRecords'], Resource: '*' };
+  const invoke = { Effect: 'Allow', Action: 'lambda:InvokeFunction', Resource: { 'Fn::GetAtt': ['FatturapaWorker0312A73D', 'Arn'] } };
+  const routine = preflight(after => { Object.assign(after[APP].Resources!, worker, { FatturapaWorkerRoleE5D2A7F1: workerRole([logs, xray]), ApiServiceRoleDefaultPolicyB24862FE: policy('ApiServiceRole97B05F5A', [invoke]) }); });
+  assert.deepEqual(rules(routine), [], 'its own logs, X-Ray, and the API invoking it are routine');
+  const read = preflight(after => { Object.assign(after[APP].Resources!, worker, { FatturapaWorkerRoleE5D2A7F1: workerRole([logs, xray, { Effect: 'Allow', Action: 'dynamodb:GetItem', Resource: '*' }]) }); });
+  assert.deepEqual(rules(read), ['isolated-role']);
+  assert.match(read.findings[0].message, /worker role: dynamodb:GetItem/);
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { Extra: policy('FatturapaWorkerRoleE5D2A7F1', [{ Effect: 'Allow', Action: 's3:GetObject', Resource: 'arn:aws:s3:::bucket/*' }]) }); })), ['isolated-role'], 'an attached policy too');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { OpsPolicy: policy('OpsServiceRole1234ABCD', [invoke]) }); })), ['isolated-role'], 'another role invoking it');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { OpsPolicy: policy('OpsServiceRole1234ABCD', [{ Effect: 'Allow', Action: 'lambda:*', Resource: '*' }]) }); })), ['isolated-role'], 'or every function');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { Url: { Type: 'AWS::Lambda::Permission', Properties: { Action: 'lambda:InvokeFunction', FunctionName: { 'Fn::GetAtt': ['FatturapaWorker0312A73D', 'Arn'] }, Principal: 'apigateway.amazonaws.com' } } }); })), ['isolated-role'], 'or a resource-based permission');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { Live: { Type: 'AWS::Lambda::Alias', Properties: { FunctionName: { Ref: 'FatturapaWorker0312A73D' }, FunctionVersion: '1', Name: 'live' } } }); })), ['isolated-role'], 'or an alias, which a permission could then name');
+  // Round 2: the binding itself, other policy shapes, and wildcard or unresolved function ARNs.
+  const runAs = (role: string) => preflight(after => { Object.assign(after[APP].Resources!, { FatturapaWorker0312A73D: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': [role, 'Arn'] } } } }); });
+  assert.deepEqual(rules(runAs('ApiServiceRole97B05F5A')), ['isolated-role'], 'the worker running as the API role');
+  assert.deepEqual(rules(runAs('FatturapaParserRole1234ABCD')), ['isolated-role'], 'or as any role but its own');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { Inline: { Type: 'AWS::IAM::RolePolicy', Properties: { PolicyName: 'P', RoleName: { Ref: 'FatturapaWorkerRoleE5D2A7F1' }, PolicyDocument: { Statement: [{ Effect: 'Allow', Action: 'dynamodb:GetItem', Resource: '*' }] } } } }); })), ['isolated-role'], 'an AWS::IAM::RolePolicy');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { FatturapaWorkerRoleE5D2A7F1: workerRole([{ ...logs, Resource: '*' }, xray]) }); })), ['isolated-role'], 'logs on every log group');
+  for (const resource of ['arn:aws:lambda:eu-south-1:111111111111:function:Openfatture-*', 'arn:aws:lambda:*:*:*', { 'Fn::Join': ['', ['arn:aws:lambda:eu-south-1:111111111111:function:', { Ref: 'Name' }]] }]) {
+    assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { OpsPolicy: policy('OpsServiceRole1234ABCD', [{ Effect: 'Allow', Action: 'lambda:InvokeFunction', Resource: resource }]) }); })), ['isolated-role'], JSON.stringify(resource));
+  }
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { OpsPolicy: policy('OpsServiceRole1234ABCD', [{ Effect: 'Allow', Action: 'lambda:InvokeFunction', NotResource: 'arn:aws:lambda:eu-south-1:111111111111:function:other' }]) }); })), ['isolated-role'], 'NotResource');
+  assert.deepEqual(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, { OpsPolicy: policy('OpsServiceRole1234ABCD', [{ Effect: 'Allow', Action: 'lambda:InvokeFunction', Resource: 'arn:aws:lambda:eu-south-1:111111111111:function:Openfatture-prod-App-Ops' }]) }); })), [], 'another named function is not the worker');
+  // Round 3: the rule fails closed on anything it cannot resolve, and follows every way to name the worker.
+  const W = { 'Fn::GetAtt': ['FatturapaWorker0312A73D', 'Arn'] };
+  const api = { Ref: 'ApiServiceRole97B05F5A' }, ops = { Ref: 'OpsServiceRole1234ABCD' };
+  const isolated = (label: string, change: Record<string, unknown>, also: Record<string, unknown> = {}) => {
+    const before = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') };
+    Object.assign(before[APP].Resources!, worker, also);
+    assert.deepEqual([...new Set(rules(preflight(after => { Object.assign(after[APP].Resources!, worker, also, change); }, {}, before)))], ['isolated-role'], label);
+  };
+  const statementsOf = (role: unknown, Statement: unknown, extra: Record<string, unknown> = {}) => ({ OpsPolicy: { Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [role], PolicyDocument: { Statement }, ...extra } } });
+  isolated('a function URL names its target in TargetFunctionArn', { WorkerUrl: { Type: 'AWS::Lambda::Url', Properties: { AuthType: 'AWS_IAM', TargetFunctionArn: W } } });
+  isolated('the worker role chosen by Fn::If', { FatturapaWorker0312A73D: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::If': ['C', { 'Fn::GetAtt': ['FatturapaWorkerRoleE5D2A7F1', 'Arn'] }, { 'Fn::GetAtt': ['ApiServiceRole97B05F5A', 'Arn'] }] } } } });
+  isolated('the API invoking Fn::Select over the worker and *', statementsOf(api, [{ ...invoke, Resource: { 'Fn::Select': [1, [W, '*']] } }]));
+  isolated('an invoke on the worker by its physical name', statementsOf(ops, [{ ...invoke, Resource: 'arn:aws:lambda:eu-south-1:111111111111:function:Openfatture-prod-App-FatturapaWorker0312A73D-AbCd:live' }]));
+  isolated('an Effect built from an intrinsic', statementsOf(ops, [{ ...invoke, Effect: { 'Fn::Sub': 'Allow' } }]));
+  isolated('a statement wrapped in Fn::If', statementsOf(ops, [{ 'Fn::If': ['C', invoke, { Ref: 'AWS::NoValue' }] }]));
+  isolated('roles chosen by Fn::If', statementsOf({ 'Fn::If': ['C', api, ops] }, [invoke]));
+  isolated('the API policy also attached to users', statementsOf(api, [invoke], { Users: ['ci-deployer'] }));
+  isolated('a user policy', { CiPolicy: { Type: 'AWS::IAM::UserPolicy', Properties: { PolicyName: 'P', UserName: 'ci-deployer', PolicyDocument: { Statement: [invoke] } } } });
+  isolated('a policy on the worker role by its physical name', statementsOf('Openfatture-prod-App-FatturapaWorkerRoleE5D2A7F1-AbCd', [{ Effect: 'Allow', Action: 'secretsmanager:GetSecretValue', Resource: '*' }]));
+  isolated('a permission on an alias of the worker, whatever its name', { Pub: { Type: 'AWS::Lambda::Permission', Properties: { Action: 'lambda:InvokeFunction', FunctionName: { Ref: 'LiveAlias' }, Principal: '*' } } }, { LiveAlias: { Type: 'AWS::Lambda::Alias', Properties: { FunctionName: { Ref: 'FatturapaWorker0312A73D' }, FunctionVersion: '1', Name: 'live' } } });
+  isolated('a code loader in the environment', { FatturapaWorker0312A73D: { ...worker.FatturapaWorker0312A73D, Properties: { ...worker.FatturapaWorker0312A73D.Properties, Environment: { Variables: { NODE_OPTIONS: '--import=data:text/javascript,' } } } } });
+  isolated('another function running as the worker role', { OtherFn1234ABCD: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['FatturapaWorkerRoleE5D2A7F1', 'Arn'] } } } });
+  // Round 4: indirection through other resources, the worker's own properties, opaque template parts, the API's target.
+  const fn = worker.FatturapaWorker0312A73D;
+  const withProps = (extra: Record<string, unknown>) => ({ FatturapaWorker0312A73D: { ...fn, Properties: { ...fn.Properties, ...extra } } });
+  isolated('an invoke through an SSM parameter holding the worker ARN', { P: { Type: 'AWS::SSM::Parameter', Properties: { Type: 'String', Value: W } }, ...statementsOf(ops, [{ ...invoke, Resource: { 'Fn::GetAtt': ['P', 'Value'] } }]) });
+  isolated('a fixed function name', withProps({ FunctionName: 'pdf-parser' }));
+  isolated('a VPC', withProps({ VpcConfig: { SubnetIds: ['subnet-1'], SecurityGroupIds: ['sg-1'] } }));
+  isolated('a dynamic reference', withProps({ Environment: { Variables: { KEY: '{{resolve:secretsmanager:openfatture/prod/session-cookie-key}}' } } }));
+  isolated('a fixed role name', { FatturapaWorkerRoleE5D2A7F1: { ...lambdaRole, Properties: { ...lambdaRole.Properties, RoleName: 'parser-role' } } });
+  isolated('a condition on the worker', { FatturapaWorker0312A73D: { ...fn, Condition: 'Never' } });
+  isolated('an API pointed at another function', { ApiV2Fn1234ABCD: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['ApiServiceRole97B05F5A', 'Arn'] }, Environment: { Variables: { FATTURAPA_WORKER_FUNCTION: { 'Fn::GetAtt': ['ParserFn1234ABCD', 'Arn'] } } } } } });
+  isolated('a permission for the worker role on another function', { Pub: { Type: 'AWS::Lambda::Permission', Properties: { Action: 'lambda:InvokeFunction', FunctionName: { 'Fn::GetAtt': ['ApiF70053CD', 'Arn'] }, Principal: { 'Fn::GetAtt': ['FatturapaWorkerRoleE5D2A7F1', 'Arn'] } } } });
+  isolated('a nested stack', { Child: { Type: 'AWS::CloudFormation::Stack', Properties: { TemplateURL: 'https://example.invalid/child.json' } } });
+  isolated('a grant by the worker\'s fixed name, given before', statementsOf(ops, [{ ...invoke, Resource: 'arn:aws:lambda:eu-south-1:111111111111:function:pdf-parser' }]), withProps({ FunctionName: 'pdf-parser' }));
+  isolated('an alias cycle', { A: { Type: 'AWS::Lambda::Alias', Properties: { FunctionName: { Ref: 'B' } } }, B: { Type: 'AWS::Lambda::Alias', Properties: { FunctionName: { Ref: 'A' } } }, Pub: { Type: 'AWS::Lambda::Permission', Properties: { Action: 'lambda:InvokeFunction', FunctionName: { Ref: 'A' }, Principal: '*' } } });
+  const transformed = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') };
+  Object.assign(transformed[APP].Resources!, worker);
+  assert.deepEqual(rules(preflight(after => { (after[APP] as { Transform?: unknown }).Transform = 'AWS::Serverless-2016-10-31'; }, {}, transformed)), ['isolated-role'], 'a template transform');
+  const renamed = { [DATA]: load('data.template.json'), [APP]: load('app.template.json') };
+  Object.assign(renamed[APP].Resources!, worker);
+  assert.deepEqual(rules(preflight(after => { delete after[APP].Resources!.FatturapaWorker0312A73D; Object.assign(after[APP].Resources!, { ParserFn1234ABCD: { Type: 'AWS::Lambda::Function', Properties: { Role: { 'Fn::GetAtt': ['ApiServiceRole97B05F5A', 'Arn'] } } } }); }, {}, renamed)), ['isolated-role'], 'the worker renamed');
+});
+
 test('App changes through custom resources or privileged IAM grants need the owner (Cognito settings, Data control plane)', () => {
   const role = { Type: 'AWS::IAM::Role', Properties: { AssumeRolePolicyDocument: { Statement: [{ Action: 'sts:AssumeRole', Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' } }] }, ManagedPolicyArns: [{ 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':iam::aws:policy/service-role/AWSLambdaBasicExecutionRole']] }] } };
   const policy = (actions: string[], resource: unknown = '*') => ({ Type: 'AWS::IAM::Policy', Properties: { PolicyName: 'P', Roles: [{ Ref: 'FnRole' }], PolicyDocument: { Statement: [{ Effect: 'Allow', Action: actions, Resource: resource }] } } });

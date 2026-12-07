@@ -14,6 +14,7 @@ import { deploymentAlarmEmail, deploymentExpiryChecks } from './ops-context.js';
 export interface BuildOverrides {
   apiCode?: lambda.Code;
   opsCode?: lambda.Code;
+  workerCode?: lambda.Code;
   webDirectory?: string;
   docsDirectory?: string;
   docsCspAllowlist?: string;
@@ -47,7 +48,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   const identity = mail ? new IdentityStack(app, `Openfatture-${stage}-Identity`, { env, stage, mail, terminationProtection: stage === 'prod', description: 'Openfatture sending identity: SES domain, DKIM, MAIL FROM, configuration set, SPF and DMARC' }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
     env, data, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
-    apiCode: overrides.apiCode, opsCode: overrides.opsCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,
+    apiCode: overrides.apiCode, opsCode: overrides.opsCode, workerCode: overrides.workerCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,
     terminationProtection: stage === 'prod', description: 'Openfatture web application and protected API',
   });
   const sdiTest = sdiGateway ? new SdiTestGatewayStack(app, `Openfatture-${stage}-SdiTest`, { env, config: sdiGateway, containerImage: overrides.sdiContainerImage, terminationProtection: true, description: 'Openfatture isolated SdI TEST-only mTLS SOAP inbox' }) : undefined;

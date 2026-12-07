@@ -7,7 +7,7 @@ import type { ExpiryChecks } from './ops-context.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 /** Reserved concurrency per OpenFatture function (plan §4.9, SEC-05); the sum stays ≤ 150 of the account's 400. */
-export const RESERVED_CONCURRENCY = { api: 60, ops: 2 } as const;
+export const RESERVED_CONCURRENCY = { api: 60, fatturapaWorker: 20, ops: 2 } as const;
 export const RESERVED_CONCURRENCY_CEILING = 150;
 /** Monthly cost budget for resources tagged Application=openfatture (plan §4.9, §4.10: ≈ $50 today plus ≈ $20–24 planned). */
 export const DEFAULT_MONTHLY_BUDGET_USD = 100;

@@ -8,7 +8,7 @@ import { Template } from 'aws-cdk-lib/assertions';
 import { DataStack } from '../src/data-stack.js';
 import { ApplicationStack } from '../src/application-stack.js';
 import { deploymentCustomDomain } from '../src/custom-domain.js';
-import { API_V1_THROTTLE, EDGE_PROBLEMS, EDGE_RATE_LIMITS, edgeProblemTemplate, SESSION_PATH_TRANSFORMATIONS } from '../src/api-v1.js';
+import { API_V1_THROTTLE, EDGE_BODY_TOO_LARGE_PATTERN, EDGE_MAX_BODY_BYTES, EDGE_PROBLEMS, EDGE_RATE_LIMITS, edgeProblemTemplate, SESSION_PATH_TRANSFORMATIONS } from '../src/api-v1.js';
 import { PROBLEM_CATALOG } from '../../apps/api/src/v1/errors/catalog.js';
 import { inlineCode } from './support/synth-profile.js';
 import { siteFixture } from './support/site.js';
@@ -20,7 +20,7 @@ function synth(withDomain: boolean) {
   const data = new DataStack(app, 'Openfatture-prod-Data', { env, stage: 'prod' });
   const site = siteFixture('api-v1');
   const customDomain = withDomain ? deploymentCustomDomain('openfatture.it', 'Z1234567890', certificateArn) : undefined;
-  const stack = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, ...site, apiCode: inlineCode(), opsCode: inlineCode() });
+  const stack = new ApplicationStack(app, 'Openfatture-prod-App', { env, data, stage: 'prod', customDomain, ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode() });
   return Template.fromStack(stack);
 }
 const only = (template: Template, type: string) => { const all = Object.entries(template.findResources(type)); assert.equal(all.length, 1, type); return all[0]!; };
@@ -94,7 +94,7 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   assert.equal(acl.Properties.Scope, 'REGIONAL');
   assert.deepEqual(acl.Properties.DefaultAction, { Allow: {} });
   const rules = acl.Properties.Rules as any[];
-  assert.deepEqual(rules.map(rule => [rule.Priority, rule.Name]), [[0, 'aws-ip-reputation'], [1, 'session-per-ip'], [2, 'api-per-ip']]);
+  assert.deepEqual(rules.map(rule => [rule.Priority, rule.Name]), [[0, 'aws-ip-reputation'], [1, 'session-per-ip'], [2, 'api-per-ip'], [3, 'fatturapa-per-ip'], [4, 'body-too-large']]);
   assert.deepEqual(rules[0].Statement, { ManagedRuleGroupStatement: { VendorName: 'AWS', Name: 'AWSManagedRulesAmazonIpReputationList' } });
   assert.deepEqual(rules[0].OverrideAction, { None: {} });
   const session = rules[1].Statement.RateBasedStatement;
@@ -116,6 +116,28 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   for (const uri of ['/v1/me', '/v1/meta/codes/session', '/health', '/dev/v1/session', '/v1/session/../me']) assert.ok(!pattern.test(wafPath(uri)), uri);
   const api = rules[2].Statement.RateBasedStatement;
   assert.deepEqual([api.Limit, api.EvaluationWindowSec, api.AggregateKeyType, api.ScopeDownStatement, rules[2].Action], [2000, 300, 'IP', undefined, { Block: {} }]);
+  // PR-20: the stateless FatturaPA tools have their own, tighter per-IP budget, on the same normalised path.
+  const fatturapa = rules[3].Statement.RateBasedStatement;
+  assert.deepEqual([fatturapa.Limit, fatturapa.EvaluationWindowSec, fatturapa.AggregateKeyType, rules[3].Action], [300, 300, 'IP', { Block: {} }]);
+  assert.equal(EDGE_RATE_LIMITS.fatturapaPerIp, 300);
+  const tools = new RegExp(fatturapa.ScopeDownStatement.RegexMatchStatement.RegexString);
+  assert.deepEqual(fatturapa.ScopeDownStatement.RegexMatchStatement.TextTransformations, transformations);
+  for (const uri of ['/v1/fatturapa/validate', '/prod/v1/fatturapa/render', '/v1/./FatturaPA/validate']) assert.ok(tools.test(wafPath(uri)), uri);
+  for (const uri of ['/v1/me', '/v1/session', '/v1/invoices/fatturapa']) assert.ok(!tools.test(wafPath(uri)), uri);
+  // PR-20: a declared body of 6,000,000 bytes or more is refused at the edge with a 413 problem (it cannot fit a Lambda invoke).
+  const tooLarge = rules[4];
+  assert.deepEqual(tooLarge.Statement.RegexMatchStatement.FieldToMatch, { SingleHeader: { Name: 'content-length' } });
+  const size = new RegExp(tooLarge.Statement.RegexMatchStatement.RegexString);
+  assert.equal(tooLarge.Statement.RegexMatchStatement.RegexString, EDGE_BODY_TOO_LARGE_PATTERN);
+  for (const length of [EDGE_MAX_BODY_BYTES, 6 * 1024 * 1024, 9_999_999, 10_000_000, 123_456_789]) assert.ok(size.test(String(length)), String(length));
+  for (const length of [0, 1, 5_767_168, EDGE_MAX_BODY_BYTES - 1]) assert.ok(!size.test(String(length)), String(length));
+  assert.ok(size.test('0006000000') && !size.test('6e6') && !size.test('-6000000'));
+  const response = tooLarge.Action.Block.CustomResponse;
+  assert.equal(response.ResponseCode, 413);
+  assert.deepEqual(Object.fromEntries(response.ResponseHeaders.map((h: any) => [h.Name, h.Value])), { 'Cache-Control': 'no-store', 'Content-Language': 'en', 'OpenFatture-Version': '2026-12-01', 'Access-Control-Allow-Origin': 'https://openfatture.it', Vary: 'Origin' });
+  const body = acl.Properties.CustomResponseBodies[response.CustomResponseBodyKey];
+  assert.equal(body.ContentType, 'APPLICATION_JSON');
+  assert.deepEqual(JSON.parse(body.Content), { type: 'https://openfatture.com/docs/errors/payload_too_large', title: PROBLEM_CATALOG.payload_too_large.title.en, status: 413, detail: PROBLEM_CATALOG.payload_too_large.detail.en, code: 'payload_too_large', request_id: '${awswaf:request_id:}', retryable: false });
   for (const rule of rules) assert.equal(rule.VisibilityConfig.CloudWatchMetricsEnabled, true);
   const [, association] = only(template, 'AWS::WAFv2::WebACLAssociation');
   assert.deepEqual(association.Properties.WebACLArn, { 'Fn::GetAtt': [aclId, 'Arn'] });

@@ -109,6 +109,7 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `apps/web` | Vite, React, TanStack Router, Query and Table; Italian UI |
 | `apps/api` | Fastify service, Lambda adapter, local/DynamoDB persistence, authorization |
 | `apps/sdi-gateway` | TEST-only SOAP callback receiver, pinned official WSDL/XSD and isolated durable inbox |
+| `apps/fatturapa-worker` | The Lambda with no data access that validates and renders FatturaPA for the API (`/v1/fatturapa/*`) |
 | `packages/domain` | Fiscal vocabulary: code lists, decimal money, identifiers, parties, fiscal profiles, sanitiser; the legacy request contracts |
 | `packages/fatturapa` | FatturaPA renderer, vendored XSD 1.2.3/1.2.4, WebAssembly XSD validation and the SdI-equivalent L1 checks |
 | `packages/providers` | Provider SPI, transmission attempts and the derived status, rate budgets and the send queue, the environment matrix, and the sandbox SdI simulator ([README](packages/providers/README.md)) |
