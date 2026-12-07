@@ -94,7 +94,7 @@ The pages render a small Markdown subset and nothing else:
 - links to site paths, `https:` or `mailto:`;
 - the placeholders.
 
-The web tests refuse any other construct (`apps/web/src/features/legal/markdown-check.ts`), so a page never renders differently from what GitHub shows. The cookie notice must list every key that `apps/web` keeps in the browser and every cookie that `apps/api` sets, and no key or cookie of ours that the code no longer sets (a key the app only deletes, such as the access token earlier builds kept in `openfatture.session`, is not kept); a test checks both directions. Since PR-19 the session is the API's `__Host-of_rt` cookie, and the access and ID tokens stay in the page's memory.
+The web tests refuse any other construct (`apps/web/src/features/legal/markdown-check.ts`), so a page never renders differently from what GitHub shows. The cookie notice must list every key that `apps/web` keeps in the browser, with the storage it lives in, and every cookie that `apps/api` sets, and must name no key or cookie of ours that the code no longer sets; a test checks both directions. A name the app uses without keeping anything (`openfatture.session`: the key in which builds before PR-19 kept the access token, now only deleted at start-up, and the name of a cross-tab lock) is on the test's `NOT_KEPT` list. Since PR-19 the session is the API's `__Host-of_rt` cookie, and the access and ID tokens stay in the page's memory.
 
 ## Opening sign-up
 

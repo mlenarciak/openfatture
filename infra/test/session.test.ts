@@ -17,10 +17,11 @@ const APP = 'Openfatture-prod-App', IDENTITY = 'Openfatture-prod-Identity';
 const { templates } = synthProfile();
 const app = Template.fromJSON(templates[APP] as Record<string, unknown>);
 const resources = (templates[APP] as CfnTemplate).Resources!;
-const [secret] = Object.keys(app.findResources('AWS::SecretsManager::Secret'));
+const [secret] = Object.keys(app.findResources('AWS::SecretsManager::Secret', { Properties: { Name: 'openfatture/prod/session-cookie-key' } }));
 
 test('the cookie key: generated in-stack under openfatture/<stage>/session-cookie-key, AWS-managed encryption, not retained', () => {
-  app.resourceCountIs('AWS::SecretsManager::Secret', 1);
+  // The other App secret is PR-24's consent IP key (infra/test/legal.test.ts).
+  assert.deepEqual(Object.values(app.findResources('AWS::SecretsManager::Secret')).map(resource => resource.Properties.Name).sort(), ['openfatture/prod/consent-ip-key', 'openfatture/prod/session-cookie-key']);
   assert.match(secret!, /^SessionCookieKey[0-9A-F]{8}$/);
   const resource = resources[secret!]!;
   const { Tags: _tags, ...properties } = resource.Properties!;

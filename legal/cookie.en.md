@@ -11,7 +11,7 @@ Similar technologies, such as localStorage and sessionStorage, let a website sav
 ## Technical cookies only, no banner
 
 OpenFatture uses only strictly necessary (technical) cookies and browser storage.
-They let you sign in, keep you signed in, make the public demo work and remember the language and theme you choose, and the open sections of the documentation menu.
+They let you sign in, keep you signed in and tell you when your session has ended, make the public demo work and remember the language and theme you choose, and the open sections of the documentation menu.
 We use no analytics, profiling, advertising or third-party cookies, no tracking pixels and no social network widgets.
 Technical cookies, and browser storage used for the same purposes, do not require your consent (art. 122(1) of d.lgs. 196/2003, the Italian Data Protection Code; Garante per la protezione dei dati personali, "Linee guida cookie e altri strumenti di tracciamento", 10 June 2021).
 This is why we do not ask for your consent and show no cookie banner.
@@ -23,7 +23,7 @@ This is the complete list.
 | Name | Where (domain) | Purpose | Duration | Type |
 | --- | --- | --- | --- | --- |
 | Amazon Cognito sign-in cookies (names set by Amazon Cognito) | The Amazon Cognito sign-in pages (a subdomain of amazoncognito.com) | Complete the sign-in: session of the sign-in flow and protection against cross-site request forgery (CSRF) | Set by Amazon Cognito | Technical cookies |
-| __Host-of_rt | api.openfatture.com (this host only) | Keeps you signed in: holds the refresh token of your sign-in, encrypted and out of reach of the page's scripts, with which the app gets new access tokens when they expire, when you reload the page and in a new tab | At most 30 days from sign-in, never extended; deleted when you sign out or the session ends | Technical cookie, first-party (HttpOnly, Secure, SameSite=Strict) |
+| __Host-of_rt | api.openfatture.com (this host only) | Keeps you signed in: holds the refresh token of your sign-in, encrypted and out of reach of the page's scripts, with which the app gets new access tokens when they expire, when you reload the page and in a new tab | At most 30 days from sign-in, never extended; deleted when you sign out or when the app finds that the session has ended | Technical cookie, first-party (HttpOnly, Secure, SameSite=Strict) |
 | openfatture.signed-in | openfatture.com | Records that this browser may hold the __Host-of_rt cookie: the app tries to restore a sign-in only when it is present, and the other open tabs follow a sign-in or a sign-out; it is not a credential | Until you sign out or the app finds that the session has ended; otherwise until you delete the site's data from your browser | localStorage, technical |
 | openfatture.session-ended | openfatture.com | Tells the sign-in page of this tab that the session ended while the workspace was open, so that it says so | Removed when the sign-in page opens; at most until the tab is closed | sessionStorage, technical |
 | openfatture.session-ended | openfatture.com | Tells the other open tabs that the session ended while the workspace was open, so that their sign-in page says so | Used only in the 10 seconds after it is written; deleted at your next sign-out; otherwise kept until you delete the site's data from your browser | localStorage, technical |
@@ -32,8 +32,8 @@ This is the complete list.
 | openfatture.theme | openfatture.com | Remembers the light or dark theme you choose | Until you delete the site's data from your browser | localStorage, technical |
 | openfatture.public-demo | openfatture.com | Shows that you are using the public demo | Until the tab is closed | sessionStorage, technical |
 | openfatture.browser-demo.v1 | openfatture.com | Invented sample data of the public demo, which stay in the browser tab | Until the tab is closed | sessionStorage, technical |
-| starlight-theme | openfatture.com/docs | Remembers the theme you choose in the documentation | Until you delete the site's data from your browser | localStorage, technical |
-| sl-sidebar-state | openfatture.com/docs | Remembers which sections of the documentation menu are open | Until the tab is closed | sessionStorage, technical |
+| starlight-theme | openfatture.com (documentation pages) | Remembers the theme you choose in the documentation | Until you delete the site's data from your browser | localStorage, technical |
+| sl-sidebar-state | openfatture.com (documentation pages) | Remembers which sections of the documentation menu are open | Until the tab is closed | sessionStorage, technical |
 
 The access token and the ID token of your sign-in are kept only in the memory of the open page, never in a cookie or in browser storage: reloading or closing the page discards them, and the app gets new ones with the __Host-of_rt cookie.
 

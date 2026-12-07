@@ -197,7 +197,6 @@ export class ApplicationStack extends Stack {
       description: 'OpenFatture session token handler: encrypts the refresh-token cookie (ADR-0020). Granted to the API function only.',
       generateSecretString: { passwordLength: 64, excludePunctuation: true, includeSpace: false },
     });
-    // Keep log-group names generated (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (data-stack.ts).
     // The key of the IP hashes in acceptance records (PR-24, plan §5.6): HMAC-SHA256, so a table export alone cannot
     // reverse an address. Generated in-stack, read by the API only; retained, or old hashes could not be checked again.
     const consentIpKey = new secretsmanager.Secret(this, 'ConsentIpKey', {
@@ -207,6 +206,7 @@ export class ApplicationStack extends Stack {
       // Retained once created; a failed first deploy deletes it, so a retry does not find its name taken.
       removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
     });
+    // Keep log-group names generated (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (data-stack.ts).
     const apiLogs = new logs.LogGroup(this, 'ApiLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     const functionProps: Omit<lambda.FunctionProps, 'code' | 'handler'> = {
       runtime: lambda.Runtime.NODEJS_24_X, architecture: lambda.Architecture.ARM_64,

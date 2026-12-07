@@ -161,6 +161,8 @@ test('App: the IP-hash key of acceptance records is a retained, generated secret
   app.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ CONSENT_IP_KEY_SECRET_ARN: { Ref: secret } }) } });
   const readers = Object.values(app.findResources('AWS::IAM::Policy')).filter(policy => JSON.stringify(policy).includes(`"${secret}"`));
   assert.equal(readers.length, 1, 'one role reads the key');
-  assert.match(JSON.stringify(readers[0]), /secretsmanager:GetSecretValue/);
+  // The same policy also reads PR-19's session cookie key: check the statement on this key alone.
+  const statements = readers[0]!.Properties.PolicyDocument.Statement.filter((statement: { Resource: unknown }) => JSON.stringify(statement.Resource) === JSON.stringify({ Ref: secret }));
+  assert.deepEqual(statements.map((statement: { Action: string[] }) => [...statement.Action].sort()), [['secretsmanager:DescribeSecret', 'secretsmanager:GetSecretValue']]);
   assert.ok(readers[0]!.Properties.Roles.some((role: { Ref: string }) => /^ApiServiceRole/.test(role.Ref)), 'the API role');
 });
