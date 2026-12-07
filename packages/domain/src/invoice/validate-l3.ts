@@ -24,7 +24,7 @@
 import { addDays, formatCivilDate, parseCivilDate, type CivilDate } from '../civil-date.js';
 import { compareDecimals, decimalToUnits, type Decimal } from '../money.js';
 import type { RulePack } from '../rule-pack.js';
-import { euB2bAdvisories } from './advisories-eu.js';
+import { euB2bAdvisories, euServicesLineNature } from './advisories-eu.js';
 import { isReverseCharge } from './derive-rf01.js';
 import type { DeriveContext } from './derive.js';
 import type { DefaultApplied } from './explain.js';
@@ -125,7 +125,7 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
   if (invoice.tax_regime === 'RF01') {
     for (const [index, group] of invoice.vat_summary.entries()) {
       if (group.nature === undefined || group.legal_reference !== undefined || isReverseCharge(group.nature)) continue;
-      const line = invoice.lines.findIndex(entry => !entry.derived && entry.vat.nature === group.nature && compareDecimals(entry.vat.rate, group.rate, 'percentage') === 0);
+      const line = invoice.lines.findIndex(entry => !entry.derived && entry.vat.nature === group.nature && entry.vat.legal_reference === undefined && compareDecimals(entry.vat.rate, group.rate, 'percentage') === 0);
       warn('vat.nature_reference_missing', line >= 0 ? `/lines/${line}/vat/legal_reference` : `/vat_summary/${index}/legal_reference`, { params: { nature: group.nature } });
     }
   }
@@ -165,6 +165,13 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
     seen.add(id);
     const item = uncertaintyItem(id);
     warn('fiscal.uncertain_default', entry.pointer, { params: { title: item.title, default: item.default, value: entry.setting?.value ?? entry.value, is_default: entry.setting?.is_default ?? true }, uncertainty: id });
+  }
+  // U-05 chosen on a line (an explicit N2.2 or N2.1 for an EU business) is the same open question as its
+  // default: it warns too, at the line's Natura, unless a default above already raised U-05.
+  const chosen = euServicesLineNature(invoice, context);
+  if (chosen && !seen.has('U-05') && !advised.has('U-05') && !verified('U-05')) {
+    const item = uncertaintyItem('U-05');
+    warn('fiscal.uncertain_default', `/lines/${chosen.index}/vat/nature`, { params: { title: item.title, default: item.default, value: chosen.nature, is_default: chosen.nature === item.setting?.default, reason: 'line_choice' }, uncertainty: 'U-05' });
   }
   return issues;
 }

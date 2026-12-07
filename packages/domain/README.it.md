@@ -169,7 +169,7 @@ Il motore che conosce il regime fiscale, usato da bozze, anteprime e finalizzazi
 Sono gli algoritmi SdI, con tolleranza zero:
 
 - `lineTotal` applica i blocchi di sconto in ordine sul prezzo unitario progressivo. Un importo si sottrae, una percentuale si applica a cascata, e un blocco con entrambi conta solo l'importo. Il calcolo è esatto in BigInt e il risultato si arrotonda una sola volta, lontano dallo zero. Riproduce i tre esempi svolti dell'Elenco controlli 2.1.
-- `summarizeVat` raggruppa per (aliquota, Natura, esigibilità) e calcola l'Imposta.
+- `summarizeVat` raggruppa per (aliquota, Natura, esigibilità, riferimento normativo) e calcola l'Imposta. Un DatiRiepilogo ha un solo RiferimentoNormativo, che l'Allegato A richiede per le operazioni con Natura, quindi le righe con la stessa aliquota e Natura che citano norme diverse hanno un riepilogo ciascuna, e una riga senza norma non finisce mai sotto la norma di un'altra. Lo SdI lo accetta: lo 00419 chiede almeno un riepilogo per aliquota, e lo 00422 somma l'ImponibileImporto di tutti i riepiloghi di un'aliquota. Un blocco cassa va nel riepilogo del primo compenso su cui è calcolato (stessa aliquota e Natura).
 - `invoiceTotals` somma il bollo una sola volta (con la sua riga derivata) e non sottrae mai la ritenuta dal totale.
 
 ### Derivazione (`derive.ts`)
@@ -237,7 +237,7 @@ const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context)
   - un bollo a carico dell'emittente, o dovuto solo per i contributi previdenziali;
   - le righe N1;
   - le soglie del forfettario (permanenza e uscita immediata);
-  - i servizi di un forfettario a un'impresa UE: l'iscrizione al VIES e gli elenchi Intrastat dei servizi;
+  - i servizi di un forfettario a un'impresa UE: l'iscrizione al VIES e gli elenchi Intrastat dei servizi; anche una Natura (N2.2 o N2.1) indicata sulla riga solleva U-05 (`fiscal.uncertain_default` con `reason: 'line_choice'`, sulla Natura della riga), salvo che l'abbia già sollevato un valore predefinito;
   - il blocco sanitario;
   - l'avviso delle diciture 2027;
   - ogni altro valore predefinito [U] o scelta diversa da quella predefinita (per esempio U-01 `dual_citation` o U-04 `exclude`), finché il commercialista non la segna come verificata. Solo il valore predefinito di U-04, la cui tutela è la spiegazione, resta senza avviso salvo che decida l'esito;

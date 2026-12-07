@@ -58,3 +58,14 @@ export function euB2bAdvisories(invoice: Invoice, context: Pick<L3Context, 'prof
   issues.push(invoiceIssue('eu_b2b.intrastat_services', 'warning', '/customer', { params: { country: customer.country } }));
   return issues;
 }
+
+/**
+ * The first client line of a forfettario professional's invoice to an EU business that sets its own
+ * N2.2 or N2.1: the U-05 question, answered on the line instead of by the profile. `validateL3` warns
+ * about it when no default has raised U-05 already.
+ */
+export function euServicesLineNature(invoice: Invoice, context: Pick<L3Context, 'profile'>): { readonly index: number; readonly nature: 'N2.1' | 'N2.2' } | undefined {
+  if (invoice.tax_regime !== 'RF19' || !isForfettarioEuServices(context.profile, invoice.customer_details)) return undefined;
+  const index = invoice.lines.findIndex(line => !line.derived && line.vat_source === 'input' && (line.vat.nature === 'N2.1' || line.vat.nature === 'N2.2'));
+  return index < 0 ? undefined : { index, nature: invoice.lines[index]!.vat.nature as 'N2.1' | 'N2.2' };
+}

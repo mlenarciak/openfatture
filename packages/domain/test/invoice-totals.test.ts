@@ -36,18 +36,23 @@ describe('PrezzoTotale (Elenco controlli 2.1, 00423)', () => {
 });
 
 describe('riepilogo and document totals (§3.6)', () => {
-  it('groups by rate, Natura and esigibilità in order of appearance, with Imposta rounded half-up', () => {
+  it('groups by rate, Natura, esigibilità and legal reference in order of appearance, with Imposta rounded half-up', () => {
     const summary = summarizeVat([
       { rate: '22.00', esigibilita: 'I', amount: '100.01' },
       { rate: '0.00', nature: 'N4', amount: '50.00', legal_reference: 'Esente art. 10 DPR 633/1972' },
       { rate: '22.00', esigibilita: 'I', amount: '0.01' },
       { rate: '22.00', esigibilita: 'D', amount: '10.00' },
       { rate: '0.00', nature: 'N4', amount: '25.00' },
+      { rate: '0.00', nature: 'N4', amount: '7.50', legal_reference: 'Esente art. 10 c.1 n. 18 DPR 633/1972' },
+      { rate: '0.00', nature: 'N4', amount: '2.50', legal_reference: 'Esente art. 10 DPR 633/1972' },
     ]);
+    // C3-6: each norm keeps its own block (one RiferimentoNormativo per DatiRiepilogo), and an item with no norm is never filed under another's.
     expect(summary).toEqual([
       { rate: '22.00', esigibilita: 'I', taxable_amount: '100.02', vat_amount: '22.00' },
-      { rate: '0.00', nature: 'N4', taxable_amount: '75.00', vat_amount: '0.00', legal_reference: 'Esente art. 10 DPR 633/1972' },
+      { rate: '0.00', nature: 'N4', taxable_amount: '52.50', vat_amount: '0.00', legal_reference: 'Esente art. 10 DPR 633/1972' },
       { rate: '22.00', esigibilita: 'D', taxable_amount: '10.00', vat_amount: '2.20' },
+      { rate: '0.00', nature: 'N4', taxable_amount: '25.00', vat_amount: '0.00' },
+      { rate: '0.00', nature: 'N4', taxable_amount: '7.50', vat_amount: '0.00', legal_reference: 'Esente art. 10 c.1 n. 18 DPR 633/1972' },
     ]);
     // 1500.2448 → 1500.24 and 1500.2458 → 1500.25 (Elenco controlli examples, 00421).
     expect(summarizeVat([{ rate: '10.00', amount: '15002.45' }])[0]!.vat_amount).toBe('1500.25');

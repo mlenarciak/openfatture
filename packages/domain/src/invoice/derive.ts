@@ -664,9 +664,12 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
     if (forfettario) return rules.forfettario.wording.riferimento_normativo.value[option!.option];
     return vat.legal_reference;
   };
+  // A cassa block is charged on the fees of its rate and Natura, which may cite different norms: its amount
+  // joins the summary of the first of them (any one keeps 00422, which sums every block of a rate).
+  const cassaReference = (vat: LineVat) => legalReference(lines.find(line => isFeeLine(line) && compareDecimals(line.vat.rate, vat.rate, 'percentage') === 0 && line.vat.nature === vat.nature)?.vat ?? vat);
   const items: VatSummaryItem[] = [
     ...allLines.map(line => ({ rate: line.vat.rate, ...(line.vat.nature ? { nature: line.vat.nature } : {}), ...(!line.vat.nature && esigibilita ? { esigibilita } : {}), amount: line.amount, ...withReference(legalReference(line.vat)) })),
-    ...social_security.filter(entry => entry.encoding === 'cassa_block').map(entry => ({ rate: entry.vat.rate, ...(entry.vat.nature ? { nature: entry.vat.nature } : {}), ...(!entry.vat.nature && esigibilita ? { esigibilita } : {}), amount: entry.amount, ...withReference(legalReference(entry.vat)) })),
+    ...social_security.filter(entry => entry.encoding === 'cassa_block').map(entry => ({ rate: entry.vat.rate, ...(entry.vat.nature ? { nature: entry.vat.nature } : {}), ...(!entry.vat.nature && esigibilita ? { esigibilita } : {}), amount: entry.amount, ...withReference(cassaReference(entry.vat)) })),
   ];
   const vat_summary = summarizeVat(items);
   for (const [index, group] of vat_summary.entries()) {

@@ -275,6 +275,32 @@
       }
     },
     {
+      "file": "golden/srl-exempt-references.xml",
+      "kind": "golden",
+      "description": "C3-6: two exempt (N4) norms on three lines: one DatiRiepilogo per RiferimentoNormativo, both at 0.00/N4",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
+      "file": "golden/professional-cassa-exempt-references.xml",
+      "kind": "golden",
+      "description": "C3-6: a professional's 4% cassa (N4) on fees under two exempt norms: the block joins the first fee's summary",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
       "file": "l1/00001.xml",
       "kind": "l1",
       "description": "A file name with a 6-character progressive (from golden/srl-22.xml)",

@@ -202,7 +202,9 @@ function uncertainDefault(item: Notice, where: Where, context: RenderContext): {
   const used = { en: 'OpenFatture used a conservative default', it: "OpenFatture ha usato un valore predefinito prudente" };
   const fromRequest = (pointer: string) => say(pointer, `the value comes from the request (\`${pointer}\`).`, `il valore viene dalla richiesta (\`${pointer}\`).`);
   const choice = item.uncertainty ? INVOICE_CHOICES[item.uncertainty] : undefined;
-  const nature = item.uncertainty === 'U-05' ? lineNature(where.invoice_pointer, context) : undefined;
+  // U-05 set by the request: a line's Natura behind a summary's reference, or the line itself (`line_choice`).
+  const lineChoice = item.params?.reason === 'line_choice' && item.target === 'input' ? where.pointer : undefined;
+  const nature = item.uncertainty === 'U-05' ? lineNature(where.invoice_pointer, context) ?? lineChoice : undefined;
   if (nature) return fromRequest(nature);
   const input = where.pointer && item.target === 'input' ? where.pointer : choice;
   const orInput = { en: input ? ` or set \`${input}\`` : '', it: input ? ` oppure imposta \`${input}\`` : '' };

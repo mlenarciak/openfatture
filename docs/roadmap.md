@@ -674,7 +674,7 @@ Limits (ARCH-05): at most **500 lines** per document and a 256 KB serialised JSO
 **Forfettario (RF19).** All [V] unless marked [R:fatturapa-sdi-rules §17; R:forfettario §7]:
 
 - RegimeFiscale `RF19`. Every line gets `AliquotaIVA 0.00` + `Natura N2.2`.
-  - EU B2B services use `profile.forfettario.eu_services_nature`: **default N2.2**, N2.1 selectable with a warning [U-05].
+  - EU B2B services use `profile.forfettario.eu_services_nature`: **default N2.2**, N2.1 selectable with a warning [U-05]. A Natura the line sets itself (N2.2 or N2.1) warns with U-05 too.
   - Any explicit VAT > 0 is an error.
 - `Causale` diciture, **date-switched by invoice `Data`**:
   - First Causale [V for Data ≤ 2026-12-31]: "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni" (138 characters).
@@ -755,7 +755,7 @@ Each rule has an ID equal to its SdI code where one exists, bilingual messages, 
 From [R:fatturapa-sdi-rules §6]:
 
 1. **Line:** `PrezzoTotale = round((PrezzoUnitario ⊖ discounts) × Quantita, 2)`, half-up for positive values and **half away from zero for negative values** (API-05). Quantita defaults to 1. Discount amounts are summed; discount percentages cascade; when a block has both, the amount wins. Computed in BigInt micro-units (1e-8) and emitted with 2 decimals.
-2. **Riepilogo groups** by (AliquotaIVA, Natura, EsigibilitaIVA): `ImponibileImporto = Σ PrezzoTotale + Σ ImportoContributoCassa (same rate/Natura)`.
+2. **Riepilogo groups** by (AliquotaIVA, Natura, EsigibilitaIVA, RiferimentoNormativo): `ImponibileImporto = Σ PrezzoTotale + Σ ImportoContributoCassa (same rate/Natura)`. A block has one RiferimentoNormativo, required for the Natura operations [V: Allegato A §2.1.8], so lines of one rate and Natura citing different norms get a block each; a cassa block joins the block of the first fee it is charged on. SdI accepts several blocks per rate: 00419 counts at least one, and 00422 sums every block of the rate [V: Elenco controlli 2.1; Allegato A App. 1, 00422].
 3. **Imposta** per group: `round_half_up(rate × ImponibileImporto / 100, 2)`. Every rate and Natura used appears in the riepilogo (00419/00443/00444).
 4. **Document total:** `ImportoTotaleDocumento = Σ Imponibile + Σ Imposta`. When the bollo is charged to the customer, the €2 is already in the totals through its derived recharge line (N2.2, part of the riepilogo), so it is **never added a second time**. Withholding is not subtracted.
 5. **Payment amount:** `ImportoPagamento = total − Σ ritenute`.

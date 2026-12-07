@@ -169,7 +169,7 @@ The regime-aware engine behind drafts, previews and finalize (PR-09, PR-17). It 
 These are the SdI algorithms, with zero tolerance:
 
 - `lineTotal` applies the discount blocks in order on the running unit price. An amount is subtracted, a percentage cascades, and a block with both counts only its amount. The arithmetic is exact BigInt, and the result is rounded once, half away from zero. It reproduces the three worked examples of the Elenco controlli 2.1.
-- `summarizeVat` groups by (rate, Natura, esigibilità) and computes Imposta.
+- `summarizeVat` groups by (rate, Natura, esigibilità, legal reference) and computes Imposta. A DatiRiepilogo holds one RiferimentoNormativo, which Allegato A requires for the Natura operations, so lines of one rate and Natura that cite different norms get a summary each, and a line with no norm is never filed under another's. SdI accepts it: 00419 asks for at least one summary per rate, and 00422 sums ImponibileImporto over every summary of a rate. A cassa block joins the summary of the first fee it is charged on (same rate and Natura).
 - `invoiceTotals` adds the stamp duty once (through its derived line) and never subtracts withholding from the total.
 
 ### Derivation (`derive.ts`)
@@ -237,7 +237,7 @@ const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context)
   - an absorbed or social-security-triggered stamp duty;
   - N1 lines;
   - the forfettario revenue-cap and immediate-exit thresholds;
-  - a forfettario's services to an EU business: VIES registration and the Intrastat services list;
+  - a forfettario's services to an EU business: VIES registration and the Intrastat services list; a Natura (N2.2 or N2.1) a line sets itself raises U-05 too (`fiscal.uncertain_default` with `reason: 'line_choice'`, at the line's Natura), unless a default already raised it;
   - the health block;
   - the 2027 wording banner;
   - every other [U] default or non-default choice (for example U-01 `dual_citation` or U-04 `exclude`), until the commercialista marks it verified. Only U-04's default, whose guard is the explanation, stays quiet unless it decides the outcome;

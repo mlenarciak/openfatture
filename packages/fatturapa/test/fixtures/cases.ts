@@ -89,6 +89,16 @@ export const GOLDEN_CASES: readonly GoldenCase[] = [
   ], { altri_dati_gestionali: [{ type: 'INTENTO', text: '08060120341234567-000001', date: '2026-11-01' }, { type: 'NOTE', text: 'Riferimento interno sandbox' }] }), profile: srl(), number: 'FV-16/2026' },
   { name: 'forfettario-test-mode', description: 'A test-mode render: the SEC-02 Causale marker comes first', input: doc([fee('1500.00')]), profile: forfettario(), number: '12', mode: 'test' },
   { name: 'forfettario-aruba', description: 'The Aruba transmission profile (IdTrasmittente IT01879020517)', input: doc([fee('1500.00')]), profile: forfettario(), number: '13', transmission: { kind: 'aruba', progressivo_invio: 'OF0000013' } },
+  { name: 'srl-exempt-references', description: 'C3-6: two exempt (N4) norms on three lines: one DatiRiepilogo per RiferimentoNormativo, both at 0.00/N4', input: doc([
+    fee('1000.00'),
+    fee('100.00', { description: 'Corso di formazione', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 20 DPR 633/1972' } }),
+    fee('50.00', { description: 'Visita medica del lavoro', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 18 DPR 633/1972' } }),
+    fee('25.00', { description: 'Materiale didattico del corso', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 20 DPR 633/1972' } }),
+  ]), profile: srl(), number: 'FV-17/2026' },
+  { name: 'professional-cassa-exempt-references', description: 'C3-6: a professional\'s 4% cassa (N4) on fees under two exempt norms: the block joins the first fee\'s summary', input: doc([
+    fee('1000.00', { description: 'Prestazione esente (prima norma)', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 18 DPR 633/1972' } }),
+    fee('500.00', { description: 'Prestazione esente (seconda norma)', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 20 DPR 633/1972' } }),
+  ]), profile: createPresetProfile('rf01_professional', { seed: 13 }), number: 'P-1/2026' },
 ];
 
 /** Derives a golden case. Throws when the derivation has errors (a golden case must not). */
