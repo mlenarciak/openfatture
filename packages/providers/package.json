@@ -1,0 +1,30 @@
+{
+  "name": "@openfatture/providers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract.ts",
+    "./attempts": "./src/attempts.ts",
+    "./budget": "./src/budget.ts",
+    "./env-matrix": "./src/env-matrix.ts",
+    "./sandbox": "./src/sandbox/index.ts",
+    "./catalogue/sandbox.json": "./catalogue/sandbox.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "catalogue:gen": "tsx scripts/gen-catalogue.ts",
+    "catalogue:check": "tsx scripts/gen-catalogue.ts --check"
+  },
+  "dependencies": {
+    "@openfatture/domain": "*",
+    "@openfatture/fatturapa": "*",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "fast-check": "4.10.2"
+  }
+}
