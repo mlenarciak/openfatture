@@ -169,7 +169,7 @@ Il motore che conosce il regime fiscale, usato da bozze, anteprime e finalizzazi
 Sono gli algoritmi SdI, con tolleranza zero:
 
 - `lineTotal` applica i blocchi di sconto in ordine sul prezzo unitario progressivo. Un importo si sottrae, una percentuale si applica a cascata, e un blocco con entrambi conta solo l'importo. Il calcolo è esatto in BigInt e il risultato si arrotonda una sola volta, lontano dallo zero. Riproduce i tre esempi svolti dell'Elenco controlli 2.1.
-- `summarizeVat` raggruppa per (aliquota, Natura, esigibilità) e calcola l'Imposta.
+- `summarizeVat` raggruppa per (aliquota, Natura, esigibilità) e calcola l'Imposta; un gruppo con Natura si divide anche per riferimento normativo. Un DatiRiepilogo ha un solo RiferimentoNormativo, che l'Allegato A richiede per le operazioni con Natura, quindi le righe della stessa Natura che citano norme diverse hanno un riepilogo ciascuna, e una riga del cliente senza norma non finisce mai sotto la norma di un'altra (il rimborso del bollo in N2.2 di un RF01, che non ha una norma propria, prende la prima norma citata da una riga del cliente della stessa Natura). I riferimenti si confrontano come li stampa l'XML (dopo la sanificazione). Lo SdI accetta più riepiloghi per aliquota: lo 00419 ne chiede almeno uno, e lo 00422 somma l'ImponibileImporto di tutti. Un'aliquota con imposta (senza Natura) resta in un solo riepilogo, così l'Imposta si arrotonda una volta per aliquota, con la prima norma indicata da una riga (`vat.legal_reference_not_in_summary` avvisa di un'altra). Un blocco cassa su compensi con norme diverse si ripartisce tra i loro riepiloghi in proporzione ai compensi (`prorate`, al centesimo).
 - `invoiceTotals` somma il bollo una sola volta (con la sua riga derivata) e non sottrae mai la ritenuta dal totale.
 
 ### Derivazione (`derive.ts`)
@@ -237,7 +237,7 @@ const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context)
   - un bollo a carico dell'emittente, o dovuto solo per i contributi previdenziali;
   - le righe N1;
   - le soglie del forfettario (permanenza e uscita immediata);
-  - i servizi di un forfettario a un'impresa UE: l'iscrizione al VIES e gli elenchi Intrastat dei servizi;
+  - i servizi di un forfettario a un'impresa UE: l'iscrizione al VIES e gli elenchi Intrastat dei servizi; anche una Natura (N2.2 o N2.1) indicata sulla riga solleva U-05 (`fiscal.uncertain_default` con `reason: 'line_choice'`, sulla Natura della riga), salvo che l'abbia già sollevato un valore predefinito; dopo la verifica di U-05, avvisa solo una riga che si discosta dalla Natura del profilo (`reason: 'line_differs'`);
   - il blocco sanitario;
   - l'avviso delle diciture 2027;
   - ogni altro valore predefinito [U] o scelta diversa da quella predefinita (per esempio U-01 `dual_citation` o U-04 `exclude`), finché il commercialista non la segna come verificata. Solo il valore predefinito di U-04, la cui tutela è la spiegazione, resta senza avviso salvo che decida l'esito;

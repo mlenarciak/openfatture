@@ -484,16 +484,24 @@ describe('round trips and staleness (API-02, API-10a)', () => {
 describe('the engine sums with zero tolerance (fast-check)', () => {
   it('riepilogo groups equal Σ line totals + Σ cassa of the same rate and Natura (00422), and Imposta is rate × base (00421)', () => {
     const amount = fc.integer({ min: -100_000, max: 1_000_000 }).map(cents => (cents / 100).toFixed(2));
-    const rate = fc.constantFrom(undefined, { rate: '22.00' }, { rate: '10.00' }, { rate: '4.00' }, { rate: '0.00', nature: 'N4' }, { rate: '0.00', nature: 'N3.1' });
+    const rate = fc.constantFrom(
+      undefined, { rate: '22.00' }, { rate: '10.00' }, { rate: '4.00' }, { rate: '0.00', nature: 'N4' }, { rate: '0.00', nature: 'N3.1' },
+      { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 20 DPR 633/1972' }, { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 18 DPR 633/1972' },
+    );
     fc.assert(fc.property(fc.array(fc.record({ unit_price: amount, vat: rate }), { minLength: 1, maxLength: 8 }), lines => {
       const result = derive(invoice(lines.map(line => fee(line.unit_price, line.vat ? { vat: line.vat } : {}))), context(srl()));
       const doc = result.invoice!;
+      // Blocks of one rate and Natura (one per legal reference, C3-6) sum to its lines, as 00422 sums every block of a rate.
+      const same = (vat: { rate: string; nature?: string }, other: { rate: string; nature?: string }) => vat.rate === other.rate && vat.nature === other.nature;
       for (const group of doc.vat_summary) {
-        const members = doc.lines.filter(line => line.vat.rate === group.rate && line.vat.nature === group.nature).map(line => line.amount);
-        expect(group.taxable_amount).toBe(sumAmounts(members));
+        const members = doc.lines.filter(line => same(line.vat, group)).map(line => line.amount);
+        expect(sumAmounts(doc.vat_summary.filter(other => same(other, group)).map(other => other.taxable_amount))).toBe(sumAmounts(members));
         const expected = (BigInt(group.taxable_amount.replace('.', '').replace('-', '')) * BigInt(group.rate.replace('.', '')) + 5000n) / 10000n;
         expect(group.vat_amount.replace('-', '')).toBe((Number(expected) / 100).toFixed(2));
       }
+      // One block per rate, Natura, esigibilità and reference, and every line's own reference reaches the XML.
+      expect(new Set(doc.vat_summary.map(group => JSON.stringify([group.rate, group.nature, group.esigibilita, group.legal_reference]))).size).toBe(doc.vat_summary.length);
+      for (const line of doc.lines) if (line.vat.legal_reference) expect(doc.vat_summary.some(group => same(line.vat, group) && group.legal_reference === line.vat.legal_reference)).toBe(true);
       expect(totalsAreConsistent(doc.totals)).toBe(true);
       expect(doc.totals.amount_payable).toBe(doc.totals.document_total);
     }), { numRuns: 300 });

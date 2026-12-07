@@ -65,6 +65,30 @@ describe('renderInvoice: the PR-09 golden cases', () => {
     expect(at(person, 'FatturaElettronicaHeader', 'CessionarioCommittente', 'DatiAnagrafici', 'IdFiscaleIVA', 'IdCodice')).toBeUndefined();
     expect(at(person, 'FatturaElettronicaHeader', 'DatiTrasmissione', 'CodiceDestinatario')).toBe('0000000');
   });
+
+  it('renders one DatiRiepilogo per legal reference of the same rate and Natura, valid under both schemas and L1 (C3-6)', async () => {
+    const summaries = (xml: string) => [...xml.matchAll(/<DatiRiepilogo>[\s\S]*?<\/DatiRiepilogo>/g)].map(([block]) => [/<Natura>([^<]*)/.exec(block)?.[1], /<ImponibileImporto>([^<]*)/.exec(block)![1], /<RiferimentoNormativo>([^<]*)/.exec(block)?.[1]]);
+    const exempt = ok(render(golden('srl-exempt-references')));
+    expect(summaries(exempt.xml)).toEqual([
+      [undefined, '1000.00', undefined],
+      ['N4', '125.00', 'Esente art. 10 c.1 n. 20 DPR 633/1972'],
+      ['N4', '50.00', 'Esente art. 10 c.1 n. 18 DPR 633/1972'],
+    ]);
+    // Each block maps back to its own summary group.
+    expect(exempt.pointers['/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DatiRiepilogo[3]/RiferimentoNormativo']).toEqual({ target: 'invoice', pointer: '/vat_summary/2/legal_reference' });
+    // The cassa block (60.00 on both fees) is shared pro rata, 40.00 and 20.00: 00422 sums every 0.00 block.
+    const cassa = ok(render(golden('professional-cassa-exempt-references')));
+    expect(summaries(cassa.xml)).toEqual([['N4', '1040.00', 'Esente art. 10 c.1 n. 18 DPR 633/1972'], ['N4', '520.00', 'Esente art. 10 c.1 n. 20 DPR 633/1972']]);
+    // The fees in the withholding base carry Ritenuta SI (Rappresentazione tabellare 2.2.1.13), between AliquotaIVA and Natura.
+    expect([...cassa.xml.matchAll(/<AliquotaIVA>0\.00<\/AliquotaIVA>\s*<Ritenuta>SI<\/Ritenuta>\s*<Natura>N4<\/Natura>/g)]).toHaveLength(2);
+    expect(cassa.pointers['/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DettaglioLinee[1]/Ritenuta']).toEqual({ target: 'invoice', pointer: '/lines/0/withholding' });
+    expect(exempt.xml).not.toContain('<Ritenuta>');
+    for (const { xml } of [exempt, cassa]) {
+      const report = await validateInvoiceXml(xml, { schemas: ['fatturapa-1.2.3', 'fatturapa-1.2.4'], reception_date: TODAY });
+      expect(report.issues).toEqual([]);
+      expect(report.valid).toBe(true);
+    }
+  });
 });
 
 describe('the repo-map probe cases are sanitised or refused with a pointer, never emitted invalid', () => {

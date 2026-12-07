@@ -169,7 +169,7 @@ The regime-aware engine behind drafts, previews and finalize (PR-09, PR-17). It 
 These are the SdI algorithms, with zero tolerance:
 
 - `lineTotal` applies the discount blocks in order on the running unit price. An amount is subtracted, a percentage cascades, and a block with both counts only its amount. The arithmetic is exact BigInt, and the result is rounded once, half away from zero. It reproduces the three worked examples of the Elenco controlli 2.1.
-- `summarizeVat` groups by (rate, Natura, esigibilità) and computes Imposta.
+- `summarizeVat` groups by (rate, Natura, esigibilità) and computes Imposta; a group with a Natura is split by legal reference too. A DatiRiepilogo holds one RiferimentoNormativo, which Allegato A requires for the Natura operations, so lines of one Natura that cite different norms get a summary each, and a client line with no norm is never filed under another's (an RF01 stamp-duty recharge in N2.2, which has none of its own, takes the first norm a client line of its Natura cites). References compare as the XML prints them (after sanitising). SdI accepts several summaries per rate: 00419 asks for at least one, and 00422 sums ImponibileImporto over all of them. A taxable rate (without a Natura) keeps one summary, so Imposta is rounded once per rate, with the first norm a line gives (`vat.legal_reference_not_in_summary` warns about another). A cassa block on fees under several norms is shared among their summaries pro rata to the fees (`prorate`, to the cent).
 - `invoiceTotals` adds the stamp duty once (through its derived line) and never subtracts withholding from the total.
 
 ### Derivation (`derive.ts`)
@@ -237,7 +237,7 @@ const edited = derive(applyMergePatch(invoiceToInput(invoice!), patch), context)
   - an absorbed or social-security-triggered stamp duty;
   - N1 lines;
   - the forfettario revenue-cap and immediate-exit thresholds;
-  - a forfettario's services to an EU business: VIES registration and the Intrastat services list;
+  - a forfettario's services to an EU business: VIES registration and the Intrastat services list; a Natura (N2.2 or N2.1) a line sets itself raises U-05 too (`fiscal.uncertain_default` with `reason: 'line_choice'`, at the line's Natura), unless a default already raised it; once U-05 is verified, only a line that departs from the profile's Natura warns (`reason: 'line_differs'`);
   - the health block;
   - the 2027 wording banner;
   - every other [U] default or non-default choice (for example U-01 `dual_citation` or U-04 `exclude`), until the commercialista marks it verified. Only U-04's default, whose guard is the explanation, stays quiet unless it decides the outcome;

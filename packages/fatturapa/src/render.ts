@@ -393,6 +393,8 @@ function lineElement(r: Renderer, invoice: Invoice, index: number): XmlElement {
     }),
     el('PrezzoTotale', r.decimal(line.amount, 'amount8', 'invoice', `${pointer}/amount`, `${path}/PrezzoTotale`)),
     el('AliquotaIVA', r.decimal(line.vat.rate, 'rate', 'invoice', `${pointer}/vat/rate`, `${path}/AliquotaIVA`)),
+    // A fee in the withholding base (00411 requires DatiRitenuta, which derive() adds with it).
+    line.withholding ? r.leaf('Ritenuta', 'SI', 'invoice', `${pointer}/withholding`, `${path}/Ritenuta`) : undefined,
     r.optLeaf('Natura', line.vat.nature, 'invoice', `${pointer}/vat/nature`, `${path}/Natura`),
     extrasFor(invoice, index).map(({ extra, position }, e) => {
       const at = `${path}/AltriDatiGestionali[${e + 1}]`;

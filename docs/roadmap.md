@@ -674,7 +674,7 @@ Limits (ARCH-05): at most **500 lines** per document and a 256 KB serialised JSO
 **Forfettario (RF19).** All [V] unless marked [R:fatturapa-sdi-rules §17; R:forfettario §7]:
 
 - RegimeFiscale `RF19`. Every line gets `AliquotaIVA 0.00` + `Natura N2.2`.
-  - EU B2B services use `profile.forfettario.eu_services_nature`: **default N2.2**, N2.1 selectable with a warning [U-05].
+  - EU B2B services use `profile.forfettario.eu_services_nature`: **default N2.2**, N2.1 selectable with a warning [U-05]. A Natura the line sets itself (N2.2 or N2.1) warns with U-05 too; once U-05 is verified, only a line that departs from the profile's Natura warns.
   - Any explicit VAT > 0 is an error.
 - `Causale` diciture, **date-switched by invoice `Data`**:
   - First Causale [V for Data ≤ 2026-12-31]: "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni" (138 characters).
@@ -690,7 +690,7 @@ Limits (ARCH-05): at most **500 lines** per document and a 256 KB serialised JSO
   - an L3 advisory about the **Intrastat list of services rendered** (Circ. 10/E 2016 §4.1.2 lett. c [V for 2016]; current thresholds [U]);
   - a third `Causale` "Inversione contabile" **[reviewer, unverified: art. 21 c.6-bis DPR 633/72; renumbered in the TU IVA from 2027]**, on by default as U-20;
   - a checklist entry.
-- `DatiRiepilogo` gets `RiferimentoNormativo` (≤ 100 characters), date-switched the same way. It is recommended, not SdI-checked [V].
+- `DatiRiepilogo` gets `RiferimentoNormativo` (≤ 100 characters), date-switched the same way. Allegato A requires it for the Natura operations; SdI does not check it [V].
 - No `DatiRitenuta`; adding one is an error (`regime.rf19.withholding_forbidden`).
 - **INPS 4% rivalsa** (Gestione Separata only): a `DatiCassaPrevidenziale` block `TC22`, `AlCassa 4.00`, `ImportoContributoCassa`, `ImponibileCassa`, `AliquotaIVA 0.00`, `Natura N2.2`.
   - The default is the cassa block, matching the AdE web tool [S]; a line-based alternative is configurable [U-06].
@@ -755,7 +755,7 @@ Each rule has an ID equal to its SdI code where one exists, bilingual messages, 
 From [R:fatturapa-sdi-rules §6]:
 
 1. **Line:** `PrezzoTotale = round((PrezzoUnitario ⊖ discounts) × Quantita, 2)`, half-up for positive values and **half away from zero for negative values** (API-05). Quantita defaults to 1. Discount amounts are summed; discount percentages cascade; when a block has both, the amount wins. Computed in BigInt micro-units (1e-8) and emitted with 2 decimals.
-2. **Riepilogo groups** by (AliquotaIVA, Natura, EsigibilitaIVA): `ImponibileImporto = Σ PrezzoTotale + Σ ImportoContributoCassa (same rate/Natura)`.
+2. **Riepilogo groups** by (AliquotaIVA, Natura, EsigibilitaIVA), and a Natura group by RiferimentoNormativo too: `ImponibileImporto = Σ PrezzoTotale + Σ ImportoContributoCassa` (the lines and cassa shares of the block). A block has one RiferimentoNormativo, required for the Natura operations [V: Allegato A §2.1.8], so lines of one Natura citing different norms get a block each; a cassa block on fees under several norms is shared among their blocks pro rata to the fees, to the cent, as it is part of the fees' base and follows their treatment [S: art. 13 c.1 DPR 633/1972]. A taxable rate keeps one block (Imposta rounded once per rate) with the first norm given; `vat.legal_reference_not_in_summary` warns about another. SdI accepts several blocks per rate: 00419 counts at least one, and 00422 sums every block of the rate [V: Elenco controlli 2.1; Allegato A App. 1, 00422].
 3. **Imposta** per group: `round_half_up(rate × ImponibileImporto / 100, 2)`. Every rate and Natura used appears in the riepilogo (00419/00443/00444).
 4. **Document total:** `ImportoTotaleDocumento = Σ Imponibile + Σ Imposta`. When the bollo is charged to the customer, the €2 is already in the totals through its derived recharge line (N2.2, part of the riepilogo), so it is **never added a second time**. Withholding is not subtracted.
 5. **Payment amount:** `ImportoPagamento = total − Σ ritenute`.
@@ -3378,6 +3378,8 @@ Retrieved by the research agents on 29–30 Nov 2026. The sha256 of each downloa
 - SdI specifiche tecniche v1.8.4 and v1.8.5 (20/11/2026, valid 11/01/2027): https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/
 - Elenco controlli v2.1: https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf
 - AdE Allegato A Specifiche tecniche v1.10: https://www.agenziaentrate.gov.it/portale/specifiche-tecniche-versione-1.10-utilizzabili-dall-11-gennaio-2027
+- AdE Allegato A Specifiche tecniche v1.9.1 (in force until 10 January 2027): https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1
+- DPR 633/1972 art. 13 (VAT base: the charges the customer bears for a supply): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art13
 - AdE guide "La fattura elettronica e i servizi gratuiti" (Dec 2025): https://www.agenziaentrate.gov.it/portale/documents/d/guest/guida_fattura_elettronica_dicembre_2025
 - AdE bollo guide (June 2026): https://www.agenziaentrate.gov.it/portale/documents/d/guest/l-imposta_di_bollo_sulle_fatture_elettronichegiugno2026
 - AdE Delega Unica guide (Aug 2026) and provv. 375356/2024, 225394/2025, 321918/2025; provv. 105669/2024 (consultation adhesion abolished); provv. 322727/2026 (online P.IVA)

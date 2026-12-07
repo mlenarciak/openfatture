@@ -87,12 +87,13 @@ export const discountSchema = z.strictObject({
 
 /**
  * The VAT of a line: a rate, plus a Natura when the rate is 0 (00400) and never otherwise (00401).
- * `legal_reference` fills the riepilogo RiferimentoNormativo of a zero-rate line (RF01).
+ * `legal_reference` fills the riepilogo RiferimentoNormativo: one summary per norm of a Natura, and the
+ * first norm of a taxable rate.
  */
 export const lineVatSchema = z.strictObject({
   rate: percentageSchema,
   nature: naturaSchema.optional(),
-  legal_reference: TEXT('riferimento_normativo').optional(),
+  legal_reference: TEXT('riferimento_normativo').meta({ description: 'FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario\'s N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead.' }).optional(),
 }).superRefine((vat, ctx) => {
   if (typeof vat.rate !== 'string') return;
   if (isZeroRate(vat.rate) && vat.nature === undefined) ctx.addIssue({ code: 'custom', message: 'vat.nature_required', path: ['nature'], input: undefined, params: { sdi_code: '00400' } });

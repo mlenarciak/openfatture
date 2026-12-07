@@ -157,7 +157,7 @@ function locate({ target, pointer }: Located, context: RenderContext): Where | u
   if (head === 'lines' && index !== undefined && Number(index) < context.input.lines.length) return derived(`/invoice${pointer}`);
   if (head === 'stamp_duty' && pointer.startsWith('/stamp_duty/charged_to_customer') && context.input.overrides?.stamp_duty?.charge_customer !== undefined) return derived('/invoice/overrides/stamp_duty/charge_customer');
   if (head === 'vat_summary' && pointer.endsWith('/legal_reference')) {
-    // The first client line of the same summary group (rate and Natura) that wrote the reference.
+    // The first client line of the same summary group (rate, Natura and reference) that wrote the reference.
     const group = context.derived?.vat_summary?.[Number(index)];
     const line = group?.legal_reference === undefined ? -1 : context.input.lines.findIndex((item, at) => {
       const vat = context.derived?.lines?.[at]?.vat;
@@ -202,7 +202,9 @@ function uncertainDefault(item: Notice, where: Where, context: RenderContext): {
   const used = { en: 'OpenFatture used a conservative default', it: "OpenFatture ha usato un valore predefinito prudente" };
   const fromRequest = (pointer: string) => say(pointer, `the value comes from the request (\`${pointer}\`).`, `il valore viene dalla richiesta (\`${pointer}\`).`);
   const choice = item.uncertainty ? INVOICE_CHOICES[item.uncertainty] : undefined;
-  const nature = item.uncertainty === 'U-05' ? lineNature(where.invoice_pointer, context) : undefined;
+  // U-05 set by the request: the line's own Natura (`line_choice`, or `line_differs` from a verified profile).
+  const lineChoice = (item.params?.reason === 'line_choice' || item.params?.reason === 'line_differs') && item.target === 'input' ? where.pointer : undefined;
+  const nature = item.uncertainty === 'U-05' ? lineNature(where.invoice_pointer, context) ?? lineChoice : undefined;
   if (nature) return fromRequest(nature);
   const input = where.pointer && item.target === 'input' ? where.pointer : choice;
   const orInput = { en: input ? ` or set \`${input}\`` : '', it: input ? ` oppure imposta \`${input}\`` : '' };
