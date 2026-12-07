@@ -12,7 +12,7 @@ import { synthProfile } from './support/synth-profile.js';
 // PR-14 (plan §4.5, ADR-0006, ARCH-04): TTL and a NEW_IMAGE stream on the retained Ledger, in place; the stream ARN
 // exported for the PR-21 router; the API's cursor secret and its narrowed table grant. PR-18: GSI1, the API's Query on
 // it, and nothing else.
-const DATA = 'Openfatture-prod-Data', APP = 'Openfatture-prod-App';
+const DATA = 'Openfatture-prod-Data', APP = 'Openfatture-prod-App', IDENTITY = 'Openfatture-prod-Identity';
 const { templates } = synthProfile();
 const data = templates[DATA] as CfnTemplate, app = templates[APP] as CfnTemplate;
 const deployed = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/ledger.deployed.json'), 'utf8')) as CfnTemplate;
@@ -90,7 +90,9 @@ test('PR-18 alone adds to the Data plan the one index and nothing else, owner-ap
 
 test('the App part (the API\'s Query on gsi1) is a reviewed App diff that waits for the Data deploy and gsi1 ACTIVE, and never rides with it', () => {
   assert.deepEqual(changedResources(pr14[APP], app), [API_POLICY]);
-  const plan = (dataBefore: CfnTemplate) => runPreflight({ stacks: [{ name: APP, before: pr14[APP], after: app }], dependencies: [{ name: DATA, before: dataBefore, after: data }], domainName: 'openfatture.com' });
+  // App also imports UsersV2 and its client from Identity (PR-15), modelled as deployed and unchanged.
+  const identity = templates[IDENTITY] as CfnTemplate;
+  const plan = (dataBefore: CfnTemplate) => runPreflight({ stacks: [{ name: APP, before: pr14[APP], after: app }], dependencies: [{ name: DATA, before: dataBefore, after: data }, { name: IDENTITY, before: identity, after: identity }], domainName: 'openfatture.com' });
   assert.deepEqual(rules(plan(pr14[DATA])), ['blocked dependency-pending']);
   const afterData = plan(data);
   assert.deepEqual([afterData.changedStacks, afterData.appOnly, afterData.findings], [[APP], true, []]);
@@ -170,7 +172,9 @@ test('in every stack, whatever carries the policy, no DynamoDB grant holds an in
   }
   assert.ok(documents.length > 0);
   const actions = (statement: any) => [statement.Action ?? [], statement.NotAction ?? []].flat() as string[];
-  const dynamo = documents.flatMap(([owner, document]) => [document.Statement].flat().filter((statement: any) => statement.Effect === 'Allow' && actions(statement).some(action => /^(dynamodb:|\*$)/i.test(action)))
+  // dynamodb:ListStreams has no resource-level permission, so a stream reader (the PR-21 router) holds it on `*`; any
+  // other DynamoDB action in the same statement still counts.
+  const dynamo = documents.flatMap(([owner, document]) => [document.Statement].flat().filter((statement: any) => statement.Effect === 'Allow' && actions(statement).some(action => /^(dynamodb:|\*$)/i.test(action) && action !== 'dynamodb:ListStreams'))
     .flatMap((statement: any) => [statement.Resource ?? '*'].flat().map((resource: unknown) => [owner, JSON.stringify(resource)])));
   assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('/index/')), [[`${APP}/${API_POLICY}`, JSON.stringify({ 'Fn::Join': ['', [TABLE_ARN, '/index/gsi1']] })]]);
   assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('*')), [], 'no `*`, `index/*` or wildcard ARN');
