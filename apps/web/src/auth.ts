@@ -29,6 +29,8 @@ const hintKey = 'openfatture.signed-in';
  * sessionStorage, and as a timestamp in localStorage for the other tabs, which see the signed-in hint disappear.
  */
 const endedKey = 'openfatture.session-ended';
+/** The onboarding answers typed in this tab (features/onboarding/draft.ts): personal data, so sign-out removes them. */
+export const ONBOARDING_DRAFT_KEY = 'openfatture.onboarding';
 /** Read once at start-up: whether this page load follows a session the server ended. */
 let sessionEnded = false;
 /** Tokens are refreshed this long before they expire. */
@@ -48,6 +50,15 @@ export const getToken = () => !isPublicDemo() && tokens && tokens.expiresAt > Da
 export function subscribeAuth(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
 export const useAuthenticated = () => useSyncExternalStore(subscribeAuth, authenticated);
 
+/** The signed-in user's email, the ID token's `email` claim: onboarding pre-fills the company's contact email with it. */
+export function sessionEmail(): string | undefined {
+  try {
+    const payload = tokens?.id.split('.')[1]?.replaceAll('-', '+').replaceAll('_', '/');
+    const claims = payload ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), char => char.charCodeAt(0)))) as { email?: unknown } : undefined;
+    return typeof claims?.email === 'string' ? claims.email : undefined;
+  } catch { return undefined; }
+}
+
 /** The access token, refreshed first when it is about to expire (a tab that slept, a laptop that woke up). */
 export async function freshToken(): Promise<string | undefined> {
   if (isPublicDemo() || !tokens) return undefined;
@@ -64,7 +75,7 @@ function setTokens(next: Tokens | undefined, retryIn?: number) {
   if (changed) listeners.forEach(listener => listener());
 }
 function endLocally() {
-  try { localStorage.removeItem(hintKey); } catch { /* storage may be blocked */ }
+  try { localStorage.removeItem(hintKey); sessionStorage.removeItem(ONBOARDING_DRAFT_KEY); } catch { /* storage may be blocked */ }
   setTokens(undefined);
 }
 const recentlyEnded = () => { try { return Date.now() - Number(localStorage.getItem(endedKey)) < 10_000; } catch { return false; } };

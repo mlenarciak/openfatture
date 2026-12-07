@@ -207,7 +207,10 @@
       "sessionEnded": "Your session has ended. Sign in again to continue.",
       "noInviteTitle": "No invitation yet?",
       "noInviteDetail": "Ask your administrator to assign you a company, or explore the product with sample data.",
-      "setupGuide": "How to set up your workspace"
+      "setupGuide": "How to set up your workspace",
+      "signUpTitle": "Received an invite code?",
+      "signUpDetail": "Create your account: you need the code, an email address and a few minutes.",
+      "signUp": "Create your account"
     },
     "pending": {
       "title": "Your account is ready. Your workspace isn't, yet.",
@@ -745,5 +748,391 @@
     "footer": "Legal information",
     "status": "Service status",
     "backToApp": "Back to the app"
+  },
+  "signup": {
+    "newTab": "(opens in a new tab)",
+    "intro": {
+      "badge": "INVITE-ONLY PILOT",
+      "title": "Create your account",
+      "lead": "E-invoicing for people with an Italian VAT number, explained step by step. You need your invite code, an email address and a few minutes.",
+      "pilot": "Free during the pilot · no credit card required · no surprise renewal",
+      "steps": {
+        "account": "Create the account with your invite code.",
+        "email": "Confirm your email with the 6-digit code we send you.",
+        "company": "Sign in and describe your business: about 13 answers, each one explained."
+      }
+    },
+    "form": {
+      "title": "Your sign-in details",
+      "description": "Before you type anything you can read the <privacy>privacy notice</privacy> and the <terms>terms of service</terms>.",
+      "invite": {
+        "label": "Invite code",
+        "hint": "During the pilot you can sign up only with an invitation. The code is in the invitation email you received: paste it here exactly as it is."
+      },
+      "email": {
+        "label": "Email",
+        "hint": "You will sign in with it. We send you a code right away to confirm it."
+      },
+      "password": {
+        "label": "Password",
+        "hint": "At least 12 characters. No symbols or capitals needed: a long sentence that is easy to remember works well.",
+        "show": "Show the password"
+      },
+      "terms": "I accept the <terms>terms of service</terms>, with the <dpa>data processing agreement</dpa>, and I confirm that I have read the <privacy>privacy notice</privacy>.",
+      "onerous": "Under articles 1341 and 1342 of the Italian Civil Code, I specifically approve the clauses in section 15 of the <terms>terms of service</terms>: the limits on our liability (section 10), the suspension of your access (section 11.2) and our termination of the contract (section 11.3).",
+      "onerousWhy": "Why two boxes? Italian law requires clauses that limit your rights to be approved with an action separate from accepting the terms.",
+      "submit": "Create the account",
+      "submitting": "Creating the account…",
+      "haveAccount": "Already have an account?",
+      "signIn": "Sign in",
+      "haveCode": "Already received your verification code?",
+      "enterCode": "Enter the code",
+      "errors": {
+        "summary": "Check the fields marked below.",
+        "invite": "Enter the invite code.",
+        "email": "Enter a complete email address, for example name@example.com.",
+        "password": "The password needs at least 12 characters.",
+        "terms": "To create the account you must accept the terms of service and confirm that you have read the privacy notice.",
+        "onerous": "To create the account you must also approve the clauses in section 15."
+      }
+    },
+    "verify": {
+      "title": "Check your email",
+      "description": "We sent a 6-digit code to <strong>{email}</strong>. Enter it below to confirm the address: it is valid for 24 hours.",
+      "descriptionNoEmail": "Enter the email you signed up with and the 6-digit code we sent you.",
+      "code": {
+        "label": "Verification code",
+        "hint": "6 digits, no spaces.",
+        "error": "The code has 6 digits."
+      },
+      "submit": "Confirm the email",
+      "submitting": "Confirming…",
+      "resendIntro": "Not there? Check your spam folder too, or",
+      "resend": "send me a new code",
+      "resent": "We sent you a new code: use the latest one you receive.",
+      "restart": "Wrong email? Start the sign-up again"
+    },
+    "confirmed": {
+      "title": "Email confirmed",
+      "description": "Your account is ready. Now sign in with your email and the password you chose: then we ask about your business, to prepare correct invoices.",
+      "signIn": "Sign in and continue"
+    },
+    "errors": {
+      "exists": "An account with this email already exists. If you have not confirmed it yet, enter the code we sent you; otherwise sign in.",
+      "password": "The password is not accepted: it needs at least 12 characters.",
+      "invalid": "Some details are not accepted: check the email and the password.",
+      "codeMismatch": "The code is not correct. Check the 6 digits and try again.",
+      "codeExpired": "The code has expired. Ask for a new one below.",
+      "alreadyConfirmed": "This address is already confirmed: you can sign in.",
+      "userNotFound": "We cannot find a sign-up for this email. Check the address or start the sign-up again.",
+      "delivery": "We could not send you the email with the code. Check the address and try again.",
+      "tooMany": "Too many attempts in a short time. Wait a few minutes and try again.",
+      "unavailable": "The sign-up service is not answering. Try again in a few minutes.",
+      "network": "We cannot reach the sign-up service. Check your connection and try again.",
+      "notConfigured": "Sign-up is not available in this environment.",
+      "generic": "The sign-up did not go through. Try again in a few minutes."
+    },
+    "rejection": {
+      "invite_required": "You need an invite code: OpenFatture is in an invite-only pilot.",
+      "invite_invalid": "The invite code is not valid, has expired or has already been used. Check that you copied all of it.",
+      "email_disposable": "Use a permanent email address: temporary addresses are not accepted.",
+      "consent_required": "To sign up you must accept the terms of service, approve the clauses in section 15 and confirm that you have read the privacy notice.",
+      "activation_link_invalid": "The activation link is not valid or has expired.",
+      "activation_link_not_allowed": "This activation link cannot be used to sign up yet: ask for an invite code.",
+      "sign_up_method_unavailable": "This sign-up method is not available."
+    }
+  },
+  "consents": {
+    "title": "We have updated the legal texts",
+    "lead": "Before you continue, read the new versions below and confirm. The earlier versions you accepted stay on record.",
+    "documents": {
+      "terms": "Terms of service",
+      "privacy": "Privacy notice",
+      "onerous_clauses": "Clauses requiring specific approval (section 15 of the terms)"
+    },
+    "version": "version of {date}",
+    "previous": "you had accepted the version of {date}",
+    "accept": {
+      "terms": "I accept the new version of the terms of service, with the data processing agreement.",
+      "privacy": "I confirm that I have read the new version of the privacy notice.",
+      "onerous_clauses": "Under articles 1341 and 1342 of the Italian Civil Code, I specifically approve the clauses in section 15 of the terms: the limits on our liability, the suspension of your access and our termination of the contract."
+    },
+    "required": {
+      "terms": "To continue you must accept the new terms of service.",
+      "privacy": "To continue you must confirm that you have read the new privacy notice.",
+      "onerous_clauses": "To continue you must approve the clauses in section 15."
+    },
+    "submit": "Confirm and continue",
+    "decline": "Sign out without accepting"
+  },
+  "home": {
+    "switch": "Business",
+    "otherAccount": "Other account",
+    "sandbox": "Test sandbox",
+    "testMode": "Test mode",
+    "testLead": "You are in test mode: you can prepare test invoices, which are never sent to the Italian Revenue Agency. You switch to live mode when you are ready.",
+    "sandboxLead": "A test company with invented data: it can never become real or send real invoices.",
+    "checklist": "Getting started",
+    "done": "(done)",
+    "steps": {
+      "profile": {
+        "title": "Tax profile",
+        "body": "Your business details and invoice settings are ready."
+      },
+      "invoice": {
+        "title": "First invoice, in test mode",
+        "body": "You prepare an invoice and see its preview and the file for the Revenue Agency, without sending it for real. The invoice editor arrives with the next update."
+      }
+    },
+    "add": "Add another business"
+  },
+  "onboarding": {
+    "back": "Back",
+    "continue": "Continue",
+    "why": "Why?",
+    "fork": {
+      "title": "Who issues the invoices?",
+      "lead": "Choose the situation that describes you: OpenFatture prepares the right tax settings for your invoices. You can add other businesses later.",
+      "legend": "Your situation",
+      "soon": "Coming soon",
+      "f": {
+        "label": "Flat-rate VAT number (forfettario)",
+        "description": "You are a person with a VAT number under the flat-rate scheme: no VAT on your invoices and a single 5% or 15% tax instead of income tax and VAT."
+      },
+      "o": {
+        "label": "Sole trader or professional, standard or simplified regime",
+        "description": "Invoices with VAT; for professionals also the withholding tax and the professional pension fund."
+      },
+      "s": {
+        "label": "Company, partnership of professionals or entity",
+        "description": "SRL, SNC, SAS, cooperatives, partnerships of professionals, associations and entities."
+      },
+      "d": {
+        "label": "I'm integrating OpenFatture (developer)",
+        "description": "Test companies with invented data, to try the API without touching anything real."
+      },
+      "sideDoors": "Can't find your situation?",
+      "unsure": {
+        "title": "I don't know which to choose",
+        "forfettario": "Do your invoices have no VAT and mention the «regime forfettario»? Then you are under the flat-rate scheme: choose the first option.",
+        "vat": "Do you add VAT to your invoices, usually 22%? You are in the standard or simplified regime: this option is coming soon.",
+        "company": "Do you invoice as a company, a partnership of professionals or an association? This option is coming soon.",
+        "ask": "If you are not sure, the regime is stated in the declaration you filed when you started your business: ask your accountant."
+      },
+      "otherRegime": {
+        "title": "I have another regime, for example the minimum taxpayers' regime (RF02)",
+        "body": "The minimum taxpayers' regime (code RF02) and the other special regimes have different rules and mandatory wording: this version does not handle them, so as not to risk wrong invoices. Write to us to join the waiting list: we will tell you when they arrive.",
+        "subject": "Waiting list: other regime (RF02)"
+      },
+      "noVat": {
+        "title": "I don't have a VAT number yet",
+        "body": "To issue e-invoices you need an Italian VAT number. You can open one for free with the Revenue Agency, on your own or through an accountant, and choose the flat-rate scheme there if you qualify.",
+        "later": "Your account stays active: once you have the VAT number, sign in and continue from here."
+      },
+      "accountant": {
+        "title": "I'm an accountant",
+        "body": "We are building the tools to follow your clients from your practice. Write to us to join the waiting list. Meanwhile your clients can invite you into their business.",
+        "subject": "Waiting list: accountants"
+      },
+      "waitlist": "Write to {address}"
+    },
+    "f": {
+      "progress": "Step {index} of {total}",
+      "optional": "Optional.",
+      "identity": {
+        "title": "Tax identity",
+        "lead": "The details the Revenue Agency knows you by: you find them in the VAT number allocation certificate. They appear on every invoice.",
+        "vatNumber": {
+          "label": "VAT number (partita IVA)",
+          "hint": "11 digits, without the IT prefix. We check right away that it is written correctly; that it is active is checked by the Exchange System (SdI) when you send a real invoice."
+        },
+        "taxCode": {
+          "label": "Tax code (codice fiscale)",
+          "hint": "16 characters: it is the one on your health insurance card.",
+          "mismatch": "The first six letters of the tax code do not match the first and last name: check them again. If they are right, for example because of a second name, you can continue."
+        },
+        "firstName": "First name",
+        "lastName": "Last name",
+        "nameHint": "Write them as the Revenue Agency has them: a person with a VAT number invoices under their first and last name, not under a brand.",
+        "address": {
+          "legend": "Tax address",
+          "hint": "The address you declared to the Revenue Agency, usually where you live. It appears on every invoice.",
+          "street": "Street",
+          "number": "Street number",
+          "postalCode": "Postcode (CAP)",
+          "city": "Municipality",
+          "province": "Province",
+          "provinceHint": "The two-letter code, for example RM."
+        },
+        "activity": {
+          "legend": "What kind of work do you do?",
+          "professional": "Professional (self-employed work)",
+          "professionalHint": "You work on your own with your skills: for example consultant, designer, developer, translator, trainer.",
+          "business": "Business (trade, crafts, business services)",
+          "businessHint": "You sell goods or services organised as a business: for example a shop, a craftsperson, a sales agent.",
+          "why": "It changes the mandatory wording on the invoice and the contributions you can charge the customer. For example only a professional in the INPS separate fund can add the 4% INPS surcharge."
+        },
+        "email": {
+          "label": "Business email",
+          "hint": "We filled in the email you sign in with: you can change it."
+        }
+      },
+      "invoicing": {
+        "title": "How you invoice",
+        "lead": "The settings that decide what appears on your invoices. Where there is a recommended choice and you are unsure, keep it: you can change it later.",
+        "scheme": {
+          "legend": "Where do you pay your pension contributions?",
+          "gestione_separata": "INPS separate fund (Gestione separata)",
+          "gestione_separataHint": "The most common case for professionals who have no pension fund of their own professional body.",
+          "cassa": "A professional pension fund",
+          "cassaHint": "For members of a professional body with its own fund: for example lawyers, engineers, architects, doctors, psychologists.",
+          "artigiani_commercianti": "INPS fund for craftspeople or traders",
+          "artigiani_commerciantiHint": "For people running a business: craftspeople, shopkeepers, sales agents.",
+          "unknown": "I don't know",
+          "unknownHint": "That is fine: your invoices stay correct and we remind you to check it.",
+          "why": "It decides whether you can add the 4% INPS surcharge to your invoices (INPS separate fund only) or the contribution of your professional pension fund. It does not change the tax you pay."
+        },
+        "cassa": {
+          "label": "Which fund?",
+          "placeholder": "Choose your fund",
+          "loading": "Loading the list of funds…"
+        },
+        "health": {
+          "legend": "Do you provide healthcare services?",
+          "yes": "Yes, I am a healthcare professional",
+          "yesHint": "For example doctor, psychologist, nurse, biologist, pharmacist, veterinarian.",
+          "no": "No",
+          "noHint": "My work does not involve healthcare services.",
+          "why": "Invoices for healthcare services to private individuals cannot be sent through the Exchange System (SdI): they are issued as PDF (Legislative Decree 81/2025, art. 2). If you answer yes, OpenFatture warns you before each sending. Which services the ban covers is not always clear: it is a point to check with your accountant."
+        },
+        "recharge": {
+          "legend": "Do you want to charge the 4% INPS surcharge?",
+          "no": "No",
+          "noHint": "The default: the invoice shows only your fee.",
+          "yes": "Yes, I add 4%",
+          "yesHint": "The customer pays you 4% more on your fee, as a pension contribution.",
+          "why": "The 4% INPS surcharge is optional and only for professionals in the INPS separate fund (Law 662/1996, art. 1, paragraph 212). If you apply it, that 4% is part of your fee: it goes into the invoice total and into your revenue. The 4% is worked out on your fee without the stamp duty: the more cautious choice, because the law does not say so explicitly, and your accountant can change it."
+        },
+        "stamp": {
+          "legend": "Who pays the €2 stamp duty?",
+          "hint": "Invoices without VAT above €77.47 need a €2 stamp duty: OpenFatture adds it on its own when needed. The tax is then paid to the Revenue Agency once every three months.",
+          "charge_customer": "I charge it to the customer (recommended)",
+          "charge_customerHint": "The invoice shows a €2 line paid by the customer: this is the most common choice.",
+          "absorb": "I pay it myself",
+          "absorbHint": "The invoice total does not change: the €2 is on you.",
+          "why": "The law does not say who must bear the cost of the stamp duty (Presidential Decree 642/1972): you and the customer decide. If you charge it, the stamp duty line is marked as not subject to VAT (Natura N2.2). It is the most common choice, but some accountants prefer N1: it is a point to check. If you pay it yourself, the €2 is not part of the invoice total."
+        },
+        "nextNumber": {
+          "label": "Number of the next invoice",
+          "hint": "If this is your first invoice of the year, leave 1. If you already invoiced this year with another program, enter the number after the last invoice you issued.",
+          "why": "Invoices must be numbered in sequence, with no gaps or duplicates (Presidential Decree 633/1972, art. 21). Continuing from the right number avoids two invoices with the same number."
+        },
+        "iban": {
+          "label": "IBAN",
+          "hint": "Optional. The account you want to be paid on: it appears on the invoice for payment by bank transfer. You can add it later."
+        }
+      },
+      "summary": {
+        "title": "Check and confirm",
+        "lead": "This is how we will prepare your invoices. Check the details: you can correct them later too.",
+        "edit": "Edit",
+        "name": "First and last name",
+        "none": "Not given",
+        "recharge": "4% INPS surcharge",
+        "rechargeYes": "Yes, added to the fee",
+        "rechargeNo": "No",
+        "stamp": "Stamp duty",
+        "issues": "Before you continue, correct these details:",
+        "fix": "Correct it",
+        "create": "Create my business",
+        "creating": "Creating…",
+        "defaults": {
+          "title": "What we set up for you",
+          "regime": {
+            "title": "Flat-rate scheme",
+            "body": "On the e-invoice the regime is shown with the code RF19: this is how the Revenue Agency knows you are under the flat-rate scheme."
+          },
+          "vat": {
+            "title": "No VAT on the invoice",
+            "body": "Your services are marked «not subject to VAT» (Natura N2.2) and the invoice carries the mandatory wording of the flat-rate scheme (Law 190/2014, art. 1, paragraphs 54-89)."
+          },
+          "withholding": {
+            "title": "No withholding tax",
+            "body": "Customers do not withhold tax on your fees, and the invoice says so with the prescribed wording (Law 190/2014, art. 1, paragraph 67)."
+          },
+          "stamp": {
+            "title": "Automatic stamp duty",
+            "body": "On invoices above €77.47 OpenFatture adds the €2 stamp duty and, if you chose so, charges it to the customer."
+          },
+          "numbering": {
+            "title": "Numbering",
+            "body": "The next invoice will have number {number}; numbering starts again from 1 every year."
+          },
+          "test": {
+            "title": "You start in test mode",
+            "body": "Test invoices are never sent to the Revenue Agency. You switch to live mode when you are ready."
+          },
+          "uncertain": "Some points of the law are not fully settled yet: there we use the most prudent choice and show it to you, so your accountant can confirm or change it."
+        }
+      },
+      "errors": {
+        "summary": "Check the fields marked below.",
+        "required": "This detail is needed.",
+        "choose": "Choose one of the options.",
+        "vatNumber": "The VAT number is not correct: it must have 11 digits and the last check digit must match. Check that you copied it correctly.",
+        "taxCode": "The tax code is not correct: check the 16 characters.",
+        "taxCodePerson": "For a person with a VAT number the tax code has 16 characters (letters and digits).",
+        "tooLong60": "60 characters at most.",
+        "tooLong8": "8 characters at most.",
+        "postalCode": "The postcode has 5 digits.",
+        "province": "Enter the two-letter code, for example RM.",
+        "email": "Enter a complete email address, for example name@example.com.",
+        "nextNumber": "Enter a whole number from 1 up.",
+        "iban": "The IBAN is not correct: check the letters and digits."
+      }
+    },
+    "done": {
+      "title": "Your business is ready",
+      "lead": "The tax profile is complete: from now on your invoices start with the right settings.",
+      "next": "Next step: your first invoice",
+      "testMode": "Your first invoice will be in test mode: you will see the preview and the file for the Revenue Agency, but nothing is sent for real.",
+      "firstInvoice": "Create the first invoice",
+      "editorSoon": "The invoice editor arrives with the next update: you will find it on your business page.",
+      "home": "Go to your business"
+    },
+    "d": {
+      "title": "Developer sandboxes",
+      "lead": "We create test companies with invented but valid data: their VAT number and tax code pass the checks. They can never become real or send real invoices.",
+      "name": "Account name",
+      "nameHint": "Only you see it: for example the name of your project.",
+      "nameTooLong": "200 characters at most.",
+      "presets": "Which cases do you want to try?",
+      "choosePreset": "Choose at least one case.",
+      "create": "Create the sandboxes",
+      "preset": {
+        "forfettario_professional": {
+          "label": "Flat-rate professional",
+          "description": "Flat-rate scheme, professional work, INPS separate fund with the 4% INPS surcharge, stamp duty charged to the customer."
+        },
+        "forfettario_trader": {
+          "label": "Flat-rate trader",
+          "description": "Flat-rate scheme, business activity, INPS fund for craftspeople and traders, no surcharge."
+        },
+        "srl": {
+          "label": "Limited company (SRL)",
+          "description": "Standard regime, 22% VAT, REA details and PEC."
+        },
+        "rf01_professional": {
+          "label": "Professional, standard regime",
+          "description": "22% VAT, engineers' and architects' professional pension fund at 4%, 20% withholding tax."
+        }
+      },
+      "done": {
+        "title": "Your sandboxes are ready",
+        "lead": "You find them on your business page, always in test mode.",
+        "key": "Your test API key",
+        "keySoon": "API keys arrive with the next update: here you will see your test key, starting with <code>of_test_</code>, with a button to copy it and a ready-to-run curl command."
+      }
+    }
   }
 }

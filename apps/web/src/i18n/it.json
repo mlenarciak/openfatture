@@ -207,7 +207,10 @@
       "sessionEnded": "La sessione è terminata. Accedi di nuovo per continuare.",
       "noInviteTitle": "Non hai ancora un invito?",
       "noInviteDetail": "Chiedi all’amministratore di assegnarti un’azienda, oppure esplora il prodotto con dati di esempio.",
-      "setupGuide": "Come configurare il tuo spazio"
+      "setupGuide": "Come configurare il tuo spazio",
+      "signUpTitle": "Hai ricevuto un codice d’invito?",
+      "signUpDetail": "Crea il tuo account: ti servono il codice, un indirizzo email e qualche minuto.",
+      "signUp": "Crea il tuo account"
     },
     "pending": {
       "title": "Il tuo account è pronto. Manca il tuo spazio.",
@@ -745,5 +748,391 @@
     "footer": "Informazioni legali",
     "status": "Stato del servizio",
     "backToApp": "Torna all'app"
+  },
+  "signup": {
+    "newTab": "(si apre in una nuova scheda)",
+    "intro": {
+      "badge": "FASE PILOTA SU INVITO",
+      "title": "Crea il tuo account",
+      "lead": "Fatture elettroniche per chi ha la partita IVA, spiegate passo per passo. Ti servono il codice d’invito, un indirizzo email e qualche minuto.",
+      "pilot": "Gratis durante la fase pilota · nessuna carta di credito richiesta · nessun rinnovo a sorpresa",
+      "steps": {
+        "account": "Crea l’account con il codice d’invito.",
+        "email": "Conferma l’email con il codice di 6 cifre che ti mandiamo.",
+        "company": "Accedi e descrivi la tua attività: circa 13 risposte, ognuna spiegata."
+      }
+    },
+    "form": {
+      "title": "I tuoi dati di accesso",
+      "description": "Prima di scrivere qualsiasi dato puoi leggere l’<privacy>informativa privacy</privacy> e i <terms>termini di servizio</terms>.",
+      "invite": {
+        "label": "Codice d’invito",
+        "hint": "Durante la fase pilota ci si registra solo su invito. Il codice è nell’email d’invito che hai ricevuto: copialo qui così com’è."
+      },
+      "email": {
+        "label": "Email",
+        "hint": "La userai per accedere. Ti mandiamo subito un codice per confermarla."
+      },
+      "password": {
+        "label": "Password",
+        "hint": "Almeno 12 caratteri. Non servono simboli o maiuscole: va benissimo una frase lunga e facile da ricordare.",
+        "show": "Mostra la password"
+      },
+      "terms": "Accetto i <terms>termini di servizio</terms>, con l’<dpa>accordo sul trattamento dei dati</dpa>, e dichiaro di aver letto l’<privacy>informativa privacy</privacy>.",
+      "onerous": "Approvo specificamente, ai sensi degli articoli 1341 e 1342 del Codice civile, le clausole della sezione 15 dei <terms>termini di servizio</terms>: i limiti alla nostra responsabilità (sezione 10), la sospensione del tuo accesso (sezione 11.2) e il nostro recesso dal contratto (sezione 11.3).",
+      "onerousWhy": "Perché due caselle? La legge chiede che le clausole che limitano i tuoi diritti siano approvate con un gesto separato dall’accettazione dei termini.",
+      "submit": "Crea l’account",
+      "submitting": "Creazione dell’account…",
+      "haveAccount": "Hai già un account?",
+      "signIn": "Accedi",
+      "haveCode": "Ti è già arrivato il codice di verifica?",
+      "enterCode": "Inserisci il codice",
+      "errors": {
+        "summary": "Controlla i campi indicati qui sotto.",
+        "invite": "Scrivi il codice d’invito.",
+        "email": "Scrivi un indirizzo email completo, per esempio nome@esempio.it.",
+        "password": "La password deve avere almeno 12 caratteri.",
+        "terms": "Per creare l’account devi accettare i termini di servizio e dichiarare di aver letto l’informativa privacy.",
+        "onerous": "Per creare l’account devi approvare anche le clausole della sezione 15."
+      }
+    },
+    "verify": {
+      "title": "Controlla la tua email",
+      "description": "Abbiamo mandato un codice di 6 cifre a <strong>{email}</strong>. Scrivilo qui sotto per confermare l’indirizzo: vale 24 ore.",
+      "descriptionNoEmail": "Scrivi l’email con cui ti sei registrato e il codice di 6 cifre che ti abbiamo mandato.",
+      "code": {
+        "label": "Codice di verifica",
+        "hint": "6 cifre, senza spazi.",
+        "error": "Il codice è fatto di 6 cifre."
+      },
+      "submit": "Conferma l’email",
+      "submitting": "Conferma in corso…",
+      "resendIntro": "Non è arrivato? Controlla anche la posta indesiderata, oppure",
+      "resend": "mandami un nuovo codice",
+      "resent": "Ti abbiamo mandato un nuovo codice: usa l’ultimo che ricevi.",
+      "restart": "Email sbagliata? Ricomincia la registrazione"
+    },
+    "confirmed": {
+      "title": "Email confermata",
+      "description": "Il tuo account è pronto. Ora accedi con la tua email e la password che hai scelto: poi ti chiediamo i dati della tua attività, per preparare fatture corrette.",
+      "signIn": "Accedi e continua"
+    },
+    "errors": {
+      "exists": "Esiste già un account con questa email. Se non l’hai ancora confermato, inserisci il codice che ti abbiamo mandato; altrimenti accedi.",
+      "password": "La password non è accettata: deve avere almeno 12 caratteri.",
+      "invalid": "Alcuni dati non sono accettati: controlla l’email e la password.",
+      "codeMismatch": "Il codice non è corretto. Controlla le 6 cifre e riprova.",
+      "codeExpired": "Il codice è scaduto. Chiedine uno nuovo qui sotto.",
+      "alreadyConfirmed": "Questo indirizzo è già confermato: puoi accedere.",
+      "userNotFound": "Non troviamo una registrazione per questa email. Controlla l’indirizzo o ricomincia la registrazione.",
+      "delivery": "Non siamo riusciti a mandarti l’email con il codice. Controlla l’indirizzo e riprova.",
+      "tooMany": "Troppi tentativi in poco tempo. Aspetta qualche minuto e riprova.",
+      "unavailable": "Il servizio di registrazione non risponde. Riprova tra qualche minuto.",
+      "network": "Non riusciamo a raggiungere il servizio di registrazione. Controlla la connessione e riprova.",
+      "notConfigured": "La registrazione non è disponibile in questo ambiente.",
+      "generic": "La registrazione non è riuscita. Riprova tra qualche minuto."
+    },
+    "rejection": {
+      "invite_required": "Serve un codice d’invito: OpenFatture è in una fase pilota su invito.",
+      "invite_invalid": "Il codice d’invito non è valido, è scaduto o è già stato usato. Controlla di averlo copiato per intero.",
+      "email_disposable": "Usa un indirizzo email permanente: gli indirizzi temporanei non sono accettati.",
+      "consent_required": "Per registrarti devi accettare i termini di servizio, approvare le clausole della sezione 15 e dichiarare di aver letto l’informativa privacy.",
+      "activation_link_invalid": "Il link di attivazione non è valido o è scaduto.",
+      "activation_link_not_allowed": "Questo link di attivazione non permette ancora di registrarsi: chiedi un codice d’invito.",
+      "sign_up_method_unavailable": "Questo modo di registrarsi non è disponibile."
+    }
+  },
+  "consents": {
+    "title": "Abbiamo aggiornato i testi legali",
+    "lead": "Prima di continuare leggi le nuove versioni qui sotto e conferma. Le versioni precedenti che hai accettato restano registrate.",
+    "documents": {
+      "terms": "Termini di servizio",
+      "privacy": "Informativa privacy",
+      "onerous_clauses": "Clausole da approvare specificamente (sezione 15 dei termini)"
+    },
+    "version": "versione del {date}",
+    "previous": "avevi accettato la versione del {date}",
+    "accept": {
+      "terms": "Accetto la nuova versione dei termini di servizio, con l’accordo sul trattamento dei dati.",
+      "privacy": "Dichiaro di aver letto la nuova versione dell’informativa privacy.",
+      "onerous_clauses": "Approvo specificamente, ai sensi degli articoli 1341 e 1342 del Codice civile, le clausole della sezione 15 dei termini: i limiti alla nostra responsabilità, la sospensione del tuo accesso e il nostro recesso dal contratto."
+    },
+    "required": {
+      "terms": "Per continuare devi accettare i nuovi termini di servizio.",
+      "privacy": "Per continuare devi dichiarare di aver letto la nuova informativa privacy.",
+      "onerous_clauses": "Per continuare devi approvare le clausole della sezione 15."
+    },
+    "submit": "Conferma e continua",
+    "decline": "Esci senza accettare"
+  },
+  "home": {
+    "switch": "Attività",
+    "otherAccount": "Altro account",
+    "sandbox": "Sandbox di prova",
+    "testMode": "Modalità test",
+    "testLead": "Sei in modalità test: puoi preparare fatture di prova, che non vengono mai inviate all’Agenzia delle Entrate. Passerai alla modalità reale quando sarai pronto.",
+    "sandboxLead": "Un’azienda di prova con dati inventati: non può mai diventare reale né inviare fatture vere.",
+    "checklist": "Per iniziare",
+    "done": "(completato)",
+    "steps": {
+      "profile": {
+        "title": "Profilo fiscale",
+        "body": "I dati della tua attività e le impostazioni delle fatture sono pronti."
+      },
+      "invoice": {
+        "title": "Prima fattura, in modalità test",
+        "body": "Prepari una fattura, ne vedi l’anteprima e il file per l’Agenzia delle Entrate, senza inviarla davvero. L’editor delle fatture arriva con il prossimo aggiornamento."
+      }
+    },
+    "add": "Aggiungi un’altra attività"
+  },
+  "onboarding": {
+    "back": "Indietro",
+    "continue": "Continua",
+    "why": "Perché?",
+    "fork": {
+      "title": "Chi emette le fatture?",
+      "lead": "Scegli la situazione che ti descrive: OpenFatture prepara le impostazioni fiscali giuste per le tue fatture. Potrai aggiungere altre attività in seguito.",
+      "legend": "La tua situazione",
+      "soon": "In arrivo",
+      "f": {
+        "label": "Partita IVA forfettaria",
+        "description": "Sei una persona con partita IVA nel regime forfettario: niente IVA in fattura e un’unica imposta del 5% o del 15% al posto di IRPEF e IVA."
+      },
+      "o": {
+        "label": "Ditta individuale o professionista, regime ordinario o semplificato",
+        "description": "Fatture con IVA; per i professionisti anche la ritenuta d’acconto e la cassa previdenziale."
+      },
+      "s": {
+        "label": "Società, studio associato o ente",
+        "description": "SRL, SNC, SAS, cooperative, studi associati, associazioni ed enti."
+      },
+      "d": {
+        "label": "Sto integrando OpenFatture (sviluppatore)",
+        "description": "Aziende di prova con dati inventati, per provare le API senza toccare nulla di reale."
+      },
+      "sideDoors": "Non trovi la tua situazione?",
+      "unsure": {
+        "title": "Non so quale scegliere",
+        "forfettario": "Le tue fatture non hanno IVA e riportano la frase «regime forfettario»? Allora sei forfettario: scegli la prima opzione.",
+        "vat": "Aggiungi l’IVA alle tue fatture, di solito il 22%? Sei in regime ordinario o semplificato: questa scelta arriva a breve.",
+        "company": "Fatturi come società, studio associato o associazione? Questa scelta arriva a breve.",
+        "ask": "Se non sei sicuro, il regime è indicato nella dichiarazione di inizio attività: chiedi al tuo commercialista."
+      },
+      "otherRegime": {
+        "title": "Ho un altro regime, per esempio i minimi (RF02)",
+        "body": "Il regime dei contribuenti minimi (codice RF02) e gli altri regimi speciali hanno regole e frasi obbligatorie diverse: in questa versione non li gestiamo, per non rischiare fatture sbagliate. Scrivici per entrare nella lista d’attesa: ti avvisiamo quando arrivano.",
+        "subject": "Lista d’attesa: altro regime (RF02)"
+      },
+      "noVat": {
+        "title": "Non ho ancora la partita IVA",
+        "body": "Per emettere fatture elettroniche serve una partita IVA. Puoi aprirla gratuitamente con l’Agenzia delle Entrate, da solo o con un commercialista, e scegliere lì il regime forfettario se ne hai i requisiti.",
+        "later": "Il tuo account resta attivo: quando avrai la partita IVA, accedi e riprendi da qui."
+      },
+      "accountant": {
+        "title": "Sono un commercialista",
+        "body": "Stiamo preparando gli strumenti per seguire i clienti dal tuo studio. Scrivici per entrare nella lista d’attesa. Intanto i tuoi clienti possono invitarti nella loro attività.",
+        "subject": "Lista d’attesa: commercialisti"
+      },
+      "waitlist": "Scrivi a {address}"
+    },
+    "f": {
+      "progress": "Passo {index} di {total}",
+      "optional": "Facoltativo.",
+      "identity": {
+        "title": "Identità fiscale",
+        "lead": "I dati con cui l’Agenzia delle Entrate ti conosce: li trovi nel certificato di attribuzione della partita IVA. Compaiono in ogni fattura.",
+        "vatNumber": {
+          "label": "Partita IVA",
+          "hint": "11 cifre, senza la sigla IT. Controlliamo subito che sia scritta bene; che sia attiva lo verifica il Sistema di Interscambio quando invii una fattura vera."
+        },
+        "taxCode": {
+          "label": "Codice fiscale",
+          "hint": "16 caratteri: è quello della tua tessera sanitaria.",
+          "mismatch": "Le prime sei lettere del codice fiscale non corrispondono a nome e cognome: ricontrollali. Se sono giusti così, per esempio per un secondo nome, puoi continuare."
+        },
+        "firstName": "Nome",
+        "lastName": "Cognome",
+        "nameHint": "Scrivili come risultano all’Agenzia delle Entrate: una persona con partita IVA fattura con nome e cognome, non con un marchio.",
+        "address": {
+          "legend": "Domicilio fiscale",
+          "hint": "L’indirizzo che hai dichiarato all’Agenzia delle Entrate, di solito la residenza. Compare in ogni fattura.",
+          "street": "Via o piazza",
+          "number": "Numero civico",
+          "postalCode": "CAP",
+          "city": "Comune",
+          "province": "Provincia",
+          "provinceHint": "La sigla di due lettere, per esempio RM."
+        },
+        "activity": {
+          "legend": "Che attività svolgi?",
+          "professional": "Professionista (lavoro autonomo)",
+          "professionalHint": "Lavori in proprio con le tue competenze: per esempio consulente, grafico, sviluppatore, traduttore, formatore.",
+          "business": "Impresa (commercio, artigianato, servizi d’impresa)",
+          "businessHint": "Vendi beni o servizi organizzati come impresa: per esempio negozio, artigiano, agente di commercio.",
+          "why": "Cambia le frasi obbligatorie in fattura e i contributi che puoi addebitare al cliente. Per esempio solo un professionista iscritto alla Gestione separata può aggiungere la rivalsa INPS del 4%."
+        },
+        "email": {
+          "label": "Email dell’attività",
+          "hint": "Abbiamo messo l’email con cui accedi: puoi cambiarla."
+        }
+      },
+      "invoicing": {
+        "title": "Come fatturi",
+        "lead": "Le impostazioni che decidono cosa compare nelle tue fatture. Dove c’è una scelta consigliata, se hai dubbi tienila: potrai cambiarla dopo.",
+        "scheme": {
+          "legend": "Dove versi i contributi previdenziali?",
+          "gestione_separata": "Gestione separata INPS",
+          "gestione_separataHint": "Il caso più comune per i professionisti che non hanno una cassa del proprio ordine.",
+          "cassa": "Una cassa professionale",
+          "cassaHint": "Per chi è iscritto a un ordine con la sua cassa: per esempio avvocati, ingegneri, architetti, medici, psicologi.",
+          "artigiani_commercianti": "Gestione artigiani o commercianti INPS",
+          "artigiani_commerciantiHint": "Per chi ha un’impresa: artigiani, negozianti, agenti di commercio.",
+          "unknown": "Non lo so",
+          "unknownHint": "Va bene lo stesso: le fatture restano corrette e ti ricordiamo di controllarlo.",
+          "why": "Decide se in fattura puoi aggiungere la rivalsa INPS del 4% (solo con la Gestione separata) o il contributo della tua cassa. Non cambia l’imposta che paghi."
+        },
+        "cassa": {
+          "label": "Quale cassa?",
+          "placeholder": "Scegli la tua cassa",
+          "loading": "Carichiamo l’elenco delle casse…"
+        },
+        "health": {
+          "legend": "Fai prestazioni sanitarie?",
+          "yes": "Sì, sono un professionista sanitario",
+          "yesHint": "Per esempio medico, psicologo, infermiere, biologo, farmacista, veterinario.",
+          "no": "No",
+          "noHint": "La mia attività non riguarda prestazioni sanitarie.",
+          "why": "Le fatture per prestazioni sanitarie a persone private non si possono inviare al Sistema di Interscambio: si emettono in PDF (d.lgs. 81/2025, art. 2). Se rispondi sì, OpenFatture ti avvisa prima di ogni invio. Quali prestazioni rientrino nel divieto non è sempre chiaro: è un punto da verificare con il tuo commercialista."
+        },
+        "recharge": {
+          "legend": "Vuoi addebitare la rivalsa INPS del 4%?",
+          "no": "No",
+          "noHint": "La scelta predefinita: la fattura riporta solo il tuo compenso.",
+          "yes": "Sì, aggiungo il 4%",
+          "yesHint": "Il cliente ti paga il 4% in più sul compenso, come contributo previdenziale.",
+          "why": "La rivalsa INPS del 4% è facoltativa ed è prevista solo per i professionisti iscritti alla Gestione separata (legge 662/1996, art. 1, comma 212). Se la applichi, quel 4% fa parte del tuo compenso: entra nel totale della fattura e nei tuoi ricavi. Il 4% si calcola sul compenso, senza la marca da bollo: è la scelta più prudente, perché la legge non lo dice in modo esplicito, e il tuo commercialista può cambiarla."
+        },
+        "stamp": {
+          "legend": "Chi paga la marca da bollo da 2 euro?",
+          "hint": "Le fatture senza IVA sopra 77,47 euro richiedono una marca da bollo da 2 euro: OpenFatture la indica da sola quando serve. L’imposta si versa poi all’Agenzia delle Entrate, una volta ogni tre mesi.",
+          "charge_customer": "La addebito al cliente (consigliato)",
+          "charge_customerHint": "In fattura compare una riga di 2 euro a carico del cliente: è la scelta più diffusa.",
+          "absorb": "La pago io",
+          "absorbHint": "Il totale della fattura non cambia: i 2 euro restano a tuo carico.",
+          "why": "La legge non dice chi debba sostenere il costo del bollo (d.P.R. 642/1972): si decide tra te e il cliente. Se lo addebiti, la riga del bollo è indicata come operazione non soggetta a IVA (Natura N2.2). È la scelta più diffusa, ma alcuni commercialisti preferiscono N1: è un punto da verificare. Se lo paghi tu, i 2 euro non entrano nel totale della fattura."
+        },
+        "nextNumber": {
+          "label": "Numero della prossima fattura",
+          "hint": "Se è la tua prima fattura dell’anno, lascia 1. Se quest’anno hai già fatturato con un altro programma, scrivi il numero che viene dopo l’ultima fattura emessa.",
+          "why": "Le fatture vanno numerate in ordine progressivo, senza buchi né doppioni (d.P.R. 633/1972, art. 21). Continuare dal numero giusto evita due fatture con lo stesso numero."
+        },
+        "iban": {
+          "label": "IBAN",
+          "hint": "Facoltativo. Il conto su cui vuoi essere pagato: compare in fattura per il pagamento con bonifico. Puoi aggiungerlo anche dopo."
+        }
+      },
+      "summary": {
+        "title": "Controlla e conferma",
+        "lead": "Ecco come prepareremo le tue fatture. Controlla i dati: potrai correggerli anche in seguito.",
+        "edit": "Modifica",
+        "name": "Nome e cognome",
+        "none": "Non indicato",
+        "recharge": "Rivalsa INPS 4%",
+        "rechargeYes": "Sì, aggiunta al compenso",
+        "rechargeNo": "No",
+        "stamp": "Marca da bollo",
+        "issues": "Prima di continuare correggi questi dati:",
+        "fix": "Correggi",
+        "create": "Crea la mia attività",
+        "creating": "Creazione in corso…",
+        "defaults": {
+          "title": "Cosa impostiamo per te",
+          "regime": {
+            "title": "Regime forfettario",
+            "body": "Nella fattura elettronica il regime è indicato con il codice RF19: è così che l’Agenzia delle Entrate sa che sei forfettario."
+          },
+          "vat": {
+            "title": "Niente IVA in fattura",
+            "body": "Le tue prestazioni sono indicate come «non soggette a IVA» (Natura N2.2) e la fattura riporta la frase obbligatoria del regime forfettario (legge 190/2014, art. 1, commi 54-89)."
+          },
+          "withholding": {
+            "title": "Nessuna ritenuta d’acconto",
+            "body": "I clienti non trattengono la ritenuta d’acconto sui tuoi compensi, e la fattura lo dice con la frase prevista (legge 190/2014, art. 1, comma 67)."
+          },
+          "stamp": {
+            "title": "Marca da bollo automatica",
+            "body": "Sulle fatture oltre 77,47 euro OpenFatture indica il bollo da 2 euro e, se hai scelto così, lo addebita al cliente."
+          },
+          "numbering": {
+            "title": "Numerazione",
+            "body": "La prossima fattura avrà il numero {number}; la numerazione ricomincia da 1 ogni anno."
+          },
+          "test": {
+            "title": "Si parte in modalità test",
+            "body": "Le fatture di prova non vengono mai inviate all’Agenzia delle Entrate. Passerai alla modalità reale quando sarai pronto."
+          },
+          "uncertain": "Alcuni punti di legge non sono ancora del tutto chiari: in quei casi usiamo la scelta più prudente e te la mostriamo, così il tuo commercialista può confermarla o cambiarla."
+        }
+      },
+      "errors": {
+        "summary": "Controlla i campi indicati qui sotto.",
+        "required": "Questo dato serve.",
+        "choose": "Scegli una delle opzioni.",
+        "vatNumber": "La partita IVA non è corretta: deve avere 11 cifre e l’ultima cifra di controllo deve tornare. Ricontrolla di averla copiata bene.",
+        "taxCode": "Il codice fiscale non è corretto: ricontrolla i 16 caratteri.",
+        "taxCodePerson": "Per una persona con partita IVA il codice fiscale ha 16 caratteri (lettere e numeri).",
+        "tooLong60": "Al massimo 60 caratteri.",
+        "tooLong8": "Al massimo 8 caratteri.",
+        "postalCode": "Il CAP ha 5 cifre.",
+        "province": "Scrivi la sigla di due lettere, per esempio RM.",
+        "email": "Scrivi un indirizzo email completo, per esempio nome@esempio.it.",
+        "nextNumber": "Scrivi un numero intero da 1 in su.",
+        "iban": "L’IBAN non è corretto: ricontrolla lettere e cifre."
+      }
+    },
+    "done": {
+      "title": "La tua attività è pronta",
+      "lead": "Il profilo fiscale è completo: da ora le fatture partono con le impostazioni giuste.",
+      "next": "Prossimo passo: la prima fattura",
+      "testMode": "La prima fattura sarà in modalità test: vedrai l’anteprima e il file per l’Agenzia delle Entrate, ma niente verrà inviato davvero.",
+      "firstInvoice": "Crea la prima fattura",
+      "editorSoon": "L’editor delle fatture arriva con il prossimo aggiornamento: lo troverai nella pagina della tua attività.",
+      "home": "Vai alla tua attività"
+    },
+    "d": {
+      "title": "Sandbox per sviluppatori",
+      "lead": "Creiamo aziende di prova con dati inventati ma validi: partita IVA e codice fiscale superano i controlli. Non possono mai diventare reali né inviare fatture vere.",
+      "name": "Nome dell’account",
+      "nameHint": "Lo vedi solo tu: per esempio il nome del tuo progetto.",
+      "nameTooLong": "Al massimo 200 caratteri.",
+      "presets": "Quali casi vuoi provare?",
+      "choosePreset": "Scegli almeno un caso.",
+      "create": "Crea le sandbox",
+      "preset": {
+        "forfettario_professional": {
+          "label": "Forfettario professionista",
+          "description": "Regime forfettario, attività professionale, Gestione separata con rivalsa INPS del 4%, bollo addebitato al cliente."
+        },
+        "forfettario_trader": {
+          "label": "Forfettario commerciante",
+          "description": "Regime forfettario, attività d’impresa, gestione artigiani e commercianti, senza rivalsa."
+        },
+        "srl": {
+          "label": "SRL",
+          "description": "Regime ordinario, IVA al 22%, dati REA e PEC."
+        },
+        "rf01_professional": {
+          "label": "Professionista in regime ordinario",
+          "description": "IVA al 22%, cassa ingegneri e architetti al 4%, ritenuta d’acconto del 20%."
+        }
+      },
+      "done": {
+        "title": "Le tue sandbox sono pronte",
+        "lead": "Le trovi nella pagina della tua attività, sempre in modalità test.",
+        "key": "La tua chiave API di test",
+        "keySoon": "Le chiavi API arrivano con il prossimo aggiornamento: qui vedrai la chiave di test, che inizia con <code>of_test_</code>, con il pulsante per copiarla e un comando curl pronto da provare."
+      }
+    }
   }
 }

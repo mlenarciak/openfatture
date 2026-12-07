@@ -51,7 +51,7 @@ test('the cookie lives exactly as long as a WebClientV2 refresh token', () => {
   assert.equal(client!.Properties!.RefreshTokenValidity * 60, SESSION_LIFETIME_SECONDS);
 });
 
-test('CSP connect-src: the app, api.<domain> and the legacy HTTP API until PR-57, nothing else; the docs CSP is unchanged', () => {
+test('CSP connect-src: the app, api.<domain>, the legacy HTTP API until PR-57 and the pool\'s API for sign-up (PR-30), nothing else; the docs CSP is unchanged', () => {
   const policies = Object.values(app.findResources('AWS::CloudFront::ResponseHeadersPolicy')).map(policy => policy.Properties.ResponseHeadersPolicyConfig);
   const csp = (config: any) => config.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy;
   const appPolicies = policies.filter(config => !config.Comment?.includes('docs'));
@@ -61,8 +61,8 @@ test('CSP connect-src: the app, api.<domain> and the legacy HTTP API until PR-57
     assert.deepEqual(csp(config), { 'Fn::Join': ['', [
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.openfatture.com ",
       { 'Fn::GetAtt': [httpApi, 'ApiEndpoint'] },
-      "; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.amazoncognito.com",
-    ]] }, 'the HTTP API endpoint (an origin, no path), and no blanket https:');
+      " https://cognito-idp.eu-south-1.amazonaws.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.amazoncognito.com",
+    ]] }, 'the HTTP API endpoint (an origin, no path), the regional pool API the sign-up page calls, and no blanket https:');
   }
   const docs = policies.find(config => config.Comment?.includes('docs'))!;
   assert.match(csp(docs), /connect-src 'self';/);

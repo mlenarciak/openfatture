@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import type { Company, Dashboard, Document, Integration, SdiOperatorReadiness } from '@openfatture/domain';
+import { accessible, chooseLanguage, inLanguage, type Locale } from './support/language';
 import { mockSession } from './support/session';
 
 // Plan §8.2 PR-16 and §8.0 "Accessibility": every existing screen in Italian and English, axe in both locales,
@@ -13,46 +11,11 @@ const config = {
   apiBaseUrl: 'https://api.openfatture.invalid', apiV1BaseUrl: 'https://api.openfatture.invalid/v1', features: { publicDemo: true, multiTenant: true },
   auth: { mode: 'cognito', domain: 'https://identity.openfatture.invalid', clientId: 'browser-test-client', redirectUri: `${origin}/auth/callback`, logoutUri: `${origin}/` },
 };
-type Locale = 'it' | 'en';
-// A catalogue key that reached the screen untranslated, such as "documents.title" (but not a dotted name inside a host
-// or storage key that a legal text quotes, such as openfatture.auth.eu-south-1.amazoncognito.com).
-const RAW_KEY = /(?<![\w.-])(?:common|shell|overview|documents|clients|payments|connections|sdi|public|demo|auth|errors|locale|theme|brand|meta|legal|documentKind|documentStatus|paymentMethod|bulkType|integrationStatus)\.[a-z][A-Za-z]+/;
-
-type Tree = { [key: string]: string | Tree };
-const texts = (tree: Tree): string[] => Object.values(tree).flatMap(value => typeof value === 'string' ? [value] : texts(value));
-const catalogue = (locale: Locale) => texts(JSON.parse(readFileSync(path.join(process.cwd(), 'apps/web/src/i18n', `${locale}.json`), 'utf8')) as Tree);
-/** Sentences of the other language's catalogue that this language does not also use (without placeholders or markup). */
-function foreignSentences(locale: Locale): string[] {
-  const own = new Set(catalogue(locale));
-  return catalogue(locale === 'it' ? 'en' : 'it').filter(text => !own.has(text) && !/[{<]/.test(text) && /\s/.test(text.trim()) && text.length >= 8);
-}
-const foreign = { it: foreignSentences('it'), en: foreignSentences('en') };
-// Libraries' default screen-reader labels that are English whatever the page (sonner, shadcn/Radix).
-const LIBRARY_DEFAULTS = /^(?:Notifications|Close toast|Close|Toggle|Loading)\b/;
-
 async function publicConfig(page: Page) {
   await page.route('**/config.json', route => route.fulfill({ json: config }));
 }
-/** Saves the language choice before the page loads, as the switch does. Without it the app starts in Italian. */
-async function chooseLanguage(page: Page, locale: Locale) {
-  await page.addInitScript(choice => { if (!sessionStorage.getItem('e2e.locale-set')) { localStorage.setItem('openfatture.locale', choice); sessionStorage.setItem('e2e.locale-set', '1'); } }, locale);
-}
-async function accessible(page: Page, where: string) {
-  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
-  expect(result.violations.map(({ id, nodes }) => ({ where, id, nodes: nodes.map(node => ({ target: node.target, reason: node.failureSummary })) }))).toEqual([]);
-}
 // Navigation links by their label (the channels link also carries an "API" badge).
 const navLink = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) });
-/** No catalogue key, no sentence of the other language and no English library default reaches the screen or its labels. */
-async function inLanguage(page: Page, locale: Locale, where: string) {
-  const { text, labels } = await page.evaluate(() => ({
-    text: document.body.innerText,
-    labels: [...document.querySelectorAll('[aria-label],[title],[placeholder]')].flatMap(element => ['aria-label', 'title', 'placeholder'].map(name => element.getAttribute(name) ?? '').filter(Boolean)),
-  }));
-  expect(text, where).not.toMatch(RAW_KEY);
-  expect(foreign[locale].filter(sentence => text.includes(sentence) || labels.includes(sentence)), `${where}: other-language copy`).toEqual([]);
-  if (locale === 'it') expect(labels.filter(label => LIBRARY_DEFAULTS.test(label)), `${where}: English library labels`).toEqual([]);
-}
 /** WCAG 1.4.10: no horizontal scrolling (the page is no wider than the viewport). */
 async function fitsWidth(page: Page, where: string) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${where}: overflow in px`).toBeLessThanOrEqual(0);
@@ -128,8 +91,8 @@ for (const locale of ['it', 'en'] as const) {
 
     test(`the legal pages are linked from every public screen, translated, readable at 320 px and pass axe (${locale})`, async ({ page }) => {
       const legal = locale === 'it'
-        ? { footer: 'Informazioni legali', pages: { 'Informativa privacy': '/privacy', 'Termini di servizio': '/termini', 'Accordo sul trattamento dei dati (DPA)': '/dpa', 'Informativa sui cookie': '/cookie' }, titles: ['Informativa privacy', 'Termini di servizio', 'Accordo sul trattamento dei dati', 'Informativa sui cookie'], draft: 'Bozza in attesa di revisione legale', missing: '[da completare: denominazione del titolare]', version: /^Versione del 7 dicembre 2026$/, status: 'Stato del servizio' }
-        : { footer: 'Legal information', pages: { 'Privacy notice': '/privacy', 'Terms of service': '/termini', 'Data processing agreement (DPA)': '/dpa', 'Cookie notice': '/cookie' }, titles: ['Privacy notice', 'Terms of service', 'Data processing agreement', 'Cookie notice'], draft: 'Draft awaiting legal review', missing: '[to be completed: name of the controller]', version: /^Version of 7 December 2026$/, status: 'Service status' };
+        ? { footer: 'Informazioni legali', pages: { 'Informativa privacy': '/privacy', 'Termini di servizio': '/termini', 'Accordo sul trattamento dei dati (DPA)': '/dpa', 'Informativa sui cookie': '/cookie' }, titles: ['Informativa privacy', 'Termini di servizio', 'Accordo sul trattamento dei dati', 'Informativa sui cookie'], draft: 'Bozza in attesa di revisione legale', missing: '[da completare: denominazione del titolare]', version: (date: string) => `Versione del ${date}`, dates: { privacy: '7 dicembre 2026', terms: '7 dicembre 2026', dpa: '7 dicembre 2026', cookie: '8 dicembre 2026' }, status: 'Stato del servizio' }
+        : { footer: 'Legal information', pages: { 'Privacy notice': '/privacy', 'Terms of service': '/termini', 'Data processing agreement (DPA)': '/dpa', 'Cookie notice': '/cookie' }, titles: ['Privacy notice', 'Terms of service', 'Data processing agreement', 'Cookie notice'], draft: 'Draft awaiting legal review', missing: '[to be completed: name of the controller]', version: (date: string) => `Version of ${date}`, dates: { privacy: '7 December 2026', terms: '7 December 2026', dpa: '7 December 2026', cookie: '8 December 2026' }, status: 'Service status' };
       const errors: string[] = [];
       page.on('pageerror', error => errors.push(error.message));
       await publicConfig(page);
@@ -141,7 +104,7 @@ for (const locale of ['it', 'en'] as const) {
         if (index) await page.goto(route);
         await expect(page.getByRole('heading', { level: 1, name: legal.titles[index], exact: true })).toBeVisible();
         await expect(page.locator('.legal-document h2').first()).toBeVisible();
-        await expect(page.locator('.legal-version')).toHaveText(legal.version);
+        await expect(page.locator('.legal-version')).toHaveText(legal.version(Object.values(legal.dates)[index]!));
         await expect(page.getByText(legal.draft, { exact: true })).toBeVisible();
         await expect(page.locator('.legal-document')).not.toContainText('{{');
         await expect(page).toHaveTitle(`${legal.titles[index]} · OpenFatture`);
@@ -247,12 +210,12 @@ for (const locale of ['it', 'en'] as const) {
       expect(api.requests.every(request => request.authorization === 'Bearer synthetic-browser-token')).toBe(true);
     });
 
-    test(`access pending, the start-up error screen and their switch are translated (${locale})`, async ({ page }) => {
+    test(`onboarding for an account without a company (PR-30), the start-up error screen and their switch are translated (${locale})`, async ({ page }) => {
       await mockSignedIn(page, { companies: [] });
       await page.goto('/');
-      await expect(page.getByText(locale === 'it' ? 'Il tuo account è pronto. Manca il tuo spazio.' : "Your account is ready. Your workspace isn't, yet.", { exact: true })).toBeVisible();
-      await inLanguage(page, locale, 'access pending');
-      await accessible(page, 'access pending');
+      await expect(page.getByRole('heading', { level: 1, name: locale === 'it' ? 'Chi emette le fatture?' : 'Who issues the invoices?' })).toBeVisible();
+      await inLanguage(page, locale, 'onboarding fork');
+      await accessible(page, 'onboarding fork');
       await page.unroute('**/config.json');
       await page.route('**/config.json', route => route.fulfill({ status: 500, body: 'synthetic failure' }));
       await page.reload();

@@ -1,0 +1,180 @@
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { codiceFiscaleCheckCharacter, companyFiscalProfileRequestSchema, createSyntheticIdentifiers, forfettarioSettings } from '@openfatture/domain';
+import { accessible, chooseLanguage, inLanguage } from './support/language';
+import { consentStatus, mockSession, NO_COMPANIES } from './support/session';
+
+// PR-30, the M1 pilot journey (roadmap §7 phase 1): an invited forfettario signs up with the invite code, confirms the
+// email, accepts the legal texts, picks Path F at the fork, answers two screens, confirms the summary and reaches the
+// company home. Sign-up and sign-in run against the mocked user pool (support/cognito-mock.ts) and the real token
+// handler, as session.spec.ts does; the /v1 calls after sign-in are mocked, because the local API's /v1 accepts the
+// demo token only. Every identifier is synthetic.
+const origin = `http://localhost:${process.env.E2E_WEB_PORT || 5173}`;
+const cognito = `http://127.0.0.1:${process.env.E2E_COGNITO_PORT || Number(process.env.E2E_API_PORT || 3001) + 5}`;
+const config = {
+  apiBaseUrl: '', apiV1BaseUrl: '/v1', features: { publicDemo: true, multiTenant: true },
+  auth: { mode: 'cognito', domain: cognito, clientId: 'e2e-web-client', redirectUri: `${origin}/auth/callback`, logoutUri: `${origin}/`, signUpEndpoint: `${cognito}/` },
+};
+const VAT_NUMBER = createSyntheticIdentifiers(3030).partitaIva();
+// The synthetic surname code XXX (no real surname gives it) with the name letters of "Mario".
+const TAX_CODE = 'XXXMRA80A01H501' + codiceFiscaleCheckCharacter('XXXMRA80A01H501');
+const COMPANY = { object: 'company', id: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD', account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCD', display_name: 'Mario Xx', segment: 'forfettario', sandbox_only: false, role: 'company_admin' };
+
+/** The /v1 API after sign-in: consents (`accepted` first), /v1/me, and POST /v1/companies, which records its requests. */
+async function mockV1(target: BrowserContext | Page, options: { accepted: boolean }) {
+  const state = { accepted: options.accepted, companies: [] as typeof COMPANY[], consents: [] as unknown[], creates: [] as { key: string | null; body: Record<string, unknown> }[] };
+  const headers = { 'Access-Control-Allow-Origin': origin };
+  await target.route('**/v1/me/consents', async route => {
+    if (route.request().method() === 'POST') { state.consents.push(route.request().postDataJSON()); state.accepted = true; }
+    return route.fulfill({ json: consentStatus(state.accepted), headers });
+  });
+  await target.route('**/v1/me', route => route.fulfill({ json: { ...NO_COMPANIES, memberships: { accounts: state.companies.map(company => ({ id: company.account, name: 'Mario Xx', kind: 'standard', role: 'account_owner' })), companies: state.companies } }, headers }));
+  await target.route('**/v1/companies', async route => {
+    state.creates.push({ key: await route.request().headerValue('idempotency-key'), body: route.request().postDataJSON() as Record<string, unknown> });
+    state.companies = [COMPANY];
+    return route.fulfill({ status: 201, json: COMPANY, headers });
+  });
+  await target.route('**/api/companies', route => route.fulfill({ json: [] }));
+  return state;
+}
+
+/** Path F from the fork to the summary (about 13 answers), with axe on every screen. */
+async function answerPathF(page: Page) {
+  const next = page.getByRole('button', { name: 'Continua' });
+  await page.getByRole('radio', { name: /^Partita IVA forfettaria/ }).check();
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Identità fiscale' })).toBeFocused();
+  // Submitting the empty screen names the fields and moves focus to the first one.
+  await next.click();
+  await expect(page.getByText('Controlla i campi indicati qui sotto.')).toBeVisible();
+  await expect(page.getByLabel('Partita IVA', { exact: true })).toBeFocused();
+  await accessible(page, 'Path F screen 1 with errors');
+  const fields = { 'Partita IVA': VAT_NUMBER, 'Codice fiscale': TAX_CODE, Nome: 'Mario', Cognome: 'Xx', 'Via o piazza': 'Via di Prova', 'Numero civico': '1', CAP: '00100', Comune: 'Roma', Provincia: 'RM' };
+  for (const [label, value] of Object.entries(fields)) await page.getByLabel(label, { exact: true }).fill(value);
+  await page.getByRole('radio', { name: /^Professionista/ }).check();
+  await expect(page.getByLabel('Email dell’attività'), 'pre-filled from the sign-in').toHaveValue('nuova.persona@example.invalid');
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Come fatturi' })).toBeFocused();
+  await page.getByRole('radio', { name: /^Gestione separata INPS/ }).check();
+  await page.getByRole('radio', { name: /^Sì, aggiungo il 4%/ }).check();
+  await expect(page.getByRole('radio', { name: /^La addebito al cliente/ }), 'the recommended default').toBeChecked();
+  await expect(page.getByLabel('Numero della prossima fattura')).toHaveValue('1');
+  for (const summary of await page.locator('.why > summary').all()) await summary.click();
+  await accessible(page, 'Path F screen 2 with every "why" open');
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Controlla e conferma' })).toBeFocused();
+  await accessible(page, 'Path F summary');
+}
+
+test('an invited forfettario signs up, confirms the email, accepts the texts and reaches the company home through Path F', async ({ page, context, request }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await context.route('**/config.json', route => route.fulfill({ json: config }));
+  const api = await mockV1(context, { accepted: false });
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Crea il tuo account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Crea il tuo account' })).toBeVisible();
+  await accessible(page, 'sign-up form');
+  // A wrong invite code: the trigger's refusal in the page's words, nothing lost.
+  await page.getByLabel('Codice d’invito').fill('E2E-WRONG');
+  await page.getByLabel('Email', { exact: true }).fill('nuova.persona@example.invalid');
+  await page.getByLabel('Password', { exact: true }).fill('una frase lunga da ricordare');
+  await page.getByRole('checkbox', { name: /^Accetto i termini di servizio/ }).check();
+  await page.getByRole('checkbox', { name: /^Approvo specificamente/ }).check();
+  await page.getByRole('button', { name: 'Crea l’account' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Il codice d’invito non è valido, è scaduto o è già stato usato. Controlla di averlo copiato per intero.');
+  await page.getByLabel('Codice d’invito').fill('E2E-INVITE');
+  await page.getByRole('button', { name: 'Crea l’account' }).click();
+  // The code step: a wrong code, then the right one.
+  await expect(page.getByRole('heading', { level: 2, name: 'Controlla la tua email' })).toBeFocused();
+  await expect(page.getByText('nuova.persona@example.invalid')).toBeVisible();
+  await accessible(page, 'verification code');
+  await page.getByLabel('Codice di verifica').fill('654321');
+  await page.getByRole('button', { name: 'Conferma l’email' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Il codice non è corretto. Controlla le 6 cifre e riprova.');
+  await page.getByLabel('Codice di verifica').fill('123456');
+  await page.getByRole('button', { name: 'Conferma l’email' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Email confermata' })).toBeFocused();
+  const stats = await (await request.get(`${cognito}/__stats`)).json() as { signUps: { email: string; metadata: Record<string, string> }[] };
+  expect(stats.signUps.filter(item => item.email === 'nuova.persona@example.invalid').map(item => item.metadata.invite_code)).toEqual(['E2E-WRONG', 'E2E-INVITE']);
+  expect(stats.signUps.at(-1)!.metadata).toMatchObject({ terms_version: expect.any(String), privacy_version: expect.any(String), onerous_clauses_version: expect.any(String), locale: 'it' });
+  // Sign-in through managed login and the token handler; then the texts, the fork, Path F.
+  await page.getByRole('button', { name: 'Accedi e continua' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Abbiamo aggiornato i testi legali' })).toBeVisible();
+  await accessible(page, 'legal acceptance');
+  await page.getByRole('button', { name: 'Conferma e continua' }).click();
+  await expect(page.getByText('Per continuare devi accettare i nuovi termini di servizio.')).toBeVisible();
+  for (const checkbox of await page.getByRole('checkbox').all()) await checkbox.check();
+  await page.getByRole('button', { name: 'Conferma e continua' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chi emette le fatture?' })).toBeVisible();
+  await expect(page).toHaveURL(`${origin}/onboarding/start`);
+  expect(api.consents).toHaveLength(1);
+  await expect(page.getByRole('radio', { name: /^Società, studio associato o ente/ })).toBeDisabled();
+  await accessible(page, 'fork');
+  await answerPathF(page);
+  // A reload keeps every answer (the draft is in this tab's sessionStorage).
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Controlla e conferma' })).toBeVisible();
+  await expect(page.getByText(TAX_CODE)).toBeVisible();
+  await page.getByRole('button', { name: 'Crea la mia attività' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'La tua attività è pronta' })).toBeFocused();
+  expect(api.creates).toHaveLength(1);
+  const [create] = api.creates;
+  expect(create!.key).toMatch(/^.{1,255}$/);
+  const profile = create!.body.profile as { forfettario: Record<string, unknown> & { inps_recharge: { enabled: boolean } } };
+  expect(create!.body).toMatchObject({ next_invoice_number: 1, profile: { segment: 'forfettario', tax_regime: 'RF19', identity: { vat_number: VAT_NUMBER, tax_code: TAX_CODE }, forfettario: { inps_recharge: { enabled: true }, stamp_duty_policy: 'charge_customer' } } });
+  const settings = forfettarioSettings({ ...profile.forfettario, inps_recharge: { enabled: true, rate: '4.00' } }).settings;
+  expect(companyFiscalProfileRequestSchema.safeParse({ ...profile, forfettario: settings }).success, 'the API\'s request schema accepts the body').toBe(true);
+  expect(await page.evaluate(() => sessionStorage.getItem('openfatture.onboarding')), 'the draft is gone once the company exists').toBeNull();
+  await accessible(page, 'Path F done');
+  await page.getByRole('link', { name: 'Vai alla tua attività' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Mario Xx' })).toBeVisible();
+  await expect(page.getByText('Modalità test', { exact: true })).toBeVisible();
+  await accessible(page, 'company home');
+  expect(errors).toEqual([]);
+});
+
+for (const locale of ['it', 'en'] as const) {
+  test.describe(`sign-up and onboarding screens (${locale})`, () => {
+    test.use({ locale: locale === 'it' ? 'it-IT' : 'en-GB' });
+
+    test(`are written in the page's language and pass axe, Path D included (${locale})`, async ({ page }) => {
+      await chooseLanguage(page, locale);
+      await page.route('**/config.json', route => route.fulfill({ json: config }));
+      await page.goto('/signup');
+      await expect(page.getByRole('heading', { level: 1, name: locale === 'it' ? 'Crea il tuo account' : 'Create your account' })).toBeVisible();
+      await page.getByRole('button', { name: locale === 'it' ? 'Crea l’account' : 'Create the account' }).click();
+      await inLanguage(page, locale, 'sign-up form with errors');
+      await accessible(page, 'sign-up form with errors');
+      await page.getByRole('button', { name: locale === 'it' ? 'Inserisci il codice' : 'Enter the code' }).click();
+      await inLanguage(page, locale, 'verification code without an email');
+      await accessible(page, 'verification code without an email');
+      // Signed in, with the texts accepted and no company yet; Path D on.
+      await page.unroute('**/config.json');
+      await page.route('**/config.json', route => route.fulfill({ json: { ...config, features: { ...config.features, onboarding: { pathD: true } } } }));
+      await mockSession(page, 'synthetic-browser-token', origin);
+      await mockV1(page, { accepted: true });
+      await page.evaluate(() => { sessionStorage.clear(); });
+      await page.goto('/');
+      await expect(page.getByRole('heading', { level: 1, name: locale === 'it' ? 'Chi emette le fatture?' : 'Who issues the invoices?' })).toBeVisible();
+      for (const summary of await page.locator('.side-doors summary').all()) await summary.click();
+      await inLanguage(page, locale, 'fork with the side doors open');
+      await accessible(page, 'fork with the side doors open');
+      await page.getByRole('radio', { name: locale === 'it' ? /^Sto integrando OpenFatture/ : /^I'm integrating OpenFatture/ }).check();
+      await page.getByRole('button', { name: locale === 'it' ? 'Continua' : 'Continue' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: locale === 'it' ? 'Sandbox per sviluppatori' : 'Developer sandboxes' })).toBeVisible();
+      await page.getByRole('button', { name: locale === 'it' ? 'Crea le sandbox' : 'Create the sandboxes' }).click();
+      await inLanguage(page, locale, 'Path D with errors');
+      await accessible(page, 'Path D with errors');
+      await page.getByRole('button', { name: locale === 'it' ? 'Indietro' : 'Back' }).click();
+      await page.setViewportSize({ width: 320, height: 720 });
+      await page.getByRole('radio', { name: locale === 'it' ? /^Partita IVA forfettaria/ : /^Flat-rate VAT number/ }).check();
+      await page.getByRole('button', { name: locale === 'it' ? 'Continua' : 'Continue' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: locale === 'it' ? 'Identità fiscale' : 'Tax identity' })).toBeVisible();
+      await page.getByRole('button', { name: locale === 'it' ? 'Continua' : 'Continue' }).click();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'Path F screen 1 at 320 px: overflow in px').toBeLessThanOrEqual(0);
+      await inLanguage(page, locale, 'Path F screen 1');
+      await accessible(page, 'Path F screen 1 at 320 px');
+    });
+  });
+}

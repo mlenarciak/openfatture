@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -16,7 +16,7 @@ import { synthProfile } from './support/synth-profile.js';
 import { siteFixture } from './support/site.js';
 
 const IDENTITY = 'Openfatture-prod-Identity', APP = 'Openfatture-prod-App', DATA = 'Openfatture-prod-Data';
-const { templates } = synthProfile();
+const { templates, assembly } = synthProfile();
 const identity = Template.fromJSON(templates[IDENTITY] as Record<string, unknown>);
 const resources = (templates[IDENTITY] as CfnTemplate).Resources!;
 const idOf = (prefix: string, type: string) => {
@@ -143,6 +143,9 @@ test('App: the edge ACL protects UsersV2, and the web app, the token handler, /v
   }, '/api verifies the pool the web app signs in with');
   const [deployment] = Object.values(app.findResources('Custom::CDKBucketDeployment')).filter(resource => JSON.stringify(resource).includes('WebClientV2'));
   assert.ok(deployment, 'config.json carries WebClientV2');
+  // The sign-up page (PR-30) calls the pool's regional API, named in config.json and allowed by the CSP (session.test.ts).
+  const configs = readdirSync(assembly.directory).filter(name => name.startsWith('asset.')).map(name => path.join(assembly.directory, name, 'config.json')).filter(file => existsSync(file));
+  assert.deepEqual(configs.map(file => (JSON.parse(readFileSync(file, 'utf8')) as { auth: { signUpEndpoint?: string } }).auth.signUpEndpoint), ['https://cognito-idp.eu-south-1.amazonaws.com/']);
   assert.ok(!JSON.stringify(deployment).includes('WebClient697086FD'), 'and no longer the legacy client');
 });
 

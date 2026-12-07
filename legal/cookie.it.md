@@ -11,7 +11,7 @@ Strumenti simili, come localStorage e sessionStorage, permettono a un sito di sa
 ## Solo cookie tecnici, nessun banner
 
 OpenFatture usa solo cookie e memoria del browser strettamente necessari (tecnici).
-Servono a farti accedere, a mantenerti connesso e ad avvisarti quando la sessione è terminata, a far funzionare la demo pubblica e a ricordare la lingua e il tema che scegli, e le sezioni aperte del menu della documentazione.
+Servono a farti accedere, a mantenerti connesso e ad avvisarti quando la sessione è terminata, a non perdere ciò che scrivi durante la registrazione e la configurazione della tua attività, a far funzionare la demo pubblica e a ricordare la lingua e il tema che scegli, e le sezioni aperte del menu della documentazione.
 Non usiamo cookie analitici, di profilazione, pubblicitari o di terze parti, né pixel di tracciamento o widget dei social network.
 I cookie tecnici, e la memoria del browser usata per le stesse finalità, non richiedono il tuo consenso (art. 122, comma 1, d.lgs. 196/2003; Garante per la protezione dei dati personali, "Linee guida cookie e altri strumenti di tracciamento", 10 giugno 2021).
 Per questo non ti chiediamo il consenso e non mostriamo un banner dei cookie.
@@ -30,6 +30,8 @@ Questo è l'elenco completo.
 | openfatture.pkce | openfatture.com | Codice di verifica usato durante l'accesso | Rimosso dopo l'accesso; al più fino alla chiusura della scheda | sessionStorage, tecnico |
 | openfatture.locale | openfatture.com | Ricorda la lingua che scegli | Finché non cancelli i dati del sito dal browser | localStorage, tecnico |
 | openfatture.theme | openfatture.com | Ricorda il tema chiaro o scuro che scegli | Finché non cancelli i dati del sito dal browser | localStorage, tecnico |
+| openfatture.sign-up | openfatture.com | Ricorda l'indirizzo email che stai confermando durante la registrazione, perché la pagina del codice di verifica lo mostri anche se la ricarichi | Rimosso quando accedi dopo la conferma; al più fino alla chiusura della scheda | sessionStorage, tecnico |
+| openfatture.onboarding | openfatture.com | Conserva le risposte che dai mentre configuri la tua attività (per esempio partita IVA, codice fiscale e indirizzo), perché non si perdano se ricarichi la pagina | Rimosso quando l'attività è creata o quando esci dall'account; al più fino alla chiusura della scheda | sessionStorage, tecnico |
 | openfatture.public-demo | openfatture.com | Indica che stai usando la demo pubblica | Fino alla chiusura della scheda | sessionStorage, tecnico |
 | openfatture.browser-demo.v1 | openfatture.com | Dati di esempio inventati della demo pubblica, che restano nella scheda del browser | Fino alla chiusura della scheda | sessionStorage, tecnico |
 | starlight-theme | openfatture.com (pagine della documentazione) | Ricorda il tema che scegli nella documentazione | Finché non cancelli i dati del sito dal browser | localStorage, tecnico |

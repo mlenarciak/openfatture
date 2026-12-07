@@ -15,6 +15,14 @@ export const FLAG_DEFAULTS = {
   multiTenant: true,
   /** The anonymous browser-only demo at /demo (infra `publicDemo`). */
   publicDemo: false,
+  /** Onboarding Path O, sole traders and professionals in the standard regime (PR-32): an "in arrivo" card until then. */
+  'onboarding.pathO': false,
+  /** Onboarding Path S, companies, studi associati and entities (PR-32): an "in arrivo" card until then. */
+  'onboarding.pathS': false,
+  /** Onboarding Path D, developer sandboxes (PR-30): its test key needs the API keys of PR-29, so it ships dark until then. */
+  'onboarding.pathD': false,
+  /** The "Crea la prima fattura" action that ends onboarding: the invoice editor (PR-40) switches it on. */
+  'invoices.editor': false,
 } as const satisfies Record<string, boolean>;
 
 export type FlagName = keyof typeof FLAG_DEFAULTS;
