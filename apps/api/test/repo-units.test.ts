@@ -191,7 +191,7 @@ describe('storage from the environment', () => {
   it('answers an invalid cursor with the 400 invalid_cursor problem, in both languages', async () => {
     const app = Fastify();
     await app.register(async v1 => {
-      await v1Routes(v1, { verifySession: async () => { throw new Error('unused'); }, consents: { consents: new MemoryConsents(), ipHash: async () => 'unused', now: () => new Date() } });
+      await v1Routes(v1, { verifySession: async () => { throw new Error('unused'); }, consents: { consents: new MemoryConsents(), ipHash: async () => 'unused', now: () => new Date() }, storage: storageFromEnv({}) });
       v1.get('/probe', { config: { public: true } }, async () => { throw new InvalidCursorError(); });
     }, { prefix: '/v1' });
     for (const [language, title] of [['en', 'Invalid cursor'], ['it', 'Cursore non valido']]) {

@@ -346,6 +346,16 @@ components:
             livemode:
               description: "For API keys: true for an `of_live_` key, false for an `of_test_` key. A session has no mode of its own."
               type: boolean
+            account:
+              description: "For API keys: the account the key belongs to."
+              type: string
+              pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+            company:
+              description: "For API keys: the company of a company key; null for an account key, which sends `OpenFatture-Company`."
+              anyOf:
+                - type: string
+                  pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+                - type: "null"
           required:
             - type
         user:
@@ -365,11 +375,89 @@ components:
             - en
             - it
           description: The language negotiated from `Accept-Language`, used for problem messages.
+        memberships:
+          anyOf:
+            - type: object
+              properties:
+                accounts:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+                      name:
+                        type: string
+                      kind:
+                        type: string
+                        enum:
+                          - standard
+                          - developer
+                        description: "`developer`: created with a developer sandbox (Path D)."
+                      role:
+                        type: string
+                        enum:
+                          - account_owner
+                          - account_admin
+                        description: Account roles create companies and act as admin on every company of the account, except the owner's own actions.
+                    required:
+                      - id
+                      - name
+                      - kind
+                      - role
+                  description: The accounts where the user holds an account role.
+                companies:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+                        description: Send it as `OpenFatture-Company`.
+                      account:
+                        type: string
+                        pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+                      display_name:
+                        type: string
+                      sandbox_only:
+                        type: boolean
+                      live_status:
+                        type: string
+                        enum:
+                          - inactive
+                          - pending_provider
+                          - active
+                          - suspended
+                      role:
+                        type: string
+                        enum:
+                          - owner
+                          - admin
+                          - member
+                          - approver
+                          - accountant
+                          - viewer
+                    required:
+                      - id
+                      - account
+                      - display_name
+                      - sandbox_only
+                      - live_status
+                      - role
+                  description: The companies the user is a member of. The companies of their accounts are listed by `GET /v1/companies`.
+              required:
+                - accounts
+                - companies
+            - type: "null"
+          description: For a session, the user's memberships; null for API keys.
       required:
         - object
         - credential
         - user
         - locale
+        - memberships
       description: The credential of the request.
       examples:
         - object: me
@@ -378,6 +466,19 @@ components:
           user:
             subject: 3f6c2a9e-0b1d-4c55-9a7e-2d8f1e4b6c0a
           locale: it
+          memberships:
+            accounts:
+              - id: acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+                name: Studio Sintetico
+                kind: standard
+                role: account_owner
+            companies:
+              - id: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+                account: acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+                display_name: Studio Sintetico
+                sandbox_only: false
+                live_status: inactive
+                role: owner
     Session:
       type: object
       properties:
@@ -411,6 +512,897 @@ components:
           id_token: eyJraWQiOiJleGFtcGxlIn0.eyJlbWFpbCI6ImV4YW1wbGUifQ.c2lnbmF0dXJl
           token_type: Bearer
           expires_in: 900
+    Company:
+      type: object
+      properties:
+        object:
+          type: string
+          const: company
+        id:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+          description: "The company ID (`cmp_…`): send it as `OpenFatture-Company`."
+        account:
+          type: string
+          pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+          description: The account that owns the company.
+        display_name:
+          type: string
+          description: The name shown in the app; the fiscal name is in the profile.
+        sandbox_only:
+          type: boolean
+          description: "A developer sandbox: test mode only, never live (UX-02)."
+        live_status:
+          type: string
+          enum:
+            - inactive
+            - pending_provider
+            - active
+            - suspended
+          description: "Live mode: `inactive` until the live activation; then `finalize` and `send` work in live."
+        vat_verification:
+          type: object
+          properties:
+            state:
+              type: string
+              enum:
+                - unverified
+                - pending
+                - verified
+                - rejected
+            method:
+              type: string
+              enum:
+                - aruba_delegation
+                - pec_challenge
+                - operator_kyc
+            verified_at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          required:
+            - state
+          description: Proof that the company controls its VAT number (SEC-01).
+        live_adapter:
+          anyOf:
+            - type: string
+              enum:
+                - manual
+                - aruba
+                - pec
+            - type: "null"
+          description: How live invoices are sent, once chosen.
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - object
+        - id
+        - account
+        - display_name
+        - sandbox_only
+        - live_status
+        - vat_verification
+        - live_adapter
+        - created
+        - updated
+      description: "A company of an account: its metadata, shared by test and live mode."
+      examples:
+        - object: company
+          id: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+          account: acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+          display_name: Giulia Esempio
+          sandbox_only: false
+          live_status: inactive
+          vat_verification:
+            state: unverified
+          live_adapter: null
+          created: "2026-12-07T09:00:00.000Z"
+          updated: "2026-12-07T09:00:00.000Z"
+    CompanyList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Company"
+        has_more:
+          type: boolean
+        next_cursor:
+          description: The cursor of the next page; null on the last page.
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      description: One page of an account's companies.
+      examples:
+        - object: list
+          data:
+            - object: company
+              id: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+              account: acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+              display_name: Giulia Esempio
+              sandbox_only: false
+              live_status: inactive
+              vat_verification:
+                state: unverified
+              live_adapter: null
+              created: "2026-12-07T09:00:00.000Z"
+              updated: "2026-12-07T09:00:00.000Z"
+          has_more: false
+          next_cursor: null
+    FiscalProfile:
+      type: object
+      properties:
+        object:
+          type: string
+          const: fiscal_profile
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          description: True for the live profile (authoritative), false for the test copy.
+        profile:
+          type: object
+          properties:
+            segment:
+              type: string
+              enum:
+                - forfettario
+                - ordinario
+                - societa
+            legal_form:
+              type: string
+              enum:
+                - individual
+                - srl
+                - srls
+                - spa
+                - sapa
+                - snc
+                - sas
+                - cooperative
+                - studio_associato
+                - association
+                - other_entity
+            tax_regime:
+              type: string
+              enum:
+                - RF01
+                - RF02
+                - RF04
+                - RF05
+                - RF06
+                - RF07
+                - RF08
+                - RF09
+                - RF10
+                - RF11
+                - RF12
+                - RF13
+                - RF14
+                - RF15
+                - RF16
+                - RF17
+                - RF18
+                - RF19
+                - RF20
+            activity_kind:
+              type: string
+              enum:
+                - professional
+                - business
+            identity:
+              type: object
+              properties:
+                vat_number:
+                  type: string
+                  description: Italian Partita IVA, 11 digits without the IT prefix.
+                  examples:
+                    - "12345678903"
+                tax_code:
+                  type: string
+                  description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                  examples:
+                    - XXXBCD85T10H501M
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+                name:
+                  type: object
+                  properties:
+                    denomination:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    first_name:
+                      type: string
+                      description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+                    last_name:
+                      type: string
+                      description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+                    title:
+                      type: string
+                      description: "FatturaPA Titolo: at most 10 BasicLatin characters after sanitising."
+                  description: Either `denomination`, or `first_name` and `last_name` (with an optional `title`).
+                  oneOf:
+                    - required:
+                        - denomination
+                      not:
+                        anyOf:
+                          - required:
+                              - first_name
+                          - required:
+                              - last_name
+                          - required:
+                              - title
+                    - required:
+                        - first_name
+                        - last_name
+                      not:
+                        required:
+                          - denomination
+              required:
+                - vat_number
+                - tax_code
+                - country
+                - name
+            seat:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            rea:
+              type: object
+              properties:
+                office:
+                  type: string
+                  description: Province of the REA office (Ufficio).
+                  examples:
+                    - RM
+                number:
+                  type: string
+                  pattern: ^[\x20-\x7E]{1,20}$
+                share_capital:
+                  type: string
+                  description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                  examples:
+                    - "1500.00"
+                  pattern: ^-?\d{1,11}\.\d{2}$
+                sole_shareholder:
+                  type: string
+                  enum:
+                    - SU
+                    - SM
+                liquidation_status:
+                  type: string
+                  enum:
+                    - LS
+                    - LN
+              required:
+                - office
+                - number
+                - liquidation_status
+            contacts:
+              type: object
+              properties:
+                email:
+                  type: string
+                  description: Email address, 7 to 256 characters.
+                  examples:
+                    - amministrazione@example.com
+                pec:
+                  type: string
+                  description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                  examples:
+                    - fatture@pec.example.com
+                phone:
+                  type: string
+                  description: Phone number, 5 to 12 characters (FatturaPA Telefono).
+                  examples:
+                    - "0612345678"
+              required:
+                - email
+            bank_accounts:
+              default: []
+              maxItems: 10
+              type: array
+              items:
+                type: object
+                properties:
+                  iban:
+                    type: string
+                    description: IBAN in electronic format (spaces are removed).
+                    examples:
+                      - IT60X0542811101000000123456
+                  bic:
+                    type: string
+                    description: BIC (SWIFT code).
+                    examples:
+                      - BPPIITRRXXX
+                  label:
+                    type: string
+                    minLength: 1
+                    maxLength: 80
+                  default:
+                    type: boolean
+                required:
+                  - iban
+                  - default
+            social_security:
+              type: object
+              properties:
+                scheme:
+                  type: string
+                  enum:
+                    - gestione_separata
+                    - cassa
+                    - artigiani_commercianti
+                    - unknown
+                cassa:
+                  type: string
+                  enum:
+                    - TC01
+                    - TC02
+                    - TC03
+                    - TC04
+                    - TC05
+                    - TC06
+                    - TC07
+                    - TC08
+                    - TC09
+                    - TC10
+                    - TC11
+                    - TC12
+                    - TC13
+                    - TC14
+                    - TC15
+                    - TC16
+                    - TC17
+                    - TC18
+                    - TC19
+                    - TC20
+                    - TC21
+                    - TC22
+              required:
+                - scheme
+            forfettario:
+              type: object
+              properties:
+                inps_recharge:
+                  type: object
+                  properties:
+                    enabled:
+                      type: boolean
+                    rate:
+                      type: string
+                      const: "4.00"
+                  required:
+                    - enabled
+                    - rate
+                stamp_duty_policy:
+                  type: string
+                  enum:
+                    - charge_customer
+                    - absorb
+                eu_services_nature:
+                  type: string
+                  enum:
+                    - N2.2
+                    - N2.1
+                recharge_in_social_security_base:
+                  type: boolean
+                c67_on_business_invoices:
+                  type: boolean
+                eu_services_reverse_charge_note:
+                  type: boolean
+                cassa:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - TC01
+                        - TC02
+                        - TC03
+                        - TC04
+                        - TC05
+                        - TC06
+                        - TC07
+                        - TC08
+                        - TC09
+                        - TC10
+                        - TC11
+                        - TC12
+                        - TC13
+                        - TC14
+                        - TC15
+                        - TC16
+                        - TC17
+                        - TC18
+                        - TC19
+                        - TC20
+                        - TC21
+                        - TC22
+                    rate:
+                      type: string
+                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                      examples:
+                        - "22.00"
+                      pattern: ^\d{1,3}\.\d{2}$
+                  required:
+                    - type
+                    - rate
+              required:
+                - inps_recharge
+                - stamp_duty_policy
+                - eu_services_nature
+                - recharge_in_social_security_base
+                - c67_on_business_invoices
+                - eu_services_reverse_charge_note
+            ordinario:
+              type: object
+              properties:
+                vat_default_rate:
+                  type: string
+                  enum:
+                    - "22.00"
+                    - "10.00"
+                    - "5.00"
+                    - "4.00"
+                esigibilita_default:
+                  type: string
+                  enum:
+                    - I
+                    - D
+                withholding:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - RT01
+                        - RT02
+                    rate:
+                      type: string
+                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                      examples:
+                        - "22.00"
+                      pattern: ^\d{1,3}\.\d{2}$
+                    causale:
+                      type: string
+                      enum:
+                        - A
+                        - B
+                        - C
+                        - D
+                        - E
+                        - G
+                        - H
+                        - I
+                        - L
+                        - M
+                        - "N"
+                        - O
+                        - P
+                        - Q
+                        - R
+                        - S
+                        - T
+                        - U
+                        - V
+                        - W
+                        - X
+                        - "Y"
+                        - L1
+                        - M1
+                        - M2
+                        - O1
+                        - V1
+                        - ZO
+                  required:
+                    - type
+                    - rate
+                    - causale
+                cassa:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - TC01
+                        - TC02
+                        - TC03
+                        - TC04
+                        - TC05
+                        - TC06
+                        - TC07
+                        - TC08
+                        - TC09
+                        - TC10
+                        - TC11
+                        - TC12
+                        - TC13
+                        - TC14
+                        - TC15
+                        - TC16
+                        - TC17
+                        - TC18
+                        - TC19
+                        - TC20
+                        - TC21
+                        - TC22
+                    rate:
+                      type: string
+                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                      examples:
+                        - "22.00"
+                      pattern: ^\d{1,3}\.\d{2}$
+                    withholding_on_cassa:
+                      type: boolean
+                  required:
+                    - type
+                    - rate
+                    - withholding_on_cassa
+                stamp_duty_policy:
+                  type: string
+                  enum:
+                    - charge_customer
+                    - absorb
+              required:
+                - vat_default_rate
+                - esigibilita_default
+            foreign_consumer_placeholder:
+              type: string
+              description: "Placeholder IdCodice and CodiceFiscale for foreign consumers with no tax ID: 11 to 16 capital letters or digits (U-22)."
+              examples:
+                - "99999999999"
+            health_professional:
+              type: boolean
+            approval_required:
+              type: boolean
+            cockpit:
+              type: object
+              properties:
+                ateco2025:
+                  maxItems: 20
+                  type: array
+                  items:
+                    type: string
+                    pattern: ^\d{2}\.\d{2}\.\d{2}$
+                ateco2007_for_coefficient:
+                  maxItems: 20
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        pattern: ^\d{2}\.\d{2}\.\d{2}$
+                      coefficient:
+                        type: string
+                        description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                        examples:
+                          - "22.00"
+                        pattern: ^\d{1,3}\.\d{2}$
+                      evidence:
+                        type: string
+                        enum:
+                          - unique
+                          - user_choice
+                    required:
+                      - code
+                      - coefficient
+                      - evidence
+                start_date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                startup_rate:
+                  type: string
+                  enum:
+                    - "5.00"
+                    - "15.00"
+                    - unknown
+                startup_attestation:
+                  type: object
+                  properties:
+                    attested_by:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    attested_at:
+                      type: string
+                      format: date-time
+                      pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                    rules_version:
+                      type: string
+                      minLength: 1
+                      maxLength: 64
+                    answers:
+                      type: object
+                      properties:
+                        no_activity_in_prior_three_years:
+                          type: boolean
+                        not_mere_continuation:
+                          type: boolean
+                        predecessor_revenue_within_limit:
+                          type: boolean
+                      required:
+                        - no_activity_in_prior_three_years
+                        - not_mere_continuation
+                        - predecessor_revenue_within_limit
+                  required:
+                    - attested_by
+                    - attested_at
+                    - rules_version
+                    - answers
+                gs_rate:
+                  type: string
+                  enum:
+                    - "24.00"
+                    - "26.07"
+                cassa_contribution:
+                  type: object
+                  properties:
+                    rate:
+                      type: string
+                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                      examples:
+                        - "22.00"
+                      pattern: ^\d{1,3}\.\d{2}$
+                    updated_at:
+                      type: string
+                      description: Calendar date YYYY-MM-DD in Europe/Rome.
+                      examples:
+                        - "2026-12-01"
+                      format: date
+                  required:
+                    - rate
+                    - updated_at
+                linked_parties:
+                  maxItems: 50
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      relation:
+                        type: string
+                        enum:
+                          - current_employer
+                          - former_employer
+                          - directed_company
+                          - controlled_company
+                      name:
+                        type: string
+                        minLength: 1
+                        maxLength: 200
+                      vat_number:
+                        type: string
+                        description: Italian Partita IVA, 11 digits without the IT prefix.
+                        examples:
+                          - "12345678903"
+                      tax_code:
+                        type: string
+                        description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                        examples:
+                          - XXXBCD85T10H501M
+                      customer:
+                        type: string
+                        pattern: ^cus_[0-9A-Za-z]{1,64}$
+                    required:
+                      - relation
+                      - name
+                prior_collections_this_year:
+                  type: string
+                  description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                  examples:
+                    - "1500.00"
+                  pattern: ^-?\d{1,11}\.\d{2}$
+                eligibility_flags:
+                  type: object
+                  properties:
+                    employment_income_over_cap:
+                      anyOf:
+                        - type: boolean
+                        - type: string
+                          const: unknown
+                    invoices_current_or_former_employer:
+                      anyOf:
+                        - type: boolean
+                        - type: string
+                          const: unknown
+                    holds_partnership_or_controlled_company:
+                      anyOf:
+                        - type: boolean
+                        - type: string
+                          const: unknown
+                    tax_resident_in_italy:
+                      anyOf:
+                        - type: boolean
+                        - type: string
+                          const: unknown
+                foreign_suppliers:
+                  type: boolean
+                vies_registered:
+                  anyOf:
+                    - type: boolean
+                    - type: string
+                      const: unknown
+          required:
+            - segment
+            - legal_form
+            - tax_regime
+            - activity_kind
+            - identity
+            - seat
+            - contacts
+            - bank_accounts
+          description: "Company fiscal profile. Stored per mode: the live profile is authoritative, the test profile is a copy."
+        version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Increases with every change.
+        updated:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        uncertain_settings:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^U-\d{2}$
+                description: The uncertainty register item (plan §3.9), such as `U-19`.
+              pointer:
+                type: string
+                description: Where the setting is in `profile`.
+              value:
+                description: The value in effect; absent when unset.
+              is_default:
+                type: boolean
+                description: True when it is OpenFatture's default, not a choice.
+            required:
+              - id
+              - pointer
+              - is_default
+          description: "The settings whose fiscal treatment is uncertain (plan §3.9): show each with its warning."
+        pending_cockpit_cards:
+          type: array
+          items:
+            type: string
+            enum:
+              - activity
+              - rate
+              - contributions
+              - requirements
+              - year_to_date
+              - foreign_suppliers
+              - health
+          description: The forfettario dashboard cards still to complete, in display order.
+      required:
+        - object
+        - company
+        - livemode
+        - profile
+        - version
+        - updated
+        - uncertain_settings
+        - pending_cockpit_cards
+      description: "The fiscal profile of one mode: live is authoritative, test is a copy (SEC-02)."
+      examples:
+        - object: fiscal_profile
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+          livemode: false
+          profile:
+            segment: forfettario
+            legal_form: individual
+            tax_regime: RF19
+            activity_kind: professional
+            identity:
+              vat_number: "54670611992"
+              tax_code: XXXHWM91C55G273C
+              country: IT
+              name:
+                first_name: Giulia
+                last_name: Esempio
+            seat:
+              street: Via di Prova
+              street_number: "12"
+              postal_code: "00100"
+              city: Roma
+              province: RM
+              country: IT
+            contacts:
+              email: giulia@example.com
+            bank_accounts:
+              - iban: IT93J2243577693782611212114
+                default: true
+            social_security:
+              scheme: gestione_separata
+            forfettario:
+              inps_recharge:
+                enabled: true
+                rate: "4.00"
+              stamp_duty_policy: charge_customer
+              eu_services_nature: N2.2
+              recharge_in_social_security_base: false
+              c67_on_business_invoices: true
+              eu_services_reverse_charge_note: true
+          version: 1
+          updated: "2026-12-07T09:00:00.000Z"
+          uncertain_settings:
+            - id: U-05
+              pointer: /forfettario/eu_services_nature
+              value: N2.2
+              is_default: true
+            - id: U-19
+              pointer: /forfettario/recharge_in_social_security_base
+              value: false
+              is_default: true
+            - id: U-20
+              pointer: /forfettario/eu_services_reverse_charge_note
+              value: true
+              is_default: true
+            - id: U-23
+              pointer: /forfettario/c67_on_business_invoices
+              value: true
+              is_default: true
+            - id: U-22
+              pointer: /foreign_consumer_placeholder
+              is_default: false
+          pending_cockpit_cards:
+            - activity
+            - rate
+            - contributions
+            - requirements
+            - year_to_date
+            - foreign_suppliers
+            - health
     FatturapaIssue:
       type: object
       properties:
@@ -766,6 +1758,752 @@ components:
               accepted_version: "2026-12-07"
               accepted_at: "2026-12-07T10:15:00.000Z"
               up_to_date: true
+    CompanyCreateRequest:
+      oneOf:
+        - type: object
+          properties:
+            profile:
+              type: object
+              properties:
+                segment:
+                  type: string
+                  enum:
+                    - forfettario
+                    - ordinario
+                    - societa
+                legal_form:
+                  type: string
+                  enum:
+                    - individual
+                    - srl
+                    - srls
+                    - spa
+                    - sapa
+                    - snc
+                    - sas
+                    - cooperative
+                    - studio_associato
+                    - association
+                    - other_entity
+                tax_regime:
+                  type: string
+                  enum:
+                    - RF01
+                    - RF02
+                    - RF04
+                    - RF05
+                    - RF06
+                    - RF07
+                    - RF08
+                    - RF09
+                    - RF10
+                    - RF11
+                    - RF12
+                    - RF13
+                    - RF14
+                    - RF15
+                    - RF16
+                    - RF17
+                    - RF18
+                    - RF19
+                    - RF20
+                activity_kind:
+                  type: string
+                  enum:
+                    - professional
+                    - business
+                identity:
+                  type: object
+                  properties:
+                    vat_number:
+                      type: string
+                      description: Italian Partita IVA, 11 digits without the IT prefix.
+                      examples:
+                        - "12345678903"
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                      examples:
+                        - XXXBCD85T10H501M
+                    country:
+                      default: IT
+                      type: string
+                      const: IT
+                    name:
+                      type: object
+                      properties:
+                        denomination:
+                          type: string
+                          description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                        first_name:
+                          type: string
+                          description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+                        last_name:
+                          type: string
+                          description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+                        title:
+                          type: string
+                          description: "FatturaPA Titolo: at most 10 BasicLatin characters after sanitising."
+                      additionalProperties: false
+                      description: Either `denomination`, or `first_name` and `last_name` (with an optional `title`).
+                      oneOf:
+                        - required:
+                            - denomination
+                          not:
+                            anyOf:
+                              - required:
+                                  - first_name
+                              - required:
+                                  - last_name
+                              - required:
+                                  - title
+                        - required:
+                            - first_name
+                            - last_name
+                          not:
+                            required:
+                              - denomination
+                  required:
+                    - vat_number
+                    - tax_code
+                    - name
+                  additionalProperties: false
+                seat:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                      description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                    street_number:
+                      type: string
+                      description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                    postal_code:
+                      type: string
+                      pattern: ^\d{5}$
+                    city:
+                      type: string
+                      description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                    province:
+                      type: string
+                      description: Province code (sigla), two letters.
+                      examples:
+                        - RM
+                    country:
+                      default: IT
+                      type: string
+                      const: IT
+                  required:
+                    - street
+                    - postal_code
+                    - city
+                    - province
+                  additionalProperties: false
+                  description: Italian address.
+                rea:
+                  type: object
+                  properties:
+                    office:
+                      type: string
+                      description: Province of the REA office (Ufficio).
+                      examples:
+                        - RM
+                    number:
+                      type: string
+                      pattern: ^[\x20-\x7E]{1,20}$
+                    share_capital:
+                      type: string
+                      description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}\.\d{2}$
+                    sole_shareholder:
+                      type: string
+                      enum:
+                        - SU
+                        - SM
+                    liquidation_status:
+                      type: string
+                      enum:
+                        - LS
+                        - LN
+                  required:
+                    - office
+                    - number
+                    - liquidation_status
+                  additionalProperties: false
+                contacts:
+                  type: object
+                  properties:
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    pec:
+                      type: string
+                      description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                      examples:
+                        - fatture@pec.example.com
+                    phone:
+                      type: string
+                      description: Phone number, 5 to 12 characters (FatturaPA Telefono).
+                      examples:
+                        - "0612345678"
+                  required:
+                    - email
+                  additionalProperties: false
+                bank_accounts:
+                  default: []
+                  maxItems: 10
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      iban:
+                        type: string
+                        description: IBAN in electronic format (spaces are removed).
+                        examples:
+                          - IT60X0542811101000000123456
+                      bic:
+                        type: string
+                        description: BIC (SWIFT code).
+                        examples:
+                          - BPPIITRRXXX
+                      label:
+                        type: string
+                        minLength: 1
+                        maxLength: 80
+                      default:
+                        type: boolean
+                    required:
+                      - iban
+                      - default
+                    additionalProperties: false
+                social_security:
+                  type: object
+                  properties:
+                    scheme:
+                      type: string
+                      enum:
+                        - gestione_separata
+                        - cassa
+                        - artigiani_commercianti
+                        - unknown
+                    cassa:
+                      type: string
+                      enum:
+                        - TC01
+                        - TC02
+                        - TC03
+                        - TC04
+                        - TC05
+                        - TC06
+                        - TC07
+                        - TC08
+                        - TC09
+                        - TC10
+                        - TC11
+                        - TC12
+                        - TC13
+                        - TC14
+                        - TC15
+                        - TC16
+                        - TC17
+                        - TC18
+                        - TC19
+                        - TC20
+                        - TC21
+                        - TC22
+                  required:
+                    - scheme
+                  additionalProperties: false
+                forfettario:
+                  type: object
+                  properties:
+                    inps_recharge:
+                      type: object
+                      properties:
+                        enabled:
+                          type: boolean
+                          description: Rivalsa INPS 4% (Gestione separata only).
+                        rate:
+                          type: string
+                          const: "4.00"
+                      required:
+                        - enabled
+                      additionalProperties: false
+                    stamp_duty_policy:
+                      type: string
+                      enum:
+                        - charge_customer
+                        - absorb
+                    eu_services_nature:
+                      type: string
+                      enum:
+                        - N2.2
+                        - N2.1
+                    recharge_in_social_security_base:
+                      type: boolean
+                    c67_on_business_invoices:
+                      type: boolean
+                    eu_services_reverse_charge_note:
+                      type: boolean
+                    cassa:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - TC01
+                            - TC02
+                            - TC03
+                            - TC04
+                            - TC05
+                            - TC06
+                            - TC07
+                            - TC08
+                            - TC09
+                            - TC10
+                            - TC11
+                            - TC12
+                            - TC13
+                            - TC14
+                            - TC15
+                            - TC16
+                            - TC17
+                            - TC18
+                            - TC19
+                            - TC20
+                            - TC21
+                            - TC22
+                        rate:
+                          type: string
+                          description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                          examples:
+                            - "22.00"
+                          pattern: ^\d{1,3}\.\d{2}$
+                      required:
+                        - type
+                        - rate
+                      additionalProperties: false
+                  required:
+                    - inps_recharge
+                    - stamp_duty_policy
+                  additionalProperties: false
+                  description: "Forfettario settings: `inps_recharge.enabled` and `stamp_duty_policy` as Path F asks them; the [U] settings left out get OpenFatture's defaults, listed in `uncertain_settings`."
+                ordinario:
+                  type: object
+                  properties:
+                    vat_default_rate:
+                      type: string
+                      enum:
+                        - "22.00"
+                        - "10.00"
+                        - "5.00"
+                        - "4.00"
+                    esigibilita_default:
+                      type: string
+                      enum:
+                        - I
+                        - D
+                    withholding:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - RT01
+                            - RT02
+                        rate:
+                          type: string
+                          description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                          examples:
+                            - "22.00"
+                          pattern: ^\d{1,3}\.\d{2}$
+                        causale:
+                          type: string
+                          enum:
+                            - A
+                            - B
+                            - C
+                            - D
+                            - E
+                            - G
+                            - H
+                            - I
+                            - L
+                            - M
+                            - "N"
+                            - O
+                            - P
+                            - Q
+                            - R
+                            - S
+                            - T
+                            - U
+                            - V
+                            - W
+                            - X
+                            - "Y"
+                            - L1
+                            - M1
+                            - M2
+                            - O1
+                            - V1
+                            - ZO
+                      required:
+                        - type
+                        - rate
+                        - causale
+                      additionalProperties: false
+                    cassa:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                          enum:
+                            - TC01
+                            - TC02
+                            - TC03
+                            - TC04
+                            - TC05
+                            - TC06
+                            - TC07
+                            - TC08
+                            - TC09
+                            - TC10
+                            - TC11
+                            - TC12
+                            - TC13
+                            - TC14
+                            - TC15
+                            - TC16
+                            - TC17
+                            - TC18
+                            - TC19
+                            - TC20
+                            - TC21
+                            - TC22
+                        rate:
+                          type: string
+                          description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                          examples:
+                            - "22.00"
+                          pattern: ^\d{1,3}\.\d{2}$
+                        withholding_on_cassa:
+                          type: boolean
+                      required:
+                        - type
+                        - rate
+                        - withholding_on_cassa
+                      additionalProperties: false
+                    stamp_duty_policy:
+                      type: string
+                      enum:
+                        - charge_customer
+                        - absorb
+                  required:
+                    - vat_default_rate
+                    - esigibilita_default
+                  additionalProperties: false
+                foreign_consumer_placeholder:
+                  type: string
+                  description: "Placeholder IdCodice and CodiceFiscale for foreign consumers with no tax ID: 11 to 16 capital letters or digits (U-22)."
+                  examples:
+                    - "99999999999"
+                health_professional:
+                  type: boolean
+                approval_required:
+                  type: boolean
+                cockpit:
+                  type: object
+                  properties:
+                    ateco2025:
+                      maxItems: 20
+                      type: array
+                      items:
+                        type: string
+                        pattern: ^\d{2}\.\d{2}\.\d{2}$
+                    ateco2007_for_coefficient:
+                      maxItems: 20
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          code:
+                            type: string
+                            pattern: ^\d{2}\.\d{2}\.\d{2}$
+                          coefficient:
+                            type: string
+                            description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                            examples:
+                              - "22.00"
+                            pattern: ^\d{1,3}\.\d{2}$
+                          evidence:
+                            type: string
+                            enum:
+                              - unique
+                              - user_choice
+                        required:
+                          - code
+                          - coefficient
+                          - evidence
+                        additionalProperties: false
+                    start_date:
+                      type: string
+                      description: Calendar date YYYY-MM-DD in Europe/Rome.
+                      examples:
+                        - "2026-12-01"
+                      format: date
+                    startup_rate:
+                      type: string
+                      enum:
+                        - "5.00"
+                        - "15.00"
+                        - unknown
+                    startup_attestation:
+                      type: object
+                      properties:
+                        answers:
+                          type: object
+                          properties:
+                            no_activity_in_prior_three_years:
+                              type: boolean
+                            not_mere_continuation:
+                              type: boolean
+                            predecessor_revenue_within_limit:
+                              type: boolean
+                          required:
+                            - no_activity_in_prior_three_years
+                            - not_mere_continuation
+                            - predecessor_revenue_within_limit
+                          additionalProperties: false
+                      required:
+                        - answers
+                      additionalProperties: false
+                    gs_rate:
+                      type: string
+                      enum:
+                        - "24.00"
+                        - "26.07"
+                    cassa_contribution:
+                      type: object
+                      properties:
+                        rate:
+                          type: string
+                          description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                          examples:
+                            - "22.00"
+                          pattern: ^\d{1,3}\.\d{2}$
+                        updated_at:
+                          type: string
+                          description: Calendar date YYYY-MM-DD in Europe/Rome.
+                          examples:
+                            - "2026-12-01"
+                          format: date
+                      required:
+                        - rate
+                        - updated_at
+                      additionalProperties: false
+                    linked_parties:
+                      maxItems: 50
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          relation:
+                            type: string
+                            enum:
+                              - current_employer
+                              - former_employer
+                              - directed_company
+                              - controlled_company
+                          name:
+                            type: string
+                            minLength: 1
+                            maxLength: 200
+                          vat_number:
+                            type: string
+                            description: Italian Partita IVA, 11 digits without the IT prefix.
+                            examples:
+                              - "12345678903"
+                          tax_code:
+                            type: string
+                            description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                            examples:
+                              - XXXBCD85T10H501M
+                          customer:
+                            type: string
+                            pattern: ^cus_[0-9A-Za-z]{1,64}$
+                        required:
+                          - relation
+                          - name
+                        additionalProperties: false
+                    prior_collections_this_year:
+                      type: string
+                      description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}\.\d{2}$
+                    eligibility_flags:
+                      type: object
+                      properties:
+                        employment_income_over_cap:
+                          anyOf:
+                            - type: boolean
+                            - type: string
+                              const: unknown
+                        invoices_current_or_former_employer:
+                          anyOf:
+                            - type: boolean
+                            - type: string
+                              const: unknown
+                        holds_partnership_or_controlled_company:
+                          anyOf:
+                            - type: boolean
+                            - type: string
+                              const: unknown
+                        tax_resident_in_italy:
+                          anyOf:
+                            - type: boolean
+                            - type: string
+                              const: unknown
+                      additionalProperties: false
+                    foreign_suppliers:
+                      type: boolean
+                    vies_registered:
+                      anyOf:
+                        - type: boolean
+                        - type: string
+                          const: unknown
+                  additionalProperties: false
+              required:
+                - segment
+                - legal_form
+                - tax_regime
+                - activity_kind
+                - identity
+                - seat
+                - contacts
+              additionalProperties: false
+              description: "The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. The segment rules (RF19 for segment F, no VAT defaults) are checked as a whole."
+            sandbox_only:
+              type: boolean
+              const: false
+            next_invoice_number:
+              type: integer
+              minimum: 1
+              maximum: 999999999
+              description: The next invoice number of this year in the default series, for a business that already issued invoices this year. Default 1.
+            display_name:
+              type: string
+              minLength: 1
+              maxLength: 200
+              description: "The name shown in the app. Default: the denomination, or first and last name, of the profile."
+            account:
+              type: string
+              pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+              description: "The account the company joins: one where you hold an account role. Default: the account you own; without one, a new account is created with you as its owner (also when you only administer someone else's). Owning several, name one (`400 account_required`). An account key creates in its own account."
+            account_name:
+              type: string
+              minLength: 1
+              maxLength: 200
+              description: "The name of the account created with the company, when one is. Default: the company's display name."
+          required:
+            - profile
+          additionalProperties: false
+        - type: object
+          properties:
+            sandbox_only:
+              type: boolean
+              const: true
+              description: "A developer sandbox: test mode only, with a synthetic identity; it never goes live."
+            preset:
+              type: string
+              enum:
+                - forfettario_professional
+                - forfettario_trader
+                - srl
+                - rf01_professional
+              description: "The regime preset: `forfettario_professional` (Flat-rate professional), `forfettario_trader` (Flat-rate trader), `srl` (Limited company (SRL)), `rf01_professional` (Professional, standard regime)."
+            display_name:
+              type: string
+              minLength: 1
+              maxLength: 200
+              description: "The name shown in the app. Default: the denomination, or first and last name, of the profile."
+            account:
+              type: string
+              pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+              description: "The account the company joins: one where you hold an account role. Default: the account you own; without one, a new account is created with you as its owner (also when you only administer someone else's). Owning several, name one (`400 account_required`). An account key creates in its own account."
+            account_name:
+              type: string
+              minLength: 1
+              maxLength: 200
+              description: "The name of the account created with the company, when one is. Default: the company's display name."
+          required:
+            - sandbox_only
+            - preset
+          additionalProperties: false
+      description: A company with its fiscal profile (Paths F, O and S), or a developer sandbox from a preset (Path D).
+      examples:
+        - profile:
+            segment: forfettario
+            legal_form: individual
+            tax_regime: RF19
+            activity_kind: professional
+            identity:
+              vat_number: "54670611992"
+              tax_code: XXXHWM91C55G273C
+              country: IT
+              name:
+                first_name: Giulia
+                last_name: Esempio
+            seat:
+              street: Via di Prova
+              street_number: "12"
+              postal_code: "00100"
+              city: Roma
+              province: RM
+              country: IT
+            contacts:
+              email: giulia@example.com
+            bank_accounts:
+              - iban: IT93J2243577693782611212114
+                default: true
+            social_security:
+              scheme: gestione_separata
+            forfettario:
+              inps_recharge:
+                enabled: true
+              stamp_duty_policy: charge_customer
+          next_invoice_number: 7
+        - sandbox_only: true
+          preset: forfettario_professional
+    CompanyPatchRequest:
+      type: object
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The name shown in the app.
+      additionalProperties: false
+      description: Company settings to change (JSON Merge Patch).
+      examples:
+        - display_name: Studio Rossi
+    FiscalProfilePatchRequest:
+      type: object
+      propertyNames:
+        type: string
+      additionalProperties: {}
+      description: "A JSON Merge Patch (RFC 7396) of `profile`: members replace, `null` removes, arrays are replaced whole. The result must be a valid profile. A start-up attestation (`cockpit.startup_attestation`) carries only its answers."
+      examples:
+        - forfettario:
+            inps_recharge:
+              enabled: true
+          bank_accounts:
+            - iban: IT60X0542811101000000123456
+              default: true
     FatturapaValidateRequest:
       type: object
       properties:
@@ -2269,6 +4007,33 @@ components:
         type: string
         enum:
           - "1"
+    OpenFattureCompany:
+      name: OpenFatture-Company
+      in: header
+      required: false
+      description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+      schema:
+        type: string
+        pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: 'Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required with a live API key (`400 idempotency_key_required`).'
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    OpenFattureMode:
+      name: OpenFatture-Mode
+      in: header
+      required: false
+      description: "`test` or `live`. Required for sessions, with no default (`400 mode_required`); an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+      schema:
+        type: string
+        enum:
+          - test
+          - live
   headers:
     RequestId:
       description: The request ID (`req_…`); quote it to support. A problem generated by the API gateway itself (WAF block, throttle, unrouted path) carries the gateway request ID in `x-amzn-RequestId` and in `request_id` instead.
@@ -2295,6 +4060,20 @@ components:
       description: Sets the session cookie `__Host-of_rt` (encrypted; `HttpOnly; Secure; SameSite=Strict; Path=/`), or deletes it with an empty value and `Max-Age=0`.
       schema:
         type: string
+    Location:
+      description: The URL of the resource created (or replayed).
+      schema:
+        type: string
+    IdempotentReplayed:
+      description: "`true` when the response replays an earlier request with the same `Idempotency-Key`."
+      schema:
+        type: string
+        enum:
+          - "true"
+    Link:
+      description: The next page, as `<…>; rel="next"` (RFC 8288); absent on the last page.
+      schema:
+        type: string
 paths:
   /v1/me:
     get:
@@ -2302,11 +4081,14 @@ paths:
       summary: Retrieve the current credential
       tags:
         - Me
-      description: Returns who the request authenticates as. Use it to check a session token or an API key.
+      description: Returns who the request authenticates as, and for a session the accounts and companies the user belongs to, with their role (the account switcher). With none, the user has not created a company yet. An API key shows its account and, for a company key, its company. No company header is needed.
       security:
         - session: []
         - api_key: []
         - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Recupera la credenziale corrente
       x-openfatture-scopes: []
       responses:
         "200":
@@ -2865,12 +4647,503 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+  /v1/companies:
+    post:
+      operationId: createCompany
+      summary: Create a company
+      tags:
+        - Companies
+      description: "Creates a company in one transaction (§4.7): the account when you have none (you become its owner), the company, the live fiscal profile and its test copy, your memberships, the default numbering series `FV` and the test partition. Live starts `inactive`. A developer sandbox (`sandbox_only` with a `preset`) gets a synthetic identity and a test partition only. Sessions and account keys only: a real company needs a session or a live key, a sandbox a session or a test key. Send an `Idempotency-Key` (required with a live key): a retry with the same key and body answers `201` again with the same company and `Idempotent-Replayed: true`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyCreateRequest"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Crea un’azienda
+      x-openfatture-scopes:
+        - companies:write
+      responses:
+        "201":
+          description: "The company; on a retry with the same Idempotency-Key and body, the company created then, with `Idempotent-Replayed: true`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Company"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    get:
+      operationId: listCompanies
+      summary: List an account's companies
+      tags:
+        - Companies
+      description: "The companies of one account, oldest first: for a session, an account where you hold an account role (`account`, or your only one; none yet gives an empty list); for an account key, its own. Companies you reach only through a company membership are listed by `GET /v1/me`."
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: account
+          required: false
+          description: The account; default your only one.
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le aziende di un account
+      x-openfatture-scopes:
+        - companies:read
+      x-openfatture-default-sort: created asc
+      responses:
+        "200":
+          description: A page of companies.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanyList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/companies/{id}:
+    get:
+      operationId: retrieveCompany
+      summary: Retrieve a company
+      tags:
+        - Companies
+      description: A company you are a member of, or of an account where you hold an account role (or of your account key). Any other ID is not found.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The company ID (`cmp_…`).
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Recupera un’azienda
+      x-openfatture-scopes:
+        - company:read
+      responses:
+        "200":
+          description: The company.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Company"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    patch:
+      operationId: updateCompany
+      summary: Update a company
+      tags:
+        - Companies
+      description: "Changes company settings: owners and admins (account roles included), or keys with `company:write`. A test key changes only a sandbox. Live status, verification and the live adapter change through their own flows."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyPatchRequest"
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The company ID (`cmp_…`).
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Modifica un’azienda
+      x-openfatture-scopes:
+        - company:write
+      responses:
+        "200":
+          description: The company.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Company"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/company:
+    get:
+      operationId: retrieveCurrentCompany
+      summary: Retrieve the current company
+      tags:
+        - Companies
+      description: "The company the credential acts for: `OpenFatture-Company` (and, for a session, `OpenFatture-Mode`), or a company key's own company. The alias of `GET /v1/companies/{id}`."
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Recupera l’azienda corrente
+      x-openfatture-scopes:
+        - company:read
+      responses:
+        "200":
+          description: The company.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Company"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    patch:
+      operationId: updateCurrentCompany
+      summary: Update the current company
+      tags:
+        - Companies
+      description: The alias of `PATCH /v1/companies/{id}` for the company the credential acts for. Needs live credentials, except on a sandbox.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyPatchRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Modifica l’azienda corrente
+      x-openfatture-scopes:
+        - company:write
+      responses:
+        "200":
+          description: The company.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Company"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/company/profile:
+    get:
+      operationId: retrieveFiscalProfile
+      summary: Retrieve the fiscal profile
+      tags:
+        - Companies
+      description: The fiscal profile of one mode (`mode`, default the credential's), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`).
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - test
+              - live
+          in: query
+          name: mode
+          required: false
+          description: "The profile to address. Default: the credential's mode. Test credentials address only the test copy."
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Recupera il profilo fiscale
+      x-openfatture-scopes:
+        - company:read
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FiscalProfile"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    patch:
+      operationId: updateFiscalProfile
+      summary: Update the fiscal profile
+      tags:
+        - Companies
+      description: Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Send `application/json` or `application/merge-patch+json`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FiscalProfilePatchRequest"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/FiscalProfilePatchRequest"
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - test
+              - live
+          in: query
+          name: mode
+          required: false
+          description: "The profile to address. Default: the credential's mode. Test credentials address only the test copy."
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Modifica il profilo fiscale
+      x-openfatture-scopes:
+        - company:write
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FiscalProfile"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/company/profile/test/reset_from_live:
+    post:
+      operationId: resetTestProfileFromLive
+      summary: Reset the test profile from live
+      tags:
+        - Companies
+      description: "Replaces the test copy with the live profile. It reads live, so it needs live credentials (a live key, or a session with `OpenFatture-Mode: live`). Not on a sandbox, which has no live profile."
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Ripristina il profilo di test dal live
+      x-openfatture-scopes:
+        - company:write
+      responses:
+        "200":
+          description: The test profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FiscalProfile"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
 servers:
   - url: https://api.openfatture.com
     description: Hosted OpenFatture
 tags:
   - name: Me
-    description: The credential of a request.
+    description: The credential of a request, and the signed-in user's accounts and companies.
+  - name: Companies
+    description: "Accounts, companies and their fiscal profiles (one per mode: live is authoritative, test is a copy). Company-scoped routes need `OpenFatture-Company` and, for sessions, `OpenFatture-Mode`."
   - name: Meta
     description: "Reference data: code lists and fiscal rule packs. No credential is needed."
   - name: FatturaPA

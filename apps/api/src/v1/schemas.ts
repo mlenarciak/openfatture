@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { ACCOUNT_ROLES, COMPANY_ROLES } from '../repo/entities.js';
+import { ACCOUNT_ID, COMPANY_ID } from '../repo/ids.js';
 import { PROBLEM_CONTENT_TYPE, problemSchema } from './errors/problem.js';
 
 /** Bilingual text as code lists carry it. */
@@ -57,13 +59,31 @@ export const meSchema = z.object({
   credential: z.object({
     type: z.enum(['session', 'api_key']).describe('How the request authenticated.'),
     livemode: z.boolean().optional().describe('For API keys: true for an `of_live_` key, false for an `of_test_` key. A session has no mode of its own.'),
+    account: z.string().regex(ACCOUNT_ID).optional().describe('For API keys: the account the key belongs to.'),
+    company: z.string().regex(COMPANY_ID).nullable().optional().describe('For API keys: the company of a company key; null for an account key, which sends `OpenFatture-Company`.'),
   }),
   user: z.object({ subject: z.string().describe('The identity provider subject of the signed-in user.') }).nullable().describe('The signed-in user; null for API keys, which belong to a company or account.'),
   locale: z.enum(['en', 'it']).describe('The language negotiated from `Accept-Language`, used for problem messages.'),
+  memberships: z.object({
+    accounts: z.array(z.object({
+      id: z.string().regex(ACCOUNT_ID), name: z.string(), kind: z.enum(['standard', 'developer']).describe('`developer`: created with a developer sandbox (Path D).'),
+      role: z.enum(ACCOUNT_ROLES).describe('Account roles create companies and act as admin on every company of the account, except the owner\'s own actions.'),
+    })).describe('The accounts where the user holds an account role.'),
+    companies: z.array(z.object({
+      id: z.string().regex(COMPANY_ID).describe('Send it as `OpenFatture-Company`.'), account: z.string().regex(ACCOUNT_ID), display_name: z.string(), sandbox_only: z.boolean(),
+      live_status: z.enum(['inactive', 'pending_provider', 'active', 'suspended']), role: z.enum(COMPANY_ROLES),
+    })).describe('The companies the user is a member of. The companies of their accounts are listed by `GET /v1/companies`.'),
+  }).nullable().describe('For a session, the user\'s memberships; null for API keys.'),
 }).meta({
   id: 'Me',
   description: 'The credential of the request.',
-  examples: [{ object: 'me', credential: { type: 'session' }, user: { subject: '3f6c2a9e-0b1d-4c55-9a7e-2d8f1e4b6c0a' }, locale: 'it' }],
+  examples: [{
+    object: 'me', credential: { type: 'session' }, user: { subject: '3f6c2a9e-0b1d-4c55-9a7e-2d8f1e4b6c0a' }, locale: 'it',
+    memberships: {
+      accounts: [{ id: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', name: 'Studio Sintetico', kind: 'standard', role: 'account_owner' }],
+      companies: [{ id: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD', account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', display_name: 'Studio Sintetico', sandbox_only: false, live_status: 'inactive', role: 'owner' }],
+    },
+  }],
 });
 
 export const sessionSchema = z.object({

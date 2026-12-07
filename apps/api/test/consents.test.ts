@@ -104,7 +104,7 @@ describe('/v1/me/consents', () => {
   });
 
   it('is for signed-in people only: 401 without a token, 403 permission_denied for an API key', async () => {
-    const { app } = v1({ resolveApiKey: async () => ({ type: 'api_key', mode: 'test', keyId: 'key_01JF9B6Z3V8Q4W2N7R5T0YXKCD' }) });
+    const { app } = v1({ resolveApiKey: async () => ({ type: 'api_key', mode: 'test', keyId: 'key_01JF9B6Z3V8Q4W2N7R5T0YXKCD', account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', scopes: null, agent: false }) });
     expect((await app.inject({ url: '/v1/me/consents' })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/v1/me/consents', payload: CURRENT })).statusCode).toBe(401);
     const key = { authorization: `Bearer ${generateApiKey('test')}` };

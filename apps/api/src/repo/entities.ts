@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { companyFiscalProfileSchema } from '@openfatture/domain/profile';
 import type { Item } from '@openfatture/storage';
 import { keys } from './keys.js';
-import { ACCOUNT_ID, COMPANY_ID, sharedStamp, stampOf, type AccountScope, type TenantScope } from './scope.js';
+import { ACCOUNT_ID, COMPANY_ID, OBJECT_ID, sharedStamp, stampOf, type AccountScope, type TenantScope } from './scope.js';
 
 /** Attributes the storage layer owns: keys, index keys, `ttl` and the tenant stamp. */
 export const RESERVED_ATTRIBUTES = ['pk', 'sk', 'gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk', 'ttl', 'tenant'] as const;
@@ -51,6 +51,66 @@ export function entityOf<T>(schema: z.ZodType<T>, item: Item): T {
 }
 
 const mismatch = (what: string): never => { throw new Error(`The ${what} does not belong to the scope`); };
+
+// Roles (§5.2) and memberships (§4.5 AP15, AP16), PR-25.
+export const ACCOUNT_ROLES = ['account_owner', 'account_admin'] as const;
+export type AccountRole = typeof ACCOUNT_ROLES[number];
+export const COMPANY_ROLES = ['owner', 'admin', 'member', 'approver', 'accountant', 'viewer'] as const;
+export type CompanyRole = typeof COMPANY_ROLES[number];
+/** A Cognito `sub` (UUID) or an operator-assigned subject, as keys.ts accepts it. */
+const subject = z.string().regex(/^[0-9A-Za-z_-]{1,128}$/);
+
+/** `ACC#<acct>` / `MEMBER#<sub>` and `CMP#<cmp>` / `MEMBER#<sub>`: a member and their role, the item authorization reads. */
+export const accountMemberSchema = z.strictObject({ object: z.literal('account_member'), subject, role: z.enum(ACCOUNT_ROLES), created: timestamp });
+export const companyMemberSchema = z.strictObject({ object: z.literal('company_member'), subject, role: z.enum(COMPANY_ROLES), created: timestamp });
+/** `USER#<sub>` / `MEMBERSHIP#…`: the user's side of a membership, written in the same transaction (AP16), for `GET /v1/me`. */
+export const membershipSchema = z.strictObject({
+  object: z.literal('membership'), account: z.string().regex(ACCOUNT_ID), company: z.string().regex(COMPANY_ID).optional(),
+  role: z.enum([...ACCOUNT_ROLES, ...COMPANY_ROLES]), created: timestamp,
+}).refine(membership => (membership.company === undefined) === (ACCOUNT_ROLES as readonly string[]).includes(membership.role));
+export type Membership = z.output<typeof membershipSchema>;
+
+/** The items that make `sub` a member of the scope's account (`role` an account role) or company, both directions. */
+export function membershipItems(scope: AccountScope | TenantScope, sub: string, role: AccountRole | CompanyRole, created: string): [Item, Item] {
+  const company = 'company' in scope;
+  if (company !== (COMPANY_ROLES as readonly string[]).includes(role)) throw new Error('An account takes an account role, a company a company role');
+  const member = company
+    ? { ...keys.companyMember(scope, sub), tenant: sharedStamp(scope), ...companyMemberSchema.parse({ object: 'company_member', subject: sub, role, created }) }
+    : { ...keys.accountMember(scope, sub), tenant: { account: scope.account }, ...accountMemberSchema.parse({ object: 'account_member', subject: sub, role, created }) };
+  const mirror = membershipSchema.parse({ object: 'membership', account: scope.account, ...(company ? { company: scope.company } : {}), role, created });
+  return [member, { ...keys.membership(sub, scope), ...mirror }];
+}
+
+/** `ACC#<acct>` / `CMP#<cmp>`: the account owns the company (AP15). */
+export const accountCompanyItem = (scope: TenantScope, created: string): Item =>
+  ({ ...keys.accountCompany(scope, scope.company), tenant: { account: scope.account }, object: 'account_company', company: scope.company, created });
+
+/**
+ * The seed of a mode partition at company creation (§4.7): the default numbering series `FV` and its counter for the
+ * year, which starts at `next` (a mid-year switcher's next number, §2.1.2 Screen 2), and in test the sandbox clock.
+ * PR-37 owns the series resource; these items carry only what it reads.
+ */
+export function partitionSeed(scope: TenantScope, input: { series: string; year: number; next: number; created: string }): Item[] {
+  const { series, year, next, created } = input;
+  if (!Number.isSafeInteger(next) || next < 1) throw new RangeError('The next number is a positive integer');
+  const stamp = stampOf(scope);
+  return [
+    { ...keys.entity(scope, 'SER', series), tenant: stamp, object: 'numbering_series', id: series, code: 'FV', default: true, livemode: scope.mode === 'live', created, updated: created, version: 1 },
+    { ...keys.seriesCounter(scope, series, year), tenant: stamp, object: 'series_counter', series, year, next },
+    ...(scope.mode === 'test' ? [{ ...keys.sandboxClock(scope), tenant: stamp, object: 'sandbox_clock', offset_ms: 0, created }] : []),
+  ];
+}
+
+/**
+ * The `APIKEY#<sha256>` / `KEY` lookup item of an API key (§4.5 AP14), read before any scope exists. PR-29 issues keys
+ * and writes these items; a company key names its company, an account key only its account.
+ */
+export const apiKeyLookupSchema = z.strictObject({
+  object: z.literal('api_key_lookup'), key: z.string().regex(OBJECT_ID), account: z.string().regex(ACCOUNT_ID), company: z.string().regex(COMPANY_ID).optional(),
+  mode: z.enum(['test', 'live']), scopes: z.array(z.string().regex(/^[a-z_]+:(read|write|send)$/)).max(50).nullable(), agent: z.boolean(),
+  expires_at: timestamp.optional(), revoked_at: timestamp.optional(), created: timestamp,
+});
+export type ApiKeyLookup = z.output<typeof apiKeyLookupSchema>;
 
 export function accountItem(scope: AccountScope | TenantScope, account: z.input<typeof accountSchema>): Item {
   const parsed = accountSchema.parse(account);

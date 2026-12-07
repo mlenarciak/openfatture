@@ -51,6 +51,26 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Company required', it: 'Azienda obbligatoria' },
     detail: { en: 'Send the OpenFatture-Company header with the ID (cmp_…) of the company this request is for. There is no default company.', it: 'Invia l’intestazione OpenFatture-Company con l’ID (cmp_…) dell’azienda a cui si riferisce la richiesta. Non esiste un’azienda predefinita.' },
   },
+  mode_required: {
+    status: 400, retryable: false,
+    title: { en: 'Mode required', it: 'Modalità obbligatoria' },
+    detail: { en: 'Send the OpenFatture-Mode header, test or live, with every request about a company. There is no default mode.', it: 'Invia l’intestazione OpenFatture-Mode, test o live, con ogni richiesta che riguarda un’azienda. Non esiste una modalità predefinita.' },
+  },
+  mode_mismatch: {
+    status: 400, retryable: false,
+    title: { en: 'Mode mismatch', it: 'Modalità non corrispondente' },
+    detail: { en: 'An API key works in its own mode (of_test_… or of_live_…): send no OpenFatture-Mode header, or the key’s mode.', it: 'Una chiave API lavora nella propria modalità (of_test_… o of_live_…): non inviare l’intestazione OpenFatture-Mode, oppure invia la modalità della chiave.' },
+  },
+  account_required: {
+    status: 400, retryable: false,
+    title: { en: 'Account required', it: 'Account obbligatorio' },
+    detail: { en: 'You hold a role in several accounts: name the one this request is for with account (acct_…), in the body of POST /v1/companies or the query of GET /v1/companies.', it: 'Hai un ruolo in più account: indica quello della richiesta con account (acct_…), nel corpo di POST /v1/companies o nella query di GET /v1/companies.' },
+  },
+  idempotency_key_required: {
+    status: 400, retryable: false,
+    title: { en: 'Idempotency key required', it: 'Chiave di idempotenza obbligatoria' },
+    detail: { en: 'Send an Idempotency-Key header (1 to 255 characters) with this request in live mode, and reuse it when you retry.', it: 'Invia un’intestazione Idempotency-Key (da 1 a 255 caratteri) con questa richiesta in modalità live, e riusala se ripeti la richiesta.' },
+  },
   sign_in_code_invalid: {
     status: 400, retryable: false,
     title: { en: 'Invalid authorization code', it: 'Codice di autorizzazione non valido' },
@@ -96,6 +116,21 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Live mode not activated', it: 'Modalità live non attivata' },
     detail: { en: 'This company has not activated live mode yet. Use test mode, or complete the live activation first.', it: 'Questa azienda non ha ancora attivato la modalità live. Usa la modalità test oppure completa prima l’attivazione live.' },
   },
+  company_mismatch: {
+    status: 403, retryable: false,
+    title: { en: 'Company mismatch', it: 'Azienda non corrispondente' },
+    detail: { en: 'This API key belongs to a different company from the one named in OpenFatture-Company. Send no header, or the key’s own company ID.', it: 'Questa chiave API appartiene a un’azienda diversa da quella indicata in OpenFatture-Company. Non inviare l’intestazione, oppure indica l’azienda della chiave.' },
+  },
+  live_credentials_required: {
+    status: 403, retryable: false,
+    title: { en: 'Live credentials required', it: 'Credenziali live necessarie' },
+    detail: { en: 'Test credentials never read or change live data, such as the live fiscal profile. Use a live API key, or a session with OpenFatture-Mode: live.', it: 'Le credenziali di test non leggono né modificano mai i dati live, come il profilo fiscale live. Usa una chiave API live, oppure una sessione con OpenFatture-Mode: live.' },
+  },
+  sandbox_only: {
+    status: 403, retryable: false,
+    title: { en: 'Test mode only', it: 'Solo modalità test' },
+    detail: { en: 'This company is a developer sandbox: it has test mode only and never goes live. Use test mode, or create a real company to go live.', it: 'Questa azienda è una sandbox per sviluppatori: ha solo la modalità test e non va mai in live. Usa la modalità test, oppure crea un’azienda reale per andare in live.' },
+  },
   request_blocked: {
     status: 403, retryable: true,
     title: { en: 'Request blocked', it: 'Richiesta bloccata' },
@@ -121,6 +156,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
   },
+  concurrent_modification: {
+    status: 409, retryable: true,
+    title: { en: 'Changed at the same time', it: 'Modificato nello stesso momento' },
+    detail: { en: 'Another request changed this resource at the same time. Read it again and retry.', it: 'Un’altra richiesta ha modificato questa risorsa nello stesso momento. Rileggila e riprova.' },
+  },
   unsupported_media_type: {
     status: 415, retryable: false,
     title: { en: 'Unsupported media type', it: 'Tipo di contenuto non supportato' },
@@ -130,6 +170,11 @@ export const PROBLEM_CATALOG = {
     status: 422, retryable: false,
     title: { en: 'Validation failed', it: 'Validazione non superata' },
     detail: { en: 'Some fields of the request body are not valid; they are listed in errors.', it: 'Alcuni campi del corpo della richiesta non sono validi; sono elencati in errors.' },
+  },
+  idempotency_key_reused: {
+    status: 422, retryable: false,
+    title: { en: 'Idempotency key reused', it: 'Chiave di idempotenza già usata' },
+    detail: { en: 'This Idempotency-Key was used with a different request body. Use a new key for a new request.', it: 'Questa Idempotency-Key è stata usata con un corpo della richiesta diverso. Usa una nuova chiave per una nuova richiesta.' },
   },
   rate_limited: {
     status: 429, retryable: true,
