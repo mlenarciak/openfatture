@@ -217,7 +217,7 @@ A refusal is `[<code>] <text>`, with the text in the language of the `locale` at
 
 - `AdminCreateUser` (an AWS administrator) passes without a code.
 - A use is consumed as soon as the trigger passes, even if the user never confirms the email. Issue codes with the number of uses you mean to hand out, and create a new code when one is lost this way.
-- A sign-up takes its use once. The code item records the Cognito user names (generated IDs, never addresses) that took a use, so a retried trigger call is recognised instead of taking a second use or refusing the user. Cognito retries a slow trigger, and the SDK retries a lost answer.
+- A sign-up takes its use once. The code item records the Cognito user names (generated IDs, never addresses) that took a use, so a retried trigger call is recognised instead of taking a second use or refusing the user. Cognito retries a slow trigger, and the SDK retries a stalled call (1.5 s, once). A new `SignUp` call after an error is a new sign-up with a new user name, and takes a new use.
 
 **Context** (the production profile sets `signupGate`; the other keys keep their defaults):
 
@@ -243,25 +243,25 @@ npm run deploy:prod -- deploy --owner-approved <sha256 of diff.txt>
 
 - **Service-linked role.** The first `DEVELOPER` email configuration makes Cognito create the service-linked role `AWSServiceRoleForAmazonCognitoIdpEmailService` with the deploying credentials.
 - **Identity rolls back after the pool was created.** CloudFormation keeps the empty pool (`Retain`). Turn its deletion protection off in the Cognito console and delete it, then plan again. `aws cognito-idp list-user-pools --max-results 60 --region eu-south-1` shows it as `openfatture-prod-users-v2`.
-- **App rolls back with `WAFUnavailableEntityException`.** A new web ACL takes up to a few minutes to reach Cognito; the pool association waits for the REST association, but a first deploy can still be too early. Wait a few minutes, plan again and redeploy.
+- **App rolls back with `WAFUnavailableEntityException`.** A new web ACL takes up to a few minutes to reach Cognito. The pool association waits for the REST association and for the DNS-validated API domain, which takes minutes on a first deploy. A rollback deletes the new ACL, so plan again and redeploy: the next attempt waits the same way.
 - **Fresh environment** (a rebuild, or the move of D-01): deploy Identity with `identityPool: false` in its profile first and wait for `mail:check`. Then remove the key and deploy Identity and App again.
 - **Rollback.** With 0 users, rolling back the pool itself is trivial.
 
 **Checks after the deploy (owner, real mail).** Use an address you own and a code from [Invite codes](#invite-codes). Type secrets at a prompt (`read -rs`), never on the command line, and revoke the code afterwards.
 
 ```sh
-read -rs PASSWORD; read -rs CODE                       # 12+ characters; the invite code
+read -rsp 'Password (12+ characters): ' PASSWORD; echo; read -rsp 'Invite code: ' CODE; echo
 aws cognito-idp sign-up --region eu-south-1 --client-id <WebClientV2Id> --username Test.User@<your domain> --password "$PASSWORD" \
-  --user-attributes Name=email,Value=Test.User@<your domain> Name=locale,Value=it --client-metadata invite_code="$CODE"
+  --user-attributes Name=email,Value=Test.User@<your domain> Name=locale,Value=it --client-metadata "$(jq -nc --arg c "$CODE" '{invite_code: $c}')"
 aws cognito-idp confirm-sign-up --region eu-south-1 --client-id <WebClientV2Id> --username test.user@<your domain> --confirmation-code <emailed code>
 aws cognito-idp initiate-auth --region eu-south-1 --client-id <WebClientV2Id> --auth-flow USER_AUTH \
-  --auth-parameters USERNAME=test.user@<your domain>,PREFERRED_CHALLENGE=PASSWORD,PASSWORD="$PASSWORD"
+  --auth-parameters "$(jq -nc --arg p "$PASSWORD" '{USERNAME: "test.user@<your domain>", PREFERRED_CHALLENGE: "PASSWORD", PASSWORD: $p}')"
 ```
 
 - The verification email arrives in Italian from `no-reply@openfatture.com`, with `dkim=pass` in `Authentication-Results`.
 - `invite-codes status` shows one use fewer.
 - `initiate-auth` with the lower-case address returns an `AuthenticationResult`. Its access token has no `openid` scope, so `curl -H "Authorization: Bearer <AccessToken>" https://api.openfatture.com/v1/me` answers `401` `invalid_token`, which shows that `/v1` checks the scope. The positive check arrives with PR-19's code flow.
-- The same `sign-up` without `--client-metadata` fails with `[invite_required]`; with a disposable domain such as `mailinator.com` it fails with `[email_disposable]`.
+- A `sign-up` with a new address (a `+` alias of yours; the confirmed one would only answer `UsernameExistsException`) and without `--client-metadata` fails with `[invite_required]`; with a disposable domain such as `mailinator.com` it fails with `[email_disposable]`.
 
 Record the results in the PR, never the address or the code. Delete the test user with `aws cognito-idp admin-delete-user` when you are done.
 
@@ -312,7 +312,7 @@ Caratteristiche del pool:
 
 **App.** Associa al pool la stessa ACL WAF `edge`: 100 richieste per IP ogni 5 minuti verso Cognito, riconosciute dall'intestazione `x-amzn-cognito-client-id`, dall'host `*.amazoncognito.com` o da `X-Amz-Target`. Passa inoltre all'API `COGNITO_V2_USER_POOL_ID` e `COGNITO_V2_CLIENT_ID`, quindi `/v1` accetta solo i token di accesso di UsersV2. Il preflight tratta associazione, ACL e queste variabili come impostazioni Cognito: le cambia solo il titolare.
 
-**Registrazione su invito.** Il trigger di pre-registrazione accetta una registrazione solo con un codice d'invito nella richiesta `SignUp`: in `ClientMetadata` (o `ValidationData`), chiave `invite_code`. Consuma un utilizzo con un aggiornamento condizionale di `INVCODE#<sha256>`, una sola volta per registrazione: se Cognito o l'SDK ripetono la chiamata, il trigger la riconosce. Il login gestito non può trasportare il codice, quindi la pagina di registrazione della SPA (PR-30) lo raccoglie e chiama `SignUp`.
+**Registrazione su invito.** Il trigger di pre-registrazione accetta una registrazione solo con un codice d'invito nella richiesta `SignUp`: in `ClientMetadata` (o `ValidationData`), chiave `invite_code`. Consuma un utilizzo con un aggiornamento condizionale di `INVCODE#<sha256>`, una sola volta per registrazione: se Cognito o l'SDK ripetono la chiamata, il trigger la riconosce. Una nuova chiamata `SignUp` dopo un errore è una nuova registrazione e consuma un nuovo utilizzo. Il login gestito non può trasportare il codice, quindi la pagina di registrazione della SPA (PR-30) lo raccoglie e chiama `SignUp`.
 
 Cognito risponde con `UserLambdaValidationException` e il messaggio `PreSignUp failed with error [<codice>] <testo>.`. Il client ricava il codice con `/\[([a-z_]+)\]/` e mostra un testo suo. Il testo del trigger è nella lingua dell'utente, o in entrambe se è ignota. I codici sono:
 - `invite_required`: manca il codice;
@@ -330,7 +330,7 @@ Un utilizzo si consuma anche se l'utente non conferma poi l'email: in quel caso 
 **Se un deploy fallisce:**
 - **Ruolo collegato al servizio.** La prima configurazione email `DEVELOPER` fa creare a Cognito il ruolo `AWSServiceRoleForAmazonCognitoIdpEmailService`.
 - **Pool rimasto dopo un aggiornamento fallito di Identity.** Il pool vuoto resta: disattiva la protezione dalla cancellazione dalla console Cognito, eliminalo e rifai il *plan*.
-- **App annullato con `WAFUnavailableEntityException`.** Attendi qualche minuto, rifai il *plan* e il deploy.
+- **App annullato con `WAFUnavailableEntityException`.** Una nuova ACL impiega qualche minuto a raggiungere Cognito; l'associazione del pool attende quella dell'API REST e il dominio dell'API validato via DNS. Il rollback elimina la nuova ACL: rifai il *plan* e il deploy, che attenderà allo stesso modo.
 - **Ambiente nuovo.** Il primo deploy di Identity usa `identityPool: false`. Attendi che `npm run mail:check` esca con 0, poi togli la chiave e rifai il deploy di Identity e App.
 
 **Chiavi di contesto.**
@@ -338,12 +338,12 @@ Un utilizzo si consuma anche se l'utente non conferma poi l'email: in quel caso 
 - `authDomainPrefix`: `openfatture`, con ripiego `openfatture-login`.
 - `identityPool`.
 
-**Verifiche dopo il deploy.** Il titolare le esegue con i comandi `sign-up`, `confirm-sign-up` e `initiate-auth` riportati sopra, digitando password e codice a un prompt (`read -rs`). Si aspetta:
+**Verifiche dopo il deploy.** Il titolare le esegue con i comandi `sign-up`, `confirm-sign-up` e `initiate-auth` riportati sopra, digitando password e codice a un prompt (`read -rsp`) e passandoli come JSON con `jq`. Si aspetta:
 - un'email di verifica in italiano da `no-reply@openfatture.com` con `dkim=pass`;
 - un utilizzo in meno sul codice;
 - l'accesso con l'indirizzo in minuscolo;
 - `401 invalid_token` su `/v1/me` con quel token, perché non ha lo scope `openid`;
-- `[invite_required]` senza codice e `[email_disposable]` con un dominio temporaneo.
+- con un nuovo indirizzo (un tuo alias `+`), `[invite_required]` senza codice e `[email_disposable]` con un dominio temporaneo.
 
 Nella PR si registra l'esito, mai l'indirizzo o il codice. Alla fine si revoca il codice e si elimina l'utente di prova.
 

@@ -1167,7 +1167,7 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
 | File-name guard | `FNAME#<prefix>#<5 chars>` | `USED` | Random allocation (FISC-11) |
 | Rate buckets | `RATE#<bucket>` | `STATE` | |
 | Provider token | `PTOK#<provider>#<env>#<user>` | `TOKEN` | KMS ciphertext + lease |
-| Invite codes (sign-up gate) | `INVCODE#<sha256>` | `CODE` | uses left, expiry |
+| Invite codes (sign-up gate) | `INVCODE#<sha256>` | `CODE` | uses left, expiry, `ttl` (expiry + 30 days), label, created/last-used/revoked times, `consumers` (the Cognito user names that took a use: generated IDs, kept until the TTL; PR-15) |
 | Negative key cache | (in-memory only) | — | 60 s per container |
 
 - **TTL** attribute `ttl`. **Streams** `NEW_IMAGE` (PR-14).

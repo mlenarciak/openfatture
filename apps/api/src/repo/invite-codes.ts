@@ -69,10 +69,13 @@ export function consumeInviteCodeUpdate(hash: string, now: Date, consumer: strin
 }
 
 /**
- * The decrement against the Ledger; the trigger's role may update `INVCODE#` items only (infra/src/identity-stack.ts).
- * Short timeouts and one retry keep the call inside Cognito's 5-second trigger limit.
+ * Short timeouts and one retry keep the call inside Cognito's 5-second trigger limit. `throwOnRequestTimeout`: without
+ * it the SDK only logs a stalled request and never retries it.
  */
-export function dynamoInviteCodes(tableName: string, client: Pick<DynamoDBClient, 'send'> = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 1000, requestTimeout: 1500 } })) {
+export const INVITE_CODE_CLIENT_CONFIG = { maxAttempts: 2, requestHandler: { connectionTimeout: 1000, requestTimeout: 1500, throwOnRequestTimeout: true } } as const;
+
+/** The decrement against the Ledger; the trigger's role may update `INVCODE#` items only (infra/src/identity-stack.ts). */
+export function dynamoInviteCodes(tableName: string, client: Pick<DynamoDBClient, 'send'> = new DynamoDBClient(INVITE_CODE_CLIENT_CONFIG)) {
   return async (hash: string, now: Date, consumer: string): Promise<boolean> => {
     try {
       await client.send(new UpdateItemCommand({ TableName: tableName, ...consumeInviteCodeUpdate(hash, now, consumer) }));

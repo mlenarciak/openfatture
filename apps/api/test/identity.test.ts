@@ -6,7 +6,7 @@ import disposableDomains from '../src/identity/disposable-domains.json';
 import { generateInviteCode, INVITE_CODE_ALPHABET, inviteCodeHash, normaliseInviteCode } from '../src/identity/invite-codes.js';
 import { EMAILS, MESSAGE_LOCALES, normaliseLocale, rejectionCode, rejectionMessage, SIGN_UP_REJECTIONS } from '../src/identity/messages.js';
 import { isDisposableDomain, noActivationLinks, preSignUp, signUpGate, SignUpRejected, type PreSignUpDeps } from '../src/identity/pre-sign-up.js';
-import { consumeInviteCodeUpdate, dynamoInviteCodes, inviteCodeItem, inviteCodeKey } from '../src/repo/invite-codes.js';
+import { consumeInviteCodeUpdate, dynamoInviteCodes, INVITE_CODE_CLIENT_CONFIG, inviteCodeItem, inviteCodeKey } from '../src/repo/invite-codes.js';
 
 // Synthetic addresses on reserved (example.*) and listed disposable domains only.
 const NOW = new Date('2026-12-07T10:00:00Z');
@@ -90,6 +90,8 @@ describe('invite codes', () => {
     await expect(consume('ab'.repeat(32), NOW, USER), 'used up by someone else').resolves.toBe(false);
     await expect(consume('ab'.repeat(32), NOW, USER), 'this sign-up already took its use').resolves.toBe(true);
     await expect(consume('ab'.repeat(32), NOW, USER)).rejects.toThrow('throttled');
+    // A stalled request fails and is retried once, inside Cognito's 5 s: (1 s connect + 1.5 s answer) × 2.
+    expect(INVITE_CODE_CLIENT_CONFIG).toEqual({ maxAttempts: 2, requestHandler: { connectionTimeout: 1000, requestTimeout: 1500, throwOnRequestTimeout: true } });
   });
 });
 
