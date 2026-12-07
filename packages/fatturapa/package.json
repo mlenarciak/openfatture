@@ -16,6 +16,7 @@
     "./filename": "./src/filename.ts",
     "./references": "./src/references.ts",
     "./rules": "./src/rules.ts",
+    "./sdi-codes": "./src/sdi-codes.ts",
     "./xml": "./src/xml.ts",
     "./references/*": "./references/*",
     "./catalogue/sdi-rules.json": "./catalogue/sdi-rules.json"

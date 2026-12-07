@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CATALOGUE_FILE, renderCatalogue } from '../scripts/gen-catalogue.js';
-import { RENDER_ISSUES, SDI_RULES, sdiRule } from '../src/index.js';
+import { isSdiErrorCode, RENDER_ISSUES, RULE_SOURCES, SDI_ERROR_CODES, SDI_RULES, sdiErrorCode, sdiRule } from '../src/index.js';
 
 describe('the SdI rule catalogue (docs: one page per rejection code, PR-12 and PR-60)', () => {
   it('is committed up to date (npm run catalogue:gen -w @openfatture/fatturapa)', () => {
@@ -39,5 +39,17 @@ describe('the SdI rule catalogue (docs: one page per rejection code, PR-12 and P
     const tolerances = SDI_RULES.filter(rule => rule.tolerance);
     expect(tolerances.map(rule => rule.code)).toEqual(['00421', '00422', '00423']);
     for (const rule of tolerances) expect(rule.tolerance!.it, rule.code).not.toBe(rule.tolerance!.en);
+  });
+
+  it('lists every SdI error code with SdI\'s own description, the checked ones included', () => {
+    const codes = SDI_ERROR_CODES.map(entry => entry.code);
+    expect(codes).toEqual([...codes].sort());
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const rule of SDI_RULES) expect(isSdiErrorCode(rule.code), rule.code).toBe(true);
+    for (const entry of SDI_ERROR_CODES) expect(entry.description.length, entry.code).toBeGreaterThan(10);
+    expect(sdiErrorCode('00423').description).toBe('2.2.1.11 <PrezzoTotale> non calcolato secondo le regole definite nelle specifiche tecniche');
+    expect(sdiErrorCode('00311').source_url).toBe(RULE_SOURCES.elenco_controlli);
+    expect(isSdiErrorCode('99999')).toBe(false);
+    expect(() => sdiErrorCode('99999')).toThrow(RangeError);
   });
 });

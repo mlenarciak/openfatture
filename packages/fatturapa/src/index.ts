@@ -11,6 +11,7 @@ export * from './transmission-profile.js';
 export * from './filename.js';
 export * from './schema-select.js';
 export * from './rules.js';
+export * from './sdi-codes.js';
 export * from './validate-xsd.js';
 export * from './validate-l1.js';
 export * from './validate.js';
