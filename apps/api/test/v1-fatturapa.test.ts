@@ -252,6 +252,15 @@ describe('POST /v1/fatturapa/render', () => {
     const foreign = problem(await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice: { ...invoice, customer: { type: 'foreign_individual', first_name: 'John', last_name: 'Doe', country: 'US', address: { street: '1 Main St', postal_code: '10001', city: 'New York', country: 'US' } } } }), 'validation_failed');
     expect(foreign.errors).toEqual([expect.objectContaining({ code: 'customer.foreign_consumer_placeholder_missing', detail: expect.stringContaining('give `/invoice/customer/tax_id`') })]);
     for (const item of [...foreign.errors!, ...Object.values(eu)]) expect(JSON.stringify(item)).not.toMatch(/company settings/);
+    // A register item stays one: on a credit note, U-14 is not chosen by the stamp-duty override.
+    const credit = { ...invoice, type: 'credit_note', related_document: { number: '1', date: '2026-12-01' }, lines: [{ description: 'Corso', unit_price: '100.00', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10 DPR 633/72' } }] };
+    for (const overrides of [undefined, { stamp_duty: { charge_customer: true } }]) {
+      expect((await uncertain({ issuer: 'srl', invoice: { ...credit, ...(overrides ? { overrides } : {}) } }))['U-14']).toMatchObject({ pointer: '', message: expect.stringContaining('this route always applies it') });
+    }
+    const professional = createPresetProfile('rf01_professional');
+    const { withholding: _withholding, ...ordinario } = professional.ordinario!;
+    const unwithheld = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: { ...professional, ordinario }, invoice })).json());
+    expect(unwithheld.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'withholding.not_configured', message: expect.stringContaining('`/invoice/overrides/withholding`') })]));
     const italian = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice }, { ...SESSION, 'accept-language': 'it' })).json()).warnings.find(item => item.uncertainty === 'U-06');
     expect(italian?.message).toContain('questa rotta lo applica sempre');
   });

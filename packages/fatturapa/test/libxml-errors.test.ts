@@ -68,6 +68,11 @@ describe('redactXsdMessage', () => {
     }
   });
 
+  it('keeps the schema\'s own text: the values of an enumeration (round 5)', async () => {
+    const [result] = await validateXsdAll(golden.replace(/<TipoDocumento>TD\d\d<\/TipoDocumento>/, '<TipoDocumento>TD99</TipoDocumento>'), ['fatturapa-1.2.4']);
+    expect(result!.issues[0]!.message).toMatch(/is not an element of the set \{'TD01', 'TD02'/);
+  });
+
   it('drops document text from xsi:type and parser messages too (round 2)', async () => {
     const withType = golden.replace(/<Denominazione>/, '<Denominazione xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="MARIO-ROSSI-SECRET">');
     const entity = golden.replace(/<Denominazione>[^<]*<\/Denominazione>/, `<Denominazione>Mario &RossiSECRET${'Q'.repeat(30_000)}; Srl</Denominazione>`);

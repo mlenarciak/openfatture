@@ -412,10 +412,10 @@ components:
           exclusiveMinimum: 0
           maximum: 9007199254740991
         pointer:
-          description: "On a render: JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one."
+          description: "On a render: the JSON Pointer of the request field that gives the element; empty when no request field does. Absent for a file-level issue."
           type: string
         invoice_pointer:
-          description: "On a render: For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there."
+          description: "On a render: for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there."
           type: string
         source_url:
           type: string
@@ -569,7 +569,7 @@ components:
                 type: string
                 description: JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one.
               invoice_pointer:
-                description: "For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there."
+                description: Present for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there.
                 type: string
               uncertainty:
                 description: The item of the uncertainty register (`U-05`, …) the warning depends on, to confirm with the commercialista. A `fiscal.uncertain_default` message names it and says where the request can choose the value.
@@ -596,9 +596,9 @@ components:
             properties:
               pointer:
                 type: string
-                description: JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one.
+                description: JSON Pointer of the request field that gives the element; empty when no request field does.
               invoice_pointer:
-                description: "For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there."
+                description: Present for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there.
                 type: string
               fatturapa_path:
                 type: string
@@ -641,13 +641,23 @@ components:
                 valid: true
             issues: []
             issues_truncated: false
-            file_bytes: 2981
+            file_bytes: 4002
           warnings:
+            - code: fiscal.uncertain_default
+              pointer: ""
+              invoice_pointer: /social_security/0/encoding
+              uncertainty: U-06
+              message: "A fiscal choice to confirm with the commercialista (U-06: Encoding of the 4% INPS recharge: TC22 cassa block or a line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
             - code: fiscal.uncertain_default
               pointer: /issuer
               invoice_pointer: /social_security/0/base
               uncertainty: U-19
               message: "A fiscal choice to confirm with the commercialista (U-19: Is the recharged stamp duty part of the recharge or cassa base?): OpenFatture used a conservative default, as it always does for a developer preset; to choose another value, send a full issuer profile with `/issuer/forfettario/recharge_in_social_security_base`."
+            - code: fiscal.uncertain_default
+              pointer: ""
+              invoice_pointer: /lines/1/vat/nature
+              uncertainty: U-02
+              message: "A fiscal choice to confirm with the commercialista (U-02: Natura of the stamp-duty recharge line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
           changes: []
     FatturapaValidateRequest:
       type: object

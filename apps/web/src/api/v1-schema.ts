@@ -216,7 +216,7 @@ export type components = {
             fatturapa_path?: string;
             /** @description How to fix it. */
             hint: string;
-            /** @description On a render: For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there. */
+            /** @description On a render: for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there. */
             invoice_pointer?: string;
             /**
              * @description `L0` the file and the XSD, `L1` the SdI-equivalent content checks, `L2` the identifier checksums.
@@ -231,7 +231,7 @@ export type components = {
             params?: {
                 [key: string]: unknown;
             };
-            /** @description On a render: JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one. */
+            /** @description On a render: the JSON Pointer of the request field that gives the element; empty when no request field does. Absent for a file-level issue. */
             pointer?: string;
             /** @description The SdI error code (`00200`, `00423`, …) SdI would answer with. */
             sdi_code: string;
@@ -263,15 +263,29 @@ export type components = {
          *         ],
          *         "issues": [],
          *         "issues_truncated": false,
-         *         "file_bytes": 2981
+         *         "file_bytes": 4002
          *       },
          *       "warnings": [
+         *         {
+         *           "code": "fiscal.uncertain_default",
+         *           "pointer": "",
+         *           "invoice_pointer": "/social_security/0/encoding",
+         *           "uncertainty": "U-06",
+         *           "message": "A fiscal choice to confirm with the commercialista (U-06: Encoding of the 4% INPS recharge: TC22 cassa block or a line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
+         *         },
          *         {
          *           "code": "fiscal.uncertain_default",
          *           "pointer": "/issuer",
          *           "invoice_pointer": "/social_security/0/base",
          *           "uncertainty": "U-19",
          *           "message": "A fiscal choice to confirm with the commercialista (U-19: Is the recharged stamp duty part of the recharge or cassa base?): OpenFatture used a conservative default, as it always does for a developer preset; to choose another value, send a full issuer profile with `/issuer/forfettario/recharge_in_social_security_base`."
+         *         },
+         *         {
+         *           "code": "fiscal.uncertain_default",
+         *           "pointer": "",
+         *           "invoice_pointer": "/lines/1/vat/nature",
+         *           "uncertainty": "U-02",
+         *           "message": "A fiscal choice to confirm with the commercialista (U-02: Natura of the stamp-duty recharge line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
          *         }
          *       ],
          *       "changes": []
@@ -281,10 +295,10 @@ export type components = {
             /** @description What the sanitiser changed to fit the FatturaPA character set: `’` to `'`, `€` to `EUR`, `–` to `-`. A change in a note points at the note and at `Causale`. */
             changes: {
                 fatturapa_path: string;
-                /** @description For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there. */
+                /** @description Present for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there. */
                 invoice_pointer?: string;
                 original: string;
-                /** @description JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one. */
+                /** @description JSON Pointer of the request field that gives the element; empty when no request field does. */
                 pointer: string;
                 reason: string;
                 replacement: string;
@@ -297,7 +311,7 @@ export type components = {
             warnings: {
                 code: string;
                 fatturapa_path?: string;
-                /** @description For an element of the invoice the request derives (the domain model the renderer reads; not returned): its JSON Pointer there. */
+                /** @description Present for an element of the invoice the request derives (the domain model the renderer reads; not returned), its JSON Pointer there. */
                 invoice_pointer?: string;
                 message: string;
                 /** @description JSON Pointer of the request field that gives the element; empty when no request field does. A `fiscal.uncertain_default` points at the field that chooses the value, when the request has one. */

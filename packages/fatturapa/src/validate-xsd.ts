@@ -97,7 +97,8 @@ const capped = (path: string) => {
 export function redactXsdMessage(message: string): string {
   const redacted = message
     // A namespace URI is the document's text too, unless it is one of the format's own.
-    .replace(/\{([^}]*)\}/g, (whole, uri: string) => (KNOWN_NAMESPACES.has(uri) ? whole : '{…}'))
+    // Only in a name ('{uri}Local'): an enumeration set or a pattern quantifier is the schema's text and stays.
+    .replace(/\{([^}]*)\}(?=[A-Za-z_][\w.-]*(?:'|[\s,)]|$))/g, (whole, uri: string) => (KNOWN_NAMESPACES.has(uri) ? whole : '{…}'))
     // No FatturaPA name is this long: such a name is made of the document's text.
     .replace(/(Element|attribute) '[^']{65,}(?:'|$)/g, "$1 '(name removed)'")
     .replace(/The value '[\s\S]*' (is not accepted by the pattern|has a length of|is not an element of the set|is less than|is greater than|has more digits|has more fractional digits)/, 'The value $1')

@@ -304,8 +304,8 @@ const mayBeWorkerRole = (role: unknown, isWorkerRole: (ref: string) => boolean =
   return ref !== undefined ? isWorkerRole(ref) : mentionsWorker(role, names) || (typeof role !== 'string' && !imported(role));
 };
 /** The worker's own properties: any other (a fixed name, a VPC, a file system, a layer) needs the owner. */
-const WORKER_PROPERTIES = new Set(['Architectures', 'Code', 'Description', 'EphemeralStorage', 'Environment', 'Handler', 'LoggingConfig', 'MemorySize', 'ReservedConcurrentExecutions', 'Role', 'Runtime', 'Tags', 'Timeout', 'TracingConfig']);
-const WORKER_ROLE_PROPERTIES = new Set(['AssumeRolePolicyDocument', 'Description', 'ManagedPolicyArns', 'Policies', 'Tags']);
+const WORKER_PROPERTIES = new Set(['Architectures', 'Code', 'Description', 'EphemeralStorage', 'Environment', 'Handler', 'LoggingConfig', 'MemorySize', 'PackageType', 'RecursiveLoop', 'ReservedConcurrentExecutions', 'Role', 'Runtime', 'RuntimeManagementConfig', 'Tags', 'Timeout', 'TracingConfig']);
+const WORKER_ROLE_PROPERTIES = new Set(['AssumeRolePolicyDocument', 'Description', 'ManagedPolicyArns', 'MaxSessionDuration', 'Policies', 'Tags']);
 /** Template parts the preflight cannot read: a nested stack, a SAM or macro transform. */
 const OPAQUE_TYPES = /^(?:AWS::CloudFormation::Stack|AWS::Serverless::.*|AWS::CloudFormation::Macro)$/;
 /** A function value (`FunctionName`, `TargetFunctionArn`) that may be the worker. */
@@ -363,7 +363,12 @@ export function isolationGrants(id: string, resource: CfnResource | undefined, r
   }
   if (type && LAMBDA_EXPOSURES.has(type) && mayBeWorker(properties.FunctionName ?? properties.TargetFunctionArn, isWorker, names)) grants.add(`${type} ${canonical(properties)}`);
   // A permission on another function whose principal is the worker's role lets the worker call it.
-  if (type === 'AWS::Lambda::Permission' && properties.Principal !== undefined && mayBeWorkerRole(properties.Principal, isWorkerRole, names)) grants.add(`permission for the worker role ${canonical(properties)}`);
+  if (type === 'AWS::Lambda::Permission' && properties.Principal !== undefined) {
+    // A principal that resolves to a literal (a service, an account) is not the worker's role unless it names it.
+    const literal = resolvedText(properties.Principal);
+    const worker = literal !== undefined ? mentionsWorker(literal, names) : mayBeWorkerRole(properties.Principal, isWorkerRole, names);
+    if (worker) grants.add(`permission for a principal that may be the worker role ${canonical(properties)}`);
+  }
   if (type && OPAQUE_TYPES.test(type)) grants.add(`${type} ${id}: the preflight cannot read inside it`);
   if ((ISOLATED_FUNCTION.test(id) || ISOLATED_ROLE.test(id)) && resource?.Condition !== undefined) grants.add(`${id} has the condition ${canonical(resource.Condition)}`);
   if (type === 'AWS::Lambda::Function') {
@@ -373,7 +378,7 @@ export function isolationGrants(id: string, resource: CfnResource | undefined, r
     if (ISOLATED_FUNCTION.test(id)) {
       // The worker runs as its isolated role, with its own properties only, no code loader and no dynamic reference.
       if (!ISOLATED_ROLE.test(exactRef(properties.Role) ?? '')) grants.add(`worker runs as ${canonical(properties.Role)}`);
-      for (const key of Object.keys(properties)) if (!WORKER_PROPERTIES.has(key)) grants.add(`worker ${key} ${canonical(properties[key])}`);
+      for (const key of Object.keys(properties)) if (!WORKER_PROPERTIES.has(key) || (key === 'PackageType' && properties[key] !== 'Zip')) grants.add(`worker ${key} ${canonical(properties[key])}`);
       if (variables !== undefined && !plainObject(variables)) grants.add(`worker environment ${canonical(variables)}`);
       for (const name of CODE_LOADERS) if (plainObject(variables) && variables[name] !== undefined) grants.add(`worker ${name} ${canonical(variables[name])}`);
       if (JSON.stringify(properties).includes('{{resolve:')) grants.add('worker dynamic reference ({{resolve:…}})');
