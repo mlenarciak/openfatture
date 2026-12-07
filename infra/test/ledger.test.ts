@@ -88,19 +88,20 @@ test('PR-18 alone adds to the Data plan the one index and nothing else, owner-ap
   assert.deepEqual(report.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }]);
 });
 
-test('the App part (the API\'s Query on gsi1) is a reviewed App diff that waits for the Data deploy and never rides with it', () => {
+test('the App part (the API\'s Query on gsi1) is a reviewed App diff that waits for the Data deploy and gsi1 ACTIVE, and never rides with it', () => {
   assert.deepEqual(changedResources(pr14[APP], app), [API_POLICY]);
   const plan = (dataBefore: CfnTemplate) => runPreflight({ stacks: [{ name: APP, before: pr14[APP], after: app }], dependencies: [{ name: DATA, before: dataBefore, after: data }], domainName: 'openfatture.com' });
   assert.deepEqual(rules(plan(pr14[DATA])), ['blocked dependency-pending']);
   const afterData = plan(data);
   assert.deepEqual([afterData.changedStacks, afterData.appOnly, afterData.findings], [[APP], true, []]);
+  assert.deepEqual(afterData.gates, [{ kind: 'indexes-active', stack: DATA, tables: ['LedgerB7379752'] }], 'DynamoDB refuses queries on an index still CREATING');
   const together = runPreflight({ stacks: [{ name: DATA, before: pr14[DATA], after: data }, { name: APP, before: pr14[APP], after: app }], domainName: 'openfatture.com' });
   assert.deepEqual(rules(together), ['blocked gsi-alone', 'owner data-stack'], 'a plan of every stack is blocked: plan --stacks Data first');
 });
 
 test('until PR-14\'s TTL change is deployed, the index is blocked with it: PR-18 merges after the PR-14 Data deploy', () => {
   const report = runPreflight({ stacks: [{ name: DATA, before: beforePr14(pr14)[DATA], after: data }] });
-  assert.deepEqual(rules(report), ['blocked ttl-alone', 'owner data-stack']);
+  assert.deepEqual(rules(report), ['blocked gsi-alone', 'blocked ttl-alone', 'owner data-stack'], 'each must deploy alone, the other is a rider');
 });
 
 test('PR-14 alone adds to the Data plan the in-place Ledger update and the stream export, owner-approved and never blocked', () => {
@@ -157,4 +158,20 @@ test('an index grant names created Ledger indexes only', () => {
     assert.throws(() => stack.grantIndexQuery(stack.fiscalArchiveBreakGlass, []), /no index is not a Ledger index \(gsi1\)/);
     assert.throws(() => stack.grantIndexQuery(stack.fiscalArchiveBreakGlass, ['gsi2']), /gsi2 is not a Ledger index \(gsi1\)/);
   });
+});
+
+test('in every stack, whatever carries the policy, no DynamoDB grant holds an index but the API\'s gsi1, and none is a wildcard', () => {
+  const documents: Array<[string, any]> = [];
+  for (const [stack, template] of Object.entries(templates) as Array<[string, CfnTemplate]>) {
+    for (const [id, resource] of Object.entries(template.Resources ?? {})) {
+      if (resource.Type === 'AWS::IAM::Policy' || resource.Type === 'AWS::IAM::ManagedPolicy') documents.push([`${stack}/${id}`, resource.Properties!.PolicyDocument]);
+      if (resource.Type === 'AWS::IAM::Role') for (const inline of resource.Properties?.Policies ?? []) documents.push([`${stack}/${id}`, inline.PolicyDocument]);
+    }
+  }
+  assert.ok(documents.length > 0);
+  const actions = (statement: any) => [statement.Action ?? [], statement.NotAction ?? []].flat() as string[];
+  const dynamo = documents.flatMap(([owner, document]) => [document.Statement].flat().filter((statement: any) => statement.Effect === 'Allow' && actions(statement).some(action => /^(dynamodb:|\*$)/i.test(action)))
+    .flatMap((statement: any) => [statement.Resource ?? '*'].flat().map((resource: unknown) => [owner, JSON.stringify(resource)])));
+  assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('/index/')), [[`${APP}/${API_POLICY}`, JSON.stringify({ 'Fn::Join': ['', [TABLE_ARN, '/index/gsi1']] })]]);
+  assert.deepEqual(dynamo.filter(([, resource]) => resource.includes('*')), [], 'no `*`, `index/*` or wildcard ARN');
 });

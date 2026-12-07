@@ -175,7 +175,8 @@ function analyse(io: DeployIo, out: string, evidence: string, profile: DeployPro
   const needed = new Set<string>();
   const visit = (name: string) => { for (const dependency of graph.get(name) ?? []) if (!needed.has(dependency)) { needed.add(dependency); visit(dependency); } };
   names.forEach(visit);
-  const dependencies: StackState[] | undefined = selection && [...needed].filter(name => !names.includes(name)).map(name => ({ name, before: aws.deployedStack(name)?.template ?? null, after: after[name] ?? null }));
+  const dependencyStacks = selection ? [...needed].filter(name => !names.includes(name)).map(name => ({ name, deployed: aws.deployedStack(name) })) : [];
+  const dependencies: StackState[] | undefined = selection && dependencyStacks.map(({ name, deployed: stack }) => ({ name, before: stack?.template ?? null, after: after[name] ?? null }));
   // Gated keys recorded by a stack outside the selection are checked when that stack is planned.
   const recordedElsewhere = (key: string) => Object.entries(after).some(([name, template]) => !names.includes(name) && String(template.Metadata?.[GATED_CONTEXT_METADATA]?.[key]) === profile.context[key]);
   const gatedContext = Object.fromEntries(OWNER_GATED_CONTEXT_KEYS.filter(key => key in profile.context && !recordedElsewhere(key)).map(key => [key, profile.context[key]]));
@@ -184,6 +185,10 @@ function analyse(io: DeployIo, out: string, evidence: string, profile: DeployPro
     diffText, importers, gatedContext, dependencies, domainName: names.some(name => name.endsWith('-App')) ? profile.context.domainName : undefined,
     dependencyProblems: dependencyProblems(graph),
   });
+  // A stack the selection depends on is mid-update or failed: its template may already be the new one (PR-18 review).
+  for (const { name, deployed: stack } of dependencyStacks) {
+    if (stack && unstableStatus(stack.status)) report.findings.push({ severity: 'blocked', rule: 'stack-status', stack: name, message: `the selection depends on this stack, which is ${stack.status}; wait for a stable state` });
+  }
   const now = io.now?.() ?? new Date();
   for (const name of names) {
     // The SdI TEST pin list against the clock and the deployed list: synthesis itself stays clock-independent.

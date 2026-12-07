@@ -113,8 +113,9 @@ function resolvePseudo(value: unknown, pseudo: Record<string, string>): string |
 
 /**
  * Deploy-time gates (§4.7, §8.0): SES verified before an Identity-pool deploy; every index ACTIVE before a Data
- * deploy; before a key-policy change, every log group already encrypted with the key still admitted (ADR-0027); and
- * before a REST stage starts access logging, the Region's API Gateway CloudWatch Logs role set (PR-10).
+ * deploy and before a grant on an index; before a key-policy change, every log group already encrypted with the key
+ * still admitted (ADR-0027); and before a REST stage starts access logging, the Region's API Gateway CloudWatch Logs
+ * role set (PR-10).
  */
 export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
   const problems: string[] = [];
@@ -140,7 +141,7 @@ export function gateProblems(gates: Gate[], aws: AwsReader): string[] {
       for (const logicalId of gate.tables) {
         const table = aws.table(aws.physicalId(gate.stack, logicalId));
         if (table.status !== 'ACTIVE') problems.push(`table ${logicalId} is ${table.status}, not ACTIVE`);
-        for (const index of table.indexes) if (index.status !== 'ACTIVE') problems.push(`GSI ${index.name} on ${logicalId} is ${index.status}: the next Data deploy waits until it is ACTIVE`);
+        for (const index of table.indexes) if (index.status !== 'ACTIVE') problems.push(`GSI ${index.name} on ${logicalId} is ${index.status}: this deploy waits until it is ACTIVE (npx tsx scripts/wait-gsi-active.ts ${index.name})`);
       }
     }
   }
