@@ -66,13 +66,16 @@ export function signUpGate(value: string | undefined): SignUpGate {
 }
 
 /**
- * The acceptance a sign-up declares: `terms_version`, `privacy_version` and `onerous_clauses_version`, each a date no
- * later than today in Europe/Rome (a version not yet published cannot have been read); undefined otherwise.
+ * The acceptance a sign-up declares: `terms_version`, `privacy_version` and `onerous_clauses_version` (equal to the
+ * terms version), each a date no later than today in Europe/Rome (a version not yet published cannot have been read);
+ * undefined otherwise.
  */
 export function signUpConsents(input: Record<string, unknown>, now: Date): ConsentRecord[] | undefined {
   const today = romeDate(now), accepted_at = now.toISOString();
   const records = CONSENT_DOCUMENTS.map(document => ({ document, version: input[`${document}_version`], accepted_at, source: 'sign_up' as const }));
-  return records.every(record => typeof record.version === 'string' && LEGAL_VERSION.test(record.version) && record.version <= today) ? records as ConsentRecord[] : undefined;
+  const valid = records.every(record => typeof record.version === 'string' && LEGAL_VERSION.test(record.version) && record.version <= today);
+  // The approval is of the onerous clauses of the terms being accepted, so it carries the same version.
+  return valid && input.onerous_clauses_version === input.terms_version ? records as ConsentRecord[] : undefined;
 }
 
 /** No activation link exists before PR-50, so every token is refused. */

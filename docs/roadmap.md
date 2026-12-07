@@ -2333,9 +2333,9 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Goal:** no public collection of personal data without the notices, a named controller and recorded consent (ROAD-01).
 - **Scope:**
   - `apps/web` routes `/privacy`, `/termini`, `/dpa`, `/cookie` (IT and EN), rendered from versioned Markdown in `legal/` with **placeholders for the controller's identity** (name, address, VAT, contact). The build **fails** if placeholders remain while `signupGate=open`.
-  - `POST /v1/me/consents` and a pre-sign-up check: the terms and privacy versions are recorded per user (user, version, timestamp, IP hash).
+  - `POST /v1/me/consents` and a pre-sign-up check: the terms and privacy versions are recorded per user (user, version, timestamp, IP hash). Amended in PR-24: also the specific approval of the terms' onerous clauses (arts. 1341–1342 c.c.), per terms version.
   - `signupGate: invite|open` context in the Identity stack (the pre-sign-up trigger reads it), default `invite`.
-  - `security.txt` (contact `security@openfatture.com` once the mailbox exists, otherwise a GitHub security-advisory URL) and `/status` (static). Amended in PR-24: the repository is private, so the GitHub fallback reaches no one; the contact is the `security@` mailbox, which works from PR-45.
+  - `security.txt` (contact `security@openfatture.com` once the mailbox exists, otherwise a GitHub security-advisory URL) and `/status` (static). Amended in PR-24: the repository is private, so the GitHub fallback reaches no one; the contact is the `security@` mailbox, and the App deploy that publishes it waits until the mailbox receives mail (PR-45, or an interim forwarding the owner sets up).
 - **Acceptance:**
   - the pages render in both locales;
   - consent is recorded at sign-up and on version change (the web steps that ask for it are PR-30's; amended in PR-24);
@@ -2475,7 +2475,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - **Path D:** presets → test key reveal with copy and `curl`.
   - The account/company switcher.
   - The draft is saved server-side per step; the access-pending screen is replaced.
-  - The legal acceptance (amended in PR-24): the sign-up page links the privacy notice and the terms, asks for the specific approval of the terms' onerous clauses (arts. 1341–1342 c.c.) with a separate action, and sends the three versions in `ClientMetadata` (`terms_version`, `privacy_version`, `onerous_clauses_version`; the pre-sign-up trigger refuses a sign-up without them). After sign-in, when `GET /v1/me/consents` reports `action_required`, the changed texts are shown and accepted (`POST /v1/me/consents`) before the workspace. PR-24 ships the records, the endpoint and the trigger check; the web steps need the `/v1` session (PR-19), and the web budget pays for the `/v1` client here.
+  - The legal acceptance (amended in PR-24): the sign-up page links the privacy notice and the terms, asks for the specific approval of the terms' onerous clauses (arts. 1341–1342 c.c.) with a separate action (at sign-up and with every new terms version), and sends the three versions in `ClientMetadata` (`terms_version`, `privacy_version`, `onerous_clauses_version`; the pre-sign-up trigger refuses a sign-up without them). After sign-in, when `GET /v1/me/consents` reports `action_required`, the changed texts are shown and accepted (`POST /v1/me/consents`) before the workspace. PR-24 ships the records, the endpoint and the trigger check; the web steps need the `/v1` session (PR-19), and the web budget pays for the `/v1` client here.
   - A funnel event `onboarding.first_preview` (metadata only) for the UX-01 metric.
 - **Acceptance:**
   - Path F completes with about 13 inputs, keyboard-only, axe clean in IT and EN, with **a manual screen-reader pass recorded**;

@@ -14,7 +14,7 @@ Questo accordo non riguarda i dati che trattiamo come titolare per gestire il tu
 
 **Oggetto.** Il trattamento dei dati personali di terzi che inserisci o importi in OpenFatture, nella misura necessaria a fornirti il servizio descritto nei termini.
 
-**Durata.** Per tutta la durata dei termini, cioè fino alla chiusura del tuo account, e in seguito per il tempo necessario alla cancellazione descritta nella sezione 11; per gli originali fiscali, fino alla fine del periodo di conservazione previsto dalla legge.
+**Durata.** Per tutta la durata dei termini, cioè fino alla chiusura del tuo account, e in seguito per il tempo necessario alla cancellazione descritta nella sezione 11; per gli originali fiscali, almeno 10 anni in un archivio con blocco di conservazione di 11 anni, più a lungo se ce lo chiedi per iscritto perché gli accertamenti relativi a quel periodo non sono ancora definitivi, oppure meno se ci dai per iscritto l'istruzione di cancellarli prima (sezione 11).
 
 **Natura e finalità.** Trattiamo i dati al solo scopo di fornirti il servizio, con queste operazioni:
 
@@ -107,7 +107,7 @@ Tenendo conto della natura del trattamento, ti assistiamo con misure tecniche e 
 
 - accesso e portabilità: puoi esportare i dati in qualsiasi momento (XML, PDF, CSV, JSON);
 - rettifica: puoi correggere nell'app le bozze e i dati non fiscali; una fattura finalizzata non si modifica, si corregge con una nota di credito;
-- cancellazione: gli originali fiscali non vengono cancellati prima della fine del periodo di conservazione previsto dalla legge, salvo che la legge lo imponga o che tu ci dia un'istruzione diversa (sezione 11); in tal caso procediamo con una procedura documentata e soggetta ad audit.
+- cancellazione: gli originali fiscali non vengono cancellati prima della fine del periodo di conservazione previsto dalla legge, salvo che la legge lo imponga o che tu ci dia per iscritto un'istruzione diversa (sezione 11); in tal caso procediamo con una procedura documentata e soggetta ad audit.
 
 Se un interessato si rivolge direttamente a noi per dati che trattiamo per tuo conto, ti inoltriamo la richiesta senza ingiustificato ritardo e non rispondiamo nel merito senza tue istruzioni.
 
@@ -123,7 +123,7 @@ Ti notifichiamo senza ingiustificato ritardo, dopo esserne venuti a conoscenza, 
 
 - Restituzione: in qualsiasi momento, e prima di chiudere l'account, puoi esportare tutti i tuoi dati (XML, PDF, CSV, JSON).
 - Alla chiusura dell'account l'azienda viene bloccata e i dati non fiscali (sessioni, chiavi API, webhook, bozze, prodotti, dati di test) sono cancellati dopo 30 giorni.
-- Gli originali fiscali (XML trasmessi al SdI, ricevute del SdI, fatture ricevute) sono conservati, su tua istruzione data con questo accordo, per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se i termini di accertamento sono prorogati, in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata. Puoi darci per iscritto un'istruzione diversa (art. 28, par. 3, lett. g), GDPR), per esempio di cancellarli dopo averli esportati: in tal caso li cancelliamo con la procedura di cancellazione documentata, e la loro conservazione resta a tuo carico.
+- Gli originali fiscali (XML trasmessi al SdI, ricevute del SdI, fatture ricevute) sono conservati, su tua istruzione data con questo accordo, per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se ce lo chiedi per iscritto perché gli accertamenti relativi a quel periodo non sono ancora definitivi, in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata. Puoi darci per iscritto un'istruzione diversa (art. 28, par. 3, lett. g), GDPR), per esempio di cancellarli dopo averli esportati: in tal caso li cancelliamo con la procedura di cancellazione documentata, e la loro conservazione resta a tuo carico.
 - Dati di test, bozze, anteprime, documenti annullati e documenti finalizzati mai inviati non sono bloccati e sono cancellati secondo regole automatiche o alla chiusura.
 - I dati cancellati scompaiono dai backup entro circa 90 giorni.
 
@@ -146,7 +146,7 @@ Questo accordo resta in vigore finché sono in vigore i termini e, dopo la chius
 | Titolare | tu, l'utente che usa OpenFatture per la propria attività |
 | Responsabile | {{controller.name}}, {{controller.address}}, partita IVA {{controller.vat_number}}; contatti: {{controller.email}}; RPD: {{controller.dpo}} |
 | Oggetto | dati personali di terzi che inserisci o importi in OpenFatture |
-| Durata | durata dei termini; dopo la chiusura, i tempi di cancellazione della sezione 11 e il periodo di conservazione legale degli originali fiscali |
+| Durata | durata dei termini; dopo la chiusura, i tempi di cancellazione e di conservazione degli originali fiscali indicati nella sezione 11 |
 | Natura | hosting, redazione, validazione, generazione di XML e PDF, trasmissione al SdI tramite il canale che scegli, archiviazione, esportazione |
 | Finalità | fornirti il servizio di fatturazione elettronica descritto nei termini |
 | Tipi di dati | dati di clienti e fornitori (nomi, codice fiscale, partita IVA, indirizzi, PEC o codice destinatario, email); righe, descrizioni e importi delle fatture; IBAN; fatture ricevute; email e ruolo dei membri del team |
@@ -155,5 +155,5 @@ Questo accordo resta in vigore finché sono in vigore i termini e, dopo la chius
 | Luogo del trattamento | regione AWS eu-south-1 (Milano, Italia) |
 | Sub-responsabili | Amazon Web Services EMEA SARL (Lussemburgo); Aruba PEC S.p.A. (Italia), solo se attivi l'intermediario |
 | Destinatari per legge | Sistema di Interscambio dell'Agenzia delle Entrate, titolare autonomo |
-| Conservazione | dati non fiscali: cancellati 30 giorni dopo la chiusura; originali fiscali: almeno 10 anni, più a lungo se i termini di accertamento sono prorogati, in un archivio con blocco di conservazione di 11 anni, poi cancellati (sezione 11); backup: circa 90 giorni |
+| Conservazione | dati non fiscali: cancellati 30 giorni dopo la chiusura; originali fiscali: almeno 10 anni in un archivio con blocco di conservazione di 11 anni e poi cancellati, più a lungo se ce lo chiedi per iscritto perché gli accertamenti relativi a quel periodo non sono ancora definitivi, prima se ci dai per iscritto l'istruzione di cancellarli (sezione 11); backup: circa 90 giorni |
 | Misure di sicurezza | sezione 6 |

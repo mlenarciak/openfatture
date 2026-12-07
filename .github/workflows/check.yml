@@ -97,3 +97,16 @@ jobs:
           echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
           "$RUNNER_TEMP/oasdiff" breaking .openapi-base/openapi/openapi.v1.yaml openapi/openapi.v1.yaml --fail-on ERR
+      # The legal texts (PR-24): a version already on the base keeps its text, so a change needs a new version, which
+      # users accept again (legal/README.md). The same job, because it already compares with the base.
+      - name: Base legal texts
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .legal-base
+          sparse-checkout: legal
+          persist-credentials: false
+      - name: A published legal version keeps its text
+        if: github.event_name == 'pull_request'
+        run: npm run legal:versions -- .legal-base/legal

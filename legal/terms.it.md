@@ -132,7 +132,7 @@ Quando l'account viene chiuso, per tua scelta o per nostra iniziativa:
 - prima della chiusura puoi esportare tutti i tuoi dati;
 - l'azienda viene bloccata e non può più essere usata;
 - i dati non fiscali (sessioni, chiavi API, webhook, documenti non finalizzati, prodotti, dati di test) sono cancellati dopo 30 giorni;
-- gli originali fiscali live (gli XML trasmessi al SdI), le relative ricevute del SdI e le fatture ricevute sono conservati per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se i termini di accertamento sono prorogati, in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata;
+- gli originali fiscali live (gli XML trasmessi al SdI), le relative ricevute del SdI e le fatture ricevute sono conservati per almeno 10 anni (art. 2220 c.c.; art. 39 d.P.R. 633/1972, che rinvia all'art. 22 d.P.R. 600/1973), più a lungo se ce lo chiedi per iscritto perché gli accertamenti relativi a quel periodo non sono ancora definitivi, in un archivio con blocco di conservazione di 11 anni, e poi eliminati da una procedura programmata, salvo che tu ci chieda per iscritto di cancellarli prima, dopo averli esportati: in tal caso la loro conservazione resta a tuo carico;
 - l'utente di accesso (indirizzo email e dati di accesso) viene cancellato;
 - i dati cancellati scompaiono dalle copie di backup entro circa 90 giorni.
 
@@ -140,7 +140,7 @@ Le registrazioni delle accettazioni sono conservate come indicato nell'[informat
 
 ## 12. Modifiche ai termini
 
-- Ogni versione di questi termini è identificata dalla data di pubblicazione, indicata in cima alla pagina.
+- Ogni versione di questi termini è identificata dalla data indicata in cima alla pagina.
 - Quando pubblichiamo una nuova versione, te la presentiamo al primo accesso successivo e registriamo la tua accettazione (quale versione, quando e in che modo), come descritto nell'[informativa privacy](/privacy).
 - Se non accetti la nuova versione, puoi chiudere l'account ed esportare i tuoi dati, senza costi.
 - Un eventuale prezzo richiede sempre una nuova versione di questi termini e la tua accettazione.

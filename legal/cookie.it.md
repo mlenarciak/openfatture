@@ -22,14 +22,14 @@ Questo è l'elenco completo.
 
 | Nome | Dove (dominio) | Finalità | Durata | Tipo |
 | --- | --- | --- | --- | --- |
-| Cookie di accesso di Amazon Cognito (nomi stabiliti da Amazon Cognito) | Pagine di accesso di Amazon Cognito (un dominio che termina in amazoncognito.com) | Completano l'accesso: sessione del flusso di accesso e protezione contro la falsificazione di richieste tra siti (CSRF) | Stabilita da Amazon Cognito | Cookie tecnici |
+| Cookie di accesso di Amazon Cognito (nomi stabiliti da Amazon Cognito) | Pagine di accesso di Amazon Cognito (un dominio che termina con amazoncognito.com) | Completano l'accesso: sessione del flusso di accesso e protezione contro la falsificazione di richieste tra siti (CSRF) | Stabilita da Amazon Cognito | Cookie tecnici |
 | openfatture.session | openfatture.com | Contiene il token di accesso (access token) della sessione aperta in questa scheda | Finché non esci dall'account o il token scade; al più fino alla chiusura della scheda | sessionStorage, tecnico |
 | openfatture.pkce | openfatture.com | Codice di verifica usato durante l'accesso | Rimosso dopo l'accesso; al più fino alla chiusura della scheda | sessionStorage, tecnico |
-| openfatture.locale | openfatture.com | Ricorda la lingua che scegli | Finché non la cancelli dal browser | localStorage, tecnico |
-| openfatture.theme | openfatture.com | Ricorda il tema chiaro o scuro che scegli | Finché non la cancelli dal browser | localStorage, tecnico |
+| openfatture.locale | openfatture.com | Ricorda la lingua che scegli | Finché non cancelli i dati del sito dal browser | localStorage, tecnico |
+| openfatture.theme | openfatture.com | Ricorda il tema chiaro o scuro che scegli | Finché non cancelli i dati del sito dal browser | localStorage, tecnico |
 | openfatture.public-demo | openfatture.com | Indica che stai usando la demo pubblica | Fino alla chiusura della scheda | sessionStorage, tecnico |
 | openfatture.browser-demo.v1 | openfatture.com | Dati di esempio inventati della demo pubblica, che restano nella scheda del browser | Fino alla chiusura della scheda | sessionStorage, tecnico |
-| starlight-theme | openfatture.com/docs | Ricorda il tema che scegli nella documentazione | Finché non la cancelli dal browser | localStorage, tecnico |
+| starlight-theme | openfatture.com/docs | Ricorda il tema che scegli nella documentazione | Finché non cancelli i dati del sito dal browser | localStorage, tecnico |
 | sl-sidebar-state | openfatture.com/docs | Ricorda quali sezioni del menu della documentazione sono aperte | Fino alla chiusura della scheda | sessionStorage, tecnico |
 
 ## Come cancellarli o bloccarli

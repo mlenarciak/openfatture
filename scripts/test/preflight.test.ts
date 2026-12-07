@@ -53,6 +53,10 @@ test('replacing or deleting a protected resource is blocked, even with owner app
   assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(64)); }, {}, secretBefore), 'blocked'), []);
   assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(32)); }, {}, secretBefore), 'blocked'), ['protected-secret-value']);
   assert.deepEqual(rules(preflight(after => { after[APP] = withSecret(after[APP]!, secret(64, 'renamed')); }, {}, secretBefore), 'blocked'), ['protected-resource']);
+  for (const writer of ['AWS::SecretsManager::RotationSchedule', 'AWS::SecretsManager::SecretTargetAttachment']) {
+    const rotated = preflight(after => { after[APP] = withSecret(after[APP]!, secret(64)); after[APP]!.Resources!.ConsentIpKeyWriter1234ABCD = { Type: writer, Properties: { SecretId: { Ref: 'ConsentIpKey9884D9B9' } } }; }, {}, secretBefore);
+    assert.deepEqual(rules(rotated, 'blocked'), ['protected-secret-value'], writer);
+  }
   const moved = preflight(after => { const ledger = after[DATA].Resources!.LedgerB7379752; delete after[DATA].Resources!.LedgerB7379752; after[DATA].Resources!.TablesLedger1234ABCD = { ...ledger, Metadata: { 'aws:cdk:path': `${DATA}/Tables/Ledger/Resource` } }; });
   assert.ok(rules(moved, 'blocked').includes('protected-resource'), 'a moved construct path deletes the deployed resource');
 });

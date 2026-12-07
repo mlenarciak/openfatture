@@ -64,6 +64,8 @@ const REPLACEMENT_PROPERTIES: Record<string, string[]> = {
  * resource: whatever it keyed can no longer be checked.
  */
 const SECRET_VALUE_PROPERTIES = ['GenerateSecretString', 'SecretString'];
+/** Resources that write a secret's value from outside it: a rotation schedule, a target attachment. */
+const SECRET_WRITERS = ['AWS::SecretsManager::RotationSchedule', 'AWS::SecretsManager::SecretTargetAttachment'];
 /** Settings that cannot change on an existing Cognito resource; the diff engine does not always flag them. */
 const COGNITO_IMMUTABLE: Record<string, string[]> = {
   'AWS::Cognito::UserPool': ['UsernameAttributes', 'AliasAttributes', 'UsernameConfiguration', 'Schema'],
@@ -739,6 +741,11 @@ export function runPreflight(input: PreflightInput): PreflightReport {
       if (entry && old && next && type === 'AWS::SecretsManager::Secret' && SECRET_VALUE_PROPERTIES.some(property => !same(old.Properties?.[property], next.Properties?.[property]))) {
         add('blocked', 'protected-secret-value', stack.name, `protected ${entry.id} would get a new value (a changed ${SECRET_VALUE_PROPERTIES.join(' or ')})`, id);
       }
+      // Rotation, or an attachment that rewrites the value, gives a protected secret a new value from outside it.
+      const secretRef = next && SECRET_WRITERS.includes(type) ? (next.Properties?.SecretId as { Ref?: unknown } | undefined)?.Ref : undefined;
+      const target = typeof secretRef === 'string' ? after[secretRef] ?? before[secretRef] : undefined;
+      const targetEntry = typeof secretRef === 'string' && target?.Type === 'AWS::SecretsManager::Secret' ? protectedEntry(stack.name, secretRef, target) : undefined;
+      if (targetEntry) add('blocked', 'protected-secret-value', stack.name, `${type} would give protected ${targetEntry.id} a new value`, id);
       // A resource that configures a bucket (policy, access point, notifications): its bucket may be frozen or
       // protected even when the resource itself lives in another construct or stack.
       const configures = BUCKET_CONFIG[type];

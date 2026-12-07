@@ -8,7 +8,7 @@ import { App, aws_lambda as lambda } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { createSyntheticIdentifiers } from '../../packages/domain/src/index.js';
 import { buildOpenfattureApp } from '../src/build-app.js';
-import { CONTROLLER_FIELDS, defaultLegalDirectory, LEGAL_DOCUMENTS, LEGAL_LOCALES, legalDigest, legalDigestProblems, legalProblems } from '../src/legal.js';
+import { changedPublishedVersions, CONTROLLER_FIELDS, defaultLegalDirectory, futureLegalVersions, LEGAL_DOCUMENTS, LEGAL_LOCALES, legalDigest, legalDigestProblems, legalProblems } from '../src/legal.js';
 import { spaRouterCode } from '../src/spa-router.js';
 import { approvalClass, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { synthProfile } from './support/synth-profile.js';
@@ -64,12 +64,30 @@ test('each version pins its text: legal.json records the sha256 of both language
   assert.equal(legalDigestProblems(readyLegal(manifest => { manifest.controller.name = 'Altro Esempio S.r.l.'; }, true)).length, LEGAL_DOCUMENTS.length);
 });
 
+test('a version already on the base branch keeps its text (CI: npm run legal:versions); none is dated after today', () => {
+  const base = readyLegal();
+  assert.deepEqual(changedPublishedVersions(base, readyLegal()), []);
+  // A new digest under the same version passes the digest test, but not the comparison with the base.
+  const sameVersion = readyLegal((_, directory) => { writeFileSync(path.join(directory, 'dpa.en.md'), `${readFileSync(path.join(directory, 'dpa.en.md'), 'utf8')}\nOne more clause.\n`); });
+  assert.deepEqual(legalDigestProblems(sameVersion), []);
+  assert.deepEqual(changedPublishedVersions(base, sameVersion), ['legal/dpa: version 2026-12-07 is already published with a different text or controller; give the change a new version (legal/README.md)']);
+  const newVersion = readyLegal((manifest, directory) => {
+    writeFileSync(path.join(directory, 'dpa.en.md'), `${readFileSync(path.join(directory, 'dpa.en.md'), 'utf8')}\nOne more clause.\n`);
+    manifest.documents.dpa.version = '2026-12-09'; manifest.documents.terms.version = '2026-12-09';
+  });
+  assert.deepEqual(changedPublishedVersions(base, newVersion), []);
+  assert.deepEqual(futureLegalVersions('2026-12-08', newVersion), ['legal/terms: version 2026-12-09 is after today (2026-12-08); deploy it on that date, or date it today', 'legal/dpa: version 2026-12-09 is after today (2026-12-08); deploy it on that date, or date it today']);
+  assert.deepEqual(futureLegalVersions('2026-12-09', newVersion), []);
+  assert.deepEqual(futureLegalVersions(), [], 'the committed versions are not in the future');
+});
+
 test('a ready copy passes; each missing review, empty, stand-in or malformed value, unknown placeholder, missing file, bad version or DPA newer than the terms fails', () => {
   assert.deepEqual(legalProblems(readyLegal()), []);
   const failing: Array<[string, (manifest: any, directory: string) => void, RegExp]> = [
     ['a leftover placeholder as a value', manifest => { manifest.controller.name = '{{controller.name}}'; }, /controller\.name is empty or not a valid value/],
     ['a stand-in value', manifest => { manifest.controller.address = 'TBD'; }, /controller\.address is empty or not a valid value/],
     ['a P.IVA that is not 11 digits', manifest => { manifest.controller.vat_number = '1234'; }, /controller\.vat_number is empty or not a valid value/],
+    ['a P.IVA with a wrong check digit', manifest => { const valid = String(manifest.controller.vat_number); manifest.controller.vat_number = valid.slice(0, 10) + String((Number(valid[10]) + 1) % 10); }, /controller\.vat_number is empty or not a valid value/],
     ['an address that is not an email', manifest => { manifest.controller.email = 'privacy at example'; }, /controller\.email is empty or not a valid value/],
     ['an unreviewed document', manifest => { manifest.documents.cookie.reviewed = 'yes'; }, /documents\.cookie\.reviewed is not true/],
     ['an empty controller field', manifest => { manifest.controller.address = '  '; }, /controller\.address is empty/],

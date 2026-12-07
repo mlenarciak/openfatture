@@ -3,7 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import legal from '../../../../legal/legal.json';
 import type { IpHasher } from '../consent-ip.js';
-import { CONSENT_DOCUMENTS, LEGAL_VERSION, romeDate, type ConsentDocument, type ConsentRecord, type ConsentStore } from '../repo/consents.js';
+import { CONSENT_DOCUMENTS, LEGAL_VERSION, type ConsentDocument, type ConsentRecord, type ConsentStore } from '../repo/consents.js';
 import { fill, type Locale } from './errors/catalog.js';
 import { ProblemError } from './errors/problem.js';
 import { json, problemResponses } from './schemas.js';
@@ -42,7 +42,7 @@ export const consentStatusSchema = z.object({
   action_required: z.boolean().describe('True when a current version is not accepted yet: show the text and record the acceptance with `POST /v1/me/consents`.'),
 }).meta({
   id: 'ConsentStatus',
-  description: 'Which versions of the terms of service and the privacy notice the signed-in user has accepted.',
+  description: 'Which versions of the terms of service, of the privacy notice and of the specific approval of the terms\' onerous clauses the signed-in user has given.',
   examples: [{
     object: 'consent_status', action_required: true, documents: [
       { document: 'terms', current_version: '2026-12-07', accepted_version: '2026-12-07', accepted_at: '2026-12-07T10:15:00.000Z', up_to_date: true },
@@ -52,18 +52,13 @@ export const consentStatusSchema = z.object({
   }],
 });
 
-const publishedBy = (record: ConsentRecord) => {
-  const at = new Date(record.accepted_at);
-  return !Number.isNaN(at.getTime()) && romeDate(at) >= record.version;
-};
-
 /**
- * Per document: the current version when it is recorded, else the latest recorded one. A record dated (Europe/Rome)
- * before its version was published does not count: it accepted a text that did not exist yet.
+ * Per document: the current version when it is recorded, else the latest recorded one. A sign-up cannot record a
+ * version dated after its day (the trigger refuses it), and a deploy cannot publish one (infra/src/legal.ts).
  */
 export function consentStatus(records: readonly ConsentRecord[], current: Readonly<Record<ConsentDocument, string>> = CURRENT_LEGAL_VERSIONS): z.output<typeof consentStatusSchema> {
   const documents = CONSENT_DOCUMENTS.map(document => {
-    const own = records.filter(record => record.document === document && publishedBy(record)).sort((a, b) => a.version.localeCompare(b.version));
+    const own = records.filter(record => record.document === document).sort((a, b) => a.version.localeCompare(b.version));
     const accepted = own.find(record => record.version === current[document]) ?? own.at(-1);
     return { document, current_version: current[document], accepted_version: accepted?.version ?? null, accepted_at: accepted?.accepted_at ?? null, up_to_date: accepted?.version === current[document] };
   });
@@ -94,7 +89,7 @@ export function consentRoutes(app: FastifyInstance, options: ConsentOptions) {
   api.get('/me/consents', {
     schema: {
       operationId: 'retrieveMyConsents', summary: 'Retrieve the legal acceptance status', tags: ['Me'],
-      description: 'Which versions of the terms of service and the privacy notice the signed-in user has accepted, and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.',
+      description: 'Which versions of the terms of service, of the privacy notice and of the specific approval of the terms\' onerous clauses (arts. 1341-1342 c.c.) the signed-in user has given, and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.',
       security, 'x-openfatture-scopes': [],
       response: { 200: json('The acceptance status.', consentStatusSchema), ...problemResponses },
     },
@@ -103,7 +98,7 @@ export function consentRoutes(app: FastifyInstance, options: ConsentOptions) {
   api.post('/me/consents', {
     schema: {
       operationId: 'recordMyConsents', summary: 'Record the acceptance of the legal texts', tags: ['Me'],
-      description: 'Records that the signed-in user accepted the current terms of service and/or confirmed reading the current privacy notice, with the time and a keyed hash of the client IP address (never the address). Send only versions in force (`current_version` from GET). Repeating a request changes nothing: the first acceptance of a version is kept. Session tokens only.',
+      description: 'Records that the signed-in user accepted the current terms of service, specifically approved their onerous clauses (a separate action in the client) and/or confirmed reading the current privacy notice, with the time and a keyed hash of the client IP address (never the address). Send only versions in force (`current_version` from GET). Repeating a request changes nothing: the first acceptance of a version is kept. Session tokens only.',
       security, 'x-openfatture-scopes': [],
       body: consentRequestSchema,
       response: { 200: json('The acceptance status after recording.', consentStatusSchema), ...problemResponses },

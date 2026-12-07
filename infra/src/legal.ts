@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isPartitaIva, todayInRome } from '../../packages/domain/src/index.js';
 
 /**
  * The legal pages behind the sign-up gate (plan §2.1.1, §5.6, PR-24; ADR-0019). `legal/` holds the privacy notice,
@@ -26,9 +27,11 @@ export const defaultLegalDirectory = path.resolve(path.dirname(fileURLToPath(imp
 type Manifest = { controller?: Record<string, unknown>; documents?: Record<string, { version?: unknown; reviewed?: unknown; sha256?: unknown } | undefined> };
 /** Not a value: empty, a leftover placeholder, or a stand-in such as "TBD". */
 const STAND_IN = /\{|\}|^\s*(?:tbd|todo|null|undefined|n\/?a|da definire|-+|\?+|x+)\s*$/i;
-/** The form a value must have, per field (the P.IVA with or without the IT prefix). */
-const FIELD_FORM: Partial<Record<string, RegExp>> = { vat_number: /^(?:IT)?\d{11}$/, email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ };
-const text = (value: unknown, field: string) => typeof value === 'string' && value.trim() !== '' && !STAND_IN.test(value) && (FIELD_FORM[field]?.test(value.trim()) ?? true);
+/** The form a value must have, per field: a valid P.IVA (check digit included, with or without IT), an address. */
+const FIELD_FORM: Partial<Record<string, (value: string) => boolean>> = {
+  vat_number: value => isPartitaIva(value.replace(/^IT/, '')), email: value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+};
+const text = (value: unknown, field: string) => typeof value === 'string' && value.trim() !== '' && !STAND_IN.test(value) && (FIELD_FORM[field]?.(value.trim()) ?? true);
 /** A controller value: one string for both languages, or `{ it, en }`. */
 const filled = (value: unknown, field: string) => text(value, field)
   || (!!value && typeof value === 'object' && LEGAL_LOCALES.every(locale => text((value as Record<string, unknown>)[locale], field)));
@@ -47,6 +50,30 @@ export function legalDigest(directory: string, document: string, controller: unk
     hash.update(existsSync(file) ? readFileSync(file) : '').update('\0');
   }
   return hash.update(JSON.stringify(controller)).digest('hex');
+}
+
+/**
+ * Versions that a published version's text would change: a document that keeps the `base` branch's version but whose
+ * texts or controller differ. CI compares a pull request with its base (`npm run legal:versions`), so a change can only
+ * be published under a new version, which the users then accept again.
+ */
+export function changedPublishedVersions(base: string, head = defaultLegalDirectory): string[] {
+  const before = readManifest(base), after = readManifest(head);
+  return LEGAL_DOCUMENTS.flatMap(document => {
+    const version = after.documents?.[document]?.version;
+    if (typeof version !== 'string' || before.documents?.[document]?.version !== version) return [];
+    return legalDigest(base, document, before.controller ?? null) === legalDigest(head, document, after.controller ?? null) ? []
+      : [`legal/${document}: version ${version} is already published with a different text or controller; give the change a new version (legal/README.md)`];
+  });
+}
+
+/** Versions dated after `today` (Europe/Rome): a deploy would publish a text under a date that has not come yet. */
+export function futureLegalVersions(today: string = todayInRome(), directory = defaultLegalDirectory): string[] {
+  const manifest = readManifest(directory);
+  return LEGAL_DOCUMENTS.flatMap(document => {
+    const version = manifest.documents?.[document]?.version;
+    return typeof version === 'string' && version > today ? [`legal/${document}: version ${version} is after today (${today}); deploy it on that date, or date it today`] : [];
+  });
 }
 
 /** Documents whose recorded sha256 no longer matches their texts and controller: they need a new version. */

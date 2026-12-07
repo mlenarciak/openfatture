@@ -179,7 +179,7 @@ describe('pre-sign-up trigger: acceptance of the legal texts (PR-24)', () => {
     const { deps: d } = deps();
     const { onerous_clauses_version: _, ...withoutClauses } = ACCEPTED;
     // NOW is 7 December in Rome: a version of 8 December is not published yet, so nobody can have read it.
-    for (const consent of <Array<Record<string, string>>>[{}, { terms_version: '2026-12-07' }, { privacy_version: '2026-12-07' }, withoutClauses, { ...ACCEPTED, terms_version: '07/12/2026' }, { ...ACCEPTED, privacy_version: '2026-13-01' }, { ...ACCEPTED, terms_version: '' }, { ...ACCEPTED, onerous_clauses_version: '2026-12-08' }, { ...ACCEPTED, privacy_version: '2027-03-01' }]) {
+    for (const consent of <Array<Record<string, string>>>[{}, { terms_version: '2026-12-07' }, { privacy_version: '2026-12-07' }, withoutClauses, { ...ACCEPTED, terms_version: '07/12/2026' }, { ...ACCEPTED, privacy_version: '2026-13-01' }, { ...ACCEPTED, terms_version: '' }, { ...ACCEPTED, onerous_clauses_version: '2026-12-08' }, { ...ACCEPTED, privacy_version: '2027-03-01' }, { ...ACCEPTED, onerous_clauses_version: '2026-11-30' }]) {
       const error = await rejection(preSignUp(signUp({ locale: 'it', consent, clientMetadata: { invite_code: CODE } }), d));
       expect(error.message, JSON.stringify(consent)).toBe(`[consent_required] ${SIGN_UP_REJECTIONS.consent_required.it}`);
     }
@@ -187,7 +187,7 @@ describe('pre-sign-up trigger: acceptance of the legal texts (PR-24)', () => {
     expect(d.recordConsents).not.toHaveBeenCalled();
     expect(signUpConsents({ ...ACCEPTED, terms_version: ['2026-12-07'] }, NOW), 'only strings').toBeUndefined();
     // 23:30 UTC on 7 December is 00:30 on 8 December in Rome: a text published on the 8th can be accepted.
-    expect(signUpConsents({ ...ACCEPTED, terms_version: '2026-12-08' }, new Date('2026-12-07T23:30:00Z'))).toHaveLength(3);
+    expect(signUpConsents({ ...ACCEPTED, terms_version: '2026-12-08', onerous_clauses_version: '2026-12-08' }, new Date('2026-12-07T23:30:00Z'))).toHaveLength(3);
   });
   it('tells a sign-up with neither an invite code nor a link about the invitation first, as managed login cannot send either', async () => {
     const { deps: d } = deps();

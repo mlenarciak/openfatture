@@ -29,10 +29,15 @@ export function controllerValue(field: string, locale: Locale, controller: Recor
 }
 
 /**
- * What a sign-up page sends in Cognito `SignUp` `ClientMetadata` with the user's acceptance (PR-30): the terms, the
- * privacy notice and, with a separate action, the specific approval of the terms' onerous clauses (terms §15). The
- * pre-sign-up trigger refuses a sign-up without all three and records them (apps/api/src/identity/pre-sign-up.ts).
+ * What a sign-up page sends in Cognito `SignUp` `ClientMetadata` with the user's acceptance (PR-30): the terms and the
+ * privacy notice from one control, and the specific approval of the terms' onerous clauses (terms §15) only from its
+ * own, separate control (`onerousClausesApproval`). The pre-sign-up trigger refuses a sign-up without all three and
+ * records them (apps/api/src/identity/pre-sign-up.ts).
  */
-export function signUpConsentMetadata(): { terms_version: string; privacy_version: string; onerous_clauses_version: string } {
-  return { terms_version: legal.documents.terms.version, privacy_version: legal.documents.privacy.version, onerous_clauses_version: legal.documents.terms.version };
+export function signUpConsentMetadata(): { terms_version: string; privacy_version: string } {
+  return { terms_version: legal.documents.terms.version, privacy_version: legal.documents.privacy.version };
+}
+/** The separate approval of the terms' onerous clauses: the terms version, sent only once its control is checked. */
+export function onerousClausesApproval(): { onerous_clauses_version: string } {
+  return { onerous_clauses_version: legal.documents.terms.version };
 }

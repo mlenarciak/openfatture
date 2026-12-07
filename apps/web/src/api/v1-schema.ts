@@ -70,13 +70,13 @@ export type paths = {
         };
         /**
          * Retrieve the legal acceptance status
-         * @description Which versions of the terms of service and the privacy notice the signed-in user has accepted, and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.
+         * @description Which versions of the terms of service, of the privacy notice and of the specific approval of the terms' onerous clauses (arts. 1341-1342 c.c.) the signed-in user has given, and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.
          */
         get: operations["retrieveMyConsents"];
         put?: never;
         /**
          * Record the acceptance of the legal texts
-         * @description Records that the signed-in user accepted the current terms of service and/or confirmed reading the current privacy notice, with the time and a keyed hash of the client IP address (never the address). Send only versions in force (`current_version` from GET). Repeating a request changes nothing: the first acceptance of a version is kept. Session tokens only.
+         * @description Records that the signed-in user accepted the current terms of service, specifically approved their onerous clauses (a separate action in the client) and/or confirmed reading the current privacy notice, with the time and a keyed hash of the client IP address (never the address). Send only versions in force (`current_version` from GET). Repeating a request changes nothing: the first acceptance of a version is kept. Session tokens only.
          */
         post: operations["recordMyConsents"];
         delete?: never;
@@ -305,7 +305,7 @@ export type components = {
             terms_version?: string;
         } | unknown | unknown | unknown;
         /**
-         * @description Which versions of the terms of service and the privacy notice the signed-in user has accepted.
+         * @description Which versions of the terms of service, of the privacy notice and of the specific approval of the terms' onerous clauses the signed-in user has given.
          * @example {
          *       "object": "consent_status",
          *       "action_required": true,

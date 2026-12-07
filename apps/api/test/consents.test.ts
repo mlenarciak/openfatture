@@ -118,16 +118,14 @@ describe('/v1/me/consents', () => {
     expect(CURRENT_LEGAL_VERSIONS).toEqual({ terms: CURRENT.terms_version, privacy: CURRENT.privacy_version, onerous_clauses: CURRENT.terms_version });
   });
 
-  it('never counts an acceptance given before its version was published (Europe/Rome), nor an unreadable one', () => {
-    const current = { terms: '2027-03-01', privacy: '2026-12-07', onerous_clauses: '2027-03-01' };
+  it('reads the version in force when it is recorded, else the latest one, per document', () => {
     const status = consentStatus([
-      // Declared at sign-up months before that text existed: it does not count once the text is published.
-      { document: 'terms', version: '2027-03-01', accepted_at: '2026-12-08T09:00:00.000Z', source: 'sign_up' },
-      // 23:30 UTC on 28 February is 00:30 on 1 March in Rome: the day the text is published, so it counts.
-      { document: 'onerous_clauses', version: '2027-03-01', accepted_at: '2027-02-28T23:30:00.000Z', source: 'api' },
-      { document: 'privacy', version: '2026-12-07', accepted_at: 'not a date', source: 'api' },
-    ], current);
-    expect(status.documents.map(document => [document.document, document.accepted_version, document.up_to_date])).toEqual([['terms', null, false], ['privacy', null, false], ['onerous_clauses', '2027-03-01', true]]);
+      { document: 'terms', version: '2026-12-07', accepted_at: '2026-12-07T09:00:00.000Z', source: 'sign_up' },
+      { document: 'terms', version: '2027-03-01', accepted_at: '2027-03-02T09:00:00.000Z', source: 'api' },
+      { document: 'privacy', version: '2026-12-07', accepted_at: '2026-12-07T09:00:00.000Z', source: 'sign_up' },
+    ], { terms: '2026-12-07', privacy: '2027-03-01', onerous_clauses: '2026-12-07' });
+    expect(status.documents.map(document => [document.document, document.accepted_version, document.up_to_date])).toEqual([['terms', '2026-12-07', true], ['privacy', '2026-12-07', false], ['onerous_clauses', null, false]]);
+    expect(status.action_required).toBe(true);
   });
 });
 

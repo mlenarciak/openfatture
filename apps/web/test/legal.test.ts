@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import legal from '../../../legal/legal.json';
 import { useItalian } from './italian';
-import { controllerValue, LEGAL_DOCUMENTS, LEGAL_PATHS, legalDocumentAt, legalTextUrl, signUpConsentMetadata } from '../src/features/legal/documents';
+import { controllerValue, LEGAL_DOCUMENTS, LEGAL_PATHS, legalDocumentAt, legalTextUrl, onerousClausesApproval, signUpConsentMetadata } from '../src/features/legal/documents';
 import { MarkdownBlocks, parseMarkdown, safeHref, type Block } from '../src/features/legal/markdown';
 import { MarkdownError, strictMarkdown } from '../src/features/legal/markdown-check';
 
@@ -94,7 +94,8 @@ describe('the legal pages', () => {
     expect(controllerValue('toString', 'it', controller)).toBeUndefined();
   });
   it('give the sign-up page the versions the pre-sign-up trigger records', () => {
-    expect(signUpConsentMetadata()).toEqual({ terms_version: legal.documents.terms.version, privacy_version: legal.documents.privacy.version, onerous_clauses_version: legal.documents.terms.version });
+    expect(signUpConsentMetadata()).toEqual({ terms_version: legal.documents.terms.version, privacy_version: legal.documents.privacy.version });
+    expect(onerousClausesApproval(), 'a separate control, same version as the terms').toEqual({ onerous_clauses_version: legal.documents.terms.version });
   });
 });
 

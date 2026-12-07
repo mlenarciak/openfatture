@@ -27,7 +27,7 @@ The data subjects are your customers, your suppliers and their contact people, a
 ## Data we process as controller
 
 - **Account**: email address (required), name (optional), language, time zone, sign-in events, optional two-factor authentication settings, the invite code used, if any (stored only as a hash).
-- **Acceptances**: which version of the terms you accepted and which version of this notice you acknowledged, when and how. At sign-up we record it with your user ID; for later acceptances in the app we also record a keyed hash (HMAC) of your IP address, never the address itself.
+- **Acceptances**: which version of the terms you accepted, your specific approval of the clauses of that version listed in its section 15 (arts. 1341 and 1342 c.c.) and which version of this notice you acknowledged, when (date and time) and how. At sign-up we record them with your user ID; for later acceptances in the app we also record a keyed hash (HMAC) of your IP address, never the address itself.
 - **Technical data**: IP address and request data in logs (HTTP method, path without query parameters, request ID, response status, timing); security events of the web application firewall (AWS WAF).
 - **Communications**: the messages you send to our contact address.
 - **Company and fiscal profile**: name or company name, codice fiscale, partita IVA, address, tax regime, IBAN, PEC or codice destinatario. These are personal data when you are a natural person, for example a professional under the forfettario regime.
@@ -39,9 +39,9 @@ We do no marketing and no profiling, we do not sell data and we show no advertis
 | Purpose | Data | Legal basis | Retention |
 | --- | --- | --- | --- |
 | Creating and managing your account: sign-up (with an invite code while sign-up is by invitation), email verification, sign-in, two-factor authentication, service emails such as verification and sign-in codes | Account | Performance of the contract and pre-contractual steps: art. 6(1)(b) GDPR | For the life of the account; at closure we delete the sign-in user (email and sign-in data); invite codes are deleted 30 days after they expire |
-| Providing the service: using your data as the issuer in the invoices and other documents you prepare with OpenFatture | Company and fiscal profile | Performance of the contract: art. 6(1)(b) GDPR | For the life of the account; after closure, no longer than the retention period of the fiscal originals in which it appears (next row) |
-| Keeping live fiscal originals (the XML sent to the SdI), SdI receipts and received invoices, also after the account is closed | Your data as issuer or recipient contained in these documents | Art. 6(1)(b) GDPR while the account is active; after closure we keep them as your processor, on the instruction you give in the [data processing agreement](/dpa) (art. 28 GDPR), because the law requires you to keep them | At least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972), longer if the assessment terms are extended; archive with an 11-year retention lock, then deletion by a scheduled procedure |
-| Recording your acceptances of the terms and your acknowledgments of this notice | Acceptances | Legitimate interest: art. 6(1)(f) GDPR | For the life of the account and then 10 years (ordinary limitation period, art. 2946 c.c.) |
+| Providing the service: using your data as the issuer in the invoices and other documents you prepare with OpenFatture | Company and fiscal profile | Performance of the contract: art. 6(1)(b) GDPR | For the life of the account; after closure, only as contained in the fiscal originals (next row) |
+| Keeping live fiscal originals (the XML sent to the SdI), SdI receipts and received invoices, also after the account is closed | Your data as issuer or recipient contained in these documents | Art. 6(1)(b) GDPR, also after the account is closed: the [terms](/termini) commit us to keep them for the period the law requires you to keep them (section 11.4 of the terms) | At least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if you ask us in writing because the assessments for that period are not yet final; archive with an 11-year retention lock, then deletion by a scheduled procedure; earlier deletion if you ask us for it in writing after exporting them |
+| Recording your acceptances of the terms, your specific approvals of the clauses listed in section 15 of the terms (arts. 1341 and 1342 c.c.) and your acknowledgments of this notice | Acceptances | Legitimate interest: art. 6(1)(f) GDPR | For the life of the account and then 10 years (ordinary limitation period, art. 2946 c.c.) |
 | Protecting the service, preventing abuse and diagnosing faults | Technical data | Legitimate interest: art. 6(1)(f) GDPR | Request logs: 30 days; security events: for as long as needed to handle them |
 | Keeping audit records of security-relevant actions and of the actions of our operators | The data that identify the recorded action and who performed it | Legitimate interest: art. 6(1)(f) GDPR | 11 years |
 | Answering your messages and your requests to exercise your rights | Communications | Art. 6(1)(b) GDPR if the message concerns the service; art. 6(1)(c) GDPR for requests about your rights (arts. 12-22 GDPR); otherwise art. 6(1)(f) GDPR | For as long as needed to handle the request and to show that we handled it |
@@ -54,7 +54,7 @@ We do not base any processing on consent, so there is no consent to withdraw.
 Where we rely on legitimate interest, the interests pursued are:
 
 - **security**: protecting the service, your data and that of other users, limiting abuse and finding the cause of faults;
-- **proof of acceptances**: being able to show which version of the terms you accepted and which notice you acknowledged, and defending our rights in a dispute; for this we record a keyed hash of the IP address, not the address;
+- **proof of acceptances**: being able to show which version of the terms you accepted, that you specifically approved its clauses listed in section 15 (arts. 1341 and 1342 c.c.) and which notice you acknowledged, and defending our rights in a dispute; for this we record a keyed hash of the IP address, not the address;
 - **audit records**: being able to reconstruct security-relevant actions and the actions of our operators;
 - **communications**: answering messages that do not concern the contract.
 
@@ -88,7 +88,7 @@ For any transfer outside the EEA by AWS, the European Commission's standard cont
 ## Retention: details
 
 - **Account closure**: before closing you can export everything; the company is locked; non-fiscal data (sessions, API keys, webhooks, drafts, products, test data) is deleted after 30 days; fiscal records are kept until the end of their retention period and then deleted by a scheduled procedure; the sign-in user (email and sign-in data) is deleted.
-- **Live fiscal originals** (the XML sent to the SdI, SdI receipts, received invoices): at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if the assessment terms are extended; we keep them in an archive with an 11-year retention lock and then delete them by a scheduled procedure.
+- **Live fiscal originals** (the XML sent to the SdI, SdI receipts, received invoices): at least 10 years (art. 2220 c.c.; art. 39 d.P.R. 633/1972, which refers to art. 22 d.P.R. 600/1973), longer if you ask us in writing because the assessments for that period are not yet final; we keep them in an archive with an 11-year retention lock and then delete them by a scheduled procedure, unless you ask us in writing to delete them earlier, after exporting them (section 11.4 of the terms).
 - **Test-mode data, drafts, previews, voided documents and finalized documents never sent**: not locked; we delete them under lifecycle rules or when the account is closed.
 - **Backups**: point-in-time recovery over a rolling 35-day window, and table exports deleted after about 90 days. Data deleted from the service disappears from backups within about 90 days.
 
@@ -133,7 +133,7 @@ You exercise many rights directly in the app: you can export your data at any ti
 
 - Access to fiscal documents is provided through the export.
 - A finalized invoice is not edited: it is corrected with a credit note (nota di credito).
-- Fiscal originals (the XML sent to the SdI, SdI receipts, received invoices) are not erased before the end of the legal retention period, unless the law requires it or you give us a different written instruction under the [data processing agreement](/dpa); in that case we delete them through a documented, audited procedure.
+- Fiscal originals (the XML sent to the SdI, SdI receipts, received invoices) are not erased before the end of the legal retention period, unless the law requires it or you ask us in writing to delete them earlier, after exporting them, under the [terms](/termini) and, for third-party data, the [data processing agreement](/dpa); in that case we delete them through a documented, audited procedure.
 - For the data of your customers, suppliers and team members you are the controller: their requests must be addressed to you.
 
 ### Complaint
@@ -146,4 +146,4 @@ We use only strictly necessary cookies and browser storage: to keep you signed i
 
 ## Changes to this notice
 
-We may update this notice, for example if our providers, the data we process or the purposes change. The version in force is identified by its publication date, shown at the top of the page. When we publish a new version, we show it to you at your next sign-in and record your acknowledgment. If we intend to process your data for a purpose other than those described here, we will inform you beforehand (art. 13(3) GDPR).
+We may update this notice, for example if our providers, the data we process or the purposes change. The version in force is identified by the date shown at the top of the page. When we publish a new version, we show it to you at your next sign-in and record your acknowledgment. If we intend to process your data for a purpose other than those described here, we will inform you beforehand (art. 13(3) GDPR).

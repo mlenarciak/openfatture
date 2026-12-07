@@ -210,7 +210,7 @@ A refusal is `[<code>] <text>`, with the text in the language of the `locale` at
 | Code | When |
 | --- | --- |
 | `consent_required` | `terms_version`, `privacy_version` or `onerous_clauses_version` missing, not a `YYYY-MM-DD` date, or later than today; checked before a code is consumed |
-| `invite_required` | no code |
+| `invite_required` | neither a code nor an activation link, while the gate is `invite`; checked first |
 | `invite_invalid` | unknown, used-up or expired code (deliberately not told apart) |
 | `email_disposable` | the email domain or one of its parents is on the vendored [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) list (CC0, commit `dca9932`, `apps/api/src/identity/disposable-domains.json`); checked before a code is consumed |
 | `activation_link_invalid`, `activation_link_not_allowed` | a platform activation link (`activation_link`, PR-50; an empty field counts as absent) replaces the code. While the gate is `invite`, only a link from an account an operator flagged `platform_pilot` is accepted. No link is issued before PR-50, so every token is refused |
@@ -316,7 +316,7 @@ Caratteristiche del pool:
 
 **App.** Associa al pool la stessa ACL WAF `edge`: 100 richieste per IP ogni 5 minuti verso Cognito, riconosciute dall'intestazione `x-amzn-cognito-client-id`, dall'host `*.amazoncognito.com` o da `X-Amz-Target`. Passa inoltre all'API `COGNITO_V2_USER_POOL_ID` e `COGNITO_V2_CLIENT_ID`, quindi `/v1` accetta solo i token di accesso di UsersV2. Il preflight tratta associazione, ACL e queste variabili come impostazioni Cognito: le cambia solo il titolare.
 
-**Registrazione su invito.** Il trigger di pre-registrazione accetta una registrazione solo con un codice d'invito nella richiesta `SignUp`: in `ClientMetadata` (o `ValidationData`), chiave `invite_code`. Ogni registrazione porta anche le versioni accettate dei testi legali (`terms_version`, `privacy_version` e `onerous_clauses_version`, l'approvazione specifica delle clausole vessatorie dei termini): senza, è rifiutata con `[consent_required]` prima di consumare il codice; con, il trigger le registra come elementi `CONSENT#<sub>`. Consuma un utilizzo con un aggiornamento condizionale di `INVCODE#<sha256>`, una sola volta per registrazione: se Cognito o l'SDK ripetono la chiamata, il trigger la riconosce. Una nuova chiamata `SignUp` dopo un errore è una nuova registrazione e consuma un nuovo utilizzo. Il login gestito non può trasportare il codice, quindi la pagina di registrazione della SPA (PR-30) lo raccoglie e chiama `SignUp`.
+**Registrazione su invito.** Il trigger di pre-registrazione accetta una registrazione solo con un codice d'invito nella richiesta `SignUp`: in `ClientMetadata` (o `ValidationData`), chiave `invite_code`. Con il gate chiuso, una registrazione senza codice né link è rifiutata per prima con `[invite_required]`. Ogni registrazione porta anche le versioni accettate dei testi legali (`terms_version`, `privacy_version` e `onerous_clauses_version`, l'approvazione specifica delle clausole vessatorie dei termini): senza, è rifiutata con `[consent_required]` prima di consumare il codice; con, il trigger le registra come elementi `CONSENT#<sub>`. Consuma un utilizzo con un aggiornamento condizionale di `INVCODE#<sha256>`, una sola volta per registrazione: se Cognito o l'SDK ripetono la chiamata, il trigger la riconosce. Una nuova chiamata `SignUp` dopo un errore è una nuova registrazione e consuma un nuovo utilizzo. Il login gestito non può trasportare il codice, quindi la pagina di registrazione della SPA (PR-30) lo raccoglie e chiama `SignUp`.
 
 Cognito risponde con `UserLambdaValidationException` e il messaggio `PreSignUp failed with error [<codice>] <testo>.`. Il client ricava il codice con `/\[([a-z_]+)\]/` e mostra un testo suo. Il testo del trigger è nella lingua dell'utente, o in entrambe se è ignota. I codici sono:
 - `invite_required`: manca il codice (o il link);
@@ -346,9 +346,10 @@ Un utilizzo si consuma anche se l'utente non conferma poi l'email: in quel caso 
 **Verifiche dopo il deploy.** Il titolare le esegue con i comandi `sign-up`, `confirm-sign-up` e `initiate-auth` riportati sopra, digitando password e codice a un prompt (`read -rsp`) e passandoli come JSON con `jq`. Si aspetta:
 - un'email di verifica in italiano da `no-reply@openfatture.com` con `dkim=pass`;
 - un utilizzo in meno sul codice;
+- tre registri di accettazione (`source: sign_up`) nella partizione `CONSENT#<sub>` dell'utente;
 - l'accesso con l'indirizzo in minuscolo;
 - `401 invalid_token` su `/v1/me` con quel token, perché non ha lo scope `openid`;
-- con un nuovo indirizzo (un tuo alias `+`), `[invite_required]` senza codice e `[email_disposable]` con un dominio temporaneo.
+- con un nuovo indirizzo (un tuo alias `+`), `[invite_required]` senza codice, `[consent_required]` con il solo codice (che non perde l'utilizzo) e `[email_disposable]` con un dominio temporaneo.
 
 Nella PR si registra l'esito, mai l'indirizzo o il codice. Alla fine si revoca il codice e si elimina l'utente di prova.
 

@@ -25,11 +25,11 @@ This is the complete list.
 | Amazon Cognito sign-in cookies (names set by Amazon Cognito) | The Amazon Cognito sign-in pages (a subdomain of amazoncognito.com) | Complete the sign-in: session of the sign-in flow and protection against cross-site request forgery (CSRF) | Set by Amazon Cognito | Technical cookies |
 | openfatture.session | openfatture.com | Holds the access token of your sign-in in this tab | Until you sign out or it expires; at most until the tab is closed | sessionStorage, technical |
 | openfatture.pkce | openfatture.com | Verification code used during sign-in | Removed after sign-in; at most until the tab is closed | sessionStorage, technical |
-| openfatture.locale | openfatture.com | Remembers the language you choose | Until you delete it from the browser | localStorage, technical |
-| openfatture.theme | openfatture.com | Remembers the light or dark theme you choose | Until you delete it from the browser | localStorage, technical |
+| openfatture.locale | openfatture.com | Remembers the language you choose | Until you delete the site's data from your browser | localStorage, technical |
+| openfatture.theme | openfatture.com | Remembers the light or dark theme you choose | Until you delete the site's data from your browser | localStorage, technical |
 | openfatture.public-demo | openfatture.com | Shows that you are using the public demo | Until the tab is closed | sessionStorage, technical |
 | openfatture.browser-demo.v1 | openfatture.com | Invented sample data of the public demo, which stay in the browser tab | Until the tab is closed | sessionStorage, technical |
-| starlight-theme | openfatture.com/docs | Remembers the theme you choose in the documentation | Until you delete it from the browser | localStorage, technical |
+| starlight-theme | openfatture.com/docs | Remembers the theme you choose in the documentation | Until you delete the site's data from your browser | localStorage, technical |
 | sl-sidebar-state | openfatture.com/docs | Remembers which sections of the documentation menu are open | Until the tab is closed | sessionStorage, technical |
 
 ## How to delete or block them
