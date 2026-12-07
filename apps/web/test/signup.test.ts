@@ -85,6 +85,15 @@ describe('sign-up through the pool\'s API (PR-30)', () => {
     await expect(resendCode('a@example.invalid')).rejects.toMatchObject({ key: 'signup.errors.notConfigured' });
   });
 
+  it('says the gateway\'s English-only problems in the page\'s words', async () => {
+    const { errorMessage } = await import('../src/i18n');
+    const problem = (code: string) => Object.assign(new Error('Request blocked by the edge firewall.'), { problem: { code } });
+    expect(errorMessage(problem('request_blocked'))).toBe('La richiesta è stata bloccata dai nostri controlli di sicurezza. Riprova tra qualche minuto.');
+    expect(errorMessage(problem('rate_limited'))).toBe('Troppe richieste in poco tempo. Aspetta qualche secondo e riprova.');
+    expect(errorMessage(problem('service_unavailable'))).toBe('Non siamo riusciti a completare la richiesta. Riprova tra poco.');
+    expect(errorMessage(problem('validation_failed')), 'the API\'s own problems are already in the page\'s language').toBe('Request blocked by the edge firewall.');
+  });
+
   it('checks what the pool checks before sending: an email address, and 12 characters counted as the pool counts them', () => {
     expect(validEmail('persona@example.invalid')).toBe(true);
     for (const wrong of ['persona', 'persona@', 'persona@example', 'per sona@example.invalid', '']) expect(validEmail(wrong), wrong).toBe(false);

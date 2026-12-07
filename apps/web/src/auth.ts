@@ -31,6 +31,8 @@ const hintKey = 'openfatture.signed-in';
 const endedKey = 'openfatture.session-ended';
 /** The onboarding answers typed in this tab (features/onboarding/draft.ts): personal data, so sign-out removes them. */
 export const ONBOARDING_DRAFT_KEY = 'openfatture.onboarding';
+/** The address a sign-up in this tab is confirming (features/signup/signup-page.tsx): gone once a session starts or ends. */
+export const SIGN_UP_PENDING_KEY = 'openfatture.sign-up';
 /** Read once at start-up: whether this page load follows a session the server ended. */
 let sessionEnded = false;
 /** Tokens are refreshed this long before they expire. */
@@ -77,6 +79,7 @@ function setTokens(next: Tokens | undefined, retryIn?: number) {
 /** The onboarding answers are personal data: they go with the session, in this tab and when another tab ends it. */
 function forgetPersonalData() {
   try { sessionStorage.removeItem(ONBOARDING_DRAFT_KEY); } catch { /* storage may be blocked */ }
+  try { sessionStorage.removeItem(SIGN_UP_PENDING_KEY); } catch { /* storage may be blocked */ }
 }
 function endLocally() {
   try { localStorage.removeItem(hintKey); } catch { /* storage may be blocked */ }
@@ -108,6 +111,7 @@ function accept(body: unknown): Tokens {
   const session = (body ?? {}) as { access_token?: unknown; id_token?: unknown; expires_in?: unknown };
   if (typeof session.access_token !== 'string' || !session.access_token || typeof session.id_token !== 'string' || typeof session.expires_in !== 'number' || !Number.isFinite(session.expires_in) || session.expires_in <= 60) throw new LocalizedError('auth.tokenInvalid');
   try { localStorage.setItem(hintKey, '1'); } catch { /* without storage, a reload asks to sign in again */ }
+  try { sessionStorage.removeItem(SIGN_UP_PENDING_KEY); } catch { /* storage may be blocked */ }
   return { access: session.access_token, id: session.id_token, expiresAt: Date.now() + session.expires_in * 1000 };
 }
 

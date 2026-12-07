@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { ArrowRight, Eye, EyeOff, LoaderCircle, MailCheck, ShieldCheck } from 'lucide-react';
-import { signIn } from '@/auth';
+import { SIGN_UP_PENDING_KEY, signIn } from '@/auth';
 import { LEGAL_PATHS } from '@/features/legal/documents';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Trans } from '@/i18n/trans';
@@ -16,7 +16,7 @@ import { CheckField, TextField, useFocusFirstError } from '@/components/form-fie
 import { confirmSignUp, passwordLongEnough, resendCode, signUp, SignUpError, validEmail } from './cognito';
 
 /** The address waiting for its code (this tab only), so a reload or a later visit goes back to the code step. */
-const PENDING_KEY = 'openfatture.sign-up';
+const PENDING_KEY = SIGN_UP_PENDING_KEY;
 type Pending = { email: string; confirmed?: boolean };
 function readPending(): Pending | undefined {
   try { const value = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? 'null') as Pending | null; return value && typeof value.email === 'string' ? value : undefined; }
@@ -42,10 +42,12 @@ function useStepFocus<T extends HTMLElement>(step: unknown) {
 }
 
 export function SignUpPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [pending, setPending] = useState(readPending);
   const [step, setStep] = useState<'form' | 'verify' | 'confirmed'>(() => pending?.confirmed ? 'confirmed' : pending ? 'verify' : 'form');
   const title = useStepFocus<HTMLHeadingElement>(step);
+  // Each step names the page (WCAG 2.4.2): "Controlla la tua email · Crea il tuo account · OpenFatture".
+  useEffect(() => { document.title = `${title.current?.textContent ?? ''} · ${t('signup.intro.title')} · OpenFatture`; }, [step, locale, title, t]);
   const go = (next: typeof step, value?: Pending) => { writePending(value); setPending(value); setStep(next); };
   return <main className="login-entry signup-page" id="public-content">
     <div className="login-intro">
@@ -79,7 +81,7 @@ function SignUpForm({ title, onCreated, onHaveCode }: StepProps & { onCreated: (
   const errors: Partial<Record<'invite' | 'email' | 'password' | 'terms' | 'onerous', MessageKey>> = {
     ...(!values.invite.trim() ? { invite: 'signup.form.errors.invite' } : {}),
     ...(!validEmail(email) ? { email: 'signup.form.errors.email' } : {}),
-    ...(!passwordLongEnough(values.password) ? { password: 'signup.form.errors.password' } : {}),
+    ...(!passwordLongEnough(values.password) ? { password: 'signup.form.errors.password' } : values.password.trim() !== values.password ? { password: 'signup.form.errors.passwordSpaces' } : {}),
     ...(!accepted.terms ? { terms: 'signup.form.errors.terms' } : {}),
     ...(!accepted.onerous ? { onerous: 'signup.form.errors.onerous' } : {}),
   };

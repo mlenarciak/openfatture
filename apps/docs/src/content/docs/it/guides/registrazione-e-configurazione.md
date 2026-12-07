@@ -38,7 +38,7 @@ Scegli la situazione che ti descrive. Oggi è attiva **Partita IVA forfettaria**
 
 ## 5. Partita IVA forfettaria: due schermate
 
-**Identità fiscale.** Partita IVA, codice fiscale, nome e cognome, domicilio fiscale (via, numero civico, CAP, comune, provincia), se sei un professionista o un'impresa, e l'email dell'attività (proposta: quella con cui accedi). Controlliamo subito che partita IVA e codice fiscale siano scritti bene.
+**Identità fiscale.** Partita IVA, codice fiscale, nome e cognome, domicilio fiscale (via, numero civico, CAP, comune, provincia), se sei un professionista o un'impresa, e l'email dell'attività (proposta: quella con cui accedi). Appena lasci il campo controlliamo che partita IVA e codice fiscale siano scritti bene.
 
 **Come fatturi.** Dove versi i contributi (Gestione separata INPS, una cassa professionale, gestione artigiani o commercianti, oppure «non lo so»), se aggiungi la rivalsa INPS del 4%, chi paga la marca da bollo, il numero della prossima fattura e, se vuoi, l'IBAN. Con una cassa professionale indichi quale e, se vuoi, la percentuale del contributo integrativo da addebitare; con una cassa sanitaria ti chiediamo anche se fai prestazioni sanitarie.
 

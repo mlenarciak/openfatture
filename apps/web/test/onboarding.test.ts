@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { codiceFiscaleCheckCharacter, companyFiscalProfileRequestSchema, createSyntheticIdentifiers, developerPresetIds, forfettarioSettings, HEALTH_CASSE as DOMAIN_HEALTH_CASSE } from '@openfatture/domain';
 import {
   cassaRate, emptyAnswers, fieldOf, HEALTH_CASSE, idempotencyKey, IDENTITY_FIELDS, identityErrors, invoicingErrors, INVOICING_FIELDS, loadDraft, nameMismatch,
-  pathFRequest, POINTERS, PRESETS, saveDraft, screenOf, type PathFAnswers,
+  pathFRequest, POINTERS, PRESETS, saveDraft, screenOf, uncertain, type PathFAnswers,
 } from '../src/features/onboarding/draft';
 
 class MemoryStorage {
@@ -60,6 +60,7 @@ describe('Path F answers (plan §2.1.2)', () => {
     expect(identityErrors(answers({ last_name: `Œ${'a'.repeat(59)}` })).last_name).toBe('onboarding.f.errors.tooLong60');
     expect(identityErrors(answers({ first_name: 'Mària Luìsa', street: "Via dell'Àrco 3/b" })), 'Latin-1 letters are fine').toEqual({});
     expect(identityErrors(answers({ email: 'a@b.it' })).email, 'the API wants at least 7 characters').toBe('onboarding.f.errors.email');
+    expect(identityErrors(answers({ first_name: '😀' })).first_name, 'nothing left once written').toBe('onboarding.f.errors.characters');
   });
 
   it('warns, without blocking, when the codice fiscale\'s letters do not follow from the names (DM 23/12/1976)', () => {
@@ -116,6 +117,14 @@ describe('Path F answers (plan §2.1.2)', () => {
     expect((pathFRequest(answers({ scheme: 'cassa', cassa: 'TC04' })).profile as { forfettario: object }).forfettario).not.toHaveProperty('cassa');
     expect((pathFRequest(answers({ activity_kind: 'business', scheme: 'cassa', cassa: 'TC04', cassa_rate: '4' })).profile as { forfettario: object }).forfettario).not.toHaveProperty('cassa');
     expect(pathFRequest(answers(), 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCD')).toMatchObject({ account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCD' });
+  });
+
+  it('lists the [U] defaults behind each profile, as the domain derives them (plan §3.9)', () => {
+    expect(uncertain(answers())).toEqual(['u02', 'u05', 'u20', 'u01']);
+    expect(uncertain(answers({ inps_recharge: 'yes' }))).toEqual(['u02', 'u04', 'u06', 'u19', 'u05', 'u20', 'u01']);
+    expect(uncertain(answers({ inps_recharge: 'yes', stamp_duty_policy: 'absorb' })), 'no recharged bollo: no U-19').toEqual(['u03', 'u04', 'u06', 'u05', 'u20', 'u01']);
+    expect(uncertain(answers({ scheme: 'cassa', cassa: 'TC21', cassa_rate: '2', health_professional: 'no' }))).toEqual(['u02', 'u04', 'u07', 'u19', 'u18', 'u05', 'u20', 'u01']);
+    expect(uncertain(answers({ activity_kind: 'business', scheme: 'artigiani_commercianti', inps_recharge: 'yes' }))).toEqual(['u02', 'u23', 'u01']);
   });
 
   it('maps the API\'s problem pointers back to the field and its screen; every pointer is a place in the body sent', () => {

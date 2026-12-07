@@ -38,17 +38,18 @@ export function ChoiceField<T extends string>({ legend, hint, name, value, optio
   return <fieldset className={cn('choice-field', className)} aria-describedby={describedBy(id, hint, error)}>
     <legend>{legend}</legend>
     {hint && <p id={`${id}-hint`} className="field-hint">{hint}</p>}
+    {/* The option's label names the radio; its description describes it, so the name stays short. */}
     <div className="choice-options">{options.map(option => <label key={option.value} className="choice-option" data-disabled={option.badge ? true : undefined}>
-      <input type="radio" name={name} value={option.value} checked={value === option.value} disabled={Boolean(option.badge)} onChange={() => onChange(option.value)} />
-      <span><strong>{option.label}{option.badge && <span className="choice-badge">{option.badge}</span>}</strong>{option.description && <span className="choice-description">{option.description}</span>}</span>
+      <input type="radio" name={name} value={option.value} checked={value === option.value} disabled={Boolean(option.badge)} onChange={() => onChange(option.value)} aria-labelledby={`${id}-${option.value}`} aria-describedby={option.description ? `${id}-${option.value}-description` : undefined} />
+      <span><strong id={`${id}-${option.value}`}>{option.label}{option.badge && <span className="choice-badge">{option.badge}</span>}</strong>{option.description && <span id={`${id}-${option.value}-description`} className="choice-description">{option.description}</span>}</span>
     </label>)}</div>
     {error && <p id={`${id}-error`} className="field-error">{error}</p>}
   </fieldset>;
 }
 
-/** "Perché?": a native disclosure, keyboard and screen-reader friendly without script. */
-export function Why({ summary, children }: { summary: string; children: ReactNode }) {
-  return <details className="why"><summary>{summary}</summary><div>{children}</div></details>;
+/** "Perché?": a native disclosure, keyboard and screen-reader friendly without script; `context` tells several apart. */
+export function Why({ summary, context, children }: { summary: string; context?: string; children: ReactNode }) {
+  return <details className="why"><summary>{summary}{context && <span className="sr-only"> {context}</span>}</summary><div>{children}</div></details>;
 }
 
 /** After a refused submit, focus goes to the first wrong control once its error is on screen (UX-11). */

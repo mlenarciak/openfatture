@@ -242,7 +242,7 @@ function invoice(number: string, status: Document['status'], paidCents: number):
   return { id: `doc_${number.slice(0, 3)}`, number, clientId: 'client_1', clientName: 'Officina Sintetica', kind: 'invoice', date: '2026-11-02', dueDate: '2026-12-02', lines: [{ description: 'Consulenza sintetica', quantity: 1, unitPriceCents: 146_400, vatRate: 22 }], notes: '', netCents: 146_400, vatCents: 32_208, totalCents: 178_608, paidCents, status, createdAt: '2026-11-02T10:00:00.000Z', updatedAt: '2026-11-02T10:00:00.000Z', version: 1 };
 }
 async function mockSignedIn(page: Page, options: { companies?: Company[]; readiness?: boolean }) {
-  const requests: { path: string; authorization?: string }[] = [];
+  const requests: { path: string; authorization?: string; company?: string }[] = [];
   await mockSession(page, 'synthetic-browser-token', origin);
   await page.route('**/config.json', route => route.fulfill({ json: { ...config, apiBaseUrl: origin } }));
   const documents = [invoice('001/2026', 'paid', 178_608), invoice('002/2026', 'draft', 0)];
@@ -264,7 +264,7 @@ async function mockSignedIn(page: Page, options: { companies?: Company[]; readin
   const bulkJobs = [{ id: 'job_001', type: 'invoice_download', dateFrom: '2026-10-01', dateTo: '2026-10-31', status: 'awaiting_configuration', createdAt: '2026-11-01T09:00:00.000Z', records: 0, message: 'Richiesta locale. Necessari canale SdICoop accreditato, certificati, deleghe e XML firmato. Nessuna richiesta inviata all’Agenzia.' }];
   await page.route(`${origin}/api/**`, async route => {
     const request = route.request(); const url = new URL(request.url()); const path = url.pathname;
-    requests.push({ path, authorization: request.headers().authorization });
+    requests.push({ path, authorization: request.headers().authorization, company: request.headers()['x-company-id'] });
     if (path === '/api/companies') return route.fulfill({ json: options.companies ?? [company] });
     if (path === '/api/dashboard') return route.fulfill({ json: dashboard });
     if (path === '/api/documents') return route.fulfill({ json: documents });
@@ -277,6 +277,18 @@ async function mockSignedIn(page: Page, options: { companies?: Company[]; readin
   });
   return { requests };
 }
+
+// The signed-in gate (PR-30) sits above the legacy workspace: a company switch must not send it back to its first company.
+test('a legacy user with two companies keeps the one chosen while moving between screens', async ({ page }) => {
+  const api = await mockSignedIn(page, { companies: [company, { ...company, id: 'synthetic_company_b', name: 'Studio Sintetico B' }] });
+  await page.goto('/');
+  const picker = page.getByRole('combobox', { name: 'Azienda' });
+  await picker.selectOption('synthetic_company_b');
+  await page.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: /^Incassi e scadenze/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: screens.it.headings[3] })).toBeVisible();
+  await expect(picker).toHaveValue('synthetic_company_b');
+  expect(api.requests.filter(request => request.path === '/api/payments').map(request => request.company)).toEqual(['synthetic_company_b']);
+});
 
 test.describe('locale switch', () => {
   test.use({ locale: 'en-GB' });

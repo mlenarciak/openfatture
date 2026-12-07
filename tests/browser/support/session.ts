@@ -21,12 +21,16 @@ export async function mockSession(page: Page, accessToken: string, appOrigin: st
 }
 
 const legal = JSON.parse(readFileSync(path.join(process.cwd(), 'legal/legal.json'), 'utf8')) as { documents: Record<'terms' | 'privacy', { version: string }> };
-/** `GET /v1/me/consents` for a user who accepted the current texts (`accepted: true`) or none yet. */
-export function consentStatus(accepted: boolean) {
+/**
+ * `GET /v1/me/consents` for a user who accepted the current texts (`true`), none yet (`false`, an operator-created
+ * user), or earlier versions (`'outdated'`: a text was published since the sign-up).
+ */
+export function consentStatus(accepted: boolean | 'outdated') {
   const current = { terms: legal.documents.terms.version, privacy: legal.documents.privacy.version, onerous_clauses: legal.documents.terms.version };
+  const earlier = accepted === 'outdated' ? '2026-11-01' : accepted ? undefined : null;
   return {
-    object: 'consent_status', action_required: !accepted,
-    documents: Object.entries(current).map(([document, version]) => ({ document, current_version: version, accepted_version: accepted ? version : null, accepted_at: accepted ? '2026-12-07T10:00:00.000Z' : null, up_to_date: accepted })),
+    object: 'consent_status', action_required: accepted !== true,
+    documents: Object.entries(current).map(([document, version]) => ({ document, current_version: version, accepted_version: earlier === undefined ? version : earlier, accepted_at: earlier === null ? null : '2026-11-01T10:00:00.000Z', up_to_date: accepted === true })),
   };
 }
 export const NO_COMPANIES = { object: 'me', credential: { type: 'session' }, user: { subject: 'synthetic-subject' }, locale: 'it', memberships: { accounts: [], companies: [] } };

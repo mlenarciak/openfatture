@@ -22,7 +22,7 @@ import { LEGAL_PATHS } from '@/features/legal/documents';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Brand, LegalLinks, ThemeToggle } from '@/public-entry';
 import { LocaleSwitch } from '@/components/locale-switch';
-import { CheckField } from '@/components/form-fields';
+import { CheckField, useFocusFirstError } from '@/components/form-fields';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select';
@@ -94,10 +94,14 @@ function ConsentUpdate({ status, onAccepted }: { status: ConsentStatus; onAccept
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Error | null>(null);
+  const { form, focusFirstError } = useFocusFirstError();
+  const missing = pending.some(document => !checked[document.document]);
+  // A user created by the operator has accepted nothing yet: the first acceptance, not an update.
+  const first = status.documents.every(document => !document.accepted_version);
   async function accept(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true); setFailure(null);
-    if (pending.some(document => !checked[document.document])) return;
+    if (missing) { focusFirstError(); return; }
     setBusy(true);
     const body = Object.fromEntries(pending.map(document => [`${document.document}_version`, document.current_version]));
     try { onAccepted(await unwrap(v1().POST('/v1/me/consents', { body }))); }
@@ -108,9 +112,10 @@ function ConsentUpdate({ status, onAccepted }: { status: ConsentStatus; onAccept
     }
   }
   const newTab = <span className="sr-only"> {t('signup.newTab')}</span>;
-  return <Frame><form className="consent-update" noValidate onSubmit={event => void accept(event)}>
-    <h1>{t('consents.title')}</h1>
-    <p className="onboarding-lead">{t('consents.lead')}</p>
+  return <Frame><form ref={form} className="consent-update" noValidate onSubmit={event => void accept(event)}>
+    <h1>{t(first ? 'consents.firstTitle' : 'consents.title')}</h1>
+    <p className="onboarding-lead">{t(first ? 'consents.firstLead' : 'consents.lead')}</p>
+    {submitted && missing && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
     <ul className="consent-documents">{pending.map(document => <li key={document.document}><a href={DOCUMENT_LINK[document.document]} target="_blank" rel="noopener">{t(`consents.documents.${document.document}`)}{newTab}</a> <span>{t('consents.version', { date: date(document.current_version, 'long') })}</span>{document.accepted_version && <span> · {t('consents.previous', { date: date(document.accepted_version, 'long') })}</span>}</li>)}</ul>
     {pending.map(document => <CheckField key={document.document} checked={checked[document.document] ?? false} onChange={event => setChecked(current => ({ ...current, [document.document]: event.target.checked }))} error={submitted && !checked[document.document] ? t(`consents.required.${document.document}`) : undefined}>{t(`consents.accept.${document.document}`)}</CheckField>)}
     {failure && <p className="form-failure" role="alert">{errorMessage(failure, i18n)}</p>}

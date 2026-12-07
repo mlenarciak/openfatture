@@ -38,9 +38,9 @@ Choose the situation that describes you. **Flat-rate VAT number (forfettario)** 
 
 ## 5. Flat-rate VAT number: two screens
 
-**Tax identity.** VAT number, tax code, first and last name, tax address (street, number, postal code, town, province), whether you are a professional or run a business, and the business email (proposed: the one you sign in with). VAT number and tax code are checked as you type.
+**Tax identity.** VAT number, tax code, first and last name, tax address (street, street number, postcode, municipality, province), whether you are a professional or run a business, and the business email (proposed: the one you sign in with). VAT number and tax code are checked as soon as you leave the field.
 
-**How you invoice.** Where you pay your social security contributions (INPS *Gestione separata*, a professional fund, the INPS scheme for craftspeople and traders, or "I don't know"), whether you add the 4% INPS surcharge, who pays the stamp duty, the number of your next invoice and, optionally, your IBAN. With a professional fund you say which one and, optionally, the supplementary contribution (*contributo integrativo*) to charge; with a healthcare fund we also ask whether you provide healthcare services.
+**How you invoice.** Where you pay your pension contributions (INPS *Gestione separata*, a professional fund, the INPS scheme for craftspeople and traders, or "I don't know"), whether you add the 4% INPS surcharge, who pays the stamp duty, the number of your next invoice and, optionally, your IBAN. With a professional fund you say which one and, optionally, the supplementary contribution (*contributo integrativo*) to charge; with a healthcare fund we also ask whether you provide healthcare services.
 
 Every choice has a **Why?** that explains what it changes on the invoice. Your answers stay in this browser tab until the business is created, so a reload does not lose them.
 

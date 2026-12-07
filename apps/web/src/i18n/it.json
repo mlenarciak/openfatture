@@ -91,7 +91,9 @@
     "capacity": "I dati dell’azienda hanno raggiunto il limite di spazio di questa versione.",
     "internal": "Non siamo riusciti a completare la richiesta. Riprova tra poco.",
     "network": "Connessione non riuscita. Controlla la rete e riprova.",
-    "demoOffline": "Nella demo nel browser nessuna richiesta lascia la pagina."
+    "demoOffline": "Nella demo nel browser nessuna richiesta lascia la pagina.",
+    "blocked": "La richiesta è stata bloccata dai nostri controlli di sicurezza. Riprova tra qualche minuto.",
+    "rateLimited": "Troppe richieste in poco tempo. Aspetta qualche secondo e riprova."
   },
   "auth": {
     "demoDisabled": "La demo pubblica non è attiva in questo ambiente.",
@@ -793,7 +795,8 @@
         "email": "Scrivi un indirizzo email completo, per esempio nome@esempio.it.",
         "password": "La password deve avere almeno 12 caratteri.",
         "terms": "Per creare l’account devi accettare i termini di servizio e dichiarare di aver letto l’informativa privacy.",
-        "onerous": "Per creare l’account devi approvare anche le clausole della sezione 15."
+        "onerous": "Per creare l’account devi approvare anche le clausole della sezione 15.",
+        "passwordSpaces": "La password non può iniziare o finire con uno spazio."
       }
     },
     "verify": {
@@ -864,7 +867,9 @@
       "onerous_clauses": "Per continuare devi approvare le clausole della sezione 15."
     },
     "submit": "Conferma e continua",
-    "decline": "Esci senza accettare"
+    "decline": "Esci senza accettare",
+    "firstTitle": "Accetta i testi legali",
+    "firstLead": "Prima di continuare leggi i testi qui sotto e conferma."
   },
   "home": {
     "switch": "Attività",
@@ -991,12 +996,25 @@
           "artigiani_commerciantiHint": "Per chi ha un’impresa: artigiani, negozianti, agenti di commercio.",
           "unknown": "Non lo so",
           "unknownHint": "Va bene lo stesso: per ora le fatture non aggiungono contributi previdenziali. Controllalo con il tuo commercialista.",
-          "why": "Decide se in fattura puoi aggiungere la rivalsa INPS del 4% (solo con la Gestione separata) o il contributo della tua cassa. Non cambia l’imposta che paghi."
+          "why": "Decide se in fattura puoi aggiungere la rivalsa INPS del 4% (solo con la Gestione separata) o il contributo della tua cassa. Non cambia il regime né l’IVA."
         },
         "cassa": {
           "label": "Quale cassa?",
           "placeholder": "Scegli la tua cassa",
-          "loading": "Carichiamo l’elenco delle casse…"
+          "loading": "Carichiamo l’elenco delle casse…",
+          "profession": {
+            "TC08": "consulenti del lavoro",
+            "TC09": "medici e odontoiatri",
+            "TC10": "farmacisti",
+            "TC11": "veterinari",
+            "TC12": "agrotecnici e periti agrari",
+            "TC14": "giornalisti",
+            "TC17": "periti industriali",
+            "TC18": "agronomi e forestali, attuari, chimici, geologi",
+            "TC19": "biologi",
+            "TC20": "infermieri",
+            "TC21": "psicologi"
+          }
         },
         "health": {
           "legend": "Fai prestazioni sanitarie?",
@@ -1004,7 +1022,7 @@
           "yesHint": "Per esempio medico, psicologo, infermiere, biologo, farmacista, veterinario.",
           "no": "No",
           "noHint": "La mia attività non riguarda prestazioni sanitarie.",
-          "why": "Le fatture per prestazioni sanitarie a persone private non si possono inviare al Sistema di Interscambio (d.lgs. 81/2025, art. 2). Se rispondi sì, le fatture a persone private non vengono inviate: OpenFatture le prepara in PDF e, quando serve, ti ricorda la marca da bollo cartacea. Quali prestazioni rientrino nel divieto non è sempre chiaro: è un punto da verificare con il tuo commercialista."
+          "why": "Le fatture per prestazioni sanitarie a persone private non si possono inviare al Sistema di Interscambio, il sistema dell’Agenzia delle Entrate che recapita le fatture elettroniche (d.lgs. 81/2025, art. 2). Se rispondi sì, le fatture a persone private non vengono inviate: OpenFatture le prepara in PDF e, quando serve, ti ricorda la marca da bollo cartacea. Quali prestazioni rientrino nel divieto non è sempre chiaro: è un punto da verificare con il tuo commercialista."
         },
         "recharge": {
           "legend": "Vuoi addebitare la rivalsa INPS del 4%?",
@@ -1016,12 +1034,12 @@
         },
         "stamp": {
           "legend": "Chi paga la marca da bollo da 2 euro?",
-          "hint": "Le fatture senza IVA sopra 77,47 euro richiedono una marca da bollo da 2 euro: OpenFatture la indica da sola quando serve. L’imposta si versa poi all’Agenzia delle Entrate, una volta ogni tre mesi.",
+          "hint": "Le fatture senza IVA sopra 77,47 euro richiedono una marca da bollo da 2 euro: OpenFatture la indica da sola quando serve. L’imposta si versa poi all’Agenzia delle Entrate ogni trimestre, con rinvii se l’importo è basso.",
           "charge_customer": "La addebito al cliente (consigliato)",
           "charge_customerHint": "In fattura compare una riga di 2 euro a carico del cliente: è la scelta più diffusa.",
           "absorb": "La pago io",
           "absorbHint": "Il totale della fattura non cambia: i 2 euro restano a tuo carico.",
-          "why": "La legge non dice chi debba sostenere il costo del bollo (d.P.R. 642/1972): si decide tra te e il cliente. Se lo addebiti, la riga del bollo è indicata come operazione non soggetta a IVA (Natura N2.2). È la scelta più diffusa, ma alcuni commercialisti preferiscono N1: è un punto da verificare. Se lo paghi tu, come scelta predefinita i 2 euro non entrano nel totale della fattura."
+          "why": "La legge non dice chi debba sostenere il costo del bollo (d.P.R. 642/1972): si decide tra te e il cliente. Se lo addebiti, la riga del bollo è indicata come operazione non soggetta a IVA (Natura N2.2). È la scelta più diffusa, ma alcuni commercialisti preferiscono N1, cioè esclusa dall’IVA: è un punto da verificare. Se lo paghi tu, come scelta predefinita i 2 euro non entrano nel totale della fattura."
         },
         "nextNumber": {
           "label": "Numero della prossima fattura",
@@ -1034,8 +1052,8 @@
         },
         "cassaRate": {
           "label": "Contributo integrativo da addebitare (%)",
-          "hint": "Facoltativo. La percentuale che la tua cassa ti chiede di aggiungere in fattura, per esempio 4: la trovi sul sito della cassa. Se lo lasci vuoto, le fatture non la aggiungono.",
-          "why": "Le casse professionali chiedono di addebitare al cliente un contributo integrativo: una percentuale del compenso, indicata in fattura. La percentuale la decide la tua cassa: controllala sul suo sito o con il tuo commercialista."
+          "hint": "Facoltativo. La percentuale che la tua cassa ti chiede di aggiungere in fattura, per esempio 4: la trovi sul sito della cassa. Se la tua cassa non lo prevede (per esempio ENPAM per i medici) o non lo sai, lascia vuoto: le fatture non lo aggiungono.",
+          "why": "Molte casse professionali, non tutte, chiedono di addebitare al cliente un contributo integrativo: una percentuale del compenso, indicata in fattura. La percentuale la decide la tua cassa: controllala sul suo sito o con il tuo commercialista."
         }
       },
       "summary": {
@@ -1085,12 +1103,17 @@
         "uncertain": {
           "title": "Scelte da confermare con il tuo commercialista",
           "lead": "Su questi punti la legge non è del tutto chiara: usiamo la scelta più prudente, che il tuo commercialista può confermare o cambiare.",
-          "u05": "Servizi a clienti con partita IVA di un altro Paese dell’UE: li indichiamo come non soggetti a IVA con la Natura N2.2; alcuni preferiscono N2.1.",
+          "u05": "Servizi a clienti con partita IVA di un altro Paese dell’UE: li indichiamo come non soggetti a IVA con la Natura N2.2; alcuni preferiscono N2.1, cioè non soggetti perché il servizio si considera reso all’estero.",
           "u20": "Sulle stesse fatture aggiungiamo la dicitura «Inversione contabile».",
           "u19": "La marca da bollo addebitata al cliente non entra nel calcolo della rivalsa o del contributo della cassa.",
           "u23": "Anche sulle fatture della tua impresa riportiamo la frase sulla ritenuta d’acconto non applicata (legge 190/2014, art. 1, comma 67).",
           "u03": "Se paghi tu il bollo, i 2 euro non entrano nel totale della fattura.",
-          "u01": "Dal 2027 cambiano i riferimenti di legge scritti in fattura: finché l’Agenzia delle Entrate non pubblica le nuove formule usiamo quelle del 2026."
+          "u01": "Dal 2027 cambiano i riferimenti di legge scritti in fattura: finché l’Agenzia delle Entrate non pubblica le nuove formule usiamo quelle del 2026.",
+          "u02": "La riga della marca da bollo addebitata al cliente è indicata come non soggetta a IVA (Natura N2.2); alcuni commercialisti preferiscono N1, cioè esclusa dall’IVA.",
+          "u04": "Per capire se la fattura supera 77,47 euro e serve il bollo contiamo anche la rivalsa o il contributo della cassa: un bollo in più costa 2 euro, uno mancante può costare una sanzione.",
+          "u06": "La rivalsa del 4% è scritta nella parte della fattura dedicata ai contributi previdenziali, come fa il servizio gratuito dell’Agenzia delle Entrate; si può anche scrivere come riga.",
+          "u07": "Il contributo integrativo della cassa non lo contiamo nei tuoi ricavi per i limiti del regime forfettario.",
+          "u18": "Quali prestazioni rientrino nel divieto di invio al Sistema di Interscambio non è sempre chiaro: la tua risposta vale per tutte le fatture a persone private."
         }
       },
       "errors": {

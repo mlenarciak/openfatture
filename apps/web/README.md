@@ -119,7 +119,7 @@ names. `test/tokens.test.ts` computes the WCAG contrast of every text pair in bo
   focus, a reload when the other catalogue is gone, remembered choice, route and company kept). The other browser
   specs run with the browser's default language: the app starts in Italian.
 - `npm run web:budget` (part of `npm run check`) compares two gzip sizes with `bundle-budget.json`, each at most
-  15 KiB above main before PR-16: what one visitor downloads (every JS and CSS file, one catalogue) and the first
+  15 KiB above the recorded baseline (PR-30's build; main before PR-16 until PR-30): what one visitor downloads (every JS and CSS file, one catalogue) and the first
   load (the assets `index.html` references and the Italian catalogue). Every file with both catalogues is printed
   but not gated. `npm run web:budget -- --record <ref>` rewrites the baseline from the current build; a PR that does
   so says why.

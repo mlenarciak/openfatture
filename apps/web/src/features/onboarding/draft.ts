@@ -110,7 +110,7 @@ type Errors = Partial<Record<PathFField, MessageKey>>;
 /** What the domain's sanitiser (the API's) says of a text answer: characters it cannot write, or too long once written. */
 function textError(value: string, spec: TextFieldSpec): MessageKey | undefined {
   const issues = sanitizeText(value, spec).issues.map(issue => issue.code);
-  if (issues.includes('text_unmappable')) return 'onboarding.f.errors.characters';
+  if (issues.includes('text_unmappable') || issues.includes('text_empty')) return 'onboarding.f.errors.characters';
   if (issues.includes('text_too_long')) return spec.max_length === 8 ? 'onboarding.f.errors.tooLong8' : 'onboarding.f.errors.tooLong60';
   return undefined;
 }
@@ -145,6 +145,24 @@ export function invoicingErrors(answers: PathFAnswers): Errors {
   if (!/^\d{1,9}$/.test(answers.next_invoice_number.trim()) || Number(answers.next_invoice_number) < 1) errors.next_invoice_number = 'onboarding.f.errors.nextNumber';
   if (answers.iban.trim() && !validateIban(answers.iban).valid) errors.iban = 'onboarding.f.errors.iban';
   return errors;
+}
+
+/** The register items ([U], plan §3.9) behind this profile's defaults: shown as choices to confirm, never as settled law. */
+export function uncertain(answers: PathFAnswers) {
+  const recharge = rechargeApplies(answers) && answers.inps_recharge === 'yes';
+  const cassa = cassaRateApplies(answers) && cassaRate(answers.cassa_rate) !== undefined;
+  const charged = answers.stamp_duty_policy === 'charge_customer';
+  return [
+    ...(charged ? ['u02'] as const : ['u03'] as const),
+    ...(recharge || cassa ? ['u04'] as const : []),
+    ...(recharge ? ['u06'] as const : []),
+    ...(cassa ? ['u07'] as const : []),
+    ...((recharge || cassa) && charged ? ['u19'] as const : []),
+    ...(healthCassa(answers) ? ['u18'] as const : []),
+    ...(answers.activity_kind === 'professional' ? ['u05', 'u20'] as const : []),
+    ...(answers.activity_kind === 'business' ? ['u23'] as const : []),
+    'u01' as const,
+  ];
 }
 
 /** The `POST /v1/companies` body of Path F: a forfettario (RF19), natural person, with the answers as given. */

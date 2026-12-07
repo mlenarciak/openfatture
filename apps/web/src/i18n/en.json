@@ -91,7 +91,9 @@
     "capacity": "The company’s data has reached the storage limit of this version.",
     "internal": "The request could not be completed. Try again shortly.",
     "network": "Could not connect. Check your network and try again.",
-    "demoOffline": "In the browser demo, no request leaves the page."
+    "demoOffline": "In the browser demo, no request leaves the page.",
+    "blocked": "The request was blocked by our security checks. Try again in a few minutes.",
+    "rateLimited": "Too many requests in a short time. Wait a few seconds and try again."
   },
   "auth": {
     "demoDisabled": "The public demo isn't active in this environment.",
@@ -793,7 +795,8 @@
         "email": "Enter a complete email address, for example name@example.com.",
         "password": "The password needs at least 12 characters.",
         "terms": "To create the account you must accept the terms of service and confirm that you have read the privacy notice.",
-        "onerous": "To create the account you must also approve the clauses in section 15."
+        "onerous": "To create the account you must also approve the clauses in section 15.",
+        "passwordSpaces": "The password cannot start or end with a space."
       }
     },
     "verify": {
@@ -864,7 +867,9 @@
       "onerous_clauses": "To continue you must approve the clauses in section 15."
     },
     "submit": "Confirm and continue",
-    "decline": "Sign out without accepting"
+    "decline": "Sign out without accepting",
+    "firstTitle": "Accept the legal texts",
+    "firstLead": "Before you continue, read the texts below and confirm."
   },
   "home": {
     "switch": "Business",
@@ -991,12 +996,25 @@
           "artigiani_commerciantiHint": "For people running a business: craftspeople, shopkeepers, sales agents.",
           "unknown": "I don't know",
           "unknownHint": "That is fine: for now your invoices add no social security contributions. Check it with your accountant.",
-          "why": "It decides whether you can add the 4% INPS surcharge to your invoices (INPS separate fund only) or the contribution of your professional pension fund. It does not change the tax you pay."
+          "why": "It decides whether you can add the 4% INPS surcharge to your invoices (INPS separate fund only) or the contribution of your professional pension fund. It changes neither the scheme nor VAT."
         },
         "cassa": {
           "label": "Which fund?",
           "placeholder": "Choose your fund",
-          "loading": "Loading the list of funds…"
+          "loading": "Loading the list of funds…",
+          "profession": {
+            "TC08": "labour consultants",
+            "TC09": "doctors and dentists",
+            "TC10": "pharmacists",
+            "TC11": "veterinarians",
+            "TC12": "agrotecnici and periti agrari",
+            "TC14": "journalists",
+            "TC17": "industrial technicians",
+            "TC18": "agronomists and foresters, actuaries, chemists, geologists",
+            "TC19": "biologists",
+            "TC20": "nurses",
+            "TC21": "psychologists"
+          }
         },
         "health": {
           "legend": "Do you provide healthcare services?",
@@ -1004,7 +1022,7 @@
           "yesHint": "For example doctor, psychologist, nurse, biologist, pharmacist, veterinarian.",
           "no": "No",
           "noHint": "My work does not involve healthcare services.",
-          "why": "Invoices for healthcare services to private individuals cannot be sent through the Exchange System (SdI) (Legislative Decree 81/2025, art. 2). If you answer yes, invoices to private individuals are not sent: OpenFatture prepares them as PDF and, when needed, reminds you of the paper stamp duty. Which services the ban covers is not always clear: it is a point to check with your accountant."
+          "why": "Invoices for healthcare services to private individuals cannot be sent through the Exchange System (SdI), the Revenue Agency’s system that delivers electronic invoices (Legislative Decree 81/2025, art. 2). If you answer yes, invoices to private individuals are not sent: OpenFatture prepares them as PDF and, when needed, reminds you of the paper stamp duty. Which services the ban covers is not always clear: it is a point to check with your accountant."
         },
         "recharge": {
           "legend": "Do you want to charge the 4% INPS surcharge?",
@@ -1016,12 +1034,12 @@
         },
         "stamp": {
           "legend": "Who pays the €2 stamp duty?",
-          "hint": "Invoices without VAT above €77.47 need a €2 stamp duty: OpenFatture adds it on its own when needed. The tax is then paid to the Revenue Agency once every three months.",
+          "hint": "Invoices without VAT above €77.47 need a €2 stamp duty: OpenFatture adds it on its own when needed. The tax is then paid to the Revenue Agency every quarter, with deferrals when the amount is small.",
           "charge_customer": "I charge it to the customer (recommended)",
           "charge_customerHint": "The invoice shows a €2 line paid by the customer: this is the most common choice.",
           "absorb": "I pay it myself",
           "absorbHint": "The invoice total does not change: the €2 is on you.",
-          "why": "The law does not say who must bear the cost of the stamp duty (Presidential Decree 642/1972): you and the customer decide. If you charge it, the stamp duty line is marked as not subject to VAT (Natura N2.2). It is the most common choice, but some accountants prefer N1: it is a point to check. If you pay it yourself, by default the €2 is not part of the invoice total."
+          "why": "The law does not say who must bear the cost of the stamp duty (Presidential Decree 642/1972): you and the customer decide. If you charge it, the stamp duty line is marked as not subject to VAT (Natura N2.2). It is the most common choice, but some accountants prefer N1, meaning excluded from VAT: it is a point to check. If you pay it yourself, by default the €2 is not part of the invoice total."
         },
         "nextNumber": {
           "label": "Number of the next invoice",
@@ -1034,8 +1052,8 @@
         },
         "cassaRate": {
           "label": "Supplementary contribution to charge (%)",
-          "hint": "Optional. The percentage your fund asks you to add to your invoices, for example 4: you find it on the fund’s website. If you leave it empty, your invoices do not add it.",
-          "why": "Professional pension funds ask you to charge the customer a supplementary contribution (contributo integrativo): a percentage of your fee, shown on the invoice. Your fund sets the percentage: check it on its website or with your accountant."
+          "hint": "Optional. The percentage your fund asks you to add to your invoices, for example 4: you find it on the fund’s website. If your fund has none (for example ENPAM for doctors) or you do not know, leave it empty: your invoices do not add it.",
+          "why": "Many professional pension funds, not all, ask you to charge the customer a supplementary contribution (contributo integrativo): a percentage of your fee, shown on the invoice. Your fund sets the percentage: check it on its website or with your accountant."
         }
       },
       "summary": {
@@ -1085,12 +1103,17 @@
         "uncertain": {
           "title": "Choices to confirm with your accountant",
           "lead": "On these points the law is not fully clear: we use the more cautious choice, which your accountant can confirm or change.",
-          "u05": "Services to customers with a VAT number in another EU country: we mark them as not subject to VAT with Natura N2.2; some prefer N2.1.",
+          "u05": "Services to customers with a VAT number in another EU country: we mark them as not subject to VAT with Natura N2.2; some prefer N2.1, meaning not subject because the service counts as supplied abroad.",
           "u20": "On the same invoices we add the note “Inversione contabile” (reverse charge).",
           "u19": "The stamp duty charged to the customer is not included when the surcharge or the fund contribution is worked out.",
           "u23": "Your business invoices also carry the sentence about withholding tax not being applied (Law 190/2014, art. 1, paragraph 67).",
           "u03": "If you pay the stamp duty yourself, the €2 is not part of the invoice total.",
-          "u01": "From 2027 the legal references written on invoices change: until the Revenue Agency publishes the new wording we use the 2026 one."
+          "u01": "From 2027 the legal references written on invoices change: until the Revenue Agency publishes the new wording we use the 2026 one.",
+          "u02": "The stamp duty line charged to the customer is marked as not subject to VAT (Natura N2.2); some accountants prefer N1, meaning excluded from VAT.",
+          "u04": "To tell whether the invoice is over €77.47 and needs the stamp duty, we also count the surcharge or the fund contribution: an extra stamp costs €2, a missing one can cost a penalty.",
+          "u06": "The 4% surcharge is written in the part of the invoice for social security contributions, as the Revenue Agency’s free service does; it can also be written as a line.",
+          "u07": "We do not count your fund’s supplementary contribution in your revenue for the flat-rate scheme’s limits.",
+          "u18": "Which services the ban on sending through the Exchange System covers is not always clear: your answer applies to all your invoices to private individuals."
         }
       },
       "errors": {
