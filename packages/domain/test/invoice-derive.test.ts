@@ -436,7 +436,8 @@ describe('round trips and staleness (API-02, API-10a)', () => {
         }
       },
     ), { numRuns: 400 });
-  });
+    // 400 runs of three derivations can exceed vitest's 5 s default on a loaded host: the test gets 30 s, not fewer runs.
+  }, 30_000);
 
   it('follows a change of customer or U-05 alike through the canonical input and the representation (fast-check)', () => {
     const amount = fc.integer({ min: 1_00, max: 300_000 }).map(cents => (cents / 100).toFixed(2));
