@@ -210,7 +210,11 @@ export class ApplicationStack extends Stack {
     // The public /v1 REST API at api.<domain>, behind the regional WAF ACL (PR-10). Same Lambda, same CORS origins.
     const apiV1 = publicApi(this, { stage, handler: apiFunction, encryptionKey: data.encryptionKey, webOrigin: webUrl, ...(customDomain && zone ? { domain: { apiHost: `api.${customDomain.domainName}`, zone } } : {}) });
     // The same edge ACL protects UsersV2 (SEC-05). The association lives here, referencing Identity: no cycle (ARCH-01).
-    if (props.identity) new wafv2.CfnWebACLAssociation(this, 'EdgeUsersV2Association', { resourceArn: props.identity.usersV2.userPoolArn, webAclArn: apiV1.acl.attrArn });
+    // After the REST association: a new ACL takes minutes to reach Cognito (WAFUnavailableEntityException otherwise).
+    if (props.identity) {
+      const poolAssociation = new wafv2.CfnWebACLAssociation(this, 'EdgeUsersV2Association', { resourceArn: props.identity.usersV2.userPoolArn, webAclArn: apiV1.acl.attrArn });
+      poolAssociation.node.addDependency(this.node.findChild('EdgeApiV1Association'));
+    }
     const accessLogs = new logs.LogGroup(this, 'AccessLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     new apigw.HttpStage(this, 'ApiStage', {
       httpApi: api, stageName: '$default', autoDeploy: true,

@@ -15,7 +15,8 @@ import { normaliseLocale, rejectionMessage, type MessageLocale, type SignUpRejec
  *
  * The client sends the code and the link in `ClientMetadata` (or `ValidationData`) of `SignUp`: `invite_code`,
  * `activation_link`. Managed login cannot carry either, so a sign-up there is refused while the gate is closed. A
- * rejection message starts with `[<code>]` and is in the user's `locale`, or in Italian and English when it is unknown.
+ * rejection message is `[<code>] <text>`, in the user's `locale` or in Italian and English when it is unknown; Cognito
+ * wraps it (`PreSignUp failed with error [<code>] <text>.`), so clients find the code with `rejectionCode`.
  * Nothing about the user is logged.
  */
 export type SignUpGate = 'invite' | 'open';
@@ -23,8 +24,11 @@ export interface ActivationLink { issuerPlatformPilot: boolean }
 
 export interface PreSignUpDeps {
   gate: SignUpGate;
-  /** Consumes one use of the code with this sha256; false when it is unknown, used up or expired. */
-  consumeInviteCode(hash: string, now: Date): Promise<boolean>;
+  /**
+   * Consumes one use of the code with this sha256 for this sign-up (the Cognito user name); false when it is unknown,
+   * used up or expired. A retry of the same sign-up gets true again without a second use.
+   */
+  consumeInviteCode(hash: string, now: Date, consumer: string): Promise<boolean>;
   /** Verifies an activation-link token (PR-50); undefined when it is not a valid, unused link. */
   resolveActivationLink(token: string): Promise<ActivationLink | undefined>;
   now(): Date;
@@ -62,7 +66,8 @@ export async function preSignUp(event: PreSignUpTriggerEvent, deps: PreSignUpDep
 
   const domain = String(request.userAttributes.email ?? '').split('@').pop() ?? '';
   if (isDisposableDomain(domain)) throw fail('email_disposable');
-  if (input.activation_link !== undefined) {
+  // A link replaces the code when present; an empty field counts as absent.
+  if (input.activation_link !== undefined && input.activation_link !== '') {
     const link = await deps.resolveActivationLink(String(input.activation_link));
     if (!link) throw fail('activation_link_invalid');
     if (deps.gate === 'invite' && !link.issuerPlatformPilot) throw fail('activation_link_not_allowed');
@@ -71,7 +76,7 @@ export async function preSignUp(event: PreSignUpTriggerEvent, deps: PreSignUpDep
   if (deps.gate === 'open') return event;
   if (input.invite_code === undefined || input.invite_code === '') throw fail('invite_required');
   const code = normaliseInviteCode(input.invite_code);
-  if (!code || !(await deps.consumeInviteCode(inviteCodeHash(code), deps.now()))) throw fail('invite_invalid');
+  if (!code || !(await deps.consumeInviteCode(inviteCodeHash(code), deps.now(), event.userName))) throw fail('invite_invalid');
   return event;
 }
 

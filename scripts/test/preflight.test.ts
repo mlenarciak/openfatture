@@ -187,6 +187,34 @@ test('Cognito immutables are blocked and every Cognito change needs the owner', 
   assert.equal(setting.appOnly, false);
 });
 
+test('the WAF protection of a user pool and the pool /v1 trusts are Cognito settings: owner only (PR-15)', () => {
+  const pool = { 'Fn::ImportValue': `${IDENTITY}:ExportsOutputFnGetAttUsersV2ECFEBCAEArnDBD13541` };
+  const acl = { Type: 'AWS::WAFv2::WebACL', Properties: { Scope: 'REGIONAL', Rules: [{ Name: 'cognito-per-ip', Priority: 3 }] } };
+  const association = (resourceArn: unknown) => ({ Type: 'AWS::WAFv2::WebACLAssociation', Properties: { ResourceArn: resourceArn, WebACLArn: { 'Fn::GetAtt': ['Edge', 'Arn'] } } });
+  const base = load('app.template.json');
+  base.Resources!.Edge = structuredClone(acl);
+  base.Resources!.EdgeApiV1Association = association({ Ref: 'ApiStage' });
+  base.Resources!.EdgeUsersV2Association = association(pool);
+  const before = { [APP]: base };
+  const app = (change: (resources: Record<string, any>) => void) => preflight(after => change(after[APP].Resources!), {}, before);
+  for (const [label, report] of [
+    ['association removed', app(resources => { delete resources.EdgeUsersV2Association; })],
+    ['association moved to another ACL', app(resources => { resources.EdgeUsersV2Association.Properties.WebACLArn = { 'Fn::GetAtt': ['Other', 'Arn'] }; })],
+    ['a pool by literal ARN', preflight(after => { after[APP].Resources!.Extra = association('arn:aws:cognito-idp:eu-south-1:111111111111:userpool/eu-south-1_Example'); })],
+    ['the protecting ACL loosened', app(resources => { resources.Edge.Properties.Rules = []; })],
+    ['/v1 trusts another client', app(resources => { resources.ApiF70053CD.Properties.Environment.Variables.COGNITO_CLIENT_ID = 'another-client'; })],
+    ['/v1 pool added', app(resources => { resources.ApiF70053CD.Properties.Environment.Variables.COGNITO_V2_USER_POOL_ID = pool; })],
+  ] as const) {
+    assert.ok(rules(report, 'owner').includes('cognito'), label);
+    assert.equal(report.appOnly, false, label);
+  }
+  // Not a pool: an ACL that protects only the REST stage, and an unrelated environment variable.
+  const restOnly = { [APP]: structuredClone(base) };
+  delete restOnly[APP].Resources!.EdgeUsersV2Association;
+  assert.deepEqual(rules(preflight(after => { after[APP].Resources!.Edge.Properties!.Rules = []; }, {}, restOnly)), []);
+  assert.deepEqual(rules(app(resources => { resources.ApiF70053CD.Properties.Environment.Variables.LOG_LEVEL = 'debug'; })), []);
+});
+
 test('a new Route 53 record needs owner approval; changing the domain context also needs --allow-domain-change', () => {
   const record = preflight(after => { after[APP].Resources!.ApiRecord = { Type: 'AWS::Route53::RecordSet', Properties: { HostedZoneId: 'Z1234567890', Name: 'api.openfatture.com.', Type: 'A' } }; });
   assert.deepEqual(rules(record), ['dns']);

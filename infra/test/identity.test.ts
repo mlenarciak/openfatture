@@ -175,6 +175,7 @@ test('the mail identity is opt-in: without mailDomain there is no Identity stack
   const app = structuredClone(withMail.templates['Openfatture-dev-App']) as CfnTemplate;
   const [association] = Object.keys(app.Resources!).filter(id => id.startsWith('EdgeUsersV2Association'));
   assert.ok(association);
+  assert.deepEqual(app.Resources![association!].DependsOn, ['EdgeApiV1Association'], 'a new ACL reaches Cognito after the REST stage');
   delete app.Resources![association!];
   const [api] = Object.keys(app.Resources!).filter(id => /^Api[0-9A-F]{8}$/.test(id));
   const variables = app.Resources![api!].Properties!.Environment.Variables;

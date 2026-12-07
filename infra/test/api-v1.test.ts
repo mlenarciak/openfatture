@@ -116,11 +116,13 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   for (const uri of ['/v1/me', '/v1/meta/codes/session', '/health', '/dev/v1/session', '/v1/session/../me']) assert.ok(!pattern.test(wafPath(uri)), uri);
   const api = rules[2].Statement.RateBasedStatement;
   assert.deepEqual([api.Limit, api.EvaluationWindowSec, api.AggregateKeyType, api.ScopeDownStatement, rules[2].Action], [2000, 300, 'IP', undefined, { Block: {} }]);
-  // The user pool (PR-15): 100 per IP per 5 minutes on managed login (the prefix domain) and user pool API calls.
+  // The user pool (PR-15): 100 per IP per 5 minutes on what Cognito forwards (its client-ID header), managed login and user pool API calls.
   const cognito = rules[3].Statement.RateBasedStatement;
   assert.deepEqual([cognito.Limit, cognito.EvaluationWindowSec, cognito.AggregateKeyType, rules[3].Action], [EDGE_RATE_LIMITS.cognitoPerIp, 300, 'IP', { Block: {} }]);
   assert.equal(cognito.Limit, 100);
-  const matches = cognito.ScopeDownStatement.OrStatement.Statements.map((statement: any) => statement.ByteMatchStatement);
+  const [marker, ...byteMatches] = cognito.ScopeDownStatement.OrStatement.Statements;
+  assert.deepEqual(marker, { SizeConstraintStatement: { FieldToMatch: { SingleHeader: { Name: 'x-amzn-cognito-client-id' } }, ComparisonOperator: 'GT', Size: 0, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } });
+  const matches = byteMatches.map((statement: any) => statement.ByteMatchStatement);
   assert.deepEqual(matches.map((match: any) => [match.FieldToMatch.SingleHeader.Name, match.PositionalConstraint, match.SearchString, match.TextTransformations]), [
     ['host', 'ENDS_WITH', '.amazoncognito.com', [{ Priority: 0, Type: 'LOWERCASE' }]],
     ['x-amz-target', 'STARTS_WITH', 'awscognitoidentityproviderservice.', [{ Priority: 0, Type: 'LOWERCASE' }]],

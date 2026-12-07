@@ -71,7 +71,9 @@ test('WebClientV2: public PKCE code flow, rotation without ALLOW_REFRESH_TOKEN_A
   assert.deepEqual(client.TokenValidityUnits, { AccessToken: 'minutes', IdToken: 'minutes', RefreshToken: 'minutes' });
   assert.deepEqual([client.AllowedOAuthFlows, client.AllowedOAuthScopes, client.SupportedIdentityProviders], [['code'], ['openid', 'email', 'profile'], ['COGNITO']]);
   assert.deepEqual([client.CallbackURLs, client.LogoutURLs], [['https://openfatture.com/auth/callback'], ['https://openfatture.com/']], 'the custom domain only, not the cloudfront.net host (R19)');
-  assert.deepEqual(client.WriteAttributes, ['locale', 'name', 'zoneinfo']);
+  assert.deepEqual([...client.WriteAttributes].sort(), ['email', 'locale', 'name', 'zoneinfo']);
+  // Cognito refuses a client that cannot write a required attribute (InvalidParameterException at create).
+  for (const attribute of resources[POOL].Properties!.Schema.filter((entry: { Required?: boolean }) => entry.Required)) assert.ok(client.WriteAttributes.includes(attribute.Name), attribute.Name);
   assert.deepEqual(client.ReadAttributes, ['email', 'email_verified', 'locale', 'name', 'zoneinfo']);
   assert.deepEqual(client.UserPoolId, { Ref: POOL });
 });

@@ -178,8 +178,9 @@ export class IdentityStack extends Stack {
     });
     // Cognito sends only through an identity SES has verified; the deploy gate checks it (ARCH-01).
     users.node.addDependency(this.emailIdentity);
-    // Operators (SEC-08): membership is an AWS administrator's act; no API or role here grants it.
-    new cognito.UserPoolGroup(this, 'OperatorsGroup', { userPool: users, groupName: 'operators', description: 'OpenFatture operators: verification queue and operator console. Members need TOTP. Managed by AWS administrators only.' });
+    // Operators (SEC-08): membership is an AWS administrator's act; no API or role here grants it. Mandatory TOTP is
+    // enforced by the operator console (PR-34): the pool's MFA stays optional for everyone else.
+    new cognito.UserPoolGroup(this, 'OperatorsGroup', { userPool: users, groupName: 'operators', description: 'OpenFatture operators: verification queue and operator console. Managed by AWS administrators only; the console refuses members without TOTP (PR-34).' });
     const login = new cognito.UserPoolDomain(this, 'LoginV2', { userPool: users, cognitoDomain: { domainPrefix: identity.domainPrefix }, managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN });
     const client = new cognito.UserPoolClient(this, 'WebClientV2', {
       userPool: users, userPoolClientName: `openfatture-${stage}-web-v2`,
@@ -195,7 +196,8 @@ export class IdentityStack extends Stack {
         callbackUrls: [`${props.webOrigin}/auth/callback`], logoutUrls: [`${props.webOrigin}/`],
       },
       readAttributes: new cognito.ClientAttributes().withStandardAttributes({ email: true, emailVerified: true, fullname: true, locale: true, timezone: true }),
-      writeAttributes: new cognito.ClientAttributes().withStandardAttributes({ fullname: true, locale: true, timezone: true }),
+      // A client must be able to write every required attribute (email); a new address takes effect only once verified.
+      writeAttributes: new cognito.ClientAttributes().withStandardAttributes({ email: true, fullname: true, locale: true, timezone: true }),
     });
     new cognito.CfnManagedLoginBranding(this, 'LoginV2Branding', {
       userPoolId: users.userPoolId, clientId: client.userPoolClientId, settings: LOGIN_BRANDING_SETTINGS, assets: loginBrandingAssets(),

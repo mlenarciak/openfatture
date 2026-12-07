@@ -27,6 +27,11 @@ export interface InviteCodeItem {
   created_at: string;
   /** An operator note such as `pilot-wave-1`: never a name or an address. */
   label?: string;
+  /** Set by the trigger: the Cognito user names (generated IDs) that took a use, and the last use. */
+  consumers?: string[];
+  last_used_at?: string;
+  /** Set by `invite-codes revoke`. */
+  revoked_at?: string;
 }
 
 export function inviteCodeItem(input: { code: string; uses: number; expiresAt: Date; now: Date; label?: string }): InviteCodeItem {
@@ -44,27 +49,37 @@ export function inviteCodeItem(input: { code: string; uses: number; expiresAt: D
 }
 
 /**
- * The conditional decrement of one use (DynamoDB `UpdateItem` input without the table name): it fails, with
- * `ConditionalCheckFailedException`, when the code does not exist, has no use left or has expired.
+ * The conditional decrement of one use (DynamoDB `UpdateItem` input without the table name). It fails, with
+ * `ConditionalCheckFailedException`, when the code does not exist, has no use left or has expired, or when this sign-up
+ * already took its use: `consumer` is the Cognito user name of the sign-up (a generated ID, never the address), so a
+ * retried invocation (Cognito retries a slow trigger, the SDK retries a lost answer) recognises its own use instead of
+ * taking a second one or refusing the user. The failed item comes back to tell the two apart.
  */
-export function consumeInviteCodeUpdate(hash: string, now: Date) {
+export function consumeInviteCodeUpdate(hash: string, now: Date, consumer: string) {
   return {
     Key: { pk: { S: inviteCodeKey(hash).pk }, sk: { S: 'CODE' } },
-    UpdateExpression: 'SET uses_left = uses_left - :one, last_used_at = :used',
-    ConditionExpression: 'uses_left >= :one AND expires_at > :now',
-    ExpressionAttributeValues: { ':one': { N: '1' }, ':now': { N: String(Math.floor(now.getTime() / 1000)) }, ':used': { S: now.toISOString() } },
+    UpdateExpression: 'SET uses_left = uses_left - :one, last_used_at = :used ADD consumers :consumers',
+    ConditionExpression: 'uses_left >= :one AND expires_at > :now AND NOT contains(consumers, :consumer)',
+    ExpressionAttributeValues: {
+      ':one': { N: '1' }, ':now': { N: String(Math.floor(now.getTime() / 1000)) }, ':used': { S: now.toISOString() },
+      ':consumers': { SS: [consumer] }, ':consumer': { S: consumer },
+    },
+    ReturnValuesOnConditionCheckFailure: 'ALL_OLD' as const,
   };
 }
 
-/** The decrement against the Ledger; the trigger's role may update `INVCODE#` items only (infra/src/identity-stack.ts). */
-export function dynamoInviteCodes(tableName: string, client: Pick<DynamoDBClient, 'send'> = new DynamoDBClient({})) {
-  return async (hash: string, now: Date): Promise<boolean> => {
+/**
+ * The decrement against the Ledger; the trigger's role may update `INVCODE#` items only (infra/src/identity-stack.ts).
+ * Short timeouts and one retry keep the call inside Cognito's 5-second trigger limit.
+ */
+export function dynamoInviteCodes(tableName: string, client: Pick<DynamoDBClient, 'send'> = new DynamoDBClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 1000, requestTimeout: 1500 } })) {
+  return async (hash: string, now: Date, consumer: string): Promise<boolean> => {
     try {
-      await client.send(new UpdateItemCommand({ TableName: tableName, ...consumeInviteCodeUpdate(hash, now) }));
+      await client.send(new UpdateItemCommand({ TableName: tableName, ...consumeInviteCodeUpdate(hash, now, consumer) }));
       return true;
     } catch (error) {
-      if (error instanceof ConditionalCheckFailedException || (error as { name?: string }).name === 'ConditionalCheckFailedException') return false;
-      throw error;
+      if (!(error instanceof ConditionalCheckFailedException || (error as { name?: string }).name === 'ConditionalCheckFailedException')) throw error;
+      return (error as ConditionalCheckFailedException).Item?.consumers?.SS?.includes(consumer) ?? false;
     }
   };
 }

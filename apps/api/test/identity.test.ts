@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { customMessage } from '../src/identity/custom-message.js';
 import disposableDomains from '../src/identity/disposable-domains.json';
 import { generateInviteCode, INVITE_CODE_ALPHABET, inviteCodeHash, normaliseInviteCode } from '../src/identity/invite-codes.js';
-import { EMAILS, MESSAGE_LOCALES, normaliseLocale, SIGN_UP_REJECTIONS } from '../src/identity/messages.js';
+import { EMAILS, MESSAGE_LOCALES, normaliseLocale, rejectionCode, rejectionMessage, SIGN_UP_REJECTIONS } from '../src/identity/messages.js';
 import { isDisposableDomain, noActivationLinks, preSignUp, signUpGate, SignUpRejected, type PreSignUpDeps } from '../src/identity/pre-sign-up.js';
 import { consumeInviteCodeUpdate, dynamoInviteCodes, inviteCodeItem, inviteCodeKey } from '../src/repo/invite-codes.js';
 
 // Synthetic addresses on reserved (example.*) and listed disposable domains only.
 const NOW = new Date('2026-12-07T10:00:00Z');
 const CODE = 'K7QF-3MZD-9WXA';
+const USER = 'b3c1d2e4-0000-4000-8000-000000000001';
 
 function signUp(overrides: { source?: string; email?: string; locale?: string; clientMetadata?: Record<string, string>; validationData?: Record<string, string> } = {}): PreSignUpTriggerEvent {
   return {
@@ -66,21 +67,29 @@ describe('invite codes', () => {
     expect(() => inviteCodeItem({ code: CODE, uses: 1, expiresAt: NOW, now: NOW })).toThrow(/future/);
     for (const label of ['Mario Rossi', 'mario@example.com', '', 'x'.repeat(41)]) expect(() => inviteCodeItem({ code: CODE, uses: 1, expiresAt: new Date('2027-01-01'), now: NOW, label })).toThrow(/label/);
   });
-  it('lose one use by a conditional decrement that refuses unknown, used-up and expired codes', () => {
-    expect(consumeInviteCodeUpdate('ab'.repeat(32), NOW)).toEqual({
+  it('lose one use by a conditional decrement that refuses unknown, used-up and expired codes, once per sign-up', () => {
+    expect(consumeInviteCodeUpdate('ab'.repeat(32), NOW, USER)).toEqual({
       Key: { pk: { S: `INVCODE#${'ab'.repeat(32)}` }, sk: { S: 'CODE' } },
-      UpdateExpression: 'SET uses_left = uses_left - :one, last_used_at = :used',
-      ConditionExpression: 'uses_left >= :one AND expires_at > :now',
-      ExpressionAttributeValues: { ':one': { N: '1' }, ':now': { N: '1796637600' }, ':used': { S: '2026-12-07T10:00:00.000Z' } },
+      UpdateExpression: 'SET uses_left = uses_left - :one, last_used_at = :used ADD consumers :consumers',
+      ConditionExpression: 'uses_left >= :one AND expires_at > :now AND NOT contains(consumers, :consumer)',
+      ExpressionAttributeValues: { ':one': { N: '1' }, ':now': { N: '1796637600' }, ':used': { S: '2026-12-07T10:00:00.000Z' }, ':consumers': { SS: [USER] }, ':consumer': { S: USER } },
+      ReturnValuesOnConditionCheckFailure: 'ALL_OLD',
     });
   });
-  it('map a failed condition to false and let every other DynamoDB error through', async () => {
-    const send = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new ConditionalCheckFailedException({ message: 'failed', $metadata: {} })).mockRejectedValueOnce(Object.assign(new Error('throttled'), { name: 'ProvisionedThroughputExceededException' }));
+  it('map a failed condition to false, a retry of the same sign-up to true, and let every other DynamoDB error through', async () => {
+    const failed = (item?: Record<string, unknown>) => new ConditionalCheckFailedException({ message: 'failed', $metadata: {}, ...(item ? { Item: item as never } : {}) });
+    const send = vi.fn().mockResolvedValueOnce({})
+      .mockRejectedValueOnce(failed())
+      .mockRejectedValueOnce(failed({ uses_left: { N: '0' }, consumers: { SS: ['another-user'] } }))
+      .mockRejectedValueOnce(failed({ uses_left: { N: '0' }, consumers: { SS: ['another-user', USER] } }))
+      .mockRejectedValueOnce(Object.assign(new Error('throttled'), { name: 'ProvisionedThroughputExceededException' }));
     const consume = dynamoInviteCodes('Ledger', { send } as never);
-    await expect(consume('ab'.repeat(32), NOW)).resolves.toBe(true);
-    expect(send.mock.calls[0]![0].input).toMatchObject({ TableName: 'Ledger', ConditionExpression: 'uses_left >= :one AND expires_at > :now' });
-    await expect(consume('ab'.repeat(32), NOW)).resolves.toBe(false);
-    await expect(consume('ab'.repeat(32), NOW)).rejects.toThrow('throttled');
+    await expect(consume('ab'.repeat(32), NOW, USER)).resolves.toBe(true);
+    expect(send.mock.calls[0]![0].input).toMatchObject({ TableName: 'Ledger', ConditionExpression: 'uses_left >= :one AND expires_at > :now AND NOT contains(consumers, :consumer)' });
+    await expect(consume('ab'.repeat(32), NOW, USER), 'unknown code').resolves.toBe(false);
+    await expect(consume('ab'.repeat(32), NOW, USER), 'used up by someone else').resolves.toBe(false);
+    await expect(consume('ab'.repeat(32), NOW, USER), 'this sign-up already took its use').resolves.toBe(true);
+    await expect(consume('ab'.repeat(32), NOW, USER)).rejects.toThrow('throttled');
   });
 });
 
@@ -100,7 +109,7 @@ describe('pre-sign-up trigger', () => {
     expect(event.response).toEqual({ autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false });
     await preSignUp(signUp({ validationData: { invite_code: CODE } }), d);
     expect(consumed).toEqual([inviteCodeHash('K7QF3MZD9WXA'), inviteCodeHash('K7QF3MZD9WXA')]);
-    expect(d.consumeInviteCode).toHaveBeenCalledWith(inviteCodeHash('K7QF3MZD9WXA'), NOW);
+    expect(d.consumeInviteCode).toHaveBeenCalledWith(inviteCodeHash('K7QF3MZD9WXA'), NOW, USER);
   });
   it('refuses an unknown, used-up or expired code, and a malformed one without a lookup', async () => {
     const { deps: d } = deps();
@@ -142,6 +151,9 @@ describe('pre-sign-up trigger', () => {
     expect((await rejection(preSignUp(signUp({ locale: 'it', clientMetadata: { activation_link: 'other', invite_code: CODE } }), closed))).message).toBe(`[activation_link_not_allowed] ${SIGN_UP_REJECTIONS.activation_link_not_allowed.it}`);
     expect((await rejection(preSignUp(signUp({ clientMetadata: { activation_link: 'forged' } }), closed))).code).toBe('activation_link_invalid');
     expect(closed.consumeInviteCode).not.toHaveBeenCalled();
+    // An empty link field counts as absent: the code decides.
+    await expect(preSignUp(signUp({ clientMetadata: { activation_link: '', invite_code: CODE } }), closed)).resolves.toBeDefined();
+    expect(closed.consumeInviteCode).toHaveBeenCalledTimes(1);
     const { deps: open } = deps({ gate: 'open', resolveActivationLink });
     await expect(preSignUp(signUp({ clientMetadata: { activation_link: 'other' } }), open)).resolves.toBeDefined();
     // No link is issued before PR-50: the production resolver refuses every token.
@@ -151,17 +163,26 @@ describe('pre-sign-up trigger', () => {
 });
 
 describe('locales and copy', () => {
+  it('find the rejection code in the message Cognito wraps', () => {
+    const wrapped = `PreSignUp failed with error ${rejectionMessage('invite_required', 'en')}.`;
+    expect(rejectionCode(wrapped)).toBe('invite_required');
+    expect(rejectionCode(`PreSignUp failed with error ${rejectionMessage('email_disposable', undefined)}.`)).toBe('email_disposable');
+    for (const other of ['User already exists', 'PreSignUp failed with error [not_a_code] x.', '']) expect(rejectionCode(other)).toBeUndefined();
+  });
   it('normalise it/en tags and ignore other or malformed values', () => {
     for (const [value, expected] of [['it', 'it'], ['it-IT', 'it'], ['IT_it', 'it'], ['en', 'en'], ['en-GB', 'en'], [' en_US ', 'en'], ['de-DE', undefined], ['italian', undefined], ['', undefined], ['e', undefined], [`it-${'x'.repeat(40)}`, undefined], [42, undefined]] as const) {
       expect(normaliseLocale(value), String(value)).toBe(expected);
     }
   });
   it('have every message and email in both languages', () => {
-    for (const texts of Object.values(SIGN_UP_REJECTIONS)) for (const locale of MESSAGE_LOCALES) expect(texts[locale].length).toBeGreaterThan(10);
+    for (const texts of Object.values(SIGN_UP_REJECTIONS)) for (const locale of MESSAGE_LOCALES) {
+      expect(texts[locale].length).toBeGreaterThan(10);
+      expect(texts[locale], 'Cognito adds the final full stop').not.toMatch(/\.$/);
+    }
     for (const templates of Object.values(EMAILS)) {
       for (const locale of MESSAGE_LOCALES) {
         expect(templates[locale].subject.length).toBeLessThanOrEqual(140);
-        expect(templates[locale].lines.join(' ')).toContain('{code}');
+        expect(templates[locale].lines.filter(line => line === '{code}'), 'the code stands alone').toHaveLength(1);
       }
     }
   });
@@ -180,24 +201,25 @@ describe('custom-message trigger', () => {
   it('writes the verification email in Italian when locale=it and by default, in English when locale=en', () => {
     const it = customMessage(message('CustomMessage_SignUp', { locale: 'it' }));
     expect(it.response.emailSubject).toBe(EMAILS.sign_up.it.subject);
-    expect(it.response.emailMessage).toContain('<html lang="it">');
-    expect(it.response.emailMessage).toContain('Il tuo codice per confermare l\'indirizzo e-mail è {####}.');
+    expect(it.response.emailMessage).toContain('<html lang="it"><head><meta charset="utf-8"><title>OpenFatture: il tuo codice di verifica</title></head>');
+    expect(it.response.emailMessage).toContain('<p>Il tuo codice per confermare l\'indirizzo email è:</p><p><strong>{####}</strong></p>');
     expect(customMessage(message('CustomMessage_SignUp')).response.emailSubject).toBe(EMAILS.sign_up.it.subject);
     expect(customMessage(message('CustomMessage_SignUp', { locale: 'de' })).response.emailSubject).toBe(EMAILS.sign_up.it.subject);
     const en = customMessage(message('CustomMessage_SignUp', { locale: 'en-GB' }));
     expect(en.response.emailSubject).toBe('OpenFatture: your verification code');
-    expect(en.response.emailMessage).toContain('Your code to confirm your email address is {####}.');
+    expect(en.response.emailMessage).toContain('<p>Your code to confirm your email address is:</p><p><strong>{####}</strong></p>');
     expect(customMessage(message('CustomMessage_SignUp', {}, { locale: 'en' })).response.emailSubject).toBe(EMAILS.sign_up.en.subject);
   });
   it('covers every email Cognito sends with its placeholders', () => {
-    const kinds = { CustomMessage_SignUp: 'sign_up', CustomMessage_ResendCode: 'sign_up', CustomMessage_ForgotPassword: 'forgot_password', CustomMessage_UpdateUserAttribute: 'verify_email', CustomMessage_VerifyUserAttribute: 'verify_email', CustomMessage_Authentication: 'sign_in_code', CustomMessage_AdminCreateUser: 'admin_invitation' } as const;
-    for (const [source, kind] of Object.entries(kinds)) {
-      const event = customMessage(message(source as CustomMessageTriggerEvent['triggerSource'], { locale: 'en' }));
-      expect(event.response.emailSubject, source).toBe(EMAILS[kind].en.subject);
-      expect(event.response.emailMessage, source).toContain('{####}');
+    const kinds = { CustomMessage_SignUp: 'sign_up', CustomMessage_ResendCode: 'sign_up', CustomMessage_ForgotPassword: 'forgot_password', CustomMessage_UpdateUserAttribute: 'new_email', CustomMessage_VerifyUserAttribute: 'confirm_email', CustomMessage_Authentication: 'sign_in_code', CustomMessage_AdminCreateUser: 'admin_invitation' } as const;
+    for (const [source, kind] of Object.entries(kinds)) for (const locale of MESSAGE_LOCALES) {
+      const event = customMessage(message(source as CustomMessageTriggerEvent['triggerSource'], { locale }));
+      expect(event.response.emailSubject, source).toBe(EMAILS[kind][locale].subject);
+      expect(event.response.emailMessage, source).toContain('<p><strong>{####}</strong></p>');
+      // Cognito refuses an administrator invitation without both placeholders.
+      if (source === 'CustomMessage_AdminCreateUser') expect(event.response.emailMessage, locale).toMatch(/\{username\}.*\{####\}/);
       expect(event.response.smsMessage).toBeNull();
     }
-    expect(customMessage(message('CustomMessage_AdminCreateUser')).response.emailMessage).toContain('{username}');
   });
   it('leaves an unknown trigger source untouched', () => {
     const event = message('CustomMessage_Unknown' as CustomMessageTriggerEvent['triggerSource']);

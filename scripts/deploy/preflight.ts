@@ -131,6 +131,24 @@ export function logsAdmission(keyPolicy: unknown): KeyLogGroups['admits'] {
 }
 const at = (value: any, path: string) => path.split('.').reduce((item, key) => item?.[key], value);
 const resourcesOf = (template: CfnTemplate | null) => Object.fromEntries(Object.entries(template?.Resources ?? {}).filter(([, resource]) => !IGNORED_TYPES.has(resource.Type)));
+
+/** A user pool ARN: a Cognito ARN, a pool of this template or an imported one (`UsersV2`, the legacy `Users`). */
+const USER_POOL_ARN = /cognito-idp|"UsersV2|ExportsOutput(?:Ref|FnGetAtt)Users(?:V2)?[0-9A-F]{8}/;
+const protectsPool = (association: CfnResource | undefined) => association?.Type === 'AWS::WAFv2::WebACLAssociation' && USER_POOL_ARN.test(JSON.stringify(association.Properties?.ResourceArn ?? null));
+const cognitoEnvironment = (resource: CfnResource | undefined) => Object.entries(resource?.Properties?.Environment?.Variables ?? {}).filter(([name]) => name.startsWith('COGNITO_'));
+/**
+ * Cognito settings that live outside `AWS::Cognito::*` (PR-15, plan §8.0 "any Cognito setting"): the WAF association
+ * of a user pool, a web ACL that protects one, and the pool and client a function trusts (`COGNITO_*`).
+ */
+function userPoolSurface(id: string, old: CfnResource | undefined, next: CfnResource | undefined, templates: Array<CfnTemplate | null>): string | undefined {
+  const type = (next ?? old)!.Type;
+  if (protectsPool(old) || protectsPool(next)) return `the WAF association of a user pool changes (${type})`;
+  if (type === 'AWS::WAFv2::WebACL' && templates.some(template => Object.values(resourcesOf(template)).some(resource => protectsPool(resource) && JSON.stringify(resource.Properties?.WebACLArn ?? null).includes(`"${id}"`)))) {
+    return `the web ACL that protects a user pool changes (${type})`;
+  }
+  if (type === 'AWS::Lambda::Function' && !same(cognitoEnvironment(old), cognitoEnvironment(next))) return 'the user pool or app client a function trusts changes (COGNITO_* environment)';
+  return undefined;
+}
 const exportsOf = (template: CfnTemplate | null) => new Map(Object.values(template?.Outputs ?? {}).filter(output => output.Export).map(output => [typeof output.Export!.Name === 'string' ? output.Export!.Name : canonical(output.Export!.Name), canonical(output.Value)]));
 const indexesOf = (table: CfnResource) => new Map<string, any>((table.Properties?.GlobalSecondaryIndexes ?? []).map((index: any) => [index.IndexName, index]));
 /**
@@ -433,6 +451,8 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         const immutable = old && next ? (COGNITO_IMMUTABLE[type] ?? []).filter(property => !same(old.Properties?.[property], next.Properties?.[property])) : [];
         if (immutable.length) add('blocked', 'cognito-immutable', stack.name, `${immutable.join(', ')} cannot change on an existing ${type}`, id);
       }
+      const poolSurface = userPoolSurface(id, old, next, [stack.before, stack.after]);
+      if (poolSurface) add('owner', 'cognito', stack.name, poolSurface, id);
       // CloudFormation writes the validation CNAME of a DNS-validated ACM certificate into the hosted zone itself.
       if (type === 'AWS::CertificateManager::Certificate' && [old, next].some(resource => list(resource?.Properties?.DomainValidationOptions).some((option: any) => option?.HostedZoneId))) {
         add('owner', 'dns', stack.name, `ACM DNS validation ${old ? (removed ? 'removal' : 'change') : 'addition'}: CloudFormation writes a validation CNAME into the hosted zone (${type})`, id);

@@ -92,7 +92,7 @@ Options: `--stacks` takes roles or stack names (`Data`, `Identity`, `App`, `SdiT
 | --- | --- | --- |
 | Blocked | replacement, deletion or loss of `Retain` (`RetainExceptOnCreate` counts as retained) of a protected resource (`Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, any SES identity), including a `replace`/`destroy`/`orphan` marker in the saved diff; in a deployed stack, any change to the frozen `Artifacts` bucket, to anything under its construct, such as its policy, or to a bucket policy, access point or notification that names it from anywhere else (tags aside; a stack that was never deployed creates it normally; see [Storage buckets](#storage-buckets)); a bucket policy, access point or S3 notification that names another protected bucket from outside that bucket's construct, in any stack (S3 keeps one policy per bucket, so it would replace the Data stack's); an `ObjectLockConfiguration` on a protected bucket, or a changed `ObjectLockEnabled`; removal or change of an export in use; Cognito immutables (`UsernameAttributes`, `AliasAttributes`, `UsernameConfiguration`, `Schema`, client `GenerateSecret`, domain prefix); any DynamoDB key-schema change, a changed GSI, more than one GSI creation or deletion per deploy (a rename is both), or a GSI creation or deletion deployed with anything else; termination protection turned off on Data, Identity or SdiTest; a cross-stack cycle or an edge against Data → Identity → App; with `--stacks`, a left-out dependency that is not deployed or has pending changes, or an import no deployed stack exports; the web distribution no longer serving the profile's `domainName`; a user pool before its SES identity exists; a stack in an unstable state; an SES identity or Route 53 record set the plan would create that already exists outside CloudFormation; profile and assembly stacks that disagree | never |
 | Domain | a modified or deleted Route 53 record; changed CloudFront aliases or certificate, Cognito callback or logout URLs, API CORS origins, `CORS_ORIGINS`, the `Workspace` upload origin (an S3 `CorsConfiguration`), API custom domains | owner, with `--owner-approved <sha> --allow-domain-change` |
-| Owner | any Data, Identity or SdiTest change; any Route 53 addition, including an ACM certificate DNS-validated in a hosted zone (CloudFormation writes its validation CNAME); any Cognito change in any stack; a custom resource added, changed or removed (only the web asset deployment with an unchanged handler is routine); a new IAM grant of a control-plane action (`cognito-idp`, `iam`, `cloudformation`, `route53`, DynamoDB, KMS, S3 or SES actions beyond the data plane, `*`, `NotAction`), a non-routine managed policy or a role trust beyond service principals; a resource-policy Allow for a principal other than an AWS service (another account, a user, `*`); in the App stack, a new grant on `DataKey`, `FiscalArchive` or `Artifacts`, or of an S3 or KMS action on every bucket or key (`*`, a wildcard bucket or key, `NotResource`): [deploy rule 4](../docs/deployment.md#deploy-boundary); a bucket policy, access point or notification for a bucket no stack of the plan defines; App termination protection turned off; a gated-context change; an unused export removed; a retained resource orphaned | owner, with `--owner-approved <sha>` at an interactive terminal |
+| Owner | any Data, Identity or SdiTest change; any Route 53 addition, including an ACM certificate DNS-validated in a hosted zone (CloudFormation writes its validation CNAME); any Cognito change in any stack, including the WAF association of a user pool, a web ACL that protects one and a function's `COGNITO_*` environment (PR-15); a custom resource added, changed or removed (only the web asset deployment with an unchanged handler is routine); a new IAM grant of a control-plane action (`cognito-idp`, `iam`, `cloudformation`, `route53`, DynamoDB, KMS, S3 or SES actions beyond the data plane, `*`, `NotAction`), a non-routine managed policy or a role trust beyond service principals; a resource-policy Allow for a principal other than an AWS service (another account, a user, `*`); in the App stack, a new grant on `DataKey`, `FiscalArchive` or `Artifacts`, or of an S3 or KMS action on every bucket or key (`*`, a wildcard bucket or key, `NotResource`): [deploy rule 4](../docs/deployment.md#deploy-boundary); a bucket policy, access point or notification for a bucket no stack of the plan defines; App termination protection turned off; a gated-context change; an unused export removed; a retained resource orphaned | owner, with `--owner-approved <sha>` at an interactive terminal |
 | App-only | everything else, in the App stack only | after review, with `--reviewed <sha>` |
 
 **3. Deploy** the reviewed plan, from `origin/main`. After the PR merges, check out the updated `main` and plan again: an identical diff keeps the approved sha256.
@@ -114,7 +114,7 @@ The SdiTest container image's build context holds only the files its Dockerfile 
 
 **CI supply chain.** Actions are pinned to commit SHAs, `npm ci --ignore-scripts` installs without lifecycle scripts, `npm run deps:install-scripts` fails on a locked package with an install script that is not in `scripts/install-scripts-allowlist.json` (and rebuilds the allowlisted ones marked `rebuild`), and `npm audit --omit=dev` reports without failing the job.
 
-**Riepilogo in italiano.** I deploy di produzione passano solo da `npm run deploy:prod` (`npm run deploy:prod -- --help` elenca le opzioni); un synth `stage=prod` scritto a mano viene rifiutato. Prima del *plan* esegui `npm run baseline`. Il *plan* legge AWS in sola lettura, salva `diff.txt` in `infra/cdk.out/prod` e verifica le risorse protette, gli export in uso, gli attributi immutabili di Cognito, le risorse personalizzate, i permessi IAM privilegiati e il contesto di dominio. Il *deploy* esegue esattamente il piano approvato, da `origin/main`: dopo il merge fai di nuovo il plan su `main`, e un diff identico mantiene lo stesso sha256. Plan e deploy vanno eseguiti dallo stesso commit, con lo stesso account AWS e con le stesse variabili `OPENFATTURE_*` (vedi tabella): esportale una volta sola. Le modifiche al solo stack App richiedono `--reviewed <sha>`. Data, Identity, SdiTest, DNS, Cognito, risorse personalizzate e permessi IAM privilegiati richiedono `--owner-approved <sha>`, eseguito dal titolare in un terminale interattivo. Le modifiche al contesto di dominio richiedono anche `--allow-domain-change`, e solo il titolare può eseguirle. Le modifiche bloccate non sono mai distribuibili. Gli stack Data e App di produzione (e SdiTest) hanno la protezione dalla terminazione: disattivarla su App richiede il titolare, su Data e SdiTest è bloccato. Prima di cambiare la policy di una chiave KMS, il deploy verifica che ogni gruppo di log già cifrato con quella chiave resti ammesso. Usa `--stacks App` solo quando lo stack Data non ha modifiche in sospeso. I valori privati (e-mail, percorsi locali) arrivano da variabili d'ambiente e non vengono mai salvati nel repository. La guida completa in italiano arriva con PR-59.
+**Riepilogo in italiano.** I deploy di produzione passano solo da `npm run deploy:prod` (`npm run deploy:prod -- --help` elenca le opzioni); un synth `stage=prod` scritto a mano viene rifiutato. Prima del *plan* esegui `npm run baseline`. Il *plan* legge AWS in sola lettura, salva `diff.txt` in `infra/cdk.out/prod` e verifica le risorse protette, gli export in uso, gli attributi immutabili di Cognito, le risorse personalizzate, i permessi IAM privilegiati e il contesto di dominio. Il *deploy* esegue esattamente il piano approvato, da `origin/main`: dopo il merge fai di nuovo il plan su `main`, e un diff identico mantiene lo stesso sha256. Plan e deploy vanno eseguiti dallo stesso commit, con lo stesso account AWS e con le stesse variabili `OPENFATTURE_*` (vedi tabella): esportale una volta sola. Le modifiche al solo stack App richiedono `--reviewed <sha>`. Data, Identity, SdiTest, DNS, Cognito (compresi l'associazione WAF di un pool utenti, l'ACL che lo protegge e le variabili `COGNITO_*` di una funzione), risorse personalizzate e permessi IAM privilegiati richiedono `--owner-approved <sha>`, eseguito dal titolare in un terminale interattivo. Le modifiche al contesto di dominio richiedono anche `--allow-domain-change`, e solo il titolare può eseguirle. Le modifiche bloccate non sono mai distribuibili. Gli stack Data e App di produzione (e SdiTest) hanno la protezione dalla terminazione: disattivarla su App richiede il titolare, su Data e SdiTest è bloccato. Prima di cambiare la policy di una chiave KMS, il deploy verifica che ogni gruppo di log già cifrato con quella chiave resti ammesso. Usa `--stacks App` solo quando lo stack Data non ha modifiche in sospeso. I valori privati (e-mail, percorsi locali) arrivano da variabili d'ambiente e non vengono mai salvati nel repository. La guida completa in italiano arriva con PR-59.
 
 ## Mail identity
 
@@ -183,31 +183,41 @@ Fix the cause (for example move a hand-made record's values into the stack and d
 
 ## User pool UsersV2
 
-`UsersV2` (plan §4.7, PR-15, [ADR-0004](../docs/adr/0004-identity-stack-and-cognito-pool-v2.md), [ADR-0019](../docs/adr/0019-invite-only-sign-up.md)) lives in the Identity stack, which now reads Data (the Ledger, for invite codes, and the DataKey) and is read by App: Data → Identity → App, checked by the cycle test. The legacy pool `Users` stays in Data, retained, empty and explicitly exported until OPS-B. The legacy HTTP API's JWT authorizer and `/api` keep it until PR-57, and the SPA's `config.json` keeps its client until PR-19 switches to `WebClientV2`.
+`UsersV2` (plan §4.7, PR-15, [ADR-0004](../docs/adr/0004-identity-stack-and-cognito-pool-v2.md), [ADR-0019](../docs/adr/0019-invite-only-sign-up.md)) lives in the Identity stack. Identity now reads Data (the Ledger, for invite codes, and the DataKey), and App reads Identity: Data → Identity → App, checked by the cycle test.
+
+The legacy pool `Users` stays in Data, retained, empty and explicitly exported until OPS-B. The legacy HTTP API's JWT authorizer and `/api` keep using it until PR-57. The SPA's `config.json` keeps the legacy client until PR-19 switches to `WebClientV2`. Once App is deployed, `/v1` refuses legacy-pool tokens. Nothing calls `/v1` from the SPA yet, and both pools have 0 users.
 
 | Resource | Settings |
 | --- | --- |
-| `UsersV2` (protected, `Retain`) | Email usernames, **case-insensitive** (`Test.User@…` signs in as `test.user@…`). `email` required, confirmed by a 6-digit code, and confirmed again before a change takes effect (`AttributesRequireVerificationBeforeUpdate=[email]`). Deletion protection. Essentials tier with choice-based sign-in: password or **email OTP**. Password of 12+ characters, no composition rules (SEC-08). Optional TOTP. Recovery by verified email. Self sign-up behind the invite gate below. No custom attributes: tenancy and roles live in DynamoDB. No threat protection (the Plus tier is not assumed) |
-| Email | SES `DEVELOPER` from `OpenFatture <no-reply@openfatture.com>` through the configuration set `openfatture-<stage>`, so its bounces, complaints and reputation alarms are the ones of [Mail identity](#mail-identity) |
-| `PreSignUp` trigger | The invite gate (below). Reserved concurrency 3, 5 s timeout, log group encrypted with the DataKey. Its role may only `UpdateItem` items whose key starts with `INVCODE#`, and use the DataKey through DynamoDB |
-| `CustomMessage` trigger | Every email Cognito sends (sign-up and resent code, password reset, new email address, sign-in code, administrator invitation) in Italian or English by the `locale` attribute; Italian when it is missing or another language. Reserved concurrency 2; no data access |
-| `WebClientV2` | Public client (no secret), authorization code flow; the SPA and PR-19's token handler always send PKCE, which Cognito cannot enforce. Scopes `openid email profile`; callback `https://openfatture.com/auth/callback` and sign-out `https://openfatture.com/` only (not the cloudfront.net host). Explicit flow `ALLOW_USER_AUTH` only and refresh-token rotation (10 s grace), so **no `ALLOW_REFRESH_TOKEN_AUTH`**: refresh goes through `/oauth2/token`. Access and ID tokens 15 minutes, refresh token 30 days, revocation on, user-existence errors hidden. Write attributes `name`, `locale`, `zoneinfo` only |
-| `LoginV2`, `LoginV2Branding` | Managed login v2 on the prefix domain `openfatture` (`https://openfatture.auth.eu-south-1.amazoncognito.com`: no account ID in the URL), with the app's violet primary button and logo (`infra/src/login-branding.ts`). The pages follow the `lang` parameter; their accessibility is outside our control (plan §2.1.1) |
-| `OperatorsGroup` | The group `operators` (SEC-08). Members are added by an AWS administrator only, and need TOTP |
-| In App | `EdgeUsersV2Association` puts the pool behind the edge ACL ([Public `/v1` API](#public-v1-api)). The API Lambda gets `COGNITO_V2_USER_POOL_ID` and `COGNITO_V2_CLIENT_ID`: `/v1` then accepts only UsersV2 access tokens with the `openid` scope |
+| `UsersV2` (protected, `Retain`) | Email usernames, **case-insensitive** (`Test.User@…` signs in as `test.user@…`). `email` is required, confirmed by a 6-digit code, and confirmed again before a change takes effect (`AttributesRequireVerificationBeforeUpdate=[email]`). Deletion protection. Essentials tier with choice-based sign-in: password or **email OTP**; a user who has set up TOTP cannot sign in with an email code alone. Password of 12+ characters, no composition rules (SEC-08). Optional TOTP. Recovery by verified email. Self sign-up behind the invite gate below. No custom attributes: tenancy and roles live in DynamoDB. No threat protection (the Plus tier is not assumed) |
+| Email | SES `DEVELOPER` from `OpenFatture <no-reply@openfatture.com>` through the configuration set `openfatture-<stage>`, so bounces, complaints and reputation alarms are the ones described in [Mail identity](#mail-identity) |
+| `PreSignUp` trigger | The invite gate (below). Reserved concurrency 3, 5 s timeout, log group encrypted with the DataKey. Its role may only `UpdateItem` items whose key starts with `INVCODE#`, and may use the DataKey only through DynamoDB |
+| `CustomMessage` trigger | Every email Cognito sends, in Italian or English according to the `locale` attribute (Italian when it is missing or another language): sign-up and resent code, password reset, a new email address, an email confirmation the user asked for, sign-in code, administrator invitation. The code sits in its own paragraph. Reserved concurrency 2; no data access |
+| `WebClientV2` | Public client (no secret), authorization code flow. The SPA and PR-19's token handler always send PKCE, which Cognito cannot enforce. Scopes `openid email profile`. The only callback is `https://openfatture.com/auth/callback` and the only sign-out URL is `https://openfatture.com/` (not the cloudfront.net host). Explicit flow `ALLOW_USER_AUTH` only, with refresh-token rotation (10 s grace), so there is **no `ALLOW_REFRESH_TOKEN_AUTH`**: refresh goes through `/oauth2/token`. Access and ID tokens last 15 minutes and the refresh token 30 days; revocation is on and user-existence errors are hidden. Write attributes are `email` (Cognito requires every required attribute to be writable; a new address takes effect only once verified), `name`, `locale` and `zoneinfo` |
+| `LoginV2`, `LoginV2Branding` | Managed login v2 on the prefix domain `openfatture` (`https://openfatture.auth.eu-south-1.amazoncognito.com`: no account ID in the URL), with the app's violet primary button (6.6:1 contrast) and logo (`infra/src/login-branding.ts`). The pages follow the `lang` parameter; their accessibility is outside our control (plan §2.1.1) |
+| `OperatorsGroup` | The group `operators` (SEC-08). Only an AWS administrator adds members. The pool cannot require TOTP for one group: the operator console refuses members without it (PR-34) |
+| In App | `EdgeUsersV2Association` puts the pool behind the edge ACL ([Public `/v1` API](#public-v1-api)). The API Lambda gets `COGNITO_V2_USER_POOL_ID` and `COGNITO_V2_CLIENT_ID`, so `/v1` then accepts only UsersV2 access tokens with the `openid` scope. The preflight treats all three as Cognito settings: only the owner deploys a change to them |
 | Outputs | `UserPoolV2Id`, `WebClientV2Id`, `LoginV2Url`; the pool ID, pool ARN and client ID are exported for App |
 
-**The invite gate** (`signupGate=invite`). The pre-sign-up trigger lets a self-service sign-up through only with an invite code in the `ClientMetadata` (or `ValidationData`) of the `SignUp` request, under `invite_code`, and consumes one use with a conditional `UpdateItem` on `INVCODE#<sha256>` / `CODE`. Managed login cannot carry a code, so its own sign-up page is refused; the SPA's sign-up page (PR-30) collects the code and calls `SignUp`, then the user enters the emailed code and signs in through managed login. A refusal starts with a code the client maps to its own copy, followed by the text in the `locale` attribute's language (both languages when it is unknown):
+**The invite gate** (`signupGate=invite`). The pre-sign-up trigger lets a self-service sign-up through only when the `SignUp` request carries an invite code. The code goes in `ClientMetadata` (or `ValidationData`) under `invite_code`. The trigger consumes one use with a conditional `UpdateItem` on `INVCODE#<sha256>` / `CODE`.
+
+Managed login cannot carry a code, so its own sign-up page is refused. The SPA's sign-up page (PR-30) collects the code and calls `SignUp`; the user then enters the emailed code and signs in through managed login.
+
+A refusal is `[<code>] <text>`, with the text in the language of the `locale` attribute (both languages when it is unknown). Cognito answers `SignUp` with `UserLambdaValidationException` and the message `PreSignUp failed with error [<code>] <text>.`. Clients find the code anywhere in that message (`rejectionCode` in `apps/api/src/identity/messages.ts`, `/\[([a-z_]+)\]/`) and show their own copy:
 
 | Code | When |
 | --- | --- |
 | `invite_required` | no code |
 | `invite_invalid` | unknown, used-up or expired code (deliberately not told apart) |
 | `email_disposable` | the email domain or one of its parents is on the vendored [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) list (CC0, commit `dca9932`, `apps/api/src/identity/disposable-domains.json`); checked before a code is consumed |
-| `activation_link_invalid`, `activation_link_not_allowed` | a platform activation link (`activation_link`, PR-50) replaces the code; while the gate is `invite`, only a link from an account an operator flagged `platform_pilot`. No link is issued before PR-50, so every token is refused |
+| `activation_link_invalid`, `activation_link_not_allowed` | a platform activation link (`activation_link`, PR-50; an empty field counts as absent) replaces the code. While the gate is `invite`, only a link from an account an operator flagged `platform_pilot` is accepted. No link is issued before PR-50, so every token is refused |
 | `sign_up_method_unavailable` | any sign-up other than `SignUp` and `AdminCreateUser` (there is no federated provider) |
 
-`AdminCreateUser` (an AWS administrator) passes without a code. A use is consumed as soon as the trigger passes, even if the user never confirms the email: issue codes with the uses you mean to hand out.
+**How uses are counted:**
+
+- `AdminCreateUser` (an AWS administrator) passes without a code.
+- A use is consumed as soon as the trigger passes, even if the user never confirms the email. Issue codes with the number of uses you mean to hand out, and create a new code when one is lost this way.
+- A sign-up takes its use once. The code item records the Cognito user names (generated IDs, never addresses) that took a use, so a retried trigger call is recognised instead of taking a second use or refusing the user. Cognito retries a slow trigger, and the SDK retries a lost answer.
 
 **Context** (the production profile sets `signupGate`; the other keys keep their defaults):
 
@@ -215,12 +225,12 @@ Fix the cause (for example move a hand-made record's values into the stack and d
 | --- | --- | --- |
 | `signupGate` | `invite`, the closed gate. Recorded in the Identity template (`OpenFatture::GatedContext`), so the preflight makes any change owner-only. `open` is refused until PR-24 adds the legal pages and their build check | `invite` |
 | `authDomainPrefix` | The managed login prefix domain. If `openfatture` is taken in the Region, use `openfatture-login` (§4.7) | `openfatture` (prod), `openfatture-<stage>` |
-| `identityPool` | `false` leaves the pool out: only for the first Identity deploy of a fresh environment, before SES has verified its identity | `true` |
+| `identityPool` | `false` leaves the pool out. Use it only for the first Identity deploy of a fresh environment, before SES has verified its identity | `true` |
 
-**Deploy (owner).** Identity, then App, both owner-gated (a Cognito change). Before the Identity deploy:
+**Deploy (owner).** Data first, if it has a pending diff, because the plan blocks dependants of an undeployed Data diff. Then Identity, then App; both are owner-gated as Cognito changes. Before the Identity deploy:
 
 1. `npm run mail:check` exits 0. The plan's `ses-verified` gate refuses the pool until SES reports `VerifiedForSendingStatus=true`.
-2. The account decision: take D-01, or accept its documented migration method (ADR-0001: a Cognito user-migration trigger in the new account, which authenticates against this pool at first sign-in). The same decision settles the same-account SES risk of [Mail identity](#mail-identity): a dedicated account, or the interim placement accepted for the invite-only pilot. Record the choice in the deploy PR.
+2. The account decision: either take D-01, or accept its documented migration method. That method (ADR-0001) is a Cognito user-migration trigger in the new account, which authenticates against this pool at first sign-in. The same decision settles the same-account SES risk described in [Mail identity](#mail-identity): a dedicated account, or the interim placement accepted for the invite-only pilot. Record the choice in the deploy PR.
 
 ```sh
 npm run deploy:prod -- plan --stacks Identity      # owner: identity-stack, cognito, gated-context; gate ses-verified
@@ -229,36 +239,123 @@ npm run deploy:prod -- plan --stacks App           # needs the Identity exports,
 npm run deploy:prod -- deploy --owner-approved <sha256 of diff.txt>
 ```
 
-The first `DEVELOPER` email configuration makes Cognito create the service-linked role `AWSServiceRoleForAmazonCognitoIdpEmailService` with the deploying credentials. If an Identity update fails after the pool was created, CloudFormation rolls back but keeps the empty pool (`Retain`): turn its deletion protection off in the Cognito console and delete it (`aws cognito-idp list-user-pools --max-results 60 --region eu-south-1` shows `openfatture-prod-users-v2`), then plan again. A fresh environment (a rebuild, or the move of D-01) deploys Identity with `identityPool: false` in its profile first, waits for `mail:check`, then removes the key and deploys Identity and App again. With 0 users, a rollback of the pool itself is trivial.
+**When a deploy fails:**
 
-**Checks after the deploy (owner, real mail).** With a code from the next section, sign up as `Test.User@<your domain>` with `locale=it` through the SPA, or with `aws cognito-idp sign-up --region eu-south-1 --client-id <WebClientV2Id> --username <address> --password <12+ characters> --user-attributes Name=email,Value=<address> Name=locale,Value=it --client-metadata invite_code=<code>`. The verification email arrives in Italian from `no-reply@openfatture.com` with `dkim=pass` in `Authentication-Results`; `invite-codes status` shows one use fewer; signing in as `test.user@…` works. Without `--client-metadata` the answer is `[invite_required]`, and with a disposable domain `[email_disposable]`. Record the results in the PR, never the address or the code.
+- **Service-linked role.** The first `DEVELOPER` email configuration makes Cognito create the service-linked role `AWSServiceRoleForAmazonCognitoIdpEmailService` with the deploying credentials.
+- **Identity rolls back after the pool was created.** CloudFormation keeps the empty pool (`Retain`). Turn its deletion protection off in the Cognito console and delete it, then plan again. `aws cognito-idp list-user-pools --max-results 60 --region eu-south-1` shows it as `openfatture-prod-users-v2`.
+- **App rolls back with `WAFUnavailableEntityException`.** A new web ACL takes up to a few minutes to reach Cognito; the pool association waits for the REST association, but a first deploy can still be too early. Wait a few minutes, plan again and redeploy.
+- **Fresh environment** (a rebuild, or the move of D-01): deploy Identity with `identityPool: false` in its profile first and wait for `mail:check`. Then remove the key and deploy Identity and App again.
+- **Rollback.** With 0 users, rolling back the pool itself is trivial.
+
+**Checks after the deploy (owner, real mail).** Use an address you own and a code from [Invite codes](#invite-codes). Type secrets at a prompt (`read -rs`), never on the command line, and revoke the code afterwards.
+
+```sh
+read -rs PASSWORD; read -rs CODE                       # 12+ characters; the invite code
+aws cognito-idp sign-up --region eu-south-1 --client-id <WebClientV2Id> --username Test.User@<your domain> --password "$PASSWORD" \
+  --user-attributes Name=email,Value=Test.User@<your domain> Name=locale,Value=it --client-metadata invite_code="$CODE"
+aws cognito-idp confirm-sign-up --region eu-south-1 --client-id <WebClientV2Id> --username test.user@<your domain> --confirmation-code <emailed code>
+aws cognito-idp initiate-auth --region eu-south-1 --client-id <WebClientV2Id> --auth-flow USER_AUTH \
+  --auth-parameters USERNAME=test.user@<your domain>,PREFERRED_CHALLENGE=PASSWORD,PASSWORD="$PASSWORD"
+```
+
+- The verification email arrives in Italian from `no-reply@openfatture.com`, with `dkim=pass` in `Authentication-Results`.
+- `invite-codes status` shows one use fewer.
+- `initiate-auth` with the lower-case address returns an `AuthenticationResult`. Its access token has no `openid` scope, so `curl -H "Authorization: Bearer <AccessToken>" https://api.openfatture.com/v1/me` answers `401` `invalid_token`, which shows that `/v1` checks the scope. The positive check arrives with PR-19's code flow.
+- The same `sign-up` without `--client-metadata` fails with `[invite_required]`; with a disposable domain such as `mailinator.com` it fails with `[email_disposable]`.
+
+Record the results in the PR, never the address or the code. Delete the test user with `aws cognito-idp admin-delete-user` when you are done.
 
 ### Invite codes
 
-An operator creates, checks and revokes codes with the AWS credentials of the production account. The tool writes to the production Ledger, so agents never run it.
+An operator creates, checks and revokes codes with the AWS credentials of the production account. `create` and `revoke` write to the production Ledger, so they ask for a typed confirmation at an interactive terminal: an agent, a pipe or CI gets a refusal. `status` and `revoke` ask for the code at a prompt. A code is never accepted on the command line, where shell history and npm's debug log would keep it.
 
 ```sh
-npm run invite-codes -- create --uses 1 --expires-in-days 30 --label pilot-wave-1   # prints each code once
-npm run invite-codes -- status K7QF-3MZD-9WXA
-npm run invite-codes -- revoke K7QF-3MZD-9WXA                                       # uses left → 0
+npm run invite-codes -- create --uses 1 --expires-in-days 30 --label pilot-wave-1   # confirm with "create 1"; prints each code once
+npm run invite-codes -- status                                                      # asks for the code
+npm run invite-codes -- revoke                                                      # asks for the code, confirm with "revoke"; uses left → 0
 npm run invite-codes -- create --count 3 --dry-run                                  # writes nothing
 ```
 
-- A code is 12 characters (`XXXX-XXXX-XXXX`, 60 random bits). Case, spaces, hyphens and O/I/L for 0/1 are forgiven when typed.
-- Only its sha256 is stored, with the uses left, the expiry, the creation time, an optional label and the last use. **The code is printed once**: hand it to the invitee through a private channel and keep it nowhere else (no ticket, chat log or file).
+- A code is 12 characters (`XXXX-XXXX-XXXX`, 60 random bits). Case, spaces, hyphens and O/I/L typed for 0/1 are accepted.
+- Only the code's sha256 is stored, together with:
+  - the uses left and the expiry;
+  - the creation time and an optional label;
+  - the last use and the Cognito user names that took a use;
+  - a revocation time, if revoked.
+- **The code is printed once.** Hand it to the invitee through a private channel and keep it nowhere else (no ticket, chat log or file).
 - `--label` is an operator note such as `pilot-wave-1`, never a name or an address. Limits: `--uses` 1–100, `--expires-in-days` 1–365, `--count` 1–50.
-- Expired codes stay readable for 30 days (`status`), then the table's TTL (PR-14) removes them.
+- Each item carries `ttl` = expiry + 30 days. Once PR-14 turns on the Ledger's TTL, expired codes stay readable (`status`) for 30 days and then disappear; until then they stay.
 - `--table <name> --region <region>` targets a self-hosted dev stage instead of the production profile.
 
-### In italiano
+### UsersV2 in italiano
 
-`UsersV2` è il nuovo pool utenti nello stack Identity, che ora legge lo stack Data (Ledger e DataKey) ed è letto da App. Il vecchio pool resta in Data, conservato, vuoto ed esportato fino a OPS-B; `/api` e il suo authorizer lo usano fino a PR-57, la SPA fino a PR-19. Il pool: nomi utente e-mail **senza distinzione tra maiuscole e minuscole**, e-mail obbligatoria e confermata con un codice di 6 cifre (anche prima di un cambio di indirizzo), protezione dalla cancellazione, piano Essentials con accesso tramite password o **codice via e-mail**, password di almeno 12 caratteri senza regole di composizione, TOTP facoltativo, nessun attributo personalizzato (tenant e ruoli stanno in DynamoDB). Le e-mail partono da `no-reply@openfatture.com` tramite SES e il configuration set `openfatture-<stage>`, in italiano o in inglese secondo l'attributo `locale` (italiano se manca). Il client `WebClientV2` è pubblico, usa il flusso con codice di autorizzazione e PKCE, ruota il refresh token **senza `ALLOW_REFRESH_TOKEN_AUTH`** (il rinnovo passa da `/oauth2/token`), token di accesso e ID di 15 minuti, refresh token di 30 giorni, e può scrivere solo `name`, `locale` e `zoneinfo`. Il login gestito v2 è sul dominio `openfatture.auth.eu-south-1.amazoncognito.com` (senza l'ID dell'account) con i colori e il logo dell'app; il gruppo `operators` lo gestisce solo un amministratore AWS. App associa al pool la stessa ACL WAF `edge` (100 richieste per IP ogni 5 minuti verso Cognito) e passa all'API `COGNITO_V2_USER_POOL_ID` e `COGNITO_V2_CLIENT_ID`: `/v1` accetta solo i token di accesso di UsersV2.
+**Il pool.** `UsersV2` è il nuovo pool utenti nello stack Identity, che ora legge lo stack Data (Ledger e DataKey) ed è letto da App. Il vecchio pool resta in Data, conservato, vuoto ed esportato fino a OPS-B. `/api` e il suo authorizer lo usano fino a PR-57, la SPA fino a PR-19. Dopo il deploy di App, `/v1` rifiuta i token del vecchio pool: la SPA non chiama ancora `/v1`, ed entrambi i pool hanno 0 utenti.
 
-**Registrazione su invito.** Il trigger di pre-registrazione accetta una registrazione solo con un codice d'invito in `ClientMetadata` (o `ValidationData`) della richiesta `SignUp`, chiave `invite_code`, e consuma un utilizzo con un aggiornamento condizionale di `INVCODE#<sha256>`. Il login gestito non può trasportare il codice: la pagina di registrazione della SPA (PR-30) lo raccoglie e chiama `SignUp`. I rifiuti iniziano con un codice (`invite_required`, `invite_invalid`, `email_disposable`, `activation_link_invalid`, `activation_link_not_allowed`, `sign_up_method_unavailable`) seguito dal testo nella lingua dell'utente, o in entrambe se è ignota. I domini e-mail temporanei (elenco CC0 incluso nel repository) sono rifiutati prima di consumare il codice. Un link di attivazione (PR-50) sostituisce il codice solo se emesso da un account `platform_pilot`; finché PR-50 non esiste, ogni link è rifiutato. Un utilizzo si consuma anche se l'utente non conferma poi l'e-mail.
+Caratteristiche del pool:
+- nomi utente email **senza distinzione tra maiuscole e minuscole**;
+- email obbligatoria e confermata con un codice di 6 cifre, anche prima di un cambio di indirizzo;
+- protezione dalla cancellazione;
+- piano Essentials con accesso tramite password o **codice via email** (chi ha attivato il TOTP non può accedere con il solo codice);
+- password di almeno 12 caratteri, senza regole di composizione;
+- TOTP facoltativo;
+- nessun attributo personalizzato: tenant e ruoli stanno in DynamoDB.
 
-**Deploy (titolare).** Prima Identity, poi App, entrambi con `--owner-approved`. Prima di Identity: `npm run mail:check` deve uscire con 0, e il titolare prende la decisione D-01 oppure accetta il metodo di migrazione documentato (trigger di *user migration*, ADR-0001), chiudendo così anche il rischio SES dello stesso account; la scelta va registrata nella PR del deploy. Il primo invio con `DEVELOPER` fa creare a Cognito il ruolo collegato al servizio `AWSServiceRoleForAmazonCognitoIdpEmailService`. Se un aggiornamento di Identity fallisce dopo la creazione del pool, il pool vuoto resta: disattiva la protezione dalla cancellazione dalla console Cognito, eliminalo e rifai il *plan*. In un ambiente nuovo il primo deploy di Identity usa `identityPool: false`. Le chiavi di contesto sono `signupGate` (`invite`; `open` è rifiutato fino a PR-24 e ogni cambio richiede il titolare), `authDomainPrefix` (`openfatture`, ripiego `openfatture-login`) e `identityPool`. Dopo il deploy il titolare verifica con un codice vero: e-mail di verifica in italiano da `no-reply@openfatture.com` con `dkim=pass`, un utilizzo in meno, accesso con l'indirizzo in minuscolo, `[invite_required]` senza codice e `[email_disposable]` con un dominio temporaneo; nella PR si registra l'esito, mai l'indirizzo o il codice.
+**Email.** Partono da `no-reply@openfatture.com` tramite SES e il configuration set `openfatture-<stage>`, in italiano o in inglese secondo l'attributo `locale` (in italiano se manca). Il codice è in un paragrafo a sé.
 
-**Codici d'invito.** Li crea, controlla e revoca un operatore con le credenziali AWS dell'account di produzione (`npm run invite-codes -- create --uses 1 --expires-in-days 30 --label pilot-wave-1`, poi `status <codice>` e `revoke <codice>`; `--dry-run` non scrive nulla); gli agenti non lo eseguono mai. Il codice (`XXXX-XXXX-XXXX`) viene stampato **una sola volta**: consegnalo in privato e non conservarlo altrove. Si salva solo il suo sha256, con utilizzi rimasti, scadenza ed etichetta; l'etichetta è una nota (per esempio `pilot-wave-1`), mai un nome o un indirizzo. I codici scaduti restano leggibili per 30 giorni, poi il TTL della tabella (PR-14) li elimina.
+**Il client `WebClientV2`.**
+- È pubblico e usa il flusso con codice di autorizzazione. La SPA e il gestore dei token di PR-19 inviano sempre PKCE, che Cognito non può imporre.
+- Ruota il refresh token **senza `ALLOW_REFRESH_TOKEN_AUTH`**: il rinnovo passa da `/oauth2/token`.
+- Token di accesso e ID durano 15 minuti, il refresh token 30 giorni.
+- Può scrivere `email`, `name`, `locale` e `zoneinfo`. Cognito richiede che ogni attributo obbligatorio sia scrivibile; un nuovo indirizzo vale solo dopo la conferma.
+
+**Login e gruppo `operators`.** Il login gestito v2 è sul dominio `openfatture.auth.eu-south-1.amazoncognito.com`, senza l'ID dell'account, con i colori e il logo dell'app. Il gruppo `operators` lo gestisce solo un amministratore AWS. Il TOTP per gli operatori lo impone la console operatore (PR-34).
+
+**App.** Associa al pool la stessa ACL WAF `edge`: 100 richieste per IP ogni 5 minuti verso Cognito, riconosciute dall'intestazione `x-amzn-cognito-client-id`, dall'host `*.amazoncognito.com` o da `X-Amz-Target`. Passa inoltre all'API `COGNITO_V2_USER_POOL_ID` e `COGNITO_V2_CLIENT_ID`, quindi `/v1` accetta solo i token di accesso di UsersV2. Il preflight tratta associazione, ACL e queste variabili come impostazioni Cognito: le cambia solo il titolare.
+
+**Registrazione su invito.** Il trigger di pre-registrazione accetta una registrazione solo con un codice d'invito nella richiesta `SignUp`: in `ClientMetadata` (o `ValidationData`), chiave `invite_code`. Consuma un utilizzo con un aggiornamento condizionale di `INVCODE#<sha256>`, una sola volta per registrazione: se Cognito o l'SDK ripetono la chiamata, il trigger la riconosce. Il login gestito non può trasportare il codice, quindi la pagina di registrazione della SPA (PR-30) lo raccoglie e chiama `SignUp`.
+
+Cognito risponde con `UserLambdaValidationException` e il messaggio `PreSignUp failed with error [<codice>] <testo>.`. Il client ricava il codice con `/\[([a-z_]+)\]/` e mostra un testo suo. Il testo del trigger è nella lingua dell'utente, o in entrambe se è ignota. I codici sono:
+- `invite_required`: manca il codice;
+- `invite_invalid`: codice sconosciuto, esaurito o scaduto, senza distinguere;
+- `email_disposable`: il dominio email, o un suo dominio padre, è nell'elenco CC0 dei domini temporanei incluso nel repository; il controllo avviene prima di consumare il codice;
+- `activation_link_invalid` e `activation_link_not_allowed`: un link di attivazione (PR-50) sostituisce il codice solo se emesso da un account `platform_pilot` (un campo vuoto conta come assente); finché PR-50 non esiste, ogni link è rifiutato;
+- `sign_up_method_unavailable`: ogni registrazione diversa da `SignUp` e `AdminCreateUser`.
+
+Un utilizzo si consuma anche se l'utente non conferma poi l'email: in quel caso crea un nuovo codice.
+
+**Deploy (titolare).** Prima Data, se ha modifiche in sospeso; poi Identity e App, entrambi con `--owner-approved`. Prima di Identity:
+- `npm run mail:check` deve uscire con 0;
+- il titolare prende la decisione D-01 oppure accetta il metodo di migrazione documentato (trigger di *user migration*, ADR-0001), chiudendo così anche il rischio SES dello stesso account. La scelta va registrata nella PR del deploy.
+
+**Se un deploy fallisce:**
+- **Ruolo collegato al servizio.** La prima configurazione email `DEVELOPER` fa creare a Cognito il ruolo `AWSServiceRoleForAmazonCognitoIdpEmailService`.
+- **Pool rimasto dopo un aggiornamento fallito di Identity.** Il pool vuoto resta: disattiva la protezione dalla cancellazione dalla console Cognito, eliminalo e rifai il *plan*.
+- **App annullato con `WAFUnavailableEntityException`.** Attendi qualche minuto, rifai il *plan* e il deploy.
+- **Ambiente nuovo.** Il primo deploy di Identity usa `identityPool: false`. Attendi che `npm run mail:check` esca con 0, poi togli la chiave e rifai il deploy di Identity e App.
+
+**Chiavi di contesto.**
+- `signupGate`: `invite`; `open` è rifiutato fino a PR-24, e ogni cambio richiede il titolare.
+- `authDomainPrefix`: `openfatture`, con ripiego `openfatture-login`.
+- `identityPool`.
+
+**Verifiche dopo il deploy.** Il titolare le esegue con i comandi `sign-up`, `confirm-sign-up` e `initiate-auth` riportati sopra, digitando password e codice a un prompt (`read -rs`). Si aspetta:
+- un'email di verifica in italiano da `no-reply@openfatture.com` con `dkim=pass`;
+- un utilizzo in meno sul codice;
+- l'accesso con l'indirizzo in minuscolo;
+- `401 invalid_token` su `/v1/me` con quel token, perché non ha lo scope `openid`;
+- `[invite_required]` senza codice e `[email_disposable]` con un dominio temporaneo.
+
+Nella PR si registra l'esito, mai l'indirizzo o il codice. Alla fine si revoca il codice e si elimina l'utente di prova.
+
+**Codici d'invito.** Li crea, controlla e revoca un operatore con le credenziali AWS dell'account di produzione:
+- `npm run invite-codes -- create --uses 1 --expires-in-days 30 --label pilot-wave-1`;
+- `status` e `revoke` chiedono il codice a un prompt, mai sulla riga di comando;
+- `create` e `revoke` chiedono una conferma digitata in un terminale interattivo, quindi gli agenti non possono usarli;
+- `--dry-run` non scrive nulla.
+
+Limiti: `--uses` 1–100, `--expires-in-days` 1–365, `--count` 1–50; `--table` e `--region` servono per uno stage dev.
+
+Il codice (`XXXX-XXXX-XXXX`) viene stampato **una sola volta**: consegnalo in privato e non conservarlo altrove. Si salva solo il suo sha256, con utilizzi rimasti, scadenza, etichetta, ultimo utilizzo ed eventuale revoca. L'etichetta è una nota (per esempio `pilot-wave-1`), mai un nome o un indirizzo. Quando PR-14 attiverà il TTL del Ledger, i codici scaduti resteranno leggibili per 30 giorni e poi verranno eliminati; fino ad allora restano.
 
 ## Public `/v1` API
 
@@ -266,7 +363,7 @@ npm run invite-codes -- create --count 3 --dry-run                              
 
 - **`ApiV1`**, a regional REST API (a REST API stage, unlike an HTTP API, takes a WAF ACL): `ANY /v1/{proxy+}` and `GET /health`, by Lambda proxy integration to the existing `Api` function, with **no API Gateway authorizer**. Fastify authenticates (session tokens now, API keys later) and answers every error as a problem ([apps/api/README.md](../apps/api/README.md#v1-the-public-contract)). Stage `<stage>`, throttled at 100 requests per second with bursts of 200, X-Ray on. Access logs go to the retained, DataKey-encrypted `ApiV1AccessLogs` group (one month) with the request ID, method, resource, status, latencies, the WAF result and the gateway error type; never `Authorization`, other headers, the query string or the caller's IP. `cloudWatchRole` is off: the API Gateway CloudWatch Logs role is an account-wide setting this stack never manages.
 - **Edge problems.** Gateway responses turn API Gateway's own errors into English problem+json from the same catalogue: an unknown path (`404 route_not_found` instead of `403 Missing Authentication Token`, also when the request carries `Authorization: Bearer …`, which API Gateway otherwise answers as a malformed SigV4 header), a WAF block (`403 request_blocked`, `Retry-After: 60`), the stage throttle (`429 rate_limited`, `Retry-After: 1`), an oversized body (`413`), an integration failure (`502`) or timeout (`504`). The 4xx and 5xx defaults catch every other gateway error (`404 route_not_found`: with no authorizer, API key, validator or resource policy, any other gateway 4xx means no method matched; `500 internal_error`). They carry `OpenFatture-Version`, `Content-Language: en` and API Gateway's `x-amzn-RequestId` (also in `request_id`), and allow the web origin to read them and their `Retry-After` (CORS).
-- **WAF ACL `edge`** (regional, `openfatture-<stage>-edge`), associated with the stage: the AWS IP-reputation list, 2,000 requests per IP per 5 minutes, and 100 per IP per 5 minutes on `/v1/session*` (the token handler, PR-19). The session rule matches the URL-decoded, normalised (`NORMALIZE_PATH_WIN`: `.`, `..`, `//` and `\` resolved) and lower-cased path, so `/v1/./session` or `/v1/x/../session` is counted too; the Lambda refuses such paths anyway (`404`, see [apps/api/README.md](../apps/api/README.md#v1-the-public-contract)). The same ACL protects `UsersV2` (PR-15; the association lives in App), with a fourth rule: 100 requests per IP per 5 minutes to the user pool (managed login on the prefix domain, whose `Host` ends in `.amazoncognito.com`, and user pool API calls, `X-Amz-Target: AWSCognitoIdentityProviderService.*`). CloudWatch metrics and sampled requests are on; WAF logging is not (it needs an `aws-waf-logs-*` log group, outside the DataKey name pattern).
+- **WAF ACL `edge`** (regional, `openfatture-<stage>-edge`), associated with the stage: the AWS IP-reputation list, 2,000 requests per IP per 5 minutes, and 100 per IP per 5 minutes on `/v1/session*` (the token handler, PR-19). The session rule matches the URL-decoded, normalised (`NORMALIZE_PATH_WIN`: `.`, `..`, `//` and `\` resolved) and lower-cased path, so `/v1/./session` or `/v1/x/../session` is counted too; the Lambda refuses such paths anyway (`404`, see [apps/api/README.md](../apps/api/README.md#v1-the-public-contract)). The same ACL protects `UsersV2` (PR-15; the association lives in App), with a fourth rule: 100 requests per IP per 5 minutes to the user pool (plan §4.9). It matches what Cognito forwards, which carries `x-amzn-cognito-client-id` (managed login and API calls alike), as well as a `Host` ending in `.amazoncognito.com` and `X-Amz-Target: AWSCognitoIdentityProviderService.*`. PR-19 revisits it: server-side `/oauth2/token` calls from the token handler share the API's outbound addresses. CloudWatch metrics and sampled requests are on; WAF logging is not (it needs an `aws-waf-logs-*` log group, outside the DataKey name pattern).
 - **With the domain context**, `api.<domainName>`: a regional ACM certificate created in the stack and validated by DNS in the existing zone, a TLS 1.2 regional custom domain, a base-path mapping with no base path (so `/v1/…` and `/health` are the same paths as in Fastify), and an A alias record. The `execute-api` endpoint is then disabled, so the domain is the only way in. Without the domain context the API stays on its `execute-api` URL and no DNS or certificate is created. The record is IPv4 only (A); an AAAA record needs a dual-stack regional domain, a later change.
 - `apiV1BaseUrl` in `/config.json` and the `ApiV1Url` output give `https://api.<domainName>/v1` (or the `execute-api` URL plus `/v1`). The `ApiV1ServerErrors` alarm (`openfatture-<stage>-api-v1-server-errors`) notifies the alarms topic, and the daily expiry monitor checks the new certificate.
 

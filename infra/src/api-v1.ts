@@ -137,6 +137,8 @@ export function publicApi(scope: Stack, props: PublicApiProps) {
  */
 export const COGNITO_REQUESTS: wafv2.CfnWebACL.StatementProperty = {
   orStatement: { statements: [
+    // Cognito marks every request it forwards, managed login included (docs.aws.amazon.com/cognito/latest/developerguide/user-pool-waf.html).
+    { sizeConstraintStatement: { fieldToMatch: { singleHeader: { Name: 'x-amzn-cognito-client-id' } }, comparisonOperator: 'GT', size: 0, textTransformations: [{ priority: 0, type: 'NONE' }] } },
     { byteMatchStatement: { fieldToMatch: { singleHeader: { Name: 'host' } }, positionalConstraint: 'ENDS_WITH', searchString: '.amazoncognito.com', textTransformations: [{ priority: 0, type: 'LOWERCASE' }] } },
     { byteMatchStatement: { fieldToMatch: { singleHeader: { Name: 'x-amz-target' } }, positionalConstraint: 'STARTS_WITH', searchString: 'awscognitoidentityproviderservice.', textTransformations: [{ priority: 0, type: 'LOWERCASE' }] } },
   ] },
