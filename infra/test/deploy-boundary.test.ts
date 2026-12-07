@@ -23,7 +23,7 @@ test('stage=prod synthesizes only with the checked-in profile and the deploy:pro
   assert.throws(() => build({ ...profile.context, publicDemo: 'false', [PROFILE_MARKER]: profileDigest(profile) }), /context publicDemo differs from the profile/);
   assert.throws(() => build({ ...profile.context, sdiOperatorTenantId: 'other', [PROFILE_MARKER]: profileDigest(profile) }), /context sdiOperatorTenantId differs/);
   const site = siteFixture('dev-web');
-  assert.doesNotThrow(() => buildOpenfattureApp(new App({ context: { stage: 'dev' } }), env, { ...site, apiCode: inlineCode(), opsCode: inlineCode() }), 'dev and CI synthesis are unchanged');
+  assert.doesNotThrow(() => buildOpenfattureApp(new App({ context: { stage: 'dev' } }), env, { ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode() }), 'dev and CI synthesis are unchanged');
 });
 
 test('the deploy:prod assembly directory stays out of the SdI image build context (real Docker asset staging, no build)', () => {

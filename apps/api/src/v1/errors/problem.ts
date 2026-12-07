@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { fill, PROBLEM_CATALOG, problemType, type Locale, type ProblemCode } from './catalog.js';
 
 /** One entry of `errors[]`: a JSON Pointer into the body, or the name of a path, query or header parameter. */
-export interface ProblemItem { pointer?: string; parameter?: string; code: string; detail: string }
+export interface ProblemItem { pointer?: string; parameter?: string; code: string; detail: string; sdi_code?: string; fatturapa_path?: string }
 
 /** A problem thrown by `/v1` code; the error handler renders it as RFC 9457 `application/problem+json`. */
 export class ProblemError extends Error {
@@ -29,6 +29,8 @@ export const problemSchema = z.object({
     parameter: z.string().optional().describe('Name of the path, query or header parameter.'),
     code: z.string(),
     detail: z.string(),
+    sdi_code: z.string().optional().describe('The SdI error code the rule mirrors (`00200`, `00423`, …), when it has one.'),
+    fatturapa_path: z.string().optional().describe('The FatturaPA element the problem is about (`/FatturaElettronica/…`), when there is one.'),
   })).optional().describe('Field-level problems, when there are any.'),
 }).meta({
   id: 'Problem',

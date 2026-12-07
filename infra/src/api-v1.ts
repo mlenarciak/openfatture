@@ -4,8 +4,16 @@ import { CURRENT_API_VERSION } from '../../apps/api/src/v1/context.js';
 
 /** Stage throttle of the REST API (plan §2.2 "Rate limits", §4.9): 100 requests per second, bursts of 200. */
 export const API_V1_THROTTLE = { rateLimit: 100, burstLimit: 200 } as const;
-/** Per-IP rate rules of the regional WAF ACL `edge`, per 5-minute window (plan §4.9, SEC-05). */
-export const EDGE_RATE_LIMITS = { perIp: 2000, sessionPerIp: 100, windowSeconds: 300 } as const;
+/** Per-IP rate rules of the regional WAF ACL `edge`, per 5-minute window (plan §4.9, SEC-05; `/v1/fatturapa*` PR-20). */
+export const EDGE_RATE_LIMITS = { perIp: 2000, sessionPerIp: 100, fatturapaPerIp: 300, windowSeconds: 300 } as const;
+/**
+ * The edge refuses a declared body of this many bytes or more with `413 payload_too_large`: such a body cannot reach
+ * the Lambda (a synchronous invoke carries at most 6 MB, the event included), and API Gateway would otherwise answer
+ * a retryable `502`. Smaller bodies over a route's own limit get the same problem from the app.
+ */
+export const EDGE_MAX_BODY_BYTES = 6_000_000;
+/** `Content-Length` values of 6,000,000 or more (leading zeros allowed), with no group (WAF regex supports no captures). */
+export const EDGE_BODY_TOO_LARGE_PATTERN = '^0*[1-9][0-9]{7,}$|^0*[6-9][0-9]{6}$';
 /** The text transformations of the `/v1/session*` scope-down match, in order. */
 export const SESSION_PATH_TRANSFORMATIONS = ['URL_DECODE', 'NORMALIZE_PATH_WIN', 'LOWERCASE'] as const;
 
@@ -42,6 +50,16 @@ export function edgeProblemTemplate(code: ProblemCode): string {
   // cannot fill catalogue {placeholders} either.
   if (/#|\{[a-z_]+\}/.test(text) || text.replace('$context.requestId', '').includes('$')) throw new Error(`edge problem ${code} must not contain VTL syntax or placeholders`);
   return text;
+}
+
+/**
+ * The edge problem WAF itself answers (a custom response). WAF fills the request ID from its synthetic label
+ * `${awswaf:request_id:}` (dynamic label interpolation), and sets `Content-Type: application/json`: a WAF custom
+ * response cannot name another media type.
+ */
+export function wafProblemBody(code: ProblemCode): string {
+  const entry = PROBLEM_CATALOG[code];
+  return JSON.stringify({ type: problemType(code), title: entry.title.en, status: entry.status, detail: entry.detail.en, code, request_id: '${awswaf:request_id:}', retryable: entry.retryable });
 }
 
 export interface PublicApiProps {
@@ -104,7 +122,7 @@ export function publicApi(scope: Stack, props: PublicApiProps) {
     });
   }
 
-  const acl = edgeAcl(scope, stage);
+  const acl = edgeAcl(scope, stage, props.webOrigin);
   // The stage ARN references the stage, so CloudFormation associates the ACL only once the stage exists.
   new wafv2.CfnWebACLAssociation(scope, 'EdgeApiV1Association', { resourceArn: api.deploymentStage.stageArn, webAclArn: acl.attrArn });
 
@@ -128,7 +146,7 @@ export function publicApi(scope: Stack, props: PublicApiProps) {
  * and a stricter per-IP rule scoped to `/v1/session*` (the token handler, PR-19). The Cognito pool is associated in
  * PR-15. Blocked requests get the WAF_FILTERED edge problem (403 request_blocked).
  */
-function edgeAcl(scope: Stack, stage: string) {
+function edgeAcl(scope: Stack, stage: string, webOrigin: string) {
   const visibility = (metricName: string) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: `openfatture-${stage}-edge-${metricName}` });
   const perIp = (limit: number, scopeDownStatement?: wafv2.CfnWebACL.StatementProperty): wafv2.CfnWebACL.StatementProperty => ({
     rateBasedStatement: { limit, evaluationWindowSec: EDGE_RATE_LIMITS.windowSeconds, aggregateKeyType: 'IP', ...(scopeDownStatement ? { scopeDownStatement } : {}) },
@@ -136,17 +154,27 @@ function edgeAcl(scope: Stack, stage: string) {
   // The custom domain sends /v1/session…; the execute-api URL (no domain) prefixes the stage name. The path is
   // decoded, then normalised (`.`, `..`, `//` and `\` resolved, as the Lambda adapter's URL parser would) and lower-cased,
   // so `/v1/./session` or `/v1/x/../session` cannot skip the rule. The app also refuses such paths (src/gateway.ts).
-  const sessionPaths: wafv2.CfnWebACL.StatementProperty = {
-    regexMatchStatement: { regexString: `^/(${stage}/)?v1/session`, fieldToMatch: { uriPath: {} }, textTransformations: SESSION_PATH_TRANSFORMATIONS.map((type, priority) => ({ priority, type })) },
-  };
+  const paths = (prefix: string): wafv2.CfnWebACL.StatementProperty => ({
+    regexMatchStatement: { regexString: `^/(${stage}/)?v1/${prefix}`, fieldToMatch: { uriPath: {} }, textTransformations: SESSION_PATH_TRANSFORMATIONS.map((type, priority) => ({ priority, type })) },
+  });
+  const header = (name: string, value: string) => ({ name, value });
+  const tooLarge: wafv2.CfnWebACL.RuleActionProperty = { block: { customResponse: {
+    responseCode: PROBLEM_CATALOG.payload_too_large.status, customResponseBodyKey: 'payload-too-large',
+    responseHeaders: [header('Cache-Control', 'no-store'), header('Content-Language', 'en'), header('OpenFatture-Version', CURRENT_API_VERSION), header('Access-Control-Allow-Origin', webOrigin), header('Vary', 'Origin')],
+  } } };
   return new wafv2.CfnWebACL(scope, 'Edge', {
     name: `openfatture-${stage}-edge`, scope: 'REGIONAL', defaultAction: { allow: {} },
     description: 'OpenFatture edge ACL: IP reputation and per-IP rate limits for the /v1 REST API',
     visibilityConfig: visibility('acl'),
+    customResponseBodies: { 'payload-too-large': { contentType: 'APPLICATION_JSON', content: wafProblemBody('payload_too_large') } },
     rules: [
       { name: 'aws-ip-reputation', priority: 0, overrideAction: { none: {} }, visibilityConfig: visibility('ip-reputation'), statement: { managedRuleGroupStatement: { vendorName: 'AWS', name: 'AWSManagedRulesAmazonIpReputationList' } } },
-      { name: 'session-per-ip', priority: 1, action: { block: {} }, visibilityConfig: visibility('session-per-ip'), statement: perIp(EDGE_RATE_LIMITS.sessionPerIp, sessionPaths) },
+      { name: 'session-per-ip', priority: 1, action: { block: {} }, visibilityConfig: visibility('session-per-ip'), statement: perIp(EDGE_RATE_LIMITS.sessionPerIp, paths('session')) },
       { name: 'api-per-ip', priority: 2, action: { block: {} }, visibilityConfig: visibility('api-per-ip'), statement: perIp(EDGE_RATE_LIMITS.perIp) },
+      // The stateless FatturaPA tools run the worker (20 reserved executions): a tighter per-IP budget (PR-20).
+      { name: 'fatturapa-per-ip', priority: 3, action: { block: {} }, visibilityConfig: visibility('fatturapa-per-ip'), statement: perIp(EDGE_RATE_LIMITS.fatturapaPerIp, paths('fatturapa')) },
+      // `Name` is capitalised: singleHeader is untyped in CDK and passes to CloudFormation as written.
+      { name: 'body-too-large', priority: 4, action: tooLarge, visibilityConfig: visibility('body-too-large'), statement: { regexMatchStatement: { regexString: EDGE_BODY_TOO_LARGE_PATTERN, fieldToMatch: { singleHeader: { Name: 'content-length' } }, textTransformations: [{ priority: 0, type: 'NONE' }] } } },
     ],
   });
 }

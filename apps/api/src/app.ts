@@ -13,7 +13,9 @@ import { isV1Path, stampV1, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
 import { sendProblem } from './v1/errors/problem.js';
+import { lambdaWorker } from './v1/worker.js';
 import { crossesGatewayRoute, type GatewayEvent } from './gateway.js';
+import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 
 declare module 'fastify' { interface FastifyRequest { subject: string; membership: Membership | null; } }
 export type AppOptions = {
@@ -22,6 +24,11 @@ export type AppOptions = {
   verifySession?: VerifySession;
   /** `/v1` API key lookup; no key is issued yet, so the default knows none. */
   resolveApiKey?: ResolveApiKey;
+  /**
+   * The fatturapa worker of `/v1/fatturapa/*`: by default the Lambda named by FATTURAPA_WORKER_FUNCTION (hosted). The
+   * local server passes the handler in process (src/server.ts); without either, those routes answer 503.
+   */
+  fatturapaWorker?: FatturapaWorker;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
   openapi?: (app: FastifyInstance) => void;
 };
@@ -185,7 +192,8 @@ export function buildApp(options: AppOptions = {}) {
     { id: 'conservation', name: 'Conservazione digitale', status: 'unavailable', description: 'Conservazione a norma non attiva. Il backup dei file non sostituisce la conservazione.', capabilities: [] },
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
-  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey });
+  const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

@@ -23,7 +23,7 @@ export function syntheticReadinessFile(): string {
 
 /** The private profile values, synthetic: a readiness file and a reserved-domain alarms address. */
 export const syntheticProfileEnv = () => ({ OPENFATTURE_SDI_READINESS_FILE: syntheticReadinessFile(), OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' });
-/** Inline handler code: offline tests never bundle the API or ops Lambdas. */
+/** Inline handler code: offline tests never bundle the API, ops or fatturapa worker Lambdas. */
 export const inlineCode = () => lambda.Code.fromInline('exports.handler=async()=>({statusCode:200,body:"ok"})');
 
 export interface SynthOptions {
@@ -40,7 +40,7 @@ export function synthProfile(mutate?: (stacks: ReturnType<typeof buildOpenfattur
   const app = new App({ outdir: options.outdir ?? tmp('profile-synth'), context: { ...profile.context, [PROFILE_MARKER]: profileDigest(profile) } });
   const site = siteFixture('profile-web');
   const stacks = buildOpenfattureApp(app, { account: profile.account, region: profile.region }, {
-    ...site, apiCode: inlineCode(), opsCode: inlineCode(), profileEnv,
+    ...site, apiCode: inlineCode(), opsCode: inlineCode(), workerCode: inlineCode(), profileEnv,
     sdiContainerImage: options.realSdiImage ? undefined : ecs.ContainerImage.fromRegistry(`example.invalid/sdi-gateway@sha256:${'c'.repeat(64)}`),
   });
   mutate?.(stacks);

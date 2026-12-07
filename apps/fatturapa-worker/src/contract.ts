@@ -1,0 +1,54 @@
+/**
+ * The contract between the API and the fatturapa worker (plan §3.7, §5.1, SEC-12): one Lambda, invoked
+ * synchronously by the API only, that runs the untrusted or heavy FatturaPA work with no data access (no DynamoDB,
+ * no Secrets Manager). The API sends JSON and gets JSON back; nothing here touches storage.
+ *
+ * - `validate`: L0 (the XSD, by libxml2 WebAssembly) and L1/L2 (the SdI-equivalent checks) of a file;
+ * - `render_check`: render a derived invoice and validate the result, for previews and finalize;
+ * - `parse`, `unwrap`, `pdf`: reserved for PR-23 (parser), PR-42 (p7m and XAdES unwrap) and PR-38 (PDF). They
+ *   answer `not_implemented` until then.
+ *
+ * Every payload stays under the 6 MB synchronous-invoke limit: the API forwards the file in the encoding it received
+ * it in (text or base64), so the request is never larger than the API's own event, and a report lists at most
+ * `MAX_REPORTED_ISSUES` issues. This module is types only: the API imports it without loading the worker.
+ */
+import type { CivilDate, Invoice } from '@openfatture/domain';
+import type { RenderChange, RenderIssue, RenderIssuer, SchemaId, ValidationIssue } from '@openfatture/fatturapa';
+
+export const WORKER_OPERATIONS = ['validate', 'render_check', 'parse', 'unwrap', 'pdf'] as const;
+export type WorkerOperation = (typeof WORKER_OPERATIONS)[number];
+
+/** Issues beyond this many are dropped (`truncated: true`), so a pathological file cannot overflow the response. */
+export const MAX_REPORTED_ISSUES = 200;
+
+interface Checked {
+  /** The schemas to validate against (`selectSchema(...).validate_with`). */
+  readonly schemas: readonly SchemaId[];
+  /** The expected SdI reception date, for 00403. */
+  readonly reception_date: CivilDate;
+}
+/** `xml` is text (a JSON string is Unicode, so it is read as UTF-8 whatever its declaration says); `xml_base64` the exact bytes. Exactly one. */
+export type ValidateRequest = Checked & { readonly op: 'validate'; readonly xml?: string; readonly xml_base64?: string; readonly file_name?: string };
+/** `invoice` is a derived invoice (`derive()`); the worker trusts it, since only the API can invoke it. */
+export type RenderCheckRequest = Checked & { readonly op: 'render_check'; readonly invoice: Invoice; readonly issuer: RenderIssuer; readonly number: string; readonly mode: 'test' | 'live' };
+export type WorkerRequest = ValidateRequest | RenderCheckRequest | { readonly op: 'parse' | 'unwrap' | 'pdf' };
+
+export interface WorkerReport {
+  /** True when every schema passed and no L1/L2 rule failed. */
+  readonly valid: boolean;
+  readonly schemas: readonly { readonly schema: SchemaId; readonly valid: boolean }[];
+  readonly issues: readonly ValidationIssue[];
+  readonly truncated: boolean;
+  /** The size of the file as validated (UTF-8 bytes for text). */
+  readonly file_bytes: number;
+}
+
+export type WorkerResponse =
+  | { readonly ok: true; readonly op: 'validate'; readonly report: WorkerReport }
+  | { readonly ok: true; readonly op: 'render_check'; readonly xml: string; readonly report: WorkerReport; readonly warnings: readonly RenderIssue[]; readonly changes: readonly RenderChange[] }
+  /** The renderer refused the invoice: nothing was rendered. */
+  | { readonly ok: false; readonly op: 'render_check'; readonly error: 'render_failed'; readonly errors: readonly RenderIssue[]; readonly warnings: readonly RenderIssue[]; readonly changes: readonly RenderChange[] }
+  | { readonly ok: false; readonly op: WorkerOperation | 'unknown'; readonly error: 'invalid_request' | 'not_implemented' };
+
+/** How the API reaches the worker: a Lambda invoke when hosted, the handler in process when local or self-hosted. */
+export type FatturapaWorker = (request: WorkerRequest) => Promise<WorkerResponse>;

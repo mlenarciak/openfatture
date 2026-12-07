@@ -76,6 +76,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Live mode not activated', it: 'Modalità live non attivata' },
     detail: { en: 'This company has not activated live mode yet. Use test mode, or complete the live activation first.', it: 'Questa azienda non ha ancora attivato la modalità live. Usa la modalità test oppure completa prima l’attivazione live.' },
   },
+  live_key_not_allowed: {
+    status: 403, retryable: false,
+    title: { en: 'Live key not allowed', it: 'Chiave live non ammessa' },
+    detail: { en: 'This endpoint is a developer tool: it accepts test API keys (of_test_…) and dashboard sessions only. Use a test key.', it: 'Questo endpoint è uno strumento per sviluppatori: accetta solo chiavi API di test (of_test_…) e sessioni della dashboard. Usa una chiave di test.' },
+  },
   request_blocked: {
     status: 403, retryable: true,
     title: { en: 'Request blocked', it: 'Richiesta bloccata' },
@@ -125,6 +130,11 @@ export const PROBLEM_CATALOG = {
     status: 503, retryable: true,
     title: { en: 'Provider unavailable', it: 'Servizio di trasmissione non disponibile' },
     detail: { en: 'The transmission provider is temporarily unavailable. Retry after the number of seconds in the Retry-After header.', it: 'Il servizio di trasmissione (intermediario SdI) è temporaneamente non disponibile. Riprova dopo i secondi indicati nell’intestazione Retry-After.' },
+  },
+  service_unavailable: {
+    status: 503, retryable: true,
+    title: { en: 'Service unavailable', it: 'Servizio non disponibile' },
+    detail: { en: 'The service is busy or temporarily unavailable. Retry after the number of seconds in the Retry-After header.', it: 'Il servizio è occupato o temporaneamente non disponibile. Riprova dopo i secondi indicati nell’intestazione Retry-After.' },
   },
   gateway_timeout: {
     status: 504, retryable: true,
