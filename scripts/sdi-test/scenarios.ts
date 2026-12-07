@@ -33,14 +33,13 @@ export const SCENARIOS: Readonly<Record<ScenarioId, { test: string; portal: stri
 
 /**
  * The issuer: public registry data of DLT Viaggi S.r.l., for TEST files only. The contacts are placeholders: the
- * profile requires them, and the renderer never writes them (no Contatti, no ContattiTrasmittente). CapitaleSociale
- * is the figure of the brief; a fiscal file states the paid-in capital of the last balance sheet (art. 2250 c.c.).
+ * profile requires them, and the renderer never writes them (no Contatti, no ContattiTrasmittente).
  */
 export const ISSUER = companyFiscalProfileSchema.parse({
   segment: 'societa', legal_form: 'srl', tax_regime: 'RF01', activity_kind: 'business',
   identity: { vat_number: TRANSMITTER.id, tax_code: TRANSMITTER.id, country: 'IT', name: { denomination: 'DLT Viaggi S.r.l.' } },
   seat: { street: 'Via Antonio Bertoloni', street_number: '44', postal_code: '00197', city: 'Roma', province: 'RM', country: 'IT' },
-  rea: { office: 'RM', number: '1800220', share_capital: '850000.00', sole_shareholder: 'SM', liquidation_status: 'LN' },
+  rea: { office: 'RM', number: '1800220', share_capital: '212500.00', sole_shareholder: 'SM', liquidation_status: 'LN' },
   contacts: { email: 'amministrazione@example.invalid', pec: 'pec@example.invalid' },
   ordinario: { vat_default_rate: '22.00', esigibilita_default: 'I' },
 });
@@ -73,21 +72,32 @@ export async function checkRecipient(xml: Uint8Array): Promise<string> {
   return codes[0]!;
 }
 
+/** The cessionario's denomination when the operator names none (SdI checks the partita IVA, 00305, not the name). */
+export const DEFAULT_CUSTOMER_NAME = 'Cliente di prova S.r.l.';
+
 /**
  * Builds and gates one scenario file. `progressivo` (the 5 characters of the file name) makes the invoice number
- * unique too, so SdI never sees a duplicate invoice (00404). `customerVat` replaces the synthetic cessionario.
+ * unique too, so SdI never sees a duplicate invoice (00404). `customerVat` (and `customerName`) replace the
+ * synthetic cessionario: a real send of WST02/WST04 needs a registered partita IVA, which the owner gives at run time.
  */
-export async function buildScenario(scenario: ScenarioId, options: { fileName: string; progressivo: string; recipient?: string; customerVat?: string; today?: CivilDate; used?: (name: string) => boolean }): Promise<ScenarioFile> {
+export async function buildScenario(scenario: ScenarioId, options: { fileName: string; progressivo: string; recipient?: string; customerVat?: string; customerName?: string; today?: CivilDate; used?: (name: string) => boolean }): Promise<ScenarioFile> {
   const today = options.today ?? todayInRome();
   const recipient = scenario === 'wst04' ? NO_CHANNEL_CODE : options.recipient ?? B2B_TEST_CODES[0]!;
   if (scenario === 'wst04' ? options.recipient !== undefined && options.recipient !== NO_CHANNEL_CODE : !B2B_TEST_CODES.includes(recipient)) {
     throw new Error(`Refused: ${scenario} sends to ${scenario === 'wst04' ? NO_CHANNEL_CODE : B2B_TEST_CODES.join(', ')} only`);
   }
   const vatNumber = options.customerVat ?? createSyntheticIdentifiers(1).partitaIva();
-  const customer = partySchema.parse({
-    type: 'it_business', name: 'Cliente di prova S.r.l.', vat_number: vatNumber,
+  const parsed = partySchema.safeParse({
+    type: 'it_business', name: options.customerName ?? DEFAULT_CUSTOMER_NAME, vat_number: vatNumber,
     address: { street: 'Via di Prova', street_number: '1', postal_code: '00100', city: 'Roma', province: 'RM' }, delivery: { recipient_code: recipient },
   });
+  if (!parsed.success) {
+    const fields = new Set(parsed.error.issues.map(issue => String(issue.path[0])));
+    if (fields.has('vat_number')) throw new Error('Refused: --customer-vat is not a valid Italian partita IVA (11 digits, no IT prefix)');
+    if (fields.has('name')) throw new Error('Refused: --customer-name must be 1 to 80 Latin-1 characters');
+    throw new Error(`Refused: the cessionario is not valid: ${JSON.stringify([...fields])}`);
+  }
+  const customer = parsed.data;
   // Valid files are dated yesterday: a workstation clock ahead of SdI's near midnight can never turn them into 00403.
   // WST01 is dated two days ahead: in the future whatever the skew, and inside the rule packs' horizon for longer.
   const date = scenario === 'wst01' ? addDays(today, 2) : addDays(today, -1);

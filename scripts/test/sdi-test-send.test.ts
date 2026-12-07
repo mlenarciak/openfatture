@@ -104,11 +104,17 @@ test('scenarios come from the real engine with the verdict each test needs', asy
   const options = { fileName: 'IT18689351007_tEstA.xml', progressivo: 'tEstA', today } as const;
   const wst02 = await buildScenario('wst02', { ...options, recipient: 'RNOLNNR' });
   const xml = wst02.xml.toString();
-  for (const text of ['<IdCodice>18689351007</IdCodice>', '<CodiceDestinatario>RNOLNNR</CodiceDestinatario>', '<FormatoTrasmissione>FPR12</FormatoTrasmissione>', '<Numero>TEST-tEstA-2026</Numero>', '<ProgressivoInvio>TtEstA2026</ProgressivoInvio>', '<Data>2026-12-06</Data>', 'DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI', '<NumeroREA>1800220</NumeroREA>', '<SocioUnico>SM</SocioUnico>', '<StatoLiquidazione>LN</StatoLiquidazione>', '<RegimeFiscale>RF01</RegimeFiscale>']) assert.ok(xml.includes(text), text);
+  for (const text of ['<IdCodice>18689351007</IdCodice>', '<CodiceDestinatario>RNOLNNR</CodiceDestinatario>', '<FormatoTrasmissione>FPR12</FormatoTrasmissione>', '<Numero>TEST-tEstA-2026</Numero>', '<ProgressivoInvio>TtEstA2026</ProgressivoInvio>', '<Data>2026-12-06</Data>', 'DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI', '<NumeroREA>1800220</NumeroREA>', '<CapitaleSociale>212500.00</CapitaleSociale>', '<SocioUnico>SM</SocioUnico>', '<StatoLiquidazione>LN</StatoLiquidazione>', '<RegimeFiscale>RF01</RegimeFiscale>', '<Denominazione>Cliente di prova S.r.l.</Denominazione>']) assert.ok(xml.includes(text), text);
   assert.ok(!xml.includes('example.invalid'));
   assert.equal(wst02.report.valid, true);
   assert.equal(wst02.syntheticCustomer, true);
   assert.equal(await checkRecipient(wst02.xml), 'RNOLNNR');
+  // The owner's cessionario: a real partita IVA (here the repository's example number, not synthetic) and an optional name.
+  const named = await buildScenario('wst02', { ...options, customerVat: '12345678903', customerName: 'Società di prova à S.p.A.' });
+  assert.equal(named.syntheticCustomer, false);
+  assert.ok(named.xml.toString().includes('<IdCodice>12345678903</IdCodice>') && named.xml.toString().includes('<Denominazione>Società di prova à S.p.A.</Denominazione>'));
+  await assert.rejects(buildScenario('wst02', { ...options, customerVat: '12345678904' }), /--customer-vat is not a valid/);
+  await assert.rejects(buildScenario('wst02', { ...options, customerVat: '12345678903', customerName: 'x'.repeat(81) }), /--customer-name/);
   const wst04 = await buildScenario('wst04', options);
   assert.equal(wst04.recipient, 'XS00001');
   assert.equal(wst04.report.valid, true);
@@ -131,6 +137,10 @@ test('the CLI dry run sends nothing, and every refusal comes before a socket or 
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /"mode": "DRY RUN"[\s\S]*"recipient_code": "XS00001"[\s\S]*DRY RUN: nothing was sent/);
   assert.equal(existsSync(journal), false);
+  // The dry run needs no customer; it says what the real send of WST02/WST04 needs.
+  const dry02 = cli(['--scenario', 'wst02', '--journal', journal, '--customer-name', 'Prova S.r.l.']);
+  assert.equal(dry02.status, 0, dry02.stderr);
+  assert.match(dry02.stdout, /"synthetic_customer": true[\s\S]*enough for a dry run\. The real send needs --customer-vat[\s\S]*DRY RUN: nothing was sent/);
   const production = cli(['--scenario', 'wst02', '--journal', journal, '--send', '--endpoint', 'https://servizi.fatturapa.it/ricevi_file']);
   assert.equal(production.status, 2);
   assert.match(production.stderr, /PRODUCTION/);
@@ -152,6 +162,9 @@ test('the CLI dry run sends nothing, and every refusal comes before a socket or 
   const elsewhere = cli(['--file', 'tests/integration/fixtures/draft-invoice-synthetic.xml', '--journal', journal]);
   assert.equal(elsewhere.status, 2);
   assert.match(elsewhere.stderr, /CodiceDestinatario must be one of SOPMOOS/);
+  const customerOnFile = cli(['--file', 'tests/integration/fixtures/draft-invoice-synthetic.xml', '--customer-name', 'Prova S.r.l.', '--journal', journal]);
+  assert.equal(customerOnFile.status, 2);
+  assert.match(customerOnFile.stderr, /apply to --scenario only/);
   const draft = readFileSync(new URL('tests/integration/fixtures/draft-invoice-synthetic.xml', ROOT), 'utf8');
   writeFileSync(path.join(dir, 'pec.xml'), draft.replace('<CodiceDestinatario>0000000</CodiceDestinatario>', '<CodiceDestinatario>SOPMOOS</CodiceDestinatario><PECDestinatario>terzi@example.invalid</PECDestinatario>'));
   const pec = cli(['--file', path.join(dir, 'pec.xml'), '--journal', journal]);

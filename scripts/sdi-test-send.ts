@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { todayInRome } from '@openfatture/domain';
 import { allocateFileName, fileNamePrefix, parseFileName } from '@openfatture/fatturapa';
 import { Journal, DEFAULT_JOURNAL } from './sdi-test/journal.js';
-import { buildScenario, checkRecipient, SCENARIOS, TEST_RECIPIENTS, TRANSMITTER, validateFile, type ScenarioId } from './sdi-test/scenarios.js';
+import { buildScenario, checkRecipient, DEFAULT_CUSTOMER_NAME, SCENARIOS, TEST_RECIPIENTS, TRANSMITTER, validateFile, type ScenarioId } from './sdi-test/scenarios.js';
 import { buildRiceviFile, hasLateProcessingInstruction, MAX_FILE_BYTES } from './sdi-test/soap.js';
 import { assertTlsEnvironment, loadClientTls, testEndpoint, TEST_ENDPOINT, transmit } from './sdi-test/transport.js';
 
@@ -19,7 +19,8 @@ const USAGE = `Usage: npm run sdi:test-send -- (--scenario wst01|wst02|wst04 | -
   --scenario <id>      WST01 (ricevuta di scarto), WST02 (+ WSR01, ricevuta di consegna), WST04 (impossibilità di recapito)
   --recipient <code>   wst02/wst01 only: SOPMOOS (default), RNOLNNR or QMNKMMQ
   --customer-vat <n>   the registered Italian P.IVA of a consenting company as cessionario: required to --send
-                       wst02/wst04 (SdI TEST checks it exists, 00305; the default cessionario is synthetic)
+                       wst02/wst04 (SdI TEST checks it exists, 00305); without it the dry run uses a synthetic one
+  --customer-name <s>  the cessionario's denomination (default: ${DEFAULT_CUSTOMER_NAME})
   --file <xml>         send a prepared FatturaPA file instead (refused when invalid, unless --allow-invalid);
                        CodiceDestinatario must be one of ${TEST_RECIPIENTS.join(', ')}, no PECDestinatario
   --name <NomeFile>    the file name for --file (default: a new IT${TRANSMITTER.id}_xxxxx.xml)
@@ -32,7 +33,7 @@ const USAGE = `Usage: npm run sdi:test-send -- (--scenario wst01|wst02|wst04 | -
 
 async function main(argv: string[]): Promise<number> {
   const { values } = parseArgs({ args: argv, strict: true, options: {
-    scenario: { type: 'string' }, recipient: { type: 'string' }, 'customer-vat': { type: 'string' }, file: { type: 'string' }, name: { type: 'string' },
+    scenario: { type: 'string' }, recipient: { type: 'string' }, 'customer-vat': { type: 'string' }, 'customer-name': { type: 'string' }, file: { type: 'string' }, name: { type: 'string' },
     'allow-invalid': { type: 'boolean' }, inline: { type: 'boolean' }, out: { type: 'string' }, journal: { type: 'string' }, send: { type: 'boolean' },
     cert: { type: 'string' }, key: { type: 'string' }, ca: { type: 'string' }, endpoint: { type: 'string' }, help: { type: 'boolean' },
   } });
@@ -62,11 +63,11 @@ async function main(argv: string[]): Promise<number> {
 
   let xml: Buffer, recipient: string, label: string, valid: boolean, issues: string[], syntheticCustomer = false;
   if (scenario) {
-    const built = await buildScenario(scenario, { fileName, progressivo, recipient: values.recipient, customerVat: values['customer-vat'], today, used });
+    const built = await buildScenario(scenario, { fileName, progressivo, recipient: values.recipient, customerVat: values['customer-vat'], customerName: values['customer-name'], today, used });
     ({ xml, recipient, syntheticCustomer } = built);
     label = `${SCENARIOS[scenario].test} (${scenario})`; valid = built.report.valid; issues = built.report.issues.map(issue => issue.code);
   } else {
-    if (values.recipient || values['customer-vat']) throw new Error('--recipient and --customer-vat apply to --scenario only');
+    if (values.recipient || values['customer-vat'] || values['customer-name']) throw new Error('--recipient, --customer-vat and --customer-name apply to --scenario only');
     xml = readFileSync(values.file!);
     if (xml.length === 0 || xml.length > MAX_FILE_BYTES) throw new Error('The file must be 1 byte to 5 MB');
     recipient = await checkRecipient(xml);
@@ -88,7 +89,7 @@ async function main(argv: string[]): Promise<number> {
     writeFileSync(path.join(values.out, `${fileName}.envelope.xml`), call.envelope, { mode: 0o600 });
     writeFileSync(path.join(values.out, `${fileName}.call.json`), `${JSON.stringify(summary, null, 2)}\n`, { mode: 0o600 });
   }
-  if (needsRegisteredCustomer) console.error('The cessionario is synthetic: SdI TEST would reject this file with 00305. --send needs --customer-vat <registered P.IVA>.');
+  if (needsRegisteredCustomer) console.log(`The cessionario is synthetic, which is enough for a dry run. The real send needs --customer-vat <the registered partita IVA of a consenting company> (optionally --customer-name): with a synthetic one SdI TEST answers 00305, not the ${SCENARIOS[scenario!].test} notification.`);
   if (!values.send) { console.log('DRY RUN: nothing was sent and the journal is unchanged. Add --send to transmit to SdI TEST.'); return 0; }
   if (needsRegisteredCustomer) throw new Error(`Refused: ${scenario} needs a registered cessionario (--customer-vat); with the synthetic one SdI TEST answers 00305, not the test's notification`);
   assertTlsEnvironment();
