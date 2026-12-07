@@ -11,7 +11,7 @@ describe('the committed /v1 OpenAPI document', () => {
   it('is OpenAPI 3.1, documents only /v1, and gives every operation scopes and a problem+json default', () => {
     const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     expect(document.openapi).toMatch(/^3\.1\./);
-    expect(Object.keys(document.paths).sort()).toEqual(['/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/me', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/session', '/v1/session/logout', '/v1/session/refresh']);
+    expect(Object.keys(document.paths).sort()).toEqual(['/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/session', '/v1/session/logout', '/v1/session/refresh']);
     for (const operation of Object.values<any>(document.paths).flatMap(item => Object.values<any>(item))) {
       expect(operation['x-openfatture-scopes']).toEqual([]);
       expect(operation.responses.default.content['application/problem+json'].schema.$ref).toBe('#/components/schemas/Problem');
@@ -31,7 +31,9 @@ describe('the committed /v1 OpenAPI document', () => {
     }
     expect(document.paths['/v1/me'].get.responses['200'].headers['Set-Cookie']).toBeUndefined();
     expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
-    expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList', 'Session']);
+    expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'ConsentRequest', 'ConsentStatus', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList', 'Session']);
+    // Sessions only: acceptance records belong to a person, and an API key has none (PR-24).
+    for (const method of ['get', 'post']) expect(document.paths['/v1/me/consents'][method].security).toEqual([{ session: [] }]);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.
     expect(document.components.schemas.Problem.properties.code.enum).toBeUndefined();
     expect(Object.keys(PROBLEM_CATALOG).length).toBeGreaterThan(10);

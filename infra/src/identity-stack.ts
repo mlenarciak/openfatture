@@ -4,6 +4,7 @@ import { Annotations, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps
 import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack.js';
 import type { IdentityConfig } from './identity-config.js';
+import { assertLegalReady } from './legal.js';
 import { assertStackPrefix } from './log-groups.js';
 import { LOGIN_BRANDING_SETTINGS, loginBrandingAssets } from './login-branding.js';
 import { notify, RESERVED_CONCURRENCY } from './operations.js';
@@ -24,6 +25,8 @@ interface IdentityStackProps extends StackProps {
   identity: IdentityConfig;
   /** Unit tests supply inline code; deployments bundle apps/api/src/identity/*.ts. */
   triggerCode?: lambda.Code;
+  /** Tests only: the legal pages that an open sign-up gate requires (default legal/). */
+  legalDirectory?: string;
 }
 
 /**
@@ -47,6 +50,8 @@ export class IdentityStack extends Stack {
     // The trigger log groups use the DataKey, which admits only generated names under this stage's prefix (ADR-0027).
     assertStackPrefix(this.stackName, stage, 'IdentityStack');
     if (props.data.stage !== stage) throw new Error(`IdentityStack ${this.stackName} (stage ${stage}) cannot use the ${props.data.stage} Data stack`);
+    // No public sign-up on draft legal pages or without a named controller (ADR-0019, PR-24): the build fails instead.
+    if (props.identity.signupGate === 'open') assertLegalReady(props.legalDirectory);
     const zone = route53.HostedZone.fromHostedZoneId(this, 'MailHostedZone', mail.hostedZoneId);
     const fqdn = (name: string) => `${name}.`;
 
@@ -146,6 +151,13 @@ export class IdentityStack extends Stack {
     preSignUp.addToRolePolicy(new iam.PolicyStatement({
       actions: ['dynamodb:UpdateItem'], resources: [data.table.tableArn],
       conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['INVCODE#*'] } },
+    }));
+    // The acceptance of the legal texts at sign-up (PR-24). IAM confines the role to CONSENT# partitions, which hold
+    // nothing else, so it can never write a USER# membership or an invite code, and it cannot read an old item back
+    // (ReturnValues). The code itself writes conditionally (attribute_not_exists), keeping the first acceptance.
+    preSignUp.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['dynamodb:PutItem'], resources: [data.table.tableArn],
+      conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['CONSENT#*'] }, StringEqualsIfExists: { 'dynamodb:ReturnValues': 'NONE' } },
     }));
     preSignUp.addToRolePolicy(new iam.PolicyStatement({
       actions: ['kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*'], resources: [data.encryptionKey.keyArn],

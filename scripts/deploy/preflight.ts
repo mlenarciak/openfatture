@@ -56,7 +56,21 @@ const REPLACEMENT_PROPERTIES: Record<string, string[]> = {
   'AWS::KMS::Key': ['KeySpec', 'KeyUsage', 'MultiRegion'],
   'AWS::Cognito::UserPool': ['UsernameAttributes', 'AliasAttributes', 'UsernameConfiguration', 'Schema'],
   'AWS::SES::EmailIdentity': ['EmailIdentity'],
+  'AWS::SecretsManager::Secret': ['Name'],
 };
+/**
+ * The properties that give a secret a new value: CloudFormation updates it in place, with a new version, so the
+ * replacement check does not see it. For a protected secret (the consent IP key) a new value is as bad as a new
+ * resource: whatever it keyed can no longer be checked.
+ */
+const SECRET_VALUE_PROPERTIES = ['GenerateSecretString', 'SecretString'];
+/** The SecretId shapes CDK emits for a secret of the same stack: its Ref, a GetAtt, and its name split out of the ARN. */
+const secretShapes = (id: string): unknown[] => [
+  { Ref: id }, { 'Fn::GetAtt': [id, 'Id'] },
+  { 'Fn::Join': ['-', [{ 'Fn::Select': [0, { 'Fn::Split': ['-', { 'Fn::Select': [6, { 'Fn::Split': [':', { Ref: id }] }] }] }] }]] },
+];
+/** Resources that write a secret's value from outside it: a rotation schedule, a target attachment. */
+const SECRET_WRITERS = ['AWS::SecretsManager::RotationSchedule', 'AWS::SecretsManager::SecretTargetAttachment'];
 /** Settings that cannot change on an existing Cognito resource; the diff engine does not always flag them. */
 const COGNITO_IMMUTABLE: Record<string, string[]> = {
   'AWS::Cognito::UserPool': ['UsernameAttributes', 'AliasAttributes', 'UsernameConfiguration', 'Schema'],
@@ -426,7 +440,7 @@ const literalShape = (value: unknown): string => {
   if (object && typeof object['Fn::Sub'] === 'string') return object['Fn::Sub'].replace(/\$\{[^}]*\}/g, '{}');
   return '{}';
 };
-/** A policy Resource element that covers every bucket or key (`*`, or a wildcard in the S3 bucket or KMS key part). */
+/** A policy Resource element that covers every bucket, key or secret (`*`, or a wildcard in the bucket, key or secret part). */
 export function wildcardResource(element: unknown): boolean {
   const text = literalShape(element);
   if (text === '*') return true;
@@ -435,12 +449,17 @@ export function wildcardResource(element: unknown): boolean {
   const [, service, rest] = arn;
   if (/[*?]/.test(service)) return true;
   if (service === 's3') return /[*?]/.test(rest.split('/')[0]);
+  if (service === 'secretsmanager') return /[*?]/.test(rest.replace(/-\?{6}$/, ''));
   return service === 'kms' && /[*?]/.test(rest);
 }
+/** Secrets Manager actions that take no resource: granted on `*`, they reach no secret. */
+const NO_RESOURCE = /^secretsmanager:(?:ListSecrets|GetRandomPassword)$/i;
 const reachesStorage = (action: string) => {
   const service = action.split(':')[0];
-  return globMatches(service, 's3') || globMatches(service, 'kms');
+  return (globMatches(service, 's3') || globMatches(service, 'kms') || globMatches(service, 'secretsmanager')) && !NO_RESOURCE.test(action);
 };
+/** What a wide grant of `action` covers, by service. */
+const wideScope = (action: string) => ({ s3: 'every bucket', kms: 'every key', secretsmanager: 'every secret' } as Record<string, string>)[action.split(':')[0]!.toLowerCase()] ?? 'every bucket, key and secret';
 
 /**
  * Resolves template values to the resources they point at, across every stack of the plan and its dependencies: a Ref
@@ -456,7 +475,9 @@ export function referenceResolver(input: Pick<PreflightInput, 'stacks' | 'depend
   const literal = (text: string, stack: string, found: Reference[]) => {
     const stage = /^Openfatture-(dev|prod)-/.exec(stack)?.[1];
     for (const item of PROTECTED_RESOURCES) {
-      if (stage && item.deployedLogicalId && text.toLowerCase().includes(item.deployedLogicalId.toLowerCase())) found.push({ stack: `Openfatture-${stage}-${item.stack}`, logicalId: item.deployedLogicalId, local: false });
+      const name = item.physicalName?.replace('{stage}', stage ?? '');
+      const carries = [item.deployedLogicalId, name].some(part => part && text.toLowerCase().includes(part.toLowerCase()));
+      if (stage && item.deployedLogicalId && carries) found.push({ stack: `Openfatture-${stage}-${item.stack}`, logicalId: item.deployedLogicalId, local: false });
     }
   };
   const walk = (value: unknown, stack: string, local: boolean, found: Reference[]): void => {
@@ -651,7 +672,7 @@ export function protectedDataGrants(resource: CfnResource | undefined, stack: st
           const wide = statement.NotResource !== undefined || wildcardResource(element);
           for (const action of actions) {
             if (!named.length && !(wide && (statement.NotAction !== undefined || reachesStorage(action)))) continue;
-            grants.set(`${action} ${canonical(element)} ${scope}`, named.length ? named.join(', ') : `every bucket and key (${action} on ${literalShape(element) || 'NotResource'})`);
+            grants.set(`${action} ${canonical(element)} ${scope}`, named.length ? named.join(', ') : `${wideScope(action)} (${action} on ${literalShape(element) || 'NotResource'})`);
           }
         }
       }
@@ -728,6 +749,19 @@ export function runPreflight(input: PreflightInput): PreflightReport {
         add('blocked', 'protected-retain', stack.name, `protected ${entry.id} must keep DeletionPolicy Retain (or RetainExceptOnCreate) and UpdateReplacePolicy Retain`, id);
       } else if (!entry && retains(old?.DeletionPolicy) && (removed || replaced)) {
         add('owner', 'retained-resource', stack.name, `retained ${type} would be ${removed ? 'removed' : 'replaced'} and the old one orphaned`, id);
+      }
+      if (entry && old && next && type === 'AWS::SecretsManager::Secret' && SECRET_VALUE_PROPERTIES.some(property => !same(old.Properties?.[property], next.Properties?.[property]))) {
+        add('blocked', 'protected-secret-value', stack.name, `protected ${entry.id} would get a new value (a changed ${SECRET_VALUE_PROPERTIES.join(' or ')})`, id);
+      }
+      // Rotation, or an attachment that rewrites the value, gives a protected secret a new value from outside it. Fails
+      // closed: a SecretId that does not resolve to unprotected secrets of this stack (a name, an ARN) may be one.
+      if (next && SECRET_WRITERS.includes(type) && !same(old?.Properties, next.Properties)) {
+        const secretId = next.Properties?.SecretId;
+        const references = resolver.resolve(secretId, stack.name);
+        const hit = references.map(reference => resolver.describe(reference).entry).find(entry => entry?.type === 'AWS::SecretsManager::Secret');
+        const local = Object.keys(after).find(candidate => after[candidate]!.Type === 'AWS::SecretsManager::Secret' && secretShapes(candidate).some(shape => same(secretId, shape)));
+        const known = local !== undefined && references.every(reference => reference.local && reference.logicalId === local);
+        if (hit || !known) add('blocked', 'protected-secret-value', stack.name, hit ? `${type} would give protected ${hit.id} a new value` : `${type} names a secret the preflight cannot resolve to an unprotected one of this stack`, id);
       }
       // A resource that configures a bucket (policy, access point, notifications): its bucket may be frozen or
       // protected even when the resource itself lives in another construct or stack.

@@ -19,7 +19,7 @@ export function normaliseLocale(value: unknown): MessageLocale | undefined {
 }
 
 /** Why the pre-sign-up trigger refused a sign-up; the code leads the message so a client can map it to its own copy. */
-export type SignUpRejection = 'invite_required' | 'invite_invalid' | 'email_disposable' | 'activation_link_invalid' | 'activation_link_not_allowed' | 'sign_up_method_unavailable';
+export type SignUpRejection = 'invite_required' | 'invite_invalid' | 'email_disposable' | 'consent_required' | 'activation_link_invalid' | 'activation_link_not_allowed' | 'sign_up_method_unavailable';
 
 // No final full stop: Cognito adds its own (`PreSignUp failed with error <message>.`), and managed login shows it.
 export const SIGN_UP_REJECTIONS: Record<SignUpRejection, Record<MessageLocale, string>> = {
@@ -34,6 +34,10 @@ export const SIGN_UP_REJECTIONS: Record<SignUpRejection, Record<MessageLocale, s
   email_disposable: {
     it: 'Usa un indirizzo email permanente: gli indirizzi temporanei non sono accettati',
     en: 'Use a permanent email address: temporary addresses are not accepted',
+  },
+  consent_required: {
+    it: 'Per registrarti devi accettare i termini di servizio, approvarne specificamente le clausole indicate e dichiarare di aver letto l\'informativa privacy, dalla pagina di registrazione di OpenFatture',
+    en: 'To sign up you must accept the terms of service, specifically approve the clauses they list and confirm that you have read the privacy notice, on the OpenFatture sign-up page',
   },
   activation_link_invalid: {
     it: 'Il link di attivazione non è valido o è scaduto',

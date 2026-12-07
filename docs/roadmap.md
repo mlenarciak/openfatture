@@ -1168,6 +1168,7 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
 | Rate buckets | `RATE#<bucket>` | `STATE` | |
 | Provider token | `PTOK#<provider>#<env>#<user>` | `TOKEN` | KMS ciphertext + lease |
 | Invite codes (sign-up gate) | `INVCODE#<sha256>` | `CODE` | uses left, expiry, `ttl` (expiry + 30 days), label, created/last-used/revoked times, `consumers` (the Cognito user names that took a use: generated IDs, kept until the TTL; PR-15) |
+| Legal acceptances | `CONSENT#<sub>` | `<terms\|privacy\|onerous_clauses>#<version>` | `accepted_at`, `source` (`sign_up`, `api`), `ip_hash` (HMAC-SHA256 under `consent-ip-key`; none at sign-up). Written once per version. A partition of its own, so the pre-sign-up role (`LeadingKeys` `CONSENT#*`) can never write `USER#` (PR-24) |
 | Negative key cache | (in-memory only) | — | 60 s per container |
 
 - **TTL** attribute `ttl`. **Streams** `NEW_IMAGE` (PR-14).
@@ -1183,7 +1184,8 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
   - `openfatture/<stage>/aruba/<env>/callback-key-hash`: authorizer only;
   - `openfatture/<stage>/cursor-hmac`: API only;
   - `openfatture/<stage>/invite-hmac`;
-  - `openfatture/<stage>/session-cookie-key`: API only (encrypts the refresh-token cookie).
+  - `openfatture/<stage>/session-cookie-key`: API only (encrypts the refresh-token cookie);
+  - `openfatture/<stage>/consent-ip-key`: API only, generated, retained and protected (the HMAC key of the IP hashes in acceptance records; never rotated; PR-24).
 - CDK creates **placeholders** (no values in code; random values generated in-stack where a human never needs them). A human sets the Aruba values. Agents never read secrets.
 - **Per-tenant secrets** (webhook signing secrets; later, own-credentials bindings): **KMS envelope encryption** stored in DynamoDB, with encryption context `{tenant, mode, purpose, id}`. The cost is about $0 per tenant, versus $0.40 per secret per month in Secrets Manager. Webhook secrets cannot be hashed, because we must sign with them.
 - API keys are stored as **sha256 only**.
@@ -1316,7 +1318,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
   | Bucket | Contents | Protection | Lifecycle |
   | --- | --- | --- | --- |
   | `Workspace` (new) | `renders/` (canonical, content-addressed), `prepared/` (per attempt), `test/` (all test-mode artifacts), `imports/`, `downloads/` (exports), `kyc/` (never used for documents; reserved) | KMS, versioning off, presigned POST for uploads | `test/` 90 d; `renders/` and `prepared/` 400 d (beyond the 12-day and NS windows); `imports/` 30 d; `downloads/` 7 d |
-  | `FiscalArchive` (new) | **Live fiscal originals and their receipts, copied only at the terminal SdI outcome**; received invoices; `rejected/` (NS receipt plus rejected bytes); `audit/` JSONL | Object Lock enabled at creation, **no default retention**; retention set per object on PUT: originals, receipts and audit 11 years; `rejected/` 2 years. Governance mode, so the controller can erase with a documented break-glass bypass where the law requires it | none |
+  | `FiscalArchive` (new) | **Live fiscal originals and their receipts, copied only at the terminal SdI outcome**; received invoices; `rejected/` (NS receipt plus rejected bytes); `audit/` JSONL | Object Lock enabled at creation, **no default retention**; retention set per object on PUT: originals, receipts and audit 11 years; `rejected/` 2 years. Governance mode, so the controller can erase with a documented break-glass bypass where the law requires it (amended in PR-24: or where the terms or the DPA commit us to it on a written request, §5.6) | none |
   | `Backups` (new) | Weekly DynamoDB exports | KMS; no Object Lock | expire after 90 days |
   | `ProviderInbox` (new, PR-51) | Raw Aruba callbacks | KMS | 90 d |
   | `Artifacts` (existing) | SdI trust-store object | **unchanged**; never used for tenant data | unchanged |
@@ -1459,7 +1461,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 - **Minimisation:** analytics carry event metadata only, never fiscal content [R:ux-benchmark §7.15]. Logs redact personal data. Webhooks offer a thin payload option.
 - **Residency:** everything stays in eu-south-1 (DynamoDB, S3, SES, Cognito, Lambda). CloudFront is global edge, serving cached assets only.
 - **Retention** (SEC-10):
-  - **live** fiscal originals, their receipts and received invoices are kept for **10 years** (art. 2220 c.c. / assessment terms, flagged [U] in [R:fatturapa-sdi-rules §16]) on the legal-obligation basis (GDPR art. 6(1)(c)). FiscalArchive retention is 11 years in governance mode;
+  - **live** fiscal originals, their receipts and received invoices are kept for **10 years** (art. 2220 c.c. / assessment terms, flagged [U] in [R:fatturapa-sdi-rules §16]) on the legal-obligation basis (GDPR art. 6(1)(c)). FiscalArchive retention is 11 years in governance mode. Amended in PR-24: the privacy notice keeps the user's own data in them on art. 6(1)(b), as a commitment of the terms that survives closure, because the obligation to keep them is the user's, not the service's; an open point for the lawyer (legal/README.md);
   - **test artifacts, drafts, pre-send renders, voided documents and unsent finalized documents are never locked**; they live in `Workspace` under lifecycle rules;
   - table exports expire after 90 days, so data deleted at closure disappears from backups in about 90 days, as stated in the privacy notice (an export is removed about 91 days after it is written: S3 lifecycle rules run at midnight UTC and asynchronously; ADR-0021);
   - audit records are kept 11 years.
@@ -1469,7 +1471,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
   - delete non-fiscal data (sessions, keys, webhooks, drafts, products, test partition) after 30 days;
   - keep fiscal records until the retention end, then purge them with a scheduled job;
   - delete the Cognito user.
-- **Data-subject requests:** access via export; rectification of drafts and non-fiscal fields. Finalized fiscal content is corrected via credit notes, not edits. Erasure of locked objects where the law requires it uses the documented governance bypass (break-glass role, audited).
+- **Data-subject requests:** access via export; rectification of drafts and non-fiscal fields. Finalized fiscal content is corrected via credit notes, not edits. Erasure of locked objects where the law requires it uses the documented governance bypass (break-glass role, audited). Amended in PR-24: the bypass is also used where the terms or the DPA commit us to erasure on a written request: a user's request for the early erasure of their fiscal originals (terms §11.4; art. 17 GDPR where the data is personal) or a customer's instruction for the third-party data they hold (DPA §11, art. 28(3)(g) GDPR). Both are open points for the lawyer (legal/README.md), and the erasure record names the request and its ground.
 - **Legal pages** (PR-24): privacy notice, terms of service, DPA, cookie notice (strictly necessary cookies only: the session cookie), in IT and EN, versioned, with acceptance recorded per user.
 - **Breach handling and records of processing:** an operator runbook in the docs; `privacy@` and `security@` mailboxes (ROAD-05).
 - **Pilot users' own data:** a pilot user's real P.IVA, CF, address and IBAN exist only in the production database they type them into. **Never** in the repo, fixtures, logs, screenshots or plan files. Fixtures use synthetic, checksum-valid identifiers generated by a helper.
@@ -2327,20 +2329,20 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 
 #### PR-24: Legal pages and consent records; the sign-up gate switch
 
-- **M5** · **Wave** 5 · **Depends on** PR-15, PR-16 · **Deploys** yes (web; App: consent endpoint; the gate flag itself is an Identity context value that stays **closed**)
+- **M5** · **Wave** 5 · **Depends on** PR-15, PR-16 · **Deploys** yes (web; App, owner-gated: consent endpoint and the API's grant on the protected `ConsentIpKey` (amended in PR-24); Identity, owner-gated: the pre-sign-up check and its `CONSENT#` grant (amended in PR-24); the gate flag itself is an Identity context value that stays **closed**)
 - **Goal:** no public collection of personal data without the notices, a named controller and recorded consent (ROAD-01).
 - **Scope:**
   - `apps/web` routes `/privacy`, `/termini`, `/dpa`, `/cookie` (IT and EN), rendered from versioned Markdown in `legal/` with **placeholders for the controller's identity** (name, address, VAT, contact). The build **fails** if placeholders remain while `signupGate=open`.
-  - `POST /v1/me/consents` and a pre-sign-up check: the terms and privacy versions are recorded per user (user, version, timestamp, IP hash).
+  - `POST /v1/me/consents` and a pre-sign-up check: the terms and privacy versions are recorded per user (user, version, timestamp, IP hash). Amended in PR-24: also the specific approval of the terms' onerous clauses (arts. 1341–1342 c.c.), per terms version; sign-up records carry no IP hash, because Cognito gives the trigger no client address.
   - `signupGate: invite|open` context in the Identity stack (the pre-sign-up trigger reads it), default `invite`.
-  - `security.txt` (contact `security@openfatture.com` once the mailbox exists, otherwise a GitHub security-advisory URL) and `/status` (static).
+  - `security.txt` (contact `security@openfatture.com` once the mailbox exists, otherwise a GitHub security-advisory URL) and `/status` (static). Amended in PR-24: the repository is private, so the GitHub fallback reaches no one; the contact is the `security@` mailbox. Before the first App deploy that publishes it, the owner either makes the mailbox receive mail (PR-45, or an interim forwarding) or accepts in writing a contact that does not work yet.
 - **Acceptance:**
   - the pages render in both locales;
-  - consent is recorded at sign-up and on version change;
+  - consent is recorded at sign-up and on version change (the web steps that ask for it are PR-30's; amended in PR-24);
   - the gate cannot be set to `open` by an agent deploy (the preflight requires owner approval for that context key).
 - **Tests:** web tests; API tests; a preflight test for the gate key.
 - **Docs:** this provides the legal docs; the text is reviewed by a human (checkbox).
-- **Deploy impact:** web and App code. The gate stays closed.
+- **Deploy impact:** web and App code, with the App owner-gated by the API's grant on `ConsentIpKey`; Identity (the pre-sign-up trigger and its grant, owner-gated). Both amended in PR-24. The gate stays closed.
 - **Addresses:** ROAD-01, ROAD-05 (security.txt, status).
 
 ---
@@ -2473,6 +2475,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - **Path D:** presets → test key reveal with copy and `curl`.
   - The account/company switcher.
   - The draft is saved server-side per step; the access-pending screen is replaced.
+  - The legal acceptance (amended in PR-24): the sign-up page links the privacy notice and the terms, asks for the specific approval of the terms' onerous clauses (arts. 1341–1342 c.c.) with a separate action (at sign-up and with every new terms version), and sends the three versions in `ClientMetadata` (`terms_version`, `privacy_version`, `onerous_clauses_version`; the pre-sign-up trigger refuses a sign-up without them). After sign-in, when `GET /v1/me/consents` reports `action_required`, the changed texts are shown and accepted (`POST /v1/me/consents`) before the workspace. PR-24 ships the records, the endpoint and the trigger check; the web steps need the `/v1` session (PR-19), and the web budget pays for the `/v1` client here.
   - A funnel event `onboarding.first_preview` (metadata only) for the UX-01 metric.
 - **Acceptance:**
   - Path F completes with about 13 inputs, keyboard-only, axe clean in IT and EN, with **a manual screen-reader pass recorded**;
@@ -2861,7 +2864,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `scripts/restore-drill.ts`: PITR restore to a scratch table, then a consistency check (counts per prefix, a sample of hashes against FiscalArchive), then deletion of the scratch table. A runbook with the evidence template.
   - MX and forwarding for `support@`, `abuse@`, `privacy@` and `security@` via a provider chosen by the owner (context values; SES inbound is not assumed to be available in eu-south-1 [U]); DMARC `rua` set once a mailbox exists.
   - `/status` content workflow (static, operator-updated).
-- **Acceptance:** an export object appears weekly; one restore drill is executed and its evidence attached to the PR (or to the first ops issue, if credentials are not available to agents); mail to `security@` reaches the owner.
+- **Acceptance:** an export object appears weekly; one restore drill is executed and its evidence attached to the PR (or to the first ops issue, if credentials are not available to agents); mail to `security@` reaches the owner, which ends PR-24's open item on the `security.txt` contact.
 - **Tests:** infra tests for the schedule and IAM.
 - **Docs:** operator runbooks.
 - **Deploy impact:** App plus DNS (owner).

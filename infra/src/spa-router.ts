@@ -5,6 +5,7 @@
  *   its `index.html` (the bucket is private behind origin access control, so S3 has no index documents).
  * - `/docs` and `/docs/` redirect to a locale by Accept-Language, Italian by default (plan §6).
  * - The old static guides redirect permanently to their docs pages (PR-12).
+ * - `/status` is a static page, not an SPA route, so that it still loads when the app does not (PR-24, plan §4.9).
  */
 export const DOCS_LOCALES = ['it', 'en'] as const;
 export const DEFAULT_DOCS_LOCALE = 'it';
@@ -16,11 +17,15 @@ export const LEGACY_GUIDE_REDIRECTS: Readonly<Record<string, string>> = {
   '/sdi-integration-testing.html': '/docs/en/guides/sdi-integration-testing/',
 };
 
+/** Extensionless paths served by a static file of the web build. */
+export const STATIC_PAGES: Readonly<Record<string, string>> = { '/status': '/status.html' };
+
 export function spaRouterCode(domainName?: string): string {
   const canonical = domainName
     ? `if (request.headers.host.value.toLowerCase() !== ${JSON.stringify(domainName)}) return redirect(302, 'https://' + ${JSON.stringify(domainName)} + uri + query(request.querystring), 'no-store');`
     : '';
   return `var LEGACY = ${JSON.stringify(LEGACY_GUIDE_REDIRECTS)};
+var STATIC = ${JSON.stringify(STATIC_PAGES)};
 function query(querystring) {
   var pairs = [];
   for (var key in querystring) {
@@ -54,6 +59,7 @@ function handler(event) {
   ${canonical}
   if (LEGACY[uri]) return redirect(301, LEGACY[uri] + query(request.querystring), 'public, max-age=3600');
   if (uri === '/docs' || uri === '/docs/') return redirect(302, '/docs/' + docsLocale(request.headers['accept-language']) + '/' + query(request.querystring), 'no-store');
+  if (STATIC[uri]) { request.uri = STATIC[uri]; return request; }
   var file = uri.split('/').pop();
   if (uri.indexOf('/docs/') === 0) {
     if (file === '') request.uri = uri + 'index.html';

@@ -197,6 +197,15 @@ export class ApplicationStack extends Stack {
       description: 'OpenFatture session token handler: encrypts the refresh-token cookie (ADR-0020). Granted to the API function only.',
       generateSecretString: { passwordLength: 64, excludePunctuation: true, includeSpace: false },
     });
+    // The key of the IP hashes in acceptance records (PR-24, plan §5.6): HMAC-SHA256, so a table export alone cannot
+    // reverse an address. Generated in-stack, read by the API only; retained, or old hashes could not be checked again.
+    const consentIpKey = new secretsmanager.Secret(this, 'ConsentIpKey', {
+      secretName: `openfatture/${stage}/consent-ip-key`,
+      description: 'OpenFatture: HMAC key of the IP-address hashes in acceptance records (POST /v1/me/consents). Never rotate: old hashes would stop matching.',
+      generateSecretString: { passwordLength: 64, excludePunctuation: true, includeSpace: false },
+      // Retained once created; a failed first deploy deletes it, so a retry does not find its name taken.
+      removalPolicy: RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
+    });
     // Keep log-group names generated (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (data-stack.ts).
     const apiLogs = new logs.LogGroup(this, 'ApiLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     const functionProps: Omit<lambda.FunctionProps, 'code' | 'handler'> = {
@@ -212,7 +221,7 @@ export class ApplicationStack extends Stack {
         COGNITO_OAUTH_DOMAIN: signIn.loginUrl, COGNITO_OAUTH_CLIENT_ID: signIn.client.userPoolClientId,
         SESSION_ORIGIN: webUrl, SESSION_REDIRECT_URI: `${webUrl}/auth/callback`, SESSION_COOKIE_KEY_ARN: sessionCookieKey.secretArn,
         ARTIFACTS_BUCKET: data.artifacts.bucketName, OUTBOX_QUEUE_URL: data.outbox.queueUrl,
-        CORS_ORIGINS: webOrigins.join(','), MULTI_TENANT: String(multiTenant),
+        CORS_ORIGINS: webOrigins.join(','), MULTI_TENANT: String(multiTenant), CONSENT_IP_KEY_SECRET_ARN: consentIpKey.secretArn,
         ...(props.sdiOperatorTenantId && props.sdiOperatorReadiness ? { SDI_OPERATOR_TENANT_ID: props.sdiOperatorTenantId, SDI_OPERATOR_READINESS_JSON: JSON.stringify(props.sdiOperatorReadiness) } : {}),
         ...(!multiTenant ? { SELF_HOSTED_COMPANY_ID: props.selfHostedCompanyId! } : {}),
       },
@@ -228,6 +237,7 @@ export class ApplicationStack extends Stack {
     // The API invokes the fatturapa worker (no data access, SEC-12) for /v1/fatturapa/* and, later, renders and imports.
     const worker = fatturapaWorker(this, { encryptionKey: data.encryptionKey, caller: apiFunction, code: props.workerCode });
     sessionCookieKey.grantRead(apiFunction);
+    consentIpKey.grantRead(apiFunction);
     // Artifacts and queue are reserved for the accredited transport adapter; no worker or unused grants are provisioned.
     const api = new apigw.HttpApi(this, 'HttpApi', {
       createDefaultStage: false,

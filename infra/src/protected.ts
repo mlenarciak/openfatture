@@ -24,6 +24,11 @@ export interface ProtectedResource {
    * deploy rule 4 of docs/deployment.md, enforced by the preflight rule `protected-data-grant`.
    */
   grantsNeedOwner?: true;
+  /**
+   * Its fixed physical name, `{stage}` standing for the stage: an ARN or a name carries it rather than the logical ID,
+   * so the preflight recognizes the resource by it too (a grant on `Secret.fromSecretCompleteArn(...)`, for example).
+   */
+  physicalName?: string;
 }
 
 export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
@@ -39,6 +44,9 @@ export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
   { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'FiscalArchiveF2BE8571', grantsNeedOwner: true },
   { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Backups9A29A52D' },
   { id: 'ProviderInbox', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-51' },
+  // The HMAC key of the IP hashes in acceptance records (PR-24): a new key would leave every stored hash unverifiable,
+  // and whoever reads it can reverse an IPv4 hash, so a grant on it needs the owner.
+  { id: 'ConsentIpKey', stack: 'App', type: 'AWS::SecretsManager::Secret', deployedLogicalId: 'ConsentIpKey9884D9B9', grantsNeedOwner: true, physicalName: 'openfatture/{stage}/consent-ip-key' },
 ];
 
 /** Protected wherever they appear, whatever their construct ID ("the SES identity", PR-07). */

@@ -5,7 +5,8 @@ import { customMessage } from '../src/identity/custom-message.js';
 import disposableDomains from '../src/identity/disposable-domains.json';
 import { generateInviteCode, INVITE_CODE_ALPHABET, inviteCodeHash, normaliseInviteCode } from '../src/identity/invite-codes.js';
 import { EMAILS, MESSAGE_LOCALES, normaliseLocale, rejectionCode, rejectionMessage, SIGN_UP_REJECTIONS } from '../src/identity/messages.js';
-import { isDisposableDomain, noActivationLinks, preSignUp, signUpGate, SignUpRejected, type PreSignUpDeps } from '../src/identity/pre-sign-up.js';
+import { isDisposableDomain, noActivationLinks, preSignUp, signUpConsents, signUpGate, SignUpRejected, type PreSignUpDeps } from '../src/identity/pre-sign-up.js';
+import type { ConsentRecord } from '../src/repo/consents.js';
 import { consumeInviteCodeUpdate, dynamoInviteCodes, INVITE_CODE_CLIENT_CONFIG, inviteCodeItem, inviteCodeKey } from '../src/repo/invite-codes.js';
 
 // Synthetic addresses on reserved (example.*) and listed disposable domains only.
@@ -13,14 +14,17 @@ const NOW = new Date('2026-12-07T10:00:00Z');
 const CODE = 'K7QF-3MZD-9WXA';
 const USER = 'b3c1d2e4-0000-4000-8000-000000000001';
 
-function signUp(overrides: { source?: string; email?: string; locale?: string; clientMetadata?: Record<string, string>; validationData?: Record<string, string> } = {}): PreSignUpTriggerEvent {
+/** The legal versions a sign-up page sends with the user's acceptance (PR-24). */
+const ACCEPTED = { terms_version: '2026-12-07', privacy_version: '2026-12-07', onerous_clauses_version: '2026-12-07' };
+
+function signUp(overrides: { source?: string; email?: string; locale?: string; clientMetadata?: Record<string, string>; validationData?: Record<string, string>; consent?: Record<string, string> } = {}): PreSignUpTriggerEvent {
   return {
     version: '1', region: 'eu-south-1', userPoolId: 'eu-south-1_Example', userName: 'b3c1d2e4-0000-4000-8000-000000000001',
     callerContext: { awsSdkVersion: 'aws-sdk-js-3', clientId: 'exampleclient0000000000001' },
     triggerSource: (overrides.source ?? 'PreSignUp_SignUp') as PreSignUpTriggerEvent['triggerSource'],
     request: {
       userAttributes: { email: overrides.email ?? 'Test.User@Example.com', ...(overrides.locale ? { locale: overrides.locale } : {}) },
-      ...(overrides.validationData ? { validationData: overrides.validationData } : {}),
+      validationData: { ...(overrides.consent ?? ACCEPTED), ...overrides.validationData },
       ...(overrides.clientMetadata ? { clientMetadata: overrides.clientMetadata } : {}),
     },
     response: { autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false },
@@ -28,12 +32,14 @@ function signUp(overrides: { source?: string; email?: string; locale?: string; c
 }
 function deps(overrides: Partial<PreSignUpDeps> = {}) {
   const consumed: string[] = [];
+  const recorded: Array<{ subject: string; records: readonly ConsentRecord[] }> = [];
   const value: PreSignUpDeps = {
     gate: 'invite', now: () => NOW, resolveActivationLink: noActivationLinks,
     consumeInviteCode: vi.fn(async (hash: string) => { consumed.push(hash); return hash === inviteCodeHash(normaliseInviteCode(CODE)!); }),
+    recordConsents: vi.fn(async (subject: string, records: readonly ConsentRecord[]) => { recorded.push({ subject, records }); }),
     ...overrides,
   };
-  return { deps: value, consumed };
+  return { deps: value, consumed, recorded };
 }
 async function rejection(promise: Promise<unknown>) {
   const error = await promise.then(() => undefined, (caught: unknown) => caught);
@@ -161,6 +167,61 @@ describe('pre-sign-up trigger', () => {
     // No link is issued before PR-50: the production resolver refuses every token.
     const { deps: production } = deps();
     expect((await rejection(preSignUp(signUp({ clientMetadata: { activation_link: 'pilot' } }), production))).code).toBe('activation_link_invalid');
+  });
+});
+
+describe('pre-sign-up trigger: acceptance of the legal texts (PR-24)', () => {
+  const declared = (version: string, accepted_at = NOW.toISOString()): ConsentRecord[] => [
+    { document: 'terms', version, accepted_at, source: 'sign_up' }, { document: 'privacy', version, accepted_at, source: 'sign_up' },
+    { document: 'onerous_clauses', version, accepted_at, source: 'sign_up' },
+  ];
+  it('refuses a sign-up without the three versions, with a malformed one or with one dated after today, before any code is used', async () => {
+    const { deps: d } = deps();
+    const { onerous_clauses_version: _, ...withoutClauses } = ACCEPTED;
+    // NOW is 7 December in Rome: a version of 8 December is not published yet, so nobody can have read it.
+    for (const consent of <Array<Record<string, string>>>[{}, { terms_version: '2026-12-07' }, { privacy_version: '2026-12-07' }, withoutClauses, { ...ACCEPTED, terms_version: '07/12/2026' }, { ...ACCEPTED, privacy_version: '2026-13-01' }, { ...ACCEPTED, terms_version: '' }, { ...ACCEPTED, onerous_clauses_version: '2026-12-08' }, { ...ACCEPTED, privacy_version: '2027-03-01' }, { ...ACCEPTED, onerous_clauses_version: '2026-11-30' }]) {
+      const error = await rejection(preSignUp(signUp({ locale: 'it', consent, clientMetadata: { invite_code: CODE } }), d));
+      expect(error.message, JSON.stringify(consent)).toBe(`[consent_required] ${SIGN_UP_REJECTIONS.consent_required.it}`);
+    }
+    expect(d.consumeInviteCode).not.toHaveBeenCalled();
+    expect(d.recordConsents).not.toHaveBeenCalled();
+    expect(signUpConsents({ ...ACCEPTED, terms_version: ['2026-12-07'] }, NOW), 'only strings').toBeUndefined();
+    // 23:30 UTC on 7 December is 00:30 on 8 December in Rome: a text published on the 8th can be accepted.
+    expect(signUpConsents({ ...ACCEPTED, terms_version: '2026-12-08', onerous_clauses_version: '2026-12-08' }, new Date('2026-12-07T23:30:00Z'))).toHaveLength(3);
+  });
+  it('tells a sign-up with neither an invite code nor a link about the invitation first, as managed login cannot send either', async () => {
+    const { deps: d } = deps();
+    expect((await rejection(preSignUp(signUp({ locale: 'en', consent: {} }), d))).message).toBe(`[invite_required] ${SIGN_UP_REJECTIONS.invite_required.en}`);
+  });
+  it('records both versions under the Cognito user name (the sub) once the code is used, from ClientMetadata or ValidationData', async () => {
+    const { deps: d, recorded } = deps();
+    const order: string[] = [];
+    vi.mocked(d.consumeInviteCode).mockImplementation(async () => { order.push('consume'); return true; });
+    vi.mocked(d.recordConsents).mockImplementation(async (subject, records) => { order.push('record'); recorded.push({ subject, records }); });
+    await preSignUp(signUp({ consent: {}, clientMetadata: { invite_code: CODE, terms_version: '2026-12-07', privacy_version: '2026-11-30', onerous_clauses_version: '2026-12-07' } }), d);
+    expect(order).toEqual(['consume', 'record']);
+    expect(recorded).toEqual([{ subject: USER, records: [
+      { document: 'terms', version: '2026-12-07', accepted_at: '2026-12-07T10:00:00.000Z', source: 'sign_up' },
+      { document: 'privacy', version: '2026-11-30', accepted_at: '2026-12-07T10:00:00.000Z', source: 'sign_up' },
+      { document: 'onerous_clauses', version: '2026-12-07', accepted_at: '2026-12-07T10:00:00.000Z', source: 'sign_up' },
+    ] }]);
+    expect(JSON.stringify(recorded), 'no address, no IP: Cognito gives the trigger none').not.toMatch(/@|ip_hash/);
+  });
+  it('records them with the gate open and for activation links too, but never for a refused sign-up or an administrator', async () => {
+    const { deps: open, recorded: openRecorded } = deps({ gate: 'open' });
+    await preSignUp(signUp({ consent: { terms_version: '2026-12-01', privacy_version: '2026-12-01', onerous_clauses_version: '2026-12-01' } }), open);
+    expect(openRecorded).toEqual([{ subject: USER, records: declared('2026-12-01') }]);
+    const { deps: link, recorded: linkRecorded } = deps({ resolveActivationLink: async () => ({ issuerPlatformPilot: true }) });
+    await preSignUp(signUp({ clientMetadata: { activation_link: 'pilot' } }), link);
+    expect(linkRecorded).toEqual([{ subject: USER, records: declared('2026-12-07') }]);
+    const { deps: closed } = deps();
+    for (const event of [signUp(), signUp({ clientMetadata: { invite_code: 'AAAA-BBBB-CCCC' } }), signUp({ email: 'x@mailinator.com', clientMetadata: { invite_code: CODE } })]) await rejection(preSignUp(event, closed));
+    await preSignUp(signUp({ source: 'PreSignUp_AdminCreateUser', consent: {} }), closed);
+    expect(closed.recordConsents).not.toHaveBeenCalled();
+  });
+  it('fails the sign-up when the record cannot be written, so no account exists without its acceptance', async () => {
+    const { deps: d } = deps({ recordConsents: async () => { throw new Error('throttled'); } });
+    await expect(preSignUp(signUp({ clientMetadata: { invite_code: CODE } }), d)).rejects.toThrow('throttled');
   });
 });
 

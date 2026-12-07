@@ -91,7 +91,7 @@ test('managed login v2 on the prefix domain openfatture, branded, and the operat
   assert.deepEqual((templates[IDENTITY] as CfnTemplate).Metadata, { 'OpenFatture::GatedContext': { signupGate: 'invite' } }, 'the sign-up gate is recorded, closed');
 });
 
-test('the triggers: 5 s, reserved concurrency 3 + 2, DataKey-encrypted logs; only the pre-sign-up function updates INVCODE# items', () => {
+test('the triggers: 5 s, reserved concurrency 3 + 2, DataKey-encrypted logs; only the pre-sign-up function updates INVCODE# and puts CONSENT# items', () => {
   const preSignUp = resources[idOf('PreSignUp', 'AWS::Lambda::Function')].Properties!;
   const customMessage = resources[idOf('CustomMessage', 'AWS::Lambda::Function')].Properties!;
   assert.deepEqual([preSignUp.Timeout, preSignUp.ReservedConcurrentExecutions, customMessage.Timeout, customMessage.ReservedConcurrentExecutions], [5, 3, 5, 2]);
@@ -106,6 +106,8 @@ test('the triggers: 5 s, reserved concurrency 3 + 2, DataKey-encrypted logs; onl
   assert.equal(policies.length, 1, 'the custom-message role has no policy beyond basic logging');
   assert.deepEqual(policies[0].Properties.PolicyDocument.Statement, [
     { Action: 'dynamodb:UpdateItem', Effect: 'Allow', Resource: { 'Fn::ImportValue': `${DATA}:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC` }, Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['INVCODE#*'] } } },
+    // PR-24: the acceptance records of the sign-up, in their own partition (never USER#, where memberships live).
+    { Action: 'dynamodb:PutItem', Effect: 'Allow', Resource: { 'Fn::ImportValue': `${DATA}:ExportsOutputFnGetAttLedgerB7379752Arn8FB7B3DC` }, Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['CONSENT#*'] }, StringEqualsIfExists: { 'dynamodb:ReturnValues': 'NONE' } } },
     { Action: ['kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*'], Effect: 'Allow', Resource: { 'Fn::ImportValue': `${DATA}:ExportsOutputFnGetAttDataKey17AFBB84ArnCE2A1BC6` }, Condition: { StringEquals: { 'kms:ViaService': 'dynamodb.eu-south-1.amazonaws.com' } } },
   ]);
   for (const role of Object.values(identity.findResources('AWS::IAM::Role'))) {
@@ -157,8 +159,9 @@ test('identity context: the prefix domain, the closed gate and identityPool are 
   assert.deepEqual(parse({}, 'dev'), { domainPrefix: 'openfatture-dev', signupGate: 'invite', pool: true });
   assert.deepEqual(parse({ authDomainPrefix: 'openfatture-login', signupGate: 'invite', identityPool: 'false' }), { domainPrefix: 'openfatture-login', signupGate: 'invite', pool: false });
   for (const authDomainPrefix of ['OpenFatture', 'open_fatture', '-openfatture', 'openfatture-', 'my-cognito', 'aws-openfatture', 'x'.repeat(64), '']) assert.throws(() => parse({ authDomainPrefix }), /authDomainPrefix/, authDomainPrefix);
-  assert.throws(() => parse({ signupGate: 'open' }), /not available yet.*PR-24/);
-  assert.throws(() => parse({ signupGate: 'closed' }), /signupGate must be invite/);
+  // `open` parses; the build then requires reviewed legal pages (infra/test/legal.test.ts).
+  assert.deepEqual(parse({ signupGate: 'open' }), { domainPrefix: 'openfatture', signupGate: 'open', pool: true });
+  assert.throws(() => parse({ signupGate: 'closed' }), /signupGate must be invite or open/);
   assert.throws(() => parse({ identityPool: 'no' }), /identityPool must be true or false/);
   assert.equal(parse({}, 'prod', false), undefined);
   for (const key of ['authDomainPrefix', 'identityPool', 'signupGate']) assert.throws(() => parse({ [key]: 'invite' }, 'prod', false), /require mailDomain/);

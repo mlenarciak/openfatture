@@ -697,6 +697,75 @@ components:
               uncertainty: U-02
               message: "A fiscal choice to confirm with the commercialista (U-02: Natura of the stamp-duty recharge line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
           changes: []
+    ConsentStatus:
+      type: object
+      properties:
+        object:
+          type: string
+          const: consent_status
+        documents:
+          type: array
+          items:
+            type: object
+            properties:
+              document:
+                type: string
+                enum:
+                  - terms
+                  - privacy
+                  - onerous_clauses
+                description: "`terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice; `onerous_clauses`: the specific approval of the terms' onerous clauses (arts. 1341-1342 c.c.), asked again with every terms version."
+              current_version:
+                type: string
+                description: "The version in force: a `YYYY-MM-DD` date, no later than the day its text went live."
+              accepted_version:
+                description: The current version when the user accepted it, otherwise the latest version they accepted; null when none.
+                type:
+                  - string
+                  - "null"
+              accepted_at:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+                description: When the user accepted `accepted_version`.
+              up_to_date:
+                type: boolean
+                description: True when the user accepted the current version.
+            required:
+              - document
+              - current_version
+              - accepted_version
+              - accepted_at
+              - up_to_date
+        action_required:
+          type: boolean
+          description: "True when a current version is not accepted yet: show the text and record the acceptance with `POST /v1/me/consents`."
+      required:
+        - object
+        - documents
+        - action_required
+      description: Which versions of the terms of service and of the privacy notice the signed-in user has accepted, and for which terms version they specifically approved the onerous clauses (arts. 1341-1342 c.c.).
+      examples:
+        - object: consent_status
+          action_required: true
+          documents:
+            - document: terms
+              current_version: "2026-12-07"
+              accepted_version: "2026-12-07"
+              accepted_at: "2026-12-07T10:15:00.000Z"
+              up_to_date: true
+            - document: privacy
+              current_version: "2027-02-01"
+              accepted_version: "2026-12-07"
+              accepted_at: "2026-12-07T10:15:00.000Z"
+              up_to_date: false
+            - document: onerous_clauses
+              current_version: "2026-12-07"
+              accepted_version: "2026-12-07"
+              accepted_at: "2026-12-07T10:15:00.000Z"
+              up_to_date: true
     FatturapaValidateRequest:
       type: object
       properties:
@@ -2144,6 +2213,34 @@ components:
             lines:
               - description: Consulenza
                 unit_price: "1000.00"
+    ConsentRequest:
+      type: object
+      properties:
+        terms_version:
+          type: string
+          pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
+          description: "The version of the terms of service the user accepts: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`."
+        privacy_version:
+          type: string
+          pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
+          description: "The version of the privacy notice the user confirms they have read: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`."
+        onerous_clauses_version:
+          type: string
+          pattern: ^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$
+          description: "The version of the terms whose onerous clauses (arts. 1341-1342 c.c., terms §15) the user specifically approves, with an action separate from accepting the terms: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`."
+      additionalProperties: false
+      description: "The legal texts the signed-in user accepts, by version: at least one of `terms_version`, `privacy_version` and `onerous_clauses_version`."
+      anyOf:
+        - required:
+            - terms_version
+        - required:
+            - privacy_version
+        - required:
+            - onerous_clauses_version
+      examples:
+        - terms_version: "2026-12-07"
+          privacy_version: "2026-12-07"
+          onerous_clauses_version: "2026-12-07"
   parameters:
     AcceptLanguage:
       name: Accept-Language
@@ -2671,6 +2768,87 @@ paths:
               $ref: "#/components/headers/ContentLanguage"
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+  /v1/me/consents:
+    get:
+      operationId: retrieveMyConsents
+      summary: Retrieve the legal acceptance status
+      tags:
+        - Me
+      description: "Which versions of the terms of service and of the privacy notice the signed-in user has accepted, for which terms version they specifically approved the onerous clauses (arts. 1341-1342 c.c.), and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`."
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: The acceptance status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentStatus"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+    post:
+      operationId: recordMyConsents
+      summary: Record the acceptance of the legal texts
+      tags:
+        - Me
+      description: "Records that the signed-in user accepted the current terms of service, specifically approved their onerous clauses (a separate action in the client) and/or confirmed reading the current privacy notice, with the time and a keyed hash of the client IP address (never the address). Send only versions in force (`current_version` from GET). Repeating a request changes nothing: the first acceptance of a version is kept. Session tokens only."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentRequest"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: The acceptance status after recording.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentStatus"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:

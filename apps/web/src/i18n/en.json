@@ -717,5 +717,33 @@
         "description": "Legal archiving is not available in the demo."
       }
     }
+  },
+  "legal": {
+    "nav": "Legal documents",
+    "documents": {
+      "privacy": "Privacy notice",
+      "terms": "Terms of service",
+      "dpa": "Data processing agreement (DPA)",
+      "cookie": "Cookie notice"
+    },
+    "version": "Version of {date}",
+    "draft": {
+      "title": "Draft awaiting legal review",
+      "detail": "This text is a draft: a lawyer has not reviewed it yet and the entity running the service is not named yet. It may change during the invite-only pilot; every new version has a new date."
+    },
+    "loading": "Loading the text…",
+    "unavailable": "The text did not load. Check your connection and try again.",
+    "missing": "[to be completed: {field}]",
+    "fields": {
+      "name": "name of the controller",
+      "address": "registered address",
+      "vatNumber": "VAT number of the controller",
+      "email": "contact address",
+      "dpo": "data protection officer"
+    },
+    "table": "Table: {section}",
+    "footer": "Legal information",
+    "status": "Service status",
+    "backToApp": "Back to the app"
   }
 }

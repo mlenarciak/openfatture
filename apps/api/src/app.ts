@@ -8,6 +8,8 @@ import { addMonths, bulkJobInputSchema, calculateTotals, clientInputSchema, docu
 import { authenticator, sessionVerifier, type Authenticate } from './auth.js';
 import { HttpError } from './errors.js';
 import { DynamoStore, LocalStore, type Membership, type Store } from './store.js';
+import { consentIpHasher, type IpHasher } from './consent-ip.js';
+import { dynamoConsents, MemoryConsents, type ConsentStore } from './repo/consents.js';
 import { draftInvoiceXml } from './xml.js';
 import { isSessionPath, isV1Path, sessionCors, stampV1, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
@@ -32,6 +34,10 @@ export type AppOptions = {
   fatturapaWorker?: FatturapaWorker;
   /** The session token handler of `/v1/session*` (default: from the environment, src/v1/session.ts; absent without it). */
   session?: SessionOptions;
+  /** `/v1/me/consents` acceptance records (default: the Ledger when TABLE_NAME is set, otherwise in memory). */
+  consents?: ConsentStore;
+  /** The IP hash of acceptance records (default: HMAC with the CONSENT_IP_KEY_SECRET_ARN secret, src/consent-ip.ts). */
+  ipHash?: IpHasher;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
   openapi?: (app: FastifyInstance) => void;
 };
@@ -59,6 +65,8 @@ export function buildApp(options: AppOptions = {}) {
   if (!options.store && (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) && !env.TABLE_NAME) throw new Error('TABLE_NAME is required in production');
   const store = options.store ?? (env.TABLE_NAME ? new DynamoStore(env.TABLE_NAME) : new LocalStore(env.DATA_FILE ?? '.data/openfatture.json'));
   const now = options.now ?? (() => new Date());
+  const consents = options.consents ?? (env.TABLE_NAME ? dynamoConsents(env.TABLE_NAME) : new MemoryConsents());
+  const ipHash = options.ipHash ?? consentIpHasher(env);
   const app = Fastify({
     logger: options.logger ? { serializers: { req: request => ({ method: request.method, url: loggedUrl(request.url), host: request.host, remoteAddress: request.ip }) } } : false,
     // /v1 request IDs are `req_` ULIDs; the legacy /api keeps its UUID X-Request-Id until PR-57.
@@ -200,7 +208,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session });
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now } });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

@@ -1,0 +1,16 @@
+{
+  "$comment": "OpenFatture legal pages (plan §2.1.1, §5.6, PR-24; legal/README.md). Fill the controller once the legal entity is decided (roadmap §9.3 Q-10); a value is a string or {\"it\": …, \"en\": …}. Set reviewed to true only after a lawyer has reviewed that document. A changed text (or controller) gets a new version, the date it is published, and its new sha256, which infra/test/legal.test.ts prints.",
+  "controller": {
+    "name": null,
+    "address": null,
+    "vat_number": null,
+    "email": null,
+    "dpo": null
+  },
+  "documents": {
+    "privacy": { "version": "2026-12-07", "reviewed": false, "sha256": "e9bee4e6997eb8fe5fe872df6dcfa7ec482edb41dbbd2629c1ca75f953cb8270" },
+    "terms": { "version": "2026-12-07", "reviewed": false, "sha256": "f3d77997f2f224e056c65c04b6135cb75540dd86941f8b8e5d2ec6725c287503" },
+    "dpa": { "version": "2026-12-07", "reviewed": false, "sha256": "91b83219dcb99486cb5ec8555affd54d8343cc5dd5ab10ef5b788d55f7a43b03" },
+    "cookie": { "version": "2026-12-07", "reviewed": false, "sha256": "d494c9ed70c2a8ea74d2eb593dd774fe4c7989a86f579ac51b17d7a57f740c7a" }
+  }
+}

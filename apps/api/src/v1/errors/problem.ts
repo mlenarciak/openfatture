@@ -54,6 +54,7 @@ const ITEM_DETAIL: Record<string, { en: string; it: string }> = {
   too_big: { en: 'This value is too long or too large.', it: 'Il valore è troppo lungo o troppo grande.' },
   unrecognized_keys: { en: 'This field is not part of the API.', it: 'Questo campo non fa parte dell’API.' },
   required: { en: 'This field is required.', it: 'Questo campo è obbligatorio.' },
+  at_least_one_version: { en: 'Send at least one of `terms_version`, `privacy_version` and `onerous_clauses_version`.', it: 'Invia almeno uno tra `terms_version`, `privacy_version` e `onerous_clauses_version`.' },
   exactly_one_of_xml: { en: 'Send exactly one of `xml` and `xml_base64`.', it: 'Invia uno solo tra `xml` e `xml_base64`.' },
   unsupported_container: { en: 'Signed (.p7m) and ZIP files are not supported yet: send the XML inside them.', it: 'I file firmati (.p7m) e ZIP non sono ancora supportati: invia l’XML che contengono.' },
   invalid: { en: 'This value is not valid.', it: 'Il valore non è valido.' },
