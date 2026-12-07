@@ -64,7 +64,8 @@ Review is recorded per document by setting `reviewed` to `true` in a pull reques
 **Cookie notice:**
 
 - the names and durations of Amazon Cognito's sign-in cookies;
-- whether those cookies count as the controller's technical cookies.
+- whether those cookies count as the controller's technical cookies;
+- whether `openfatture.signed-in` and `openfatture.session-ended`, which serve the session without being credentials, count as strictly necessary.
 
 **Retention of fiscal originals.** At least 10 years under art. 2220 c.c. and art. 39 d.P.R. 633/1972 (which refers to art. 22 d.P.R. 600/1973), with an 11-year lock, then a scheduled deletion. Only the 10-year term is flagged unverified in roadmap §5.6. Deletion before the end of the period is a drafting choice for the lawyer: on the user's written request (terms §11.4; art. 17 GDPR where the data is personal, otherwise a commitment of the terms) or the customer's written instruction (DPA §11, art. 28(3)(g) GDPR), through the break-glass erasure (roadmap §5.6, amended in PR-24); the texts recommend exporting first but do not require it.
 
@@ -93,7 +94,7 @@ The pages render a small Markdown subset and nothing else:
 - links to site paths, `https:` or `mailto:`;
 - the placeholders.
 
-The web tests refuse any other construct (`apps/web/src/features/legal/markdown-check.ts`), so a page never renders differently from what GitHub shows. The cookie notice must list every key that `apps/web` keeps in the browser and every cookie that `apps/api` sets; a test checks both.
+The web tests refuse any other construct (`apps/web/src/features/legal/markdown-check.ts`), so a page never renders differently from what GitHub shows. The cookie notice must list every key that `apps/web` keeps in the browser and every cookie that `apps/api` sets, and no key or cookie of ours that the code no longer sets (a key the app only deletes, such as the access token earlier builds kept in `openfatture.session`, is not kept); a test checks both directions. Since PR-19 the session is the API's `__Host-of_rt` cookie, and the access and ID tokens stay in the page's memory.
 
 ## Opening sign-up
 

@@ -41,13 +41,21 @@ describe('the legal texts (legal/*.md)', () => {
       expect(text(document, locale), `${document}.${locale}`).not.toMatch(/\b\d{4}-\d{2}-\d{2}\b|(?<![\w.-])v(?:ersione?|\.)?\s*\d/i);
     }
   });
-  it('the cookie notice lists every key the app keeps in the browser and every cookie the API sets', () => {
+  it('the cookie notice lists every key the app keeps in the browser and every cookie the API sets, and nothing else of ours', () => {
     const sources = (directory: string) => (readdirSync(directory, { recursive: true }) as string[]).filter(file => /\.tsx?$/.test(file)).map(file => readFileSync(path.join(directory, file), 'utf8')).join('\n');
     const web = sources(path.resolve(__dirname, '../src')), api = sources(path.resolve(__dirname, '../../api/src'));
-    const keys = new Set([...web.matchAll(/Storage\.(?:get|set|remove)Item\(\s*'([^']+)'|\b\w*(?:KEY|Key)\s*=\s*'(openfatture\.[^']+)'/g)].map(match => match[1] ?? match[2]!));
+    // A key the app only removes (the access token earlier builds kept in sessionStorage) is not kept, so not listed.
+    const keys = new Set([...web.matchAll(/Storage\.(?:get|set)Item\(\s*'([^']+)'|\b\w*(?:KEY|Key)\s*=\s*'(openfatture\.[^']+)'/g)].map(match => match[1] ?? match[2]!));
     const cookies = new Set([...api.matchAll(/\b__(?:Host|Secure)-[A-Za-z0-9_-]+/g)].map(match => match[0]));
-    expect(keys.size, 'the scan finds the keys').toBeGreaterThanOrEqual(6);
-    for (const locale of ['it', 'en']) for (const name of [...keys, ...cookies]) expect(text('cookie', locale), `cookie.${locale}.md lists ${name}`).toContain(`| ${name} |`);
+    expect(keys.size, 'the scan finds the keys').toBeGreaterThanOrEqual(7);
+    expect(cookies.has('__Host-of_rt'), 'the scan finds the session cookie (PR-19)').toBe(true);
+    for (const locale of ['it', 'en']) {
+      const notice = text('cookie', locale);
+      for (const name of [...keys, ...cookies]) expect(notice, `cookie.${locale}.md lists ${name}`).toContain(`| ${name} |`);
+      // The other way round: a row of ours (an openfatture.* key or a __Host-/__Secure- cookie) the code no longer sets is stale.
+      const listed = new Set([...notice.matchAll(/^\| ((?:openfatture\.|__(?:Host|Secure)-)[^\s|]+) \|/gm)].map(match => match[1]!));
+      expect([...listed].sort(), `cookie.${locale}.md lists only what the code keeps`).toEqual([...keys, ...cookies].filter(name => /^(?:openfatture\.|__)/.test(name)).sort());
+    }
   });
   it('link only to pages that exist, over https or mailto', () => {
     const pages = new Set<string>([...Object.values(LEGAL_PATHS), '/status', '/.well-known/security.txt', '/']);

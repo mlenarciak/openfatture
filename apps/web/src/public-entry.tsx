@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, ArrowUpRight, Building2, Check, CheckCheck, FileText, Layers3, LoaderCircle, LockKeyhole, Moon, Play, ShieldCheck, Sun, UsersRound, Wallet } from 'lucide-react';
 import type { DocumentStatus } from '@openfatture/domain';
-import { authenticated, sessionEndedNotice, signIn, signOut, startDemo } from './auth';
+import { sessionEndedNotice, signIn, signOut, startDemo, useAuthenticated } from './auth';
 import { flag } from './flags';
 import { LEGAL_PATHS } from './features/legal/documents';
 import { errorMessage, useI18n, type MessageKey } from './i18n';
@@ -66,7 +66,9 @@ export function LegalLinks() {
 /** A page anyone reads, signed in or not (the legal pages): skip link, header, the given main content, footer. */
 export function PublicPage({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  return <div className="public-page"><a className="skip-link" href="#public-content">{t('common.skipToContent')}</a><PublicHeader signedIn={authenticated()} />{children}<PublicFooter /></div>;
+  // Follows a sign-out in another tab, or a session the server ends, while the page is open (PR-19).
+  const signedIn = useAuthenticated();
+  return <div className="public-page"><a className="skip-link" href="#public-content">{t('common.skipToContent')}</a><PublicHeader signedIn={signedIn} />{children}<PublicFooter /></div>;
 }
 
 export function PublicEntry() {
