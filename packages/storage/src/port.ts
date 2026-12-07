@@ -1,8 +1,8 @@
 /**
  * The key-value storage port (plan §3.1 `packages/storage`, §4.5, ADR-0006; ARCH-06).
  *
- * Entity logic lives above this port, so DynamoDB, memory and (PR-52) SQLite implement only these six operations
- * and cannot drift: one contract suite (`test/contract.ts`) runs against every implementation. The semantics are
+ * Entity logic lives above this port, so DynamoDB, memory and (PR-52) SQLite implement only these seven operations
+ * (`scan` only until the sweep moves to GSI2, PR-35) and cannot drift: one contract suite (`test/contract.ts`) runs against every implementation. The semantics are
  * DynamoDB's, made explicit:
  * - items are `pk`/`sk` strings plus top-level attributes; numbers are safe integers (decimals are strings,
  *   ADR-0013); `undefined` map values are dropped; strings are well-formed Unicode; documents nest ≤ 32 levels;
@@ -103,6 +103,19 @@ export interface Query {
   readonly consistent?: boolean;
 }
 export interface Page { readonly items: Item[]; readonly next?: StartKey }
+/**
+ * A filtered, paginated scan of the base table: the reconciliation sweep's fallback until GSI2 is `ACTIVE` (PR-21,
+ * ADR-0028), and nothing else. It reads every item of the table, so only the scheduler's role is granted it, and it is
+ * removed once the sweep queries GSI2 (PR-35). Pages end like query pages (`limit` evaluated items, or earlier);
+ * reads are eventually consistent, in no particular order, and expired items stay hidden.
+ */
+export interface Scan {
+  /** Required: a scan returns only what the filter selects, never the whole table. */
+  readonly filter: Condition;
+  /** Items evaluated per page, 1–1000 (default 100). */
+  readonly limit?: number;
+  readonly after?: StartKey;
+}
 
 export interface KeyValueStore {
   get(key: Key): Promise<Item | undefined>;
@@ -111,6 +124,8 @@ export interface KeyValueStore {
   update(key: Key, changes: Changes, condition?: Condition): Promise<Item>;
   delete(key: Key, condition?: Condition): Promise<void>;
   query(query: Query): Promise<Page>;
+  /** See {@link Scan}: the scheduler's temporary sweep, never a request path. */
+  scan(scan: Scan): Promise<Page>;
   /** All or nothing, at most 100 operations, at most one per item. */
   transact(ops: readonly WriteOp[]): Promise<void>;
 }
@@ -372,6 +387,20 @@ export function checkQuery(query: Query, indexes: Readonly<Record<IndexName, Ind
     if (!inSortRange(query.after[index?.sk ?? 'sk']!, query.sk)) invalid('The provided starting key does not match the range key predicate');
   }
   return { ...query, limit, order: query.order ?? 'asc', consistent: index ? false : query.consistent ?? true };
+}
+
+export function checkScan(scan: Scan): Scan & { limit: number } {
+  if (!scan || typeof scan !== 'object' || !scan.filter) invalid('A scan needs a filter');
+  // The same filter rules as a base-table query, with a partition value that never matches a key condition.
+  checkQuery({ pk: 'SCAN', filter: scan.filter }, LEDGER_INDEXES);
+  const limit = scan.limit ?? 100;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) invalid('limit is 1-1000');
+  if (scan.after !== undefined) {
+    const { after } = scan;
+    if (!after || typeof after !== 'object' || Object.keys(after).sort().join() !== 'pk,sk') invalid('Invalid start key');
+    checkKey(after as unknown as Key);
+  }
+  return { ...scan, limit };
 }
 
 export const nowSeconds = (clock: () => number) => Math.floor(clock() / 1000);

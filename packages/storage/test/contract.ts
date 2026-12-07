@@ -270,5 +270,32 @@ export function kvContract(name: string, factory: StoreFactory) {
       await kv.transact(Array.from({ length: 100 }, (_, i) => ({ put: { pk: p('big'), sk: `K#${String(i).padStart(3, '0')}` } })));
       expect((await kv.query({ pk: p('big'), limit: 1000 })).items).toHaveLength(100);
     });
+
+    it('scans page by page, returning only what the filter selects and hiding expired items (the PR-21 sweep fallback)', async () => {
+      // The table may hold other tests' items: the filter selects this run's by a unique value.
+      const run = p('scan');
+      const live = Array.from({ length: 5 }, (_, i) => ({ pk: p(`s${i}`), sk: `EVT#${i}`, run, queue: 'UNDISP#0' }));
+      for (const item of live) await kv.put(item);
+      await kv.put({ pk: p('s5'), sk: 'EVT#5', run, queue: 'DUE#0' });
+      await kv.put({ pk: p('s6'), sk: 'EVT#6', run, queue: 'UNDISP#1', ttl: seconds(T0) - 1 });
+      const filter = when.and(when.eq('run', run), when.beginsWith('queue', 'UNDISP#'));
+      const seen: Item[] = [];
+      let pages = 0;
+      for (let after: Record<string, string> | undefined; ;) {
+        const page = await kv.scan({ filter, limit: 3, ...(after ? { after } : {}) });
+        pages++;
+        seen.push(...page.items);
+        expect(page.items.length).toBeLessThanOrEqual(3);
+        if (!page.next) break;
+        expect(Object.keys(page.next).sort()).toEqual(['pk', 'sk']);
+        after = page.next;
+      }
+      expect(pages).toBeGreaterThan(1);
+      expect(seen.map(item => item.sk).sort()).toEqual(['EVT#0', 'EVT#1', 'EVT#2', 'EVT#3', 'EVT#4']);
+      expect(seen.find(item => item.sk === 'EVT#0')).toEqual(live[0]);
+      for (const bad of [{}, { filter: when.eq('run', run), limit: 0 }, { filter: when.eq('run', run), limit: 1001 }, { filter: when.eq('pk', run) }, { filter: when.eq('run', run), after: { pk: run } }]) {
+        await expect(kv.scan(bad as never), JSON.stringify(bad)).rejects.toBeInstanceOf(InvalidRequestError);
+      }
+    });
   });
 }

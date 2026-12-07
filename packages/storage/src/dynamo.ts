@@ -1,8 +1,8 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand, type TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, TransactWriteCommand, UpdateCommand, type TransactWriteCommandInput } from '@aws-sdk/lib-dynamodb';
 import {
-  checkKey, checkOp, checkQuery, checkTransaction, ConditionFailedError, InvalidRequestError, isExpired, LEDGER_INDEXES, nowSeconds, projects, TransactionConflictError, TransactionInProgressError, TTL_ATTRIBUTE,
-  type Changes, type Condition, type IndexDefinition, type IndexName, type Item, type Key, type KeyValueStore, type Page, type Query, type StartKey, type WriteOp,
+  checkKey, checkOp, checkQuery, checkScan, checkTransaction, ConditionFailedError, InvalidRequestError, isExpired, LEDGER_INDEXES, nowSeconds, projects, TransactionConflictError, TransactionInProgressError, TTL_ATTRIBUTE,
+  type Changes, type Condition, type IndexDefinition, type IndexName, type Item, type Key, type KeyValueStore, type Page, type Query, type Scan, type StartKey, type WriteOp,
 } from './port.js';
 import { COMPARATORS, Expressions } from './expressions.js';
 
@@ -33,7 +33,7 @@ function storageError(error: unknown): unknown {
   return error;
 }
 
-/** The DynamoDB implementation over the retained `Ledger` table (§4.5). It never scans. */
+/** The DynamoDB implementation over the retained `Ledger` table (§4.5). Only the scheduler's sweep scans (`scan`). */
 export class DynamoKV implements KeyValueStore {
   private readonly client: DynamoDBDocumentClient;
   private readonly table: string;
@@ -88,6 +88,17 @@ export class DynamoKV implements KeyValueStore {
     // The SDK sets a ClientRequestToken and keeps it across its own retries, so a retry after a lost response is
     // answered from the first attempt; TransactionInProgress (the first attempt still running) maps to its own error.
     await this.send(new TransactWriteCommand({ TransactItems: TransactItems as NonNullable<TransactWriteCommandInput['TransactItems']> }));
+  }
+
+  /** Expired items stay hidden, as in queries; eventually consistent, as the sweep needs no more. */
+  async scan(input: Scan): Promise<Page> {
+    const scan = checkScan(input);
+    const hideExpired: Condition = { op: 'or', all: [{ op: 'not_exists', attr: TTL_ATTRIBUTE }, { op: 'gt', attr: TTL_ATTRIBUTE, value: nowSeconds(this.clock) }] };
+    const params = new Expressions().params({ op: 'and', all: [hideExpired, scan.filter] }, 'FilterExpression');
+    const result = await this.send<{ Items?: Item[]; LastEvaluatedKey?: StartKey }>(new ScanCommand({
+      TableName: this.table, Limit: scan.limit, ConsistentRead: false, ...(scan.after ? { ExclusiveStartKey: scan.after } : {}), ...params,
+    }));
+    return result.LastEvaluatedKey ? { items: result.Items ?? [], next: result.LastEvaluatedKey } : { items: result.Items ?? [] };
   }
 
   async query(input: Query): Promise<Page> {

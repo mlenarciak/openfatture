@@ -17,6 +17,7 @@ export * from './cursor.js';
 export * from './entities.js';
 export * from './guards.js';
 export * from './keys.js';
+export * from './outbox.js';
 export * from './scope.js';
 export * from './ttl.js';
 export * from './unit-of-work.js';

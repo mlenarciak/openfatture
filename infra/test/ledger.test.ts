@@ -159,7 +159,7 @@ test('bundled with any other change (the undeployed PR-11 buckets, for one), the
   assert.ok(rules(report, APP).includes('owner fiscal-credential'), rules(report, APP).join(', '));
 });
 
-test('the API reads the generated cursor secret; its Ledger grant is the table and GSI1 by name: no Scan, batch, stream or other index', () => {
+test('the API reads the generated cursor secret; its Ledger grant is the table and GSI1 by name: no Scan, batch, stream or other index (the PR-21 router and scheduler have theirs)', () => {
   // The App stack's other secret is PR-19's session cookie key (session.test.ts).
   const secrets = Object.entries(app.Resources!).filter(([id, resource]) => resource.Type === 'AWS::SecretsManager::Secret' && id.startsWith('CursorHmac'));
   assert.equal(secrets.length, 1);
@@ -167,12 +167,15 @@ test('the API reads the generated cursor secret; its Ledger grant is the table a
   assert.equal(secret.Properties!.Name, 'openfatture/prod/cursor-hmac');
   assert.deepEqual(secret.Properties!.GenerateSecretString, { ExcludePunctuation: true, IncludeSpace: false, PasswordLength: 64 });
   assert.equal(secret.Properties!.SecretString, undefined, 'no value in the template');
-  const api = Object.values(app.Resources!).find(resource => resource.Type === 'AWS::Lambda::Function' && resource.Properties?.Environment?.Variables?.TABLE_NAME)!;
+  const api = Object.values(app.Resources!).find(resource => resource.Type === 'AWS::Lambda::Function' && resource.Properties?.Environment?.Variables?.CURSOR_HMAC_SECRET_ARN)!;
   assert.deepEqual(api.Properties!.Environment.Variables.CURSOR_HMAC_SECRET_ARN, { Ref: secretId });
   const statements = Object.values(app.Resources!).filter(resource => resource.Type === 'AWS::IAM::Policy').flatMap(resource => resource.Properties!.PolicyDocument.Statement as Array<Record<string, any>>);
   const readers = statements.filter(statement => JSON.stringify(statement.Resource).includes(secretId));
   assert.deepEqual(readers, [{ Action: ['secretsmanager:GetSecretValue', 'secretsmanager:DescribeSecret'], Effect: 'Allow', Resource: { Ref: secretId } }], 'only the API reads it');
-  const table = statements.filter(statement => JSON.stringify(statement).includes('ExportsOutputFnGetAttLedgerB7379752Arn'));
+  const apiRole = api.Properties!.Role['Fn::GetAtt'][0];
+  const apiStatements = Object.values(app.Resources!).filter(resource => resource.Type === 'AWS::IAM::Policy' && resource.Properties!.Roles.some((role: any) => role.Ref === apiRole))
+    .flatMap(resource => resource.Properties!.PolicyDocument.Statement as Array<Record<string, any>>);
+  const table = apiStatements.filter(statement => JSON.stringify(statement).includes('ExportsOutputFnGetAttLedgerB7379752Arn'));
   assert.deepEqual(table, [
     { Action: [...API_TABLE_ACTIONS], Effect: 'Allow', Resource: TABLE_ARN },
     { Action: 'dynamodb:Query', Effect: 'Allow', Resource: { 'Fn::Join': ['', [TABLE_ARN, '/index/gsi1']] } },
@@ -180,8 +183,8 @@ test('the API reads the generated cursor secret; its Ledger grant is the table a
   assert.deepEqual(API_INDEXES, ['gsi1'], 'never GSI2: its work queues span every tenant');
   assert.ok(!JSON.stringify(statements).includes('/index/gsi2'), 'no App role reads the work queues yet: the scheduler takes them with PR-35');
   assert.ok(!JSON.stringify(statements).includes('index/*'), 'no role in the App stack holds every index');
-  assert.ok(!JSON.stringify(statements).includes('dynamodb:Scan'), 'no role in the App stack may scan');
-  assert.ok(!JSON.stringify(app).includes('StreamArn'), 'the App stack does not read the stream yet (PR-21)');
+  assert.ok(!JSON.stringify(apiStatements).includes('dynamodb:Scan'), 'the API never scans (only the scheduler, until GSI2: infra/test/events.test.ts)');
+  assert.ok(!JSON.stringify(apiStatements).includes('StreamArn'), 'the API does not read the stream (the PR-21 router does)');
   const policies = Object.values(app.Resources!).filter(resource => resource.Type === 'AWS::SecretsManager::ResourcePolicy');
   assert.deepEqual(policies.map(policy => [policy.Properties!.SecretId, policy.Properties!.ResourcePolicy.Statement]), [[{ Ref: secretId }, [{
     Sid: 'DenyReadExceptApi', Effect: 'Deny', Principal: { AWS: '*' }, Action: 'secretsmanager:GetSecretValue', Resource: '*',

@@ -8,7 +8,7 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "esbuild src/lambda.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/lambda.cjs && esbuild src/ops/lambda.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/ops.cjs",
+    "build": "esbuild src/lambda.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/lambda.cjs && esbuild src/ops/lambda.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/ops.cjs && esbuild src/handlers/stream-router.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/stream-router.cjs && esbuild src/handlers/scheduler.ts --bundle --platform=node --target=node22 --format=cjs --outfile=dist/scheduler.cjs",
     "provision": "tsx src/provision.ts",
     "membership": "tsx src/membership.ts",
     "lint": "eslint --max-warnings 0 ."
@@ -18,9 +18,12 @@
     "@aws-sdk/client-cost-explorer": "3.1167.0",
     "@aws-sdk/client-dynamodb": "^3.900.0",
     "@aws-sdk/client-lambda": "3.1167.0",
+    "@aws-sdk/client-s3": "3.1167.0",
     "@aws-sdk/client-secrets-manager": "3.1167.0",
     "@aws-sdk/client-sns": "3.1167.0",
+    "@aws-sdk/client-sqs": "3.1167.0",
     "@aws-sdk/lib-dynamodb": "^3.900.0",
+    "@aws-sdk/util-dynamodb": "3.996.9",
     "@fastify/aws-lambda": "^6.0.0",
     "@fastify/cors": "^11.0.0",
     "@fastify/helmet": "^13.0.0",
@@ -35,6 +38,7 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@aws-sdk/client-dynamodb-streams": "3.1167.0",
     "@fastify/swagger": "^9.9.5",
     "@types/aws-lambda": "^8.10.0",
     "@typescript-eslint/parser": "8.72.2",

@@ -17,21 +17,23 @@
  *   company (§4.7), or its own API keys;
  * - an API key never does what §5.2 reserves to people; global guards are live-mode only, and `VATCLAIM#` is written
  *   by a system actor (the verification worker);
- * - business operations never write `EVT#` or `AUD#` (the unit writes its own); only expiring items carry a `ttl`;
+ * - business operations never write `EVT#` or `AUD#` (the unit writes its own, queued in `UNDISP#` until the stream
+ *   router dispatches them, ADR-0028) nor put items in `UNDISP#`; only expiring items carry a `ttl`;
  * - a check reads only what the scope may read; each operation has one kind and is copied when added;
  * - the commit checks that the company belongs to the scope's account.
  */
 import { checkOp, ConditionFailedError, InvalidRequestError, opKey, TransactionConflictError, when, type Changes, type Condition, type Item, type Key, type KeyValueStore, type Value, type WriteOp } from '@openfatture/storage';
+import { isEventType, type EventType } from '../events/types.js';
 import { ulid } from '../v1/context.js';
-import { InvalidKeyError, keys, WORK_SHARDS, writeZone, type WriteZone } from './keys.js';
+import { InvalidKeyError, keys, undispatched, WORK_SHARDS, writeZone, type WriteZone } from './keys.js';
 import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
 import { ttlFor } from './ttl.js';
 
 /** Who acted (§4.9 "Audit log"): a user `sub`, an API key (with its agent flag), or a named system process. */
 export type Actor = { type: 'user'; subject: string } | { type: 'api_key'; key: string; agent: boolean } | { type: 'system'; name: string };
 export interface EventInput {
-  /** `invoice.finalized`, `company.created`, … (§4.4). */
-  readonly type: string;
+  /** `invoice.finalized`, `company.created`, … (§4.4, events/types.ts). */
+  readonly type: EventType;
   /** The snapshot-lite: the object without its lines (§3.3). */
   readonly object: Readonly<Record<string, Value>>;
 }
@@ -58,6 +60,8 @@ export interface UnitOfWorkOptions {
   backoff?: (attempt: number) => Promise<void>;
 }
 const MAX_EVENT_OBJECT_BYTES = 16 * 1024;
+/** An audit record's action, target and details as JSON, so its archive line (ADR-0028) always fits an item. */
+const MAX_AUDIT_BYTES = 16 * 1024;
 /** Room left in the 100-item transaction for the event, the audit record, the idempotency record and the company check. */
 export const MAX_BUSINESS_OPERATIONS = 96;
 const ATTEMPTS = 3;
@@ -66,8 +70,11 @@ const stampKeys = (stamp: unknown) => stamp && typeof stamp === 'object' && !Arr
 /** Stamps compared field by field, whatever the property order, with no other own field. */
 const sameStamp = (a: unknown, b: TenantStamp) => ['account', 'company', 'mode'].every(name => stampKeys(a)[name] === (b as Record<string, unknown>)[name]) && Object.keys(stampKeys(a)).every(name => Object.hasOwn(b, name));
 const INDEX_ATTRIBUTES = new Set(['gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk']);
-/** The work queues of mode items (`gsi2`); operator queues (`operatorQueue`, OPERATOR_QUEUES) only from a live unit. */
-const WORK_QUEUE = new RegExp(`^(DUE|OPEN|UNDISP)#[0-${WORK_SHARDS - 1}]$`);
+/**
+ * The work queues business operations may put mode items in (`gsi2`); operator queues (`operatorQueue`,
+ * OPERATOR_QUEUES) only from a live unit. `UNDISP#` is the unit's own, on its event and audit record (ADR-0028).
+ */
+const WORK_QUEUE = new RegExp(`^(DUE|OPEN)#[0-${WORK_SHARDS - 1}]$`);
 /** Company items shared by both modes: they carry the shared stamp only. */
 const SHARED = /^(META$|MEMBER#|INVITE#)/;
 const ONE_MODE = 'An API key, binding or verification is created by a put on an absent key and then changed by updates without a stamp, so it keeps its mode';
@@ -218,7 +225,7 @@ export class UnitOfWork {
     if (pk !== undefined && !(listed && typeof pk === 'string' && pk.startsWith(`${key.pk}#`))) throw new InvalidKeyError('gsi1pk names a list of the item\'s own mode partition');
     const operator = zone === 'company' && this.#scope.mode === 'live' ? OPERATOR_QUEUES[key.sk.split('#')[0]!] : undefined;
     const queued = typeof queue === 'string' && (listed ? WORK_QUEUE.test(queue) : queue === operator);
-    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (mode items) or, from a live unit, the operator queue of verifications and bindings');
+    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# or OPEN#, mode items) or, from a live unit, the operator queue of verifications and bindings');
     if (sk2 !== undefined && !((listed || zone === 'company') && typeof sk2 === 'string' && sk2.endsWith(`#${key.pk}#${key.sk}`))) throw new InvalidKeyError('gsi2sk ends with the item\'s own key');
   }
 
@@ -342,6 +349,10 @@ export class UnitOfWork {
     let size: number;
     try { size = Buffer.byteLength(JSON.stringify(input.event.object)); } catch { throw new InvalidRequestError('An event object is plain data'); }
     if (size > MAX_EVENT_OBJECT_BYTES) throw new InvalidRequestError(`An event object is at most ${MAX_EVENT_OBJECT_BYTES} bytes`);
+    let auditSize: number;
+    try { auditSize = Buffer.byteLength(JSON.stringify({ action: input.audit.action, target: input.audit.target, details: input.audit.details })); } catch { throw new InvalidRequestError('Audit details are plain data'); }
+    if (auditSize > MAX_AUDIT_BYTES) throw new InvalidRequestError(`An audit record's action, target and details are at most ${MAX_AUDIT_BYTES} bytes`);
+    if (!isEventType(input.event.type)) throw new InvalidRequestError(`Unknown event type ${JSON.stringify(String(input.event.type).slice(0, 60))}: the §4.4 catalogue is in events/types.ts`);
     let idempotency: WriteOp | undefined;
     if (input.idempotency) {
       const op = single(input.idempotency);
@@ -353,12 +364,14 @@ export class UnitOfWork {
     const tenant = stampOf(this.#scope);
     const event = this.#newId('evt', now);
     const audit = this.#newId('aud', now);
+    const eventKey = keys.entity(this.#scope, 'EVT', event), auditKey = keys.entity(this.#scope, 'AUD', audit);
     const company = keys.company(this.#scope);
     const touchesCompany = this.#ops.some(({ op }) => sameKey(opKey(op), company));
     const all = [
       ...this.#ops.map(({ op, label }) => ({ op, label })),
-      { label: 'event', op: { put: { ...keys.entity(this.#scope, 'EVT', event), tenant, object: 'event', id: event, type: input.event.type, livemode: this.#scope.mode === 'live', created, actor: this.#actor, data: { object: input.event.object }, ...ttlFor('event', now) }, when: when.itemAbsent } },
-      { label: 'audit', op: { put: { ...keys.entity(this.#scope, 'AUD', audit), tenant, id: audit, action: input.audit.action, target: input.audit.target, actor: this.#actor, at: created, ...(input.audit.details ? { details: input.audit.details } : {}) }, when: when.itemAbsent } },
+      // Both wait in the UNDISP# queue until the stream router (or the sweep) has dispatched them (§4.4, ADR-0028).
+      { label: 'event', op: { put: { ...eventKey, tenant, object: 'event', id: event, type: input.event.type, livemode: this.#scope.mode === 'live', created, actor: this.#actor, data: { object: input.event.object }, ...undispatched(eventKey, created), ...ttlFor('event', now) }, when: when.itemAbsent } },
+      { label: 'audit', op: { put: { ...auditKey, tenant, id: audit, action: input.audit.action, target: input.audit.target, actor: this.#actor, at: created, ...(input.audit.details ? { details: input.audit.details } : {}), ...undispatched(auditKey, created) }, when: when.itemAbsent } },
       ...(idempotency ? [{ label: 'idempotency', op: idempotency }] : []),
       // The company must exist and belong to the scope's account at commit time. An operation on the company item
       // itself carries that condition instead (scoped), and a put of it is checked by its stamp.

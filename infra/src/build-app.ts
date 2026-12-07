@@ -18,6 +18,7 @@ export interface BuildOverrides {
   /** The UsersV2 trigger functions (apps/api/src/identity). */
   triggerCode?: lambda.Code;
   workerCode?: lambda.Code;
+  eventsCode?: lambda.Code;
   /** Tests only: a copy of legal/ for the open sign-up gate's check (infra/src/legal.ts). */
   legalDirectory?: string;
   webDirectory?: string;
@@ -60,7 +61,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
     env, data, identity: identity?.usersV2 && identity.webClientV2 && pool ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2, domainPrefix: pool.domainPrefix } : undefined, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
-    apiCode: overrides.apiCode, opsCode: overrides.opsCode, workerCode: overrides.workerCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,
+    apiCode: overrides.apiCode, opsCode: overrides.opsCode, workerCode: overrides.workerCode, eventsCode: overrides.eventsCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,
     terminationProtection: stage === 'prod', description: 'Openfatture web application and protected API',
   });
   const sdiTest = sdiGateway ? new SdiTestGatewayStack(app, `Openfatture-${stage}-SdiTest`, { env, config: sdiGateway, containerImage: overrides.sdiContainerImage, terminationProtection: true, description: 'Openfatture isolated SdI TEST-only mTLS SOAP inbox' }) : undefined;

@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-La porta di archiviazione chiave-valore di OpenFatture (roadmap PR-14, §4.5, [ADR-0006](../../docs/adr/0006-single-table-key-design.md); rilievo ARCH-06). La logica delle entità sta sopra, nel livello repository dell'API (`apps/api/src/repo`), quindi i back end implementano solo sei operazioni e non possono divergere:
+La porta di archiviazione chiave-valore di OpenFatture (roadmap PR-14, §4.5, [ADR-0006](../../docs/adr/0006-single-table-key-design.md); rilievo ARCH-06). La logica delle entità sta sopra, nel livello repository dell'API (`apps/api/src/repo`), quindi i back end implementano solo sette operazioni e non possono divergere:
 
 | Operazione | Significato |
 | --- | --- |
@@ -11,6 +11,7 @@ La porta di archiviazione chiave-valore di OpenFatture (roadmap PR-14, §4.5, [A
 | `update(key, {set, remove, add}, condition?)` | Modifica attributi; crea l'elemento se manca (salvo condizione contraria); restituisce l'elemento salvato |
 | `delete(key, condition?)` | Elimina un elemento |
 | `query({pk, sk?, index?, order, limit, after, filter})` | Una pagina di una partizione, per prefisso o intervallo della chiave di ordinamento, sulla tabella o su `gsi1`/`gsi2` |
+| `scan({filter, limit, after})` | Una pagina dell'intera tabella, filtrata: la usa solo lo sweep dello scheduler sugli elementi di outbox non smistati, finché GSI2 non esiste (PR-21, [ADR-0028](../../docs/adr/0028-events-outbox-stream-router-and-audit-archive.md)); la PR-35 la rimuove |
 | `transact(ops)` | Fino a 100 put, update, delete e controlli, tutto o niente |
 
 Implementazioni: `MemoryKV` (`@openfatture/storage`, Node e browser: test, sviluppo locale, demo nel browser) e `DynamoKV` (`@openfatture/storage/dynamo`, la tabella conservata `Ledger`). L'archivio SQLite della distribuzione self-host si aggiunge con la PR-52.

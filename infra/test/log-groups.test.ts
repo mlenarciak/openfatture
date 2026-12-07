@@ -21,7 +21,7 @@ const site = siteFixture('log-groups-web');
 /** The dev stage, synthesized from plain context (it has no deploy profile and no SdI TEST stack). */
 function synthDev(mutate?: (stacks: ReturnType<typeof buildOpenfattureApp>) => void) {
   const app = new App({ outdir: tmp('dev-synth'), context: { stage: 'dev' } });
-  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: inlineApi(), opsCode: inlineApi() });
+  const stacks = buildOpenfattureApp(app, { account: '111111111111', region: 'eu-south-1' }, { ...site, apiCode: inlineApi(), opsCode: inlineApi(), eventsCode: inlineApi() });
   mutate?.(stacks);
   return Object.fromEntries(app.synth().stacks.map(stack => [stack.stackName, stack.template as Template]));
 }
