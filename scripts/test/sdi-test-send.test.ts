@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { mediaType, parseMime } from '../../apps/sdi-gateway/src/mime.js';
 import { readInbox, type S3Reader } from '../sdi-test/inbox.js';
 import { DAILY_LIMIT, Journal } from '../sdi-test/journal.js';
-import { buildScenario, checkRecipient } from '../sdi-test/scenarios.js';
+import { buildScenario, checkRecipient, RULES_HORIZON } from '../sdi-test/scenarios.js';
 import { buildRiceviFile, hasLateProcessingInstruction, isXsdDateTime, parseRiceviFileResponse, RICEVI_FILE_ACTION, TYPES_NS } from '../sdi-test/soap.js';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -32,7 +32,8 @@ test('the request follows the pinned SdIRiceviFile WSDL and XSD', () => {
   assert.equal(inline.headers['Content-Type'], 'text/xml; charset=UTF-8');
   assert.ok(inline.envelope.includes(`<File>${file.toString('base64')}</File>`));
   assert.throws(() => buildRiceviFile('IT18689351007_abcde.xml', Buffer.alloc(0)), /EI01/);
-  assert.throws(() => buildRiceviFile('IT18689351007_abcde.xml', Buffer.alloc(5 * 1024 * 1024 + 1)), /5 MB/);
+  assert.throws(() => buildRiceviFile('IT18689351007_abcde.xml', Buffer.alloc(5_000_001)), /5 MB \(5,000,000 bytes\)/);
+  assert.doesNotThrow(() => buildRiceviFile('IT18689351007_abcde.xml', Buffer.alloc(5_000_000, 32), 'inline'));
   assert.throws(() => buildRiceviFile('../etc.xml', file), /nomeFile_Type/);
   assert.throws(() => buildRiceviFile('IT18689351007_abcde.xml', Buffer.from(`x--MIMEBoundary_${'ab'.repeat(24)}`), 'mtom', 'ab'.repeat(24)), /collides/);
 });
@@ -54,6 +55,9 @@ test('reads rispostaSdIRiceviFile and faults, plain or MTOM, and refuses anythin
   for (const bad of ['2026-13-07T10:00:00Z', '2026-02-29T10:00:00Z', '2026-12-07T24:00:00Z', '2026-12-07T10:60:00Z', '2026-12-07T10:00:00+15:00']) assert.equal(isXsdDateTime(bad), false, bad);
   // A processing instruction would hide what follows it from the tree reader (an EI02 read as accepted): refused.
   assert.equal(hasLateProcessingInstruction(Buffer.from('<?xml version="1.0"?><a/>')), false);
+  // A prolog PI is a sibling of the root (the reader is not affected); inside the root it is refused.
+  assert.equal(hasLateProcessingInstruction(Buffer.from('<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="fatturaPA_v1.2.1.xsl"?><!-- <b> --><a/>')), false);
+  assert.equal(hasLateProcessingInstruction(Buffer.from('<?xml version="1.0"?><a><b>1</b><?pi x?><c/></a>')), true);
   assert.equal(hasLateProcessingInstruction(Buffer.from('\ufeff<?xml version="1.0"?><a><?pi x?></a>', 'utf16le')), true);
   for (const [contentType, body] of [
     ['text/html', good], ['text/xml', ''], ['text/xml', good.replace(TYPES_NS, 'urn:other')], ['text/xml', good.replace('</DataOraRicezione>', '</DataOraRicezione><Errore>EI09</Errore>')],
@@ -109,12 +113,20 @@ test('scenarios come from the real engine with the verdict each test needs', asy
   assert.equal(wst02.report.valid, true);
   assert.equal(wst02.syntheticCustomer, true);
   assert.equal(await checkRecipient(wst02.xml), 'RNOLNNR');
-  // The owner's cessionario: a real partita IVA (here the repository's example number, not synthetic) and an optional name.
+  // The owner's cessionario: a checksum-valid, non-synthetic number (the repository's example, not a registered one) and an optional name.
   const named = await buildScenario('wst02', { ...options, customerVat: '12345678903', customerName: 'Società di prova à S.p.A.' });
   assert.equal(named.syntheticCustomer, false);
+  assert.equal(named.customerName, 'Società di prova à S.p.A.');
   assert.ok(named.xml.toString().includes('<IdCodice>12345678903</IdCodice>') && named.xml.toString().includes('<Denominazione>Società di prova à S.p.A.</Denominazione>'));
+  // FatturaPA text is Latin-1: the name is adapted, and the file says so.
+  assert.equal((await buildScenario('wst02', { ...options, customerVat: '12345678903', customerName: 'Società “Prova” – Ž S.r.l.' })).customerName, 'Società "Prova" - Z S.r.l.');
   await assert.rejects(buildScenario('wst02', { ...options, customerVat: '12345678904' }), /--customer-vat is not a valid/);
   await assert.rejects(buildScenario('wst02', { ...options, customerVat: '12345678903', customerName: 'x'.repeat(81) }), /--customer-name/);
+  await assert.rejects(buildScenario('wst04', { ...options, customerVat: '18689351007' }), /own partita IVA.*00471/);
+  // Past the rule packs' horizon the refusal names it.
+  assert.equal(RULES_HORIZON, '2027-12-31');
+  await assert.rejects(buildScenario('wst01', { ...options, today: '2027-12-30' }), /dated 2028-01-01, after 2027-12-31/);
+  assert.equal((await buildScenario('wst02', { ...options, today: '2028-01-01' })).date, '2027-12-31');
   const wst04 = await buildScenario('wst04', options);
   assert.equal(wst04.recipient, 'XS00001');
   assert.equal(wst04.report.valid, true);
@@ -170,6 +182,27 @@ test('the CLI dry run sends nothing, and every refusal comes before a socket or 
   const pec = cli(['--file', path.join(dir, 'pec.xml'), '--journal', journal]);
   assert.equal(pec.status, 2);
   assert.match(pec.stderr, /PECDestinatario/);
+  // A processing instruction inside the root could hide a PEC from the reader (#35): refused even with --allow-invalid.
+  writeFileSync(path.join(dir, 'pi.xml'), draft.replace('<CodiceDestinatario>0000000</CodiceDestinatario>', '<CodiceDestinatario>SOPMOOS</CodiceDestinatario><?x?><PECDestinatario>terzi@example.invalid</PECDestinatario>'));
+  const pi = cli(['--file', path.join(dir, 'pi.xml'), '--allow-invalid', '--journal', journal]);
+  assert.equal(pi.status, 2);
+  assert.match(pi.stderr, /processing instruction inside its root/);
+  // A prolog stylesheet PI is harmless; --out creates a private directory and 0600 files, and never overwrites one.
+  const prolog = path.join(dir, 'prolog.xml');
+  writeFileSync(prolog, draft.replace('<CodiceDestinatario>0000000</CodiceDestinatario>', '<CodiceDestinatario>SOPMOOS</CodiceDestinatario>').replace('?>\n', '?>\n<?xml-stylesheet type="text/xsl" href="fatturaPA_v1.2.1.xsl"?>\n'));
+  const out = path.join(dir, 'out', 'nested');
+  const outArgs = ['--file', prolog, '--allow-invalid', '--name', 'IT18689351007_out01.xml', '--out', out, '--journal', journal];
+  const written = cli(outArgs);
+  assert.equal(written.status, 0, written.stderr);
+  for (const name of ['IT18689351007_out01.xml', 'IT18689351007_out01.xml.envelope.xml', 'IT18689351007_out01.xml.call.json']) assert.equal(statSync(path.join(out, name)).mode & 0o777, 0o600, name);
+  assert.equal(statSync(out).mode & 0o777, 0o700);
+  const again = cli(outArgs);
+  assert.equal(again.status, 2);
+  assert.match(again.stderr, /already exists in --out/);
+  const shared = path.join(dir, 'shared-out'); mkdirSync(shared); chmodSync(shared, 0o777);
+  const sharedOut = cli([...outArgs.slice(0, -4), '--out', shared, '--journal', journal]);
+  assert.equal(sharedOut.status, 2);
+  assert.match(sharedOut.stderr, /--out directory must be .*chmod 700/);
 });
 
 test('the inbox lists completed deliveries from their manifests, with the receipt details', async () => {

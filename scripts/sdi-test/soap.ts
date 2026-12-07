@@ -13,11 +13,14 @@ export const SOAP_NS = 'http://schemas.xmlsoap.org/soap/envelope/';
 export const TYPES_NS = 'http://www.fatturapa.gov.it/sdi/ws/trasmissione/v1.0/types';
 export const XOP_NS = 'http://www.w3.org/2004/08/xop/include';
 export const RICEVI_FILE_ACTION = 'http://www.fatturapa.it/SdIRiceviFile/RiceviFile';
-export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** Spec 1.8.4 §3.1.2: at most "5 megabyte" per file; read as 5,000,000 bytes, the stricter reading. */
+export const MAX_FILE_BYTES = 5_000_000;
 export const MAX_RESPONSE_BYTES = 1024 * 1024;
 /** `nomeFile_Type` of TrasmissioneTypes_v1.0.xsd. */
 export const NOME_FILE = /^[a-zA-Z0-9_.]{9,50}$/;
 export const ERRORI = Object.freeze({ EI01: 'file vuoto', EI02: 'servizio non disponibile', EI03: 'utente non abilitato' } as const);
+/** Replaces C0/C1 control characters (terminal escapes) in text that came from elsewhere before it is printed or journaled. */
+export const printable = (value: string) => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '?');
 
 export type Encoding = 'mtom' | 'inline';
 export interface RiceviFileRequest {
@@ -35,7 +38,7 @@ const envelopeOf = (fileName: string, file: string) => `<?xml version="1.0" enco
 export function buildRiceviFile(fileName: string, file: Uint8Array, encoding: Encoding = 'mtom', token = hex(24)): RiceviFileRequest {
   if (!NOME_FILE.test(fileName)) throw new Error('NomeFile does not match nomeFile_Type');
   if (file.byteLength === 0) throw new Error('The file is empty (SdI would answer EI01)');
-  if (file.byteLength > MAX_FILE_BYTES) throw new Error('The file exceeds the 5 MB SdI limit');
+  if (file.byteLength > MAX_FILE_BYTES) throw new Error('The file exceeds the SdI limit of 5 MB (5,000,000 bytes)');
   const soapAction = `"${RICEVI_FILE_ACTION}"`;
   if (encoding === 'inline') {
     const envelope = envelopeOf(fileName, Buffer.from(file).toString('base64'));
@@ -87,15 +90,16 @@ const fail = (reason: string): never => { throw new Error(`Unexpected SdI respon
 const leaf = (node: Node | undefined, name: string): string => (node && node.ns === '' && node.local === name && !node.children.length && !node.attributes ? node.text.trim() : fail(`expected ${name}`));
 
 /**
- * True when XML bytes hold a processing instruction after the XML declaration. The tree reader behind parseXml and
- * validateInvoiceXml stops at one (libxml2-wasm), so such a document would be half read: it is refused instead.
- * Works for UTF-8 and UTF-16 (NULs dropped); a `<?` inside a comment or CDATA is refused too (fail closed).
+ * True when XML bytes hold a processing instruction after the root element's start tag. The tree reader behind
+ * parseXml and validateInvoiceXml stops at one (libxml2-wasm, issue #35), so such a document would be half read: it
+ * is refused instead. A prolog PI (`<?xml-stylesheet …?>`) is a sibling of the root and harmless. Works for UTF-8 and
+ * UTF-16/UCS-4 (NULs dropped); anything that looks like a start tag earlier (in a prolog comment) only widens the
+ * search (fail closed), and a `<?` inside a comment or CDATA in the body is refused too.
  */
 export function hasLateProcessingInstruction(bytes: Uint8Array): boolean {
   const text = Buffer.from(bytes).toString('latin1').replaceAll('\u0000', '');
-  const start = text.slice(Math.max(0, text.indexOf('<')));
-  const declaration = /^<\?xml\s[^?]*\?>/.exec(start);
-  return start.slice(declaration?.[0].length ?? 0).includes('<?');
+  const root = /<[A-Za-z_:\u0080-\u00ff]/.exec(text);
+  return root !== null && text.includes('<?', root.index);
 }
 
 const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];

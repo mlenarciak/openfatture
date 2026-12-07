@@ -31,11 +31,13 @@ function checkFile(stat: Stats): void {
   if (!stat.isFile()) throw new Error('The journal must be a regular file (not a link)');
   if (stat.mode & 0o077 || !mine(stat)) throw new Error('The journal must be yours and not readable by group or others (chmod 600)');
 }
-function checkDirectory(directory: string): void {
+/** A real directory of the caller's that nobody else can write (a missing one passes: it is created 0700). */
+export function assertPrivateDirectory(directory: string, label: string): void {
   let stat;
-  try { stat = lstatSync(directory); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw new Error('Cannot read the journal directory'); }
-  if (!stat.isDirectory() || stat.mode & 0o022 || !mine(stat)) throw new Error('The journal directory must be a real directory of yours, writable by you only (chmod 700)');
+  try { stat = lstatSync(directory); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw new Error(`Cannot read the ${label} directory`); }
+  if (!stat.isDirectory() || stat.mode & 0o022 || !mine(stat)) throw new Error(`The ${label} directory must be a real directory of yours, writable by you only (chmod 700)`);
 }
+const checkDirectory = (directory: string) => assertPrivateDirectory(directory, 'journal');
 
 export class Journal {
   private constructor(readonly file: string) {}

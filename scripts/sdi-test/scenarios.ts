@@ -11,6 +11,7 @@
  */
 import { addDays, companyFiscalProfileSchema, createSyntheticIdentifiers, derive, isSyntheticPartitaIva, IT_RULE_PACKS, partySchema, todayInRome, type CivilDate } from '@openfatture/domain';
 import { parseXml, renderInvoice, validateInvoiceXml, type ValidationReport, type XmlElement } from '@openfatture/fatturapa';
+import { hasLateProcessingInstruction } from './soap.js';
 
 /** IdTrasmittente and the file-name prefix: DLT Viaggi S.r.l.'s own codice fiscale. */
 export const TRANSMITTER = Object.freeze({ country: 'IT', id: '18689351007' });
@@ -49,6 +50,8 @@ export interface ScenarioFile {
   readonly report: ValidationReport;
   /** The cessionario's P.IVA is synthetic: never registered, so SdI TEST rejects the file with 00305. */
   readonly syntheticCustomer: boolean;
+  /** The cessionario's denomination as written in the file (FatturaPA text: Latin-1, adapted). */
+  readonly customerName: string;
 }
 
 /** Validates a file as SdI would on `today` (XSD 1.2.3 and 1.2.4, L0-L2), with the journal as the 00002 registry. */
@@ -61,9 +64,11 @@ const find = (node: XmlElement, name: string): XmlElement[] => [...(local(node) 
 
 /**
  * The recipient of a prepared file: exactly one CodiceDestinatario among the channel's test codes (or XS00001) and
- * no PECDestinatario, so a TEST send never reaches a third party's channel or mailbox.
+ * no PECDestinatario, so a TEST send never reaches a third party's channel or mailbox. A processing instruction inside
+ * the root is refused first, whatever `--allow-invalid` says: the tree reader stops at one (#35) and could miss a PEC.
  */
 export async function checkRecipient(xml: Uint8Array): Promise<string> {
+  if (hasLateProcessingInstruction(xml)) throw new Error('Refused: the file holds a processing instruction inside its root element, which the local reader cannot see past (issue #35)');
   let root: XmlElement;
   try { root = await parseXml(xml); } catch { throw new Error('Refused: the file is not well-formed XML'); }
   const codes = find(root, 'CodiceDestinatario').map(node => (node.text ?? '').trim());
@@ -74,6 +79,8 @@ export async function checkRecipient(xml: Uint8Array): Promise<string> {
 
 /** The cessionario's denomination when the operator names none (SdI checks the partita IVA, 00305, not the name). */
 export const DEFAULT_CUSTOMER_NAME = 'Cliente di prova S.r.l.';
+/** The last day the Italian rule packs cover: derive() refuses later invoice dates. */
+export const RULES_HORIZON = IT_RULE_PACKS.map(pack => pack.covers.to).sort().at(-1)!;
 
 /**
  * Builds and gates one scenario file. `progressivo` (the 5 characters of the file name) makes the invoice number
@@ -94,13 +101,15 @@ export async function buildScenario(scenario: ScenarioId, options: { fileName: s
   if (!parsed.success) {
     const fields = new Set(parsed.error.issues.map(issue => String(issue.path[0])));
     if (fields.has('vat_number')) throw new Error('Refused: --customer-vat is not a valid Italian partita IVA (11 digits, no IT prefix)');
-    if (fields.has('name')) throw new Error('Refused: --customer-name must be 1 to 80 Latin-1 characters');
+    if (fields.has('name')) throw new Error('Refused: --customer-name must be 1 to 80 characters once adapted to FatturaPA text (Latin-1)');
     throw new Error(`Refused: the cessionario is not valid: ${JSON.stringify([...fields])}`);
   }
   const customer = parsed.data;
+  if (customer.type === 'it_business' && customer.vat_number === TRANSMITTER.id) throw new Error('Refused: --customer-vat is DLT Viaggi\'s own partita IVA; for a TD01 the cessionario cannot be the cedente (00471)');
   // Valid files are dated yesterday: a workstation clock ahead of SdI's near midnight can never turn them into 00403.
   // WST01 is dated two days ahead: in the future whatever the skew, and inside the rule packs' horizon for longer.
   const date = scenario === 'wst01' ? addDays(today, 2) : addDays(today, -1);
+  if (date > RULES_HORIZON) throw new Error(`Refused: the ${scenario} invoice would be dated ${date}, after ${RULES_HORIZON}, the last day the Italian rule packs (IT_RULE_PACKS) cover; extend them first`);
   // Unique with the file name (no 00404 duplicate), and always with a digit, as Numero needs (00425).
   const number = `TEST-${options.progressivo}-${date.slice(0, 4)}`;
   const derived = derive({
@@ -118,5 +127,7 @@ export async function buildScenario(scenario: ScenarioId, options: { fileName: s
   const codes = report.issues.map(issue => issue.code);
   const gate = scenario === 'wst01' ? report.schemas.every(result => result.valid) && codes.join() === '00403' : report.valid;
   if (!gate) throw new Error(`validateInvoiceXml() verdict is not the ${scenario} one: ${JSON.stringify(codes)}`);
-  return { scenario, xml, recipient, number, date, report, syntheticCustomer: isSyntheticPartitaIva(vatNumber) };
+  const cessionario = find(await parseXml(xml), 'CessionarioCommittente')[0];
+  const customerName = (cessionario && find(cessionario, 'Denominazione')[0]?.text) ?? '';
+  return { scenario, xml, recipient, number, date, report, syntheticCustomer: isSyntheticPartitaIva(vatNumber), customerName };
 }

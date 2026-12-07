@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { X509Certificate } from 'node:crypto';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ function leaf(id: string, issuer: string, subject: string, extensions: string) {
 }
 const server = (id: string, issuer: string, host: string) => leaf(id, issuer, `/CN=${host}`, `subjectAltName=DNS:${host}\nextendedKeyUsage=serverAuth\n`);
 
-type Mode = 'ok' | 'ei02' | 'fault' | 'forbidden' | 'hang' | 'big' | 'odd';
+type Mode = 'ok' | 'ei02' | 'fault' | 'forbidden' | 'hang' | 'big' | 'odd' | 'escapes';
 let mode: Mode = 'ok';
 const seen: Array<{ cn: string; protocol: string; headers: Record<string, string | string[] | undefined>; path: string; body: Buffer }> = [];
 const servers: Server[] = [];
@@ -46,6 +46,7 @@ async function listen(id: string, options: { minVersion?: 'TLSv1' | 'TLSv1.3'; m
       if (mode === 'odd') { response.writeHead(502, { 'content-type': 'text/xml' }).end(fixture('sdi-ricevi-file-risposta.xml')); return; }
       if (mode === 'big') { response.writeHead(200, { 'content-type': 'text/xml' }).end(Buffer.alloc(1024 * 1024 + 1, 32)); return; }
       if (mode === 'fault') { response.writeHead(500, { 'content-type': 'text/xml; charset=UTF-8' }).end(fixture('sdi-ricevi-file-fault.xml')); return; }
+      if (mode === 'escapes') { response.writeHead(500, { 'content-type': 'text/xml; charset=UTF-8' }).end(fixture('sdi-ricevi-file-fault.xml').toString().replace('Synthetic', 'ok\u009b2J\u009b31mFORGED')); return; }
       if (mode === 'ei02') { response.writeHead(200, { 'content-type': 'text/xml; charset=UTF-8' }).end(fixture('sdi-ricevi-file-risposta-ei02.xml')); return; }
       // SdI answers through Axis2: MTOM even without attachments.
       const root = `<0.${AXIS2.slice(13)}@apache.org>`;
@@ -110,7 +111,9 @@ test('classifies EI02, SOAP faults, HTTP errors and oversized answers; nothing i
   mode = 'fault'; assert.deepEqual(await send(ports.server!).then(result => [result.outcome, result.http_status, result.fault]), ['fault', 500, 'soapenv:Server: Synthetic fault for tests']);
   mode = 'forbidden'; assert.deepEqual(await send(ports.server!).then(result => [result.outcome, result.http_status]), ['http_error', 403]);
   mode = 'big'; assert.equal((await send(ports.server!)).outcome, 'unknown');
-  assert.equal(seen.length, 5);
+  // Server text reaches the terminal and the journal without control characters (no terminal escapes).
+  mode = 'escapes'; assert.equal((await send(ports.server!)).fault, 'soapenv:Server: ok?2J?31mFORGED fault for tests');
+  assert.equal(seen.length, 6);
 });
 
 test('an unanswered call is unknown, never retried', async () => {
@@ -144,14 +147,25 @@ test('loads the client identity only from a private key file that matches the ex
   try { assert.throws(() => loadClientTls(paths, expected()), /chmod 600/); } finally { chmodSync(file('client.key'), 0o600); }
   assert.throws(() => loadClientTls({ ...paths, ca: file('missing.pem') }, expected()), error => !String(error).includes(dir));
   assert.throws(() => loadClientTls({ ...paths, key: dir }, expected()), /regular file/);
+  // A FIFO never blocks the run: it is not a regular file.
+  execFileSync('mkfifo', [file('key.fifo')]);
+  assert.throws(() => loadClientTls({ ...paths, key: file('key.fifo') }, expected()), /regular file/);
 });
 
-test('trusts exactly one server CA, the pinned caentrate.pem, never a bundle or a leaf', () => {
+test('trusts exactly one server CA, the pinned caentrate.cer, never a bundle or a leaf', () => {
   const paths = { cert: file('client.pem'), key: file('client.key'), ca: file('ca.pem') };
   assert.equal(TEST_SERVER_CA_SHA256, 'b2657d27fb5bb14c4eb3b550d58ae7d9833cdc0858fa4701feb5c49c5f8e6f66');
-  assert.throws(() => loadClientTls(paths, { commonName: 'SDI-12345678901' }), /caentrate\.pem/);
+  assert.throws(() => loadClientTls(paths, { commonName: 'SDI-12345678901' }), /caentrate\.cer/);
   writeFileSync(file('bundle.pem'), Buffer.concat([readFileSync(file('ca.pem')), readFileSync(file('rogue.pem'))]));
   assert.throws(() => loadClientTls({ ...paths, ca: file('bundle.pem') }, expected()), /exactly one certificate/);
+  // Other armours and DER concatenations are bundles too.
+  writeFileSync(file('bundle-x509.pem'), Buffer.concat([readFileSync(file('ca.pem')), Buffer.from(readFileSync(file('rogue.pem'), 'latin1').replaceAll('CERTIFICATE', 'X509 CERTIFICATE'), 'latin1')]));
+  assert.throws(() => loadClientTls({ ...paths, ca: file('bundle-x509.pem') }, expected()), /exactly one certificate/);
+  const der = (id: string) => new X509Certificate(readFileSync(file(`${id}.pem`))).raw;
+  writeFileSync(file('bundle.der'), Buffer.concat([der('ca'), der('rogue')]));
+  assert.throws(() => loadClientTls({ ...paths, ca: file('bundle.der') }, expected()), /exactly one certificate/);
+  writeFileSync(file('ca.der'), der('ca'));
+  assert.doesNotThrow(() => loadClientTls({ ...paths, ca: file('ca.der') }, expected()));
   const leafSha = new X509Certificate(readFileSync(file('server.pem'))).fingerprint256.replaceAll(':', '').toLowerCase();
   assert.throws(() => loadClientTls({ ...paths, ca: file('server.pem') }, { ...expected(), caSha256: leafSha }), /self-signed CA/);
   assert.throws(() => loadClientTls({ ...paths, cert: file('bundle.pem') }, expected()), /exactly one certificate/);
@@ -161,11 +175,16 @@ test('refuses a Node environment that could weaken or reroute TLS, and any non-l
   assert.doesNotThrow(() => assertTlsEnvironment({}, []));
   // The test runner passes Node's defaults, --tls-cipher-list among them: harmless, ciphers are explicit.
   assert.doesNotThrow(() => assertTlsEnvironment({}, process.execArgv));
-  for (const env of [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, { NODE_OPTIONS: '--import tsx --tls-keylog=/tmp/k' }, { OPENSSL_CONF: '/tmp/x.cnf' }, { NODE_USE_ENV_PROXY: '1' }, { SSLKEYLOGFILE: '/tmp/k' }]) {
+  for (const env of [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, { NODE_OPTIONS: '--import tsx --tls-keylog=/tmp/k' }, { NODE_OPTIONS: '--tls_keylog=/tmp/k' }, { NODE_OPTIONS: '"--openssl_config=/tmp/x.cnf"' }, { OPENSSL_CONF: '/tmp/x.cnf' }, { NODE_USE_ENV_PROXY: '1' }, { SSLKEYLOGFILE: '/tmp/k' }]) {
     assert.throws(() => assertTlsEnvironment(env, []), /Refused/, JSON.stringify(env));
   }
-  for (const flag of ['--tls-keylog=/tmp/k', '--use-env-proxy', '--openssl-config=/tmp/x.cnf', '--openssl-legacy-provider', '--insecure-http-parser']) assert.throws(() => assertTlsEnvironment({}, [flag]), /Refused/, flag);
+  // Node reads `_` as `-` in option names; a config file or an inspector is refused too.
+  for (const flag of ['--tls-keylog=/tmp/k', '--use-env-proxy', '--use_env_proxy', '--openssl-config=/tmp/x.cnf', '--openssl-legacy-provider', '--insecure-http-parser', '--insecure_http_parser', '--experimental-config-file=node.config.json', '--inspect', '--inspect-brk=0']) assert.throws(() => assertTlsEnvironment({}, [flag]), /Refused/, flag);
+  // An active key log is caught in the process itself, however it was set (here a flag the list check does not see).
+  const probe = spawnSync(process.execPath, ['--import', 'tsx', '--tls-keylog=/dev/null', '--input-type=module', '-e', `import { assertTlsEnvironment } from ${JSON.stringify(new URL('../sdi-test/transport.ts', import.meta.url).href)}; try { assertTlsEnvironment({}, []); console.log('allowed'); } catch (error) { console.log(error.message); }`], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, NODE_OPTIONS: '' } });
+  assert.match(probe.stdout, /a TLS key log is active/, probe.stderr);
   assert.throws(() => postSoap(testEndpoint(), tls, call(), { dial: { host: '10.0.0.1' as '127.0.0.1', port: 443 } }), /loopback/);
+  await assert.rejects(transmit(testEndpoint(), tls, call(), { dial: { host: '10.0.0.1' as '127.0.0.1', port: 443 } }), /loopback/);
 });
 
 test('refuses production SdI and every endpoint outside the TEST allowlist before any socket opens', async () => {

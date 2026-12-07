@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { parseXml, type XmlElement } from '@openfatture/fatturapa';
+import { printable } from './soap.js';
 
 export const INBOX = Object.freeze({ bucket: 'openfatture-prod-sditest-inboxa8e05dc3-ibbvxzjmzzqn', prefix: 'test/dlt-viaggi/', region: 'eu-south-1' });
 /** What each stored operation is, in the portal's words, and the mandatory test it evidences. */
@@ -43,8 +44,6 @@ const local = (node: XmlElement) => node.name.slice(node.name.indexOf(':') + 1);
 /** Receipt text reaches a terminal: only nomeFile_Type names and short alphanumeric codes are shown as received. */
 const nomeFile = (value: string | undefined) => (value === undefined ? undefined : /^[A-Za-z0-9_.]{9,50}$/.test(value.trim()) ? value.trim() : '(invalid name)');
 const codice = (value: string | undefined) => (value !== undefined && /^[0-9A-Za-z]{1,10}$/.test(value.trim()) ? value.trim() : '(invalid code)');
-/** Drops C0/C1 controls (terminal escapes) from any other printed field. */
-export const printable = (value: string) => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '?');
 const all = (node: XmlElement, name: string): XmlElement[] => [...(local(node) === name ? [node] : []), ...(node.children ?? []).flatMap(child => all(child, name))];
 
 /** Lists completed deliveries (newest first) and counts the incomplete ones (stored parts, no manifest, never acknowledged). */
