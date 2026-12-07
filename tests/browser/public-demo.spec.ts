@@ -112,28 +112,7 @@ test('anonymous demo works without API traffic, survives reload, isolates visito
   expect(errors).toEqual([]);
 });
 
-test('Cognito entry uses PKCE, callback shows unassigned access, and bad callbacks recover', async ({ page }) => {
-  await publicConfig(page);
-  let authorize: URL | undefined;
-  await page.route('https://identity.openfatture.invalid/oauth2/authorize?**', async route => {
-    authorize = new URL(route.request().url());
-    await route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><title>Identity test</title><h1>Identity test</h1></html>' });
-  });
-  await page.goto('/login');
-  await page.getByRole('button', { name: 'Continua con il tuo account' }).click();
-  await expect(page.getByRole('heading', { name: 'Identity test' })).toBeVisible();
-  expect(authorize?.searchParams.get('code_challenge_method')).toBe('S256');
-  expect(authorize?.searchParams.get('redirect_uri')).toBe(config.auth.redirectUri);
-  const state = authorize!.searchParams.get('state');
-  await page.route('https://identity.openfatture.invalid/oauth2/token', route => route.fulfill({ json: { access_token: 'test-browser-only-token', expires_in: 900 }, headers: { 'Access-Control-Allow-Origin': '*' } }));
-  await page.route('https://api.openfatture.invalid/api/companies', route => route.fulfill({ json: [], headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } }));
-  await page.goto(`/auth/callback?code=test-code&state=${state}`);
-  await expect(page.getByText('Il tuo account è pronto. Manca il tuo spazio.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Prova la demo' })).toBeVisible();
-  await page.goto('/auth/callback?code=bad-code&state=bad-state');
-  await expect(page.getByRole('link', { name: 'Torna all’accesso' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('Sessione di accesso non trovata');
-});
+// The Cognito sign-in path, with a mocked managed login and the real token handler: session.spec.ts.
 
 test('disabled public demo has no entry and rejects direct navigation', async ({ page }) => {
   await publicConfig(page, false);

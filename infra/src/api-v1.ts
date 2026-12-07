@@ -162,6 +162,15 @@ export const COGNITO_REQUESTS: wafv2.CfnWebACL.StatementProperty = {
   ] },
 };
 
+/**
+ * The pool's token and revocation endpoints (PR-19). Only the session token handler calls them, server to server from
+ * the API's few outbound addresses, which the 100-request pool limit would soon block for every user; nothing can be
+ * guessed there (codes and refresh tokens are long random values). They stay under the 2,000-request limit.
+ */
+export const COGNITO_TOKEN_ENDPOINTS: wafv2.CfnWebACL.StatementProperty = {
+  regexMatchStatement: { regexString: '^/oauth2/token$|^/oauth2/revoke$', fieldToMatch: { uriPath: {} }, textTransformations: SESSION_PATH_TRANSFORMATIONS.map((type, priority) => ({ priority, type })) },
+};
+
 function edgeAcl(scope: Stack, stage: string, webOrigin: string) {
   // No sampled requests: WAF keeps every header of a sample for 3 hours, Authorization included (plan §5.3).
   const visibility = (metricName: string) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: false, metricName: `openfatture-${stage}-edge-${metricName}` });
@@ -193,7 +202,7 @@ function edgeAcl(scope: Stack, stage: string, webOrigin: string) {
       { name: 'fatturapa-per-ip', priority: 3, action: { block: {} }, visibilityConfig: visibility('fatturapa-per-ip'), statement: perIp(EDGE_RATE_LIMITS.fatturapaPerIp, paths('fatturapa')) },
       // `Name` is capitalised: singleHeader is untyped in CDK and passes to CloudFormation as written.
       { name: 'body-too-large', priority: 4, action: tooLarge, visibilityConfig: visibility('body-too-large'), statement: { regexMatchStatement: { regexString: EDGE_BODY_TOO_LARGE_PATTERN, fieldToMatch: { singleHeader: { Name: 'content-length' } }, textTransformations: [{ priority: 0, type: 'NONE' }] } } },
-      { name: 'cognito-per-ip', priority: 5, action: { block: {} }, visibilityConfig: visibility('cognito-per-ip'), statement: perIp(EDGE_RATE_LIMITS.cognitoPerIp, COGNITO_REQUESTS) },
+      { name: 'cognito-per-ip', priority: 5, action: { block: {} }, visibilityConfig: visibility('cognito-per-ip'), statement: perIp(EDGE_RATE_LIMITS.cognitoPerIp, { andStatement: { statements: [COGNITO_REQUESTS, { notStatement: { statement: COGNITO_TOKEN_ENDPOINTS } }] } }) },
     ],
   });
 }

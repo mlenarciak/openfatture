@@ -10,18 +10,17 @@
  * In the public browser demo nothing leaves the page (auth.ts): the app's client refuses to send, with a
  * `demo_offline` problem, before `fetch` runs.
  *
- * The screens still use the legacy `/api` (api.ts); they move to this client with the session token handler (PR-19)
- * and the new flows. Nothing imports it yet, so it adds nothing to the bundle until then.
+ * The screens still use the legacy `/api` (api.ts); they move to this client with the new flows. Nothing imports it
+ * yet, so it adds nothing to the bundle until then. The session token handler (auth.ts) calls `/v1/session*` itself.
  */
 import createClient from 'openapi-fetch';
-import { getConfig } from '../config';
-import { getToken, isPublicDemo } from '../auth';
+import { API_VERSION, getConfig } from '../config';
+import { freshToken, isPublicDemo } from '../auth';
 import { selectedCompany } from '../api';
 import { getLocale, t, type Locale } from '../i18n';
 import type { components, paths } from './v1-schema';
 
-/** The only `/v1` version (openapi.v1.yaml `info.version`); pinned so a new default never changes a response. */
-export const API_VERSION = '2026-12-01';
+export { API_VERSION };
 export type Problem = components['schemas']['Problem'];
 export type V1Client = ReturnType<typeof createClient<paths>>;
 
@@ -71,7 +70,8 @@ export function demoOfflineProblem(): Problem {
 export interface V1ClientOptions {
   /** `config.json` `apiV1BaseUrl`: `https://api.openfatture.com/v1`, or `/v1` on the same origin. */
   baseUrl: string;
-  getToken?: () => string | undefined;
+  /** The session access token; may refresh it first (auth.ts `freshToken`). */
+  getToken?: () => string | undefined | Promise<string | undefined>;
   getLocale?: () => Locale;
   /** The selected company, sent as `OpenFatture-Company` (every session call needs it: plan §2.2, API-08). */
   getCompany?: () => string | undefined;
@@ -85,7 +85,7 @@ export interface V1ClientOptions {
 export function createV1Client(options: V1ClientOptions): V1Client {
   const client = createClient<paths>({ baseUrl: v1Origin(options.baseUrl), ...(options.fetch ? { fetch: options.fetch } : {}) });
   client.use({
-    onRequest({ request }) {
+    async onRequest({ request }) {
       if (options.offline?.()) throw new V1ProblemError(demoOfflineProblem());
       request.headers.set('OpenFatture-Version', API_VERSION);
       if (options.getLocale) request.headers.set('Accept-Language', options.getLocale());
@@ -93,7 +93,7 @@ export function createV1Client(options: V1ClientOptions): V1Client {
       if (company) request.headers.set('OpenFatture-Company', company);
       const mode = options.getMode?.();
       if (mode) request.headers.set('OpenFatture-Mode', mode);
-      const token = options.getToken?.();
+      const token = await options.getToken?.();
       if (token) request.headers.set('Authorization', `Bearer ${token}`);
       return request;
     },
@@ -123,6 +123,6 @@ let shared: V1Client | undefined;
  * workspace's selected company. In the public browser demo it sends nothing (`offline`).
  */
 export function v1(): V1Client {
-  shared ??= createV1Client({ baseUrl: getConfig().apiV1BaseUrl ?? '/v1', getToken, getLocale, getCompany: selectedCompany, offline: isPublicDemo });
+  shared ??= createV1Client({ baseUrl: getConfig().apiV1BaseUrl ?? '/v1', getToken: freshToken, getLocale, getCompany: selectedCompany, offline: isPublicDemo });
   return shared;
 }

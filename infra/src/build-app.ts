@@ -57,7 +57,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
     terminationProtection: stage === 'prod', description: 'Openfatture identity: SES sending identity, DKIM, MAIL FROM, SPF and DMARC; user pool UsersV2, its triggers, app client and managed login',
   }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
-    env, data, identity: identity?.usersV2 && identity.webClientV2 ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2 } : undefined, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
+    env, data, identity: identity?.usersV2 && identity.webClientV2 && pool ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2, domainPrefix: pool.domainPrefix } : undefined, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
     apiCode: overrides.apiCode, opsCode: overrides.opsCode, workerCode: overrides.workerCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,
     terminationProtection: stage === 'prod', description: 'Openfatture web application and protected API',
   });

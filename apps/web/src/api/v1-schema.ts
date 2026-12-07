@@ -101,6 +101,66 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a session from a sign-in code
+         * @description Redeems the authorization code of a PKCE sign-in on managed login. Answers with the access and ID tokens (keep them in memory) and sets the refresh token in the `__Host-of_rt` cookie: encrypted, HttpOnly, Secure, SameSite=Strict, host-only on the API host, for the 30 days of the sign-in. Browser-only: the request must come from the web app's origin (`Origin: https://openfatture.com`) and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before anything else. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         */
+        post: operations["createSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/session/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End the session
+         * @description Revokes the session's refresh token at Cognito (and the access tokens issued from it) and deletes the cookie. Answers 204 also when there is no session. Browser-only: the request must come from the web app's origin (`Origin: https://openfatture.com`) and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before anything else. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         */
+        post: operations["deleteSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/session/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get new tokens for the session
+         * @description Exchanges the session cookie for new access and ID tokens, and rotates the refresh token in the cookie. Without a session, or once it expired, was revoked or its token was already rotated out, the answer is `401 session_expired` and the cookie is deleted; a rotated-out token is also revoked. Browser-only: the request must come from the web app's origin (`Origin: https://openfatture.com`) and carry `OpenFatture-CSRF: 1`, or it gets `403 csrf_check_failed` before anything else. CORS with credentials is allowed for that origin on `/v1/session*` only.
+         */
+        post: operations["refreshSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 };
 export type webhooks = Record<string, never>;
 export type components = {
@@ -1274,6 +1334,28 @@ export type components = {
             /** @constant */
             object: "list";
         };
+        /**
+         * @description The tokens of a browser session. The refresh token never leaves the API: it stays in the `__Host-of_rt` cookie.
+         * @example {
+         *       "object": "session",
+         *       "access_token": "eyJraWQiOiJleGFtcGxlIn0.eyJzdWIiOiJleGFtcGxlIn0.c2lnbmF0dXJl",
+         *       "id_token": "eyJraWQiOiJleGFtcGxlIn0.eyJlbWFpbCI6ImV4YW1wbGUifQ.c2lnbmF0dXJl",
+         *       "token_type": "Bearer",
+         *       "expires_in": 900
+         *     }
+         */
+        Session: {
+            /** @description The access token (JWT) for `Authorization: Bearer`. Keep it in memory only. */
+            access_token: string;
+            /** @description Seconds until both tokens expire (15 minutes); refresh shortly before. */
+            expires_in: number;
+            /** @description The OpenID Connect ID token (JWT) of the signed-in user. Keep it in memory only. */
+            id_token: string;
+            /** @constant */
+            object: "session";
+            /** @constant */
+            token_type: "Bearer";
+        };
     };
     responses: never;
     parameters: {
@@ -1591,6 +1673,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RulePackList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Required. A header a cross-site form cannot send. */
+                "openfatture-csrf": "1";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The `code` of the redirect to `/auth/callback`. */
+                    code: string;
+                    /** @description The PKCE code verifier (RFC 7636) of the authorization request. */
+                    code_verifier: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The session started. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Required. A header a cross-site form cannot send. */
+                "openfatture-csrf": "1";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session ended. */
+            204: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refreshSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Required. A header a cross-site form cannot send. */
+                "openfatture-csrf": "1";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New tokens for the session. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

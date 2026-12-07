@@ -117,7 +117,7 @@ test('the triggers: 5 s, reserved concurrency 3 + 2, DataKey-encrypted logs; onl
   for (const permission of permissions) assert.deepEqual([permission.Properties.Principal, permission.Properties.SourceArn], ['cognito-idp.amazonaws.com', { 'Fn::GetAtt': [POOL, 'Arn'] }]);
 });
 
-test('App: the edge ACL protects UsersV2, /v1 gets the new pool and client, the legacy HTTP API authorizer keeps the legacy pool', () => {
+test('App: the edge ACL protects UsersV2, and the web app, the token handler, /v1 and /api all use UsersV2 and WebClientV2 (PR-19)', () => {
   const app = Template.fromJSON(templates[APP] as Record<string, unknown>);
   const [acl] = Object.keys(app.findResources('AWS::WAFv2::WebACL'));
   app.hasResourceProperties('AWS::WAFv2::WebACLAssociation', { ResourceArn: { 'Fn::ImportValue': `${IDENTITY}:ExportsOutputFnGetAttUsersV2ECFEBCAEArnDBD13541` }, WebACLArn: { 'Fn::GetAtt': [acl, 'Arn'] } });
@@ -127,11 +127,21 @@ test('App: the edge ACL protects UsersV2, /v1 gets the new pool and client, the 
     COGNITO_V2_USER_POOL_ID: { 'Fn::ImportValue': `${IDENTITY}:ExportsOutputRefUsersV2ECFEBCAED42DC0F5` },
     COGNITO_V2_CLIENT_ID: { 'Fn::ImportValue': `${IDENTITY}:ExportsOutputRefWebClientV28C5F4E71978853EA` },
   }) } });
+  app.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({
+    COGNITO_OAUTH_DOMAIN: 'https://openfatture.auth.eu-south-1.amazoncognito.com',
+    COGNITO_OAUTH_CLIENT_ID: { 'Fn::ImportValue': `${IDENTITY}:ExportsOutputRefWebClientV28C5F4E71978853EA` },
+    SESSION_ORIGIN: 'https://openfatture.com', SESSION_REDIRECT_URI: 'https://openfatture.com/auth/callback',
+  }) } });
+  // The login URL is built from the prefix context: App imports nothing new from Identity.
+  assert.equal(identity.toJSON().Outputs.ExportsOutputRefLoginV285AE2E3BD0ACC585, undefined);
   const [authorizer] = Object.values(app.findResources('AWS::ApiGatewayV2::Authorizer'));
-  assert.match(JSON.stringify(authorizer.Properties.JwtConfiguration.Issuer), /ExportsOutputRefUsers0A0EEA89A1309EA5/, 'the legacy pool until PR-57');
-  assert.ok(!JSON.stringify(authorizer).includes('UsersV2'));
-  // config.json keeps the legacy client until PR-19 switches the SPA.
-  assert.ok(!JSON.stringify(app.findResources('Custom::CDKBucketDeployment')).includes('WebClientV2'));
+  assert.deepEqual(authorizer.Properties.JwtConfiguration, {
+    Audience: [{ 'Fn::ImportValue': `${IDENTITY}:ExportsOutputRefWebClientV28C5F4E71978853EA` }],
+    Issuer: { 'Fn::Join': ['', ['https://cognito-idp.eu-south-1.amazonaws.com/', { 'Fn::ImportValue': `${IDENTITY}:ExportsOutputRefUsersV2ECFEBCAED42DC0F5` }]] },
+  }, '/api verifies the pool the web app signs in with');
+  const [deployment] = Object.values(app.findResources('Custom::CDKBucketDeployment')).filter(resource => JSON.stringify(resource).includes('WebClientV2'));
+  assert.ok(deployment, 'config.json carries WebClientV2');
+  assert.ok(!JSON.stringify(deployment).includes('WebClient697086FD'), 'and no longer the legacy client');
 });
 
 test('Data keeps the legacy pool exported even when App stops importing it', () => {

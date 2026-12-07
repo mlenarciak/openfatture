@@ -201,7 +201,8 @@
       "cardDescription": "Continue with the company account linked to your invitation.",
       "continue": "Continue with your account",
       "unavailable": "Sign-in unavailable",
-      "help": "Your temporary password comes with the invitation. You can choose a new one the first time you sign in. To recover your password, use the option on the company sign-in page.",
+      "help": "Sign in with your email and password, or with a one-time code we send you by email. To recover your password, use the option on the sign-in page.",
+      "staySignedIn": "On this device you stay signed in for up to 30 days, even after closing the browser. On a shared computer, sign out when you're done.",
       "noInviteTitle": "No invitation yet?",
       "noInviteDetail": "Ask your administrator to assign you a company, or explore the product with sample data.",
       "setupGuide": "How to set up your workspace"

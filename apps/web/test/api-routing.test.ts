@@ -53,8 +53,10 @@ describe('public demo API routing', () => {
 
   it('ignores a stale demo marker when the public feature is disabled and preserves backend authentication and company selection', async () => {
     sessionStorage.setItem('openfatture.public-demo', 'true');
-    sessionStorage.setItem('openfatture.session', JSON.stringify({ token: 'valid-access-token', expires: Date.now() + 100_000 }));
+    // A signed-in browser: the session cookie gives a 15-minute access token at start-up (auth.ts).
+    vi.stubGlobal('localStorage', memoryStorage()); localStorage.setItem('openfatture.signed-in', '1');
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...runtime, features: { ...runtime.features, publicDemo: false } })));
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ object: 'session', access_token: 'valid-access-token', id_token: 'id', token_type: 'Bearer', expires_in: 900 })));
     const auth = await import('../src/auth'); await auth.loadConfig(); const api = await import('../src/api');
     expect(auth.isPublicDemo()).toBe(false);
     api.selectCompany('company_production');
@@ -64,7 +66,9 @@ describe('public demo API routing', () => {
     expect(url).toBe('https://api.example.invalid/api/documents');
     const headers = new Headers(options.headers); expect(headers.get('Authorization')).toBe('Bearer valid-access-token'); expect(headers.get('X-Company-Id')).toBe('company_production'); expect(headers.get('Idempotency-Key')).toBe('preserved_key_123');
     expect(sessionStorage.getItem('openfatture.browser-demo.v1')).toBeNull();
-    vi.setSystemTime(new Date('2026-11-12T12:05:00.000Z'));
+    // The token expired and the session ended meanwhile: the refresh is refused, and no stale token is sent.
+    vi.setSystemTime(new Date('2026-11-12T12:15:00.000Z'));
+    fetchMock.mockResolvedValueOnce(new Response('{"code":"session_expired"}', { status: 401 }));
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: 'Sign in required' } }), { status: 401 }));
     await expect(api.request('/api/documents')).rejects.toMatchObject({ status: 401 });
     const [, expiredOptions] = fetchMock.mock.calls.at(-1)! as unknown as [string, RequestInit];

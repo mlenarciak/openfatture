@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ArrowUpRight, Building2, ChevronDown, ChevronRight, FileText, LayoutDashboard, LoaderCircle, LogOut, Menu, Settings2, ShieldCheck, UsersRound, Wallet } from 'lucide-react';
 import type { Company, Document as Invoice } from '@openfatture/domain';
 import { toast as notifyToast } from 'sonner';
-import { authenticated, exitDemo, getConfig, isPublicDemo, signOut } from '@/auth';
+import { exitDemo, getConfig, isPublicDemo, signOut, useAuthenticated } from '@/auth';
 import { request, selectCompany } from '@/api';
 import { flag } from '@/flags';
 import { useI18n, type MessageKey } from '@/i18n';
@@ -37,7 +37,7 @@ function Sidebar({ companies, company, onSelect }: { companies: Company[]; compa
     <div className="workspace-selector"><span className="workspace-icon"><Building2 size={19} /></span><div><span className="micro-label">{t('shell.yourSpace')}</span>{flag('multiTenant') && companies.length > 1 ? <NativeSelect aria-label={t('shell.company')} value={company.id} onChange={event => onSelect(event.target.value)}>{companies.map(item => <NativeSelectOption value={item.id} key={item.id}>{item.name}</NativeSelectOption>)}</NativeSelect> : <strong>{company.name}</strong>}</div><ChevronDown size={14} /></div>
     <span className="nav-caption">{t('shell.navCaption')}</span>
     <nav aria-label={t('shell.mainNavigation')}>{navItems.map(({ to, label, icon: Icon }) => <Link key={to} to={to} activeOptions={{ exact: true }} activeProps={{ className: 'nav-link active' }} inactiveProps={{ className: 'nav-link' }}><Icon size={18} strokeWidth={1.6} /><span>{t(label)}</span>{to === '/connections' && <Badge className="nav-new" variant="outline">{t('shell.apiBadge')}</Badge>}</Link>)}</nav>
-    <div className="sidebar-bottom"><div className="channel-note"><span className="channel-note-icon"><ShieldCheck size={20} /></span><strong>{t('shell.controlTitle')}</strong><p>{demo ? t('shell.controlDemo') : t('shell.controlWorkspace')}</p><Link to="/connections">{t('shell.exploreChannels')} <ArrowUpRight size={14} /></Link></div><div className="profile"><span className="avatar">{initials(company.name)}</span><div><strong>{company.name}</strong><span>{demo ? t('shell.profile.browserDemo') : getConfig().auth.mode === 'demo' ? t('shell.profile.localDemo') : t('shell.profile.workspace')}</span></div>{!demo && getConfig().auth.mode === 'cognito' && <Button className="icon-button" aria-label={t('shell.signOut')} onClick={signOut} variant="ghost" size="icon"><LogOut data-icon="inline-start" /></Button>}</div></div>
+    <div className="sidebar-bottom"><div className="channel-note"><span className="channel-note-icon"><ShieldCheck size={20} /></span><strong>{t('shell.controlTitle')}</strong><p>{demo ? t('shell.controlDemo') : t('shell.controlWorkspace')}</p><Link to="/connections">{t('shell.exploreChannels')} <ArrowUpRight size={14} /></Link></div><div className="profile"><span className="avatar">{initials(company.name)}</span><div><strong>{company.name}</strong><span>{demo ? t('shell.profile.browserDemo') : getConfig().auth.mode === 'demo' ? t('shell.profile.localDemo') : t('shell.profile.workspace')}</span></div>{!demo && getConfig().auth.mode === 'cognito' && <Button className="icon-button" aria-label={t('shell.signOut')} onClick={() => void signOut()} variant="ghost" size="icon"><LogOut data-icon="inline-start" /></Button>}</div></div>
   </>;
 }
 
@@ -56,7 +56,8 @@ function DemoBanner() {
 
 export function AppShell() {
   const { t, date } = useI18n();
-  const [signedIn] = useState(authenticated);
+  // Reactive: a session that ends while the workspace is open returns to the public entry (UX-07).
+  const signedIn = useAuthenticated();
   const companies = useQuery({ queryKey: ['companies'], queryFn: () => request<Company[]>('/api/companies'), enabled: signedIn });
   const [companyId, setCompanyId] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);

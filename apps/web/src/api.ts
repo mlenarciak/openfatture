@@ -1,4 +1,4 @@
-import { getConfig, getToken, isPublicDemo } from './auth';
+import { freshToken, getConfig, isPublicDemo } from './auth';
 import { LocalizedError, t, type MessageKey, type MessageParams } from './i18n';
 import { saveBlob } from './lib/download';
 
@@ -83,7 +83,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   }
   const headers = new Headers(options.headers);
   if (options.body) headers.set('Content-Type', 'application/json');
-  const token = getToken();
+  const token = await freshToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (companyId) headers.set('X-Company-Id', companyId);
   const response = await send(path, { ...options, headers });
@@ -104,7 +104,7 @@ export async function downloadXml(id: string) {
     return;
   }
   const headers = new Headers();
-  const token = getToken();
+  const token = await freshToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (companyId) headers.set('X-Company-Id', companyId);
   const response = await send(`/api/documents/${id}/xml`, { headers });

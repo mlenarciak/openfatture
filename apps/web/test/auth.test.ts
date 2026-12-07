@@ -7,31 +7,43 @@ function memoryStorage(): Storage {
   return { get length() { return data.size; }, clear: () => data.clear(), getItem: key => data.get(key) ?? null, key: index => [...data.keys()][index] ?? null, removeItem: key => { data.delete(key); }, setItem: (key, value) => { data.set(key, String(value)); } };
 }
 const runtime = {
-  apiBaseUrl: 'https://api.example.invalid', features: { publicDemo: true, multiTenant: true },
+  apiBaseUrl: 'https://api.example.invalid', apiV1BaseUrl: 'https://api.example.invalid/v1', features: { publicDemo: true, multiTenant: true },
   auth: { mode: 'cognito', domain: 'https://login.example.invalid', clientId: 'public-client', redirectUri: 'https://openfatture.example/auth/callback', logoutUri: 'https://openfatture.example/' },
 };
+const HINT = 'openfatture.signed-in';
+const session = (access: string, expiresIn = 900) => new Response(JSON.stringify({ object: 'session', access_token: access, id_token: `id-${access}`, token_type: 'Bearer', expires_in: expiresIn }), { status: 200 });
+const problem = (status: number, code: string) => new Response(JSON.stringify({ code, status }), { status, headers: { 'Content-Type': 'application/problem+json' } });
 let storage: Storage;
+let local: Storage;
 let locationMock: { pathname: string; search: string; hostname: string; assign: ReturnType<typeof vi.fn> };
 let fetchMock: ReturnType<typeof vi.fn>;
+let page: EventTarget;
+/** Session-route calls: path and init. */
+const sessionCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/v1/session')) as unknown as [string, RequestInit][];
 beforeEach(async () => {
   vi.resetModules();
   await useItalian();
   storage = memoryStorage();
+  local = memoryStorage();
+  page = new EventTarget();
   locationMock = { pathname: '/', search: '', hostname: 'openfatture.example', assign: vi.fn() };
-  fetchMock = vi.fn(async () => new Response(JSON.stringify(runtime), { status: 200 }));
+  fetchMock = vi.fn(async (url: string) => String(url) === '/config.json' ? new Response(JSON.stringify(runtime), { status: 200 }) : problem(401, 'session_expired'));
   vi.stubGlobal('sessionStorage', storage);
+  vi.stubGlobal('localStorage', local);
+  vi.stubGlobal('window', page);
   vi.stubGlobal('location', locationMock);
   vi.stubGlobal('history', { replaceState: vi.fn() });
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('fetch', fetchMock);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('public entry and isolated demo session', () => {
-  it('shows public entry without a token and explicitly enters a browser demo on a public host', async () => {
+  it('shows public entry without a session, never asks the API for one, and explicitly enters a browser demo', async () => {
     const auth = await import('../src/auth');
     await auth.loadConfig();
     expect(auth.authenticated()).toBe(false);
+    expect(sessionCalls()).toEqual([]);
     auth.startDemo();
     expect(locationMock.assign).toHaveBeenCalledWith('/demo');
     expect(auth.isPublicDemo()).toBe(true);
@@ -43,13 +55,15 @@ describe('public entry and isolated demo session', () => {
     expect(locationMock.assign).toHaveBeenLastCalledWith('/');
   });
 
-  it('direct demo entry drops any existing real credentials', async () => {
-    storage.setItem('openfatture.session', JSON.stringify({ token: 'real-access', expires: Date.now() + 100_000 }));
+  it('direct demo entry sets a real session aside without calling the API, and drops tokens of earlier builds', async () => {
+    local.setItem(HINT, '1');
+    storage.setItem('openfatture.session', JSON.stringify({ token: 'old-build-access', expires: Date.now() + 100_000 }));
     locationMock.pathname = '/demo';
     const auth = await import('../src/auth');
     await auth.loadConfig();
     expect(auth.isPublicDemo()).toBe(true);
     expect(auth.getToken()).toBeUndefined();
+    expect(sessionCalls()).toEqual([]);
     expect(storage.getItem('openfatture.session')).toBeNull();
     expect(history.replaceState).toHaveBeenCalledWith(null, '', '/');
   });
@@ -65,20 +79,20 @@ describe('public entry and isolated demo session', () => {
     expect(auth.isPublicDemo()).toBe(false);
   });
 
-  it('explicit login leaves the demo and expired sessions do not authenticate', async () => {
+  it('the sign-in page leaves the demo and does not sign in silently', async () => {
     storage.setItem('openfatture.public-demo', 'true');
-    storage.setItem('openfatture.session', JSON.stringify({ token: 'old-access', expires: Date.now() - 1 }));
+    local.setItem(HINT, '1');
     locationMock.pathname = '/login';
     const auth = await import('../src/auth');
     await auth.loadConfig();
     expect(auth.authenticated()).toBe(false);
     expect(auth.isPublicDemo()).toBe(false);
-    expect(storage.getItem('openfatture.session')).toBeNull();
+    expect(sessionCalls()).toEqual([]);
   });
 });
 
-describe('Cognito PKCE sign-in and sign-out', () => {
-  it('generates a matching S256 challenge and redeems a callback once without storing refresh tokens', async () => {
+describe('Cognito PKCE sign-in through the session token handler', () => {
+  it('sends an S256 challenge and lang, redeems the callback at POST /v1/session and keeps the tokens in memory only', async () => {
     let auth = await import('../src/auth');
     await auth.loadConfig();
     await auth.signIn();
@@ -90,6 +104,7 @@ describe('Cognito PKCE sign-in and sign-out', () => {
     expect(url.searchParams.get('code_challenge')).toBe(createHash('sha256').update(pkce.verifier).digest('base64url'));
     expect(url.searchParams.get('state')).toBe(pkce.state);
     expect(url.searchParams.get('redirect_uri')).toBe(runtime.auth.redirectUri);
+    expect(url.searchParams.get('lang')).toBe('it');
 
     // A real OAuth round trip loads a fresh JS module while preserving sessionStorage.
     vi.resetModules();
@@ -97,24 +112,21 @@ describe('Cognito PKCE sign-in and sign-out', () => {
     locationMock.pathname = '/auth/callback';
     locationMock.search = `?code=one-time-code&state=${pkce.state}`;
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime)));
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ access_token: 'access-token', expires_in: 900, refresh_token: 'must-not-persist' })));
+    fetchMock.mockResolvedValueOnce(session('access-token'));
     await auth.loadConfig();
     expect(auth.authenticated()).toBe(true);
     expect(auth.getToken()).toBe('access-token');
     expect(storage.getItem('openfatture.pkce')).toBeNull();
-    expect(storage.getItem('openfatture.session')).not.toContain('must-not-persist');
-    const [tokenUrl, options] = fetchMock.mock.calls[2]! as unknown as [URL, RequestInit];
-    expect(tokenUrl.toString()).toBe(`${runtime.auth.domain}/oauth2/token`);
-    expect((options.body as URLSearchParams).get('code_verifier')).toBe(pkce.verifier);
-    expect((options.body as URLSearchParams).get('code')).toBe('one-time-code');
-    auth.signOut();
-    expect(auth.authenticated()).toBe(false);
-    const logout = new URL(locationMock.assign.mock.calls.at(-1)![0]);
-    expect(logout.pathname).toBe('/logout');
-    expect(logout.searchParams.get('logout_uri')).toBe(runtime.auth.logoutUri);
+    const [[endpoint, init]] = sessionCalls();
+    expect(endpoint).toBe('https://api.example.invalid/v1/session');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', headers: { 'OpenFatture-CSRF': '1', 'OpenFatture-Version': '2026-12-01', 'Accept-Language': 'it', 'Content-Type': 'application/json' } });
+    expect(JSON.parse(String(init.body))).toEqual({ code: 'one-time-code', code_verifier: pkce.verifier });
+    for (const store of [storage, local]) for (let i = 0; i < store.length; i++) expect(store.getItem(store.key(i)!)).not.toContain('access-token');
+    expect(local.getItem(HINT)).toBe('1');
+    expect(history.replaceState).toHaveBeenLastCalledWith(null, '', '/');
   });
 
-  it.each(['mismatched', 'missing', 'expired', 'malformed', 'future'])('rejects a %s state before contacting the token endpoint', async variant => {
+  it.each(['mismatched', 'missing', 'expired', 'malformed', 'future'])('rejects a %s state before contacting the API', async variant => {
     locationMock.pathname = '/auth/callback';
     locationMock.search = '?code=code&state=expected';
     if (variant !== 'missing') storage.setItem('openfatture.pkce', variant === 'malformed' ? 'invalid-json' : JSON.stringify({ verifier: 'verifier', state: variant === 'mismatched' ? 'wrong' : 'expected', createdAt: Date.now() + (variant === 'expired' ? -700_000 : variant === 'future' ? 60_000 : 0) }));
@@ -123,5 +135,97 @@ describe('Cognito PKCE sign-in and sign-out', () => {
     expect(auth.authenticated()).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(storage.getItem('openfatture.pkce')).toBeNull();
+  });
+
+  it('a refused code is a sign-in failure, without a session', async () => {
+    storage.setItem('openfatture.pkce', JSON.stringify({ verifier: 'verifier', state: 'expected', createdAt: Date.now() }));
+    locationMock.pathname = '/auth/callback';
+    locationMock.search = '?code=code&state=expected';
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(problem(400, 'sign_in_code_invalid'));
+    const auth = await import('../src/auth');
+    await expect(auth.loadConfig()).rejects.toThrow('Impossibile completare l’accesso');
+    expect([auth.authenticated(), local.getItem(HINT)]).toEqual([false, null]);
+  });
+});
+
+describe('the session survives reloads, new tabs and idle time (UX-07)', () => {
+  it('a reload or a new tab signs in silently from the cookie: POST /v1/session/refresh with the CSRF header', async () => {
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('fresh-access'));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    expect([auth.authenticated(), auth.getToken()]).toEqual([true, 'fresh-access']);
+    const [[endpoint, init]] = sessionCalls();
+    expect(endpoint).toBe('https://api.example.invalid/v1/session/refresh');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', headers: { 'OpenFatture-CSRF': '1' } });
+    expect(init.body).toBeUndefined();
+  });
+
+  it('refreshes a minute before expiry, and after a two-hour idle on the next request', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-07T10:00:00Z') });
+    local.setItem(HINT, '1');
+    let serial = 0;
+    fetchMock.mockImplementation(async (url: string) => String(url) === '/config.json' ? new Response(JSON.stringify(runtime)) : session(`access-${++serial}`));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    expect(auth.getToken()).toBe('access-1');
+    await vi.advanceTimersByTimeAsync(839_000);
+    expect(auth.getToken()).toBe('access-1');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(auth.getToken()).toBe('access-2');
+    // A sleeping laptop: the clock jumps two hours and no timer ran.
+    vi.setSystemTime(new Date('2026-12-07T12:20:00Z'));
+    expect(auth.getToken()).toBeUndefined();
+    expect(auth.authenticated()).toBe(true);
+    const [one, two] = await Promise.all([auth.freshToken(), auth.freshToken()]);
+    expect([one, two]).toEqual(['access-3', 'access-3']);
+    expect(sessionCalls()).toHaveLength(3);
+  });
+
+  it('a 401 on refresh signs out and tells the screens; an outage keeps the tokens and retries', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-07T10:00:00Z') });
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('access-1'));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    const listener = vi.fn();
+    auth.subscribeAuth(listener);
+    fetchMock.mockResolvedValueOnce(problem(503, 'service_unavailable'));
+    await vi.advanceTimersByTimeAsync(840_000);
+    expect([auth.authenticated(), auth.getToken(), listener.mock.calls.length]).toEqual([true, 'access-1', 0]);
+    fetchMock.mockResolvedValueOnce(problem(401, 'session_expired'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect([auth.authenticated(), auth.getToken(), local.getItem(HINT)]).toEqual([false, undefined, null]);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows a sign-out and a sign-in in another tab', async () => {
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('access-1'));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    page.dispatchEvent(Object.assign(new Event('storage'), { key: HINT, newValue: null }));
+    expect(auth.authenticated()).toBe(false);
+    fetchMock.mockResolvedValueOnce(session('access-2'));
+    page.dispatchEvent(Object.assign(new Event('storage'), { key: HINT, newValue: '1' }));
+    await vi.waitFor(() => expect(auth.getToken()).toBe('access-2'));
+  });
+});
+
+describe('sign-out', () => {
+  it('revokes at POST /v1/session/logout, forgets the tokens, then ends the managed-login session', async () => {
+    local.setItem(HINT, '1');
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(runtime))).mockResolvedValueOnce(session('access-1')).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const auth = await import('../src/auth');
+    await auth.loadConfig();
+    await auth.signOut();
+    expect([auth.authenticated(), auth.getToken(), local.getItem(HINT)]).toEqual([false, undefined, null]);
+    const [endpoint, init] = sessionCalls().at(-1)!;
+    expect(endpoint).toBe('https://api.example.invalid/v1/session/logout');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', headers: { 'OpenFatture-CSRF': '1' } });
+    const logout = new URL(locationMock.assign.mock.calls.at(-1)![0]);
+    expect(logout.origin + logout.pathname).toBe('https://login.example.invalid/logout');
+    expect(logout.searchParams.get('logout_uri')).toBe(runtime.auth.logoutUri);
+    expect(logout.searchParams.get('client_id')).toBe(runtime.auth.clientId);
   });
 });

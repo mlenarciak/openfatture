@@ -201,7 +201,8 @@
       "cardDescription": "Continua con l’account aziendale associato al tuo invito.",
       "continue": "Continua con il tuo account",
       "unavailable": "Accesso non disponibile",
-      "help": "La password temporanea arriva con l’invito. Al primo accesso potrai sceglierne una nuova. Per recuperare la password, usa l’opzione nella pagina di accesso aziendale.",
+      "help": "Accedi con email e password, oppure con un codice monouso che ti inviamo per email. Per recuperare la password, usa l’opzione nella pagina di accesso.",
+      "staySignedIn": "Su questo dispositivo resti connesso fino a 30 giorni, anche dopo aver chiuso il browser. Su un computer condiviso, esci quando hai finito.",
       "noInviteTitle": "Non hai ancora un invito?",
       "noInviteDetail": "Chiedi all’amministratore di assegnarti un’azienda, oppure esplora il prodotto con dati di esempio.",
       "setupGuide": "Come configurare il tuo spazio"

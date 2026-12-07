@@ -138,11 +138,18 @@ test('the regional WAF ACL edge has IP reputation and per-IP rate rules, and is 
   const body = acl.Properties.CustomResponseBodies[response.CustomResponseBodyKey];
   assert.equal(body.ContentType, 'APPLICATION_JSON');
   assert.deepEqual(JSON.parse(body.Content), { type: 'https://openfatture.com/docs/errors/payload_too_large', title: PROBLEM_CATALOG.payload_too_large.title.en, status: 413, detail: PROBLEM_CATALOG.payload_too_large.detail.en, code: 'payload_too_large', request_id: '${awswaf:request_id:}', retryable: false });
-  // The user pool (PR-15): 100 per IP per 5 minutes on what Cognito forwards (its client-ID header), managed login and user pool API calls.
+  // The user pool (PR-15): 100 per IP per 5 minutes on what Cognito forwards (its client-ID header), managed login and user pool API calls,
+  // except the token and revocation endpoints that the token handler calls from the API's addresses (PR-19).
   const cognito = rules[5].Statement.RateBasedStatement;
   assert.deepEqual([cognito.Limit, cognito.EvaluationWindowSec, cognito.AggregateKeyType, rules[5].Action], [EDGE_RATE_LIMITS.cognitoPerIp, 300, 'IP', { Block: {} }]);
   assert.equal(cognito.Limit, 100);
-  const [marker, ...byteMatches] = cognito.ScopeDownStatement.OrStatement.Statements;
+  const [forwarded, except] = cognito.ScopeDownStatement.AndStatement.Statements;
+  const token = except.NotStatement.Statement.RegexMatchStatement;
+  assert.deepEqual([token.FieldToMatch, token.TextTransformations.map((t: any) => t.Type)], [{ UriPath: {} }, ['URL_DECODE', 'NORMALIZE_PATH_WIN', 'LOWERCASE']]);
+  const tokenPattern = new RegExp(token.RegexString);
+  for (const uri of ['/oauth2/token', '/oauth2/revoke', '/OAuth2/Token', '/oauth2/./token']) assert.ok(tokenPattern.test(wafPath(uri)), uri);
+  for (const uri of ['/oauth2/authorize', '/login', '/oauth2/token/x', '/signup', '/oauth2/userInfo', '/oauth2/tokens']) assert.ok(!tokenPattern.test(wafPath(uri)), uri);
+  const [marker, ...byteMatches] = forwarded.OrStatement.Statements;
   assert.deepEqual(marker, { SizeConstraintStatement: { FieldToMatch: { SingleHeader: { Name: 'x-amzn-cognito-client-id' } }, ComparisonOperator: 'GT', Size: 0, TextTransformations: [{ Priority: 0, Type: 'NONE' }] } });
   const matches = byteMatches.map((statement: any) => statement.ByteMatchStatement);
   assert.deepEqual(matches.map((match: any) => [match.FieldToMatch.SingleHeader.Name, match.PositionalConstraint, match.SearchString, match.TextTransformations]), [

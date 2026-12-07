@@ -17,6 +17,7 @@
     "@aws-sdk/client-cost-explorer": "3.1167.0",
     "@aws-sdk/client-dynamodb": "^3.900.0",
     "@aws-sdk/client-lambda": "3.1167.0",
+    "@aws-sdk/client-secrets-manager": "3.1167.0",
     "@aws-sdk/client-sns": "3.1167.0",
     "@aws-sdk/lib-dynamodb": "^3.900.0",
     "@fastify/aws-lambda": "^6.0.0",

@@ -46,6 +46,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Company required', it: 'Azienda obbligatoria' },
     detail: { en: 'Send the OpenFatture-Company header with the ID (cmp_…) of the company this request is for. There is no default company.', it: 'Invia l’intestazione OpenFatture-Company con l’ID (cmp_…) dell’azienda a cui si riferisce la richiesta. Non esiste un’azienda predefinita.' },
   },
+  sign_in_code_invalid: {
+    status: 400, retryable: false,
+    title: { en: 'Sign-in code not valid', it: 'Codice di accesso non valido' },
+    detail: { en: 'The sign-in code is not valid, has expired or was already used, or the code verifier does not match it. Start the sign-in again.', it: 'Il codice di accesso non è valido, è scaduto o è già stato usato, oppure il code verifier non corrisponde. Ricomincia l’accesso.' },
+  },
   authentication_required: {
     status: 401, retryable: false,
     title: { en: 'Authentication required', it: 'Autenticazione richiesta' },
@@ -66,10 +71,20 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Invalid API key', it: 'Chiave API non valida' },
     detail: { en: 'The API key is unknown, revoked or expired.', it: 'La chiave API è sconosciuta, revocata o scaduta.' },
   },
+  session_expired: {
+    status: 401, retryable: false,
+    title: { en: 'No active session', it: 'Nessuna sessione attiva' },
+    detail: { en: 'This browser has no session, or it expired or was ended. Sign in again.', it: 'Questo browser non ha una sessione, oppure è scaduta o è stata chiusa. Accedi di nuovo.' },
+  },
   permission_denied: {
     status: 403, retryable: false,
     title: { en: 'Permission denied', it: 'Permesso negato' },
     detail: { en: 'This credential does not allow the action.', it: 'Questa credenziale non consente l’operazione.' },
+  },
+  csrf_check_failed: {
+    status: 403, retryable: false,
+    title: { en: 'Cross-site request refused', it: 'Richiesta da un altro sito rifiutata' },
+    detail: { en: 'The session routes accept only requests from the OpenFatture web app: they need the OpenFatture-CSRF: 1 header and the app’s Origin.', it: 'I percorsi della sessione accettano solo richieste dall’app web di OpenFatture: servono l’intestazione OpenFatture-CSRF: 1 e l’Origin dell’app.' },
   },
   live_mode_not_activated: {
     status: 403, retryable: false,

@@ -66,6 +66,18 @@ export const meSchema = z.object({
   examples: [{ object: 'me', credential: { type: 'session' }, user: { subject: '3f6c2a9e-0b1d-4c55-9a7e-2d8f1e4b6c0a' }, locale: 'it' }],
 });
 
+export const sessionSchema = z.object({
+  object: z.literal('session'),
+  access_token: z.string().describe('The access token (JWT) for `Authorization: Bearer`. Keep it in memory only.'),
+  id_token: z.string().describe('The OpenID Connect ID token (JWT) of the signed-in user. Keep it in memory only.'),
+  token_type: z.literal('Bearer'),
+  expires_in: z.int().positive().describe('Seconds until both tokens expire (15 minutes); refresh shortly before.'),
+}).meta({
+  id: 'Session',
+  description: 'The tokens of a browser session. The refresh token never leaves the API: it stays in the `__Host-of_rt` cookie.',
+  examples: [{ object: 'session', access_token: 'eyJraWQiOiJleGFtcGxlIn0.eyJzdWIiOiJleGFtcGxlIn0.c2lnbmF0dXJl', id_token: 'eyJraWQiOiJleGFtcGxlIn0.eyJlbWFpbCI6ImV4YW1wbGUifQ.c2lnbmF0dXJl', token_type: 'Bearer', expires_in: 900 }],
+});
+
 /** The `default` response of every operation: any 4xx or 5xx, as problem+json. */
 export const problemResponses = {
   default: { description: 'A problem (RFC 9457). See the `code` and the docs page at `type`.', content: { [PROBLEM_CONTENT_TYPE.split(';')[0]!]: { schema: problemSchema } } },

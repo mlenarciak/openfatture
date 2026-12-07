@@ -25,12 +25,14 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
       { name: 'Me', description: 'The credential of a request.' },
       { name: 'Meta', description: 'Reference data: code lists and fiscal rule packs. No credential is needed.' },
       { name: 'FatturaPA', description: 'Stateless FatturaPA tools: validate a file, render an invoice. Any API key or session, no company needed; nothing is stored.' },
+      { name: 'Session', description: 'The web app\'s session token handler (ADR-0020): browser-only routes that keep the refresh token in an encrypted HttpOnly cookie. API clients use API keys instead.' },
     ],
     components: {
       securitySchemes: {
         session: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'A dashboard session access token.' },
         api_key: { type: 'http', scheme: 'bearer', description: 'A secret API key, `of_test_…` or `of_live_…`. Keys are not issued yet; a malformed key gets `401 api_key_malformed` before any lookup, on every `/v1` path. A key in the URL is refused with `400 api_key_in_query`.' },
         api_key_basic: { type: 'http', scheme: 'basic', description: 'The same secret API key as the Basic username with an empty password, for `curl -u of_test_…:`.' },
+        session_cookie: { type: 'apiKey', in: 'cookie', name: '__Host-of_rt', description: 'The session cookie `POST /v1/session` sets: the encrypted refresh token, HttpOnly, readable by the API only.' },
       },
     },
   },
