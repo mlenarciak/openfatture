@@ -223,6 +223,15 @@ describe('POST /v1/fatturapa/render', () => {
     ]));
     // The missing-reference advice points at A, the line without one.
     expect(grouped.warnings.filter(item => item.code === 'vat.nature_reference_missing').map(item => item.pointer)).toEqual(['/invoice/lines/0/vat/legal_reference']);
+    // A taxable rate keeps one summary: a second norm on it is named at its line, in both languages.
+    const taxable = { issuer: 'srl', invoice: { ...invoice, lines: [{ description: 'A', unit_price: '0.05', vat: { rate: '10.00', legal_reference: 'Norma A' } }, { description: 'B', unit_price: '0.05', vat: { rate: '10.00', legal_reference: 'Norma B' } }] } };
+    for (const [language, text] of [['en', 'is not in the file'], ['it', 'non compare nel file']] as const) {
+      const body = renderSchema.parse((await post(app, '/v1/fatturapa/render', taxable, { ...SESSION, 'accept-language': language })).json());
+      expect(body.xml.match(/<DatiRiepilogo>/g)).toHaveLength(1);
+      const warning = body.warnings.find(item => item.code === 'vat.legal_reference_not_in_summary');
+      expect(warning).toMatchObject({ pointer: '/invoice/lines/1/vat/legal_reference', message: expect.stringContaining(text) });
+      expect(warning).not.toHaveProperty('invoice_pointer');
+    }
     // The stamp-duty override is the request field only when the request sets it.
     const stamp = (overrides?: object) => post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, ...(overrides ? { overrides } : {}), lines: [{ description: 'Corso', unit_price: '100.00', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10 DPR 633/72' } }] } });
     expect(renderSchema.parse((await stamp()).json()).warnings).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'stamp_duty.absorbed', pointer: '', invoice_pointer: '/stamp_duty/charged_to_customer' })]));

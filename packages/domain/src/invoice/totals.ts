@@ -26,7 +26,7 @@ export const TOTALS_SOURCES = Object.freeze({
   line_total: { rule: 'Elenco controlli 2.1, 00423: PrezzoTotale with cascading discounts; amount wins in a block', source_url: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf' },
   riepilogo: { rule: 'Elenco controlli 2.1, 00419/00422/00443/00444: one DatiRiepilogo per rate, Natura and EsigibilitaIVA at least; 00422 sums every block of a rate', source_url: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf' },
   riepilogo_reference: { rule: 'Allegato A 1.9.1 and 1.10 §2.1.8: RiferimentoNormativo (0..1 per DatiRiepilogo) is required for the operations of the Natura element, so each distinct norm of a Natura gets its own block', source_url: 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1' },
-  cassa_share: { rule: 'Art. 12 DPR 633/1972 (accessorium sequitur principale): a cassa contribution follows the treatment of the fees it is charged on, so with fees under several norms of a Natura it is shared among their DatiRiepilogo pro rata, to the cent', source_url: 'https://agenziaentrate.gov.it/portale/documents/20143/3930262/Risposta_760_03.11.2021.pdf/c2ebf378-f0c9-4dda-6070-9991e53d9fd6' },
+  cassa_share: { rule: 'Art. 13 c.1 DPR 633/1972: the base of a supply includes the charges the customer bears for it, so a cassa contribution follows the treatment of the fees it is charged on; with fees under several norms of a Natura it is shared among their DatiRiepilogo pro rata, to the cent', source_url: 'https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art13' },
   imposta: { rule: 'Elenco controlli 2.1, 00421: Imposta rounded half-up at the cent', source_url: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf' },
   document_total: { rule: 'Allegato A 1.10 §2.1.7: ImportoTotaleDocumento includes the VAT owed by the customer, not the withholding', source_url: 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_' },
 });
@@ -98,6 +98,8 @@ export function summarizeVat(items: readonly VatSummaryItem[]): VatSummaryEntry[
  * total base, the first part takes it all.
  */
 export function prorate(amount: Decimal, bases: readonly Decimal[]): Decimal[] {
+  // A negative amount is split as its opposite, so a tie goes to the earlier part either way.
+  if (amount.startsWith('-')) return prorate(amount.slice(1), bases).map(part => unitsToDecimal(-decimalToUnits(part, 'amount'), 'amount'));
   const total = decimalToUnits(amount, 'amount');
   const units = bases.map(base => decimalToUnits(base, 'amount'));
   let denominator = units.reduce((sum, base) => sum + base, 0n);

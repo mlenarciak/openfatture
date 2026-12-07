@@ -678,7 +678,7 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
     }
     return [...norms.values()];
   };
-  // A cassa block is accessory to the fees it is charged on and follows their treatment (art. 12 DPR 633/1972).
+  // A cassa block is part of the base of the fees it is charged on and follows their treatment (art. 13 c.1 DPR 633/1972).
   // When they cite different norms of a Natura, it is shared among their summaries in proportion to the fees,
   // to the cent, so 00422 still holds exactly. (An INPS recharge as a line is RF19 only, where the regime is the norm.)
   const cassaItems = ({ vat, amount }: SocialSecurityEntry): VatSummaryItem[] => {
@@ -687,12 +687,14 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
     const parts = prorate(amount, norms.map(norm => sumAmounts(norm.amounts)));
     return norms.map((norm, index) => item(vat, parts[index]!, norm.reference));
   };
-  // A derived line with no norm of its own is an RF01 stamp-duty recharge in N2.2 (U-02): it takes the first norm
-  // its Natura's fees cite, as before, rather than a summary with no RiferimentoNormativo the user cannot fill.
+  // A derived line with no norm of its own is an RF01 stamp-duty recharge in N2.2 (U-02): it takes the first norm a
+  // client line of its rate and Natura cites, as before, rather than a summary with no RiferimentoNormativo the
+  // user cannot fill.
   const lineItem = (line: InvoiceDocumentLine): VatSummaryItem => {
     const reference = legalReference(line.vat);
     if (!line.derived || reference !== undefined || line.vat.nature === undefined) return item(line.vat, line.amount, reference);
-    return item(line.vat, line.amount, feeNorms(line.vat).find(norm => norm.reference !== undefined)?.reference);
+    const cited = lines.find(other => compareDecimals(other.vat.rate, line.vat.rate, 'percentage') === 0 && other.vat.nature === line.vat.nature && legalReference(other.vat) !== undefined);
+    return item(line.vat, line.amount, cited && legalReference(cited.vat));
   };
   const items: VatSummaryItem[] = [
     ...allLines.map(lineItem),

@@ -69,7 +69,11 @@ describe('C3-6: one summary per legal reference within a rate and Natura', () =>
     expect(result.errors).toEqual([]);
     expect(summary(result)).toEqual([['0.00', 'N2.2', '102.00', 'Art. 2 c.3 DPR 633/72'], ['0.00', 'N2.2', '50.00', 'Art. 26 c.3 DPR 633/72']]);
     expect(result.warnings.map(issue => issue.code)).not.toContain('vat.nature_reference_missing');
-    // With no N2.2 fee citing a norm, the recharge has none either, and the advice points at the fee (unchanged).
+    // A client line that is not a fee (an analytic reimbursement) lends its norm too, as on main.
+    const reimbursed = derive(invoice([fee('100.00', { kind: 'expense_reimbursement_analytic', traceable_payment: true, description: 'Trasferta', vat: { rate: '0.00', nature: 'N2.2', legal_reference: 'Art. 15 c.1 n.3 DPR 633/72' } })], charged), ctx);
+    expect(reimbursed.errors).toEqual([]);
+    expect(summary(reimbursed)).toEqual([['0.00', 'N2.2', '102.00', 'Art. 15 c.1 n.3 DPR 633/72']]);
+    // With no N2.2 line citing a norm, the recharge has none either, and the advice points at the line (unchanged).
     const bare = derive(invoice([n22('100.00')], charged), ctx);
     expect(summary(bare)).toEqual([['0.00', 'N2.2', '102.00', undefined]]);
     expect(bare.warnings.filter(issue => issue.code === 'vat.nature_reference_missing').map(issue => issue.pointer)).toEqual(['/lines/0/vat/legal_reference']);
@@ -82,6 +86,10 @@ describe('C3-6: one summary per legal reference within a rate and Natura', () =>
     expect(prorate('36.00', ['-100.00', '1000.00'])).toEqual(['-4.00', '40.00']);
     expect(prorate('-4.00', ['-50.00', '-50.00'])).toEqual(['-2.00', '-2.00']);
     expect(prorate('1.00', ['10.00', '-10.00'])).toEqual(['1.00', '0.00']);
+    // A tie goes to the earlier part for a negative amount too.
+    expect(prorate('0.01', ['1.00', '1.00'])).toEqual(['0.01', '0.00']);
+    expect(prorate('-0.01', ['1.00', '1.00'])).toEqual(['-0.01', '0.00']);
+    expect(prorate('-0.05', ['1.00', '2.00'])).toEqual(['-0.02', '-0.03']);
     for (const [amount, bases] of [['12.34', ['0.01', '9999.99', '3.33']], ['-0.05', ['1.00', '2.00']], ['99.99', ['-1.00', '3.00', '5.00']]] as const) {
       expect(sumAmounts(prorate(amount, bases))).toBe(amount);
     }
