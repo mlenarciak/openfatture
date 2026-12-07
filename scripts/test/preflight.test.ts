@@ -645,6 +645,10 @@ test('deploy gates query AWS read-only and refuse unverified SES or building ind
   const gates = [{ kind: 'ses-verified' as const, stack: IDENTITY, identities: ['openfatture.com'] }, { kind: 'indexes-active' as const, stack: DATA, tables: ['LedgerB7379752'] }];
   assert.deepEqual(gateProblems(gates, aws(true, 'ACTIVE')), []);
   assert.equal(gateProblems(gates, aws(false, 'CREATING')).length, 2);
+  // With the deployed template at hand, an index it does not declare (left by a rolled-back index deploy) blocks too.
+  const deployedWith = (declared: string[]): AwsReader => ({ ...aws(true, 'ACTIVE'), deployedStack: () => ({ status: 'UPDATE_ROLLBACK_COMPLETE', terminationProtection: true, template: { Resources: { LedgerB7379752: { Type: 'AWS::DynamoDB::Table', Properties: { GlobalSecondaryIndexes: declared.map(IndexName => ({ IndexName })) } } } } }) });
+  assert.deepEqual(gateProblems(gates, deployedWith(['GSI1'])), []);
+  assert.deepEqual(gateProblems(gates, deployedWith([])), ['GSI GSI1 on LedgerB7379752 is not declared by the deployed template: a rolled-back index deploy left it half-created, and the owner deletes it by hand first (infra/README.md#ledger-table)']);
   for (const status of ['UPDATE_IN_PROGRESS', 'UPDATE_ROLLBACK_FAILED', 'ROLLBACK_COMPLETE']) assert.ok(unstableStatus(status), status);
   for (const status of ['CREATE_COMPLETE', 'UPDATE_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE']) assert.ok(!unstableStatus(status), status);
 });
