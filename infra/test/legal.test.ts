@@ -155,7 +155,9 @@ test('App: the IP-hash key of acceptance records is a retained, generated secret
     DeletionPolicy: 'RetainExceptOnCreate', UpdateReplacePolicy: 'Retain',
     Properties: { Name: 'openfatture/dev/consent-ip-key', GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true, IncludeSpace: false } },
   });
-  const [secret] = Object.keys(app.findResources('AWS::SecretsManager::Secret'));
+  // The App stack has other secrets (the session cookie key, PR-19): this one by its name.
+  const [secret] = Object.keys(app.findResources('AWS::SecretsManager::Secret', { Properties: { Name: 'openfatture/dev/consent-ip-key' } }));
+  assert.ok(secret, 'the consent IP key');
   app.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: Match.objectLike({ CONSENT_IP_KEY_SECRET_ARN: { Ref: secret } }) } });
   const readers = Object.values(app.findResources('AWS::IAM::Policy')).filter(policy => JSON.stringify(policy).includes(`"${secret}"`));
   assert.equal(readers.length, 1, 'one role reads the key');
