@@ -73,14 +73,21 @@ describe('the send queue (API-06)', () => {
     expect([td01.deadline, td24.deadline, credit.deadline, late.deadline]).toEqual(['2026-12-07', '2026-12-15', undefined, '2024-01-22']);
     const sweep = item('d', 'c2', { priority: 'status_reconciliation', deadline: '2026-12-02' });
     expect([credit, sweep, late, td24, td01].sort(queueOrder(TODAY)).map(entry => entry.id)).toEqual(['a', 'b', 'l', 'c', 'd']);
-    expect(() => [item('x', 'c', { priority: 'urgent' as never }), td01].sort(queueOrder(TODAY))).toThrow(RangeError);
+    // A corrupt priority drains last instead of stopping the drain for everyone.
+    expect([item('x', 'c', { priority: 'urgent' as never }), td01].sort(queueOrder(TODAY)).map(entry => entry.id)).toEqual(['a', 'x']);
+    // With Aruba's 2 days, a deadline the day after tomorrow can still be met; tomorrow's can no longer be.
+    const tomorrow = item('t', 'c', { deadline: '2026-12-02' });
+    const dayAfter = item('u', 'c', { deadline: '2026-12-03' });
+    expect([tomorrow, dayAfter, credit].sort(queueOrder(TODAY, 2)).map(entry => entry.id)).toEqual(['u', 't', 'c']);
   });
 
-  it('gives a resend after an NS 5 days from the rejection (circ. 13/E/2018)', () => {
-    const resend = sendQueueItem({ id: 'r', company: 'c', document_type: 'TD01', date: '2026-11-18', enqueued_at: T0, rules, rejected_on: '2026-11-29' });
+  it('gives a resend after an NS of a file sent on time 5 days from the rejection (circ. 13/E/2018)', () => {
+    const resend = sendQueueItem({ id: 'r', company: 'c', document_type: 'TD01', date: '2026-11-18', enqueued_at: T0, rules, rejected: { sent_on: '2026-11-29', rejected_on: '2026-11-29' } });
     expect(resend.deadline).toBe('2026-12-04');
     expect(NS_RESEND_GRACE.days).toBe(5);
-    expect(sendQueueItem({ id: 'r', company: 'c', document_type: 'TD01', date: '2026-11-25', enqueued_at: T0, rules, rejected_on: '2026-11-26' }).deadline).toBe('2026-12-07');
+    expect(sendQueueItem({ id: 'r', company: 'c', document_type: 'TD01', date: '2026-11-25', enqueued_at: T0, rules, rejected: { sent_on: '2026-11-26', rejected_on: '2026-11-26' } }).deadline).toBe('2026-12-07');
+    // The rejected file was itself late: no grace.
+    expect(sendQueueItem({ id: 'r', company: 'c', document_type: 'TD01', date: '2026-11-01', enqueued_at: T0, rules, rejected: { sent_on: '2026-11-20', rejected_on: '2026-11-20' } }).deadline).toBe('2026-11-13');
   });
 
   it('caps a company at 20% of the hour while others wait, and leaves no budget idle', () => {
@@ -90,6 +97,12 @@ describe('the send queue (API-06)', () => {
     expect(capped.map(entry => entry.id)).toContain('small-1');
     expect(planDrain(queue, { today: TODAY, available: 60, hourly_limit: 60 })).toHaveLength(31);
     expect(planDrain(queue, { today: TODAY, available: 5, hourly_limit: 60, served_last_hour: { big: 12 } }).map(entry => entry.id)).toEqual(['small-1', 'big-0', 'big-1', 'big-10', 'big-11']);
+    expect(planDrain(queue, { today: TODAY, available: Number.NaN, hourly_limit: 60 })).toEqual([]);
+  });
+
+  it('applies the cap within a priority class only: a capped user send goes before another company\'s backfill', () => {
+    const queue = [item('a-send', 'a'), item('c-backfill', 'c', { priority: 'backfill' })];
+    expect(planDrain(queue, { today: TODAY, available: 1, hourly_limit: 60, served_last_hour: { a: 40 } }).map(entry => entry.id)).toEqual(['a-send']);
   });
 
   it('serves due items first, one company at a time in turn, and passed deadlines never jump the line', () => {
@@ -99,6 +112,21 @@ describe('the send queue (API-06)', () => {
     expect(plan.slice(0, 20).every(entry => entry.id.startsWith('due-'))).toBe(true);
     const greedy = [...Array.from({ length: 10 }, (_, index) => item(`a-${index}`, 'a', { deadline: '2026-12-02' })), item('b-0', 'b', { deadline: '2026-12-02', enqueued_at: T0 + 1 })];
     expect(planDrain(greedy, { today: TODAY, available: 2, hourly_limit: 60, due_by: '2026-12-02' }).map(entry => entry.id)).toEqual(['a-0', 'b-0']);
+    // Day by day: what is due today never waits for what is due later; the company served least goes first.
+    const days = [...['a-0', 'a-1', 'a-2'].map(id => item(id, 'a', { deadline: '2026-12-01' })), ...['b-0', 'b-1', 'b-2'].map(id => item(id, 'b', { deadline: '2026-12-03' }))];
+    expect(planDrain(days, { today: TODAY, available: 3, hourly_limit: 60, due_by: '2026-12-03' }).map(entry => entry.id)).toEqual(['a-0', 'a-1', 'a-2']);
+    expect(planDrain(greedy, { today: TODAY, available: 1, hourly_limit: 60, due_by: '2026-12-02', served_last_hour: { a: 3 } }).map(entry => entry.id)).toEqual(['b-0']);
+    // Deadlines that can no longer be met (tomorrow, with Aruba's 2 days) are not due and do not jump the line.
+    expect(planDrain([item('late', 'x', { deadline: '2026-12-02' }), item('ok', 'y', { deadline: '2026-12-04' })], { today: TODAY, allowance_days: 2, available: 1, hourly_limit: 60, due_by: '2026-12-04' }).map(entry => entry.id)).toEqual(['ok']);
+  });
+
+  it('places a send as the drain would: a flood from one company does not put another company\'s send at risk', () => {
+    const upload = spec('upload');
+    const empty = { spec: upload, state: { ...fullBucket(upload, T0), tokens: 0 } };
+    const flood = Array.from({ length: 10_000 }, (_, index) => item(`f-${index}`, 'flooder', { deadline: '2026-12-04', date: '2026-11-22', enqueued_at: T0 + index }));
+    const mine = item('mine', 'victim', { deadline: '2026-12-04', date: '2026-11-22', enqueued_at: T0 + 20_000 });
+    expect(estimateSend({ item: mine, queue: [...flood, mine], buckets: [empty], now: T0, allowance_days: 2 })).toMatchObject({ at_risk: true });
+    expect(estimateSend({ item: mine, queue: [...flood, mine], buckets: [empty], now: T0, allowance_days: 2, drain: { hourly_limit: 60, due_by: '2026-12-04' } })).toMatchObject({ scheduled_for: '2026-12-01T09:02:00.000Z', at_risk: false });
   });
 
   it('estimates scheduled_for through every bucket together, and refuses only a send the queue would make late', () => {

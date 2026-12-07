@@ -72,10 +72,12 @@ export interface SdiError {
   readonly code: string;
   /** SdI's own description, in Italian (`@openfatture/fatturapa` `sdi-codes.ts`). */
   readonly description: string;
+  /** What the code means, in plain language, in IT and EN (`sdiErrorCode(code).summary`). */
+  readonly summary: BilingualText;
   /** What exactly failed, when the validator knows (never a value of the file). */
   readonly detail?: BilingualText;
   readonly fatturapa_path?: string;
-  /** The JSON pointer of the invoice field, when known. */
+  /** The JSON pointer of the invoice field, when the adapter knows it; otherwise the core maps `fatturapa_path` through the render's pointers. */
   readonly pointer?: string;
   readonly hint: BilingualText;
   /**
@@ -131,7 +133,7 @@ export type SubmitOutcome =
   | { readonly kind: 'validated'; readonly issues: readonly ProviderIssue[] }
   /** The provider already holds these bytes (Aruba 0034): reconcile to find the earlier upload. */
   | { readonly kind: 'duplicate'; readonly existing?: ProviderRef }
-  /** Refused synchronously by the provider (plan §4.2.1 calls it `rejected`), definitely not sent: the attempt fails (`transmission_failed`). */
+  /** Refused by the provider before SdI (plan §4.2.1 names it `rejected`; not an SdI NS), definitely not sent: the attempt fails (`transmission_failed`). */
   | { readonly kind: 'rejected'; readonly issues: readonly ProviderIssue[] }
   /** Definitely not sent: queue the same attempt again (after `retry_after_ms` when given). */
   | { readonly kind: 'deferred'; readonly reason: DeferReason; readonly retry_after_ms?: number }
@@ -233,7 +235,7 @@ export function idempotencyKey(invoiceId: string, attempt: number): string {
 }
 
 export class SubmitOptionsError extends Error {
-  constructor(readonly reason: 'test_scenario_not_allowed_in_live' | 'dry_run_not_allowed') {
+  constructor(readonly reason: 'test_scenario.not_allowed_in_live' | 'dry_run.not_allowed') {
     super(`Submit option refused: ${reason}`);
     this.name = 'SubmitOptionsError';
   }
@@ -244,8 +246,8 @@ export class SubmitOptionsError extends Error {
  * Aruba DEMO only. No synthetic upload ever goes to production Aruba, with or without `dryRun` (§2.3, SEC-07).
  */
 export function assertSubmitOptions(mode: Mode, host: HostKind, options: SubmitOptions): void {
-  if (options.test_scenario !== undefined && mode !== 'test') throw new SubmitOptionsError('test_scenario_not_allowed_in_live');
-  if (options.dry_run && host === 'aruba_production') throw new SubmitOptionsError('dry_run_not_allowed');
+  if (options.test_scenario !== undefined && mode !== 'test') throw new SubmitOptionsError('test_scenario.not_allowed_in_live');
+  if (options.dry_run && host === 'aruba_production') throw new SubmitOptionsError('dry_run.not_allowed');
 }
 
 /** Refuses a provider whose declared latency allowance differs from the rule pack the deadlines use (FISC-10). */

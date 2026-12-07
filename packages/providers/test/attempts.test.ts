@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
-  applyEvent, applyOperatorDecision, applyReconcile, applySubmitOutcome, AttemptEventMismatchError, AttemptTransitionError, canSendAgain, deriveTransmission, duplicateOf, newAttempt, nextAction,
+  applyEvent, applyOperatorDecision, applyReconcile, applySubmitOutcome, AttemptEventMismatchError, AttemptTransitionError, canSendAgain, DEFAULT_OUTAGE_WAIT_MS, deriveTransmission, duplicateOf, newAttempt, nextAction, operatorChoices,
   type AttemptState, type ProviderEvent, type SdiError, type TransmissionAttempt,
 } from '../src/index.js';
 
@@ -15,7 +15,7 @@ const message = (type: 'RC' | 'MC' | 'NS' | 'NE', key: string, errors?: SdiError
   type: 'outbound.message', dedupe_key: key, adapter: 'aruba', occurred_at: NOW.toISOString(), ref,
   message: { type, file_name: extra.file_name ?? `IT01879020517_abc12_${type}_001.xml`, sdi_id: extra.sdi_id ?? '123456789012', xml: XML, ...(extra.hash ? { hash: extra.hash } : {}), ...(errors ? { errors } : {}), ...(type === 'MC' ? { available_at: '2026-12-01' } : {}) },
 });
-const ns404: SdiError = { code: '00404', description: 'Fattura duplicata', hint: { it: '', en: '' }, origin: 'validator' };
+const ns404: SdiError = { code: '00404', description: 'Fattura duplicata', summary: { it: '', en: '' }, hint: { it: '', en: '' }, origin: 'validator' };
 const inState = (state: AttemptState, number: number, extra: Partial<TransmissionAttempt> = {}): TransmissionAttempt => ({ ...queued(number), state, ...extra });
 const live = { mode: 'live' } as const;
 
@@ -38,22 +38,35 @@ describe('attempt transitions and the reconciling rule (SEC-06)', () => {
     expect(after.notifications.map(entry => entry.type)).toEqual(['RC', 'NE']);
   });
 
-  it('refuses an event that belongs to another file: adapter, file name, IdSdI, receipt name or Hash', () => {
+  it('refuses an event that belongs to another file, or names none: adapter, file name, IdSdI, receipt name', () => {
     const attempt = inState('submitted', 1, { file_name: FILE, sdi_id: '123456789012', prepared: XML });
-    const field = (event: ProviderEvent) => {
+    const field = (event: ProviderEvent, target = attempt) => {
       try {
-        applyEvent(attempt, event);
+        applyEvent(target, event);
       } catch (error) {
         return error instanceof AttemptEventMismatchError ? error.field : 'other';
       }
       return 'applied';
     };
     expect(field({ ...message('RC', 'a'), adapter: 'sandbox' })).toBe('adapter');
+    expect(field({ ...message('RC', 'a2'), ref: { ...ref, adapter: 'sandbox' } })).toBe('adapter');
     expect(field({ ...message('RC', 'b'), ref: { ...ref, file_name: 'IT01879020517_zzzzz.xml' } })).toBe('file_name');
+    expect(field({ ...message('RC', 'b2'), ref: { adapter: 'aruba' } })).toBe('file_name');
+    expect(field({ type: 'outbound.state', dedupe_key: 'tf', adapter: 'aruba', occurred_at: NOW.toISOString(), ref: { adapter: 'aruba' }, state: 'transmission_failed', provider_status: 'x' }, inState('in_flight', 1))).toBe('file_name');
     expect(field(message('RC', 'c', undefined, { sdi_id: '999999999999' }))).toBe('sdi_id');
+    expect(field(message('RC', 'c2', undefined, { sdi_id: '' }), inState('submitted', 1, { file_name: FILE }))).toBe('sdi_id');
     expect(field(message('RC', 'd', undefined, { file_name: 'IT01879020517_zzzzz_RC_001.xml' }))).toBe('receipt_name');
-    expect(field(message('RC', 'e', undefined, { hash: 'f'.repeat(64) }))).toBe('hash');
     expect(field(message('RC', 'f', undefined, { hash: SHA }))).toBe('applied');
+  });
+
+  it('keeps a receipt whose Hash differs from the prepared file, flagged with an alarm; not for a provider that signs the file', () => {
+    const attempt = inState('submitted', 1, { file_name: FILE, prepared: XML });
+    const flagged = applyEvent(attempt, message('RC', 'rc', undefined, { hash: 'f'.repeat(64) }));
+    expect(flagged).toMatchObject({ state: 'delivered', hash_mismatch: true });
+    expect(deriveTransmission([flagged])).toMatchObject({ status: 'delivered', hash_mismatch: true, operator_alarm: true });
+    const signed = applyEvent({ ...attempt, provider_signs: true }, message('RC', 'rc', undefined, { hash: 'f'.repeat(64) }));
+    expect(signed.hash_mismatch).toBeUndefined();
+    expect(newAttempt({ invoice_id: 'inv_1', number: 1, adapter: 'aruba', now: NOW, provider_signs: true }).provider_signs).toBe(true);
   });
 
   it('unknown → reconcile once; a miss keeps it reconciling with an operator alarm, and it is never resubmitted automatically', () => {
@@ -94,9 +107,15 @@ describe('attempt transitions and the reconciling rule (SEC-06)', () => {
     expect(nextAction(later, NOW)).toBe('wait');
     expect(nextAction(later, new Date('2026-12-01T09:01:00Z'))).toBe('submit');
     const binding = applySubmitOutcome(queued(), { kind: 'deferred', reason: 'binding_inactive' }, NOW);
-    expect(nextAction(binding, NOW)).toBe('await_operator');
-    expect(nextAction(applyOperatorDecision(binding, 'resume', NOW), NOW)).toBe('submit');
+    expect([nextAction(binding, NOW), binding.operator_alarm, canSendAgain([binding], live)]).toEqual(['await_operator', true, { ok: false, reason: 'awaiting_operator' }]);
+    expect(operatorChoices([binding])).toEqual([{ attempt: 1, decisions: ['resume'] }]);
+    const resumed = applyOperatorDecision(binding, 'resume', NOW);
+    expect([nextAction(resumed, NOW), resumed.operator_alarm]).toEqual(['submit', false]);
     expect(() => applyOperatorDecision(later, 'resume', NOW)).toThrow(AttemptTransitionError);
+    // An outage with no hint waits a while rather than resubmitting at once.
+    const outage = applySubmitOutcome(queued(), { kind: 'deferred', reason: 'provider_unavailable' }, NOW);
+    expect(outage.retry_at).toBe(new Date(NOW.getTime() + DEFAULT_OUTAGE_WAIT_MS).toISOString());
+    expect(nextAction(outage, NOW)).toBe('wait');
   });
 
   it('rejected fails; a dry run is never an attempt; an asynchronous provider failure clears the alarm', () => {
@@ -139,13 +158,27 @@ describe('the NS 00404 duplicate classification', () => {
     expect(deriveTransmission(attempts)).toMatchObject({ status: 'submitting', phase: 'reconciling', lookup: [1], operator_alarm: false, duplicates: [{ attempt: 2, of: 1 }] });
     expect(canSendAgain(attempts, live)).toEqual({ ok: false, reason: 'open_attempt' });
     expect(applyReconcile(attempts[0]!, { found: ref, confidence: 'certain' }, NOW).state).toBe('in_flight');
+    expect(operatorChoices(attempts)).toEqual([]);
     const missed = [applyReconcile(attempts[0]!, { found: null, confidence: 'none' }, NOW), attempts[1]!];
     expect(missed[0]).toMatchObject({ state: 'failed', lookup_missed: true });
     expect(deriveTransmission(missed)).toMatchObject({ status: 'submitting', lookup: [], operator_alarm: true });
     expect(canSendAgain(missed, live)).toEqual({ ok: false, reason: 'awaiting_operator' });
+    expect(operatorChoices(missed)).toEqual([{ attempt: 2, decisions: ['dismiss_duplicate'] }]);
+    // Importing the original's receipt is the other way out: SdI evidence wins.
+    expect(deriveTransmission([applyEvent({ ...missed[0]!, file_name: FILE }, message('RC', 'import')), missed[1]!])).toMatchObject({ status: 'delivered', operator_alarm: false });
     const dismissed = [missed[0]!, applyOperatorDecision(missed[1]!, 'dismiss_duplicate', NOW)];
     expect(deriveTransmission(dismissed)).toMatchObject({ status: 'rejected', duplicates: [], operator_alarm: false });
     expect(canSendAgain(dismissed, live)).toEqual({ ok: true });
+  });
+
+  it('looks up every earlier failed attempt that may be the original, each once', () => {
+    const attempts = [inState('failed', 1, { failure: 'provider_failed' }), inState('failed', 2, { failure: 'operator_marked_failed' }), inState('rejected', 3, { errors: [ns404] })];
+    expect(deriveTransmission(attempts)).toMatchObject({ lookup: [1, 2], operator_alarm: false });
+    const one = [{ ...attempts[0]!, lookup_missed: true }, attempts[1]!, attempts[2]!];
+    expect(deriveTransmission(one)).toMatchObject({ lookup: [2], operator_alarm: false });
+    expect(operatorChoices(one)).toEqual([]);
+    const both = [one[0]!, { ...attempts[1]!, lookup_missed: true }, attempts[2]!];
+    expect(deriveTransmission(both)).toMatchObject({ lookup: [], operator_alarm: true });
   });
 });
 

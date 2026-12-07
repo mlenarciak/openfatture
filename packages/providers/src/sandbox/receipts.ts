@@ -20,10 +20,15 @@ const XMLDSIG = 'http://www.w3.org/2000/09/xmldsig#';
 export const SANDBOX_SIGNATURE_METHOD = 'urn:openfatture:sandbox:unsigned';
 export const SANDBOX_RECEIPT_NOTE = 'Ricevuta simulata dalla sandbox di OpenFatture: non è firmata dallo SdI e non ha valore fiscale. / Simulated by the OpenFatture sandbox: not signed by SdI, no fiscal value.';
 
-/** True for a receipt the sandbox wrote (its placeholder signature method). Live receipt import refuses these. */
+const SANDBOX_MARKS = [new RegExp(`Algorithm\\s*=\\s*["']${SANDBOX_SIGNATURE_METHOD}["']`), /sandbox di OpenFatture|OpenFatture sandbox/];
+
+/**
+ * True for a receipt that carries the sandbox's signature method or its Note: live receipt import refuses it. A refusal
+ * heuristic only, erring on the side of refusing; a live receipt must also carry SdI's valid signature (PR-23).
+ */
 export function isSandboxReceipt(xml: string | Uint8Array): boolean {
   const text = typeof xml === 'string' ? xml : new TextDecoder().decode(xml);
-  return text.includes(`Algorithm="${SANDBOX_SIGNATURE_METHOD}"`);
+  return SANDBOX_MARKS.some(mark => mark.test(text));
 }
 
 const ROME = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });

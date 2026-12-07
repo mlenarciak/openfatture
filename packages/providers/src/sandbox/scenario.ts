@@ -36,14 +36,15 @@ const t = (it: string, en: string): BilingualText => ({ it, en });
 /** The codes a refused `test_scenario` carries, with their messages. */
 export const TEST_SCENARIO_ISSUES = Object.freeze({
   'test_scenario.not_allowed_in_live': t('test_scenario è ammesso solo in modalità test.', 'test_scenario is allowed in test mode only.'),
-  'test_scenario.invalid': t('test_scenario deve essere un oggetto con outcome, errors e delay.', 'test_scenario must be an object with outcome, errors and delay.'),
-  'test_scenario.unknown_field': t('Campo non previsto in test_scenario.', 'Unexpected field in test_scenario.'),
+  'test_scenario.invalid': t('test_scenario deve essere un oggetto con outcome (obbligatorio), errors e delay.', 'test_scenario must be an object with outcome (required), errors and delay.'),
+  'test_scenario.unknown_field': t('Campo non previsto in test_scenario: sono ammessi solo outcome, errors e delay.', 'Unexpected field in test_scenario: only outcome, errors and delay are allowed.'),
   'test_scenario.outcome_invalid': t('outcome deve essere RC, MC, NS o TF.', 'outcome must be RC, MC, NS or TF.'),
-  'test_scenario.errors_required': t('Con outcome NS indica almeno un codice di errore SdI in errors.', 'With outcome NS, give at least one SdI error code in errors.'),
+  'test_scenario.errors_required': t('Con outcome NS, errors deve contenere almeno un codice di errore SdI.', 'With outcome NS, errors must hold at least one SdI error code.'),
   'test_scenario.errors_only_with_ns': t('errors è ammesso solo con outcome NS.', 'errors is allowed with outcome NS only.'),
-  'test_scenario.errors_count': t('errors contiene da 1 a 200 codici.', 'errors holds 1 to 200 codes.'),
-  'test_scenario.unknown_sdi_code': t('Non è un codice di errore usato dallo SdI.', 'Not an error code SdI uses.'),
-  'test_scenario.delay_invalid': t('delay deve essere una durata ISO 8601, per esempio PT2H o P1D.', 'delay must be an ISO 8601 duration, for example PT2H or P1D.'),
+  'test_scenario.errors_invalid': t('errors deve essere un elenco di codici di 5 cifre tra virgolette, per esempio ["00404"].', 'errors must be a list of 5-digit codes in quotes, for example ["00404"].'),
+  'test_scenario.errors_count': t('errors deve contenere da 1 a 200 codici.', 'errors must hold 1 to 200 codes.'),
+  'test_scenario.unknown_sdi_code': t('Il codice non è tra quelli usati dallo SdI: GET /v1/meta/sandbox li elenca.', 'The code is not one SdI uses: GET /v1/meta/sandbox lists them.'),
+  'test_scenario.delay_invalid': t('delay deve essere una durata ISO 8601 in settimane, giorni, ore, minuti o secondi (senza anni né mesi), per esempio PT2H o P1D.', 'delay must be an ISO 8601 duration in weeks, days, hours, minutes or seconds (no years or months), for example PT2H or P1D.'),
   'test_scenario.delay_too_long': t('delay può essere al massimo P30D.', 'delay can be at most P30D.'),
   'test_scenario.no_delay_with_tf': t('delay non è ammesso con outcome TF: il provider rifiuta subito.', 'delay is not allowed with outcome TF: the provider refuses at once.'),
 } satisfies Record<string, BilingualText>);
@@ -51,9 +52,11 @@ export type TestScenarioIssueCode = keyof typeof TEST_SCENARIO_ISSUES;
 
 export interface TestScenarioIssue {
   readonly code: TestScenarioIssueCode;
-  /** From the request body: `/test_scenario/errors/0`. */
+  /** From the request body: `/test_scenario/errors/0`; an unexpected field points at itself. */
   readonly pointer: string;
   readonly message: BilingualText;
+  /** `minimum`/`maximum` for counts and delays, `value` for an unknown code. */
+  readonly params?: Readonly<Record<string, unknown>>;
 }
 
 const SDI_CODE_PATTERN = /^\d{5}$/;
@@ -77,33 +80,41 @@ export const testScenarioSchema = z.object({
 
 type ZodIssue = z.ZodError['issues'][number];
 
-function codeOf(issue: ZodIssue): TestScenarioIssueCode {
-  if (issue.message in TEST_SCENARIO_ISSUES) return issue.message as TestScenarioIssueCode;
-  const [field, index] = issue.path;
-  if (issue.code === 'unrecognized_keys') return 'test_scenario.unknown_field';
-  if (field === 'outcome') return 'test_scenario.outcome_invalid';
-  if (field === 'errors') return index === undefined ? 'test_scenario.errors_count' : 'test_scenario.unknown_sdi_code';
-  if (field === 'delay') return 'test_scenario.delay_invalid';
-  return 'test_scenario.invalid';
-}
+const escapePointer = (part: PropertyKey) => String(part).replace(/~/g, '~0').replace(/\//g, '~1');
+const pointerOf = (path: readonly PropertyKey[]) => ['/test_scenario', ...path.map(escapePointer)].join('/');
 
-const pointerOf = (issue: ZodIssue) => ['/test_scenario', ...issue.path.map(part => String(part).replace(/~/g, '~0').replace(/\//g, '~1'))].join('/');
+function issuesOf(entry: ZodIssue, value: unknown): TestScenarioIssue[] {
+  if (entry.code === 'unrecognized_keys') return entry.keys.map(key => issue('test_scenario.unknown_field', pointerOf([key])));
+  const [field, index] = entry.path;
+  const at = pointerOf(entry.path);
+  const code = entry.message in TEST_SCENARIO_ISSUES ? entry.message as TestScenarioIssueCode : undefined;
+  if (code === 'test_scenario.delay_too_long') return [issue(code, at, { maximum: 'P30D' })];
+  if (code && code !== 'test_scenario.unknown_sdi_code') return [issue(code, at)];
+  if (field === 'outcome') return [issue('test_scenario.outcome_invalid', at)];
+  if (field === 'errors') {
+    if (entry.code === 'too_small' || entry.code === 'too_big') return [issue('test_scenario.errors_count', at, { minimum: 1, maximum: 200 })];
+    if (index === undefined || typeof (value as { errors?: unknown[] }).errors?.[index as number] !== 'string') return [issue('test_scenario.errors_invalid', pointerOf(['errors']))];
+    return [issue('test_scenario.unknown_sdi_code', at, { value: (value as { errors: unknown[] }).errors[index as number] })];
+  }
+  if (field === 'delay') return [issue('test_scenario.delay_invalid', at)];
+  return [issue('test_scenario.invalid', at)];
+}
 
 export class TestScenarioError extends Error {
   constructor(readonly issues: readonly TestScenarioIssue[]) {
-    super(`test_scenario refused: ${issues.map(issue => issue.code).join(', ')}`);
+    super(`test_scenario refused: ${issues.map(entry => entry.code).join(', ')}`);
     this.name = 'TestScenarioError';
   }
 }
 
-const issue = (code: TestScenarioIssueCode, pointer: string): TestScenarioIssue => ({ code, pointer, message: TEST_SCENARIO_ISSUES[code] });
+const issue = (code: TestScenarioIssueCode, pointer: string, params?: Readonly<Record<string, unknown>>): TestScenarioIssue => ({ code, pointer, message: TEST_SCENARIO_ISSUES[code], ...(params ? { params } : {}) });
 
 /** Validates a `test_scenario`; refuses any scenario in live mode. */
 export function parseTestScenario(mode: Mode, value: unknown): TestScenario {
   if (mode !== 'test') throw new TestScenarioError([issue('test_scenario.not_allowed_in_live', '/test_scenario')]);
   const parsed = testScenarioSchema.safeParse(value);
   if (!parsed.success) {
-    const issues = new Map(parsed.error.issues.map(entry => issue(codeOf(entry), pointerOf(entry))).map(entry => [`${entry.code} ${entry.pointer}`, entry]));
+    const issues = new Map(parsed.error.issues.flatMap(entry => issuesOf(entry, value)).map(entry => [`${entry.code} ${entry.pointer}`, entry]));
     throw new TestScenarioError([...issues.values()]);
   }
   return parsed.data;
@@ -122,15 +133,29 @@ export const SANDBOX_CLOCK_START: SandboxClockState = Object.freeze({ offset_ms:
 export const MAX_CLOCK_OFFSET_MS = 3_653 * 24 * 3600 * 1000;
 
 export class SandboxClockError extends Error {
-  constructor(readonly reason: 'invalid_duration' | 'invalid_instant' | 'backwards' | 'too_far') {
+  constructor(readonly reason: 'invalid_duration' | 'invalid_instant' | 'backwards' | 'too_far' | 'invalid_state') {
     super(`Sandbox clock: ${reason}`);
     this.name = 'SandboxClockError';
   }
 }
 
-const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
-export const sandboxNow = (state: SandboxClockState, real: Date = new Date()): Date => new Date(real.getTime() + state.offset_ms);
+/** An RFC 3339 instant with a real calendar date (`2027-02-30` is refused, not rolled over). */
+function parseInstant(value: string): number {
+  const match = RFC3339.exec(value);
+  if (!match) return Number.NaN;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  if (calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return Number.NaN;
+  return Date.parse(value);
+}
+
+/** The sandbox clock's time. A corrupt offset is refused rather than used. */
+export function sandboxNow(state: SandboxClockState, real: Date = new Date()): Date {
+  if (!Number.isFinite(state.offset_ms) || state.offset_ms < 0 || state.offset_ms > MAX_CLOCK_OFFSET_MS) throw new SandboxClockError('invalid_state');
+  return new Date(real.getTime() + state.offset_ms);
+}
 
 /** Moves the clock forward `by` an ISO 8601 duration or `to` an RFC 3339 instant; never backwards, never past 10 years ahead. */
 export function advanceSandboxClock(state: SandboxClockState, real: Date, move: { readonly by: string } | { readonly to: string }): SandboxClockState {
@@ -143,7 +168,7 @@ export function advanceSandboxClock(state: SandboxClockState, real: Date, move: 
       throw new SandboxClockError('invalid_duration');
     }
   } else {
-    target = RFC3339.test(move.to) ? Date.parse(move.to) : Number.NaN;
+    target = parseInstant(move.to);
     if (!Number.isFinite(target)) throw new SandboxClockError('invalid_instant');
   }
   if (target < now) throw new SandboxClockError('backwards');

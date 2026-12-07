@@ -7,13 +7,14 @@
  *   and no NAT gateway is needed. On an Aruba HTTP 429 the bucket **stops** for a whole window and is never
  *   retried with backoff, because every request extends Aruba's leaky-bucket TTL.
  * - `send` is never refused for budget: it queues. The queue drains by priority class, then **legal deadline**
- *   (`transmissionDeadline` of `@openfatture/domain`; deadlines still ahead first, then those already passed),
- *   then the oldest `Data`.
- * - Fair share (`planDrain`): items due by `due_by` go first, one company at a time in turn; then, while other
- *   companies wait, a company gets at most 20% of the hourly budget; budget nobody else can use is not left idle.
- * - `estimateSend()` gives `scheduled_for` from the queue position and every bucket a send consumes, and
- *   `at_risk` when a send that is on time now would, at `scheduled_for` plus the adapter allowance (FISC-10), pass
- *   the legal deadline: the only case `send` is refused. A send already late is accepted (`late`).
+ *   (`transmissionDeadline` of `@openfatture/domain`): deadlines that can still be met first, then those that can no
+ *   longer be met (today plus the adapter allowance is past them), then none; then the oldest `Data`.
+ * - Fair share (`planDrain`): items due by `due_by` go first, day by day, one company at a time in turn (the company
+ *   served least this hour first); then, within each priority class, while another company waits a company gets at
+ *   most 20% of the hourly budget; budget nobody else can use is not left idle. Linear in the queue after the sort.
+ * - `estimateSend()` gives `scheduled_for` from the item's place in that drain and every bucket a send consumes, and
+ *   `at_risk` when a send that can be on time now would, at `scheduled_for` plus the adapter allowance (FISC-10), pass
+ *   the legal deadline: the only case `send` is refused. A send that can no longer be on time is accepted (`late`).
  * - Only real clocks feed the buckets: a sandbox clock never touches `RATE#`.
  */
 import { addDays, todayInRome, transmissionDeadline, type CivilDate, type RulePack } from '@openfatture/domain';
@@ -97,7 +98,9 @@ export const fullBucket = (spec: BucketSpec, now: number): BucketState => ({ tok
  */
 export function refill(spec: BucketSpec, state: BucketState, now: number): BucketState {
   assertBucketSpec(spec);
-  const base = state.updated_at > now ? { ...state, updated_at: now } : state;
+  // A corrupt record fails closed: no tokens.
+  const sane = Number.isFinite(state.tokens) && Number.isFinite(state.updated_at) ? state : { ...state, tokens: 0, updated_at: Number.isFinite(state.updated_at) ? state.updated_at : now };
+  const base = sane.updated_at > now ? { ...sane, updated_at: now } : sane;
   if (spec.kind === 'calendar') {
     const period = periodOf(spec, now);
     if (base.period !== undefined && PERIOD[spec.period].test(base.period) && period <= base.period) return base;
@@ -141,19 +144,30 @@ export function stopBucket(spec: BucketSpec, state: BucketState, now: number): B
   return { ...current, tokens: 0, stopped_until: until };
 }
 
-/** When `count` sends, each taking one token from every bucket, will all have gone out. */
+/**
+ * When `count` sends, each taking one token from every bucket, will all have gone out. Calendar buckets are taken period
+ * by period: within one, the rolling buckets set the pace. The loop runs once per calendar period crossed.
+ */
 function jointDrainAt(buckets: readonly { readonly spec: BucketSpec; readonly state: BucketState }[], now: number, count: number): number {
   let states = buckets.map(({ spec, state }) => refill(spec, state, now));
   let at = now;
-  for (let left = count, steps = 0; left > 0; steps++) {
-    if (steps > count + 1_000) throw new RangeError('The estimate does not converge');
+  let left = count;
+  for (;;) {
+    // As many sends as every calendar bucket has tokens for now (at least one, once they are all ready).
     at = Math.max(at, ...buckets.map(({ spec }, index) => drainAt(spec, states[index]!, 1)));
     states = buckets.map(({ spec }, index) => refill(spec, states[index]!, at));
-    const sent = Math.max(1, Math.min(left, ...states.map(state => Math.floor(state.tokens + 1e-9))));
-    states = states.map(({ stopped_until: _cleared, ...state }) => ({ ...state, tokens: state.tokens - sent }));
-    left -= sent;
+    const room = Math.min(left, ...buckets.flatMap(({ spec }, index) => (spec.kind === 'calendar' ? [Math.max(1, Math.floor(states[index]!.tokens + 1e-9))] : [])));
+    // The rolling buckets pace those sends.
+    const done = Math.max(at, ...buckets.map(({ spec }, index) => (spec.kind === 'rolling' ? drainAt(spec, states[index]!, room) : at)));
+    left -= room;
+    if (left <= 0) return done;
+    states = buckets.map(({ spec }, index) => {
+      // The sends took the tokens as they came: nothing is owed afterwards.
+      const { stopped_until: _cleared, ...state } = refill(spec, states[index]!, done);
+      return { ...state, tokens: Math.max(0, state.tokens - room) };
+    });
+    at = done;
   }
-  return at;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -177,7 +191,7 @@ export interface QueueItem {
 
 /**
  * A file SdI rejected may be sent again within 5 days of the rejection with its original number and date, and then
- * counts as on time [circ. AdE 13/E/2018, q. 1.6].
+ * counts as on time, if the rejected file itself was sent on time [circ. AdE 13/E/2018, q. 1.6].
  */
 export const NS_RESEND_GRACE = Object.freeze({
   days: 5,
@@ -185,46 +199,54 @@ export const NS_RESEND_GRACE = Object.freeze({
 });
 
 /**
- * A queue item for a send, with its deadline: the legal one from the rule pack, or, for a resend after an NS, the
- * later of that and the rejection day plus `NS_RESEND_GRACE`. Self-invoices (TD17, TD18, TD19) get their deadline
- * with PR-49, which adds them; until then they have none.
+ * A queue item for a send, with its deadline: the legal one from the rule pack, or, for a resend after an NS of a file
+ * sent on time, the later of that and the rejection day plus `NS_RESEND_GRACE`. Self-invoices (TD17, TD18, TD19) get
+ * their deadline with PR-49, which adds them; until then they have none.
  */
 export function sendQueueItem(input: {
   readonly id: string; readonly company: string; readonly document_type: string; readonly date: CivilDate; readonly enqueued_at: number; readonly rules: RulePack;
-  /** The day SdI rejected the previous attempt, for a resend with the original number and date. */
-  readonly rejected_on?: CivilDate;
+  /** For a resend with the original number and date: when the previous attempt was sent and when SdI rejected it. */
+  readonly rejected?: { readonly sent_on: CivilDate; readonly rejected_on: CivilDate };
 }): QueueItem {
   const legal = transmissionDeadline(input.document_type, input.date, input.rules);
-  const grace = legal !== undefined && input.rejected_on !== undefined ? addDays(input.rejected_on, NS_RESEND_GRACE.days) : undefined;
+  const grace = legal !== undefined && input.rejected !== undefined && input.rejected.sent_on <= legal ? addDays(input.rejected.rejected_on, NS_RESEND_GRACE.days) : undefined;
   const deadline = grace !== undefined && grace > legal! ? grace : legal;
   return { id: input.id, company: input.company, priority: 'user_send', date: input.date, enqueued_at: input.enqueued_at, ...(deadline ? { deadline } : {}) };
 }
 
+/** An unknown priority (a corrupt record) drains last rather than stopping the drain for everyone. */
 function priorityRank(priority: string): number {
   const rank = (PRIORITIES as readonly string[]).indexOf(priority);
-  if (rank < 0) throw new RangeError(`Unknown queue priority: ${priority}`);
-  return rank;
+  return rank < 0 ? PRIORITIES.length : rank;
 }
 
-/** 0: a deadline still ahead; 1: a deadline already passed (it can no longer be met, so it does not jump the line); 2: none. */
-const urgency = (item: QueueItem, today: CivilDate) => (item.deadline === undefined ? 2 : item.deadline < today ? 1 : 0);
+/** 0: a deadline that can still be met; 1: one that can no longer be (it does not jump the line); 2: none. */
+function urgency(item: QueueItem, today: CivilDate, allowance_days: number): 0 | 1 | 2 {
+  if (item.deadline === undefined) return 2;
+  return addDays(today, allowance_days) > item.deadline ? 1 : 0;
+}
 const compareOptional = (a: string | undefined, b: string | undefined) => (a === b ? 0 : a === undefined ? 1 : b === undefined ? -1 : a < b ? -1 : 1);
 
-/** The drain order on `today`: priority, deadlines still ahead (earliest first), deadlines passed, none; oldest `Data`; first come. */
-export function queueOrder(today: CivilDate): (a: QueueItem, b: QueueItem) => number {
-  return (a, b) => priorityRank(a.priority) - priorityRank(b.priority) || urgency(a, today) - urgency(b, today) || compareOptional(a.deadline, b.deadline)
+/**
+ * The drain order on `today` for an adapter with `allowance_days`: priority, deadlines that can still be met (earliest
+ * first), those that can no longer be, none; oldest `Data`; first come.
+ */
+export function queueOrder(today: CivilDate, allowance_days = 0): (a: QueueItem, b: QueueItem) => number {
+  return (a, b) => priorityRank(a.priority) - priorityRank(b.priority) || urgency(a, today, allowance_days) - urgency(b, today, allowance_days) || compareOptional(a.deadline, b.deadline)
     || compareOptional(a.date, b.date) || a.enqueued_at - b.enqueued_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 export interface DrainOptions {
   /** Europe/Rome civil date of the drain. */
   readonly today: CivilDate;
+  /** The adapter's latency allowance (FISC-10): a deadline sooner than today plus this can no longer be met. */
+  readonly allowance_days?: number;
   /** Tokens available now in the bucket the items consume. */
   readonly available: number;
   readonly hourly_limit: number;
   /** Items each company sent in the last hour. */
   readonly served_last_hour?: Readonly<Record<string, number>>;
-  /** Items whose deadline falls from `today` to this day go first, one company at a time in turn. */
+  /** Items whose deadline can still be met and falls by this day go first. */
   readonly due_by?: CivilDate;
   /** Default 0.2: no company takes more than 20% of an hour while others wait. */
   readonly max_share?: number;
@@ -232,42 +254,60 @@ export interface DrainOptions {
 
 /** The items to send now, in order. */
 export function planDrain(queue: readonly QueueItem[], options: DrainOptions): QueueItem[] {
-  const ordered = [...queue].sort(queueOrder(options.today));
-  const limit = Math.max(0, Math.floor(options.available));
-  const cap = Math.max(1, Math.floor(options.hourly_limit * (options.max_share ?? 0.2)));
-  const served = new Map(Object.entries(options.served_last_hour ?? {}));
+  const allowance = options.allowance_days ?? 0;
+  const ordered = [...queue].sort(queueOrder(options.today, allowance));
+  const limit = Number.isFinite(options.available) ? Math.max(0, Math.floor(options.available)) : 0;
+  const cap = Math.max(1, Math.floor((Number.isFinite(options.hourly_limit) ? options.hourly_limit : 0) * (options.max_share ?? 0.2)));
+  const served = new Map(Object.entries(options.served_last_hour ?? {}).filter(([, count]) => Number.isFinite(count)));
+  const servedBy = (company: string) => served.get(company) ?? 0;
   const picked: QueueItem[] = [];
   const taken = new Set<QueueItem>();
   const pick = (item: QueueItem) => {
     picked.push(item);
     taken.add(item);
-    served.set(item.company, (served.get(item.company) ?? 0) + 1);
+    served.set(item.company, servedBy(item.company) + 1);
   };
 
-  // 1. Due items, one company at a time in turn: a company cannot crowd others out by dating its documents early.
-  const due = new Map<string, QueueItem[]>();
+  // 1. Due items, day by day: within a day one company at a time in turn, the company served least this hour first.
+  //    A company cannot crowd others out, and an item due today never waits for one due later.
+  const days = new Map<string, Map<string, QueueItem[]>>();
   for (const item of ordered) {
-    if (urgency(item, options.today) === 0 && options.due_by !== undefined && item.deadline! <= options.due_by) due.set(item.company, [...(due.get(item.company) ?? []), item]);
+    if (options.due_by === undefined || urgency(item, options.today, allowance) !== 0 || item.deadline! > options.due_by) continue;
+    const day = days.get(item.deadline!) ?? days.set(item.deadline!, new Map()).get(item.deadline!)!;
+    const items = day.get(item.company) ?? day.set(item.company, []).get(item.company)!;
+    items.push(item);
   }
-  for (let round = 0, more = true; more && picked.length < limit; round++) {
-    more = false;
-    for (const items of due.values()) {
-      if (picked.length >= limit) break;
-      if (items[round]) (pick(items[round]!), more = true);
+  for (const day of [...days.keys()].sort()) {
+    const turns = [...days.get(day)!.entries()].sort(([a], [b]) => servedBy(a) - servedBy(b));
+    for (let round = 0, more = true; more && picked.length < limit; round++) {
+      more = false;
+      for (const [, items] of turns) {
+        if (picked.length >= limit) break;
+        if (items[round]) (pick(items[round]!), more = true);
+      }
     }
+    if (picked.length >= limit) return picked;
   }
 
-  // 2. The rest in order, a company capped at `cap` an hour while a company under the cap waits.
-  const pending = new Map<string, number>();
-  for (const item of ordered) if (!taken.has(item)) pending.set(item.company, (pending.get(item.company) ?? 0) + 1);
-  const underCap = (company: string) => (served.get(company) ?? 0) < cap;
-  for (const item of ordered) {
-    if (picked.length >= limit) break;
-    if (taken.has(item)) continue;
-    const othersWait = [...pending].some(([company, count]) => company !== item.company && count > 0 && underCap(company));
-    if (!underCap(item.company) && othersWait) continue;
-    pick(item);
-    pending.set(item.company, pending.get(item.company)! - 1);
+  // 2. The rest, class by class: a company at its cap waits while a company under the cap waits in the same class.
+  for (let start = 0; start < ordered.length && picked.length < limit;) {
+    let end = start;
+    while (end < ordered.length && priorityRank(ordered[end]!.priority) === priorityRank(ordered[start]!.priority)) end++;
+    const pending = new Map<string, number>();
+    for (let index = start; index < end; index++) if (!taken.has(ordered[index]!)) pending.set(ordered[index]!.company, (pending.get(ordered[index]!.company) ?? 0) + 1);
+    let waitingUnderCap = [...pending].filter(([company, count]) => count > 0 && servedBy(company) < cap).length;
+    for (let index = start; index < end && picked.length < limit; index++) {
+      const item = ordered[index]!;
+      if (taken.has(item)) continue;
+      const under = servedBy(item.company) < cap;
+      if (!under && waitingUnderCap > 0) continue;
+      pick(item);
+      const left = pending.get(item.company)! - 1;
+      pending.set(item.company, left);
+      // The company stops counting as waiting under the cap when it runs out of items or reaches the cap.
+      if (under && (left === 0 || servedBy(item.company) >= cap)) waitingUnderCap--;
+    }
+    start = end;
   }
 
   // 3. Budget nobody else can use now goes to the items still waiting, in order.
@@ -279,21 +319,21 @@ export function planDrain(queue: readonly QueueItem[], options: DrainOptions): Q
 }
 
 export interface SendEstimate {
-  /** When the item should go out (ISO): its queue position drained through every bucket it consumes. */
+  /** When the item should go out (ISO): its place in the drain, through every bucket it consumes. */
   readonly scheduled_for: string;
   /** The expected reception day: `scheduled_for` plus the adapter allowance. */
   readonly expected_by: CivilDate;
   readonly deadline?: CivilDate;
-  /** On time if sent now, late at `scheduled_for`: `429 sdi_deadline_at_risk`, `retryable: false`. */
+  /** Can be on time if sent now, late at `scheduled_for`: `429 sdi_deadline_at_risk`, `retryable: false`. */
   readonly at_risk: boolean;
-  /** Already late now: accepted, with a warning; queueing cannot make it worse. */
+  /** Can no longer be on time: accepted, with a warning; queueing cannot make it worse. */
   readonly late: boolean;
 }
 
 /**
- * The `scheduled_for` estimate of a queued item (API-06): its position in the drain order and the time every bucket
- * a send consumes (upload, annual) needs to free that many tokens together. Fair share can only bring an item
- * forward, so the estimate does not model it.
+ * The `scheduled_for` estimate of a queued item (API-06): its place in the drain (`planDrain` with the same options,
+ * when given; else the drain order) and the time every bucket a send consumes (upload, annual) needs to free that
+ * many tokens together.
  */
 export function estimateSend(input: {
   readonly item: QueueItem;
@@ -301,10 +341,14 @@ export function estimateSend(input: {
   readonly buckets: readonly { readonly spec: BucketSpec; readonly state: BucketState }[];
   readonly now: number;
   readonly allowance_days: number;
+  /** The fair-share options of the worker's drain, to place the item as `planDrain` would. */
+  readonly drain?: Omit<DrainOptions, 'today' | 'available' | 'allowance_days'>;
 }): SendEstimate {
   const today = todayInRome(new Date(input.now));
-  const order = queueOrder(today);
-  const position = input.queue.filter(other => other.id !== input.item.id && order(other, input.item) < 0).length + 1;
+  const others = input.queue.filter(other => other.id !== input.item.id);
+  const position = input.drain
+    ? planDrain([...others, input.item], { ...input.drain, today, allowance_days: input.allowance_days, available: others.length + 1 }).indexOf(input.item) + 1
+    : others.filter(other => queueOrder(today, input.allowance_days)(other, input.item) < 0).length + 1;
   const at = jointDrainAt(input.buckets, input.now, position);
   const deadline = input.item.deadline;
   const expected_by = addDays(todayInRome(new Date(at)), input.allowance_days);

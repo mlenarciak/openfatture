@@ -45,6 +45,7 @@ describe('the environment matrix (SEC-07)', () => {
     }
     const inherited = Object.create({ aruba_enabled: true }) as { aruba_enabled?: boolean };
     expect(reasonOf(() => assertEnvironment({ stage: 'prod', mode: 'live', host: PROD, flags: inherited }))[0]).toBe('flag_off');
+    expect(reasonOf(() => assertEnvironment({ stage: 'prod', mode: 'live', host: PROD, flags: null as never }))[0]).toBe('flag_off');
   });
 
   it('classifies hosts by exact name over plain https only, and never echoes credentials', () => {
@@ -52,7 +53,7 @@ describe('the environment matrix (SEC-07)', () => {
     for (const bad of [
       `http://${ARUBA_HOSTS.production.ws}/`, `https://${ARUBA_HOSTS.production.ws}:8443/`, 'https://ws.fatturazioneelettronica.aruba.it.evil.example/', 'https://example.com/', 'not a url',
       `https://user:secret@${ARUBA_HOSTS.production.ws}/`, `https:${ARUBA_HOSTS.production.ws}/`, `https://evil.example\\@${ARUBA_HOSTS.production.ws}/`, `https://${ARUBA_HOSTS.production.ws}/a b`,
-      `https://${ARUBA_HOSTS.production.ws}.`, 'https://ws．fatturazioneelettronica．aruba．it/',
+      `https://${ARUBA_HOSTS.production.ws}.`, 'https://ws．fatturazioneelettronica．aruba．it/', 'https://xn--a.it/?token=secret', 'https://999.1.1.1/?token=secret',
     ]) {
       const [reason, message] = reasonOf(() => hostKind(bad));
       expect(reason, bad).toBe('unknown_host');
@@ -77,7 +78,7 @@ describe('the contract', () => {
   it('allows a test_scenario in test mode only, and no dry run against Aruba production', () => {
     expect(() => assertSubmitOptions('test', 'sandbox', { test_scenario: { outcome: 'RC' } })).not.toThrow();
     expect(() => assertSubmitOptions('live', 'aruba_production', { test_scenario: { outcome: 'RC' } })).toThrow(SubmitOptionsError);
-    expect(() => assertSubmitOptions('live', 'aruba_production', { dry_run: true })).toThrow(/dry_run_not_allowed/);
+    expect(() => assertSubmitOptions('live', 'aruba_production', { dry_run: true })).toThrow(/dry_run\.not_allowed/);
     expect(() => assertSubmitOptions('live', 'aruba_demo', { dry_run: true })).not.toThrow();
     expect(looksLikeSandboxValue('NS00423') && looksLikeSandboxValue('00305001984') && !looksLikeSandboxValue('ABC1234')).toBe(true);
   });

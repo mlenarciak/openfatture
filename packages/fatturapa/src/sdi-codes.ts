@@ -105,8 +105,8 @@ const ALLEGATO_A: Readonly<Record<string, string>> = {
 
 const t = (it: string, en: string): BilingualText => ({ it, en });
 const SIGNATURE_HINT = t(
-  'OpenFatture non firma le fatture B2B. Se il file è firmato, controlla il certificato e la firma con il tuo fornitore di firma digitale, poi invia di nuovo.',
-  'OpenFatture does not sign B2B invoices. If the file is signed, check the certificate and the signature with your signature provider, then send again.',
+  'Riguarda la firma digitale del file: controlla certificato e firma con chi ha firmato il file (tu, il tuo fornitore di firma o il provider di invio), poi invia di nuovo.',
+  'This concerns the file\'s digital signature: check the certificate and the signature with whoever signed the file (you, your signature provider or the sending provider), then send again.',
 );
 const GROUP_HINT = t(
   'Per un gruppo IVA indica la partita IVA del gruppo e il codice fiscale di un partecipante, come risultano in Anagrafe tributaria.',
@@ -132,13 +132,13 @@ const SDI_ONLY: Readonly<Record<string, { readonly summary: BilingualText; reado
     hint: t('Chiedi al cliente un codice destinatario attivo, oppure indica 0000000 e la sua PEC.', 'Ask the customer for an active recipient code, or use 0000000 and their PEC address.'),
   },
   '00320': {
-    summary: t('La tua partita IVA e il tuo codice fiscale non appartengono allo stesso soggetto.', 'Your VAT number and codice fiscale do not belong to the same person or entity.'),
-    hint: t('Correggi partita IVA o codice fiscale nel profilo dell\'azienda.', 'Correct the VAT number or codice fiscale in the company profile.'),
+    summary: t('La partita IVA e il codice fiscale del cedente (chi emette la fattura, o il fornitore in un\'autofattura) non appartengono allo stesso soggetto.', 'The supplier\'s VAT number and codice fiscale (the issuer, or the vendor in a self-invoice) do not belong to the same person or entity.'),
+    hint: t('Correggi la partita IVA o il codice fiscale del cedente: il tuo nel profilo dell\'azienda, o quello del fornitore nell\'autofattura.', 'Correct the supplier\'s VAT number or codice fiscale: yours in the company profile, or the vendor\'s in the self-invoice.'),
   },
-  '00321': { summary: t('Il tuo codice fiscale non è di un partecipante al gruppo IVA.', 'Your codice fiscale is not that of a VAT group member.'), hint: GROUP_HINT },
-  '00322': { summary: t('Manca il tuo codice fiscale, obbligatorio con la partita IVA di un gruppo IVA.', 'Your codice fiscale is missing; a VAT group\'s VAT number requires it.'), hint: GROUP_HINT },
+  '00321': { summary: t('Il codice fiscale del cedente non è di un partecipante al suo gruppo IVA.', 'The supplier\'s codice fiscale is not that of a member of its VAT group.'), hint: GROUP_HINT },
+  '00322': { summary: t('Manca il codice fiscale del cedente, obbligatorio con la partita IVA di un gruppo IVA.', 'The supplier\'s codice fiscale is missing; a VAT group\'s VAT number requires it.'), hint: GROUP_HINT },
   '00323': {
-    summary: t('La partita IVA del cedente è cessata da oltre 5 anni.', 'The supplier\'s VAT number was closed more than 5 years ago.'),
+    summary: t('La partita IVA del fornitore è cessata da oltre 5 anni.', 'The supplier\'s VAT number was closed more than 5 years ago.'),
     hint: t('Controlla la partita IVA del fornitore indicata nell\'autofattura.', 'Check the supplier\'s VAT number in the self-invoice.'),
   },
   '00324': {

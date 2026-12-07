@@ -61,8 +61,13 @@ const own = <T extends object>(object: T, key: string): key is Extract<keyof T, 
 /** The kind of a transport target: an in-process adapter name, or an Aruba URL. Anything else is refused. */
 export function hostKind(target: string): HostKind {
   if (IN_PROCESS.has(target)) return target as HostKind;
-  if (!PLAIN_HTTPS.test(target)) throw new EnvironmentMatrixError('unknown_host', 'unparsed target');
-  const host = new URL(target).hostname.toLowerCase();
+  if (typeof target !== 'string' || !PLAIN_HTTPS.test(target)) throw new EnvironmentMatrixError('unknown_host', 'unparsed target');
+  let host: string;
+  try {
+    host = new URL(target).hostname.toLowerCase();
+  } catch {
+    throw new EnvironmentMatrixError('unknown_host', 'unparsed target');
+  }
   if ((Object.values(ARUBA_HOSTS.production) as string[]).includes(host)) return 'aruba_production';
   if ((Object.values(ARUBA_HOSTS.demo) as string[]).includes(host)) return 'aruba_demo';
   throw new EnvironmentMatrixError('unknown_host', host);
@@ -73,7 +78,7 @@ function row(stage: string, mode: string): readonly HostKind[] {
   return MATRIX[stage as Stage][mode as Mode];
 }
 
-const flagOn = (flags: EnvironmentFlags, name: keyof EnvironmentFlags) => own(flags, name) && flags[name] === true;
+const flagOn = (flags: EnvironmentFlags | null | undefined, name: keyof EnvironmentFlags) => typeof flags === 'object' && flags !== null && own(flags, name) && flags[name] === true;
 
 /** The host kinds a (stage, mode) may reach with these flags. */
 export function allowedHosts(stage: Stage, mode: Mode, flags: EnvironmentFlags = {}): readonly HostKind[] {
@@ -94,9 +99,11 @@ export function assertArubaEndpoints(input: { readonly stage: Stage; readonly mo
   const kind = assertEnvironment({ stage: input.stage, mode: input.mode, host: input.auth, ...(input.flags ? { flags: input.flags } : {}) });
   if (kind !== 'aruba_production' && kind !== 'aruba_demo') throw new EnvironmentMatrixError('not_allowed', kind);
   const hosts = kind === 'aruba_production' ? ARUBA_HOSTS.production : ARUBA_HOSTS.demo;
-  if (new URL(input.auth).hostname.toLowerCase() !== hosts.auth) throw new EnvironmentMatrixError('not_allowed', `auth role: ${new URL(input.auth).hostname}`);
-  if (assertEnvironment({ stage: input.stage, mode: input.mode, host: input.ws, ...(input.flags ? { flags: input.flags } : {}) }) !== kind || new URL(input.ws).hostname.toLowerCase() !== hosts.ws) {
-    throw new EnvironmentMatrixError('not_allowed', `ws role: ${new URL(input.ws).hostname}`);
-  }
+  // Both passed hostKind, so both parse.
+  const authHost = new URL(input.auth).hostname.toLowerCase();
+  if (authHost !== hosts.auth) throw new EnvironmentMatrixError('not_allowed', `auth role: ${authHost}`);
+  const wsKind = assertEnvironment({ stage: input.stage, mode: input.mode, host: input.ws, ...(input.flags ? { flags: input.flags } : {}) });
+  const wsHost = new URL(input.ws).hostname.toLowerCase();
+  if (wsKind !== kind || wsHost !== hosts.ws) throw new EnvironmentMatrixError('not_allowed', `ws role: ${wsHost}`);
   return kind;
 }

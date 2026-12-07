@@ -14,9 +14,13 @@
  *
  * The adapter is stateless: `submit` returns the scheduled events (reception now, the outcome after the delay on the
  * sandbox clock) and keeps the simulated SdI's memory in the core's per-company `SandboxRegistry` (test partition).
- * Submitting the same attempt again gives the same answer, receipt bytes included. It refuses to run outside test
- * mode, with a network port, or on a file without the test-mode marker (SEC-02), and it never writes a `FNAME#` guard:
- * the file name comes from a stream seeded by the attempt.
+ * SdI decides files one at a time: the decision for an accepted file is recorded with a versioned write, so of two
+ * concurrent files with one number the second to record gets 00404. The first answer for an attempt is stored, so
+ * submitting it again gives the same answer, receipt bytes included. A batch is a transmission failure.
+ *
+ * It refuses to run outside test mode, with a network port, or on a file without the test-mode marker (SEC-02), and
+ * it never writes a `FNAME#` guard: the file name comes from a stream seeded by the attempt, and the sandbox never
+ * raises 00002 by itself. The core keeps sandbox IdSdIs and file names out of the global `SDIID#` and `PREF#` tables.
  */
 import { findRulePack, IT_RULE_PACKS, todayInRome, type BilingualText, type CivilDate } from '@openfatture/domain';
 import {
@@ -41,21 +45,30 @@ export interface HeldInvoice {
   readonly credit_note: boolean;
 }
 
+/** The answer the simulated SdI gave an attempt, stored so that submitting it again answers the same. */
+export interface SandboxAnswer {
+  readonly received_at: string;
+  readonly outcome: 'RC' | 'MC' | 'NS';
+  readonly errors?: readonly SdiError[];
+  /** Sandbox clock time from reception to the outcome. */
+  readonly delay_ms: number;
+}
+
 /**
  * The simulated SdI's memory of one company, kept by the core in that company's test partition (`CMP#<cmp>#test`),
  * never in a table another company or live mode reads.
  */
 export interface SandboxRegistry {
-  /** When the attempt was first received, so that submitting it again answers the same. */
-  reception(company: string, idempotency_key: string): Promise<string | undefined>;
+  /** The answer already given to an attempt. */
+  answer(company: string, idempotency_key: string): Promise<SandboxAnswer | undefined>;
   /** The invoices held with this supplier and number, and their version. */
   held(company: string, supplier: string, number: string): Promise<{ readonly invoices: readonly HeldInvoice[]; readonly version: number }>;
   /**
-   * Records the attempt's first reception and, for a file SdI accepted, its invoice, in one atomic write. Resolves
-   * `false`, recording nothing, when the invoices held for that supplier and number moved past `version` (a concurrent
-   * submission): read them again.
+   * Records the attempt's answer and, for a file SdI accepted, its invoice, in one atomic write. Resolves `false`,
+   * recording nothing, when the invoices held for that supplier and number moved past `version` (another file was
+   * decided first): look again. An attempt that already has an answer keeps it.
    */
-  record(company: string, entry: { readonly idempotency_key: string; readonly received_at: string; readonly invoice?: HeldInvoice; readonly version: number }): Promise<boolean>;
+  record(company: string, entry: { readonly idempotency_key: string; readonly answer: SandboxAnswer; readonly invoice?: HeldInvoice; readonly version: number }): Promise<boolean>;
 }
 
 /**
@@ -69,25 +82,26 @@ export function sameInvoice(candidate: Omit<HeldInvoice, 'idempotency_key' | 're
 }
 
 export class MemorySandboxRegistry implements SandboxRegistry {
-  private readonly receptions = new Map<string, string>();
+  private readonly answers = new Map<string, SandboxAnswer>();
   private readonly invoices = new Map<string, HeldInvoice[]>();
   private readonly versions = new Map<string, number>();
-  async reception(company: string, idempotency_key: string): Promise<string | undefined> {
-    return this.receptions.get(JSON.stringify([company, idempotency_key]));
+  async answer(company: string, idempotency_key: string): Promise<SandboxAnswer | undefined> {
+    return this.answers.get(JSON.stringify([company, idempotency_key]));
   }
   async held(company: string, supplier: string, number: string) {
     const key = JSON.stringify([company, supplier, number]);
     return { invoices: [...(this.invoices.get(key) ?? [])], version: this.versions.get(key) ?? 0 };
   }
-  async record(company: string, entry: { readonly idempotency_key: string; readonly received_at: string; readonly invoice?: HeldInvoice; readonly version: number }): Promise<boolean> {
+  async record(company: string, entry: { readonly idempotency_key: string; readonly answer: SandboxAnswer; readonly invoice?: HeldInvoice; readonly version: number }): Promise<boolean> {
+    const answerKey = JSON.stringify([company, entry.idempotency_key]);
+    if (this.answers.has(answerKey)) return true;
     if (entry.invoice) {
       const key = JSON.stringify([company, entry.invoice.supplier, entry.invoice.number]);
       if ((this.versions.get(key) ?? 0) !== entry.version) return false;
-      this.invoices.set(key, [...(this.invoices.get(key) ?? []).filter(held => held.idempotency_key !== entry.idempotency_key), entry.invoice]);
+      this.invoices.set(key, [...(this.invoices.get(key) ?? []), entry.invoice]);
       this.versions.set(key, entry.version + 1);
     }
-    const reception = JSON.stringify([company, entry.idempotency_key]);
-    if (!this.receptions.has(reception)) this.receptions.set(reception, entry.received_at);
+    this.answers.set(answerKey, entry.answer);
     return true;
   }
 }
@@ -163,14 +177,14 @@ async function seededRandom(seed: string): Promise<RandomInt> {
 const NO_GUARD = Object.freeze({ reserve: async () => true });
 
 const simulatedHint = (origin: 'test_scenario' | 'recipient_code', recipient?: string): BilingualText => origin === 'recipient_code'
-  ? { it: `Esito simulato dalla sandbox per il codice destinatario ${recipient}: il file può essere corretto. Per un altro esito usa un altro codice destinatario, o invia di nuovo con un test_scenario.`, en: `Outcome simulated by the sandbox for the recipient code ${recipient}: the file may be correct. For another outcome use another recipient code, or send again with a test_scenario.` }
-  : { it: 'Esito simulato dalla sandbox come richiesto dal test_scenario: il file può essere corretto.', en: 'Outcome simulated by the sandbox as the test_scenario asked: the file may be correct.' };
+  ? { it: `Esito simulato dalla sandbox per il codice destinatario ${recipient}: il file potrebbe essere valido. Per un altro esito usa un altro codice destinatario, o invia di nuovo con un test_scenario.`, en: `Outcome simulated by the sandbox for the recipient code ${recipient}: the file itself may be valid. For another outcome use another recipient code, or send again with a test_scenario.` }
+  : { it: 'Esito simulato dalla sandbox come richiesto dal test_scenario: il file potrebbe essere valido.', en: 'Outcome simulated by the sandbox as the test_scenario asked: the file itself may be valid.' };
 
 /** An `Errore` with SdI's description. Only codes SdI uses: the sandbox never invents one. */
 export function sdiError(code: string, origin: SdiError['origin'], extra: Partial<Pick<SdiError, 'detail' | 'fatturapa_path' | 'pointer' | 'hint'>> = {}): SdiError {
   if (!isSdiErrorCode(code)) throw new RangeError(`Not an SdI error code: ${code}`);
   const known = sdiErrorCode(code);
-  return { code, description: known.description, ...extra, hint: extra.hint ?? known.hint, origin };
+  return { code, description: known.description, summary: known.summary, ...extra, hint: extra.hint ?? known.hint, origin };
 }
 
 const fromIssue = (issue: ValidationIssue): SdiError => sdiError(issue.code, 'validator', {
@@ -209,8 +223,8 @@ function assertSandbox(ctx: ProviderContext): void {
 const refusal = (code: string, message: BilingualText): SubmitOutcome => ({ kind: 'rejected', issues: [{ code, source: 'provider', message } satisfies ProviderIssue] });
 
 const TF_MESSAGE = {
-  test_scenario: { it: 'Trasmissione non riuscita, simulata dalla sandbox come richiesto dal test_scenario: il file non è arrivato allo SdI. Invia di nuovo senza test_scenario TF.', en: 'Transmission failed, simulated by the sandbox as the test_scenario asked: the file did not reach SdI. Send again without a TF test_scenario.' },
-  recipient_code: { it: `Trasmissione non riuscita, simulata dalla sandbox per il codice destinatario ${MAGIC_RECIPIENT_CODES.transmission_failed}, che dà sempre questo esito: il file non è arrivato allo SdI. Per un altro esito invia di nuovo con un test_scenario.`, en: `Transmission failed, simulated by the sandbox for the recipient code ${MAGIC_RECIPIENT_CODES.transmission_failed}, which always gives this outcome: the file did not reach SdI. For another outcome send again with a test_scenario.` },
+  test_scenario: { it: 'Trasmissione non riuscita, simulata dalla sandbox come richiesto dal test_scenario: il file non è arrivato allo SdI. Invia di nuovo senza un test_scenario con esito TF.', en: 'Transmission failed, simulated by the sandbox as the test_scenario asked: the file did not reach SdI. Send again without a test_scenario with outcome TF.' },
+  recipient_code: { it: `Trasmissione non riuscita, simulata dalla sandbox per il codice destinatario ${MAGIC_RECIPIENT_CODES.transmission_failed}, che dà questo esito a ogni invio senza test_scenario: il file non è arrivato allo SdI. Per un altro esito invia di nuovo con un test_scenario.`, en: `Transmission failed, simulated by the sandbox for the recipient code ${MAGIC_RECIPIENT_CODES.transmission_failed}, which gives this outcome on every send without a test_scenario: the file did not reach SdI. For another outcome send again with a test_scenario.` },
 } as const;
 
 async function submit(submission: Submission, options: SubmitOptions, ctx: SandboxContext): Promise<SubmitOutcome> {
@@ -220,8 +234,7 @@ async function submit(submission: Submission, options: SubmitOptions, ctx: Sandb
   const scenario = options.test_scenario ? parseTestScenario(ctx.mode, options.test_scenario) : undefined;
   const { company, registry } = ctx.sandbox;
   const bytes = await ctx.artifacts.get(submission.prepared);
-  const received = new Date((await registry.reception(company, submission.idempotency_key)) ?? ctx.clock().toISOString());
-  const day = todayInRome(received);
+  const stored = await registry.answer(company, submission.idempotency_key);
   let root: XmlElement | undefined;
   try {
     root = await parseXml(bytes);
@@ -239,10 +252,45 @@ async function submit(submission: Submission, options: SubmitOptions, ctx: Sandb
   const chosen: { readonly scenario: TestScenario; readonly origin: 'test_scenario' | 'recipient_code' } | undefined = scenario
     ? { scenario, origin: 'test_scenario' }
     : meaning?.kind === 'recipient_code' ? { scenario: meaning.scenario, origin: 'recipient_code' } : undefined;
-  if (chosen?.scenario.outcome === 'TF') return refusal('sandbox_transmission_failure', TF_MESSAGE[chosen.origin]);
+  if (!stored && chosen?.scenario.outcome === 'TF') return refusal('sandbox_transmission_failure', TF_MESSAGE[chosen.origin]);
 
-  const rules = findRulePack(day) ?? IT_RULE_PACKS[IT_RULE_PACKS.length - 1]!;
   const hash = await sha256Hex(bytes);
+  const answer = stored ?? await decide({ submission, ctx, bytes, root, recipient, pec, chosen });
+  const received = new Date(answer.received_at);
+  const { outcome, errors: rejection } = answer;
+  const sdi_id = await sandboxSdiId(submission.invoice_id, submission.attempt);
+  const ref: ProviderRef = { adapter: 'sandbox', file_name: submission.file_name, sdi_id };
+  const outcomeAt = new Date(received.getTime() + answer.delay_ms);
+  const receipt = buildReceipt({
+    type: outcome, sdi_id, invoice_file_name: submission.file_name, hash, received_at: received, outcome_at: outcomeAt,
+    ...(recipient ? { recipient_code: recipient } : {}), ...(rejection ? { errors: rejection } : {}),
+  });
+  const xml = await ctx.artifacts.put(encoder.encode(receipt.xml), 'application/xml');
+  // Dedupe keys from the attempt, never from the sandbox IdSdI, which is not unique across companies.
+  const events: ProviderEvent[] = [
+    { type: 'outbound.state', dedupe_key: `sandbox:${submission.idempotency_key}:submitted`, adapter: 'sandbox', occurred_at: received.toISOString(), ref, state: 'submitted', provider_status: 'received' },
+    {
+      type: 'outbound.message', dedupe_key: `sandbox:${submission.idempotency_key}:${outcome}`, adapter: 'sandbox', occurred_at: outcomeAt.toISOString(), raw: xml, ref,
+      message: {
+        type: outcome, file_name: receipt.file_name, sdi_id, xml, hash, ...(rejection ? { errors: rejection } : {}),
+        ...(outcome === 'RC' ? { delivered_at: outcomeAt.toISOString() } : {}), ...(outcome === 'MC' ? { available_at: todayInRome(outcomeAt) } : {}),
+      },
+    },
+  ];
+  return { kind: 'accepted', ref, accepted_at: received.toISOString(), events };
+}
+
+/** What the simulated SdI answers a file it has not answered yet, recorded before it is returned. */
+async function decide(input: {
+  readonly submission: Submission; readonly ctx: SandboxContext; readonly bytes: Uint8Array; readonly root: XmlElement | undefined;
+  readonly recipient: string | undefined; readonly pec: string | undefined;
+  readonly chosen: { readonly scenario: TestScenario; readonly origin: 'test_scenario' | 'recipient_code' } | undefined;
+}): Promise<SandboxAnswer> {
+  const { submission, ctx, bytes, root, recipient, pec, chosen } = input;
+  const { company, registry } = ctx.sandbox;
+  const received = ctx.clock();
+  const day = todayInRome(received);
+  const rules = findRulePack(day) ?? IT_RULE_PACKS[IT_RULE_PACKS.length - 1]!;
   for (let tries = 0; ; tries++) {
     // The validator, as live. 00404 needs the registry, which is asynchronous: take the file's key first, then look it up.
     const keys: InvoiceKey[] = [];
@@ -251,54 +299,29 @@ async function submit(submission: Submission, options: SubmitOptions, ctx: Sandb
     const date = root ? textAt(located(root), 'FatturaElettronicaBody', 'DatiGenerali', 'DatiGeneraliDocumento', 'Data') : undefined;
     const candidate = key && date ? { supplier: key.supplier, number: key.number, date: date as CivilDate, document_type: key.document_type, credit_note: key.credit_note, art73: key.date !== undefined } : undefined;
     const held = candidate ? await registry.held(company, candidate.supplier, candidate.number) : { invoices: [], version: 0 };
-    // Files received after this one do not count: submitting it again must answer as the first time did.
-    const duplicate = candidate !== undefined && held.invoices.some(other => other.idempotency_key !== submission.idempotency_key && Date.parse(other.received_at) <= received.getTime() && sameInvoice(candidate, other));
+    const duplicate = candidate !== undefined && held.invoices.some(other => other.idempotency_key !== submission.idempotency_key && sameInvoice(candidate, other));
     const report = await validateInvoiceXml(bytes, {
       schemas: selectSchema({ send_date: day, adapter: 'sandbox', rules }).validate_with, reception_date: day,
-      file: { name: submission.file_name, size: bytes.byteLength }, invoice_registered: () => duplicate,
+      file: { name: submission.file_name!, size: bytes.byteLength }, invoice_registered: () => duplicate,
     });
     const fileLayer = report.issues.filter(issue => issue.layer === 'L0');
     const errors = fileLayer.length > 0 ? fileLayer.map(fromIssue) : [...report.issues.map(fromIssue), ...(root ? registryErrors(root) : [])];
 
-    // TF returned above: what is left is an SdI outcome.
+    // TF returned before: what is left is an SdI outcome.
     const routed: 'RC' | 'MC' = recipient === NO_CHANNEL_RECIPIENT_CODE && !pec ? 'MC' : 'RC';
     const outcome: 'RC' | 'MC' | 'NS' = errors.length > 0 ? 'NS' : (chosen?.scenario.outcome as 'RC' | 'MC' | 'NS' | undefined) ?? routed;
     const rejection = errors.length > 0
       ? errors.slice(0, 200)
       : outcome === 'NS' ? chosen!.scenario.errors!.map(code => sdiError(code, chosen!.origin, { hint: simulatedHint(chosen!.origin, recipient) })) : undefined;
+    const delay_ms = chosen?.scenario.delay !== undefined ? parseDuration(chosen.scenario.delay) : ctx.sandbox.speed === 'realistic' ? await realisticDelay(submission.invoice_id, outcome) : 0;
+    const answer: SandboxAnswer = { received_at: received.toISOString(), outcome, delay_ms, ...(rejection ? { errors: rejection } : {}) };
 
     // SdI keeps every file it does not reject: a later file with the same key gets 00404.
-    const accepted = outcome !== 'NS' && candidate !== undefined;
-    const recorded = await registry.record(company, {
-      idempotency_key: submission.idempotency_key, received_at: received.toISOString(), version: held.version,
-      ...(accepted ? { invoice: { idempotency_key: submission.idempotency_key, received_at: received.toISOString(), supplier: candidate.supplier, number: candidate.number, date: candidate.date, document_type: candidate.document_type, credit_note: candidate.credit_note } } : {}),
-    });
-    if (!recorded) {
-      if (tries >= 2) throw new Error('The sandbox registry keeps changing: submit again');
-      continue;
+    const invoice = outcome !== 'NS' && candidate ? { idempotency_key: submission.idempotency_key, received_at: answer.received_at, supplier: candidate.supplier, number: candidate.number, date: candidate.date, document_type: candidate.document_type, credit_note: candidate.credit_note } : undefined;
+    if (await registry.record(company, { idempotency_key: submission.idempotency_key, answer, version: held.version, ...(invoice ? { invoice } : {}) })) {
+      return (await registry.answer(company, submission.idempotency_key)) ?? answer;
     }
-
-    const delay = chosen?.scenario.delay !== undefined ? parseDuration(chosen.scenario.delay) : ctx.sandbox.speed === 'realistic' ? await realisticDelay(submission.invoice_id, outcome) : 0;
-    const sdi_id = await sandboxSdiId(submission.invoice_id, submission.attempt);
-    const ref: ProviderRef = { adapter: 'sandbox', file_name: submission.file_name, sdi_id };
-    const outcomeAt = new Date(received.getTime() + delay);
-    const receipt = buildReceipt({
-      type: outcome, sdi_id, invoice_file_name: submission.file_name, hash, received_at: received, outcome_at: outcomeAt,
-      ...(recipient ? { recipient_code: recipient } : {}), ...(rejection ? { errors: rejection } : {}),
-    });
-    const xml = await ctx.artifacts.put(encoder.encode(receipt.xml), 'application/xml');
-    // Dedupe keys from the attempt, never from the sandbox IdSdI, which is not unique across companies.
-    const events: ProviderEvent[] = [
-      { type: 'outbound.state', dedupe_key: `sandbox:${submission.idempotency_key}:submitted`, adapter: 'sandbox', occurred_at: received.toISOString(), ref, state: 'submitted', provider_status: 'received' },
-      {
-        type: 'outbound.message', dedupe_key: `sandbox:${submission.idempotency_key}:${outcome}`, adapter: 'sandbox', occurred_at: outcomeAt.toISOString(), raw: xml, ref,
-        message: {
-          type: outcome, file_name: receipt.file_name, sdi_id, xml, hash, ...(rejection ? { errors: rejection } : {}),
-          ...(outcome === 'RC' ? { delivered_at: outcomeAt.toISOString() } : {}), ...(outcome === 'MC' ? { available_at: todayInRome(outcomeAt) } : {}),
-        },
-      },
-    ];
-    return { kind: 'accepted', ref, accepted_at: received.toISOString(), events };
+    if (tries >= 4) throw new Error('The sandbox registry keeps changing: submit again');
   }
 }
 

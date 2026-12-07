@@ -1,12 +1,13 @@
+import { partySchema } from '@openfatture/domain';
 import { validateXsd } from '@openfatture/fatturapa';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   advanceSandboxClock, applyEvent, applySubmitOutcome, deriveTransmission, isSandboxReceipt, MAGIC_IDENTIFIERS, MemorySandboxRegistry, newAttempt, parseDuration, parseTestScenario,
-  SANDBOX_CLOCK_START, sameInvoice, SandboxClockError, sandboxMeaning, sandboxNow, sandboxProvider, sandboxSdiId, SandboxModeError, TestScenarioError, testScenarioSchema,
+  SANDBOX_CLOCK_START, SANDBOX_MAGIC_VALUES, sameInvoice, SandboxClockError, sandboxMeaning, sandboxNow, sandboxProvider, sandboxSdiId, SandboxModeError, TestScenarioError, testScenarioSchema,
   type ProviderEvent, type SubmitOutcome, type TestScenario, type TransmissionAttempt,
 } from '../src/index.js';
-import { business, context, prepared, privatePerson, RECEIVED, render } from './fixtures.js';
+import { business, context, CUSTOMER_VAT, prepared, PRIVATE_TAX_CODE, privatePerson, RECEIVED, render } from './fixtures.js';
 
 type Accepted = Extract<SubmitOutcome, { kind: 'accepted' }>;
 const accepted = (outcome: SubmitOutcome): Accepted => {
@@ -46,7 +47,7 @@ describe('the sandbox: magic recipient codes (API-07)', () => {
     expect(message.hash).toBe(submission.prepared.sha256);
     expect(xml).toContain('<DataOraRicezione>2026-12-01T10:00:00.000+01:00</DataOraRicezione>');
     expect(xml).toContain('<Codice>RC00000</Codice>');
-    expect(isSandboxReceipt(xml)).toBe(true);
+    expect(isSandboxReceipt(xml) && isSandboxReceipt(xml.replace(/Algorithm="urn:openfatture:sandbox:unsigned"/, "Algorithm = 'urn:openfatture:sandbox:unsigned'"))).toBe(true);
     expect(message.file_name).toBe(submission.file_name!.replace('.xml', '_RC_001.xml'));
     expect(message.sdi_id).toBe(await sandboxSdiId('inv_01SANDBOX', 1));
     expect(deriveTransmission([attemptFrom(outcome, 1, submission.prepared)])).toMatchObject({ status: 'delivered', fiscal_issuance: 'issued', delivered_at: RECEIVED.toISOString() });
@@ -56,7 +57,10 @@ describe('the sandbox: magic recipient codes (API-07)', () => {
     const { ctx, outcome } = await send(render(business({ delivery: { recipient_code: 'NS00423' } })));
     const { message } = messageOf(outcome);
     expect(message.type).toBe('NS');
-    expect(message.errors).toEqual([{ code: '00423', description: '2.2.1.11 <PrezzoTotale> non calcolato secondo le regole definite nelle specifiche tecniche', hint: { it: expect.stringContaining('NS00423'), en: expect.stringContaining('NS00423') }, origin: 'recipient_code' }]);
+    expect(message.errors).toEqual([{
+      code: '00423', description: '2.2.1.11 <PrezzoTotale> non calcolato secondo le regole definite nelle specifiche tecniche', summary: { it: expect.any(String), en: expect.any(String) },
+      hint: { it: expect.stringContaining('NS00423'), en: expect.stringContaining('NS00423') }, origin: 'recipient_code',
+    }]);
     const xml = new TextDecoder().decode(await ctx.artifacts.get(message.xml));
     expect((await validateXsd(xml, 'receipts-b2b-1.0')).valid).toBe(true);
     expect(xml).toContain('<Descrizione>2.2.1.11 &lt;PrezzoTotale&gt; non calcolato secondo le regole definite nelle specifiche tecniche</Descrizione>');
@@ -140,6 +144,24 @@ describe('the sandbox: magic identifiers behave like production', () => {
     expect(sandboxMeaning('test', 'NS00423')).toEqual({ kind: 'recipient_code', scenario: { outcome: 'NS', errors: ['00423'] } });
     expect(sandboxMeaning('test', MAGIC_IDENTIFIERS.tax_code)).toEqual({ kind: 'identifier', field: 'tax_code', sdi_codes: ['00306', '00324'] });
     expect(sandboxMeaning('test', 'RC00001')).toEqual({ kind: 'look_alike' });
+  });
+});
+
+describe('the sandbox reference data', () => {
+  it('lists, for each magic value, only customer types whose API party has the field', () => {
+    const address = { street: 'Via del Collaudo', street_number: '3', postal_code: '20121', city: 'Milano', province: 'MI' };
+    const base: Record<string, Record<string, unknown>> = {
+      it_business: { type: 'it_business', name: 'Cliente Sandbox SRL', vat_number: CUSTOMER_VAT, address, delivery: { none: true } },
+      it_entity: { type: 'it_entity', name: 'Associazione Sandbox', tax_code: CUSTOMER_VAT, address, delivery: { none: true } },
+      it_individual: { type: 'it_individual', first_name: 'Giulia', last_name: 'Sandbox', tax_code: PRIVATE_TAX_CODE, address },
+    };
+    for (const magic of SANDBOX_MAGIC_VALUES) {
+      for (const type of magic.applies_to) {
+        const party = { ...base[type]!, ...(magic.field === 'customer.delivery.recipient_code' ? { delivery: { recipient_code: magic.value } } : { [magic.field.split('.').at(-1)!]: magic.value }) };
+        expect(partySchema.safeParse(party).success, `${magic.value} on ${type}`).toBe(true);
+      }
+    }
+    expect(partySchema.safeParse({ ...base.it_individual!, delivery: { recipient_code: 'RC00000' } }).success).toBe(false);
   });
 });
 
@@ -283,8 +305,16 @@ describe('test_scenario and the sandbox clock', () => {
     expect(issuesOf('test', { outcome: 'RC', delay: 'P31D' })).toEqual([['test_scenario.delay_too_long', '/test_scenario/delay']]);
     for (const delay of ['2h', 'P', 'PT', 'P1DT']) expect(issuesOf('test', { outcome: 'RC', delay })).toEqual([['test_scenario.delay_invalid', '/test_scenario/delay']]);
     expect(issuesOf('test', { outcome: 'XX' })).toEqual([['test_scenario.outcome_invalid', '/test_scenario/outcome']]);
-    expect(issuesOf('test', { outcome: 'RC', extra: 1 })).toEqual([['test_scenario.unknown_field', '/test_scenario']]);
+    expect(issuesOf('test', { outcome: 'RC', extra: 1, 'a/b': 2 })).toEqual([['test_scenario.unknown_field', '/test_scenario/extra'], ['test_scenario.unknown_field', '/test_scenario/a~1b']]);
     expect(issuesOf('test', null)).toEqual([['test_scenario.invalid', '/test_scenario']]);
+    expect(issuesOf('test', { outcome: 'NS', errors: '00404' })).toEqual([['test_scenario.errors_invalid', '/test_scenario/errors']]);
+    expect(issuesOf('test', { outcome: 'NS', errors: [404] })).toEqual([['test_scenario.errors_invalid', '/test_scenario/errors']]);
+    expect(issuesOf('test', { outcome: 'RC', delay: 'P1M' })).toEqual([['test_scenario.delay_invalid', '/test_scenario/delay']]);
+    try {
+      parseTestScenario('test', { outcome: 'NS', errors: ['4040'] });
+    } catch (error) {
+      expect((error as TestScenarioError).issues).toEqual([{ code: 'test_scenario.unknown_sdi_code', pointer: '/test_scenario/errors/0', message: { it: expect.any(String), en: expect.any(String) }, params: { value: '4040' } }]);
+    }
   });
 
   it('publishes a JSON Schema with patterns and examples for the OpenAPI document', () => {
@@ -317,6 +347,8 @@ describe('test_scenario and the sandbox clock', () => {
     };
     expect(reason({ to: '2026-12-02T00:00:00Z' })).toBe('backwards');
     expect(reason({ to: '2026-12-20' })).toBe('invalid_instant');
+    expect(reason({ to: '2027-02-30T00:00:00Z' })).toBe('invalid_instant');
+    expect(() => sandboxNow({ offset_ms: Number.NaN }, real)).toThrow(SandboxClockError);
     expect(reason({ to: '+275760-09-13T00:00:00Z' })).toBe('invalid_instant');
     expect(reason({ by: '15d' })).toBe('invalid_duration');
     expect(reason({ by: 'P9999W' })).toBe('too_far');
