@@ -47,7 +47,7 @@ describe('/v1 problems, request IDs, languages and versions', () => {
   it('returns 200 for a current-pool session and echoes OpenFatture-Version', async () => {
     const response = await v1().inject({ url: '/v1/me', headers: { authorization: 'Bearer valid.session.token', 'accept-language': 'it' } });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({ object: 'me', credential: { type: 'session' }, user: { subject: SUBJECT }, locale: 'it' });
+    expect(response.json()).toEqual({ object: 'me', credential: { type: 'session' }, user: { subject: SUBJECT }, locale: 'it', memberships: { accounts: [], companies: [] } });
     expect(response.headers['request-id']).toMatch(REQUEST_ID);
     expect(response.headers['openfatture-version']).toBe('2026-12-01');
     expect(response.headers['cache-control']).toBe('no-store');
@@ -138,9 +138,9 @@ describe('/v1 API key shape pre-check', () => {
     expectProblem(await v1().inject({ url: '/v1/me', headers: { authorization: `Bearer ${key}` } }), 'api_key_invalid');
   });
   it('accepts a key the resolver knows', async () => {
-    const api = v1({ resolveApiKey: async key => ({ type: 'api_key', mode: key.mode, keyId: 'key_01' }) });
+    const api = v1({ resolveApiKey: async key => ({ type: 'api_key', mode: key.mode, keyId: 'key_01', account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', scopes: null, agent: false }) });
     const response = await api.inject({ url: '/v1/me', headers: { authorization: `Bearer ${generateApiKey('live')}` } });
-    expect(response.json()).toEqual({ object: 'me', credential: { type: 'api_key', livemode: true }, user: null, locale: 'en' });
+    expect(response.json()).toEqual({ object: 'me', credential: { type: 'api_key', livemode: true, account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', company: null }, user: null, locale: 'en', memberships: null });
   });
   it('refuses a key in the URL before reading any credential, on every /v1 path', async () => {
     const resolveApiKey = vi.fn(async () => undefined);
@@ -262,7 +262,8 @@ describe('/v1 helpers', () => {
     for (const [code, entry] of Object.entries(PROBLEM_CATALOG)) {
       expect(code).toMatch(/^[a-z][a-z_]+$/);
       for (const text of [entry.title, entry.detail]) { expect(text.en.length).toBeGreaterThan(0); expect(text.it.length).toBeGreaterThan(0); expect(text.it).not.toBe(text.en); }
-      expect(entry.retryable).toBe(entry.status >= 500 || entry.status === 429 || code === 'request_blocked');
+      // A concurrent change (409) can succeed when sent again: the PATCH re-applies to the new state.
+      expect(entry.retryable).toBe(entry.status >= 500 || entry.status === 429 || code === 'request_blocked' || code === 'concurrent_modification');
     }
     expect(PROBLEM_CATALOG.live_mode_not_activated.status).toBe(403);
     expect(PROBLEM_CATALOG.provider_unavailable.status).toBe(503);

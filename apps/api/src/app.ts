@@ -17,6 +17,7 @@ import { requestId } from './v1/context.js';
 import { sendProblem } from './v1/errors/problem.js';
 import { lambdaWorker } from './v1/worker.js';
 import { sessionOptions, type SessionOptions } from './v1/session.js';
+import { storageFromEnv, type Storage } from './repo/index.js';
 import { crossesGatewayRoute, type GatewayEvent } from './gateway.js';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 
@@ -38,6 +39,8 @@ export type AppOptions = {
   consents?: ConsentStore;
   /** The IP hash of acceptance records (default: HMAC with the CONSENT_IP_KEY_SECRET_ARN secret, src/consent-ip.ts). */
   ipHash?: IpHasher;
+  /** The `/v1` storage: the Ledger when TABLE_NAME is set, otherwise memory (src/repo, PR-14). */
+  storage?: Storage;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
   openapi?: (app: FastifyInstance) => void;
 };
@@ -208,7 +211,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now } });
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env) });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

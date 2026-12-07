@@ -4,18 +4,60 @@ import { parse } from 'yaml';
 import { generateOpenApi, OPENAPI_FILE } from '../scripts/openapi.js';
 import { PROBLEM_CATALOG } from '../src/v1/errors/catalog.js';
 
+/**
+ * The members a JSON Schema requires that `value` lacks, recursively through `$ref`, `properties`, `items` and the
+ * `oneOf`/`anyOf` branch that fits best: a small check of the examples against what the document promises.
+ */
+function missingRequired(document: any, schema: any, value: unknown, at = ''): string[] {
+  if (schema?.$ref) return missingRequired(document, document.components.schemas[schema.$ref.split('/').pop()], value, at);
+  const branches = schema?.oneOf ?? schema?.anyOf;
+  if (branches) return branches.map((branch: unknown) => missingRequired(document, branch, value, at)).sort((a: string[], b: string[]) => a.length - b.length)[0];
+  if (Array.isArray(value)) return schema?.items ? value.flatMap((item, index) => missingRequired(document, schema.items, item, `${at}/${index}`)) : [];
+  if (!value || typeof value !== 'object') return [];
+  const record = value as Record<string, unknown>;
+  const missing = (schema?.required ?? []).filter((name: string) => !(name in record)).map((name: string) => `${at}/${name}`);
+  return [...missing, ...Object.entries(schema?.properties ?? {}).flatMap(([name, member]) => name in record ? missingRequired(document, member, record[name], `${at}/${name}`) : [])];
+}
+
 describe('the committed /v1 OpenAPI document', () => {
   it('matches what the route schemas generate (npm run openapi:gen)', async () => {
     expect(readFileSync(OPENAPI_FILE, 'utf8'), 'run `npm run openapi:gen` and commit openapi/openapi.v1.yaml').toBe(await generateOpenApi());
   });
+  it('has component examples that hold every member their schemas require', () => {
+    const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
+    for (const [name, schema] of Object.entries<any>(document.components.schemas)) {
+      for (const example of schema.examples ?? []) expect(missingRequired(document, schema, example), name).toEqual([]);
+    }
+  });
   it('is OpenAPI 3.1, documents only /v1, and gives every operation scopes and a problem+json default', () => {
     const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     expect(document.openapi).toMatch(/^3\.1\./);
-    expect(Object.keys(document.paths).sort()).toEqual(['/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/session', '/v1/session/logout', '/v1/session/refresh']);
-    for (const operation of Object.values<any>(document.paths).flatMap(item => Object.values<any>(item))) {
-      expect(operation['x-openfatture-scopes']).toEqual([]);
+    expect(Object.keys(document.paths).sort()).toEqual([
+      '/v1/companies', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live',
+      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/session', '/v1/session/logout', '/v1/session/refresh',
+    ]);
+    // The scopes a key needs are the ones the authorization matrix checks (src/v1/authz.ts).
+    const scopes: Record<string, string[]> = {
+      'post /v1/companies': ['companies:write'], 'get /v1/companies': ['companies:read'], 'get /v1/companies/{id}': ['company:read'], 'patch /v1/companies/{id}': ['company:write'],
+      'get /v1/company': ['company:read'], 'patch /v1/company': ['company:write'], 'get /v1/company/profile': ['company:read'], 'patch /v1/company/profile': ['company:write'],
+      'post /v1/company/profile/test/reset_from_live': ['company:write'],
+    };
+    for (const [path, item] of Object.entries<any>(document.paths)) for (const [method, operation] of Object.entries<any>(item)) {
+      expect(operation['x-openfatture-scopes'], `${method} ${path}`).toEqual(scopes[`${method} ${path}`] ?? []);
       expect(operation.responses.default.content['application/problem+json'].schema.$ref).toBe('#/components/schemas/Problem');
+      // The company routes and /v1/me carry their Italian summary (PR-25).
+      if (path.startsWith('/v1/compan') || path === '/v1/me') expect(operation['x-i18n']?.it?.summary, `${method} ${path}`).toMatch(/\S/);
     }
+    for (const [method, path] of [['get', '/v1/company'], ['patch', '/v1/company/profile'], ['post', '/v1/company/profile/test/reset_from_live']]) {
+      expect(document.paths[path][method].parameters).toEqual(expect.arrayContaining([{ $ref: '#/components/parameters/OpenFattureCompany' }, { $ref: '#/components/parameters/OpenFattureMode' }]));
+    }
+    // The company routes' headers: Idempotency-Key in, Location, Idempotent-Replayed and Link out; merge patches.
+    const create = document.paths['/v1/companies'].post;
+    expect(create.parameters).toContainEqual({ $ref: '#/components/parameters/IdempotencyKey' });
+    expect(Object.keys(create.responses['201'].headers)).toEqual(expect.arrayContaining(['Location', 'Idempotent-Replayed']));
+    expect(Object.keys(document.paths['/v1/companies'].get.responses['200'].headers)).toContain('Link');
+    expect(Object.keys(document.paths['/v1/company/profile'].patch.requestBody.content)).toEqual(['application/json', 'application/merge-patch+json']);
+    for (const name of ['Location', 'IdempotentReplayed', 'Link']) expect(document.components.headers[name].schema.type).toBe('string');
     expect(document.paths['/v1/me'].get.security).toEqual([{ session: [] }, { api_key: [] }, { api_key_basic: [] }]);
     expect(Object.keys(document.components.securitySchemes).sort()).toEqual(['api_key', 'api_key_basic', 'session', 'session_cookie']);
     expect(document.components.securitySchemes.session_cookie).toMatchObject({ type: 'apiKey', in: 'cookie', name: '__Host-of_rt' });
@@ -31,7 +73,10 @@ describe('the committed /v1 OpenAPI document', () => {
     }
     expect(document.paths['/v1/me'].get.responses['200'].headers['Set-Cookie']).toBeUndefined();
     expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
-    expect(Object.keys(document.components.schemas).sort()).toEqual(['CodeList', 'ConsentRequest', 'ConsentStatus', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'Me', 'Problem', 'RulePack', 'RulePackList', 'Session']);
+    expect(Object.keys(document.components.schemas).sort()).toEqual([
+      'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation',
+      'FiscalProfile', 'FiscalProfilePatchRequest', 'Me', 'Problem', 'RulePack', 'RulePackList', 'Session',
+    ]);
     // Sessions only: acceptance records belong to a person, and an API key has none (PR-24).
     for (const method of ['get', 'post']) expect(document.paths['/v1/me/consents'][method].security).toEqual([{ session: [] }]);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.

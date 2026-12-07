@@ -25,7 +25,7 @@ function api(options: Partial<AppOptions> = {}) {
   const app = buildApp({
     store: new MemoryStore(), env: { AUTH_MODE: 'demo' }, now: () => NOW, fatturapaWorker: handle,
     verifySession: async token => { if (token !== 'valid.session.token') throw new Error('invalid'); return { subject: 'sub-1' }; },
-    resolveApiKey: async key => (key.mode === 'live' ? { type: 'api_key', mode: 'live', keyId: 'key_live' } : undefined),
+    resolveApiKey: async key => (key.mode === 'live' ? { type: 'api_key', mode: 'live', keyId: 'key_live', account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', scopes: null, agent: false } : undefined),
     ...options,
   });
   apps.push(app);

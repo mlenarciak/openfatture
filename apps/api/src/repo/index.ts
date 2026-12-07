@@ -8,11 +8,16 @@ import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-sec
 import { MemoryKV, type Item, type KeyValueStore } from '@openfatture/storage';
 import { DynamoKV } from '@openfatture/storage/dynamo';
 import { CursorCodec, listPage, type ListPage, type ListRequest } from './cursor.js';
-import { accountSchema, companySchema, entityOf, fiscalProfileRecordSchema, type Account, type Company, type FiscalProfileRecord } from './entities.js';
+import {
+  accountMemberSchema, accountSchema, apiKeyLookupSchema, companyMemberSchema, companySchema, entityOf, fiscalProfileRecordSchema, membershipSchema,
+  type Account, type AccountRole, type ApiKeyLookup, type Company, type CompanyRole, type FiscalProfileRecord, type Membership,
+} from './entities.js';
+import { ACCOUNT_COMPANY_PREFIX, accountCreationGuardKey, accountPartition, creationIdempotencyKey, MEMBERSHIP_PREFIX, userPartition, type CreationOwner } from './creation-keys.js';
 import { keys, readable, type PartitionType } from './keys.js';
-import { assertIssued, OBJECT_ID, owns, type AccountScope, type TenantScope } from './scope.js';
+import { ACCOUNT_ID, assertIssued, COMPANY_ID, OBJECT_ID, owns, type AccountScope, type TenantScope } from './scope.js';
 import { UnitOfWork, type Actor, type Administration, type UnitOfWorkOptions } from './unit-of-work.js';
 
+export * from './creation-keys.js';
 export * from './cursor.js';
 export * from './entities.js';
 export * from './guards.js';
@@ -28,11 +33,11 @@ export * from './unit-of-work.js';
  */
 export class Repository {
   readonly #kv: KeyValueStore;
-  readonly #options: Omit<UnitOfWorkOptions, 'administer'>;
-  /** Options for every unit of work (clock, IDs); a capability is never one of them, only per unit. */
-  constructor(kv: KeyValueStore, options: Omit<UnitOfWorkOptions, 'administer'> = {}) {
+  readonly #options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'>;
+  /** Options for every unit of work (clock, IDs); a capability or the sandbox flag is never one of them, only per unit. */
+  constructor(kv: KeyValueStore, options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'> = {}) {
     this.#kv = kv;
-    const { administer: _ignored, ...rest } = options as UnitOfWorkOptions;
+    const { administer: _ignored, sandbox: _sandbox, ...rest } = options as UnitOfWorkOptions;
     this.#options = rest;
   }
 
@@ -78,12 +83,87 @@ export class Repository {
     return this.#kv.get(keys.idempotency(scope, method, path, idempotencyKey));
   }
 
+  /**
+   * The idempotency record of a request that creates its company (`POST /v1/companies`): per user, or per account and
+   * mode for an account key. Like `idempotencyRecord`, it carries no tenant stamp; its key holds the owner.
+   */
+  creationRecord(owner: CreationOwner, method: string, path: string, idempotencyKey: string): Promise<Item | undefined> {
+    return this.#kv.get(creationIdempotencyKey(owner, method, path, idempotencyKey));
+  }
+
   /** One page of a list of the scope (cursor.ts). */
   list(codec: CursorCodec, request: ListRequest): Promise<ListPage> { return listPage(this.#kv, codec, request); }
 
-  /** A unit of work of the scope; `administer` only after the handler's role check (§5.2, unit-of-work.ts). */
-  unitOfWork(scope: TenantScope, actor: Actor, options: { administer?: Administration } = {}): UnitOfWork {
-    return new UnitOfWork(this.#kv, scope, actor, { ...this.#options, administer: options.administer });
+  // Reads before a scope exists (ADR-0006 seams, PR-25): for the authentication layer (src/v1/auth.ts) only, which
+  // builds the scope from what they return.
+
+  /**
+   * A company's metadata by ID, before any scope exists: the authentication layer takes the company's account from
+   * here, never from a membership or an account link. The item must carry the shared stamp of its own account.
+   */
+  async companyRecord(companyId: string): Promise<Company | undefined> {
+    if (typeof companyId !== 'string' || !COMPANY_ID.test(companyId)) return undefined;
+    const item = await this.#kv.get(keys.company({ company: companyId } as TenantScope));
+    if (!item || typeof item.account !== 'string' || !ACCOUNT_ID.test(item.account)) return undefined;
+    const stamp = item.tenant as Record<string, unknown> | undefined;
+    if (!stamp || Object.keys(stamp).sort().join() !== 'account,company,mode' || stamp.account !== item.account || stamp.company !== companyId || stamp.mode !== 'shared') return undefined;
+    const company = entityOf(companySchema, item);
+    return company.id === companyId ? company : undefined;
+  }
+
+  /** The lookup item of an API key by the sha256 of its secret (AP14), before any scope exists; PR-29 writes them. */
+  async apiKeyLookup(secretSha256: string): Promise<ApiKeyLookup | undefined> {
+    const item = await this.#kv.get(keys.apiKeyLookup(secretSha256));
+    return item && entityOf(apiKeyLookupSchema, item);
+  }
+
+  /** The memberships of a user, accounts and companies (AP16), oldest key first; at most 1,000. */
+  async memberships(subject: string): Promise<Membership[]> {
+    const found: Membership[] = [];
+    for (let after: Record<string, string> | undefined; found.length < 1000;) {
+      const page = await this.#kv.query({ pk: userPartition(subject), sk: { prefix: MEMBERSHIP_PREFIX }, limit: 100, consistent: true, ...(after ? { after } : {}) });
+      // `/v1` memberships only: the legacy `/api` store (PR-57 removes it) keeps `MEMBERSHIP#<tenant>` items here too.
+      found.push(...page.items.filter(item => /^MEMBERSHIP#(ACC|CMP)#/.test(item.sk)).map(item => entityOf(membershipSchema, item)));
+      if (!page.next) break;
+      after = page.next;
+    }
+    return found;
+  }
+
+  /** The account a user's first creation made, while its guard lasts (`USER#<sub>`/`OWNED_ACCOUNT`); for the auth layer. */
+  async accountCreationGuard(subject: string): Promise<{ account?: string } | undefined> {
+    const item = await this.#kv.get(accountCreationGuardKey(subject));
+    return item ? { ...(typeof item.account === 'string' ? { account: item.account } : {}) } : undefined;
+  }
+
+  /** A person's role in the scope's company, or `undefined` when they are no member of it. */
+  async companyRole(scope: TenantScope, subject: string): Promise<CompanyRole | undefined> {
+    const item = await this.read(scope, keys.companyMember(scope, subject));
+    return item && entityOf(companyMemberSchema, item).role;
+  }
+
+  /** A person's account role, or `undefined`. */
+  async accountRole(scope: AccountScope | TenantScope, subject: string): Promise<AccountRole | undefined> {
+    const item = await this.read(scope, keys.accountMember(scope, subject));
+    return item && entityOf(accountMemberSchema, item).role;
+  }
+
+  /**
+   * AP15: one page of an account's companies, by company ID (creation order). Each link is followed to the company's
+   * metadata, which must name the same account; a link without one is skipped.
+   */
+  async accountCompanies(codec: CursorCodec, scope: AccountScope, request: { limit: number; cursor?: string }): Promise<{ companies: Company[]; has_more: boolean; next_cursor: string | null }> {
+    const page = await listPage(this.#kv, codec, { binding: { list: 'companies', scope, filters: {} }, query: { pk: accountPartition(scope), sk: { prefix: ACCOUNT_COMPANY_PREFIX } }, ...request });
+    const companies = await Promise.all(page.items.map(item => this.companyRecord(String(item.company))));
+    return { companies: companies.filter((company): company is Company => company?.account === scope.account), has_more: page.has_more, next_cursor: page.next_cursor };
+  }
+
+  /**
+   * A unit of work of the scope; `administer` only after the handler's role check (§5.2, unit-of-work.ts), `sandbox`
+   * only for a test scope of a company whose metadata says `sandbox_only` (the commit checks it again).
+   */
+  unitOfWork(scope: TenantScope, actor: Actor, options: { administer?: Administration; sandbox?: boolean } = {}): UnitOfWork {
+    return new UnitOfWork(this.#kv, scope, actor, { ...this.#options, administer: options.administer, ...(options.sandbox ? { sandbox: true } : {}) });
   }
 }
 

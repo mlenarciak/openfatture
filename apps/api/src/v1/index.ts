@@ -4,7 +4,9 @@ import { z } from 'zod';
 import { codeLists, domainIssueMessage, isDomainIssueCode, type CodeListId } from '@openfatture/domain';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { InvalidCursorError } from '../repo/cursor.js';
-import { authenticate, noApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
+import type { Storage } from '../repo/index.js';
+import { authenticate, membershipsOf, noApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
+import { companyRoutes } from './companies.js';
 import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
 import type { Locale, ProblemCode } from './errors/catalog.js';
 import { hasItemDetail, itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
@@ -28,6 +30,8 @@ export interface V1Options {
   session?: SessionOptions;
   /** The acceptance records of `/v1/me/consents` (PR-24). */
   consents: ConsentOptions;
+  /** Accounts, companies and profiles (repo/, PR-25). */
+  storage: Storage;
 }
 
 /**
@@ -69,7 +73,7 @@ export const isSessionPath = (url: string) => /^\/v1\/session(?:[/?#]|$)/.test(u
 /** The informational headers of the per-container safety-net limiter (plan §4.9): never part of the /v1 contract. */
 const CONTAINER_RATE_LIMIT_HEADERS = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'];
 
-interface ZodIssueLike { code: string; message?: string; path?: PropertyKey[]; params?: { reason?: unknown }; errors?: ZodIssueLike[][]; keys?: string[] }
+interface ZodIssueLike { code: string; message?: string; path?: PropertyKey[]; params?: { reason?: unknown }; errors?: ZodIssueLike[][]; keys?: string[]; note?: string }
 const pointerOf = (path: readonly PropertyKey[] = []) => path.map(key => `/${String(key).replace(/~/g, '~0').replace(/\//g, '~1')}`).join('');
 const depth = (branch: ZodIssueLike[]) => Math.max(0, ...branch.map(issue => (issue.path?.length ?? 0) + (issue.errors ? 1 : 0)));
 /**
@@ -92,6 +96,8 @@ function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale, body?:
   // A missing field is `required`, whichever check (a type, a union, a code list) it failed: never zod's own wording.
   // A domain rule on a missing field (`vat.nature_required`, 00400) is more precise and keeps its own code.
   if (issue.code !== 'unrecognized_keys' && issue.code !== 'custom' && missingAt(body, pointer)) return [{ pointer, code: 'required', detail: itemDetail('required', locale) }];
+  // A discriminator that matches no branch (`sandbox_only: "true"`) is a value outside the allowed ones.
+  if (issue.code === 'invalid_union' && issue.note === 'No matching discriminator') return [{ pointer, code: 'invalid_value', detail: itemDetail('invalid_value', locale) }];
   if (issue.code === 'invalid_union' && issue.errors?.length) {
     const branch = issue.errors.reduce((best, next) => (depth(next) > depth(best) ? next : best));
     return branch.flatMap(inner => issueItems(inner, pointer + pointerOf(inner.path), locale, body));
@@ -102,6 +108,14 @@ function issueItems(issue: ZodIssueLike, pointer: string, locale: Locale, body?:
   const domain = issue.message !== undefined && issue.message !== issue.code && isDomainIssueCode(issue.message) ? issue.message : undefined;
   const reason = typeof issue.params?.reason === 'string' ? issue.params.reason : undefined;
   return [{ pointer, code: domain ?? issue.code, detail: (domain && domainIssueMessage(domain, locale, reason)) ?? itemDetail(issue.code, locale) }];
+}
+
+/**
+ * A schema a handler checks itself (a merged JSON Merge Patch, for example) as `422 validation_failed`, with the
+ * same items as a route's body schema: `base` is the pointer of the checked value in `body`.
+ */
+export function validationProblem(error: z.ZodError, locale: Locale, body: unknown, base = ''): ProblemError {
+  return new ProblemError('validation_failed', { errors: error.issues.flatMap(issue => issueItems(issue as unknown as ZodIssueLike, base + pointerOf(issue.path), locale, body)) });
 }
 
 /** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */
@@ -148,6 +162,8 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   const resolveApiKey = options.resolveApiKey ?? noApiKeys;
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+  // JSON Merge Patch bodies (RFC 7396) are JSON.
+  app.addContentTypeParser('application/merge-patch+json', { parseAs: 'string' }, app.getDefaultJsonParser('error', 'error'));
 
   app.addHook('onRequest', async (request, reply) => {
     const version = requestedVersion(request.headers['openfatture-version']);
@@ -183,16 +199,16 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   api.get('/me', {
     schema: {
-      operationId: 'retrieveMe', summary: 'Retrieve the current credential', tags: ['Me'],
-      description: 'Returns who the request authenticates as. Use it to check a session token or an API key.',
+      operationId: 'retrieveMe', summary: 'Retrieve the current credential', tags: ['Me'], 'x-i18n': { it: { summary: 'Recupera la credenziale corrente' } },
+      description: 'Returns who the request authenticates as, and for a session the accounts and companies the user belongs to, with their role (the account switcher). With none, the user has not created a company yet. An API key shows its account and, for a company key, its company. No company header is needed.',
       security: [{ session: [] }, { api_key: [] }, { api_key_basic: [] }], 'x-openfatture-scopes': [],
       response: { 200: json('The credential of the request.', meSchema), ...problemResponses },
     },
   }, async request => {
     const principal = request.principal!;
     return principal.type === 'session'
-      ? { object: 'me' as const, credential: { type: 'session' as const }, user: { subject: principal.subject }, locale: request.locale! }
-      : { object: 'me' as const, credential: { type: 'api_key' as const, livemode: principal.mode === 'live' }, user: null, locale: request.locale! };
+      ? { object: 'me' as const, credential: { type: 'session' as const }, user: { subject: principal.subject }, locale: request.locale!, memberships: await membershipsOf(principal.subject, options.storage.repository) }
+      : { object: 'me' as const, credential: { type: 'api_key' as const, livemode: principal.mode === 'live', account: principal.account, company: principal.company ?? null }, user: null, locale: request.locale!, memberships: null };
   });
 
   api.get('/meta/rules', {
@@ -228,4 +244,5 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
 
   fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
   consentRoutes(app, options.consents);
+  companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
 }
