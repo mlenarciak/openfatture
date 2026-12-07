@@ -20,7 +20,7 @@ const { assembly, templates, profile } = synthProfile();
 const app = (templates[APP] as { Resources: Resources }).Resources;
 const ofType = (resources: Resources, type: string) => Object.entries(resources).filter(([, resource]) => resource.Type === type);
 const CACHING_DISABLED = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad';
-const PIN = '61d7b06c3abbac6ebe6163461705208ea1478581cb66e09a11a1a6c4220a0bbb';
+const PIN = 'db2b0ae3022a5513a5b8dadc22fa876ac4e2d5633223d8c358ec0b5472edeeea';
 
 test('the production App stack has termination protection and every alarm notifies the fixed-name topic', () => {
   assert.equal(assembly.getStackByName(APP).terminationProtection, true);
@@ -183,7 +183,7 @@ test('the ops Lambda runs daily with a read-only role and reports the SdI TEST p
     ['acm-certificate', 'sdi.openfatture.com (SdI TEST server, imported, eu-south-1)'],
     ['acm-certificate', 'api.openfatture.com (API Gateway, eu-south-1)'],
   ]);
-  assert.deepEqual({ ...report.expiry[0], detail: undefined }, { kind: 'sdi-test-peer-pin', label: `SdI TEST peer pin ${PIN.slice(0, 12)}`, id: PIN, notAfter: '2026-12-05T10:24:02Z', daysLeft: 5, level: 'critical', notify: true, detail: undefined });
+  assert.deepEqual({ ...report.expiry[0], detail: undefined }, { kind: 'sdi-test-peer-pin', label: `SdI TEST peer pin ${PIN.slice(0, 12)}`, id: PIN, notAfter: '2029-12-02T16:08:18Z', daysLeft: 1098, level: 'ok', notify: false, detail: undefined });
   assert.match(report.expiry[0].detail!, /^IT: .+infra\/SDI-TEST-GATEWAY\.md.+ EN: .+infra\/SDI-TEST-GATEWAY\.md/);
 });
 
