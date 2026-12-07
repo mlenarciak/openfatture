@@ -42,6 +42,20 @@ function advisoryAmount(units: bigint): Decimal {
   return `${units < 0n ? '-' : ''}${digits.slice(0, -2)}.${digits.slice(-2)}`;
 }
 
+/**
+ * The last day to transmit a document to SdI (plan §3.10 deadlines): the 15th of the following month for a
+ * deferred invoice (TD24), 12 days after `Data` for an immediate invoice or debit note (TD01, TD05), and none
+ * for the other types. The send queue drains by it (`@openfatture/providers` `budget.ts`, API-06).
+ */
+export function transmissionDeadline(documentType: string, date: CivilDate, rules: RulePack): CivilDate | undefined {
+  if (documentType === 'TD24') {
+    const { year, month } = parseCivilDate(date);
+    return formatCivilDate(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, rules.deadlines.deferred_invoice_day.value);
+  }
+  if (documentType === 'TD01' || documentType === 'TD05') return addDays(date, rules.deadlines.immediate_invoice_days.value);
+  return undefined;
+}
+
 /** Register items whose guard is the explanation alone: their default does not warn (plan §3.9). A non-default choice still does. */
 const EXPLANATION_ONLY_DEFAULTS: readonly UncertaintyId[] = ['U-04'];
 
@@ -70,14 +84,10 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
     const adapter = context.adapter ?? 'sandbox';
     const allowance_days = rules.adapter_allowance_days.value[adapter];
     const expected = addDays(today, allowance_days);
-    if (invoice.document_type === 'TD24') {
-      const { year, month } = parseCivilDate(invoice.date);
-      const deadline = formatCivilDate(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, rules.deadlines.deferred_invoice_day.value);
-      if (expected > deadline) warn('deadline.deferred_late', '/date', { target: 'input', params: { deadline, adapter, allowance_days } });
-    } else if (invoice.document_type === 'TD01' || invoice.document_type === 'TD05') {
-      const days = rules.deadlines.immediate_invoice_days.value;
-      const deadline: CivilDate = addDays(invoice.date, days);
-      if (expected > deadline) warn('deadline.transmission_late', '/date', { target: 'input', params: { deadline, days, adapter, allowance_days } });
+    const deadline = transmissionDeadline(invoice.document_type, invoice.date, rules);
+    if (deadline !== undefined && expected > deadline) {
+      if (invoice.document_type === 'TD24') warn('deadline.deferred_late', '/date', { target: 'input', params: { deadline, adapter, allowance_days } });
+      else warn('deadline.transmission_late', '/date', { target: 'input', params: { deadline, days: rules.deadlines.immediate_invoice_days.value, adapter, allowance_days } });
     }
   }
 
