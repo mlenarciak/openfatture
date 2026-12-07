@@ -7,6 +7,7 @@ import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentFeatures, publicDemoFeature } from './features.js';
 import { deploymentMail, MAIL_CONTEXT_KEYS } from './mail-config.js';
 import { deploymentIdentity, IDENTITY_CONTEXT_KEYS } from './identity-config.js';
+import { assertLegalReady } from './legal.js';
 import { deploymentSdiGateway, deploymentSdiOperator } from './sdi-gateway-config.js';
 import { OWNER_GATED_CONTEXT_KEYS, stackRole } from './protected.js';
 import { deploymentAlarmEmail, deploymentExpiryChecks } from './ops-context.js';
@@ -86,7 +87,8 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
   deploymentAlarmEmail(read('alarmEmail'));
   deploymentExpiryChecks(read, customDomain, sdiGateway);
   const mail = deploymentMail(read);
-  deploymentIdentity(read, stage, Boolean(mail));
+  // An open sign-up gate fails here, before any AWS call, while the legal pages are drafts (the synth checks it too).
+  if (deploymentIdentity(read, stage, Boolean(mail))?.signupGate === 'open') assertLegalReady();
   const expected = [`Openfatture-${stage}-Data`, ...(mail ? [`Openfatture-${stage}-Identity`] : []), `Openfatture-${stage}-App`, ...(sdiGateway ? [`Openfatture-${stage}-SdiTest`] : [])];
   if (!Array.isArray(stacks) || stacks.some(name => typeof name !== 'string' || !stackRole(name) || !name.startsWith(`Openfatture-${stage}-`))) fail(`stacks must list Openfatture-${stage}-* stacks`);
   for (const name of expected) if (!(stacks as string[]).includes(name)) fail(`stacks must include ${name}`);

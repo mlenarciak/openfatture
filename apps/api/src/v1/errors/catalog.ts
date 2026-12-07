@@ -106,6 +106,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Resource not found', it: 'Risorsa non trovata' },
     detail: { en: 'The requested resource does not exist, or this credential cannot see it.', it: 'La risorsa richiesta non esiste oppure questa credenziale non può vederla.' },
   },
+  legal_version_outdated: {
+    status: 409, retryable: false,
+    title: { en: 'Legal text version not in force', it: 'Versione del testo legale non in vigore' },
+    detail: { en: 'A legal text changed: only its version in force can be accepted. Read the current versions with GET /v1/me/consents, show those texts and send their versions.', it: 'Un testo legale è cambiato: si può accettare solo la versione in vigore. Leggi le versioni attuali con GET /v1/me/consents, mostra quei testi e invia le loro versioni.' },
+  },
   payload_too_large: {
     status: 413, retryable: false,
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },

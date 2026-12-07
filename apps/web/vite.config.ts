@@ -1,4 +1,6 @@
-import { defineConfig } from 'vite';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath, URL } from 'node:url';
@@ -9,8 +11,32 @@ const api = `http://127.0.0.1:${Number(process.env.API_PORT || 3001)}`;
 // /docs/ is a separate site (apps/docs); in production a CloudFront behaviour serves it from the same origin.
 const docs = `http://127.0.0.1:${Number(process.env.DOCS_PORT || 4321)}`;
 
+/**
+ * The legal texts of the repository's legal/ directory (PR-24) at `/legal/<document>.<locale>.md`: served by the dev
+ * server and emitted into the build as plain files, so they are fetched on the legal pages only and never enter the
+ * JavaScript bundle. Their versions and the controller come from legal/legal.json, which the app imports.
+ */
+function legalTexts(): Plugin {
+  const directory = fileURLToPath(new URL('../../legal', import.meta.url));
+  const texts = () => readdirSync(directory).filter(name => /^[a-z]+\.(?:it|en)\.md$/.test(name));
+  return {
+    name: 'openfatture-legal-texts',
+    configureServer(server) {
+      server.middlewares.use('/legal/', (request, response, next) => {
+        const name = (request.url ?? '').split('?')[0]!.slice(1);
+        if (!texts().includes(name)) return next();
+        response.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        response.end(readFileSync(path.join(directory, name)));
+      });
+    },
+    generateBundle() {
+      for (const name of texts()) this.emitFile({ type: 'asset', fileName: `legal/${name}`, source: readFileSync(path.join(directory, name), 'utf8') });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), legalTexts()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: webPort, strictPort: true, proxy: { '/api': api, '/v1': api, '/health': api, '^/docs(/|$)': docs } },
 });

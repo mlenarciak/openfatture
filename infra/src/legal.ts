@@ -1,0 +1,63 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * The legal pages behind the sign-up gate (plan §2.1.1, §5.6, PR-24; ADR-0019). `legal/` holds the privacy notice,
+ * the terms of service, the DPA and the cookie notice in Italian and English (`<document>.<locale>.md`), and
+ * `legal.json` with their versions, whether a lawyer has reviewed each one, and the controller's identity that fills
+ * the `{{controller.*}}` placeholders.
+ *
+ * Sign-up may open only when every document is reviewed and no placeholder lacks its value: the Identity stack
+ * refuses to synthesize `signupGate=open` otherwise (infra/src/identity-stack.ts), so neither `npm run deploy:prod`
+ * nor a hand-made synth can open the gate on drafts. `npm run legal:check` prints the same report.
+ */
+export const LEGAL_DOCUMENTS = ['privacy', 'terms', 'dpa', 'cookie'] as const;
+export const LEGAL_LOCALES = ['it', 'en'] as const;
+export const CONTROLLER_FIELDS = ['name', 'address', 'vat_number', 'email', 'dpo'] as const;
+/** A version is the date the text is published. */
+export const LEGAL_VERSION = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
+const PLACEHOLDER = /\{\{\s*([^{}]*?)\s*\}\}/g;
+
+export const defaultLegalDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../legal');
+
+type Manifest = { controller?: Record<string, unknown>; documents?: Record<string, { version?: unknown; reviewed?: unknown } | undefined> };
+const text = (value: unknown) => typeof value === 'string' && value.trim() !== '';
+/** A controller value: one string for both languages, or `{ it, en }`. */
+const filled = (value: unknown) => text(value)
+  || (!!value && typeof value === 'object' && LEGAL_LOCALES.every(locale => text((value as Record<string, unknown>)[locale])));
+
+/**
+ * What still stands between the texts in `directory` and an open sign-up: unreviewed documents, placeholders without
+ * a value, unknown placeholders, missing files and malformed versions. Empty when sign-up may open. The DPA is an
+ * annex of the terms, so a DPA newer than the terms is a problem too: accepting the terms must cover it.
+ */
+export function legalProblems(directory = defaultLegalDirectory): string[] {
+  const manifest = JSON.parse(readFileSync(path.join(directory, 'legal.json'), 'utf8')) as Manifest;
+  const problems = new Set<string>();
+  const empty = new Map<string, string[]>();
+  for (const document of LEGAL_DOCUMENTS) {
+    const entry = manifest.documents?.[document];
+    if (typeof entry?.version !== 'string' || !LEGAL_VERSION.test(entry.version)) problems.add(`legal.json: documents.${document}.version must be a YYYY-MM-DD date`);
+    if (entry?.reviewed !== true) problems.add(`legal.json: documents.${document}.reviewed is not true (a lawyer has not reviewed ${document} yet)`);
+    for (const locale of LEGAL_LOCALES) {
+      const file = path.join(directory, `${document}.${locale}.md`);
+      if (!existsSync(file)) { problems.add(`${document}.${locale}.md is missing`); continue; }
+      for (const [, name = ''] of readFileSync(file, 'utf8').matchAll(PLACEHOLDER)) {
+        const field = /^controller\.([a-z_]+)$/.exec(name)?.[1];
+        if (!field || !(CONTROLLER_FIELDS as readonly string[]).includes(field)) problems.add(`${document}.${locale}.md: unknown placeholder {{${name}}}`);
+        else if (!filled(manifest.controller?.[field])) empty.set(field, [...new Set([...(empty.get(field) ?? []), `${document}.${locale}.md`])]);
+      }
+    }
+  }
+  for (const [field, files] of empty) problems.add(`legal.json: controller.${field} is empty ({{controller.${field}}} in ${files.join(', ')})`);
+  const terms = manifest.documents?.terms?.version, dpa = manifest.documents?.dpa?.version;
+  if (typeof terms === 'string' && typeof dpa === 'string' && dpa > terms) problems.add('legal.json: the DPA is newer than the terms; publish a new terms version so that accepting the terms covers it');
+  return [...problems];
+}
+
+/** Throws unless sign-up may open on the texts in `directory`. */
+export function assertLegalReady(directory = defaultLegalDirectory): void {
+  const problems = legalProblems(directory);
+  if (problems.length) throw new Error(`signupGate=open needs reviewed legal pages with a named controller (legal/README.md, ADR-0019):\n- ${problems.join('\n- ')}`);
+}

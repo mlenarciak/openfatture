@@ -10,6 +10,7 @@ import { hasItemDetail, itemDetail, ProblemError, sendProblem, type ProblemItem 
 import { fatturapaRoutes } from './fatturapa.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
 import { sessionRoutes, type SessionOptions } from './session.js';
+import { consentRoutes, type ConsentOptions } from './consents.js';
 
 declare module 'fastify' {
   interface FastifyRequest { locale?: Locale; principal?: Principal }
@@ -24,6 +25,8 @@ export interface V1Options {
   now?: () => Date;
   /** The session token handler (`/v1/session*`); absent where the deployment has none. */
   session?: SessionOptions;
+  /** The acceptance records of `/v1/me/consents` (PR-24). */
+  consents: ConsentOptions;
 }
 
 /**
@@ -221,4 +224,5 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   });
 
   fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
+  consentRoutes(app, options.consents);
 }

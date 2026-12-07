@@ -61,6 +61,30 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve the legal acceptance status
+         * @description Which versions of the terms of service and the privacy notice the signed-in user has accepted, and whether a newer version needs their acceptance. Session tokens only: an API key has no user and gets `permission_denied`.
+         */
+        get: operations["retrieveMyConsents"];
+        put?: never;
+        /**
+         * Record the acceptance of the legal texts
+         * @description Records that the signed-in user accepted the current terms of service and/or confirmed reading the current privacy notice, with the time and a keyed hash of the client IP address (never the address). Send only versions in force (`current_version` from GET). Repeating a request changes nothing: the first acceptance of a version is kept. Session tokens only.
+         */
+        post: operations["recordMyConsents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/meta/codes/{list}": {
         parameters: {
             query?: never;
@@ -263,6 +287,63 @@ export type components = {
                 en: string;
                 it: string;
             };
+        };
+        /**
+         * @description The legal texts the signed-in user accepts, by version: at least one of `terms_version` and `privacy_version`.
+         * @example {
+         *       "terms_version": "2026-12-07",
+         *       "privacy_version": "2026-12-07"
+         *     }
+         */
+        ConsentRequest: {
+            /** @description The version of the privacy notice the user confirms they have read: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`. */
+            privacy_version?: string;
+            /** @description The version of the terms of service the user accepts: its `current_version` (a YYYY-MM-DD date). Any other version is refused with `legal_version_outdated`. */
+            terms_version?: string;
+        } | unknown | unknown;
+        /**
+         * @description Which versions of the terms of service and the privacy notice the signed-in user has accepted.
+         * @example {
+         *       "object": "consent_status",
+         *       "action_required": true,
+         *       "documents": [
+         *         {
+         *           "document": "terms",
+         *           "current_version": "2026-12-07",
+         *           "accepted_version": "2026-12-07",
+         *           "accepted_at": "2026-12-07T10:15:00.000Z",
+         *           "up_to_date": true
+         *         },
+         *         {
+         *           "document": "privacy",
+         *           "current_version": "2027-02-01",
+         *           "accepted_version": "2026-12-07",
+         *           "accepted_at": "2026-12-07T10:15:00.000Z",
+         *           "up_to_date": false
+         *         }
+         *       ]
+         *     }
+         */
+        ConsentStatus: {
+            /** @description True when a current version is not accepted yet: show the text and record the acceptance with `POST /v1/me/consents`. */
+            action_required: boolean;
+            documents: {
+                /** @description When the user accepted `accepted_version`. */
+                accepted_at: string | null;
+                /** @description The current version when the user accepted it, otherwise the latest version they accepted; null when none. */
+                accepted_version: string | null;
+                /** @description The version in force: the date its text was published. */
+                current_version: string;
+                /**
+                 * @description `terms`: the terms of service (with the DPA, their annex); `privacy`: the privacy notice.
+                 * @enum {string}
+                 */
+                document: "terms" | "privacy";
+                /** @description True when the user accepted the current version. */
+                up_to_date: boolean;
+            }[];
+            /** @constant */
+            object: "consent_status";
         };
         /** @description A failed check, with its SdI code. */
         FatturapaIssue: {
@@ -1596,6 +1677,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveMyConsents: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The acceptance status. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentStatus"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recordMyConsents: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description The acceptance status after recording. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentStatus"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

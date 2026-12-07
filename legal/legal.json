@@ -1,0 +1,16 @@
+{
+  "$comment": "OpenFatture legal pages (plan §2.1.1, §5.6, PR-24; legal/README.md). Fill the controller once the legal entity is decided (roadmap §9.3 Q-10); a value is a string or {\"it\": …, \"en\": …}. Set reviewed to true only after a lawyer has reviewed that document; a new text gets a new version (the date it is published).",
+  "controller": {
+    "name": null,
+    "address": null,
+    "vat_number": null,
+    "email": null,
+    "dpo": null
+  },
+  "documents": {
+    "privacy": { "version": "2026-12-07", "reviewed": false },
+    "terms": { "version": "2026-12-07", "reviewed": false },
+    "dpa": { "version": "2026-12-07", "reviewed": false },
+    "cookie": { "version": "2026-12-07", "reviewed": false }
+  }
+}

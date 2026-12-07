@@ -18,6 +18,8 @@ export interface BuildOverrides {
   /** The UsersV2 trigger functions (apps/api/src/identity). */
   triggerCode?: lambda.Code;
   workerCode?: lambda.Code;
+  /** Tests only: a copy of legal/ for the open sign-up gate's check (infra/src/legal.ts). */
+  legalDirectory?: string;
   webDirectory?: string;
   docsDirectory?: string;
   docsCspAllowlist?: string;
@@ -53,7 +55,7 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
   // A mail domain requires the custom domain, so the pool's web origin always exists.
   const pool = deploymentIdentity(context, stage, Boolean(mail));
   const identity = mail && pool && webOrigin ? new IdentityStack(app, `Openfatture-${stage}-Identity`, {
-    env, stage, mail, data, webOrigin, identity: pool, triggerCode: overrides.triggerCode,
+    env, stage, mail, data, webOrigin, identity: pool, triggerCode: overrides.triggerCode, legalDirectory: overrides.legalDirectory,
     terminationProtection: stage === 'prod', description: 'Openfatture identity: SES sending identity, DKIM, MAIL FROM, SPF and DMARC; user pool UsersV2, its triggers, app client and managed login',
   }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {

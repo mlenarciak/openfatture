@@ -7,7 +7,7 @@ export type SignUpGate = 'invite' | 'open';
 export interface IdentityConfig {
   /** `<prefix>.auth.<region>.amazoncognito.com`: without the account ID. Default `openfatture` in prod (fallback `openfatture-login`). */
   domainPrefix: string;
-  /** Recorded in the template (OpenFatture::GatedContext) so that changing it needs the owner. */
+  /** Recorded in the template (OpenFatture::GatedContext) so that changing it needs the owner; `open` needs ready legal pages. */
   signupGate: SignUpGate;
   /**
    * Build UsersV2 (default). `identityPool=false` leaves it out for the first Identity deploy of a fresh environment:
@@ -32,10 +32,10 @@ export function deploymentIdentity(context: ContextReader, stage: string, hasMai
     throw new Error('authDomainPrefix must be 1-63 lowercase letters, digits or inner hyphens, without aws, amazon or cognito');
   }
   const gate = context('signupGate') ?? 'invite';
-  // Opening the gate needs the legal pages, the named controller and the account decision (ADR-0019): PR-24 adds the
-  // build check that makes `open` possible, and the preflight keeps any change of this key owner-only.
-  if (gate === 'open') throw new Error('signupGate=open is not available yet: opening sign-up needs the legal pages and their build check (PR-24, ADR-0019)');
-  if (gate !== 'invite') throw new Error('signupGate must be invite (or open, from PR-24)');
+  // Opening the gate needs the legal pages, the named controller and the account decision (ADR-0019): the Identity
+  // stack refuses to synthesize `open` on unreviewed texts or empty placeholders (infra/src/legal.ts), and the
+  // preflight keeps any change of this key owner-only (gated-context).
+  if (gate !== 'invite' && gate !== 'open') throw new Error('signupGate must be invite or open');
   const pool = context('identityPool') ?? true;
   if (pool !== true && pool !== false && pool !== 'true' && pool !== 'false') throw new Error('identityPool must be true or false');
   return { domainPrefix: prefix, signupGate: gate, pool: pool === true || pool === 'true' };
