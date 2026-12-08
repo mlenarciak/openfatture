@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AUDIT_ARCHIVE_PREFIX, AUDIT_MIN_RETENTION_DAYS, ROUTER_WRITE_PARTITIONS, SCHEDULER, SCHEDULER_READ_ACTIONS, SCHEDULER_WRITE_PARTITIONS, STREAM_ROUTER } from '../src/events.js';
+import { AUDIT_ARCHIVE_PREFIX, AUDIT_MIN_RETENTION_DAYS, PROVIDER_WORKER, PROVIDER_WORKER_READ_PREFIXES, PROVIDER_WORKER_TABLE_ACTIONS, PROVIDER_WORKER_WRITE_PREFIXES, ROUTER_WRITE_PARTITIONS, SCHEDULER, SCHEDULER_READ_ACTIONS, SCHEDULER_WRITE_PARTITIONS, STREAM_ROUTER } from '../src/events.js';
 import { METRIC_NAMESPACE, RESERVED_CONCURRENCY } from '../src/operations.js';
 import { STREAM_ROUTER_FILTER } from '../../apps/api/src/repo/stream-filter.js';
 import { synthProfile } from './support/synth-profile.js';
@@ -33,7 +33,7 @@ const actionsOn = (statements: any[], resource: (value: unknown) => boolean) => 
 const mentions = (needle: string) => (value: unknown) => JSON.stringify(value).includes(needle);
 
 test('the router\'s mapping reads the exported Ledger stream through the shared filter, bisects, retries 10 times for 6 hours and sends failures to StreamFailures', () => {
-  const mappings = ofType('AWS::Lambda::EventSourceMapping');
+  const mappings = ofType('AWS::Lambda::EventSourceMapping').filter(([, mapping]) => mapping.Properties.StartingPosition !== undefined);
   assert.equal(mappings.length, 1);
   const [, mapping] = mappings[0]!;
   const [routerId] = byPrefix('AWS::Lambda::Function', 'StreamRouter');
@@ -178,4 +178,62 @@ test('alarms: iterator age over 5 minutes, StreamFailures and the deliveries DLQ
   assert.deepEqual(filter.Properties.MetricTransformations, [{ MetricName: 'SweepDispatched', MetricNamespace: `${METRIC_NAMESPACE}/prod`, MetricValue: '$.sweep.dispatched' }]);
   assert.deepEqual(pick(alarms.SchedulerMissedRun), { AlarmName: 'openfatture-prod-scheduler-missed-run', MetricName: 'Invocations', Namespace: 'AWS/Lambda', Statistic: 'Sum', Period: 300, Threshold: 1, ComparisonOperator: 'LessThanThreshold', EvaluationPeriods: 3, TreatMissingData: 'breaching' });
   assert.deepEqual(alarms.SchedulerMissedRun.Dimensions, [{ Name: 'FunctionName', Value: { Ref: schedulerId } }]);
+});
+
+// PR-35 (plan §4.4): the provider worker consumes the Data stack's Outbox (by the ARN of its exported URL: no Data
+// change), 60 seconds against the Outbox's 180-second visibility, partial-batch failures, and least privilege.
+test('the provider worker consumes the Outbox in batches with partial failures, runs 60 seconds and reserves its concurrency', () => {
+  const [workerId, worker] = byPrefix('AWS::Lambda::Function', 'ProviderWorker');
+  assert.equal(worker.Properties.Timeout, PROVIDER_WORKER.timeoutSeconds);
+  assert.equal(worker.Properties.Timeout, 60);
+  assert.equal(worker.Properties.ReservedConcurrentExecutions, RESERVED_CONCURRENCY.providerWorker);
+  const mappings = ofType('AWS::Lambda::EventSourceMapping').filter(([, mapping]) => mapping.Properties.FunctionName?.Ref === workerId);
+  assert.equal(mappings.length, 1);
+  const [, mapping] = mappings[0]!;
+  assert.equal(mapping.Properties.BatchSize, PROVIDER_WORKER.batchSize);
+  assert.deepEqual(mapping.Properties.FunctionResponseTypes, ['ReportBatchItemFailures']);
+  assert.deepEqual(mapping.Properties.ScalingConfig, { MaximumConcurrency: RESERVED_CONCURRENCY.providerWorker });
+  assert.ok(mentions('OutboxQueueUrl')(mapping.Properties.EventSourceArn) || mentions('Outbox')(mapping.Properties.EventSourceArn), 'the Outbox, from the Data stack\'s exported URL');
+  const data = templates['Openfatture-prod-Data'] as { Resources: Record<string, Resource> };
+  const outbox = Object.entries(data.Resources).find(([id, resource]) => resource.Type === 'AWS::SQS::Queue' && /^Outbox[0-9A-F]{8}$/.test(id))![1];
+  assert.equal(outbox.Properties.VisibilityTimeout, 180);
+  assert.equal(outbox.Properties.RedrivePolicy.maxReceiveCount, 5);
+  assert.ok(outbox.Properties.VisibilityTimeout >= 3 * PROVIDER_WORKER.timeoutSeconds);
+});
+
+test('the provider worker\'s role: company-partition items on the table ARN, test-mode Workspace prefixes, send to the Outbox; nothing else', () => {
+  const statements = statementsOf('ProviderWorker');
+  const table = statements.filter(statement => [statement.Resource].flat().some(mentions(LEDGER_EXPORT)));
+  assert.deepEqual([...new Set(table.flatMap(statement => statement.Action))].sort(), [...PROVIDER_WORKER_TABLE_ACTIONS].sort());
+  const leading = (partitions: string[]) => ({ 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': partitions }, Null: { 'dynamodb:LeadingKeys': 'false' } });
+  // Gets and checks in a company partition (exactly `CMP#cmp_` and a ULID: never a mode partition); everything else,
+  // writes included, in test-mode partitions only.
+  const byCondition = Object.fromEntries(table.map(statement => [JSON.stringify(statement.Condition), statement.Action.sort()]));
+  assert.deepEqual(byCondition, {
+    [JSON.stringify(leading([`CMP#cmp_${'?'.repeat(26)}`]))]: ['dynamodb:ConditionCheckItem', 'dynamodb:GetItem'],
+    [JSON.stringify(leading(['CMP#*#test']))]: ['dynamodb:ConditionCheckItem', 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:Query', 'dynamodb:UpdateItem'],
+  });
+  for (const statement of table) assert.ok(![statement.Resource].flat().some(mentions('/index/')), 'no index');
+  const s3 = statements.filter(statement => statement.Action.some((action: string) => action.startsWith('s3:')));
+  const reads = s3.filter(statement => statement.Action.includes('s3:GetObject')).flatMap(statement => [statement.Resource].flat()).map(resource => JSON.stringify(resource));
+  const writes = s3.filter(statement => statement.Action.includes('s3:PutObject')).flatMap(statement => [statement.Resource].flat()).map(resource => JSON.stringify(resource));
+  assert.equal(reads.length, PROVIDER_WORKER_READ_PREFIXES.length);
+  assert.equal(writes.length, PROVIDER_WORKER_WRITE_PREFIXES.length);
+  for (const prefix of PROVIDER_WORKER_READ_PREFIXES) assert.ok(reads.some(resource => resource.includes(`/${prefix}*`)), prefix);
+  for (const prefix of PROVIDER_WORKER_WRITE_PREFIXES) assert.ok(writes.some(resource => resource.includes(`/${prefix}*`)), prefix);
+  assert.ok(![...reads, ...writes].some(resource => /"\/(renders|prepared|receipts)\//.test(resource)), 'no live prefix');
+  const all = statements.flatMap(statement => statement.Action);
+  for (const forbidden of ['dynamodb:Scan', 'dynamodb:DeleteItem', 's3:DeleteObject', 's3:ListBucket', 'sqs:DeleteQueue', 'sqs:PurgeQueue']) assert.ok(!all.includes(forbidden), forbidden);
+  assert.ok(all.includes('sqs:SendMessage'));
+});
+
+test('alarms on the provider worker: failed runs (Lambda errors and batch failures) and every last-line invariant stop (SEC-03)', () => {
+  const filters = ofType('AWS::Logs::MetricFilter').map(([, filter]) => filter.Properties);
+  const byName = (name: string) => filters.find(filter => filter.MetricTransformations[0].MetricName === name);
+  assert.equal(byName('ProviderWorkerRunFailed')?.FilterPattern, '{ $.msg = "worker.run_failed" }');
+  assert.equal(byName('ProviderWorkerLastLine')?.FilterPattern, '{ $.msg = "worker.last_line_invariant" }');
+  const alarms = Object.fromEntries(ofType('AWS::CloudWatch::Alarm').map(([, alarm]) => [alarm.Properties.AlarmName, alarm.Properties]));
+  assert.equal(alarms['openfatture-prod-provider-worker-last-line']?.Threshold, 1);
+  assert.ok(alarms['openfatture-prod-provider-worker-last-line']?.AlarmActions?.length, 'notifies the topic');
+  assert.ok(JSON.stringify(alarms['openfatture-prod-provider-worker-errors']?.Metrics).includes('errors + failed'));
 });

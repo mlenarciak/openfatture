@@ -78,6 +78,16 @@ export const invoiceDocumentShape = {
 };
 const explained = { defaults_applied: z.array(defaultAppliedSchema), warnings: z.array(invoiceWarningSchema) };
 
+/** An SdI error of a rejection (NS), with SdI's own description and what to do (packages/fatturapa `sdi-codes.ts`). */
+export const sdiErrorSchema = z.object({
+  code: z.string().describe('The SdI error code (`00404`, `00423`, …).'),
+  description: z.string().describe('SdI\'s own description, in Italian, as in the rejection receipt.'),
+  summary: z.string().describe('What the code means, in the language of `Accept-Language`.'),
+  hint: z.string().describe('What to do, in the language of `Accept-Language`.'),
+  fatturapa_path: z.string().optional(), source_url: z.url(),
+  origin: z.enum(['validator', 'registry', 'test_scenario', 'recipient_code']).describe('`validator` and `registry`: SdI\'s checks; `test_scenario` and `recipient_code`: an outcome the sandbox was asked for, so the file itself may be valid.'),
+}).meta({ id: 'SdiError', description: 'One error of an SdI rejection (RicevutaScarto).' });
+
 // Examples: a synthetic forfettario's draft, derived with the engine itself.
 const IDS = createSyntheticIdentifiers(3131);
 const EXAMPLE_CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: IDS.partitaIva(), address: { street: 'Via degli Esempi', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } } as const;
@@ -89,9 +99,27 @@ const EXAMPLE_DEFAULTS = derived.defaults_applied.slice(0, 2).map(entry => ({ ..
 const META = { object: 'invoice', id: 'inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false } as const;
 const STAMPS = { version: 1, revision: 1, created: '2026-12-07T09:00:00.000Z', updated: '2026-12-07T09:00:00.000Z' };
 
+/** The transmission as the invoice shows it (§3.8, PR-35). */
+export const invoiceSdiSchema = z.object({
+  phase: z.enum(['queued', 'in_flight', 'reconciling']).nullable().describe('While `submitting`: `queued` (waiting for the provider), `in_flight` (handed over, no SdI answer yet), `reconciling` (the provider\'s answer was lost: OpenFatture finds out whether the file arrived, and never sends it twice). Null in every other status.'),
+  scheduled_for: timestamp.nullable().describe('While queued: when the file is expected to go out.'),
+  best_attempt: z.int().min(1).describe('The attempt the status comes from (`GET …/transmissions`): delivered beats not delivered, which beats submitted, in flight, rejected and failed, in that order.'),
+  attempts: z.int().min(1), adapter: z.string().describe('`sandbox` in test mode.'),
+  file_name: z.string().nullable().describe('The name of the file sent (`IT…_xxxxx.xml`).'),
+  sdi_id: z.string().nullable().describe('IdentificativoSdI, once SdI has the file.'),
+  delivered_at: z.string().nullable().describe('RC: when SdI delivered it (DataOraConsegna).'),
+  available_at: civilDate.nullable().describe('MC: the day SdI put it in the customer\'s reserved area (DataMessaADisposizione).'),
+  errors: z.array(sdiErrorSchema).max(20).describe('`rejected`: SdI\'s errors, at most 20 (`errors_truncated`); the attempt has every one.'),
+  errors_truncated: z.boolean().optional(),
+  issues: z.array(z.object({ code: z.string(), message: z.string() })).max(20).describe('`transmission_failed`: why the file never reached SdI.'),
+  operator_alarm: z.boolean().describe('The transmission waits for an OpenFatture operator: a send stopped by the last-line check (the file did not match the invoice, SEC-03), a lost answer that could not be reconciled, or a receipt that does not match the file. No new send or reopen until the operator decides.'),
+  sent_at: timestamp.describe('When the invoice was first sent.'),
+}).meta({ id: 'InvoiceSdi', description: 'Where the invoice\'s transmission to SdI stands, from its best attempt.' });
+const fiscalIssuance = z.enum(['not_issued', 'pending', 'issued', 'contested']).describe('`issued` once SdI delivered it (RC) or made it available in the customer\'s reserved area (MC); `pending` while it is sent and unanswered; `not_issued` before it is sent, after a rejection (NS) or a transmission failure. `contested` is for public bodies (later).');
+
 const lifecycle = {
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID).describe('The invoice ID (`inv_…`).'), livemode: z.boolean(),
-  status: z.enum(INVOICE_STATUSES).describe('`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones).'),
+  status: z.enum(INVOICE_STATUSES).describe('`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released); once sent, the status of its best transmission attempt: `submitting` (see `sdi.phase`), `submitted` (SdI has it), `delivered` (RC), `not_delivered` (MC: SdI could not deliver it and put it in the customer\'s reserved area; it is issued), `rejected` (NS: not issued, send it again once fixed), `transmission_failed` (it never reached SdI: send it again). Clients must tolerate statuses added later.'),
   number: z.string().nullable().describe('Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized.'),
   version: z.int().min(1).describe('Increases with every change: the `ETag`, for `If-Match`.'),
   revision: z.int().min(1).describe('Increases when a finalized invoice is reopened (FISC-09).'),
@@ -100,7 +128,7 @@ const lifecycle = {
   exported_at: timestamp.nullable().describe('Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode.'),
 };
 export const invoiceSchema = z.object({
-  ...lifecycle, ...invoiceDocumentShape, ...explained,
+  ...lifecycle, fiscal_issuance: fiscalIssuance, sdi: invoiceSdiSchema.nullable().describe('Null until the invoice is sent.'), ...invoiceDocumentShape, ...explained,
   derivation_stale: z.boolean().describe('A draft that would derive differently now (another profile, customer, rule pack or day): the next write or finalize derives it again (API-10a). Always false once finalized.'),
   artifacts: z.object({
     canonical: z.object({
@@ -110,18 +138,19 @@ export const invoiceSchema = z.object({
   }),
 }).meta({
   id: 'Invoice', description: 'An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories.',
-  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
+  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
 });
 
 export const invoiceListItemSchema = z.object({
-  ...lifecycle,
+  ...lifecycle, fiscal_issuance: fiscalIssuance,
+  sdi: invoiceSdiSchema.pick({ phase: true, best_attempt: true, sdi_id: true, delivered_at: true, available_at: true, operator_alarm: true }).nullable().describe('Null until the invoice is sent; `GET /v1/invoices/{id}` has the rest.'),
   type: z.enum(invoiceTypes), document_type: z.enum(invoiceDocumentTypes), date: civilDate, series: z.string().nullable().describe('The numbering series code; null: the company\'s default series (`FV` unless changed).'),
   customer: z.string().nullable().describe('The saved customer\'s ID; null for an inline party.'), customer_name: z.string().describe('The customer\'s name, or first and last name.'),
   totals: z.object({ document_total: z.string(), amount_payable: z.string(), revenue_effect: z.string() }),
   client_reference_id: z.string().nullable(),
 }).meta({ id: 'InvoiceListItem', description: 'An invoice in a list: what a table shows, without lines. `GET /v1/invoices/{id}` has the rest.' });
 const LIST_ITEM_EXAMPLE = {
-  ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, type: 'invoice', document_type: 'TD01', date: '2026-12-07', series: null, customer: null, customer_name: EXAMPLE_CUSTOMER.name,
+  ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, type: 'invoice', document_type: 'TD01', date: '2026-12-07', series: null, customer: null, customer_name: EXAMPLE_CUSTOMER.name,
   totals: { document_total: EXAMPLE_DOCUMENT.totals.document_total, amount_payable: EXAMPLE_DOCUMENT.totals.amount_payable, revenue_effect: EXAMPLE_DOCUMENT.totals.revenue_effect }, client_reference_id: null,
 };
 export const invoiceListSchema = z.object({ object: z.literal('list'), data: z.array(invoiceListItemSchema), has_more: z.boolean(), next_cursor: z.string().nullable().describe('The cursor of the next page; null on the last page.') })
@@ -169,7 +198,7 @@ const statusTotals = z.object({
 });
 export const invoiceSummarySchema = z.object({
   object: z.literal('invoice_summary'), livemode: z.boolean(), year: z.int().describe('The calendar year of the document dates.'), currency: z.literal('EUR'),
-  count: z.int().min(0).describe('The issued invoices of the year (`finalized`; PR-35 adds the sent statuses). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`.'),
+  count: z.int().min(0).describe('The numbered invoices of the year: `finalized` and every transmission status (`submitting` … `delivered`, a `rejected` or `transmission_failed` one included, as it keeps its number). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`; `by_status` also tells issued invoices (`delivered`, `not_delivered`) from the rest.'),
   document_total: decimal('Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total)'),
   revenue_effect: decimal('Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03)'),
   by_status: z.array(statusTotals).describe('Every status, with its count and totals (drafts and voided invoices included).'),

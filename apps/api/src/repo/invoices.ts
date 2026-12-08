@@ -11,7 +11,7 @@ import { civilDateSchema, type Invoice } from '@openfatture/domain';
 import { when, type Item, type WriteOp } from '@openfatture/storage';
 import type { ListRequest } from './cursor.js';
 import { guards, moveCustomerInvoice, releaseGuard, type CustomerInvoiceEntry } from './guards.js';
-import { gsi1, keys, listPartition, partition } from './keys.js';
+import { gsi1, gsi2, keys, listPartition, partition, shardOf } from './keys.js';
 import { stampOf, type TenantScope } from './scope.js';
 
 const timestamp = z.iso.datetime();
@@ -19,11 +19,14 @@ const ULID = '[0-9A-HJKMNP-TV-Z]{26}';
 export const INVOICE_ID = new RegExp(`^inv_${ULID}$`);
 export const SERIES_ID = new RegExp(`^ser_${ULID}$`);
 /**
- * The fiscal status (§3.8). PR-31 issues drafts, finalizes, reopens and voids; PR-35 adds the transmission statuses
- * (`submitting` … `delivered`), each with its rules here.
+ * The fiscal status (§3.8). PR-31 issues drafts, finalizes, reopens and voids; from `send` on (PR-35) the status is
+ * derived from the transmission attempts (`deriveTransmission`, packages/providers): `submitting` … `delivered`.
  */
-export const INVOICE_STATUSES = ['draft', 'finalized', 'voided'] as const;
+export const TRANSMISSION_STATUSES = ['submitting', 'submitted', 'delivered', 'not_delivered', 'rejected', 'transmission_failed'] as const;
+export const INVOICE_STATUSES = ['draft', 'finalized', 'voided', ...TRANSMISSION_STATUSES] as const;
 export type InvoiceStatus = typeof INVOICE_STATUSES[number];
+/** Statuses with an open transmission: the stuck sweep's `OPEN#` queue holds them (§4.4, AP18). */
+export const OPEN_STATUSES: ReadonlySet<InvoiceStatus> = new Set(['submitting', 'submitted']);
 
 const actorSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('user'), subject: z.string().min(1) }),
@@ -81,6 +84,27 @@ export const numberingSchema = z.strictObject({
 });
 export type Numbering = z.output<typeof numberingSchema>;
 
+/**
+ * The transmission as the invoice keeps it (§3.8, PR-35): what `deriveTransmission` makes of its attempts, small
+ * enough for the item (the attempts hold the rest: `GET …/transmissions`). SdI's errors are kept by code; their texts
+ * come from the SdI code list when the invoice is shown.
+ */
+export const sdiSummarySchema = z.strictObject({
+  phase: z.enum(['queued', 'in_flight', 'reconciling']).optional(), scheduled_for: timestamp.optional(),
+  best_attempt: z.int().min(1), attempts: z.int().min(1), adapter: z.string().min(1).max(20),
+  file_name: z.string().max(60).optional(), sdi_id: z.string().max(20).optional(), delivered_at: z.string().max(40).optional(), available_at: civilDateSchema.optional(),
+  errors: z.array(z.strictObject({ code: z.string().max(10), fatturapa_path: z.string().max(300).optional(), origin: z.enum(['validator', 'registry', 'test_scenario', 'recipient_code']) })).max(20).optional(),
+  errors_truncated: z.literal(true).optional(),
+  issues: z.array(z.strictObject({ code: z.string().max(60), message: z.strictObject({ en: z.string().max(1000), it: z.string().max(1000) }) })).max(20).optional(),
+  operator_alarm: z.boolean(),
+  /** The best attempt failed after the provider took the file (it may have reached SdI): never reopened (PR-35). */
+  uncertain: z.literal(true).optional(),
+  /** When the invoice entered its status: the `OPEN#` sort key, so the stuck sweep finds the oldest first. */
+  status_at: timestamp,
+  sent_at: timestamp,
+});
+export type SdiSummary = z.output<typeof sdiSummarySchema>;
+
 /** FISC-05: the canonical render in `Workspace` (content-addressed; its key never leaves the API). */
 export const canonicalArtifactSchema = z.strictObject({
   key: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: z.int().min(1), created: timestamp,
@@ -95,6 +119,9 @@ export const invoiceRecordSchema = z.strictObject({
   defaults: z.array(storedDefaultSchema), warnings: z.array(storedWarningSchema),
   numbering: numberingSchema.optional(),
   artifacts: z.strictObject({ canonical: canonicalArtifactSchema.optional() }).optional(),
+  /** From the first `send` on (PR-35). */
+  sdi: sdiSummarySchema.optional(),
+  fiscal_issuance: z.enum(['not_issued', 'pending', 'issued', 'contested']).optional(),
   /** Increases with every write (`ETag`, `If-Match`). */
   version: z.int().min(1),
   /** Increases when a finalized invoice is reopened (FISC-09). */
@@ -113,12 +140,15 @@ export const documentOf = (record: InvoiceRecord) => record.document as unknown 
 
 /**
  * The stored item. AP2's GSI1 sort key is `<date>#<sequence, 12 digits>#<id>` (a draft has sequence 0), so a list in
- * descending order is by date, then number (API-10).
+ * descending order is by date, then number (API-10). An invoice with an open transmission is in AP18's `OPEN#` queue,
+ * by the time it entered its status (PR-35); a put without it takes it out.
  */
 export function invoiceItem(scope: TenantScope, record: InvoiceRecord): Item {
   const parsed = invoiceRecordSchema.parse(record);
   const document = documentOf(parsed);
-  return { ...keys.entity(scope, 'INV', parsed.id), tenant: stampOf(scope), ...gsi1(scope, 'INV', [document.date, parsed.numbering?.sequence ?? 0], parsed.id), ...parsed } as Item;
+  const key = keys.entity(scope, 'INV', parsed.id);
+  const open = OPEN_STATUSES.has(parsed.status) && parsed.sdi ? gsi2('OPEN', shardOf(key), parsed.sdi.status_at, key) : {};
+  return { ...key, tenant: stampOf(scope), ...gsi1(scope, 'INV', [document.date, parsed.numbering?.sequence ?? 0], parsed.id), ...open, ...parsed } as Item;
 }
 
 /** AP3: the index entry of an invoice to a saved customer; none for an inline party. */

@@ -13,7 +13,7 @@
  *   advances never move it back.
  */
 import type { BilingualText } from '@openfatture/domain';
-import { isSdiErrorCode } from '@openfatture/fatturapa';
+import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import { z } from 'zod';
 import type { Mode, TestScenario } from '../contract.js';
 

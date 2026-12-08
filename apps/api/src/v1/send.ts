@@ -1,0 +1,247 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { compareDecimals, domainIssueMessage } from '@openfatture/domain';
+import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
+import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt } from '@openfatture/providers/attempts';
+import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
+import { when } from '@openfatture/storage';
+import {
+  documentOf, invoiceItem, invoiceRecordSchema, jobItem, jobKey, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
+  type InvoiceRecord, type JobRecord,
+} from '../repo/index.js';
+import { companyAccess, type CompanyAccess } from './auth.js';
+import { requireLiveActivated, requirePermission } from './authz.js';
+import { withRetries } from './companies.js';
+import { ulid } from './context.js';
+import type { Locale } from './errors/catalog.js';
+import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
+import { sdiErrorSchema, invoiceSchema } from './invoice-schemas.js';
+import { eventObject, idParams, present, presentSdiError } from './invoices.js';
+import type { LifecycleHelpers, LifecycleOptions } from './invoice-lifecycle.js';
+import { json, problemResponses } from './schemas.js';
+
+/**
+ * Sending (plan §2.2, §3.8, §4.4; PR-35): `POST /v1/invoices/{id}/send` queues a transmission attempt and its job in
+ * one transaction with the invoice, now `submitting`; the provider worker (src/handlers/provider-worker.ts) hands the
+ * file to the provider and the invoice follows the attempt's outcome. In test mode the provider is the sandbox, which
+ * simulates SdI (never a real call); live sending waits for the live adapters (PR-43, PR-44). Also the attempts of an
+ * invoice and, in test mode, the test helper that fires an SdI notification.
+ */
+const security: Record<string, string[]>[] = [{ session: [] }, { api_key: [] }, { api_key_basic: [] }];
+const headers = z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional() });
+const AMOUNT = /^-?\d{1,11}\.\d{2}$/;
+/** Test mode's provider: the sandbox (live adapters come with PR-43 and PR-44). */
+export const SEND_ATTEMPT_ADAPTER = 'sandbox';
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const rawBody = { validatorCompiler: (route: { schema: unknown; httpPart?: string }) => (route.httpPart === 'body' ? (data: unknown) => ({ value: data }) : validatorCompiler(route as never)) };
+
+export const sendRequestSchema = z.strictObject({
+  finalize: z.boolean().optional().describe('Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is.'),
+  test_scenario: z.strictObject({
+    outcome: z.enum(['RC', 'MC', 'NS', 'TF']).describe('The SdI outcome to simulate: RC delivered, MC not delivered, NS rejected, TF transmission failure at the provider.'),
+    errors: z.array(z.string().regex(/^\d{5}$/)).min(1).max(200).optional().describe('NS only: official SdI error codes.'),
+    delay: z.string().max(40).optional().describe('ISO 8601 duration on the sandbox clock from reception to the outcome, at most P30D; not with TF.'),
+  }).optional().describe('Test mode only (`422` in live): the outcome the sandbox simulates for this send, whatever the recipient code.'),
+  expected_total: z.string().regex(AMOUNT).optional().describe('A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`, with the breakdown).'),
+}).meta({ id: 'InvoiceSendRequest', description: 'Everything is optional: an empty body sends the finalized invoice.', examples: [{}, { test_scenario: { outcome: 'NS', errors: ['00423'] } }] });
+
+const notificationRequestSchema = z.strictObject({
+  type: z.enum(['RC', 'MC', 'NS']).describe('RC delivered, MC not delivered (in the customer\'s reserved area, issued), NS rejected.'),
+  errors: z.array(z.string().regex(/^\d{5}$/)).min(1).max(200).optional().describe('NS only: official SdI error codes.'),
+}).meta({ id: 'SdiNotificationRequest', description: 'The SdI notification the sandbox fires for the invoice\'s attempt awaiting SdI.', examples: [{ type: 'RC' }, { type: 'NS', errors: ['00404'] }] });
+
+const transmissionErrorSchema = sdiErrorSchema.extend({ detail: z.string().optional().describe('What exactly failed, when the validator knows (never a value of the file).') });
+export const transmissionSchema = z.object({
+  object: z.literal('transmission'), invoice: z.string(), number: z.int().min(1).describe('The attempt\'s number, from 1.'), livemode: z.boolean(), adapter: z.string(),
+  state: z.enum(['queued', 'in_flight', 'reconciling', 'submitted', 'delivered', 'not_delivered', 'rejected', 'failed']),
+  file_name: z.string().nullable(), sdi_id: z.string().nullable(), provider_state: z.string().nullable(),
+  prepared: z.object({ sha256: z.string(), bytes: z.int() }).nullable().describe('The file as handed to the provider.'),
+  test_scenario: z.object({ outcome: z.string(), errors: z.array(z.string()).optional(), delay: z.string().optional() }).nullable().describe('The `test_scenario` the attempt was sent with.'), retry_at: z.string().nullable(), defer_reason: z.string().nullable(),
+  delivered_at: z.string().nullable(), available_at: z.string().nullable(),
+  errors: z.array(transmissionErrorSchema).describe('NS: every error of the rejection receipt.'),
+  issues: z.array(z.object({ code: z.string(), message: z.string() })).describe('`failed`: why the file never reached SdI.'),
+  notifications: z.array(z.object({ type: z.string(), file_name: z.string() })).describe('The SdI receipts of this attempt, in order.'),
+  operator_alarm: z.boolean(), hash_mismatch: z.boolean(), created: z.string(), updated: z.string(),
+}).meta({ id: 'Transmission', description: 'One transmission attempt of an invoice (§3.8): its file, the provider\'s handle and SdI\'s answer.' });
+const EXAMPLE_ATTEMPT = {
+  object: 'transmission', invoice: 'inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X', number: 1, livemode: false, adapter: 'sandbox', state: 'delivered',
+  file_name: 'IT01234567890_a1B2c.xml', sdi_id: '123456789', provider_state: 'received', prepared: { sha256: 'a'.repeat(64), bytes: 2048 },
+  test_scenario: null, retry_at: null, defer_reason: null, delivered_at: '2026-12-07T10:00:05.000Z', available_at: null, errors: [], issues: [],
+  notifications: [{ type: 'RC', file_name: 'IT01234567890_a1B2c_RC_001.xml' }], operator_alarm: false, hash_mismatch: false,
+  created: '2026-12-07T10:00:00.000Z', updated: '2026-12-07T10:00:05.000Z',
+} as const;
+const transmissionListSchema = z.object({ object: z.literal('list'), data: z.array(transmissionSchema), has_more: z.literal(false), next_cursor: z.null() })
+  .meta({ id: 'TransmissionList', description: 'The attempts of an invoice, in order.', examples: [{ object: 'list', data: [EXAMPLE_ATTEMPT], has_more: false, next_cursor: null }] });
+
+function presentAttempt(attempt: TransmissionAttempt, livemode: boolean, locale: Locale) {
+  return {
+    object: 'transmission' as const, invoice: attempt.invoice_id, number: attempt.number, livemode, adapter: attempt.adapter, state: attempt.state,
+    file_name: attempt.file_name ?? null, sdi_id: attempt.sdi_id ?? null, provider_state: attempt.provider_state ?? null,
+    prepared: attempt.prepared ? { sha256: attempt.prepared.sha256, bytes: attempt.prepared.bytes } : null,
+    test_scenario: attempt.test_scenario ? { outcome: attempt.test_scenario.outcome, ...(attempt.test_scenario.errors ? { errors: [...attempt.test_scenario.errors] } : {}), ...(attempt.test_scenario.delay ? { delay: attempt.test_scenario.delay } : {}) } : null,
+    retry_at: attempt.retry_at ?? null, defer_reason: attempt.defer_reason ?? null, delivered_at: attempt.delivered_at ?? null, available_at: attempt.available_at ?? null,
+    errors: (attempt.errors ?? []).map(error => ({ ...presentSdiError(error, locale), summary: error.summary[locale], hint: error.hint[locale], ...(error.detail ? { detail: error.detail[locale] } : {}) })),
+    issues: (attempt.issues ?? []).map(issue => ({ code: issue.code, message: issue.message[locale] })),
+    notifications: attempt.notifications.map(({ type, file_name }) => ({ type, file_name })),
+    operator_alarm: attempt.operator_alarm, hash_mismatch: attempt.hash_mismatch === true, created: attempt.created_at, updated: attempt.updated_at,
+  };
+}
+
+/** A `test_scenario` refusal (packages/providers) as `422 validation_failed` items. */
+const scenarioProblem = (error: TestScenarioError, locale: Locale) => new ProblemError('validation_failed', { errors: error.issues.slice(0, MAX_PROBLEM_ITEMS).map(issue => ({ pointer: issue.pointer, code: issue.code, detail: issue.message[locale] })) });
+/** RFC 6901: `~` and `/` in a member name. */
+const pointerTo = (name: string) => `/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+/** The body's own checks: an object, and only the members of `sendRequestSchema`. */
+function sendBody(body: unknown, locale: Locale): { finalize?: boolean; test_scenario?: unknown; expected_total?: string } {
+  const value = body === undefined || body === null ? {} : body;
+  if (!isObject(value)) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'invalid_type', detail: itemDetail('invalid_type', locale) }] });
+  const errors: ProblemItem[] = Object.keys(value).filter(name => !['finalize', 'test_scenario', 'expected_total'].includes(name)).slice(0, MAX_PROBLEM_ITEMS).map(name => ({ pointer: pointerTo(name), code: 'unrecognized_keys', detail: itemDetail('unrecognized_keys', locale) }));
+  if (value.finalize !== undefined && typeof value.finalize !== 'boolean') errors.push({ pointer: '/finalize', code: 'invalid_type', detail: itemDetail('invalid_type', locale) });
+  if (value.expected_total !== undefined && !(typeof value.expected_total === 'string' && AMOUNT.test(value.expected_total))) errors.push({ pointer: '/expected_total', code: 'invalid_decimal', detail: itemDetail('invalid_format', locale) });
+  if (errors.length) throw new ProblemError('validation_failed', { errors: errors.slice(0, MAX_PROBLEM_ITEMS) });
+  return value as { finalize?: boolean; test_scenario?: unknown; expected_total?: string };
+}
+
+/** `expected_total` against ImportoTotaleDocumento: `422 total_mismatch` with the breakdown. */
+function totalMatches(expected: string, totals: ReturnType<typeof documentOf>['totals'], locale: Locale) {
+  if (compareDecimals(expected, totals.document_total, 'amount') === 0) return;
+  const breakdown = `lines ${totals.lines}, social_security ${totals.social_security}, stamp_duty_recharge ${totals.stamp_duty_recharge}, vat ${totals.vat}, document_total ${totals.document_total}`;
+  throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail: `${domainIssueMessage('total_mismatch', locale) ?? ''} (${breakdown})`.trim() }] });
+}
+
+export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches' | 'tagged'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale) => Promise<{ record: InvoiceRecord }> }) {
+  const { storage, now } = options;
+  const repository = storage.repository;
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const { read, matches, tagged } = helpers;
+  /**
+   * §5.2 send: owners and admins; members and approvers while no approval is required (approvals arrive with PR-33,
+   * so none is yet); keys with `invoices:send`, where an agent key needs a person's approval, which no route grants yet.
+   */
+  const sender = async (request: FastifyRequest) => {
+    const access = await companyAccess(request, repository);
+    const decision = requirePermission(access.subject, 'invoices.send', { approval_required: false });
+    if (decision.approval) throw new ProblemError('approval_required');
+    return access;
+  };
+
+  api.post('/invoices/:id/send', {
+    ...rawBody,
+    schema: {
+      operationId: 'sendInvoice', summary: 'Send an invoice to SdI', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Invia una fattura allo SdI' } },
+      description: 'Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there; read the invoice (or wait for `invoice.delivered`, `invoice.rejected`, …) for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).',
+      security, 'x-openfatture-scopes': ['invoices:send'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] },
+      headers: headers.extend({ 'if-match': z.string().optional() }), params: idParams, body: sendRequestSchema.nullish(), 'x-openfatture-optional-body': true,
+      response: { 200: json('The invoice, now submitting.', invoiceSchema), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await sender(request);
+    requireLiveActivated(access.company, access.mode);
+    const locale = request.locale!;
+    const body = sendBody(request.body, locale);
+    let test_scenario: TransmissionAttempt['test_scenario'];
+    if (body.test_scenario !== undefined) {
+      try { test_scenario = parseTestScenario(access.mode, body.test_scenario); } catch (error) { if (error instanceof TestScenarioError) throw scenarioProblem(error, locale); throw error; }
+    }
+    if (access.mode === 'live') throw new ProblemError('live_transmission_unavailable');
+    let finalized = false;
+    const draft = body.finalize === true ? await read(access.scope, request.params.id) : undefined;
+    if (draft?.status === 'draft') {
+      // Finalizing is its own permission (§5.2), and a total that is already wrong refuses before a number is taken.
+      requirePermission(access.subject, 'invoices.finalize');
+      if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(draft).totals, locale);
+      await helpers.finalize(access, request, locale);
+      finalized = true;
+    }
+    const { record, job } = await withRetries(async () => {
+      const current = await read(access.scope, request.params.id);
+      // `If-Match` names the version the client read: the draft's when this request finalized it.
+      if (!finalized) matches(request, current);
+      if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
+      if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale);
+      const attempts = (await repository.transmissions(access.scope, current.id)).map(entry => entry.attempt);
+      const allowed = canSendAgain(attempts, { mode: access.mode, ...(test_scenario ? { test_scenario } : {}) });
+      if (!allowed.ok) throw new ProblemError(allowed.reason === 'already_issued' ? 'invoice_already_issued' : allowed.reason === 'awaiting_operator' ? 'transmission_awaiting_operator' : 'transmission_in_progress');
+      // SEC-03: an attempt failed closed with an operator alarm (the last-line invariant): no send until an operator decides.
+      if (attempts.some(attempt => attempt.operator_alarm)) throw new ProblemError('transmission_awaiting_operator');
+      const number = Math.max(0, ...attempts.map(attempt => attempt.number)) + 1;
+      if (number > MAX_ATTEMPTS) throw new ProblemError('transmission_attempts_exhausted');
+      const stamp = now();
+      const attempt = newAttempt({ invoice_id: current.id, number, adapter: SEND_ATTEMPT_ADAPTER, now: stamp, ...(test_scenario ? { test_scenario } : {}) });
+      const before = deriveTransmission(attempts);
+      const after = deriveTransmission([...attempts, attempt])!;
+      const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current.sdi, stamp), version: current.version + 1, updated: stamp.toISOString() });
+      const queued: JobRecord = { object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'send', invoice: current.id, attempt: number, state: 'queued', fence: 0, next_attempt_at: stamp.toISOString(), created: stamp.toISOString(), updated: stamp.toISOString() };
+      const unit = repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+      unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
+      // A concurrent send numbers its attempt the same: one of the two commits, the other reads again (and is refused).
+      unit.put(transmissionItem(access.scope, attempt, 1), { when: when.itemAbsent, label: 'version' });
+      unit.put(jobItem(access.scope, queued), { when: when.itemAbsent, label: 'job' });
+      const states = [before && { status: before.status, phase: before.phase }, { status: after.status, phase: after.phase }];
+      // A rehearsal on an issued invoice (test mode) changes no status: `invoice.updated` reports the new attempt.
+      const types = transitionEvents(states);
+      await unit.commit({
+        event: (types.length ? types : ['invoice.updated' as const]).map(type => ({ type, object: eventObject(updated) })),
+        audit: { action: 'invoice.send', target: current.id, details: { attempt: number, adapter: attempt.adapter, ...(test_scenario ? { test_scenario: { ...test_scenario } } : {}) } },
+      });
+      return { record: updated, job: queued };
+    });
+    options.dispatchJob?.(jobKey(access.scope, job));
+    tagged(reply, record, locale);
+    return present(record, locale);
+  });
+
+  api.get('/invoices/:id/transmissions', {
+    schema: {
+      operationId: 'listInvoiceTransmissions', summary: 'List the transmission attempts of an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Elenca i tentativi di trasmissione di una fattura' } },
+      description: 'Every attempt to send the invoice, in order (\"attempt 2 of 2\", SEC-06): the file, the provider\'s handle, SdI\'s IdentificativoSdI, the outcome with every error of a rejection, and the receipts. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
+      security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, params: idParams,
+      response: { 200: json('The attempts, oldest first.', transmissionListSchema), ...problemResponses },
+    },
+  }, async request => {
+    const access = await companyAccess(request, repository);
+    requirePermission(access.subject, 'invoices.read');
+    const current = await read(access.scope, request.params.id);
+    const attempts = await repository.transmissions(access.scope, current.id);
+    return { object: 'list' as const, data: attempts.map(entry => presentAttempt(entry.attempt, access.mode === 'live', request.locale!)), has_more: false as const, next_cursor: null };
+  });
+
+  api.post('/test_helpers/invoices/:id/sdi_notifications', {
+    schema: {
+      operationId: 'fireSdiNotification', summary: 'Fire an SdI notification (test mode)', tags: ['Test helpers'], 'x-i18n': { it: { summary: 'Simula una notifica dello SdI (modalità test)' } },
+      description: 'Test mode only (`404` in live): the sandbox answers the invoice\'s attempt that reached the simulated SdI and has no outcome yet (status `submitted`, for example after a `test_scenario` with a `delay`, or the recipient code `SL00000`) with a receipt of `type` now, instead of what was scheduled: RC delivered, MC not delivered (issued: in the customer\'s reserved area), NS rejected with `errors` (the sandbox then forgets the file, as SdI keeps no rejected file). An RC or MC over a file the sandbox itself rejects is ignored. The receipt is applied in a moment: read the invoice, or wait for its event. Anything else is `409 transmission_not_open`. Who may send invoices, or keys with `invoices:send`.',
+      security, 'x-openfatture-scopes': ['invoices:send'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 202: ['ETag'] }, headers, params: idParams, body: notificationRequestSchema,
+      response: { 202: json('The invoice, before the notification is applied.', invoiceSchema), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    // Live first: test helpers do not exist there (§2.2), whoever asks. A simulation needs no person's approval.
+    const access = await companyAccess(request, repository);
+    if (access.mode !== 'test') throw new ProblemError('route_not_found');
+    requirePermission(access.subject, 'invoices.send', { approval_required: false });
+    const locale = request.locale!;
+    const { type, errors } = request.body;
+    const refused: ProblemItem[] = [];
+    if (type === 'NS' && !errors) refused.push({ pointer: '/errors', code: 'test_scenario.errors_required', detail: locale === 'it' ? 'Con type NS, errors deve contenere almeno un codice di errore SdI.' : 'With type NS, errors must hold at least one SdI error code.' });
+    if (type !== 'NS' && errors) refused.push({ pointer: '/errors', code: 'test_scenario.errors_only_with_ns', detail: locale === 'it' ? 'errors è ammesso solo con type NS.' : 'errors is allowed with type NS only.' });
+    (errors ?? []).forEach((code, index) => { if (!isSdiErrorCode(code)) refused.push({ pointer: `/errors/${index}`, code: 'test_scenario.unknown_sdi_code', detail: locale === 'it' ? 'Il codice non è tra quelli usati dallo SdI.' : 'The code is not one SdI uses.' }); });
+    if (refused.length) throw new ProblemError('validation_failed', { errors: refused.slice(0, MAX_PROBLEM_ITEMS) });
+    const current = await read(access.scope, request.params.id);
+    const attempts = (await repository.transmissions(access.scope, current.id)).map(entry => entry.attempt);
+    const open = attempts.filter(attempt => attempt.state === 'submitted' || attempt.state === 'in_flight').sort((a, b) => b.number - a.number)[0];
+    // Never over an issued invoice (a rehearsal attempt): SdI's verdict on the copy is the sandbox's own (00404).
+    if (!open || open.adapter !== 'sandbox' || current.fiscal_issuance === 'issued') throw new ProblemError('transmission_not_open');
+    const stamp = now();
+    const requested: JobRecord = {
+      object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'sandbox_notification', invoice: current.id, attempt: open.number, state: 'queued', fence: 0,
+      next_attempt_at: stamp.toISOString(), notification: { type, ...(errors ? { errors } : {}) }, created: stamp.toISOString(), updated: stamp.toISOString(),
+    };
+    // A job request: the worker applies the receipt and commits the invoice's change with its events.
+    await repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {})
+      .put(jobItem(access.scope, requested), { when: when.itemAbsent })
+      .commit({ audit: { action: 'test_helper.sdi_notification', target: current.id, details: { attempt: open.number, type, ...(errors ? { errors: errors.slice(0, 20) } : {}) } } });
+    options.dispatchJob?.(jobKey(access.scope, requested));
+    tagged(reply, current, locale);
+    return reply.code(202).send(present(current, locale));
+  });
+}

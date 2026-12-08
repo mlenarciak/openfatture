@@ -24,9 +24,30 @@
  * - a check reads only what the scope may read; each operation has one kind and is copied when added;
  * - the commit checks that the company belongs to the scope's account.
  */
-import { checkOp, ConditionFailedError, InvalidRequestError, opKey, TransactionConflictError, when, type Changes, type Condition, type Item, type Key, type KeyValueStore, type Value, type WriteOp } from '@openfatture/storage';
+import { checkOp, ConditionFailedError, InvalidRequestError, MAX_TRANSACTION_ITEMS, opKey, TransactionConflictError, when, type Changes, type Condition, type Item, type Key, type KeyValueStore, type Value, type WriteOp } from '@openfatture/storage';
 import { isEventType, type EventType } from '../events/types.js';
 import { ulid } from '../v1/context.js';
+
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+let lastUlid = '';
+/**
+ * ULIDs that only grow within the process, so the events of two commits in one millisecond (a send that finalizes,
+ * the in-process worker) list in the order they were committed: a ULID not above the last one is the last one + 1.
+ */
+export function monotonicUlid(now: number): string {
+  let next = ulid(now);
+  if (next <= lastUlid) {
+    const chars = lastUlid.split('');
+    for (let index = chars.length - 1; index >= 0; index--) {
+      const value = CROCKFORD.indexOf(chars[index]!) + 1;
+      if (value < 32) { chars[index] = CROCKFORD[value]!; break; }
+      chars[index] = '0';
+    }
+    next = chars.join('');
+  }
+  lastUlid = next;
+  return next;
+}
 import { creationZone, OPERATOR_SK } from './creation-keys.js';
 import { InvalidKeyError, keys, LIST_TYPES, undispatched, WORK_SHARDS, writeZone as keyZone, type WriteZone as KeyZone } from './keys.js';
 import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
@@ -75,6 +96,10 @@ export interface UnitOfWorkOptions {
   backoff?: (attempt: number) => Promise<void>;
 }
 const MAX_EVENT_OBJECT_BYTES = 16 * 1024;
+/** Events one commit may write, in order (a change that passes several states at once). */
+export const MAX_EVENTS = 4;
+/** Job items (§4.4): the only items a unit commits without an event, as a job request. */
+const JOB = /^JOB#/;
 /** An audit record's action, target and details as JSON, so its archive line (ADR-0028) always fits an item. */
 const MAX_AUDIT_BYTES = 16 * 1024;
 /** Room left in the 100-item transaction for the event, the audit record, the idempotency record and the company check. */
@@ -90,6 +115,8 @@ const INDEX_ATTRIBUTES = new Set(['gsi1pk', 'gsi1sk', 'gsi2pk', 'gsi2sk']);
  * OPERATOR_QUEUES) only from a live unit. `UNDISP#` is the unit's own, on its event and audit record (ADR-0028).
  */
 const WORK_QUEUE = new RegExp(`^(DUE|OPEN)#[0-${WORK_SHARDS - 1}]$`);
+/** The mode items each work queue holds (§4.5 AP17, AP18). */
+const WORK_ITEMS = { DUE: /^(JOB|DLV)#/, OPEN: /^(INV|SINV)#/ } as const;
 /** Company items shared by both modes: they carry the shared stamp only. */
 const SHARED = /^(META$|MEMBER#|INVITE#)/;
 const ONE_MODE = 'An API key, binding or verification is created by a put on an absent key and then changed by updates without a stamp, so it keeps its mode';
@@ -196,7 +223,7 @@ export class UnitOfWork {
     this.#administer = options.administer;
     this.#sandbox = options.sandbox === true;
     this.#clock = options.clock ?? Date.now;
-    this.#newId = options.newId ?? ((prefix, now) => `${prefix}_${ulid(now)}`);
+    this.#newId = options.newId ?? ((prefix, now) => `${prefix}_${monotonicUlid(now)}`);
     this.#backoff = options.backoff ?? defaultBackoff;
     Object.freeze(this);
   }
@@ -261,9 +288,11 @@ export class UnitOfWork {
     const values: Readonly<Record<string, unknown>> = 'put' in op ? op.put : 'update' in op ? op.changes.set ?? {} : {};
     const pk = values.gsi1pk, sk1 = values.gsi1sk, queue = values.gsi2pk, sk2 = values.gsi2sk;
     const listed = zone === 'mode' || zone === 'other_mode';
-    const together = (pk === undefined) === (sk1 === undefined) && (!('update' in op) || (!Object.hasOwn(op.changes.add ?? {}, 'gsi1pk') && !Object.hasOwn(op.changes.add ?? {}, 'gsi1sk')
-      && !!op.changes.remove?.includes('gsi1pk') === !!op.changes.remove?.includes('gsi1sk')));
-    if (!together) throw new InvalidKeyError('gsi1pk and gsi1sk are set together or removed together');
+    // An item is in a list (GSI1) or a queue (GSI2) with both of the index's attributes or in none (PR-28, PR-35).
+    const together = (a: string, b: string) => (values[a] === undefined) === (values[b] === undefined) && (!('update' in op) || (!Object.hasOwn(op.changes.add ?? {}, a) && !Object.hasOwn(op.changes.add ?? {}, b)
+      && !!op.changes.remove?.includes(a) === !!op.changes.remove?.includes(b)));
+    if (!together('gsi1pk', 'gsi1sk')) throw new InvalidKeyError('gsi1pk and gsi1sk are set together or removed together');
+    if (!together('gsi2pk', 'gsi2sk')) throw new InvalidKeyError('gsi2pk and gsi2sk are set together or removed together');
     if (pk !== undefined) {
       const [type = '', objectId = ''] = key.sk.split('#');
       const object = (LIST_TYPES as readonly string[]).includes(type) && key.sk === `${type}#${objectId}` && OBJECT_ID.test(objectId);
@@ -271,8 +300,11 @@ export class UnitOfWork {
       if (typeof sk1 !== 'string' || !sk1.endsWith(`#${objectId}`)) throw new InvalidKeyError('gsi1sk ends with the object ID');
     }
     const operator = zone === 'company' && this.#scope.mode === 'live' ? OPERATOR_QUEUES[key.sk.split('#')[0]!] : undefined;
-    const queued = typeof queue === 'string' && (listed ? WORK_QUEUE.test(queue) : queue === operator);
-    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# or OPEN#, mode items) or, from a live unit, the operator queue of verifications and bindings');
+    // The scheduler re-enqueues what `DUE#` holds and alarms on what `OPEN#` holds (PR-35): jobs and deliveries are
+    // due, invoices are open, nothing else enters either queue.
+    const work = typeof queue === 'string' ? WORK_QUEUE.exec(queue)?.[1] : undefined;
+    const queued = typeof queue === 'string' && (listed ? work !== undefined && WORK_ITEMS[work as 'DUE' | 'OPEN'].test(key.sk) : queue === operator);
+    if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# for jobs and deliveries, OPEN# for invoices) or, from a live unit, the operator queue of verifications and bindings');
     if (sk2 !== undefined && !((listed || zone === 'company') && typeof sk2 === 'string' && sk2.endsWith(`#${key.pk}#${key.sk}`))) throw new InvalidKeyError('gsi2sk ends with the item\'s own key');
   }
 
@@ -438,32 +470,45 @@ export class UnitOfWork {
   include(ops: WriteOp | readonly WriteOp[], label?: string) { return this.#add([ops].flat(), label); }
 
   /**
-   * Commits the business operations with the event, the audit record and the optional idempotency record. On a
+   * Commits the business operations with their events, the audit record and the optional idempotency record. On a
    * failed condition nothing is written and `UnitOfWorkConflict` names the failed operations (`company` when the
    * company does not exist or belongs to another account). A conflict with a concurrent transaction is retried twice:
    * nothing was written, and every condition is evaluated again. On any other error the outcome is unknown (the
    * transaction may still commit), so the unit stays closed: the caller reads the state back instead.
+   *
+   * `event` is one event or, for a change that passes several states at once (a send: `invoice.submitting` and
+   * `invoice.queued`; a submit answered at once: `invoice.submitted` and `invoice.delivered`), up to four, in order:
+   * their IDs sort in that order. A unit whose only operations create `JOB#` items (a job request, PR-35: the job's
+   * worker commits the business change with its events) may commit without one.
    */
-  async commit(request: { event: EventInput; audit: AuditInput; idempotency?: WriteOp }): Promise<{ event: string; audit: string }> {
+  commit(request: { event: EventInput | readonly EventInput[]; audit: AuditInput; idempotency?: WriteOp }): Promise<{ event: string; events: string[]; audit: string }>;
+  commit(request: { event?: undefined; audit: AuditInput; idempotency?: WriteOp }): Promise<{ events: string[]; audit: string }>;
+  async commit(request: { event?: EventInput | readonly EventInput[]; audit: AuditInput; idempotency?: WriteOp }): Promise<{ event?: string; events: string[]; audit: string }> {
     if (this.#state !== 'open') throw this.#closed();
     // Measured and written from one private copy.
-    let input: { event: EventInput; audit: AuditInput; idempotency?: WriteOp };
-    try { input = { event: structuredClone(request.event), audit: structuredClone(request.audit), idempotency: request.idempotency }; } catch { throw new InvalidRequestError('An event and an audit record are plain data'); }
+    let input: { events: EventInput[]; audit: AuditInput; idempotency?: WriteOp };
+    try { input = { events: request.event === undefined ? [] : structuredClone([request.event].flat()) as EventInput[], audit: structuredClone(request.audit), idempotency: request.idempotency }; } catch { throw new InvalidRequestError('An event and an audit record are plain data'); }
     const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
-    if (!record(input.event) || !record(input.audit) || !text(input.event.type) || !record(input.event.object) || !text(input.audit.action) || !text(input.audit.target)
+    if (input.events.some(event => !record(event) || !text(event.type) || !record(event.object)) || !record(input.audit) || !text(input.audit.action) || !text(input.audit.target)
       || (input.audit.details !== undefined && !record(input.audit.details))) throw new InvalidRequestError('An event has a type and an object, an audit record an action and a target');
     if (!this.#ops.length) throw new InvalidRequestError('A unit of work commits at least one business operation');
+    if (input.events.length > MAX_EVENTS) throw new InvalidRequestError(`A unit of work commits at most ${MAX_EVENTS} events`);
+    // A job request changes nothing observable: only puts of new JOB# items, whose worker commits the change and its events.
+    const jobRequest = this.#ops.every(({ op }) => 'put' in op && isItemAbsent(op.when) && JOB.test(op.put.sk));
+    if (!input.events.length && !jobRequest) throw new InvalidRequestError('A unit of work commits its business change with an event; only a job request (new JOB# items alone) commits none');
     if (this.#ops.some(entry => entry.seeds) && !this.#ops.some(entry => entry.createsCompany)) throw new InvalidKeyError('A test-mode unit writes what live reads only while it creates the company (§4.7)');
     if (this.#ops.some(entry => entry.guardsAccount) && !(this.#ops.some(entry => entry.createsAccount) && this.#ops.some(entry => entry.createsCompany))) throw new InvalidKeyError('The account-creation guard commits only with the account and the company it creates');
     if (this.#ops.some(entry => entry.createsSandbox) && this.#ops.some(entry => entry.live)) throw new InvalidKeyError('A developer sandbox has no live partition: its creation writes nothing live reads');
     // Webhook payloads are snapshot-lite, under 20 KB (§2.2 "Webhooks"): never the lines of a document.
-    let size: number;
-    try { size = Buffer.byteLength(JSON.stringify(input.event.object)); } catch { throw new InvalidRequestError('An event object is plain data'); }
-    if (size > MAX_EVENT_OBJECT_BYTES) throw new InvalidRequestError(`An event object is at most ${MAX_EVENT_OBJECT_BYTES} bytes`);
+    for (const event of input.events) {
+      let size: number;
+      try { size = Buffer.byteLength(JSON.stringify(event.object)); } catch { throw new InvalidRequestError('An event object is plain data'); }
+      if (size > MAX_EVENT_OBJECT_BYTES) throw new InvalidRequestError(`An event object is at most ${MAX_EVENT_OBJECT_BYTES} bytes`);
+      if (!isEventType(event.type)) throw new InvalidRequestError(`Unknown event type ${JSON.stringify(String(event.type).slice(0, 60))}: the §4.4 catalogue is in events/types.ts`);
+    }
     let auditSize: number;
     try { auditSize = Buffer.byteLength(JSON.stringify({ action: input.audit.action, target: input.audit.target, details: input.audit.details })); } catch { throw new InvalidRequestError('Audit details are plain data'); }
     if (auditSize > MAX_AUDIT_BYTES) throw new InvalidRequestError(`An audit record's action, target and details are at most ${MAX_AUDIT_BYTES} bytes`);
-    if (!isEventType(input.event.type)) throw new InvalidRequestError(`Unknown event type ${JSON.stringify(String(input.event.type).slice(0, 60))}: the §4.4 catalogue is in events/types.ts`);
     let idempotency: WriteOp | undefined;
     if (input.idempotency) {
       const op = single(input.idempotency);
@@ -475,28 +520,36 @@ export class UnitOfWork {
     const now = this.#clock();
     const created = new Date(now).toISOString();
     const tenant = stampOf(this.#scope);
-    const event = this.#newId('evt', now);
+    // IDs of the commit's own millisecond, sorted and given in order, so the events of one commit list in the order
+    // they happened, and never after the next commit's (a forward-dated ID would).
+    const ids = input.events.map(() => this.#newId('evt', now)).sort();
+    const events = input.events.map((event, index) => ({ event, id: ids[index]! }));
     const audit = this.#newId('aud', now);
-    const eventKey = keys.entity(this.#scope, 'EVT', event), auditKey = keys.entity(this.#scope, 'AUD', audit);
+    const auditKey = keys.entity(this.#scope, 'AUD', audit);
     const company = keys.company(this.#scope);
     const touchesCompany = this.#ops.some(({ op }) => sameKey(opKey(op), company));
+    const eventOp = ({ event, id }: { event: EventInput; id: string }) => {
+      const eventKey = keys.entity(this.#scope, 'EVT', id);
+      return { label: 'event', op: { put: { ...eventKey, tenant, object: 'event', id, type: event.type, livemode: this.#scope.mode === 'live', created, actor: this.#actor, data: { object: event.object }, ...undispatched(eventKey, created), ...ttlFor('event', now) }, when: when.itemAbsent } };
+    };
     const all = [
       ...this.#ops.map(({ op, label }) => ({ op, label })),
       // Both wait in the UNDISP# queue until the stream router (or the sweep) has dispatched them (§4.4, ADR-0028).
-      { label: 'event', op: { put: { ...eventKey, tenant, object: 'event', id: event, type: input.event.type, livemode: this.#scope.mode === 'live', created, actor: this.#actor, data: { object: input.event.object }, ...undispatched(eventKey, created), ...ttlFor('event', now) }, when: when.itemAbsent } },
+      ...events.map(eventOp),
       { label: 'audit', op: { put: { ...auditKey, tenant, id: audit, action: input.audit.action, target: input.audit.target, actor: this.#actor, at: created, ...(input.audit.details ? { details: input.audit.details } : {}), ...undispatched(auditKey, created) }, when: when.itemAbsent } },
       ...(idempotency ? [{ label: 'idempotency', op: idempotency }] : []),
       // The company must exist and belong to the scope's account at commit time. An operation on the company item
       // itself carries that condition instead (scoped), and a put of it is checked by its stamp.
       ...(touchesCompany ? [] : [{ label: 'company', op: { check: company, when: this.#owned() } }]),
     ];
+    if (all.length > MAX_TRANSACTION_ITEMS) throw new InvalidRequestError(`A unit of work commits at most ${MAX_TRANSACTION_ITEMS} items, its events and audit record included`);
     // Everything above may still throw with nothing sent; from here on the unit is committing.
     this.#state = 'committing';
     for (let attempt = 1; ; attempt++) {
       try {
         await this.#kv.transact(all.map(entry => entry.op));
         this.#state = 'committed';
-        return { event, audit };
+        return { ...(events[0] ? { event: events[0].id } : {}), events: events.map(entry => entry.id), audit };
       } catch (error) {
         if (error instanceof TransactionConflictError && attempt < ATTEMPTS) {
           // Nothing was written: a failing wait leaves the unit open.

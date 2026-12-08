@@ -2,10 +2,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type Party, type SeriesContext } from '@openfatture/domain';
-import { TransactionConflictError, when } from '@openfatture/storage';
+import { TransactionConflictError, when, type Key } from '@openfatture/storage';
 import { retainedUntil, type ArtifactStore } from '../artifacts.js';
 import {
-  counterDateOps, counterKey, counterSchema, documentOf, entityOf, formatNumber, INVOICE_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, releaseNumberOps, takeNumberOps,
+  counterDateOps, counterKey, counterSchema, documentOf, entityOf, formatNumber, INVOICE_STATUSES, TRANSMISSION_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, releaseNumberOps, takeNumberOps,
   UnitOfWorkConflict, type InvoiceRecord, type InvoiceStatus, type Numbering, type Series, type TenantScope,
 } from '../repo/index.js';
 import type { CompanyAccess } from './auth.js';
@@ -15,6 +15,7 @@ import { MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/prob
 import { artifactLinkSchema, invoiceSchema, invoiceSummarySchema, reopenRequestSchema } from './invoice-schemas.js';
 import { deriveInput, eventObject, idParams, invalid, keptWarnings, notice, present, problemItem, renderCheck, storedWarnings, type DeriveScope, type InvoiceOptions } from './invoices.js';
 import { json, problemResponses } from './schemas.js';
+import { sendRoutes } from './send.js';
 
 /**
  * The invoice lifecycle (plan §3.7, §3.8; PR-31b): `finalize` (ARCH-05, FISC-01), `reopen` and `void` (FISC-09), the
@@ -33,7 +34,11 @@ export interface LifecycleHelpers {
   matches(request: FastifyRequest, record: InvoiceRecord): void;
   tagged(reply: FastifyReply, record: InvoiceRecord, locale: Locale): FastifyReply;
 }
-export interface LifecycleOptions extends InvoiceOptions { readonly artifacts: ArtifactStore }
+export interface LifecycleOptions extends InvoiceOptions {
+  readonly artifacts: ArtifactStore;
+  /** Runs a job the API just committed (local and self-hosted runs: the provider worker in process); hosted, the stream router queues it. */
+  readonly dispatchJob?: (key: Key) => void;
+}
 
 /** ARCH-05 step 5: a finalize whose number another one took first tries again, at most this many times in all. */
 export const FINALIZE_ATTEMPTS = 5;
@@ -44,8 +49,11 @@ const DOWNLOAD_SECONDS = 300;
 /** The summary reads at most this many pages of up to 100 invoices, for at most this long; `complete` says whether it read them all. */
 const SUMMARY_PAGES = 100;
 const SUMMARY_BUDGET_MS = 10_000;
-/** The statuses whose invoices hold an issued number and count in the summary's totals: PR-35 adds the sent ones here. */
-const NUMBERED: ReadonlySet<InvoiceStatus> = new Set(['finalized']);
+/**
+ * The statuses whose invoices hold an issued number and count in the summary's totals: finalized, and every
+ * transmission status (PR-35), a rejected or failed one included: it keeps its number and is sent again under it.
+ */
+const NUMBERED: ReadonlySet<InvoiceStatus> = new Set(['finalized', ...TRANSMISSION_STATUSES]);
 const security: Record<string, string[]>[] = [{ session: [] }, { api_key: [] }, { api_key_basic: [] }];
 const headers = z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional() });
 const ifMatchHeaders = headers.extend({ 'if-match': z.string().optional() });
@@ -174,27 +182,34 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const access = await authorized(request, 'invoices.finalize');
     requireLiveActivated(access.company, access.mode);
     const locale = request.locale!;
+    const { record, warnings } = await finalizeWithRetries(access, request, locale);
+    tagged(reply, record, locale);
+    return present(record, locale, { warnings });
+  });
+
+  /** ARCH-05 step 5: attempts until one takes a number, at most five, never one that could outlast the API's 29 seconds. */
+  async function finalizeWithRetries(access: CompanyAccess, request: FastifyRequest, locale: Locale) {
     const started = performance.now();
     for (let attempt = 1; ; attempt++) {
       try {
-        const { record, warnings } = await finalizeOnce(access, request, locale);
-        tagged(reply, record, locale);
-        return present(record, locale, { warnings });
+        return await finalizeOnce(access, request, locale);
       } catch (error) {
         // Another finalize took the number, or another write changed the draft: read everything again.
         const retry = (error instanceof UnitOfWorkConflict && (error.labels.includes('number') || error.labels.includes('version'))) || error instanceof TransactionConflictError;
         if (!retry) throw error;
-        // Five attempts, and never one that could outlast the API's 29 seconds (each may wait on the worker).
+        // Each attempt may wait on the worker.
         if (attempt === FINALIZE_ATTEMPTS || performance.now() - started > FINALIZE_BUDGET_MS) throw new ProblemError('service_unavailable', { headers: { 'Retry-After': '1' } });
         await jitter(attempt);
       }
     }
-  });
+  }
+  // Send (PR-35): `finalize: true` finalizes a draft first, exactly as the route above does.
+  sendRoutes(app, options, { ...helpers, finalize: finalizeWithRetries });
 
   api.post('/invoices/:id/reopen', {
     schema: {
       operationId: 'reopenInvoice', summary: 'Reopen a finalized invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Riapri una fattura finalizzata' } },
-      description: 'Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
+      description: 'Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. An invoice SdI rejected (`rejected`) or whose transmission failed (`transmission_failed`) reopens the same way, to be corrected and sent again under its number and date; not while it waits for an operator (`sdi.operator_alarm`). Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
       // No body at all is fine (Fastify passes `null` for an empty POST): the reason is optional.
       body: reopenRequestSchema.nullish(), 'x-openfatture-optional-body': true,
@@ -207,7 +222,11 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     return retried(async () => {
       const current = await read(access.scope, request.params.id);
       matches(request, current);
-      if (current.status !== 'finalized') throw new ProblemError('invoice_not_finalized');
+      // After SdI's rejection (NS), or a transmission that never reached SdI, the invoice was never issued: it is
+      // corrected and sent again under its number and date (Circ. AdE 13/E/2018 §1.6; PR-35). Never while an operator
+      // must decide on a stopped send (SEC-03). Its attempts stay, and the next send is a new one.
+      const resendable = (current.status === 'rejected' || current.status === 'transmission_failed') && current.sdi?.operator_alarm !== true && !current.sdi?.uncertain;
+      if (current.status !== 'finalized' && !resendable) throw new ProblemError('invoice_not_finalized');
       // The file handed out may have reached SdI: only its rejection (never issued) lets it change, and the mark stays.
       // A file rendered again and not handed out yet reopens freely (the number still never voids, the date is held).
       if (current.artifacts?.canonical?.downloaded_at !== undefined && reason !== 'sdi_rejected') throw new ProblemError('invoice_exported');
@@ -224,7 +243,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
   api.post('/invoices/:id/void', {
     schema: {
       operationId: 'voidInvoice', summary: 'Void an invoice and release its number', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Annulla una fattura e libera il numero' } },
-      description: 'Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
+      description: 'Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
       response: { 200: json('The voided invoice.', invoiceSchema), ...problemResponses },
     },
@@ -238,6 +257,8 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       const numbering = current.numbering;
       if (!numbering || (current.status !== 'finalized' && current.status !== 'draft')) throw new ProblemError('invoice_not_finalized');
       if (current.exported_at !== undefined) throw new ProblemError('invoice_exported');
+      // Sent to SdI (PR-35): its number counts as given even after a rejection and a reopen, and is sent again.
+      if (current.sdi !== undefined) throw new ProblemError('invoice_sent');
       // The highest number of its series and year: the counter, read consistently, gives this sequence + 1 next.
       const counterItem = await repository.read(access.scope, counterKey(access.scope, numbering.series, numbering.year));
       const counter = counterItem ? counterSchema.parse(counterItem) : undefined;

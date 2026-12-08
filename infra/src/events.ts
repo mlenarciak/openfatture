@@ -1,15 +1,34 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ArnFormat, CfnOutput, Duration, Fn, RemovalPolicy, type Stack, aws_cloudwatch as cloudwatch, aws_iam as iam, aws_lambda as lambda, aws_lambda_event_sources as sources, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_scheduler as scheduler, aws_scheduler_targets as targets, aws_sns as sns, aws_sqs as sqs } from 'aws-cdk-lib';
+import { ArnFormat, AssetHashType, CfnOutput, DockerImage, Duration, Fn, RemovalPolicy, type Stack, aws_cloudwatch as cloudwatch, aws_iam as iam, aws_lambda as lambda, aws_lambda_event_sources as sources, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_scheduler as scheduler, aws_scheduler_targets as targets, aws_sns as sns, aws_sqs as sqs } from 'aws-cdk-lib';
 import type { DataStack } from './data-stack.js';
 import { METRIC_NAMESPACE, notify, RESERVED_CONCURRENCY } from './operations.js';
 import { STREAM_ROUTER_FILTER } from '../../apps/api/src/repo/stream-filter.js';
+import { bundleProviderWorker, PROVIDER_WORKER_ENTRY, PROVIDER_WORKER_HANDLER } from '../../apps/api/src/handlers/provider-worker-bundle.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 /** The router's event-source mapping and the alarm thresholds of plan §4.4 (PR-21). */
 export const STREAM_ROUTER = { batchSize: 100, maximumRetryAttempts: 10, maximumRecordAgeSeconds: 21_600, timeoutSeconds: 60, iteratorAgeAlarmMs: 5 * 60_000 } as const;
 export const SCHEDULER = { timeoutSeconds: 60, rateMinutes: 1 } as const;
+/**
+ * The provider worker on the Outbox (PR-35, plan §4.4): 60 seconds (the Outbox's 180-second visibility is three
+ * times that), batches of 10 with partial-batch failures, and at most as many concurrent runs as it reserves.
+ */
+export const PROVIDER_WORKER = { timeoutSeconds: 60, memorySize: 1024, batchSize: 10, maxBatchingWindowSeconds: 0 } as const;
+/** The worker's Ledger actions, in the company partitions only: item reads, the AP11 query, and transaction writes. */
+export const PROVIDER_WORKER_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:ConditionCheckItem'] as const;
+/**
+ * It gets and checks items of the company partitions (`CMP#<company>`: the test profile, the company item), and reads
+ * and writes test-mode partitions only (`CMP#<company>#test`); nothing live.
+ */
+export const PROVIDER_WORKER_COMPANY_ACTIONS = ['dynamodb:GetItem', 'dynamodb:ConditionCheckItem'] as const;
+export const PROVIDER_WORKER_TEST_ACTIONS = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:ConditionCheckItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem'] as const;
+export const PROVIDER_WORKER_COMPANY_PARTITIONS = [`CMP#cmp_${'?'.repeat(26)}`] as const;
+export const PROVIDER_WORKER_WRITE_PARTITIONS = ['CMP#*#test'] as const;
+/** Workspace, test mode only (live adapters come with PR-43, PR-44): it reads the canonical renders and writes the rest. */
+export const PROVIDER_WORKER_READ_PREFIXES = ['test/renders/', 'test/prepared/', 'test/receipts/'] as const;
+export const PROVIDER_WORKER_WRITE_PREFIXES = ['test/prepared/', 'test/receipts/'] as const;
 /**
  * Ledger actions. Both write items (marks, buffer lines, deliveries; the scheduler its cursors) only in the partitions
  * named here; the scheduler also reads, queries and (until PR-35 moves the sweep to GSI2) scans. Neither deletes.
@@ -48,7 +67,7 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
   // 15-minute delay, so a day of retention is plenty; later retries are `next_attempt_at` items (§4.4).
   const deliveries = queue('WebhookDeliveries', { visibilityTimeout: Duration.seconds(60), retentionPeriod: Duration.days(1), deadLetterQueue: { queue: deliveriesDlq, maxReceiveCount: 5 } });
 
-  const fn = (id: string, entry: string, description: string, settings: { reserved: number; timeoutSeconds: number; memorySize: number; environment: Record<string, string>; async?: Pick<lambda.FunctionOptions, 'retryAttempts' | 'maxEventAge'> }) => {
+  const fn = (id: string, entry: string, description: string, settings: { reserved: number; timeoutSeconds: number; memorySize: number; environment: Record<string, string>; async?: Pick<lambda.FunctionOptions, 'retryAttempts' | 'maxEventAge'>; bundled?: { code: lambda.Code; handler: string } }) => {
     // Generated name (Openfatture-<stage>-App-…): the DataKey admits log groups by that prefix (ADR-0027).
     const logGroup = new logs.LogGroup(scope, `${id}Logs`, { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     const common = {
@@ -58,6 +77,7 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
     };
     const created = props.code
       ? new lambda.Function(scope, id, { ...common, handler: 'index.handler', code: props.code })
+      : settings.bundled ? new lambda.Function(scope, id, { ...common, ...settings.bundled })
       : new nodejs.NodejsFunction(scope, id, {
           ...common, entry: path.join(root, entry), handler: 'handler', depsLockFilePath: path.join(root, 'package-lock.json'), projectRoot: root,
           bundling: { minify: true, sourceMap: true, target: 'node24', externalModules: [], format: nodejs.OutputFormat.CJS },
@@ -118,6 +138,41 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
     target: new targets.LambdaInvoke(schedulerFunction, { input: scheduler.ScheduleTargetInput.fromObject({ scheduled: scheduler.ContextAttribute.scheduledTime }), retryAttempts: 0, maxEventAge: Duration.minutes(1) }),
   });
 
+  // The provider worker (PR-35): the Outbox's consumer. Each message names a JOB# item, whose state lives in the Ledger.
+  const { fn: providerWorker, logGroup: providerWorkerLogs } = fn('ProviderWorker', 'apps/api/src/handlers/provider-worker.ts', 'OpenFatture provider worker: runs transmission jobs from the Outbox with the sandbox adapter (plan §4.4, PR-35)', {
+    reserved: RESERVED_CONCURRENCY.providerWorker, timeoutSeconds: PROVIDER_WORKER.timeoutSeconds, memorySize: PROVIDER_WORKER.memorySize,
+    environment: { WORKSPACE_BUCKET: data.workspace.bucketName, OUTBOX_QUEUE_URL: data.outbox.queueUrl },
+    // ES modules with the XSDs embedded (libxml2-wasm's top-level await), built locally and hashed by its output.
+    bundled: {
+      handler: PROVIDER_WORKER_HANDLER,
+      code: lambda.Code.fromAsset(path.dirname(PROVIDER_WORKER_ENTRY), { assetHashType: AssetHashType.OUTPUT, bundling: { image: DockerImage.fromRegistry('local-bundling-only'), local: { tryBundle: outputDir => { bundleProviderWorker(outputDir); return true; } } } }),
+    },
+  });
+  // Item operations on the table ARN alone (no index, no Scan, no delete): reads and checks in the company partitions,
+  // writes in test-mode partitions only (live transmission arrives with PR-43 and PR-44).
+  const items = (actions: readonly string[], partitions: readonly string[]) => providerWorker.addToRolePolicy(new iam.PolicyStatement({
+    actions: [...actions], resources: [data.table.tableArn],
+    conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': [...partitions] }, Null: { 'dynamodb:LeadingKeys': 'false' } },
+  }));
+  items(PROVIDER_WORKER_COMPANY_ACTIONS, PROVIDER_WORKER_COMPANY_PARTITIONS);
+  items(PROVIDER_WORKER_TEST_ACTIONS, PROVIDER_WORKER_WRITE_PARTITIONS);
+  providerWorker.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: PROVIDER_WORKER_READ_PREFIXES.map(prefix => data.workspace.arnForObjects(`${prefix}*`)) }));
+  providerWorker.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: PROVIDER_WORKER_WRITE_PREFIXES.map(prefix => data.workspace.arnForObjects(`${prefix}*`)) }));
+  // A job not due yet goes back to the Outbox with a delay; the mapping receives and deletes (granted by it).
+  providerWorker.addToRolePolicy(new iam.PolicyStatement({ actions: ['sqs:SendMessage'], resources: [outboxArn] }));
+  const outbox = sqs.Queue.fromQueueAttributes(scope, 'OutboxConsumed', { queueArn: outboxArn, queueUrl: data.outbox.queueUrl });
+  providerWorker.addEventSource(new sources.SqsEventSource(outbox, {
+    batchSize: PROVIDER_WORKER.batchSize, reportBatchItemFailures: true, maxConcurrency: RESERVED_CONCURRENCY.providerWorker,
+  }));
+
+  // A run that threw is a batch failure, not a Lambda error: both count. Matched on the worker's JSON log lines.
+  const workerLog = (id: string, name: string, msg: string) => new logs.MetricFilter(scope, id, {
+    logGroup: providerWorkerLogs, metricNamespace: `${METRIC_NAMESPACE}/${stage}`, metricName: name, metricValue: '1',
+    filterPattern: logs.FilterPattern.stringValue('$.msg', '=', msg),
+  }).metric({ period: Duration.minutes(5), statistic: cloudwatch.Stats.SUM });
+  const workerFailures = workerLog('ProviderWorkerRunFailedFilter', 'ProviderWorkerRunFailed', 'worker.run_failed');
+  const lastLine = workerLog('ProviderWorkerLastLineFilter', 'ProviderWorkerLastLine', 'worker.last_line_invariant');
+
   const alarm = (id: string, name: string, props: Omit<cloudwatch.AlarmProps, 'alarmName' | 'treatMissingData'> & { treatMissingData?: cloudwatch.TreatMissingData }) =>
     new cloudwatch.Alarm(scope, id, { alarmName: `openfatture-${stage}-${name}`, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING, ...props });
   const depth = (target: sqs.Queue) => target.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5), statistic: cloudwatch.Stats.MAXIMUM });
@@ -145,6 +200,16 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       alarmDescription: 'IT: lo scheduler fallisce (sweep degli eventi non smistati o archivio dell\'audit); leggi SchedulerLogs (scheduler.tick, sweep.failed). EN: the scheduler fails (undispatched-event sweep or audit archive); read SchedulerLogs (scheduler.tick, sweep.failed).',
     }),
+    alarm('ProviderWorkerErrors', 'provider-worker-errors', {
+      metric: new cloudwatch.MathExpression({ expression: 'errors + failed', usingMetrics: { errors: providerWorker.metricErrors({ period: Duration.minutes(5), statistic: cloudwatch.Stats.SUM }), failed: workerFailures }, period: Duration.minutes(5) }), threshold: 1, evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      alarmDescription: 'IT: il provider worker fallisce (un job della Outbox è tornato in coda; dopo 5 ricezioni va in OutboxDeadLetters); leggi ProviderWorkerLogs (worker.run_failed, worker.last_line_invariant). EN: the provider worker fails (an Outbox job went back to the queue; after 5 receives it reaches OutboxDeadLetters); read ProviderWorkerLogs (worker.run_failed, worker.last_line_invariant).',
+    }),
+    // SEC-03: a prepared file that does not match its invoice is never sent, and an operator is told at once.
+    alarm('ProviderWorkerLastLine', 'provider-worker-last-line', {
+      metric: lastLine, threshold: 1, evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      alarmDescription: 'IT: l\'invariante dell\'ultima riga (SEC-03) ha bloccato un invio: il file preparato non corrisponde alla fattura (emittente, numero, data, modalità o impronta); leggi worker.last_line_invariant in ProviderWorkerLogs (job e controlli falliti); la fattura è transmission_failed con operator_alarm e non si può reinviare finché un operatore non decide. EN: the last-line invariant (SEC-03) stopped a send: the prepared file does not match its invoice (issuer, number, date, mode or digest); read worker.last_line_invariant in ProviderWorkerLogs (the job and the failed checks); the invoice is transmission_failed with operator_alarm and cannot be sent again until an operator decides.',
+    }),
     // Missing data is the signal: no invocation for 15 minutes.
     alarm('SchedulerMissedRun', 'scheduler-missed-run', {
       metric: schedulerFunction.metricInvocations({ period: Duration.minutes(5), statistic: cloudwatch.Stats.SUM }), threshold: 1, evaluationPeriods: 3, datapointsToAlarm: 3,
@@ -154,7 +219,8 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
   );
   new CfnOutput(scope, 'StreamRouterFunctionName', { value: router.functionName });
   new CfnOutput(scope, 'SchedulerFunctionName', { value: schedulerFunction.functionName });
+  new CfnOutput(scope, 'ProviderWorkerFunctionName', { value: providerWorker.functionName });
   new CfnOutput(scope, 'StreamFailuresQueueUrl', { value: streamFailures.queueUrl });
   new CfnOutput(scope, 'WebhookDeliveriesQueueUrl', { value: deliveries.queueUrl });
-  return { router, scheduler: schedulerFunction, streamFailures, deliveries, deliveriesDlq };
+  return { router, scheduler: schedulerFunction, providerWorker, streamFailures, deliveries, deliveriesDlq };
 }

@@ -15,6 +15,7 @@ import {
 import { ACCOUNT_COMPANY_PREFIX, accountCreationGuardKey, accountPartition, creationIdempotencyKey, MEMBERSHIP_PREFIX, userPartition, type CreationOwner } from './creation-keys.js';
 import { keys, readable, type PartitionType } from './keys.js';
 import { ACCOUNT_ID, assertIssued, COMPANY_ID, OBJECT_ID, owns, type AccountScope, type TenantScope } from './scope.js';
+import { readAttempts, transmissionOf, type StoredAttempt } from './transmissions.js';
 import { UnitOfWork, type Actor, type Administration, type UnitOfWorkOptions } from './unit-of-work.js';
 
 export * from './creation-keys.js';
@@ -26,6 +27,7 @@ export * from './invoices.js';
 export * from './keys.js';
 export * from './outbox.js';
 export * from './scope.js';
+export * from './transmissions.js';
 export * from './ttl.js';
 export * from './unit-of-work.js';
 
@@ -91,6 +93,12 @@ export class Repository {
    */
   creationRecord(owner: CreationOwner, method: string, path: string, idempotencyKey: string): Promise<Item | undefined> {
     return this.#kv.get(creationIdempotencyKey(owner, method, path, idempotencyKey));
+  }
+
+  /** AP11: the transmission attempts of an invoice of the scope, in order (PR-35). */
+  async transmissions(scope: TenantScope, invoice: string): Promise<StoredAttempt[]> {
+    assertIssued(scope);
+    return (await readAttempts(this.#kv, scope, invoice)).filter(item => owns(scope, item)).map(transmissionOf);
   }
 
   /** One page of a list of the scope (cursor.ts). */
@@ -176,10 +184,9 @@ export interface Storage { readonly repository: Repository; readonly cursors: ()
  * The cursor key comes from `CURSOR_HMAC_SECRET_ARN` (Secrets Manager, read once per container). Locally, without
  * it, a random key per process is used, so cursors do not survive a restart; in production the ARN is required.
  */
-export function storageFromEnv(env: NodeJS.ProcessEnv = process.env, readSecret = secretsManagerReader): Storage {
+export function storageFromEnv(env: NodeJS.ProcessEnv = process.env, readSecret = secretsManagerReader, store: KeyValueStore = kvFromEnv(env)): Storage {
   const production = env.NODE_ENV === 'production' || Boolean(env.AWS_LAMBDA_FUNCTION_NAME);
-  if (production && !env.TABLE_NAME) throw new Error('TABLE_NAME is required in production');
-  const kv = env.TABLE_NAME ? new DynamoKV({ table: env.TABLE_NAME }) : new MemoryKV();
+  const kv = store;
   let codec: Promise<CursorCodec> | undefined;
   const cursors = () => codec ??= (async () => {
     if (env.CURSOR_HMAC_SECRET_ARN) return new CursorCodec(await readSecret(env.CURSOR_HMAC_SECRET_ARN));
@@ -187,6 +194,15 @@ export function storageFromEnv(env: NodeJS.ProcessEnv = process.env, readSecret 
     return new CursorCodec(randomBytes(32));
   })().catch(error => { codec = undefined; throw error; });
   return { repository: new Repository(kv), cursors };
+}
+
+/**
+ * The key-value store of a deployment: DynamoDB when `TABLE_NAME` is set, otherwise memory. A local or self-hosted API
+ * that runs the provider worker in process gives both the same store (src/server.ts).
+ */
+export function kvFromEnv(env: NodeJS.ProcessEnv = process.env): KeyValueStore {
+  if ((env.NODE_ENV === 'production' || Boolean(env.AWS_LAMBDA_FUNCTION_NAME)) && !env.TABLE_NAME) throw new Error('TABLE_NAME is required in production');
+  return env.TABLE_NAME ? new DynamoKV({ table: env.TABLE_NAME }) : new MemoryKV();
 }
 
 async function secretsManagerReader(arn: string): Promise<string> {

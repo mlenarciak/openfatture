@@ -22,6 +22,7 @@ import { storageFromEnv, type Storage } from './repo/index.js';
 import type { ViesClient } from './vies.js';
 import { crossesGatewayRoute, type GatewayEvent } from './gateway.js';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
+import type { Key } from '@openfatture/storage';
 
 declare module 'fastify' { interface FastifyRequest { subject: string; membership: Membership | null; } }
 export type AppOptions = {
@@ -47,6 +48,8 @@ export type AppOptions = {
   vies?: ViesClient;
   /** Where finalized invoices' XML is stored (default: the Workspace bucket when WORKSPACE_BUCKET is set, otherwise memory; src/artifacts.ts). */
   artifacts?: ArtifactStore;
+  /** Runs a job `send` committed, in process (src/server.ts, PR-35); hosted, the stream router queues it for the provider worker. */
+  dispatchJob?: (key: Key) => void;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
   openapi?: (app: FastifyInstance) => void;
 };
@@ -218,7 +221,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}) });
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

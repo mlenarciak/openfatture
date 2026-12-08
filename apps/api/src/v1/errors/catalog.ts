@@ -116,6 +116,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Live mode not activated', it: 'Modalità live non attivata' },
     detail: { en: 'This company has not activated live mode yet. Use test mode, or complete the live activation first.', it: 'Questa azienda non ha ancora attivato la modalità live. Usa la modalità test oppure completa prima l’attivazione live.' },
   },
+  approval_required: {
+    status: 403, retryable: false,
+    title: { en: 'Approval required', it: 'Approvazione necessaria' },
+    detail: { en: 'An agent API key needs a person’s approval to send an invoice, and approvals are not available yet. Send it from the web app, or with a key that is not an agent key.', it: 'Una chiave API di un agente richiede l’approvazione di una persona per inviare una fattura, e le approvazioni non sono ancora disponibili. Inviala dall’app web, oppure con una chiave che non sia di un agente.' },
+  },
   company_mismatch: {
     status: 403, retryable: false,
     title: { en: 'Company mismatch', it: 'Azienda non corrispondente' },
@@ -180,6 +185,41 @@ export const PROBLEM_CATALOG = {
     status: 410, retryable: false,
     title: { en: 'File no longer kept', it: 'File non più conservato' },
     detail: { en: 'The XML file of this invoice is no longer kept: test-mode files are kept for 90 days, working copies of live ones for 400 days (OpenFatture is not a legal archive: keep your own copy). A test-mode invoice can be reopened and finalized again to render it again.', it: 'Il file XML di questa fattura non è più conservato: i file in modalità test si conservano per 90 giorni, le copie di lavoro di quelli in modalità live per 400 giorni (OpenFatture non è un sistema di conservazione a norma: tieni una tua copia). Una fattura in modalità test si può riaprire e finalizzare di nuovo per generarlo di nuovo.' },
+  },
+  transmission_in_progress: {
+    status: 409, retryable: false,
+    title: { en: 'Transmission in progress', it: 'Trasmissione in corso' },
+    detail: { en: 'This invoice was sent and SdI has not answered yet. Wait for its outcome: a new attempt is possible only after a rejection or a transmission failure.', it: 'Questa fattura è stata inviata e lo SdI non ha ancora risposto. Attendi l’esito: un nuovo tentativo è possibile solo dopo uno scarto o una trasmissione non riuscita.' },
+  },
+  invoice_already_issued: {
+    status: 409, retryable: false,
+    title: { en: 'Already issued', it: 'Già emessa' },
+    detail: { en: 'SdI delivered this invoice, or made it available to the customer: it is issued and is never sent again. Correct it with a credit note.', it: 'Lo SdI ha consegnato questa fattura, oppure l’ha messa a disposizione del cliente: è emessa e non si invia di nuovo. Correggila con una nota di credito.' },
+  },
+  transmission_awaiting_operator: {
+    status: 409, retryable: false,
+    title: { en: 'Waiting for an OpenFatture operator', it: 'In attesa di un operatore di OpenFatture' },
+    detail: { en: 'A send of this invoice was stopped (the file did not match the invoice, or the provider\'s answer could not be reconciled): an OpenFatture operator has been alerted and must decide before it is sent again.', it: 'Un invio di questa fattura è stato fermato (il file non corrispondeva alla fattura, oppure la risposta del provider non è stata riconciliata): un operatore di OpenFatture è stato avvisato e deve decidere prima di un nuovo invio.' },
+  },
+  transmission_attempts_exhausted: {
+    status: 409, retryable: false,
+    title: { en: 'Too many attempts', it: 'Troppi tentativi' },
+    detail: { en: 'This invoice reached the maximum number of transmission attempts. Contact support.', it: 'Questa fattura ha raggiunto il numero massimo di tentativi di trasmissione. Contatta l’assistenza.' },
+  },
+  invoice_sent: {
+    status: 409, retryable: false,
+    title: { en: 'Sent to SdI', it: 'Inviata allo SdI' },
+    detail: { en: 'This invoice was sent to SdI, so its number counts as given: it is never voided. If SdI rejected it, reopen it, correct it and send it again under the same number and date.', it: 'Questa fattura è stata inviata allo SdI, quindi il suo numero è assegnato: non si annulla mai. Se lo SdI l’ha scartata, riaprila, correggila e inviala di nuovo con lo stesso numero e la stessa data.' },
+  },
+  transmission_not_open: {
+    status: 409, retryable: false,
+    title: { en: 'No transmission awaiting SdI', it: 'Nessuna trasmissione in attesa dello SdI' },
+    detail: { en: 'A notification can be fired only for an invoice that is not issued and whose latest attempt is with the simulated SdI without an outcome (status submitted, or submitting while in flight). Send it with a delayed test_scenario or the recipient code SL00000 first.', it: 'Si può simulare una notifica solo per una fattura non emessa il cui ultimo tentativo è presso lo SdI simulato senza un esito (stato submitted, oppure submitting mentre è in corso). Inviala prima con un test_scenario con ritardo o con il codice destinatario SL00000.' },
+  },
+  live_transmission_unavailable: {
+    status: 409, retryable: false,
+    title: { en: 'Live sending not available yet', it: 'Invio live non ancora disponibile' },
+    detail: { en: 'This release sends invoices in test mode only, through the sandbox. Live sending through SdI arrives with a later release.', it: 'Questa versione invia le fatture solo in modalità test, tramite la sandbox. L’invio live tramite lo SdI arriverà con una versione successiva.' },
   },
   precondition_failed: {
     status: 412, retryable: false,

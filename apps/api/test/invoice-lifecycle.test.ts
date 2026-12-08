@@ -498,6 +498,8 @@ describe('the XML artifact and the summary', () => {
         { status: 'draft', count: 1, document_total: '210.00', revenue_effect: '210.00' },
         { status: 'finalized', count: 1, document_total: '1042.00', revenue_effect: '1042.00' },
         { status: 'voided', count: 1, document_total: '52.00', revenue_effect: '52.00' },
+        // The transmission statuses (PR-35), none sent here.
+        ...['submitting', 'submitted', 'delivered', 'not_delivered', 'rejected', 'transmission_failed'].map(status => ({ status, count: 0, document_total: '0.00', revenue_effect: '0.00' })),
       ],
     });
     expect((await h.send({ url: '/v1/invoices/summary', headers: h.headers() })).json()).toMatchObject({ year: 2026, count: 1 });

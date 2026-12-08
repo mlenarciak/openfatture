@@ -5,6 +5,7 @@ import {
   civilDateSchema, defaultApplied, DERIVATION_RULES, derive, INVOICE_LIMITS, invoiceToInput, invoiceTypes, isDerivationStale, IT_RULE_PACKS, solveTargetTotal, todayInRome,
   type AdapterId, type CivilDate, type CompanyFiscalProfile, type DeriveResult, type DerivationRuleId, type Invoice, type Party, type SeriesContext,
 } from '@openfatture/domain';
+import { isSdiErrorCode, sdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { when } from '@openfatture/storage';
 import {
@@ -40,7 +41,7 @@ export const INVOICE_BODY_LIMIT = INVOICE_LIMITS.max_request_bytes + 64 * 1024;
 /** A stored record must fit a DynamoDB item (400 KB) with its keys, stamp and index attributes. */
 const MAX_RECORD_BYTES = 380 * 1024;
 /** The representation's members a client may send back: ignored on a write. */
-const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts'];
+const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi'];
 /** Warnings about the request itself, returned with the write but not kept on the invoice. */
 const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored', 'date.pinned']);
 /** The warnings an invoice keeps: those of the request itself are answered with the write only. */
@@ -130,6 +131,7 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
     exported_at: record.exported_at ?? null,
+    fiscal_issuance: record.fiscal_issuance ?? 'not_issued', sdi: presentSdi(record.sdi, locale),
     ...document, ...(record.numbering ? { series: record.numbering.series_code } : {}),
     defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
     warnings: options.warnings ?? presentWarnings(record.warnings, locale),
@@ -138,6 +140,24 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
   } as unknown as InvoiceResponse;
 }
 type InvoiceResponse = z.output<typeof invoiceSchema>;
+/** An SdI error by its code, with SdI's description and the IT/EN texts of the code list (§3.8, PR-35). */
+export function presentSdiError<O extends string>(error: { code: string; fatturapa_path?: string; origin: O }, locale: Locale) {
+  const known = isSdiErrorCode(error.code) ? sdiErrorCode(error.code) : undefined;
+  return {
+    code: error.code, description: known?.description ?? error.code, summary: known?.summary[locale] ?? error.code, hint: known?.hint[locale] ?? '',
+    ...optional('fatturapa_path', error.fatturapa_path), source_url: known?.source_url ?? 'https://www.fatturapa.gov.it/', origin: error.origin,
+  };
+}
+/** The transmission of a sent invoice (`sdi`), or null before the first send. */
+function presentSdi(sdi: InvoiceRecord['sdi'], locale: Locale) {
+  if (!sdi) return null;
+  return {
+    phase: sdi.phase ?? null, scheduled_for: sdi.scheduled_for ?? null, best_attempt: sdi.best_attempt, attempts: sdi.attempts, adapter: sdi.adapter,
+    file_name: sdi.file_name ?? null, sdi_id: sdi.sdi_id ?? null, delivered_at: sdi.delivered_at ?? null, available_at: sdi.available_at ?? null,
+    errors: (sdi.errors ?? []).map(error => presentSdiError(error, locale)), ...(sdi.errors_truncated ? { errors_truncated: true } : {}),
+    issues: (sdi.issues ?? []).map(issue => ({ code: issue.code, message: issue.message[locale] })), operator_alarm: sdi.operator_alarm, sent_at: sdi.sent_at,
+  };
+}
 /** A list row: what a table shows, without lines. */
 function listItem(record: InvoiceRecord) {
   const document = documentOf(record);
@@ -146,6 +166,8 @@ function listItem(record: InvoiceRecord) {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
     exported_at: record.exported_at ?? null,
+    fiscal_issuance: record.fiscal_issuance ?? 'not_issued',
+    sdi: record.sdi ? { phase: record.sdi.phase ?? null, best_attempt: record.sdi.best_attempt, sdi_id: record.sdi.sdi_id ?? null, delivered_at: record.sdi.delivered_at ?? null, available_at: record.sdi.available_at ?? null, operator_alarm: record.sdi.operator_alarm } : null,
     type: document.type, document_type: document.document_type, date: document.date, series: record.numbering?.series_code ?? document.series ?? null,
     customer: typeof document.customer === 'string' ? document.customer : null, customer_name: 'name' in party ? party.name : `${party.first_name} ${party.last_name}`,
     totals: { document_total: document.totals.document_total, amount_payable: document.totals.amount_payable, revenue_effect: document.totals.revenue_effect },
@@ -403,7 +425,8 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       // A live invoice whose file was handed out keeps its date: after SdI's rejection it is sent again corrected under
       // the same number and date (Circ. AdE 13/E/2018 §1.6), never under its number with another date.
       // A date made to float again (`date: null`) would move on a later day, so it is refused too.
-      if (current.exported_at !== undefined && (result.invoice.date !== documentOf(current).date || result.invoice.date_source !== 'input')) {
+      // Handed out, or sent to SdI (PR-35: a rejected invoice is sent again under its number and date): the date stays.
+      if ((current.exported_at !== undefined || current.sdi !== undefined) && (result.invoice.date !== documentOf(current).date || result.invoice.date_source !== 'input')) {
         throw new ProblemError('validation_failed', { errors: [{ pointer: '/date', code: 'numbering.date_held', detail: DATE_HELD[locale].replaceAll('{date}', documentOf(current).date) }] });
       }
       const warnings = result.warnings.map(issue => notice(issue, locale, merged, result.invoice));
