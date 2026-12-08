@@ -48,7 +48,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
 
 type Operation = {
   parameters?: unknown[]; requestBody?: unknown; responses?: Record<string, { headers?: Record<string, unknown> }>;
-  'x-openfatture-localised'?: boolean; 'x-openfatture-response-headers'?: Record<string, string[]>; 'x-openfatture-merge-patch'?: boolean;
+  'x-openfatture-localised'?: boolean; 'x-openfatture-response-headers'?: Record<string, string[]>; 'x-openfatture-merge-patch'?: boolean; 'x-openfatture-optional-body'?: boolean;
 };
 
 const SCHEMA_REF = '#/components/schemas/';
@@ -102,10 +102,12 @@ export function finishDocument(document: Record<string, any>) {
     ContentLanguage: { description: 'Language of the localised text in the body: problem messages, and localised response fields such as warnings and messages.', schema: { type: 'string', enum: ['en', 'it'] } },
     RetryAfter: { description: 'Seconds to wait before retrying.', schema: { type: 'integer', minimum: 0 } },
     SetSessionCookie: { description: 'Sets the session cookie `__Host-of_rt` (encrypted; `HttpOnly; Secure; SameSite=Strict; Path=/`), or deletes it with an empty value and `Max-Age=0`.', schema: { type: 'string' } },
-    Location: { description: 'The URL of the resource created (or replayed).', schema: { type: 'string' } },
+    Location: { description: 'The URL of the resource created (or replayed); on a redirect, where to go.', schema: { type: 'string' } },
     IdempotentReplayed: { description: '`true` when the response replays an earlier request with the same `Idempotency-Key`.', schema: { type: 'string', enum: ['true'] } },
     Link: { description: 'The next page, as `<…>; rel="next"` (RFC 8288); absent on the last page.', schema: { type: 'string' } },
     ETag: { description: 'The version of the resource (`"<version>"`), for `If-Match`.', schema: { type: 'string' } },
+    OpenFattureArtifact: { description: 'Which file of the invoice the response gives (plan §3.7, FISC-05): `canonical`, the render made at finalize; `prepared` (the bytes of a transmission attempt) and `fiscal_original` (the file SdI accepted) come with sending.', schema: { type: 'string', enum: ['canonical', 'prepared', 'fiscal_original'] } },
+    ContentDisposition: { description: '`attachment; filename="…"`: a file to save, never to display.', schema: { type: 'string' } },
   };
   const operations = Object.values<Record<string, Operation>>(document.paths ?? {}).flatMap(item => Object.values(item));
   for (const operation of operations) {
@@ -127,6 +129,17 @@ export function finishDocument(document: Record<string, any>) {
     const body = (operation as { requestBody?: { content?: Record<string, unknown> } }).requestBody?.content;
     if (operation['x-openfatture-merge-patch'] === true && body?.['application/json']) body['application/merge-patch+json'] = body['application/json'];
     delete operation['x-openfatture-merge-patch'];
+    // A body that may be left out (`reopen`'s reason): the route accepts no body at all, which Fastify passes as `null`
+    // (hence the route's `nullish()`); the document shows the object, not required.
+    const requestBody = (operation as { requestBody?: { required?: boolean; content?: Record<string, { schema?: { anyOf?: Array<Record<string, unknown>> } }> } }).requestBody;
+    if (operation['x-openfatture-optional-body'] === true && requestBody) {
+      requestBody.required = false;
+      for (const media of Object.values(requestBody.content ?? {})) {
+        const options = media.schema?.anyOf?.filter(option => option.type !== 'null');
+        if (options?.length === 1) media.schema = options[0]!;
+      }
+    }
+    delete operation['x-openfatture-optional-body'];
     for (const [status, response] of Object.entries(operation.responses ?? {})) {
       const problem = status === 'default' || Number(status) >= 400;
       response.headers = {

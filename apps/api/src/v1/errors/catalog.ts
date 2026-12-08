@@ -154,12 +154,32 @@ export const PROBLEM_CATALOG = {
   invoice_not_draft: {
     status: 409, retryable: false,
     title: { en: 'Not a draft', it: 'Non è una bozza' },
-    detail: { en: 'Only a draft can be changed or deleted, and this invoice is not a draft.', it: 'Si può modificare o eliminare solo una bozza, e questa fattura non lo è.' },
+    detail: { en: 'Only a draft can be changed, deleted or finalized, and this invoice is not a draft: it may have been finalized already. Read it to see its status.', it: 'Si può modificare, eliminare o finalizzare solo una bozza, e questa fattura non lo è: potrebbe essere già stata finalizzata. Leggila per vederne lo stato.' },
   },
   invoice_number_held: {
     status: 409, retryable: false,
     title: { en: 'The draft holds a number', it: 'La bozza ha già un numero' },
-    detail: { en: 'This draft was finalized and reopened: it keeps its number, so it cannot be deleted. Finalize it again, then send it or void it.', it: 'Questa bozza è stata finalizzata e riaperta: mantiene il suo numero, quindi non si può eliminare. Finalizzala di nuovo, poi inviala oppure annullala.' },
+    detail: { en: 'This draft was finalized and reopened: it keeps its number, so it cannot be deleted. Finalize it again, or void it if it holds the highest number of its series and year and, in live mode, its file was never downloaded.', it: 'Questa bozza è stata finalizzata e riaperta: mantiene il suo numero, quindi non si può eliminare. Finalizzala di nuovo, oppure annullala se ha il numero più alto della sua serie e del suo anno e, in modalità live, il suo file non è mai stato scaricato.' },
+  },
+  invoice_not_finalized: {
+    status: 409, retryable: false,
+    title: { en: 'Not finalized', it: 'Non è finalizzata' },
+    detail: { en: 'This action needs a finalized invoice. A draft has no XML file and nothing to reopen, and a voided invoice neither; only a reopened draft that keeps its number can still be voided.', it: 'Questa operazione richiede una fattura finalizzata. Una bozza non ha un file XML né nulla da riaprire, e nemmeno una fattura annullata; solo una bozza riaperta che mantiene il numero si può ancora annullare.' },
+  },
+  void_not_highest: {
+    status: 409, retryable: false,
+    title: { en: 'Not the highest number', it: 'Non è il numero più alto' },
+    detail: { en: 'Only the invoice with the highest number of its series and year can be voided, and a later number exists: voiding this one would leave a gap. Correct it instead (reopen it first if it is finalized), then finalize it again under its number.', it: 'Si può annullare solo la fattura con il numero più alto della sua serie e del suo anno, e ne esiste uno successivo: annullare questa lascerebbe un buco nella numerazione. Correggila invece (se è finalizzata, prima riaprila), poi finalizzala di nuovo con il suo numero.' },
+  },
+  invoice_exported: {
+    status: 409, retryable: false,
+    title: { en: 'The file was downloaded', it: 'Il file è stato scaricato' },
+    detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice cannot be voided. If SdI rejected that file, it was never issued: correct it (a finalized invoice reopens with `reason: sdi_rejected`), finalize it again and send it again, preferably under the same number and date within five days of the rejection notice. Once SdI has delivered it, only a credit note corrects it.', it: 'Il file XML di questa fattura live è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può annullare. Se lo SdI ha scartato quel file, la fattura non è mai stata emessa: correggila (una fattura finalizzata si riapre con `reason: sdi_rejected`), finalizzala di nuovo e inviala di nuovo, preferibilmente con lo stesso numero e la stessa data entro cinque giorni dalla notifica di scarto. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.' },
+  },
+  artifact_unavailable: {
+    status: 410, retryable: false,
+    title: { en: 'File no longer kept', it: 'File non più conservato' },
+    detail: { en: 'The XML file of this invoice is no longer kept: test-mode files are kept for 90 days, working copies of live ones for 400 days (OpenFatture is not a legal archive: keep your own copy). A test-mode invoice can be reopened and finalized again to render it again.', it: 'Il file XML di questa fattura non è più conservato: i file in modalità test si conservano per 90 giorni, le copie di lavoro di quelli in modalità live per 400 giorni (OpenFatture non è un sistema di conservazione a norma: tieni una tua copia). Una fattura in modalità test si può riaprire e finalizzare di nuovo per generarlo di nuovo.' },
   },
   precondition_failed: {
     status: 412, retryable: false,

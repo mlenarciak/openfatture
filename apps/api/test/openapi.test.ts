@@ -34,7 +34,8 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.openapi).toMatch(/^3\.1\./);
     expect(Object.keys(document.paths).sort()).toEqual([
       '/v1/companies', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live', '/v1/customers', '/v1/customers/{id}',
-      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/validate', '/v1/invoices/{id}', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/products', '/v1/products/{id}',
+      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
+      '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/products', '/v1/products/{id}',
       '/v1/session', '/v1/session/logout', '/v1/session/refresh',
     ]);
     // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
@@ -47,6 +48,8 @@ describe('the committed /v1 OpenAPI document', () => {
       'post /v1/products': ['products:write'], 'get /v1/products': ['products:read'], 'get /v1/products/{id}': ['products:read'], 'patch /v1/products/{id}': ['products:write'], 'delete /v1/products/{id}': ['products:write'],
       'post /v1/invoices': ['invoices:write'], 'get /v1/invoices': ['invoices:read'], 'get /v1/invoices/{id}': ['invoices:read'], 'patch /v1/invoices/{id}': ['invoices:write'], 'delete /v1/invoices/{id}': ['invoices:write'],
       'post /v1/invoices/preview': ['invoices:read'], 'post /v1/invoices/validate': ['invoices:read'],
+      'post /v1/invoices/{id}/finalize': ['invoices:write'], 'post /v1/invoices/{id}/reopen': ['invoices:write'], 'post /v1/invoices/{id}/void': ['invoices:write'],
+      'get /v1/invoices/{id}/xml': ['invoices:read'], 'get /v1/invoices/summary': ['invoices:read'],
     };
     for (const [path, item] of Object.entries<any>(document.paths)) for (const [method, operation] of Object.entries<any>(item)) {
       expect(operation['x-openfatture-scopes'], `${method} ${path}`).toEqual(scopes[`${method} ${path}`] ?? []);
@@ -80,15 +83,26 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.paths['/v1/me'].get.responses['200'].headers['Set-Cookie']).toBeUndefined();
     expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
     expect(Object.keys(document.components.schemas).sort()).toEqual([
-      'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
+      'ArtifactLink', 'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
-      'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceValidation', 'InvoiceWarning',
+      'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'RulePack', 'RulePackList', 'Session', 'VatLookup', 'VatLookupRequest',
     ]);
     // Invoice writes: If-Match in, ETag out (PR-31).
     expect(document.paths['/v1/invoices/{id}'].patch.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });
     expect(Object.keys(document.paths['/v1/invoices/{id}'].patch.responses['200'].headers)).toContain('ETag');
+    // The lifecycle (PR-31b): If-Match on every action; the XML is a 302 to a download link, or the file, with OpenFatture-Artifact.
+    for (const action of ['finalize', 'reopen', 'void']) expect(document.paths[`/v1/invoices/{id}/${action}`].post.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });
+    // Reopen takes an optional body: the reason a live file handed out may change (SdI rejected it).
+    expect(document.paths['/v1/invoices/{id}/reopen'].post.requestBody).toEqual({ required: false, content: { 'application/json': { schema: { $ref: '#/components/schemas/InvoiceReopenRequest' } } } });
+    const xml = document.paths['/v1/invoices/{id}/xml'].get.responses;
+    expect(Object.keys(xml['302'].headers)).toEqual(expect.arrayContaining(['Location', 'OpenFatture-Artifact']));
+    // `redirect=false`: the link as JSON, for a browser app; without object storage, the file itself.
+    expect(Object.keys(xml['200'].content).sort()).toEqual(['application/json', 'application/xml']);
+    expect(xml['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/ArtifactLink' });
+    expect(document.paths['/v1/invoices/{id}/xml'].get.parameters).toContainEqual(expect.objectContaining({ in: 'query', name: 'redirect', schema: expect.objectContaining({ enum: ['true', 'false'] }) }));
+    expect(document.components.headers.OpenFattureArtifact.schema.enum).toEqual(['canonical', 'prepared', 'fiscal_original']);
     // Sessions only: acceptance records belong to a person, and an API key has none (PR-24).
     for (const method of ['get', 'post']) expect(document.paths['/v1/me/consents'][method].security).toEqual([{ session: [] }]);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.

@@ -23,6 +23,7 @@ import {
   invoiceListSchema, invoicePatchSchema, invoicePreviewSchema, invoiceRequestSchema, invoiceSchema, invoiceValidationSchema, invoiceWarningSchema, previewRequestSchema,
 } from './invoice-schemas.js';
 import { json, problemResponses } from './schemas.js';
+import { invoiceLifecycleRoutes, type LifecycleOptions } from './invoice-lifecycle.js';
 import { callWorker } from './worker.js';
 
 /**
@@ -30,7 +31,7 @@ import { callWorker } from './worker.js';
  * delete), and `validate` and `preview`, which store nothing. A write hands the raw body to `derive()` (PR-09) with the
  * company's profile of the mode and the saved customer; the stored draft is the derived invoice, its derived lines
  * included, and a body sent back is derived again from scratch, never merged with the output (API-02). Finalize, reopen,
- * void, the XML artifact and the summary are in invoice-lifecycle.ts.
+ * void, the XML artifact and the summary are in invoice-lifecycle.ts (PR-31b), with the helpers defined here.
  */
 export interface InvoiceOptions { storage: Storage; now: () => Date; worker?: FatturapaWorker }
 
@@ -39,9 +40,11 @@ export const INVOICE_BODY_LIMIT = INVOICE_LIMITS.max_request_bytes + 64 * 1024;
 /** A stored record must fit a DynamoDB item (400 KB) with its keys, stamp and index attributes. */
 const MAX_RECORD_BYTES = 380 * 1024;
 /** The representation's members a client may send back: ignored on a write. */
-const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts'];
+const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts'];
 /** Warnings about the request itself, returned with the write but not kept on the invoice. */
 const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored', 'date.pinned']);
+/** The warnings an invoice keeps: those of the request itself are answered with the write only. */
+export const keptWarnings = <T extends { readonly code: string }>(issues: readonly T[]) => issues.filter(issue => !REQUEST_ONLY.has(issue.code));
 const security: Record<string, string[]>[] = [{ session: [] }, { api_key: [] }, { api_key_basic: [] }];
 const headers = z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional() });
 const ifMatchHeaders = headers.extend({ 'if-match': z.string().optional() });
@@ -126,11 +129,12 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
+    exported_at: record.exported_at ?? null,
     ...document, ...(record.numbering ? { series: record.numbering.series_code } : {}),
     defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
     warnings: options.warnings ?? presentWarnings(record.warnings, locale),
     derivation_stale: options.stale ?? false,
-    artifacts: { canonical: canonicalArtifact ? { sha256: canonicalArtifact.sha256, bytes: canonicalArtifact.bytes, created: canonicalArtifact.created } : null },
+    artifacts: { canonical: canonicalArtifact ? { sha256: canonicalArtifact.sha256, bytes: canonicalArtifact.bytes, created: canonicalArtifact.created, downloaded_at: canonicalArtifact.downloaded_at ?? null } : null },
   } as unknown as InvoiceResponse;
 }
 type InvoiceResponse = z.output<typeof invoiceSchema>;
@@ -141,6 +145,7 @@ function listItem(record: InvoiceRecord) {
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
+    exported_at: record.exported_at ?? null,
     type: document.type, document_type: document.document_type, date: document.date, series: record.numbering?.series_code ?? document.series ?? null,
     customer: typeof document.customer === 'string' ? document.customer : null, customer_name: 'name' in party ? party.name : `${party.first_name} ${party.last_name}`,
     totals: { document_total: document.totals.document_total, amount_payable: document.totals.amount_payable, revenue_effect: document.totals.revenue_effect },
@@ -160,9 +165,10 @@ export function deriveInput(raw: unknown, scope: DeriveScope, customer: Party | 
   return derive(raw, { profile: scope.profile, ...(customer ? { customer } : {}), rules: IT_RULE_PACKS, today: scope.today, adapter: scope.adapter, ...(series ? { series } : {}) });
 }
 const NOTES_LATER = { en: 'Credit and debit notes are issued from the invoice they correct (the `credit_note` and `debit_note` actions, coming in a later release).', it: 'Le note di credito e di debito si emettono dalla fattura che correggono (le azioni `credit_note` e `debit_note`, in arrivo in una prossima versione).' };
+const DATE_HELD = { en: 'The file of this live invoice was downloaded, so its number counts as issued with the date {date}: a corrected file is sent again under the same number and date. Set the date back to {date}.', it: 'Il file di questa fattura live è stato scaricato, quindi il suo numero conta come emesso con la data {date}: un file corretto si invia di nuovo con lo stesso numero e la stessa data. Riporta la data a {date}.' };
 const SERIES_UNKNOWN = { en: 'This company has no numbering series with this code. Leave `series` out to use the default series.', it: 'L’azienda non ha una serie di numerazione con questo codice. Ometti `series` per usare la serie predefinita.' };
 
-export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
+export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   const { storage, now, worker } = options;
   const repository = storage.repository;
   const api = app.withTypeProvider<ZodTypeProvider>();
@@ -226,7 +232,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
       result.defaults_applied, ({ pointer }) => ({ pointer }),
       ({ rule, value, setting, uncertainty, source_url }) => defined({ rule, value, setting, uncertainty, source_url }), canonical,
     ) as InvoiceRecord['defaults'],
-    warnings: storedWarnings(result.warnings.filter(issue => !REQUEST_ONLY.has(issue.code)), raw, result.invoice),
+    warnings: storedWarnings(keptWarnings(result.warnings), raw, result.invoice),
   });
   /** A record that cannot be stored (a derived invoice far larger than its input) is the client's `invoice_too_large`. */
   const fits = (record: InvoiceRecord, scope: TenantScope, locale: Locale) => {
@@ -380,7 +386,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'updateInvoice', summary: 'Update a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Modifica una bozza di fattura' } },
-      description: 'Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A patch that changes nothing derived answers the draft as it is.',
+      description: 'Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A patch that changes nothing derived answers the draft as it is.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-merge-patch': true, 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams, body: invoicePatchSchema,
       response: { 200: json('The draft, with its warnings.', invoiceSchema), ...problemResponses },
     },
@@ -394,6 +400,12 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
       if (current.status !== 'draft') throw new ProblemError('invoice_not_draft');
       const merged = mergePatch(invoiceToInput(documentOf(current)), patch);
       const { result } = await deriveWrite(access, merged, locale);
+      // A live invoice whose file was handed out keeps its date: after SdI's rejection it is sent again corrected under
+      // the same number and date (Circ. AdE 13/E/2018 §1.6), never under its number with another date.
+      // A date made to float again (`date: null`) would move on a later day, so it is refused too.
+      if (current.exported_at !== undefined && (result.invoice.date !== documentOf(current).date || result.invoice.date_source !== 'input')) {
+        throw new ProblemError('validation_failed', { errors: [{ pointer: '/date', code: 'numbering.date_held', detail: DATE_HELD[locale].replaceAll('{date}', documentOf(current).date) }] });
+      }
       const warnings = result.warnings.map(issue => notice(issue, locale, merged, result.invoice));
       const parts = derivedParts(result, merged);
       tagged(reply, current, locale);
@@ -409,7 +421,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
   api.delete('/invoices/:id', {
     schema: {
       operationId: 'deleteInvoice', summary: 'Delete a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Elimina una bozza di fattura' } },
-      description: 'Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, then send it or void it). Members delete their own drafts only.',
+      description: 'Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, or void it while it holds the highest number). Members delete their own drafts only.',
       security, 'x-openfatture-scopes': ['invoices:write'], headers: ifMatchHeaders, params: idParams,
       response: { 200: json('The deleted draft.', deletedSchema), ...problemResponses },
     },
@@ -496,6 +508,9 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
       ...(check.xml !== undefined && access.mode === 'test' ? { xml: check.xml } : {}), xsd_version: check.selection.latest.xsd_version, rule_set: check.selection.latest.rule_set.id,
     };
   });
+
+  // Finalize, reopen, void, the XML artifact and the summary (PR-31b), with the same reads, derivation and refusals.
+  invoiceLifecycleRoutes(app, options, { authorized, read, scopeOf, customerOf, seriesOf, refusals, derivedParts, fits, matches, tagged });
 }
 
 

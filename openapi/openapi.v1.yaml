@@ -3637,6 +3637,13 @@ components:
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             - type: "null"
           description: When it was last finalized; null on a draft never finalized.
+        exported_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+          description: "Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode."
         type:
           type: string
           enum:
@@ -3681,8 +3688,8 @@ components:
                   type: string
                 id:
                   type: string
-                  pattern: ^[A-Za-z0-9]{1,28}$
-                  description: IdCodice.
+                  pattern: ^[\x21-\x7E]{1,28}$
+                  description: "IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`)."
               required:
                 - country
                 - id
@@ -4006,10 +4013,18 @@ components:
                       type: string
                       format: date-time
                       pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                    downloaded_at:
+                      anyOf:
+                        - type: string
+                          format: date-time
+                          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                        - type: "null"
+                      description: "Live mode: when this file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode."
                   required:
                     - sha256
                     - bytes
                     - created
+                    - downloaded_at
                 - type: "null"
               description: "The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`."
           required:
@@ -4025,6 +4040,7 @@ components:
         - created
         - updated
         - finalized_at
+        - exported_at
         - type
         - document_type
         - date
@@ -4062,6 +4078,7 @@ components:
           created: "2026-12-07T09:00:00.000Z"
           updated: "2026-12-07T09:00:00.000Z"
           finalized_at: null
+          exported_at: null
           type: invoice
           document_type: TD01
           date: "2026-12-07"
@@ -4248,6 +4265,13 @@ components:
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             - type: "null"
           description: When it was last finalized; null on a draft never finalized.
+        exported_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+          description: "Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode."
         type:
           type: string
           enum:
@@ -4305,6 +4329,7 @@ components:
         - created
         - updated
         - finalized_at
+        - exported_at
         - type
         - document_type
         - date
@@ -4350,6 +4375,7 @@ components:
               created: "2026-12-07T09:00:00.000Z"
               updated: "2026-12-07T09:00:00.000Z"
               finalized_at: null
+              exported_at: null
               type: invoice
               document_type: TD01
               date: "2026-12-07"
@@ -4415,8 +4441,8 @@ components:
                   type: string
                 id:
                   type: string
-                  pattern: ^[A-Za-z0-9]{1,28}$
-                  description: IdCodice.
+                  pattern: ^[\x21-\x7E]{1,28}$
+                  description: "IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`)."
               required:
                 - country
                 - id
@@ -4961,6 +4987,131 @@ components:
           warnings: []
           xsd_version: 1.2.3
           rule_set: sdi-1.8.4
+    InvoiceSummary:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice_summary
+        livemode:
+          type: boolean
+        year:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: The calendar year of the document dates.
+        currency:
+          type: string
+          const: EUR
+        count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: The issued invoices of the year (`finalized`; PR-35 adds the sent statuses). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`.
+        document_total:
+          type: string
+          description: "Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total): a decimal string."
+        revenue_effect:
+          type: string
+          description: "Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string."
+        by_status:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+                enum:
+                  - draft
+                  - finalized
+                  - voided
+              count:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              document_total:
+                type: string
+                description: "Σ ImportoTotaleDocumento: a decimal string."
+              revenue_effect:
+                type: string
+                description: "Σ the signed revenue effect: a decimal string."
+            required:
+              - status
+              - count
+              - document_total
+              - revenue_effect
+          description: Every status, with its count and totals (drafts and voided invoices included).
+        complete:
+          type: boolean
+          description: "False when the summary stopped before the end of the year (100 pages of the index or 10 seconds): the totals cover the latest invoices by date."
+      required:
+        - object
+        - livemode
+        - year
+        - currency
+        - count
+        - document_total
+        - revenue_effect
+        - by_status
+        - complete
+      description: "The invoices of one year and mode: counts by status and the totals of the issued ones (API-03)."
+      examples:
+        - object: invoice_summary
+          livemode: false
+          year: 2026
+          currency: EUR
+          count: 1
+          document_total: "1042.00"
+          revenue_effect: "1042.00"
+          by_status:
+            - status: draft
+              count: 2
+              document_total: "2084.00"
+              revenue_effect: "2084.00"
+            - status: finalized
+              count: 1
+              document_total: "1042.00"
+              revenue_effect: "1042.00"
+            - status: voided
+              count: 0
+              document_total: "0.00"
+              revenue_effect: "0.00"
+          complete: true
+    ArtifactLink:
+      type: object
+      properties:
+        object:
+          type: string
+          const: artifact_link
+        artifact:
+          type: string
+          const: canonical
+          description: "Which file: `canonical`, the render made at finalize."
+        url:
+          type: string
+          format: uri
+          description: "The download link: a GET of it (a navigation, no headers) answers the file as an attachment."
+        file_name:
+          type: string
+          description: The file name the download takes.
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: When the link stops working (5 minutes).
+      required:
+        - object
+        - artifact
+        - url
+        - file_name
+        - expires_at
+      description: A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).
+      examples:
+        - object: artifact_link
+          artifact: canonical
+          url: https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d
+          file_name: FV-2026-1.xml
+          expires_at: "2026-12-07T10:05:00.000Z"
     ConsentStatus:
       type: object
       properties:
@@ -9667,6 +9818,17 @@ components:
             method: MP05
             due_date: "2026-12-31"
           target_total: "1000.00"
+    InvoiceReopenRequest:
+      type: object
+      properties:
+        reason:
+          description: "`sdi_rejected`: SdI rejected the file of this live invoice that was downloaded (and sent by hand), so it was never issued and may be corrected. Required to reopen a live invoice whose file was downloaded; recorded in the audit trail."
+          type: string
+          enum:
+            - sdi_rejected
+      description: "Optional: why a finalized invoice is reopened."
+      examples:
+        - reason: sdi_rejected
     ConsentRequest:
       type: object
       properties:
@@ -9786,7 +9948,7 @@ components:
       schema:
         type: string
     Location:
-      description: The URL of the resource created (or replayed).
+      description: The URL of the resource created (or replayed); on a redirect, where to go.
       schema:
         type: string
     IdempotentReplayed:
@@ -9801,6 +9963,18 @@ components:
         type: string
     ETag:
       description: The version of the resource (`"<version>"`), for `If-Match`.
+      schema:
+        type: string
+    OpenFattureArtifact:
+      description: "Which file of the invoice the response gives (plan §3.7, FISC-05): `canonical`, the render made at finalize; `prepared` (the bytes of a transmission attempt) and `fiscal_original` (the file SdI accepted) come with sending."
+      schema:
+        type: string
+        enum:
+          - canonical
+          - prepared
+          - fiscal_original
+    ContentDisposition:
+      description: '`attachment; filename="…"`: a file to save, never to display.'
       schema:
         type: string
 paths:
@@ -11739,7 +11913,7 @@ paths:
       summary: Update a draft invoice
       tags:
         - Invoices
-      description: "Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A patch that changes nothing derived answers the draft as it is."
+      description: "Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A patch that changes nothing derived answers the draft as it is."
       requestBody:
         required: true
         content:
@@ -11804,7 +11978,7 @@ paths:
       summary: Delete a draft invoice
       tags:
         - Invoices
-      description: Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, then send it or void it). Members delete their own drafts only.
+      description: Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, or void it while it holds the highest number). Members delete their own drafts only.
       parameters:
         - schema:
             type: string
@@ -11946,6 +12120,316 @@ paths:
               $ref: "#/components/headers/OpenFattureVersion"
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/finalize:
+    post:
+      operationId: finalizeInvoice
+      summary: Finalize an invoice
+      tags:
+        - Invoices
+      description: "Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today's), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. It is derived with the company's profile as it is now: when the draft says `derivation_stale`, the finalized totals differ from the draft's. The date is fixed from then on (`date_source: input`). A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number's (`numbering.date_other_year`), in the future (`date.in_future`), or in a year before the company was created here (`numbering.year_not_open`: its numbers were given elsewhere) is `422`, like every derivation or file error; the problem lists the first 20 errors (`validate` says whether there are more). A reopened draft keeps its number. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:write`."
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Finalizza una fattura
+      x-openfatture-scopes:
+        - invoices:write
+      responses:
+        "200":
+          description: The finalized invoice, with its warnings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/reopen:
+    post:
+      operationId: reopenInvoice
+      summary: Reopen a finalized invoice
+      tags:
+        - Invoices
+      description: "Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceReopenRequest"
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Riapri una fattura finalizzata
+      x-openfatture-scopes:
+        - invoices:write
+      responses:
+        "200":
+          description: The draft, with its number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/void:
+    post:
+      operationId: voidInvoice
+      summary: Void an invoice and release its number
+      tags:
+        - Invoices
+      description: "Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`."
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Annulla una fattura e libera il numero
+      x-openfatture-scopes:
+        - invoices:write
+      responses:
+        "200":
+          description: The voided invoice.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/xml:
+    get:
+      operationId: retrieveInvoiceXml
+      summary: Download the XML of an invoice
+      tags:
+        - Invoices
+      description: "The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment, kept out of caches); with `redirect=false`, that link as JSON (`200`, `ArtifactLink`). A browser app cannot follow the redirect with `fetch` (the storage host is another origin): read the link with `redirect=false`, then navigate to it. Local runs without object storage answer the file itself, with `redirect=false` too: branch on `Content-Type`. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A live file may be sent to SdI by hand, so its first download fixes the number as issued (`artifacts.canonical.downloaded_at`): from then on the invoice can be reopened only after SdI rejected that file, keeps its date, and never voids. A file rendered again after such a reopen is handed out the same way. That first download is for those who may finalize (owners, admins, members and approvers, or keys with `invoices:write`; others get `403 permission_denied` until then); afterwards any role that reads invoices, or keys with `invoices:read`, may download it. A draft or a voided invoice has no file: `409 invoice_not_finalized`; a file past its retention (test mode 90 days, live working copies 400 days) is `410 artifact_unavailable`. `HEAD` is not served (`404`)."
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: redirect
+          required: false
+          description: "`false`: answer the download link as JSON instead of redirecting to it (default `true`)."
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica l’XML di una fattura
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: The download link as JSON (`redirect=false`), or, without object storage, the FatturaPA file as an attachment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactLink"
+            application/xml:
+              schema:
+                type: string
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+            Content-Disposition:
+              $ref: "#/components/headers/ContentDisposition"
+        "302":
+          description: The download link of the file, in `Location`.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/summary:
+    get:
+      operationId: summarizeInvoices
+      summary: Summarize the invoices of a year
+      tags:
+        - Invoices
+      description: "The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and the totals of the issued ones (`finalized`; a reopened draft is counted as a draft until it is finalized again): `document_total` (ImportoTotaleDocumento, as printed: a credit note adds its own positive total) and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. The summary reads at most 100 pages of the index (up to 100 invoices each, fewer when they are large) for at most 10 seconds; `complete` is false when it stopped before the end of the year, and the totals then cover the latest invoices by date."
+      parameters:
+        - schema:
+            type: integer
+            minimum: 2000
+            maximum: 2999
+          in: query
+          name: year
+          required: false
+          description: The calendar year of the document dates, such as `2026`.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Riepiloga le fatture di un anno
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceSummary"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:

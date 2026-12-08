@@ -3,6 +3,7 @@ import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompi
 import { z } from 'zod';
 import { codeLists, domainIssueMessage, isDomainIssueCode, type CodeListId } from '@openfatture/domain';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
+import { MemoryArtifacts, type ArtifactStore } from '../artifacts.js';
 import { InvalidCursorError } from '../repo/cursor.js';
 import type { Storage } from '../repo/index.js';
 import { authenticate, membershipsOf, noApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
@@ -39,6 +40,8 @@ export interface V1Options {
   storage: Storage;
   /** The VIES client of `/v1/lookups/vat` (PR-28; default: the EU service). */
   vies?: ViesClient;
+  /** Where finalized invoices' XML is stored (PR-31b; default: in memory, for tests and local runs). */
+  artifacts?: ArtifactStore;
 }
 
 /**
@@ -49,7 +52,7 @@ export interface V1Options {
 export const V1_CORS = {
   methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
   allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'Idempotency-Key', 'If-Match', 'OpenFatture-Version', 'OpenFatture-Company', 'OpenFatture-Mode'],
-  exposedHeaders: ['Request-Id', 'OpenFatture-Version', 'Content-Language', 'Idempotent-Replayed', 'RateLimit', 'RateLimit-Policy', 'Retry-After', 'Link', 'ETag'],
+  exposedHeaders: ['Request-Id', 'OpenFatture-Version', 'Content-Language', 'Idempotent-Replayed', 'RateLimit', 'RateLimit-Policy', 'Retry-After', 'Link', 'ETag', 'OpenFatture-Artifact', 'Content-Disposition'],
   credentials: false,
   maxAge: 600,
 };
@@ -344,6 +347,6 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   lookupRoutes(app, options.vies ?? viesClient());
-  // Invoices: drafts, validate and preview (PR-31).
-  invoiceRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker });
+  // Invoices: drafts, validate and preview (PR-31a); finalize, reopen, void, the XML and the summary (PR-31b).
+  invoiceRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts() });
 }

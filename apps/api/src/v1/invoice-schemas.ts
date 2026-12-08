@@ -53,7 +53,7 @@ export const invoiceDocumentShape = {
   series: z.string().optional().describe('The numbering series code; absent: the company\'s default series.'),
   customer: z.union([z.string(), invoicePartySchema]).describe('As sent: a saved customer\'s ID, or the inline party.'),
   customer_details: invoicePartySchema.describe('The frozen snapshot of the customer the invoice was derived for.'),
-  customer_tax_ids: z.object({ vat: z.object({ country: z.string(), id: z.string().regex(/^[A-Za-z0-9]{1,28}$/).describe('IdCodice.') }).optional(), tax_code: z.string().optional() }),
+  customer_tax_ids: z.object({ vat: z.object({ country: z.string(), id: z.string().regex(/^[\x21-\x7E]{1,28}$/).describe('IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`).') }).optional(), tax_code: z.string().optional() }),
   tax_regime: z.enum(['RF19', 'RF01']),
   lines: z.array(lineSchema),
   social_security: z.array(z.object({ type: z.string(), rate: z.string(), base: z.string(), amount: z.string(), vat: lineVat, withholding: z.boolean(), encoding: z.enum(['cassa_block', 'line']) })),
@@ -97,14 +97,20 @@ const lifecycle = {
   revision: z.int().min(1).describe('Increases when a finalized invoice is reopened (FISC-09).'),
   created: timestamp, updated: timestamp,
   finalized_at: timestamp.nullable().describe('When it was last finalized; null on a draft never finalized.'),
+  exported_at: timestamp.nullable().describe('Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode.'),
 };
 export const invoiceSchema = z.object({
   ...lifecycle, ...invoiceDocumentShape, ...explained,
   derivation_stale: z.boolean().describe('A draft that would derive differently now (another profile, customer, rule pack or day): the next write or finalize derives it again (API-10a). Always false once finalized.'),
-  artifacts: z.object({ canonical: z.object({ sha256: z.string(), bytes: z.int(), created: timestamp }).nullable().describe('The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`.') }),
+  artifacts: z.object({
+    canonical: z.object({
+      sha256: z.string(), bytes: z.int(), created: timestamp,
+      downloaded_at: timestamp.nullable().describe('Live mode: when this file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode.'),
+    }).nullable().describe('The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`.'),
+  }),
 }).meta({
   id: 'Invoice', description: 'An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories.',
-  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
+  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
 });
 
 export const invoiceListItemSchema = z.object({
@@ -115,7 +121,7 @@ export const invoiceListItemSchema = z.object({
   client_reference_id: z.string().nullable(),
 }).meta({ id: 'InvoiceListItem', description: 'An invoice in a list: what a table shows, without lines. `GET /v1/invoices/{id}` has the rest.' });
 const LIST_ITEM_EXAMPLE = {
-  ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, type: 'invoice', document_type: 'TD01', date: '2026-12-07', series: null, customer: null, customer_name: EXAMPLE_CUSTOMER.name,
+  ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, type: 'invoice', document_type: 'TD01', date: '2026-12-07', series: null, customer: null, customer_name: EXAMPLE_CUSTOMER.name,
   totals: { document_total: EXAMPLE_DOCUMENT.totals.document_total, amount_payable: EXAMPLE_DOCUMENT.totals.amount_payable, revenue_effect: EXAMPLE_DOCUMENT.totals.revenue_effect }, client_reference_id: null,
 };
 export const invoiceListSchema = z.object({ object: z.literal('list'), data: z.array(invoiceListItemSchema), has_more: z.boolean(), next_cursor: z.string().nullable().describe('The cursor of the next page; null on the last page.') })
@@ -156,3 +162,37 @@ export const invoiceValidationSchema = z.object({
   errors_truncated: z.boolean().optional().describe('True when there were more errors than the 20 listed: fix those and validate again.'),
   xsd_version: z.string().optional(), rule_set: z.string().optional(),
 }).meta({ id: 'InvoiceValidation', description: 'Whether an invoice would finalize: derived, rendered and validated like `finalize`, with a placeholder number. Nothing is stored.', examples: [{ object: 'invoice_validation', livemode: false, valid: true, errors: [], warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4' }] });
+
+const statusTotals = z.object({
+  status: z.enum(INVOICE_STATUSES), count: z.int().min(0),
+  document_total: decimal('Σ ImportoTotaleDocumento'), revenue_effect: decimal('Σ the signed revenue effect'),
+});
+export const invoiceSummarySchema = z.object({
+  object: z.literal('invoice_summary'), livemode: z.boolean(), year: z.int().describe('The calendar year of the document dates.'), currency: z.literal('EUR'),
+  count: z.int().min(0).describe('The issued invoices of the year (`finalized`; PR-35 adds the sent statuses). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`.'),
+  document_total: decimal('Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total)'),
+  revenue_effect: decimal('Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03)'),
+  by_status: z.array(statusTotals).describe('Every status, with its count and totals (drafts and voided invoices included).'),
+  complete: z.boolean().describe('False when the summary stopped before the end of the year (100 pages of the index or 10 seconds): the totals cover the latest invoices by date.'),
+}).meta({
+  id: 'InvoiceSummary', description: 'The invoices of one year and mode: counts by status and the totals of the issued ones (API-03).',
+  examples: [{
+    object: 'invoice_summary', livemode: false, year: 2026, currency: 'EUR', count: 1, document_total: '1042.00', revenue_effect: '1042.00',
+    by_status: [{ status: 'draft', count: 2, document_total: '2084.00', revenue_effect: '2084.00' }, { status: 'finalized', count: 1, document_total: '1042.00', revenue_effect: '1042.00' }, { status: 'voided', count: 0, document_total: '0.00', revenue_effect: '0.00' }],
+    complete: true,
+  }],
+});
+
+export const artifactLinkSchema = z.object({
+  object: z.literal('artifact_link'), artifact: z.literal('canonical').describe('Which file: `canonical`, the render made at finalize.'),
+  url: z.url().describe('The download link: a GET of it (a navigation, no headers) answers the file as an attachment.'),
+  file_name: z.string().describe('The file name the download takes.'),
+  expires_at: timestamp.describe('When the link stops working (5 minutes).'),
+}).meta({
+  id: 'ArtifactLink', description: 'A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).',
+  examples: [{ object: 'artifact_link', artifact: 'canonical', url: 'https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d', file_name: 'FV-2026-1.xml', expires_at: '2026-12-07T10:05:00.000Z' }],
+});
+
+export const reopenRequestSchema = z.object({
+  reason: z.enum(['sdi_rejected']).optional().describe('`sdi_rejected`: SdI rejected the file of this live invoice that was downloaded (and sent by hand), so it was never issued and may be corrected. Required to reopen a live invoice whose file was downloaded; recorded in the audit trail.'),
+}).meta({ id: 'InvoiceReopenRequest', description: 'Optional: why a finalized invoice is reopened.', examples: [{ reason: 'sdi_rejected' }] });

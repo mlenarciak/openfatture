@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { civilDateSchema, type Invoice } from '@openfatture/domain';
 import { when, type Item, type WriteOp } from '@openfatture/storage';
 import type { ListRequest } from './cursor.js';
-import { guards, moveCustomerInvoice, type CustomerInvoiceEntry } from './guards.js';
+import { guards, moveCustomerInvoice, releaseGuard, type CustomerInvoiceEntry } from './guards.js';
 import { gsi1, keys, listPartition, partition } from './keys.js';
 import { stampOf, type TenantScope } from './scope.js';
 
@@ -82,7 +82,11 @@ export const numberingSchema = z.strictObject({
 export type Numbering = z.output<typeof numberingSchema>;
 
 /** FISC-05: the canonical render in `Workspace` (content-addressed; its key never leaves the API). */
-export const canonicalArtifactSchema = z.strictObject({ key: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: z.int().min(1), created: timestamp });
+export const canonicalArtifactSchema = z.strictObject({
+  key: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: z.int().min(1), created: timestamp,
+  /** Live mode: when this file was first handed out (`GET …/xml`); a file rendered again after a reopen has none yet. */
+  downloaded_at: timestamp.optional(),
+});
 
 export const invoiceRecordSchema = z.strictObject({
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID), livemode: z.boolean(), status: z.enum(INVOICE_STATUSES),
@@ -96,6 +100,12 @@ export const invoiceRecordSchema = z.strictObject({
   /** Increases when a finalized invoice is reopened (FISC-09). */
   revision: z.int().min(1),
   created_by: actorSchema, created: timestamp, updated: timestamp, finalized_at: timestamp.optional(), voided_at: timestamp.optional(),
+  /**
+   * When a canonical XML of this live invoice was first handed out (`GET …/xml`); it stays through a reopen. Its holder
+   * may have sent the file to SdI by hand, so from then on the number counts as issued: the invoice never voids, keeps
+   * its date, and reopens only after SdI rejected that file (`reason: sdi_rejected`).
+   */
+  exported_at: timestamp.optional(),
 });
 export type InvoiceRecord = z.output<typeof invoiceRecordSchema>;
 /** The derived invoice of a record. */
@@ -159,4 +169,69 @@ export type Series = z.output<typeof seriesSchema>;
 export function seriesListQuery(scope: TenantScope): ListRequest['query'] {
   const { sk } = keys.entity(scope, 'SER', 'ser_00000000000000000000000000');
   return { pk: partition(scope), sk: { prefix: sk.slice(0, sk.indexOf('#') + 1) } };
+}
+
+/**
+ * The Numero of `sequence` in `series` (FISC-01): the series' `format` when PR-37 sets one (`{seq}`, `{seq:N}` padded
+ * to N digits, `{year}`), else the plain sequence (`1`, `2`, …), which the default series uses.
+ */
+export function formatNumber(series: Pick<Series, 'format'>, sequence: number, year: number): string {
+  const format = series.format ?? '{seq}';
+  return format.replace(/\{seq(?::(\d{1,2}))?\}|\{year\}/g, (token, width?: string) => (token === '{year}' ? String(year) : String(sequence).padStart(Number(width ?? 0), '0')));
+}
+/**
+ * The counter of a series and calendar year: `next` is the number the next finalize takes, `last_date` the latest date
+ * finalized, `held_last_date` the latest date a reopened invoice was finalized again with (which `void` must not forget).
+ */
+export const counterSchema = z.looseObject({ next: z.int().min(1), last_date: civilDateSchema.optional(), held_last_date: civilDateSchema.optional() });
+type CounterRead = { next: number; last_date?: string; held_last_date?: string };
+const dateAsRead = (name: 'last_date' | 'held_last_date', value: string | undefined) => (value === undefined ? when.notExists(name) : when.eq(name, value));
+export const counterKey = (scope: TenantScope, series: string, year: number) => keys.seriesCounter(scope, series, year);
+
+/** The counter as read: its `next` and its `last_date` (absent: still absent). */
+const counterRead = (read: CounterRead) => when.and(when.eq('next', read.next), dateAsRead('last_date', read.last_date));
+/**
+ * The operations that take number `sequence` of `series`/`year` for invoice `id` (ARCH-05 step 4): the counter moves
+ * on from exactly the value read (`next` and `last_date`, or a counter not yet created for the year), and the number
+ * guard is claimed. Both are labelled `number`, so a concurrent finalize that took it first, or a reopened invoice
+ * finalized again with a later date meanwhile, is a retryable conflict: `last_date` never goes back.
+ */
+export function takeNumberOps(scope: TenantScope, input: { series: string; year: number; sequence: number; id: string; read: { next: number; last_date?: string } | undefined; date: string }): WriteOp[] {
+  const { series, year, sequence, id, read, date } = input;
+  const key = counterKey(scope, series, year);
+  const last_date = read?.last_date !== undefined && read.last_date > date ? read.last_date : date;
+  const counter: WriteOp = read
+    ? { update: key, changes: { set: { next: sequence + 1, last_date } }, when: counterRead(read) }
+    : { put: { ...key, tenant: stampOf(scope), object: 'series_counter', series, year, next: sequence + 1, last_date }, when: when.itemAbsent };
+  return [counter, guards.number(scope, series, year, sequence, id)];
+}
+/**
+ * A reopened invoice finalized again keeps its number. A later date moves the counter's `last_date`; any date at all is
+ * kept in `held_last_date` (its maximum), so a later `void` of a higher number never sets `last_date` below it.
+ */
+export function counterDateOps(scope: TenantScope, numbering: Numbering, read: Omit<CounterRead, 'next'> | undefined, date: string): WriteOp[] {
+  if (!read) return [];
+  const last = read.last_date === undefined || read.last_date < date;
+  const held = read.held_last_date === undefined || read.held_last_date < date;
+  if (!last && !held) return [];
+  const key = counterKey(scope, numbering.series, numbering.year);
+  return [{ update: key, changes: { set: { ...(last ? { last_date: date } : {}), ...(held ? { held_last_date: date } : {}) } }, when: when.and(dateAsRead('last_date', read.last_date), dateAsRead('held_last_date', read.held_last_date)) }];
+}
+/**
+ * `void` (FISC-09): only while the invoice holds the highest number of its series and year, which the handler checks
+ * on the counter it read (`next` is this sequence + 1). `counter` goes back by one on the condition that it is still
+ * as read (the handler labels it `highest`); `guard` releases the number guard, so the next finalize takes the number
+ * again. `last_date` goes back to what it was before this number (`previous_last_date`), but never below a date a
+ * reopened invoice was finalized again with (`held_last_date`), and a `last_date` such an invoice moved past this
+ * invoice's own `date` stays: the date-order warning keeps seeing every remaining invoice's date.
+ */
+export function releaseNumberOps(scope: TenantScope, numbering: Numbering, id: string, read: CounterRead, date: string): { counter: WriteOp; guard: WriteOp } {
+  const key = counterKey(scope, numbering.series, numbering.year);
+  const later = (a: string | null | undefined, b: string | null | undefined) => (a === null || a === undefined ? b ?? null : b === null || b === undefined || a >= b ? a : b);
+  const own = later(numbering.previous_last_date, date)!;
+  const last_date = read.last_date !== undefined && read.last_date > own ? read.last_date : later(numbering.previous_last_date, read.held_last_date);
+  return {
+    counter: { update: key, changes: { set: { next: numbering.sequence, ...(last_date !== null ? { last_date } : {}) }, ...(last_date === null ? { remove: ['last_date'] } : {}) }, when: when.and(counterRead(read), dateAsRead('held_last_date', read.held_last_date)) },
+    guard: releaseGuard(keys.numberGuard(scope, numbering.series, numbering.year, numbering.sequence), id),
+  };
 }

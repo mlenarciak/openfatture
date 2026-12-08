@@ -46,7 +46,8 @@ tester.run('no-raw-storage-keys', rule, {
   ],
 });
 
-it('the API passes the rule outside the repository and the legacy store, which are the only exemptions', async () => {
+// It lints the whole API with ESLint: seconds on a loaded host, so it gets more than the default 5.
+it('the API passes the rule outside the repository and the legacy store, which are the only exemptions', { timeout: 60_000 }, async () => {
   const eslint = new ESLint({ cwd: new URL('..', import.meta.url).pathname });
   const results = await eslint.lintFiles(['src/**/*.ts', 'scripts/**/*.ts']);
   expect(results.flatMap(result => result.messages.map(message => `${result.filePath}:${message.line} ${message.message}`))).toEqual([]);

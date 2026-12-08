@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { App, CfnResource, Duration, aws_iam as iam, aws_lambda as lambda, aws_s3 as s3 } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { DataStack } from '../src/data-stack.js';
+import { DataStack, WORKSPACE_EXPIRY_DAYS } from '../src/data-stack.js';
+import { RENDER_RETENTION_DAYS } from '../../apps/api/src/artifacts.js';
 import { decide, globMatches, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { inlineCode, synthProfile } from './support/synth-profile.js';
 
@@ -277,4 +278,22 @@ test('App grants on FiscalArchive, DataKey or Artifacts need the owner (deploy r
   });
   assert.deepEqual(findings(renders), [], 'a Workspace grant is routine');
   assert.equal(renders.appOnly, true);
+});
+
+test('the API puts and gets canonical renders under Workspace renders/ and test/renders/ only, through the Data exports (PR-31b)', () => {
+  const app = (templates['Openfatture-prod-App'] as CfnTemplate).Resources!;
+  const api = Object.values(app).find(resource => resource.Type === 'AWS::Lambda::Function' && resource.Properties?.Environment?.Variables?.CURSOR_HMAC_SECRET_ARN)!;
+  const workspaceName = Object.entries((templates[DATA] as CfnTemplate).Outputs!).find(([, output]) => JSON.stringify(output.Value) === JSON.stringify({ Ref: workspace.id }))![1].Export!.Name;
+  assert.deepEqual(api.Properties!.Environment.Variables.WORKSPACE_BUCKET, { 'Fn::ImportValue': workspaceName });
+  const workspaceArn = Object.entries((templates[DATA] as CfnTemplate).Outputs!).find(([, output]) => JSON.stringify(output.Value) === JSON.stringify({ 'Fn::GetAtt': [workspace.id, 'Arn'] }))![1].Export!.Name as string;
+  const statements = Object.values(app).filter(resource => resource.Type === 'AWS::IAM::Policy').flatMap(resource => (resource.Properties!.PolicyDocument.Statement as Array<Record<string, any>>).map(statement => ({ statement, roles: resource.Properties!.Roles })));
+  const onWorkspace = statements.filter(({ statement }) => JSON.stringify(statement.Resource).includes(workspaceArn));
+  const prefix = (path: string) => ({ 'Fn::Join': ['', [{ 'Fn::ImportValue': workspaceArn }, `/${path}`]] });
+  assert.deepEqual(onWorkspace.map(({ statement }) => statement), [{ Action: ['s3:PutObject', 's3:GetObject'], Effect: 'Allow', Resource: [prefix('renders/*'), prefix('test/renders/*')] }], 'no list, no delete, no other prefix');
+  assert.deepEqual(onWorkspace[0]!.roles, [{ Ref: api.Properties!.Role['Fn::GetAtt'][0] }], 'the API role only');
+});
+
+test('the API knows how long Workspace keeps a render: its 410 artifact_unavailable follows the lifecycle (PR-31b)', () => {
+  assert.equal(RENDER_RETENTION_DAYS.test, WORKSPACE_EXPIRY_DAYS['test/']);
+  assert.equal(RENDER_RETENTION_DAYS.live, WORKSPACE_EXPIRY_DAYS['renders/']);
 });

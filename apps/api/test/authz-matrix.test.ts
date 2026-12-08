@@ -130,7 +130,7 @@ const CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_nu
 const PRODUCT = { name: 'Consulenza', unit_price: '60.00' };
 const INVOICE = { customer: CUSTOMER, lines: [{ description: 'Consulenza', unit_price: '100.00' }] };
 const SEEDS = { '/v1/customers': CUSTOMER, '/v1/products': PRODUCT, '/v1/invoices': INVOICE } as const;
-type Context = { company: { id: string; account: string }; headers: (mode: Mode) => Record<string, string>; seed: (path: keyof typeof SEEDS, mode: Mode) => Promise<string> };
+type Context = { company: { id: string; account: string }; headers: (mode: Mode) => Record<string, string>; seed: (path: keyof typeof SEEDS, mode: Mode) => Promise<string>; finalized: (mode: Mode) => Promise<string> };
 type Route = { mode: Mode; ok: number; request: (context: Context) => InjectOptions | Promise<InjectOptions> };
 /** GET, PATCH and DELETE of one object of `path`, as routes of its read and write actions. */
 const byId = (path: keyof typeof SEEDS, patch: object): { read: Route; write: Route[] } => ({
@@ -161,6 +161,15 @@ const ROUTES: Partial<Record<Action, Route | Route[]>> = {
     { mode: 'live', ok: 200, request: ({ headers }) => ({ url: '/v1/invoices', headers: headers('live') }) }, invoiceById.read,
     { mode: 'test', ok: 200, request: ({ headers }) => ({ method: 'POST', url: '/v1/invoices/preview', headers: headers('test'), payload: INVOICE }) },
     { mode: 'live', ok: 200, request: ({ headers }) => ({ method: 'POST', url: '/v1/invoices/validate', headers: headers('live'), payload: INVOICE }) },
+    // PR-31b: the XML of a finalized invoice and the yearly summary.
+    { mode: 'test', ok: 200, request: async ({ headers, finalized }) => ({ url: `/v1/invoices/${await finalized('test')}/xml`, headers: headers('test') }) },
+    { mode: 'live', ok: 200, request: ({ headers }) => ({ url: '/v1/invoices/summary?year=2026', headers: headers('live') }) },
+  ],
+  // PR-31b: finalize a fresh draft; reopen and void a freshly finalized invoice (so it holds the highest number).
+  'invoices.finalize': [
+    { mode: 'test', ok: 200, request: async ({ headers, seed }) => ({ method: 'POST', url: `/v1/invoices/${await seed('/v1/invoices', 'test')}/finalize`, headers: headers('test') }) },
+    { mode: 'test', ok: 200, request: async ({ headers, finalized }) => ({ method: 'POST', url: `/v1/invoices/${await finalized('test')}/reopen`, headers: headers('test') }) },
+    { mode: 'test', ok: 200, request: async ({ headers, finalized }) => ({ method: 'POST', url: `/v1/invoices/${await finalized('test')}/void`, headers: headers('test') }) },
   ],
   'drafts.write': [{ mode: 'test', ok: 201, request: ({ headers }) => ({ method: 'POST', url: '/v1/invoices', headers: headers('test'), payload: INVOICE }) }, invoiceById.write[0]!],
   'drafts.delete': invoiceById.write[1]!,
@@ -180,6 +189,12 @@ describe('the matrix over HTTP, for the routes that exist', () => {
       expect(created.statusCode, created.body).toBe(201);
       return created.json().id as string;
     };
+    const finalized: Context['finalized'] = async mode => {
+      const id = await seed('/v1/invoices', mode);
+      const done = await h.call({ method: 'POST', url: `/v1/invoices/${id}/finalize`, headers: h.as('owner-0', { 'openfatture-company': company.id, 'openfatture-mode': mode }) });
+      expect(done.statusCode, done.body).toBe(200);
+      return id;
+    };
     const statusOf = (outcome: Expected) => outcome === 'allowed' || outcome === 'approval' ? route.ok : 403;
     // People: one per company role, and an account admin without a company role. An account-level route does not find
     // an account its caller holds no role in (404, never 403).
@@ -187,7 +202,7 @@ describe('the matrix over HTTP, for the routes that exist', () => {
     for (const { sub, subject } of persons) await h.join(company, sub, (subject as { role: CompanyRole }).role);
     persons.push({ sub: 'owner-0', subject: { kind: 'person', mode: route.mode, role: 'owner', account_role: 'account_owner' } });
     for (const { sub, subject } of persons) {
-      const response = await h.call(await route.request({ company, seed, headers: mode => h.as(sub, { 'openfatture-company': company.id, 'openfatture-mode': mode }) }));
+      const response = await h.call(await route.request({ company, seed, finalized, headers: mode => h.as(sub, { 'openfatture-company': company.id, 'openfatture-mode': mode }) }));
       const want = expected(action, subject, {});
       const status = ROWS[action].roles === 'account' && want === 'permission_denied' ? 404 : statusOf(want);
       expect(`${sub}: ${response.statusCode}`, response.body).toBe(`${sub}: ${status}`);
@@ -195,9 +210,11 @@ describe('the matrix over HTTP, for the routes that exist', () => {
     }
     // Keys of the route's mode: company and account keys, with the action's scope (or the write scope that includes
     // it), another scope, or unrestricted.
-    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ['exports:read']]) {
+    // Invoice routes also try the read scope and the send scope alone (PR-31b: neither may finalize, reopen or void).
+    const invoiceScopes = /^(invoices|drafts)\./.test(action) ? [['invoices:read'], ['invoices:send']] : [];
+    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ['exports:read'], ...invoiceScopes]) {
       const secret = h.key({ account: company.account, ...(owner === 'company' ? { company: company.id } : {}) }, route.mode, scopes);
-      const response = await h.call(await route.request({ company, seed, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
+      const response = await h.call(await route.request({ company, seed, finalized, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
       const want = expected(action, { kind: 'key', mode: route.mode, owner, scopes, agent: false }, {});
       expect(`${owner} ${JSON.stringify(scopes)}: ${response.statusCode}`, response.body).toBe(`${owner} ${JSON.stringify(scopes)}: ${statusOf(want)}`);
     }
