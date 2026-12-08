@@ -63,6 +63,8 @@ const ITEM_DETAIL: Record<string, { en: string; it: string }> = {
   duplicate_client_reference: { en: 'Another customer of this company and mode has this `client_reference_id`.', it: 'Un altro cliente di questa azienda e modalità ha questo `client_reference_id`.' },
   invalid: { en: 'This value is not valid.', it: 'Il valore non è valido.' },
 };
+/** At most this many `errors[]` items in a problem or a validation result: the first ones, in order (amended in PR-28). */
+export const MAX_PROBLEM_ITEMS = 20;
 export const itemDetail = (kind: string, locale: Locale) => (ITEM_DETAIL[kind] ?? ITEM_DETAIL.invalid)[locale];
 export const hasItemDetail = (kind: string) => Object.hasOwn(ITEM_DETAIL, kind);
 

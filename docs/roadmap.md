@@ -1410,7 +1410,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 | Provider bindings, **live activation** | ✓ | — | — | — | — | — | never via key |
 | Offboarding, delete company / close account | ✓ | — | — | — | — | — | never via key |
 
-A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes Read: `customers:write` reads customers, `products:write` reads products, so a write answering with the object written and a `duplicate_vat` warning naming other customers reveal nothing the key could not read (amended in PR-28).
+A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes Read: `customers:write` reads customers, `products:write` reads products, so a write answering with the object written and a `duplicate_vat` warning naming other customers reveal nothing the key could not read (amended in PR-28). `invoices:write` reads invoices the same way: a draft write answers with the invoice (amended in PR-31a).
 
 **Operator role** (hosted): see §2.3. A Cognito group managed only by an AWS administrator, with mandatory TOTP. `/admin` only; no tenant data access by default; break-glass read access is time-boxed and audited.
 
@@ -2515,7 +2515,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - the `type`/`document_type` fields and the line and size limits;
     - `XCI#` index items;
     - `client_reference_id` guard.
-  - `POST /v1/invoices/validate` and `/preview` (with `target_total`; **free and unlimited**).
+  - `POST /v1/invoices/validate` and `/preview` (with `target_total`; **free and unlimited**; `validate`: 30 requests a minute per credential and container, amended in PR-31a).
   - `POST /v1/invoices/{id}/finalize`, using **the ARCH-05 algorithm**:
     1. a consistent read of `SERCTR#`;
     2. render with the tentative number, then validate in the fatturapa worker;
@@ -2538,6 +2538,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Docs:** API reference (auto); an invoice-lifecycle page skeleton.
 - **Deploy impact:** App code; S3 grants on `Workspace/renders/*`.
 - **Addresses:** ARCH-05, FISC-01, FISC-05, FISC-09, API-02, API-03, API-10a.
+- **Split (amended in PR-31a):** shipped as two PRs along the scope's seam. **PR-31a**: drafts, `validate`, `preview` (App code only, no grant). **PR-31b**: finalize (ARCH-05), reopen, void, `GET …/xml`, the summary and the `Workspace/renders/*` grant. `validate` renders in the fatturapa worker, so it keeps the stateless tools' safety net of 30 requests a minute per credential and container; `preview` only derives and has no limit. Neither is billed.
 
 ---
 

@@ -34,7 +34,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.openapi).toMatch(/^3\.1\./);
     expect(Object.keys(document.paths).sort()).toEqual([
       '/v1/companies', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live', '/v1/customers', '/v1/customers/{id}',
-      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/products', '/v1/products/{id}',
+      '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/validate', '/v1/invoices/{id}', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/products', '/v1/products/{id}',
       '/v1/session', '/v1/session/logout', '/v1/session/refresh',
     ]);
     // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
@@ -45,14 +45,16 @@ describe('the committed /v1 OpenAPI document', () => {
       'post /v1/company/profile/test/reset_from_live': ['company:write'],
       'post /v1/customers': ['customers:write'], 'get /v1/customers': ['customers:read'], 'get /v1/customers/{id}': ['customers:read'], 'patch /v1/customers/{id}': ['customers:write'], 'delete /v1/customers/{id}': ['customers:write'],
       'post /v1/products': ['products:write'], 'get /v1/products': ['products:read'], 'get /v1/products/{id}': ['products:read'], 'patch /v1/products/{id}': ['products:write'], 'delete /v1/products/{id}': ['products:write'],
+      'post /v1/invoices': ['invoices:write'], 'get /v1/invoices': ['invoices:read'], 'get /v1/invoices/{id}': ['invoices:read'], 'patch /v1/invoices/{id}': ['invoices:write'], 'delete /v1/invoices/{id}': ['invoices:write'],
+      'post /v1/invoices/preview': ['invoices:read'], 'post /v1/invoices/validate': ['invoices:read'],
     };
     for (const [path, item] of Object.entries<any>(document.paths)) for (const [method, operation] of Object.entries<any>(item)) {
       expect(operation['x-openfatture-scopes'], `${method} ${path}`).toEqual(scopes[`${method} ${path}`] ?? []);
       expect(operation.responses.default.content['application/problem+json'].schema.$ref).toBe('#/components/schemas/Problem');
       // The company routes and /v1/me carry their Italian summary (PR-25).
-      if (/^\/v1\/(compan|customers|products|lookups)/.test(path) || path === '/v1/me') expect(operation['x-i18n']?.it?.summary, `${method} ${path}`).toMatch(/\S/);
+      if (/^\/v1\/(compan|customers|products|lookups|invoices)/.test(path) || path === '/v1/me') expect(operation['x-i18n']?.it?.summary, `${method} ${path}`).toMatch(/\S/);
     }
-    for (const [method, path] of [['get', '/v1/company'], ['patch', '/v1/company/profile'], ['post', '/v1/company/profile/test/reset_from_live'], ['post', '/v1/customers'], ['delete', '/v1/products/{id}']]) {
+    for (const [method, path] of [['get', '/v1/company'], ['patch', '/v1/company/profile'], ['post', '/v1/company/profile/test/reset_from_live'], ['post', '/v1/customers'], ['delete', '/v1/products/{id}'], ['patch', '/v1/invoices/{id}']]) {
       expect(document.paths[path][method].parameters).toEqual(expect.arrayContaining([{ $ref: '#/components/parameters/OpenFattureCompany' }, { $ref: '#/components/parameters/OpenFattureMode' }]));
     }
     // The company routes' headers: Idempotency-Key in, Location, Idempotent-Replayed and Link out; merge patches.
@@ -79,9 +81,14 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
     expect(Object.keys(document.components.schemas).sort()).toEqual([
       'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
-      'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest', 'Me', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
+      'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
+      'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceValidation', 'InvoiceWarning',
+      'Me', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'RulePack', 'RulePackList', 'Session', 'VatLookup', 'VatLookupRequest',
     ]);
+    // Invoice writes: If-Match in, ETag out (PR-31).
+    expect(document.paths['/v1/invoices/{id}'].patch.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });
+    expect(Object.keys(document.paths['/v1/invoices/{id}'].patch.responses['200'].headers)).toContain('ETag');
     // Sessions only: acceptance records belong to a person, and an API key has none (PR-24).
     for (const method of ['get', 'post']) expect(document.paths['/v1/me/consents'][method].security).toEqual([{ session: [] }]);
     // The problem catalogue's codes stay strings in the contract: clients must tolerate new codes.

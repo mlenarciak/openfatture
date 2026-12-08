@@ -2986,6 +2986,1981 @@ components:
               uncertainty: U-02
               message: "A fiscal choice to confirm with the commercialista (U-02: Natura of the stamp-duty recharge line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
           changes: []
+    InvoiceWarning:
+      type: object
+      properties:
+        code:
+          type: string
+          description: The rule (`numbering.date_order`, `fiscal.uncertain_default`, `line.derived_stripped`, …).
+        pointer:
+          type: string
+          description: JSON Pointer of the request member the warning is about; empty when no member gives the element.
+        invoice_pointer:
+          description: For an element of the derived invoice that no request member gives (a summary, a derived line), its JSON Pointer in the invoice.
+          type: string
+        uncertainty:
+          description: The item of the uncertainty register (plan §3.9) to confirm with the commercialista.
+          type: string
+          pattern: ^U-\d{2}$
+        message:
+          type: string
+          description: The advisory, in the language of `Accept-Language`.
+        sdi_code:
+          type: string
+        fatturapa_path:
+          type: string
+        source_url:
+          type: string
+          format: uri
+      required:
+        - code
+        - pointer
+        - message
+      description: "An advisory of the derivation, the renderer or the numbering: never blocking."
+    InvoiceDefaultApplied:
+      type: object
+      properties:
+        pointer:
+          type: string
+          description: JSON Pointer into the invoice of the value the rule set.
+        rule:
+          type: string
+          description: The rule (`regime.rf19.vat_not_applicable`, `stamp_duty.recharge_line`, …).
+        explanation:
+          type: string
+          description: Why, in the language of `Accept-Language`.
+        source_url:
+          type: string
+          format: uri
+        confidence:
+          type: string
+          enum:
+            - V
+            - S
+            - U
+            - P
+          description: Verified, secondary source, uncertain or proposed (plan §3.10).
+        value: {}
+        uncertainty:
+          type: string
+          pattern: ^U-\d{2}$
+        setting:
+          description: "For a [U] choice: the value in effect, whether it is OpenFatture's default, and whether the commercialista verified it."
+          type: object
+          properties:
+            value: {}
+            is_default:
+              type: boolean
+            verified_by_accountant:
+              type: boolean
+          required:
+            - value
+            - is_default
+            - verified_by_accountant
+      required:
+        - pointer
+        - rule
+        - explanation
+        - source_url
+        - confidence
+      description: A value the derivation set from the regime, the profile or the rule pack (plan §3.4 "Explainability").
+    InvoiceLine:
+      type: object
+      properties:
+        number:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+          description: NumeroLinea.
+        description:
+          type: string
+        quantity:
+          type: string
+          description: "Quantita: a decimal string."
+        unit:
+          type: string
+        unit_price:
+          type: string
+          description: "PrezzoUnitario: a decimal string."
+        discounts:
+          type: array
+          items:
+            type: object
+            properties:
+              percent:
+                type: string
+              amount:
+                type: string
+        vat:
+          type: object
+          properties:
+            rate:
+              type: string
+              description: "AliquotaIVA: a decimal string."
+            nature:
+              type: string
+            legal_reference:
+              type: string
+          required:
+            - rate
+        vat_source:
+          type: string
+          enum:
+            - input
+            - default
+            - regime
+          description: Where `vat` came from; send it back so a defaulted VAT stays defaulted.
+        kind:
+          type: string
+          description: "`standard`, an expense reimbursement, or a derived kind (`stamp_duty_recharge`, `social_security_recharge`)."
+        traceable_payment:
+          type: boolean
+        period:
+          type: object
+          properties:
+            from:
+              type: string
+              pattern: ^\d{4}-\d{2}-\d{2}$
+            to:
+              type: string
+              pattern: ^\d{4}-\d{2}-\d{2}$
+          required:
+            - from
+            - to
+        activity_ateco:
+          type: string
+        item_code:
+          type: string
+        amount:
+          type: string
+          description: "PrezzoTotale: a decimal string."
+        derived:
+          type: boolean
+          description: "Added by the derivation (the stamp-duty recharge): stripped from every write, with a warning (API-02)."
+        derived_by:
+          type: string
+          enum:
+            - stamp_duty
+            - social_security
+        counts_as_revenue:
+          type: boolean
+        withholding:
+          type: boolean
+          description: DettaglioLinee/Ritenuta = SI.
+      required:
+        - number
+        - description
+        - unit_price
+        - vat
+        - vat_source
+        - kind
+        - amount
+        - derived
+        - counts_as_revenue
+        - withholding
+      description: A line of the derived invoice (DettaglioLinee).
+    InvoiceParty:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_business
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            vat_number:
+              type: string
+              description: Italian Partita IVA, 11 digits without the IT prefix.
+              examples:
+                - "12345678903"
+            tax_code:
+              type: string
+              description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+              examples:
+                - XXXBCD85T10H501M
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            delivery:
+              default:
+                none: true
+              type: object
+              properties:
+                recipient_code:
+                  type: string
+                  description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                  examples:
+                    - ABC1234
+                pec:
+                  type: string
+                  description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                  examples:
+                    - fatture@pec.example.com
+                none:
+                  type: boolean
+                  const: true
+              description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+              oneOf:
+                - required:
+                    - recipient_code
+                - required:
+                    - pec
+                - required:
+                    - none
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+            is_withholding_agent:
+              description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+              type: boolean
+          required:
+            - type
+            - name
+            - vat_number
+            - address
+            - delivery
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_entity
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of an entity: 11 digits."
+              examples:
+                - "12345678903"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            delivery:
+              default:
+                none: true
+              type: object
+              properties:
+                recipient_code:
+                  type: string
+                  description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                  examples:
+                    - ABC1234
+                pec:
+                  type: string
+                  description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                  examples:
+                    - fatture@pec.example.com
+                none:
+                  type: boolean
+                  const: true
+              description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+              oneOf:
+                - required:
+                    - recipient_code
+                - required:
+                    - pec
+                - required:
+                    - none
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+            is_withholding_agent:
+              description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+              type: boolean
+          required:
+            - type
+            - name
+            - tax_code
+            - address
+            - delivery
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_individual
+            first_name:
+              type: string
+              description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+            last_name:
+              type: string
+              description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of a natural person: 16 characters."
+              examples:
+                - XXXBCD85T10H501M
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              default: true
+              type: boolean
+          required:
+            - type
+            - first_name
+            - last_name
+            - tax_code
+            - address
+            - courtesy_copy
+        - type: object
+          properties:
+            type:
+              type: string
+              const: foreign_business
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            country:
+              type: string
+              description: ISO 3166-1 alpha-2 country code other than IT.
+              examples:
+                - DE
+            tax_id:
+              type: string
+              description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+              examples:
+                - "123456789"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 country code other than IT.
+                  examples:
+                    - DE
+              required:
+                - street
+                - city
+                - country
+              description: Address outside Italy.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+          required:
+            - type
+            - name
+            - country
+            - tax_id
+            - address
+        - type: object
+          properties:
+            type:
+              type: string
+              const: foreign_individual
+            first_name:
+              type: string
+              description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+            last_name:
+              type: string
+              description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+            country:
+              type: string
+              description: ISO 3166-1 alpha-2 country code other than IT.
+              examples:
+                - DE
+            tax_id:
+              type: string
+              description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+              examples:
+                - "123456789"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 country code other than IT.
+                  examples:
+                    - DE
+              required:
+                - street
+                - city
+                - country
+              description: Address outside Italy.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+          required:
+            - type
+            - first_name
+            - last_name
+            - country
+            - address
+        - type: object
+          properties:
+            type:
+              type: string
+              const: public_administration
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of an entity: 11 digits."
+              examples:
+                - "12345678903"
+            office_code:
+              type: string
+              description: IPA office code (codice univoco ufficio), 6 characters.
+              examples:
+                - UFABCD
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            cig:
+              type: string
+              description: CIG (codice identificativo gara).
+              examples:
+                - ABC1234567
+            cup:
+              type: string
+              description: CUP (codice unico di progetto), 15 characters.
+              examples:
+                - A12B34567890123
+            is_withholding_agent:
+              description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+              type: boolean
+          required:
+            - type
+            - name
+            - tax_code
+            - office_code
+            - address
+      description: "The customer as the invoice names it: a business, a public administration, a private person or a foreign party."
+    Invoice:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice
+        id:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          description: The invoice ID (`inv_…`).
+        livemode:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - draft
+            - finalized
+            - voided
+          description: "`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones)."
+        number:
+          description: "Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized."
+          type:
+            - string
+            - "null"
+        version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: "Increases with every change: the `ETag`, for `If-Match`."
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Increases when a finalized invoice is reopened (FISC-09).
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        finalized_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+          description: When it was last finalized; null on a draft never finalized.
+        type:
+          type: string
+          enum:
+            - invoice
+            - credit_note
+            - debit_note
+        document_type:
+          type: string
+          enum:
+            - TD01
+            - TD24
+            - TD04
+            - TD05
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          description: Data, Europe/Rome.
+        date_source:
+          type: string
+          enum:
+            - input
+            - today
+          description: "`today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it."
+        series:
+          description: "The numbering series code; absent: the company's default series."
+          type: string
+        customer:
+          anyOf:
+            - type: string
+            - $ref: "#/components/schemas/InvoiceParty"
+          description: "As sent: a saved customer's ID, or the inline party."
+        customer_details:
+          description: The frozen snapshot of the customer the invoice was derived for.
+          $ref: "#/components/schemas/InvoiceParty"
+        customer_tax_ids:
+          type: object
+          properties:
+            vat:
+              type: object
+              properties:
+                country:
+                  type: string
+                id:
+                  type: string
+                  pattern: ^[A-Za-z0-9]{1,28}$
+                  description: IdCodice.
+              required:
+                - country
+                - id
+            tax_code:
+              type: string
+        tax_regime:
+          type: string
+          enum:
+            - RF19
+            - RF01
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceLine"
+        social_security:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              rate:
+                type: string
+              base:
+                type: string
+              amount:
+                type: string
+              vat:
+                type: object
+                properties:
+                  rate:
+                    type: string
+                    description: "AliquotaIVA: a decimal string."
+                  nature:
+                    type: string
+                  legal_reference:
+                    type: string
+                required:
+                  - rate
+              withholding:
+                type: boolean
+              encoding:
+                type: string
+                enum:
+                  - cassa_block
+                  - line
+            required:
+              - type
+              - rate
+              - base
+              - amount
+              - vat
+              - withholding
+              - encoding
+        withholding_taxes:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              rate:
+                type: string
+              base:
+                type: string
+              amount:
+                type: string
+              causale:
+                type: string
+            required:
+              - type
+              - rate
+              - base
+              - amount
+              - causale
+        stamp_duty:
+          type: object
+          properties:
+            applies:
+              type: boolean
+            virtual:
+              type: boolean
+            amount:
+              type: string
+            threshold:
+              type: string
+            trigger_base:
+              type: string
+            charged_to_customer:
+              type: boolean
+            included_in_total:
+              type: boolean
+          required:
+            - applies
+            - virtual
+            - amount
+            - threshold
+            - trigger_base
+            - charged_to_customer
+            - included_in_total
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              derived:
+                type: boolean
+              derived_by:
+                type: string
+              causale:
+                type: array
+                items:
+                  type: string
+            required:
+              - text
+              - derived
+              - causale
+          description: The derived wording first (stripped from every write), then your notes; each with its Causale elements.
+        vat_summary:
+          type: array
+          items:
+            type: object
+            properties:
+              rate:
+                type: string
+              nature:
+                type: string
+              esigibilita:
+                type: string
+                enum:
+                  - I
+                  - D
+                  - S
+              taxable_amount:
+                type: string
+              vat_amount:
+                type: string
+              legal_reference:
+                type: string
+            required:
+              - rate
+              - taxable_amount
+              - vat_amount
+        totals:
+          type: object
+          properties:
+            lines:
+              type: string
+            social_security:
+              type: string
+            stamp_duty_recharge:
+              type: string
+            taxable:
+              type: string
+            vat:
+              type: string
+            document_total:
+              type: string
+              description: "ImportoTotaleDocumento: a decimal string."
+            withholding:
+              type: string
+            amount_payable:
+              type: string
+              description: "ImportoPagamento: a decimal string."
+            revenue_effect:
+              type: string
+              description: "The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03): a decimal string."
+          required:
+            - lines
+            - social_security
+            - stamp_duty_recharge
+            - taxable
+            - vat
+            - document_total
+            - withholding
+            - amount_payable
+            - revenue_effect
+        payment:
+          type: object
+          properties:
+            terms:
+              type: string
+            method:
+              type: string
+            due_date:
+              type: string
+              pattern: ^\d{4}-\d{2}-\d{2}$
+            iban:
+              type: string
+            amount:
+              type: string
+          required:
+            - amount
+        delivery:
+          type: object
+          properties:
+            recipient_code:
+              type: string
+            pec:
+              type: string
+            channel:
+              type: string
+              enum:
+                - recipient_code
+                - pec
+                - none
+                - foreign
+                - pa_office
+            courtesy_copy:
+              type: boolean
+          required:
+            - recipient_code
+            - channel
+            - courtesy_copy
+        sdi_blocked:
+          type: boolean
+        document_channel:
+          type: string
+          enum:
+            - sdi
+            - paper_health
+        issuer_rea:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+        overrides:
+          type: object
+          properties:
+            stamp_duty:
+              type: object
+              properties:
+                charge_customer:
+                  type: boolean
+            social_security:
+              type: object
+              properties:
+                recharge:
+                  type: boolean
+            withholding:
+              type: array
+              items:
+                type: object
+                properties:
+                  type:
+                    type: string
+                  rate:
+                    type: string
+                  causale:
+                    type: string
+                required:
+                  - type
+                  - rate
+                  - causale
+        related_document:
+          type: object
+          properties:
+            number:
+              type: string
+            date:
+              type: string
+              pattern: ^\d{4}-\d{2}-\d{2}$
+            sdi_id:
+              type: string
+          required:
+            - number
+            - date
+        references:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+        altri_dati_gestionali:
+          type: array
+          items:
+            type: object
+            propertyNames:
+              type: string
+            additionalProperties: {}
+        client_reference_id:
+          type: string
+        metadata:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: string
+        rules_version:
+          type: string
+          description: The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`).
+        derivation_fingerprint:
+          type: string
+          description: "What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`."
+        defaults_applied:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceDefaultApplied"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceWarning"
+        derivation_stale:
+          type: boolean
+          description: "A draft that would derive differently now (another profile, customer, rule pack or day): the next write or finalize derives it again (API-10a). Always false once finalized."
+        artifacts:
+          type: object
+          properties:
+            canonical:
+              anyOf:
+                - type: object
+                  properties:
+                    sha256:
+                      type: string
+                    bytes:
+                      type: integer
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                    created:
+                      type: string
+                      format: date-time
+                      pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  required:
+                    - sha256
+                    - bytes
+                    - created
+                - type: "null"
+              description: "The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`."
+          required:
+            - canonical
+      required:
+        - object
+        - id
+        - livemode
+        - status
+        - number
+        - version
+        - revision
+        - created
+        - updated
+        - finalized_at
+        - type
+        - document_type
+        - date
+        - date_source
+        - customer
+        - customer_details
+        - customer_tax_ids
+        - tax_regime
+        - lines
+        - social_security
+        - withholding_taxes
+        - stamp_duty
+        - notes
+        - vat_summary
+        - totals
+        - delivery
+        - sdi_blocked
+        - document_channel
+        - overrides
+        - rules_version
+        - derivation_fingerprint
+        - defaults_applied
+        - warnings
+        - derivation_stale
+        - artifacts
+      description: "An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories."
+      examples:
+        - object: invoice
+          id: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          livemode: false
+          status: draft
+          number: null
+          version: 1
+          revision: 1
+          created: "2026-12-07T09:00:00.000Z"
+          updated: "2026-12-07T09:00:00.000Z"
+          finalized_at: null
+          type: invoice
+          document_type: TD01
+          date: "2026-12-07"
+          date_source: today
+          customer:
+            type: it_business
+            name: Cliente Sintetico S.r.l.
+            vat_number: "12352081991"
+            address:
+              street: Via degli Esempi
+              street_number: "3"
+              postal_code: "20100"
+              city: Milano
+              province: MI
+              country: IT
+            delivery:
+              recipient_code: RC00000
+          customer_details:
+            type: it_business
+            name: Cliente Sintetico S.r.l.
+            vat_number: "12352081991"
+            address:
+              street: Via degli Esempi
+              street_number: "3"
+              postal_code: "20100"
+              city: Milano
+              province: MI
+              country: IT
+            delivery:
+              recipient_code: RC00000
+          customer_tax_ids:
+            vat:
+              country: IT
+              id: "12352081991"
+          tax_regime: RF19
+          lines:
+            - number: 1
+              description: Consulenza di dicembre
+              unit_price: "1000.00"
+              vat:
+                rate: "0.00"
+                nature: N2.2
+              vat_source: regime
+              kind: standard
+              amount: "1000.00"
+              derived: false
+              counts_as_revenue: true
+              withholding: false
+            - number: 2
+              description: Rimborso imposta di bollo
+              unit_price: "2.00"
+              vat:
+                rate: "0.00"
+                nature: N2.2
+              vat_source: regime
+              kind: stamp_duty_recharge
+              amount: "2.00"
+              derived: true
+              derived_by: stamp_duty
+              counts_as_revenue: true
+              withholding: false
+          social_security:
+            - type: TC22
+              rate: "4.00"
+              base: "1000.00"
+              amount: "40.00"
+              vat:
+                rate: "0.00"
+                nature: N2.2
+              withholding: false
+              encoding: cassa_block
+          withholding_taxes: []
+          stamp_duty:
+            applies: true
+            virtual: true
+            amount: "2.00"
+            threshold: "77.47"
+            trigger_base: "1040.00"
+            charged_to_customer: true
+            included_in_total: true
+          notes:
+            - text: Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni
+              derived: true
+              derived_by: regime_wording
+              causale:
+                - Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni
+            - text: Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni
+              derived: true
+              derived_by: no_withholding_wording
+              causale:
+                - Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni
+          vat_summary:
+            - rate: "0.00"
+              nature: N2.2
+              taxable_amount: "1042.00"
+              vat_amount: "0.00"
+              legal_reference: Art. 1 c.54-89 L.190/2014 - regime forfettario
+          totals:
+            lines: "1000.00"
+            social_security: "40.00"
+            stamp_duty_recharge: "2.00"
+            taxable: "1042.00"
+            vat: "0.00"
+            document_total: "1042.00"
+            withholding: "0.00"
+            amount_payable: "1042.00"
+            revenue_effect: "1042.00"
+          payment:
+            method: MP05
+            due_date: "2026-12-31"
+            amount: "1042.00"
+          delivery:
+            recipient_code: RC00000
+            channel: recipient_code
+            courtesy_copy: false
+          sdi_blocked: false
+          document_channel: sdi
+          overrides: {}
+          rules_version: it-2026.1+sdi-1.8.4
+          derivation_fingerprint: fnv1a64:e294ba683e3fab76
+          defaults_applied:
+            - pointer: /date
+              rule: invoice.date_today
+              explanation: "Invoice date: today (Italian time), because none was given. The issue date is the one in the Data field."
+              source_url: https://www.agenziaentrate.gov.it/portale/documents/20143/297470/Circolare+n+13+del+02+luglio+2018_Circolare_13_02072018.pdf/da0b0db7-64eb-ac7b-c925-4fdbc776279d
+              confidence: V
+              value: "2026-12-07"
+            - pointer: /delivery/recipient_code
+              rule: delivery.recipient_code
+              explanation: "Recipient code: the customer's channel, 0000000 with a PEC or no channel, XXXXXXX for foreign customers."
+              source_url: https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_
+              confidence: V
+              value: RC00000
+          warnings: []
+          derivation_stale: false
+          artifacts:
+            canonical: null
+    InvoiceListItem:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice
+        id:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          description: The invoice ID (`inv_…`).
+        livemode:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - draft
+            - finalized
+            - voided
+          description: "`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones)."
+        number:
+          description: "Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized."
+          type:
+            - string
+            - "null"
+        version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: "Increases with every change: the `ETag`, for `If-Match`."
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Increases when a finalized invoice is reopened (FISC-09).
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        finalized_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+          description: When it was last finalized; null on a draft never finalized.
+        type:
+          type: string
+          enum:
+            - invoice
+            - credit_note
+            - debit_note
+        document_type:
+          type: string
+          enum:
+            - TD01
+            - TD24
+            - TD04
+            - TD05
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+        series:
+          description: "The numbering series code; null: the company's default series (`FV` unless changed)."
+          type:
+            - string
+            - "null"
+        customer:
+          description: The saved customer's ID; null for an inline party.
+          type:
+            - string
+            - "null"
+        customer_name:
+          type: string
+          description: The customer's name, or first and last name.
+        totals:
+          type: object
+          properties:
+            document_total:
+              type: string
+            amount_payable:
+              type: string
+            revenue_effect:
+              type: string
+          required:
+            - document_total
+            - amount_payable
+            - revenue_effect
+        client_reference_id:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - id
+        - livemode
+        - status
+        - number
+        - version
+        - revision
+        - created
+        - updated
+        - finalized_at
+        - type
+        - document_type
+        - date
+        - series
+        - customer
+        - customer_name
+        - totals
+        - client_reference_id
+      description: "An invoice in a list: what a table shows, without lines. `GET /v1/invoices/{id}` has the rest."
+    InvoiceList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceListItem"
+        has_more:
+          type: boolean
+        next_cursor:
+          description: The cursor of the next page; null on the last page.
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      description: One page of invoices, by date and number, newest first.
+      examples:
+        - object: list
+          data:
+            - object: invoice
+              id: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+              livemode: false
+              status: draft
+              number: null
+              version: 1
+              revision: 1
+              created: "2026-12-07T09:00:00.000Z"
+              updated: "2026-12-07T09:00:00.000Z"
+              finalized_at: null
+              type: invoice
+              document_type: TD01
+              date: "2026-12-07"
+              series: null
+              customer: null
+              customer_name: Cliente Sintetico S.r.l.
+              totals:
+                document_total: "1042.00"
+                amount_payable: "1042.00"
+                revenue_effect: "1042.00"
+              client_reference_id: null
+          has_more: false
+          next_cursor: null
+    InvoicePreview:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice_preview
+        livemode:
+          type: boolean
+        type:
+          type: string
+          enum:
+            - invoice
+            - credit_note
+            - debit_note
+        document_type:
+          type: string
+          enum:
+            - TD01
+            - TD24
+            - TD04
+            - TD05
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          description: Data, Europe/Rome.
+        date_source:
+          type: string
+          enum:
+            - input
+            - today
+          description: "`today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it."
+        series:
+          description: "The numbering series code; absent: the company's default series."
+          type: string
+        customer:
+          anyOf:
+            - type: string
+            - $ref: "#/components/schemas/InvoiceParty"
+          description: "As sent: a saved customer's ID, or the inline party."
+        customer_details:
+          description: The frozen snapshot of the customer the invoice was derived for.
+          $ref: "#/components/schemas/InvoiceParty"
+        customer_tax_ids:
+          type: object
+          properties:
+            vat:
+              type: object
+              properties:
+                country:
+                  type: string
+                id:
+                  type: string
+                  pattern: ^[A-Za-z0-9]{1,28}$
+                  description: IdCodice.
+              required:
+                - country
+                - id
+            tax_code:
+              type: string
+        tax_regime:
+          type: string
+          enum:
+            - RF19
+            - RF01
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceLine"
+        social_security:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              rate:
+                type: string
+              base:
+                type: string
+              amount:
+                type: string
+              vat:
+                type: object
+                properties:
+                  rate:
+                    type: string
+                    description: "AliquotaIVA: a decimal string."
+                  nature:
+                    type: string
+                  legal_reference:
+                    type: string
+                required:
+                  - rate
+              withholding:
+                type: boolean
+              encoding:
+                type: string
+                enum:
+                  - cassa_block
+                  - line
+            required:
+              - type
+              - rate
+              - base
+              - amount
+              - vat
+              - withholding
+              - encoding
+        withholding_taxes:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              rate:
+                type: string
+              base:
+                type: string
+              amount:
+                type: string
+              causale:
+                type: string
+            required:
+              - type
+              - rate
+              - base
+              - amount
+              - causale
+        stamp_duty:
+          type: object
+          properties:
+            applies:
+              type: boolean
+            virtual:
+              type: boolean
+            amount:
+              type: string
+            threshold:
+              type: string
+            trigger_base:
+              type: string
+            charged_to_customer:
+              type: boolean
+            included_in_total:
+              type: boolean
+          required:
+            - applies
+            - virtual
+            - amount
+            - threshold
+            - trigger_base
+            - charged_to_customer
+            - included_in_total
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              derived:
+                type: boolean
+              derived_by:
+                type: string
+              causale:
+                type: array
+                items:
+                  type: string
+            required:
+              - text
+              - derived
+              - causale
+          description: The derived wording first (stripped from every write), then your notes; each with its Causale elements.
+        vat_summary:
+          type: array
+          items:
+            type: object
+            properties:
+              rate:
+                type: string
+              nature:
+                type: string
+              esigibilita:
+                type: string
+                enum:
+                  - I
+                  - D
+                  - S
+              taxable_amount:
+                type: string
+              vat_amount:
+                type: string
+              legal_reference:
+                type: string
+            required:
+              - rate
+              - taxable_amount
+              - vat_amount
+        totals:
+          type: object
+          properties:
+            lines:
+              type: string
+            social_security:
+              type: string
+            stamp_duty_recharge:
+              type: string
+            taxable:
+              type: string
+            vat:
+              type: string
+            document_total:
+              type: string
+              description: "ImportoTotaleDocumento: a decimal string."
+            withholding:
+              type: string
+            amount_payable:
+              type: string
+              description: "ImportoPagamento: a decimal string."
+            revenue_effect:
+              type: string
+              description: "The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03): a decimal string."
+          required:
+            - lines
+            - social_security
+            - stamp_duty_recharge
+            - taxable
+            - vat
+            - document_total
+            - withholding
+            - amount_payable
+            - revenue_effect
+        payment:
+          type: object
+          properties:
+            terms:
+              type: string
+            method:
+              type: string
+            due_date:
+              type: string
+              pattern: ^\d{4}-\d{2}-\d{2}$
+            iban:
+              type: string
+            amount:
+              type: string
+          required:
+            - amount
+        delivery:
+          type: object
+          properties:
+            recipient_code:
+              type: string
+            pec:
+              type: string
+            channel:
+              type: string
+              enum:
+                - recipient_code
+                - pec
+                - none
+                - foreign
+                - pa_office
+            courtesy_copy:
+              type: boolean
+          required:
+            - recipient_code
+            - channel
+            - courtesy_copy
+        sdi_blocked:
+          type: boolean
+        document_channel:
+          type: string
+          enum:
+            - sdi
+            - paper_health
+        issuer_rea:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+        overrides:
+          type: object
+          properties:
+            stamp_duty:
+              type: object
+              properties:
+                charge_customer:
+                  type: boolean
+            social_security:
+              type: object
+              properties:
+                recharge:
+                  type: boolean
+            withholding:
+              type: array
+              items:
+                type: object
+                properties:
+                  type:
+                    type: string
+                  rate:
+                    type: string
+                  causale:
+                    type: string
+                required:
+                  - type
+                  - rate
+                  - causale
+        related_document:
+          type: object
+          properties:
+            number:
+              type: string
+            date:
+              type: string
+              pattern: ^\d{4}-\d{2}-\d{2}$
+            sdi_id:
+              type: string
+          required:
+            - number
+            - date
+        references:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+        altri_dati_gestionali:
+          type: array
+          items:
+            type: object
+            propertyNames:
+              type: string
+            additionalProperties: {}
+        client_reference_id:
+          type: string
+        metadata:
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties:
+            type: string
+        rules_version:
+          type: string
+          description: The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`).
+        derivation_fingerprint:
+          type: string
+          description: "What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`."
+        defaults_applied:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceDefaultApplied"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceWarning"
+        target_total:
+          type: object
+          properties:
+            target:
+              type: string
+            unit_price:
+              type: string
+              description: The unit price of the line that gives the target total.
+          required:
+            - target
+            - unit_price
+      required:
+        - object
+        - livemode
+        - type
+        - document_type
+        - date
+        - date_source
+        - customer
+        - customer_details
+        - customer_tax_ids
+        - tax_regime
+        - lines
+        - social_security
+        - withholding_taxes
+        - stamp_duty
+        - notes
+        - vat_summary
+        - totals
+        - delivery
+        - sdi_blocked
+        - document_channel
+        - overrides
+        - rules_version
+        - derivation_fingerprint
+        - defaults_applied
+        - warnings
+      description: The invoice derived as it would be stored, with the company's profile. Nothing is stored or numbered.
+      examples:
+        - object: invoice_preview
+          livemode: false
+          type: invoice
+          document_type: TD01
+          date: "2026-12-07"
+          date_source: today
+          customer:
+            type: it_business
+            name: Cliente Sintetico S.r.l.
+            vat_number: "12352081991"
+            address:
+              street: Via degli Esempi
+              street_number: "3"
+              postal_code: "20100"
+              city: Milano
+              province: MI
+              country: IT
+            delivery:
+              recipient_code: RC00000
+          customer_details:
+            type: it_business
+            name: Cliente Sintetico S.r.l.
+            vat_number: "12352081991"
+            address:
+              street: Via degli Esempi
+              street_number: "3"
+              postal_code: "20100"
+              city: Milano
+              province: MI
+              country: IT
+            delivery:
+              recipient_code: RC00000
+          customer_tax_ids:
+            vat:
+              country: IT
+              id: "12352081991"
+          tax_regime: RF19
+          lines:
+            - number: 1
+              description: Consulenza di dicembre
+              unit_price: "1000.00"
+              vat:
+                rate: "0.00"
+                nature: N2.2
+              vat_source: regime
+              kind: standard
+              amount: "1000.00"
+              derived: false
+              counts_as_revenue: true
+              withholding: false
+            - number: 2
+              description: Rimborso imposta di bollo
+              unit_price: "2.00"
+              vat:
+                rate: "0.00"
+                nature: N2.2
+              vat_source: regime
+              kind: stamp_duty_recharge
+              amount: "2.00"
+              derived: true
+              derived_by: stamp_duty
+              counts_as_revenue: true
+              withholding: false
+          social_security:
+            - type: TC22
+              rate: "4.00"
+              base: "1000.00"
+              amount: "40.00"
+              vat:
+                rate: "0.00"
+                nature: N2.2
+              withholding: false
+              encoding: cassa_block
+          withholding_taxes: []
+          stamp_duty:
+            applies: true
+            virtual: true
+            amount: "2.00"
+            threshold: "77.47"
+            trigger_base: "1040.00"
+            charged_to_customer: true
+            included_in_total: true
+          notes:
+            - text: Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni
+              derived: true
+              derived_by: regime_wording
+              causale:
+                - Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni
+            - text: Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni
+              derived: true
+              derived_by: no_withholding_wording
+              causale:
+                - Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni
+          vat_summary:
+            - rate: "0.00"
+              nature: N2.2
+              taxable_amount: "1042.00"
+              vat_amount: "0.00"
+              legal_reference: Art. 1 c.54-89 L.190/2014 - regime forfettario
+          totals:
+            lines: "1000.00"
+            social_security: "40.00"
+            stamp_duty_recharge: "2.00"
+            taxable: "1042.00"
+            vat: "0.00"
+            document_total: "1042.00"
+            withholding: "0.00"
+            amount_payable: "1042.00"
+            revenue_effect: "1042.00"
+          payment:
+            method: MP05
+            due_date: "2026-12-31"
+            amount: "1042.00"
+          delivery:
+            recipient_code: RC00000
+            channel: recipient_code
+            courtesy_copy: false
+          sdi_blocked: false
+          document_channel: sdi
+          overrides: {}
+          rules_version: it-2026.1+sdi-1.8.4
+          derivation_fingerprint: fnv1a64:e294ba683e3fab76
+          defaults_applied:
+            - pointer: /date
+              rule: invoice.date_today
+              explanation: "Invoice date: today (Italian time), because none was given. The issue date is the one in the Data field."
+              source_url: https://www.agenziaentrate.gov.it/portale/documents/20143/297470/Circolare+n+13+del+02+luglio+2018_Circolare_13_02072018.pdf/da0b0db7-64eb-ac7b-c925-4fdbc776279d
+              confidence: V
+              value: "2026-12-07"
+            - pointer: /delivery/recipient_code
+              rule: delivery.recipient_code
+              explanation: "Recipient code: the customer's channel, 0000000 with a PEC or no channel, XXXXXXX for foreign customers."
+              source_url: https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_
+              confidence: V
+              value: RC00000
+          warnings: []
+    InvoiceValidation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice_validation
+        livemode:
+          type: boolean
+        valid:
+          type: boolean
+          description: True when the invoice derives without errors and its FatturaPA file passes every schema and SdI check that needs no registry.
+        errors:
+          maxItems: 20
+          type: array
+          items:
+            type: object
+            properties:
+              pointer:
+                type: string
+              invoice_pointer:
+                type: string
+              code:
+                type: string
+              detail:
+                type: string
+              sdi_code:
+                type: string
+              fatturapa_path:
+                type: string
+              source_url:
+                type: string
+                format: uri
+            required:
+              - pointer
+              - code
+              - detail
+          description: "What blocks it: the derivation's and the renderer's errors, then the file's failed checks (with `sdi_code`). At most 20, the first in order; `errors_truncated` says when there were more."
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceWarning"
+        xml:
+          description: "In test mode only: the FatturaPA test file (its first Causale is the test marker, its Numero a placeholder)."
+          type: string
+        errors_truncated:
+          description: "True when there were more errors than the 20 listed: fix those and validate again."
+          type: boolean
+        xsd_version:
+          type: string
+        rule_set:
+          type: string
+      required:
+        - object
+        - livemode
+        - valid
+        - errors
+        - warnings
+      description: "Whether an invoice would finalize: derived, rendered and validated like `finalize`, with a placeholder number. Nothing is stored."
+      examples:
+        - object: invoice_validation
+          livemode: false
+          valid: true
+          errors: []
+          warnings: []
+          xsd_version: 1.2.3
+          rule_set: sdi-1.8.4
     ConsentStatus:
       type: object
       properties:
@@ -5867,6 +7842,1831 @@ components:
             lines:
               - description: Consulenza
                 unit_price: "1000.00"
+    InvoiceCreateRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - invoice
+            - credit_note
+            - debit_note
+        document_type:
+          type: string
+          enum:
+            - TD01
+            - TD24
+            - TD04
+            - TD05
+        customer:
+          anyOf:
+            - type: string
+              pattern: ^cus_[0-9A-Za-z]{1,64}$
+            - oneOf:
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: it_business
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    vat_number:
+                      type: string
+                      description: Italian Partita IVA, 11 digits without the IT prefix.
+                      examples:
+                        - "12345678903"
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                      examples:
+                        - XXXBCD85T10H501M
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                    delivery:
+                      default:
+                        none: true
+                      type: object
+                      properties:
+                        recipient_code:
+                          type: string
+                          description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                          examples:
+                            - ABC1234
+                        pec:
+                          type: string
+                          description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                          examples:
+                            - fatture@pec.example.com
+                        none:
+                          type: boolean
+                          const: true
+                      additionalProperties: false
+                      description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+                      oneOf:
+                        - required:
+                            - recipient_code
+                        - required:
+                            - pec
+                        - required:
+                            - none
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+                      type: boolean
+                    is_withholding_agent:
+                      description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+                      type: boolean
+                  required:
+                    - type
+                    - name
+                    - vat_number
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: it_entity
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale of an entity: 11 digits."
+                      examples:
+                        - "12345678903"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                    delivery:
+                      default:
+                        none: true
+                      type: object
+                      properties:
+                        recipient_code:
+                          type: string
+                          description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                          examples:
+                            - ABC1234
+                        pec:
+                          type: string
+                          description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                          examples:
+                            - fatture@pec.example.com
+                        none:
+                          type: boolean
+                          const: true
+                      additionalProperties: false
+                      description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+                      oneOf:
+                        - required:
+                            - recipient_code
+                        - required:
+                            - pec
+                        - required:
+                            - none
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+                      type: boolean
+                    is_withholding_agent:
+                      description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+                      type: boolean
+                  required:
+                    - type
+                    - name
+                    - tax_code
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: it_individual
+                    first_name:
+                      type: string
+                      description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+                    last_name:
+                      type: string
+                      description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale of a natural person: 16 characters."
+                      examples:
+                        - XXXBCD85T10H501M
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      default: true
+                      type: boolean
+                  required:
+                    - type
+                    - first_name
+                    - last_name
+                    - tax_code
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: foreign_business
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    country:
+                      type: string
+                      description: ISO 3166-1 alpha-2 country code other than IT.
+                      examples:
+                        - DE
+                    tax_id:
+                      type: string
+                      description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+                      examples:
+                        - "123456789"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        country:
+                          type: string
+                          description: ISO 3166-1 alpha-2 country code other than IT.
+                          examples:
+                            - DE
+                      required:
+                        - street
+                        - city
+                        - country
+                      additionalProperties: false
+                      description: Address outside Italy.
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+                      type: boolean
+                  required:
+                    - type
+                    - name
+                    - country
+                    - tax_id
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: foreign_individual
+                    first_name:
+                      type: string
+                      description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+                    last_name:
+                      type: string
+                      description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+                    country:
+                      type: string
+                      description: ISO 3166-1 alpha-2 country code other than IT.
+                      examples:
+                        - DE
+                    tax_id:
+                      type: string
+                      description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+                      examples:
+                        - "123456789"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        country:
+                          type: string
+                          description: ISO 3166-1 alpha-2 country code other than IT.
+                          examples:
+                            - DE
+                      required:
+                        - street
+                        - city
+                        - country
+                      additionalProperties: false
+                      description: Address outside Italy.
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+                      type: boolean
+                  required:
+                    - type
+                    - first_name
+                    - last_name
+                    - country
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: public_administration
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale of an entity: 11 digits."
+                      examples:
+                        - "12345678903"
+                    office_code:
+                      type: string
+                      description: IPA office code (codice univoco ufficio), 6 characters.
+                      examples:
+                        - UFABCD
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                    cig:
+                      type: string
+                      description: CIG (codice identificativo gara).
+                      examples:
+                        - ABC1234567
+                    cup:
+                      type: string
+                      description: CUP (codice unico di progetto), 15 characters.
+                      examples:
+                        - A12B34567890123
+                    is_withholding_agent:
+                      description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+                      type: boolean
+                  required:
+                    - type
+                    - name
+                    - tax_code
+                    - office_code
+                    - address
+                  additionalProperties: false
+              description: A customer or other counterparty, discriminated by `type`.
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        date_source:
+          description: "Round-trip marker: a `date` equal to today stays floating; any other date is explicit."
+          type: string
+          enum:
+            - input
+            - today
+        series:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,9}$
+          description: "Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit."
+          examples:
+            - FV
+        lines:
+          minItems: 1
+          maxItems: 500
+          type: array
+          items:
+            type: object
+            properties:
+              description:
+                type: string
+                description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+              quantity:
+                type: string
+                description: Non-negative decimal string with up to 8 decimals.
+                examples:
+                  - "1.00"
+                pattern: ^\d{1,12}(\.\d{1,8})?$
+              unit:
+                type: string
+                description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+              unit_price:
+                type: string
+                description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}(\.\d{1,8})?$
+              discounts:
+                maxItems: 10
+                type: array
+                items:
+                  type: object
+                  properties:
+                    percent:
+                      type: string
+                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                      examples:
+                        - "22.00"
+                      pattern: ^\d{1,3}\.\d{2}$
+                    amount:
+                      type: string
+                      description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}(\.\d{1,8})?$
+                  additionalProperties: false
+                  description: "A discount: `percent` (cascading on the running price) or `amount` per unit. With both, only `amount` counts (Elenco controlli 2.1, 00423)."
+              vat:
+                type: object
+                properties:
+                  rate:
+                    type: string
+                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                    examples:
+                      - "22.00"
+                    pattern: ^\d{1,3}\.\d{2}$
+                  nature:
+                    type: string
+                    enum:
+                      - N1
+                      - N2.1
+                      - N2.2
+                      - N3.1
+                      - N3.2
+                      - N3.3
+                      - N3.4
+                      - N3.5
+                      - N3.6
+                      - N4
+                      - N5
+                      - N6.1
+                      - N6.2
+                      - N6.3
+                      - N6.4
+                      - N6.5
+                      - N6.6
+                      - N6.7
+                      - N6.8
+                      - N6.9
+                      - N7
+                  legal_reference:
+                    type: string
+                    description: "FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead."
+                required:
+                  - rate
+                additionalProperties: false
+              vat_source:
+                description: "Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT."
+                type: string
+                enum:
+                  - input
+                  - default
+                  - regime
+              kind:
+                type: string
+                enum:
+                  - standard
+                  - expense_reimbursement_analytic
+                  - expense_reimbursement_flat
+              traceable_payment:
+                type: boolean
+              period:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                  to:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                required:
+                  - from
+                  - to
+                additionalProperties: false
+              activity_ateco:
+                type: string
+                pattern: ^\d{2}\.\d{2}\.\d{2}$
+              item_code:
+                type: string
+                description: Article code (CodiceValore), at most 35 characters.
+                examples:
+                  - SKU-1042
+            required:
+              - description
+              - unit_price
+            additionalProperties: false
+            description: "An invoice line as a client writes it (canonical input). Amounts are decimal strings; `unit_price` may be negative. The output-only fields (`number`, `amount`, `counts_as_revenue`, `withholding`, `derived`, `derived_by`) and the derived-only kinds are not part of this schema: when a line of an `Invoice` is sent back, `derive()` removes them before validating it. The withholding base is not editable per line: use `overrides.withholding`."
+        overrides:
+          type: object
+          properties:
+            stamp_duty:
+              type: object
+              properties:
+                charge_customer:
+                  type: boolean
+              additionalProperties: false
+            social_security:
+              type: object
+              properties:
+                recharge:
+                  type: boolean
+              additionalProperties: false
+            withholding:
+              maxItems: 4
+              type: array
+              items:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    enum:
+                      - RT01
+                      - RT02
+                      - RT03
+                      - RT04
+                      - RT05
+                      - RT06
+                  rate:
+                    type: string
+                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                    examples:
+                      - "22.00"
+                    pattern: ^\d{1,3}\.\d{2}$
+                  causale:
+                    type: string
+                    enum:
+                      - A
+                      - B
+                      - C
+                      - D
+                      - E
+                      - G
+                      - H
+                      - I
+                      - L
+                      - M
+                      - "N"
+                      - O
+                      - P
+                      - Q
+                      - R
+                      - S
+                      - T
+                      - U
+                      - V
+                      - W
+                      - X
+                      - "Y"
+                      - L1
+                      - M1
+                      - M2
+                      - O1
+                      - V1
+                      - ZO
+                required:
+                  - type
+                  - rate
+                  - causale
+                additionalProperties: false
+          additionalProperties: false
+        expected_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        payment:
+          type: object
+          properties:
+            terms:
+              type: string
+              enum:
+                - TP01
+                - TP02
+                - TP03
+            method:
+              type: string
+              enum:
+                - MP01
+                - MP02
+                - MP03
+                - MP04
+                - MP05
+                - MP06
+                - MP07
+                - MP08
+                - MP09
+                - MP10
+                - MP11
+                - MP12
+                - MP13
+                - MP14
+                - MP15
+                - MP16
+                - MP17
+                - MP18
+                - MP19
+                - MP20
+                - MP21
+                - MP22
+                - MP23
+            due_date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            iban:
+              type: string
+              description: IBAN in electronic format (spaces are removed).
+              examples:
+                - IT60X0542811101000000123456
+          additionalProperties: false
+        notes:
+          maxItems: 20
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - type: object
+                properties:
+                  text:
+                    type: string
+                required:
+                  - text
+                additionalProperties: false
+        related_document:
+          type: object
+          properties:
+            number:
+              type: string
+              pattern: ^[\x20-\x7E]{1,20}$
+            date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            sdi_id:
+              type: string
+              pattern: ^\d{1,18}$
+          required:
+            - number
+            - date
+          additionalProperties: false
+        references:
+          type: object
+          properties:
+            purchase_order:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[\x20-\x7E]{1,20}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                cig:
+                  type: string
+                  description: CIG.
+                  examples:
+                    - ABC1234567
+                cup:
+                  type: string
+                  description: CUP.
+                  examples:
+                    - A12B34567890123
+              required:
+                - id
+              additionalProperties: false
+            contract:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[\x20-\x7E]{1,20}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                cig:
+                  type: string
+                  description: CIG.
+                  examples:
+                    - ABC1234567
+                cup:
+                  type: string
+                  description: CUP.
+                  examples:
+                    - A12B34567890123
+              required:
+                - id
+              additionalProperties: false
+            agreement:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[\x20-\x7E]{1,20}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                cig:
+                  type: string
+                  description: CIG.
+                  examples:
+                    - ABC1234567
+                cup:
+                  type: string
+                  description: CUP.
+                  examples:
+                    - A12B34567890123
+              required:
+                - id
+              additionalProperties: false
+          additionalProperties: false
+        altri_dati_gestionali:
+          maxItems: 50
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                pattern: ^[\x20-\x7E]{1,10}$
+              text:
+                type: string
+                description: "FatturaPA Causale: at most 200 Latin-1 characters after sanitising."
+              number:
+                type: string
+                description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}(\.\d{1,8})?$
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+            required:
+              - type
+            additionalProperties: false
+        client_reference_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        metadata:
+          type: object
+          propertyNames:
+            type: string
+            minLength: 1
+            maxLength: 40
+          additionalProperties:
+            type: string
+            maxLength: 500
+      required:
+        - customer
+        - lines
+      additionalProperties: false
+      description: "An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown."
+      examples:
+        - customer:
+            type: it_business
+            name: Cliente Sintetico S.r.l.
+            vat_number: "12352081991"
+            address:
+              street: Via degli Esempi
+              street_number: "3"
+              postal_code: "20100"
+              city: Milano
+              province: MI
+            delivery:
+              recipient_code: RC00000
+          lines:
+            - description: Consulenza di dicembre
+              unit_price: "1000.00"
+          payment:
+            method: MP05
+            due_date: "2026-12-31"
+    InvoicePatchRequest:
+      type: object
+      propertyNames:
+        type: string
+      additionalProperties: {}
+      description: "A JSON Merge Patch (RFC 7396) of the draft's canonical input: members replace, `null` removes, arrays (`lines`, `notes`) are replaced whole. The full `Invoice` sent back works too: its read-only and output-only members are ignored and its derived lines dropped, so a round trip never duplicates the stamp-duty line."
+      examples:
+        - lines:
+            - description: Consulenza di dicembre
+              unit_price: "1200.00"
+        - date: null
+    InvoicePreviewRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - invoice
+            - credit_note
+            - debit_note
+        document_type:
+          type: string
+          enum:
+            - TD01
+            - TD24
+            - TD04
+            - TD05
+        customer:
+          anyOf:
+            - type: string
+              pattern: ^cus_[0-9A-Za-z]{1,64}$
+            - oneOf:
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: it_business
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    vat_number:
+                      type: string
+                      description: Italian Partita IVA, 11 digits without the IT prefix.
+                      examples:
+                        - "12345678903"
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                      examples:
+                        - XXXBCD85T10H501M
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                    delivery:
+                      default:
+                        none: true
+                      type: object
+                      properties:
+                        recipient_code:
+                          type: string
+                          description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                          examples:
+                            - ABC1234
+                        pec:
+                          type: string
+                          description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                          examples:
+                            - fatture@pec.example.com
+                        none:
+                          type: boolean
+                          const: true
+                      additionalProperties: false
+                      description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+                      oneOf:
+                        - required:
+                            - recipient_code
+                        - required:
+                            - pec
+                        - required:
+                            - none
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+                      type: boolean
+                    is_withholding_agent:
+                      description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+                      type: boolean
+                  required:
+                    - type
+                    - name
+                    - vat_number
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: it_entity
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale of an entity: 11 digits."
+                      examples:
+                        - "12345678903"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                    delivery:
+                      default:
+                        none: true
+                      type: object
+                      properties:
+                        recipient_code:
+                          type: string
+                          description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                          examples:
+                            - ABC1234
+                        pec:
+                          type: string
+                          description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                          examples:
+                            - fatture@pec.example.com
+                        none:
+                          type: boolean
+                          const: true
+                      additionalProperties: false
+                      description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+                      oneOf:
+                        - required:
+                            - recipient_code
+                        - required:
+                            - pec
+                        - required:
+                            - none
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+                      type: boolean
+                    is_withholding_agent:
+                      description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+                      type: boolean
+                  required:
+                    - type
+                    - name
+                    - tax_code
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: it_individual
+                    first_name:
+                      type: string
+                      description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+                    last_name:
+                      type: string
+                      description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale of a natural person: 16 characters."
+                      examples:
+                        - XXXBCD85T10H501M
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      default: true
+                      type: boolean
+                  required:
+                    - type
+                    - first_name
+                    - last_name
+                    - tax_code
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: foreign_business
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    country:
+                      type: string
+                      description: ISO 3166-1 alpha-2 country code other than IT.
+                      examples:
+                        - DE
+                    tax_id:
+                      type: string
+                      description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+                      examples:
+                        - "123456789"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        country:
+                          type: string
+                          description: ISO 3166-1 alpha-2 country code other than IT.
+                          examples:
+                            - DE
+                      required:
+                        - street
+                        - city
+                        - country
+                      additionalProperties: false
+                      description: Address outside Italy.
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+                      type: boolean
+                  required:
+                    - type
+                    - name
+                    - country
+                    - tax_id
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: foreign_individual
+                    first_name:
+                      type: string
+                      description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+                    last_name:
+                      type: string
+                      description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+                    country:
+                      type: string
+                      description: ISO 3166-1 alpha-2 country code other than IT.
+                      examples:
+                        - DE
+                    tax_id:
+                      type: string
+                      description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+                      examples:
+                        - "123456789"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        country:
+                          type: string
+                          description: ISO 3166-1 alpha-2 country code other than IT.
+                          examples:
+                            - DE
+                      required:
+                        - street
+                        - city
+                        - country
+                      additionalProperties: false
+                      description: Address outside Italy.
+                    email:
+                      type: string
+                      description: Email address, 7 to 256 characters.
+                      examples:
+                        - amministrazione@example.com
+                    courtesy_copy:
+                      description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+                      type: boolean
+                  required:
+                    - type
+                    - first_name
+                    - last_name
+                    - country
+                    - address
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    type:
+                      type: string
+                      const: public_administration
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    tax_code:
+                      type: string
+                      description: "Codice fiscale of an entity: 11 digits."
+                      examples:
+                        - "12345678903"
+                    office_code:
+                      type: string
+                      description: IPA office code (codice univoco ufficio), 6 characters.
+                      examples:
+                        - UFABCD
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                    cig:
+                      type: string
+                      description: CIG (codice identificativo gara).
+                      examples:
+                        - ABC1234567
+                    cup:
+                      type: string
+                      description: CUP (codice unico di progetto), 15 characters.
+                      examples:
+                        - A12B34567890123
+                    is_withholding_agent:
+                      description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+                      type: boolean
+                  required:
+                    - type
+                    - name
+                    - tax_code
+                    - office_code
+                    - address
+                  additionalProperties: false
+              description: A customer or other counterparty, discriminated by `type`.
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        date_source:
+          description: "Round-trip marker: a `date` equal to today stays floating; any other date is explicit."
+          type: string
+          enum:
+            - input
+            - today
+        series:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,9}$
+          description: "Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit."
+          examples:
+            - FV
+        lines:
+          minItems: 1
+          maxItems: 500
+          type: array
+          items:
+            type: object
+            properties:
+              description:
+                type: string
+                description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+              quantity:
+                type: string
+                description: Non-negative decimal string with up to 8 decimals.
+                examples:
+                  - "1.00"
+                pattern: ^\d{1,12}(\.\d{1,8})?$
+              unit:
+                type: string
+                description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+              unit_price:
+                type: string
+                description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}(\.\d{1,8})?$
+              discounts:
+                maxItems: 10
+                type: array
+                items:
+                  type: object
+                  properties:
+                    percent:
+                      type: string
+                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                      examples:
+                        - "22.00"
+                      pattern: ^\d{1,3}\.\d{2}$
+                    amount:
+                      type: string
+                      description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}(\.\d{1,8})?$
+                  additionalProperties: false
+                  description: "A discount: `percent` (cascading on the running price) or `amount` per unit. With both, only `amount` counts (Elenco controlli 2.1, 00423)."
+              vat:
+                type: object
+                properties:
+                  rate:
+                    type: string
+                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                    examples:
+                      - "22.00"
+                    pattern: ^\d{1,3}\.\d{2}$
+                  nature:
+                    type: string
+                    enum:
+                      - N1
+                      - N2.1
+                      - N2.2
+                      - N3.1
+                      - N3.2
+                      - N3.3
+                      - N3.4
+                      - N3.5
+                      - N3.6
+                      - N4
+                      - N5
+                      - N6.1
+                      - N6.2
+                      - N6.3
+                      - N6.4
+                      - N6.5
+                      - N6.6
+                      - N6.7
+                      - N6.8
+                      - N6.9
+                      - N7
+                  legal_reference:
+                    type: string
+                    description: "FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead."
+                required:
+                  - rate
+                additionalProperties: false
+              vat_source:
+                description: "Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT."
+                type: string
+                enum:
+                  - input
+                  - default
+                  - regime
+              kind:
+                type: string
+                enum:
+                  - standard
+                  - expense_reimbursement_analytic
+                  - expense_reimbursement_flat
+              traceable_payment:
+                type: boolean
+              period:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                  to:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                required:
+                  - from
+                  - to
+                additionalProperties: false
+              activity_ateco:
+                type: string
+                pattern: ^\d{2}\.\d{2}\.\d{2}$
+              item_code:
+                type: string
+                description: Article code (CodiceValore), at most 35 characters.
+                examples:
+                  - SKU-1042
+            required:
+              - description
+              - unit_price
+            additionalProperties: false
+            description: "An invoice line as a client writes it (canonical input). Amounts are decimal strings; `unit_price` may be negative. The output-only fields (`number`, `amount`, `counts_as_revenue`, `withholding`, `derived`, `derived_by`) and the derived-only kinds are not part of this schema: when a line of an `Invoice` is sent back, `derive()` removes them before validating it. The withholding base is not editable per line: use `overrides.withholding`."
+        overrides:
+          type: object
+          properties:
+            stamp_duty:
+              type: object
+              properties:
+                charge_customer:
+                  type: boolean
+              additionalProperties: false
+            social_security:
+              type: object
+              properties:
+                recharge:
+                  type: boolean
+              additionalProperties: false
+            withholding:
+              maxItems: 4
+              type: array
+              items:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    enum:
+                      - RT01
+                      - RT02
+                      - RT03
+                      - RT04
+                      - RT05
+                      - RT06
+                  rate:
+                    type: string
+                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                    examples:
+                      - "22.00"
+                    pattern: ^\d{1,3}\.\d{2}$
+                  causale:
+                    type: string
+                    enum:
+                      - A
+                      - B
+                      - C
+                      - D
+                      - E
+                      - G
+                      - H
+                      - I
+                      - L
+                      - M
+                      - "N"
+                      - O
+                      - P
+                      - Q
+                      - R
+                      - S
+                      - T
+                      - U
+                      - V
+                      - W
+                      - X
+                      - "Y"
+                      - L1
+                      - M1
+                      - M2
+                      - O1
+                      - V1
+                      - ZO
+                required:
+                  - type
+                  - rate
+                  - causale
+                additionalProperties: false
+          additionalProperties: false
+        expected_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        payment:
+          type: object
+          properties:
+            terms:
+              type: string
+              enum:
+                - TP01
+                - TP02
+                - TP03
+            method:
+              type: string
+              enum:
+                - MP01
+                - MP02
+                - MP03
+                - MP04
+                - MP05
+                - MP06
+                - MP07
+                - MP08
+                - MP09
+                - MP10
+                - MP11
+                - MP12
+                - MP13
+                - MP14
+                - MP15
+                - MP16
+                - MP17
+                - MP18
+                - MP19
+                - MP20
+                - MP21
+                - MP22
+                - MP23
+            due_date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            iban:
+              type: string
+              description: IBAN in electronic format (spaces are removed).
+              examples:
+                - IT60X0542811101000000123456
+          additionalProperties: false
+        notes:
+          maxItems: 20
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - type: object
+                properties:
+                  text:
+                    type: string
+                required:
+                  - text
+                additionalProperties: false
+        related_document:
+          type: object
+          properties:
+            number:
+              type: string
+              pattern: ^[\x20-\x7E]{1,20}$
+            date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            sdi_id:
+              type: string
+              pattern: ^\d{1,18}$
+          required:
+            - number
+            - date
+          additionalProperties: false
+        references:
+          type: object
+          properties:
+            purchase_order:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[\x20-\x7E]{1,20}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                cig:
+                  type: string
+                  description: CIG.
+                  examples:
+                    - ABC1234567
+                cup:
+                  type: string
+                  description: CUP.
+                  examples:
+                    - A12B34567890123
+              required:
+                - id
+              additionalProperties: false
+            contract:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[\x20-\x7E]{1,20}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                cig:
+                  type: string
+                  description: CIG.
+                  examples:
+                    - ABC1234567
+                cup:
+                  type: string
+                  description: CUP.
+                  examples:
+                    - A12B34567890123
+              required:
+                - id
+              additionalProperties: false
+            agreement:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^[\x20-\x7E]{1,20}$
+                date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                cig:
+                  type: string
+                  description: CIG.
+                  examples:
+                    - ABC1234567
+                cup:
+                  type: string
+                  description: CUP.
+                  examples:
+                    - A12B34567890123
+              required:
+                - id
+              additionalProperties: false
+          additionalProperties: false
+        altri_dati_gestionali:
+          maxItems: 50
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                pattern: ^[\x20-\x7E]{1,10}$
+              text:
+                type: string
+                description: "FatturaPA Causale: at most 200 Latin-1 characters after sanitising."
+              number:
+                type: string
+                description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}(\.\d{1,8})?$
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+            required:
+              - type
+            additionalProperties: false
+        client_reference_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        metadata:
+          type: object
+          propertyNames:
+            type: string
+            minLength: 1
+            maxLength: 40
+          additionalProperties:
+            type: string
+            maxLength: 500
+        target_total:
+          description: Solves the unit price of a single-line invoice so that ImportoTotaleDocumento equals this amount ("Calcola dal totale").
+          type: string
+      required:
+        - customer
+        - lines
+      additionalProperties: false
+      description: "An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown. Nothing is stored."
+      examples:
+        - customer:
+            type: it_business
+            name: Cliente Sintetico S.r.l.
+            vat_number: "12352081991"
+            address:
+              street: Via degli Esempi
+              street_number: "3"
+              postal_code: "20100"
+              city: Milano
+              province: MI
+            delivery:
+              recipient_code: RC00000
+          lines:
+            - description: Consulenza di dicembre
+              unit_price: "1000.00"
+          payment:
+            method: MP05
+            due_date: "2026-12-31"
+          target_total: "1000.00"
     ConsentRequest:
       type: object
       properties:
@@ -5940,6 +9740,15 @@ components:
         type: string
         minLength: 1
         maxLength: 255
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: 'The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version.'
+      schema:
+        type: string
+        examples:
+          - '"3"'
     OpenFattureMode:
       name: OpenFatture-Mode
       in: header
@@ -5988,6 +9797,10 @@ components:
           - "true"
     Link:
       description: The next page, as `<…>; rel="next"` (RFC 8288); absent on the last page.
+      schema:
+        type: string
+    ETag:
+      description: The version of the resource (`"<version>"`), for `If-Match`.
       schema:
         type: string
 paths:
@@ -7689,6 +11502,463 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+  /v1/invoices:
+    post:
+      operationId: createInvoice
+      summary: Create a draft invoice
+      tags:
+        - Invoices
+      description: "Creates a draft in the mode of the credential, derived with the company's fiscal profile of that mode (regime defaults, stamp duty, social security, wording: `defaults_applied` says which). Nothing is numbered until `finalize`. The body is the canonical input or an `Invoice` sent back. A derivation error is `422 validation_failed`, each item at the request member; a `client_reference_id` another invoice of the mode holds is `409 duplicate_client_reference`. Credit and debit notes come from the invoice they correct, in a later release. Owners, admins, members and approvers, or keys with `invoices:write`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceCreateRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Crea una bozza di fattura
+      x-openfatture-scopes:
+        - invoices:write
+      responses:
+        "201":
+          description: The draft, with its warnings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            Location:
+              $ref: "#/components/headers/Location"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    get:
+      operationId: listInvoices
+      summary: List invoices
+      tags:
+        - Invoices
+      description: "The invoices of the mode, by date and number, newest first, without their lines. `customer` lists a saved customer's; `client_reference_id` finds the one invoice that has it. Lists are eventually consistent: an invoice written a moment ago may show its previous state for a second. A filtered page may hold fewer than `limit` invoices."
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            enum:
+              - draft
+              - finalized
+              - voided
+          in: query
+          name: status
+          required: false
+        - schema:
+            type: string
+            enum:
+              - invoice
+              - credit_note
+              - debit_note
+          in: query
+          name: type
+          required: false
+        - schema:
+            type: string
+            maxLength: 10
+          in: query
+          name: series
+          required: false
+          description: A numbering series code, such as `FV`.
+        - schema:
+            type: string
+            format: date
+          example: "2026-12-01"
+          in: query
+          name: date_from
+          required: false
+          description: The earliest document date, included.
+        - schema:
+            type: string
+            format: date
+          example: "2026-12-01"
+          in: query
+          name: date_to
+          required: false
+          description: The latest document date, included.
+        - schema:
+            type: string
+            pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: customer
+          required: false
+          description: A saved customer's ID (`cus_…`).
+        - schema:
+            type: string
+            maxLength: 200
+          in: query
+          name: client_reference_id
+          required: false
+          description: "Your own ID: the list holds the invoice that has it, or nothing. Not with `cursor` or `customer`."
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le fatture
+      x-openfatture-scopes:
+        - invoices:read
+      x-openfatture-default-sort: date desc, number desc
+      responses:
+        "200":
+          description: A page of invoices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}:
+    get:
+      operationId: retrieveInvoice
+      summary: Retrieve an invoice
+      tags:
+        - Invoices
+      description: An invoice of the mode of the credential; another mode's or company's is not found. A draft says whether it would derive differently now (`derivation_stale`); the `ETag` is its version, for `If-Match`.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Recupera una fattura
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: The invoice.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    patch:
+      operationId: updateInvoice
+      summary: Update a draft invoice
+      tags:
+        - Invoices
+      description: "Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A patch that changes nothing derived answers the draft as it is."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoicePatchRequest"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/InvoicePatchRequest"
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Modifica una bozza di fattura
+      x-openfatture-scopes:
+        - invoices:write
+      responses:
+        "200":
+          description: The draft, with its warnings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    delete:
+      operationId: deleteInvoice
+      summary: Delete a draft invoice
+      tags:
+        - Invoices
+      description: Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, then send it or void it). Members delete their own drafts only.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elimina una bozza di fattura
+      x-openfatture-scopes:
+        - invoices:write
+      responses:
+        "200":
+          description: The deleted draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedObject"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/preview:
+    post:
+      operationId: previewInvoice
+      summary: Preview an invoice
+      tags:
+        - Invoices
+      description: Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoicePreviewRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Anteprima di una fattura
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: The derived invoice.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoicePreview"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/validate:
+    post:
+      operationId: validateInvoice
+      summary: Validate an invoice
+      tags:
+        - Invoices
+      description: "Derives an invoice with the company's profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceCreateRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Valida una fattura
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: The validation result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceValidation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
 servers:
   - url: https://api.openfatture.com
     description: Hosted OpenFatture
@@ -7701,6 +11971,8 @@ tags:
     description: "The customers of a company, per mode: the party types of FatturaPA (Italian business, entity, private person, foreign business or person, public administration), a unique `client_reference_id`, and a name-ordered list. Company-scoped."
   - name: Products
     description: "A catalogue of line defaults (name, unit price, unit, VAT), per mode. A convenience: invoices copy what they take. Company-scoped."
+  - name: Invoices
+    description: "Invoices of a company, per mode: drafts derived with the company's fiscal profile, `validate` and `preview`, and the lifecycle (finalize, reopen, void) with the XML artifact. Company-scoped."
   - name: Lookups
     description: "Advisory checks against public registries: the EU VIES VAT check. Any credential; no company is needed."
   - name: Meta

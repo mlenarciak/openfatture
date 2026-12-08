@@ -1,0 +1,162 @@
+/**
+ * Invoices (plan §3.3 `Invoice`, §3.8, §4.5 AP1–AP3, AP8; PR-31): the `INV#` item of the mode partition, its GSI1 list
+ * by document date and number (AP2), the materialised `XCI#` index of a saved customer's invoices (AP3), the
+ * `client_reference_id` guard (AP8), and the numbering items PR-25 seeds (`SER#`, `SERCTR#`) with the `NUM#` guard.
+ *
+ * The record keeps the derived invoice (`document`, as `derive()` returned it) beside the lifecycle fields; drafts are
+ * derived again on every write and at finalize, finalized ones never. Handlers build every key here.
+ */
+import { z } from 'zod';
+import { civilDateSchema, type Invoice } from '@openfatture/domain';
+import { when, type Item, type WriteOp } from '@openfatture/storage';
+import type { ListRequest } from './cursor.js';
+import { guards, moveCustomerInvoice, type CustomerInvoiceEntry } from './guards.js';
+import { gsi1, keys, listPartition, partition } from './keys.js';
+import { stampOf, type TenantScope } from './scope.js';
+
+const timestamp = z.iso.datetime();
+const ULID = '[0-9A-HJKMNP-TV-Z]{26}';
+export const INVOICE_ID = new RegExp(`^inv_${ULID}$`);
+export const SERIES_ID = new RegExp(`^ser_${ULID}$`);
+/**
+ * The fiscal status (§3.8). PR-31 issues drafts, finalizes, reopens and voids; PR-35 adds the transmission statuses
+ * (`submitting` … `delivered`), each with its rules here.
+ */
+export const INVOICE_STATUSES = ['draft', 'finalized', 'voided'] as const;
+export type InvoiceStatus = typeof INVOICE_STATUSES[number];
+
+const actorSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('user'), subject: z.string().min(1) }),
+  z.strictObject({ type: z.literal('api_key'), key: z.string().min(1), agent: z.boolean() }),
+  z.strictObject({ type: z.literal('system'), name: z.string().min(1) }),
+]);
+/**
+ * Where a stored default or advisory applies: its position in the derivation's list (`at`, so the representation
+ * keeps the derivation's order) and its pointers. A rule or advisory that repeats on each of 500 lines is stored once,
+ * with 500 occurrences, so the record stays within an item (§4.5).
+ */
+const occurrenceSchema = z.tuple([z.int().min(0), z.string()], z.string().nullable());
+/** A place as the API reads it; stored as the tuple `[at, pointer, invoice_pointer?, fatturapa_path?]` (a 500-line invoice has thousands). */
+export interface Occurrence { readonly at: number; readonly pointer: string; readonly invoice_pointer?: string; readonly fatturapa_path?: string }
+const packOccurrence = ({ at, pointer, invoice_pointer, fatturapa_path }: Occurrence): z.output<typeof occurrenceSchema> =>
+  fatturapa_path !== undefined ? [at, pointer, invoice_pointer ?? null, fatturapa_path] : invoice_pointer !== undefined ? [at, pointer, invoice_pointer] : [at, pointer];
+const unpackOccurrence = ([at, pointer, invoice_pointer, fatturapa_path]: z.output<typeof occurrenceSchema>): Occurrence =>
+  ({ at, pointer, ...(typeof invoice_pointer === 'string' ? { invoice_pointer } : {}), ...(typeof fatturapa_path === 'string' ? { fatturapa_path } : {}) });
+/** The `defaults_applied` entries of one rule and value, without their texts, which `defaultApplied()` rebuilds from the rule ID (§3.4). */
+export const storedDefaultSchema = z.strictObject({
+  occurrences: z.array(occurrenceSchema).min(1), rule: z.string(), value: z.unknown().optional(), uncertainty: z.string().optional(), source_url: z.string().optional(),
+  setting: z.strictObject({ value: z.unknown(), is_default: z.boolean(), verified_by_accountant: z.boolean() }).optional(),
+});
+/** The advisories of one code and message of the last derivation (or of finalize), with the IT/EN message. */
+export const storedWarningSchema = z.strictObject({
+  occurrences: z.array(occurrenceSchema).min(1), code: z.string(), message: z.strictObject({ en: z.string(), it: z.string() }),
+  params: z.record(z.string(), z.unknown()).optional(), source_url: z.string().optional(), sdi_code: z.string().optional(), uncertainty: z.string().optional(),
+});
+/**
+ * Groups entries that differ only in where they apply: `place` gives an entry's occurrence (without `at`), `rest` what
+ * the group shares. Groups keep the order of their first entry; occurrences keep the derivation's index.
+ */
+export function groupOccurrences<T, G extends Record<string, unknown>>(entries: readonly T[], place: (entry: T) => Omit<Occurrence, 'at'>, rest: (entry: T) => G, key: (group: G) => string): Array<G & { occurrences: Array<z.output<typeof occurrenceSchema>> }> {
+  const groups = new Map<string, G & { occurrences: Array<z.output<typeof occurrenceSchema>> }>();
+  entries.forEach((entry, at) => {
+    const shared = rest(entry);
+    const id = key(shared);
+    const group = groups.get(id) ?? groups.set(id, { ...shared, occurrences: [] }).get(id)!;
+    group.occurrences.push(packOccurrence({ at, ...place(entry) }));
+  });
+  return [...groups.values()];
+}
+/** The entries of groups back in the derivation's order. */
+export const ungroup = <G extends { occurrences: ReadonlyArray<z.output<typeof occurrenceSchema>> }>(groups: readonly G[]): Array<{ group: G; occurrence: Occurrence }> =>
+  groups.flatMap(group => group.occurrences.map(packed => ({ group, occurrence: unpackOccurrence(packed) }))).sort((a, b) => a.occurrence.at - b.occurrence.at);
+
+/**
+ * The number an invoice holds (FISC-01, FISC-09): its series (`SER#` ID and code), the calendar year of the counter,
+ * the sequence and the Numero printed from them. Kept when a finalized invoice is reopened; released by `void`, which
+ * restores the counter's `last_date` to what it was before this finalize (`previous_last_date`).
+ */
+export const numberingSchema = z.strictObject({
+  series: z.string().regex(SERIES_ID), series_code: z.string().min(1).max(10), year: z.int().min(2000).max(2999),
+  sequence: z.int().min(1), number: z.string().min(1).max(20), previous_last_date: civilDateSchema.nullable(),
+});
+export type Numbering = z.output<typeof numberingSchema>;
+
+/** FISC-05: the canonical render in `Workspace` (content-addressed; its key never leaves the API). */
+export const canonicalArtifactSchema = z.strictObject({ key: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: z.int().min(1), created: timestamp });
+
+export const invoiceRecordSchema = z.strictObject({
+  object: z.literal('invoice'), id: z.string().regex(INVOICE_ID), livemode: z.boolean(), status: z.enum(INVOICE_STATUSES),
+  /** The derived invoice: written only from `derive()`'s output, so it is not validated again here. */
+  document: z.record(z.string(), z.unknown()),
+  defaults: z.array(storedDefaultSchema), warnings: z.array(storedWarningSchema),
+  numbering: numberingSchema.optional(),
+  artifacts: z.strictObject({ canonical: canonicalArtifactSchema.optional() }).optional(),
+  /** Increases with every write (`ETag`, `If-Match`). */
+  version: z.int().min(1),
+  /** Increases when a finalized invoice is reopened (FISC-09). */
+  revision: z.int().min(1),
+  created_by: actorSchema, created: timestamp, updated: timestamp, finalized_at: timestamp.optional(), voided_at: timestamp.optional(),
+});
+export type InvoiceRecord = z.output<typeof invoiceRecordSchema>;
+/** The derived invoice of a record. */
+export const documentOf = (record: InvoiceRecord) => record.document as unknown as Invoice;
+
+/**
+ * The stored item. AP2's GSI1 sort key is `<date>#<sequence, 12 digits>#<id>` (a draft has sequence 0), so a list in
+ * descending order is by date, then number (API-10).
+ */
+export function invoiceItem(scope: TenantScope, record: InvoiceRecord): Item {
+  const parsed = invoiceRecordSchema.parse(record);
+  const document = documentOf(parsed);
+  return { ...keys.entity(scope, 'INV', parsed.id), tenant: stampOf(scope), ...gsi1(scope, 'INV', [document.date, parsed.numbering?.sequence ?? 0], parsed.id), ...parsed } as Item;
+}
+
+/** AP3: the index entry of an invoice to a saved customer; none for an inline party. */
+function customerEntry(record: InvoiceRecord | undefined): CustomerInvoiceEntry | undefined {
+  if (!record) return undefined;
+  const document = documentOf(record);
+  return typeof document.customer === 'string' ? { customer: document.customer, date: document.date, invoice: record.id } : undefined;
+}
+
+/**
+ * The guard and index operations that move an invoice from `before` to `after` (either absent on a create or a
+ * delete): the `client_reference_id` guard (claimed with a label, so a held one is a 409, and released), and the
+ * `XCI#` entry, moved when the customer or the date changes.
+ */
+export function invoiceIndexOps(scope: TenantScope, before: InvoiceRecord | undefined, after: InvoiceRecord | undefined): { claim?: WriteOp; others: WriteOp[] } {
+  const id = (after ?? before)!.id;
+  const others = moveCustomerInvoice(scope, customerEntry(before), customerEntry(after));
+  const [oldRef, newRef] = [before && documentOf(before).client_reference_id, after && documentOf(after).client_reference_id];
+  if (oldRef === newRef) return { others };
+  if (oldRef !== undefined) others.push({ delete: keys.uniqueReference(scope, 'INV', oldRef), when: when.or(when.itemAbsent, when.eq('owner', id)) });
+  return { ...(newRef !== undefined ? { claim: guards.uniqueReference(scope, 'INV', newRef, id) } : {}), others };
+}
+
+/** The guard of an invoice's `client_reference_id` (AP8), whose `owner` is the invoice. */
+export const invoiceReferenceKey = (scope: TenantScope, reference: string) => keys.uniqueReference(scope, 'INV', reference);
+
+/** AP2: the invoices of the scope by date and number, newest first; `from`/`to` bound the document date. */
+export function invoiceListQuery(scope: TenantScope, range: { from?: string; to?: string } = {}): ListRequest['query'] {
+  const sk = range.from !== undefined || range.to !== undefined ? { between: [range.from ?? '0000-00-00', `${range.to ?? '9999-99-99'}#~`] as const } : undefined;
+  return { index: 'gsi1', pk: listPartition(scope, 'INV'), order: 'desc', ...(sk ? { sk } : {}) };
+}
+/** AP3: a saved customer's index entries, newest first (each names its invoice). */
+export function customerInvoicesQuery(scope: TenantScope, customer: string): ListRequest['query'] {
+  const { sk } = keys.customerInvoice(scope, customer, '2000-01-01', 'inv_00000000000000000000000000');
+  return { pk: partition(scope), sk: { prefix: sk.slice(0, sk.indexOf('#', 4) + 1) }, order: 'desc' };
+}
+
+// Numbering (§4.5 `SER#`, `SERCTR#`, `NUM#`; FISC-01, FISC-09). PR-25 seeds the default series and its counter; PR-37
+// owns the series resource and adds formats, start numbers and more series.
+
+/** A numbering series as PR-25 seeds it (`code`, `default`); PR-37 adds `format` and `start`. */
+export const seriesSchema = z.looseObject({
+  object: z.literal('numbering_series'), id: z.string().regex(SERIES_ID), code: z.string().min(1).max(10), default: z.boolean().optional(),
+  format: z.string().min(1).max(40).optional(), start: z.int().min(1).optional(),
+});
+export type Series = z.output<typeof seriesSchema>;
+/** The series of the scope (a company has a handful): a query of `SER#` in the mode partition. */
+export function seriesListQuery(scope: TenantScope): ListRequest['query'] {
+  const { sk } = keys.entity(scope, 'SER', 'ser_00000000000000000000000000');
+  return { pk: partition(scope), sk: { prefix: sk.slice(0, sk.indexOf('#') + 1) } };
+}
