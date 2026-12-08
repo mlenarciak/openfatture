@@ -887,7 +887,10 @@
       },
       "invoice": {
         "title": "First invoice, in test mode",
-        "body": "You prepare an invoice and see its preview and the file for the Revenue Agency, without sending it for real. The invoice editor arrives with the next update."
+        "body": "You prepare an invoice, see its preview and the file for the Revenue Agency, finalize it and send it to a simulated SdI: nothing really goes out.",
+        "bodySoon": "You prepare an invoice and see its preview and the file for the Revenue Agency, without sending it for real. The invoice editor arrives with the next update.",
+        "list": "Go to invoices",
+        "bodyDone": "You already have a test invoice: you find them all under Invoices."
       }
     },
     "add": "Add another business"
@@ -1178,6 +1181,502 @@
       },
       "accountExisting": "The sandboxes go into your account “{name}”.",
       "nameLocked": "The earlier request may already have created the account with this name: we repeat it as it was, without creating a duplicate."
+    }
+  },
+  "workspace": {
+    "nav": "Sections of your business",
+    "home": "Home",
+    "invoices": "Invoices",
+    "customers": "Customers",
+    "test": {
+      "title": "Test mode",
+      "badge": "Test",
+      "banner": "You are testing: invoices have no tax value and sends go to a simulated SdI (SdI is the Revenue Agency’s Exchange System, which delivers e-invoices). Nothing reaches the Revenue Agency or your customers.",
+      "sandbox": "A test company with made-up data: sends go to a simulated SdI and nothing ever reaches the Italian Revenue Agency.",
+      "tab": "(test)"
+    }
+  },
+  "customers": {
+    "title": "Customers",
+    "lead": "The people and businesses you invoice. Each one needs the details the e-invoice carries and the Italian Revenue Agency checks: the name, the VAT number or tax code, the address and the channel that receives the invoices.",
+    "new": "New customer",
+    "edit": "Edit",
+    "search": "Search by name",
+    "empty": "You have no customers yet: add the first one with “New customer”.",
+    "none": "No customer whose name starts with “{q}”.",
+    "saved": "Customer “{name}” saved.",
+    "form": {
+      "newTitle": "New customer",
+      "editTitle": "Edit {name}",
+      "typeLegend": "Who is the customer?",
+      "create": "Save the customer",
+      "update": "Save the changes",
+      "address": "Address"
+    },
+    "types": {
+      "it_business": {
+        "label": "Business or professional with a VAT number",
+        "description": "An Italian business, company or self-employed professional."
+      },
+      "it_individual": {
+        "label": "Private person",
+        "description": "A person without a VAT number: their tax code (codice fiscale) is needed."
+      },
+      "it_entity": {
+        "label": "Condominium, association or other body",
+        "description": "It has an 11-digit tax code but no VAT number."
+      },
+      "foreign_business": {
+        "label": "Foreign business",
+        "description": "A business based outside Italy."
+      },
+      "foreign_individual": {
+        "label": "Foreign private person",
+        "description": "A person who lives outside Italy."
+      }
+    },
+    "fields": {
+      "name": "Name or company name",
+      "country": "Country",
+      "taxId": "Foreign tax or VAT number",
+      "recipientCode": "Recipient code",
+      "pec": "PEC (certified email)",
+      "email": "Email for the courtesy copy"
+    },
+    "hints": {
+      "vatNumber": "11 digits, without IT in front. You can look up the name in VIES, the EU’s VAT number register.",
+      "taxCode": "Optional for a business: 16 characters for a person, 11 digits for a company.",
+      "taxCodeEntity": "11 digits, as on the tax code certificate.",
+      "country": "Two letters: FR for France, DE for Germany.",
+      "recipientCode": "7 characters: ask the customer, it is usually on their letterhead.",
+      "email": "Optional: we use it to send the customer the courtesy copy, a PDF with no tax value (the real invoice is the XML file)."
+    },
+    "short": {
+      "vat": "VAT no.",
+      "taxCode": "Tax code",
+      "recipientCode": "Recipient code",
+      "pec": "PEC"
+    },
+    "errors": {
+      "type": "Choose the kind of customer.",
+      "vatNumber": "The VAT number is not valid: check the 11 digits.",
+      "taxCode": "The tax code is not valid.",
+      "taxCodePerson": "A person’s tax code has 16 characters: check it.",
+      "taxCodeEntity": "A body’s tax code has 11 digits: check it.",
+      "postalCode": "The postcode (CAP) has 5 digits.",
+      "province": "Write the province code, two letters (RM, MI).",
+      "country": "Write the country as two letters, other than IT.",
+      "delivery": "Choose how the customer receives invoices.",
+      "recipientCode": "The recipient code has 7 letters or digits."
+    },
+    "delivery": {
+      "legend": "How does the customer receive e-invoices?",
+      "recipient_code": "With a recipient code",
+      "recipient_codeHint": "The 7-character code of their invoicing software.",
+      "pec": "By PEC",
+      "pecHint": "The certified email address where they want invoices.",
+      "none": "I don’t know, or they have none",
+      "noneHint": "The invoice still reaches their reserved area on the Revenue Agency’s website.",
+      "why": "SdI, the Revenue Agency’s exchange system, delivers the invoice to the customer’s channel: their recipient code or their PEC. With neither, the invoice uses the code 0000000 and the customer finds it in their reserved area on the Revenue Agency’s website: it is valid all the same.",
+      "test": "In test mode the recipient code RC00000 simulates delivery and MC00000 a non-delivery; with neither a code nor a PEC the simulator answers like SdI, with a non-delivery.",
+      "individual": "A private person finds the invoice in their reserved area on the Revenue Agency’s website, with no recipient code. You must still give them a copy (PDF or paper), unless they waive it.",
+      "foreign": "A foreign customer does not receive the invoice through SdI: email them a copy."
+    },
+    "vies": {
+      "button": "Look up the name in VIES",
+      "valid": "VIES: active VAT number, {name}",
+      "noName": "name not disclosed",
+      "unavailable": "VIES did not answer: enter the details by hand."
+    },
+    "more": "We show the first 50 customers: search by name to find the others."
+  },
+  "invoices": {
+    "loading": "Loading…",
+    "number": "Invoice no. {number}",
+    "page": {
+      "loading": "Invoice",
+      "untitled": "Invoice"
+    },
+    "status": {
+      "draft": "Draft",
+      "finalized": "Finalized",
+      "voided": "Voided",
+      "submitting": "Sending",
+      "submitted": "Received by SdI",
+      "delivered": "Delivered",
+      "not_delivered": "Non-delivery (issued)",
+      "rejected": "Rejected (not issued)",
+      "transmission_failed": "Send failed",
+      "unknown": "Status updated",
+      "deliveredForeign": "Accepted (customer abroad)"
+    },
+    "explain": {
+      "draft": "You can still edit it: it has no number.",
+      "finalized": "It has its number. It must now be sent to SdI: until you send it you can reopen it, but the number cannot be released once you issue later ones.",
+      "voided": "Its number was released: the invoice does not exist for tax purposes.",
+      "submitting": "The invoice is queued or on its way to the Exchange System (SdI) of the Revenue Agency.",
+      "submitted": "SdI has the file and is checking it or delivering it to the customer.",
+      "delivered": "SdI delivered it to the customer: the invoice is issued.",
+      "not_delivered": "Non-delivery: SdI could not deliver it and placed it in the customer’s reserved area on the Revenue Agency’s website. The invoice is issued all the same: tell the customer and, for a private person, also give them a copy (PDF or paper).",
+      "rejected": "Rejected: SdI rejected the file, so the invoice is not issued. Correct it and send it again within 5 days of the rejection notice, preferably with the same number and date (Revenue Agency circular 13/E/2018): OpenFatture sends it that way.",
+      "transmission_failed": "The file did not reach SdI: the invoice is not issued. You can send it again.",
+      "polling": "The page updates by itself.",
+      "test": "This is a test: the outcome comes from the simulator and nothing reached the Revenue Agency or the customer.",
+      "operator": "An OpenFatture operator is checking this send: there is nothing you need to do, and we will write to you if needed.",
+      "unknown": "OpenFatture has a new status for this invoice: reload the page to see it.",
+      "deliveredForeign": "SdI accepted it with the XXXXXXX code for customers abroad: the invoice is issued, but the foreign customer does not receive it through SdI. Send it to them yourself, for example as a PDF.",
+      "offline": "You are offline: the page updates again when you are back online.",
+      "retrying": "We could not update the page: trying again shortly."
+    },
+    "list": {
+      "title": "Invoices",
+      "lead": "Your invoices, newest first. A draft takes its number when you finalize it; a reopened invoice keeps its own.",
+      "new": "New invoice",
+      "draft": "Draft",
+      "more": "The 100 most recent invoices are shown.",
+      "empty": "No invoices yet",
+      "emptyLead": "Create the first one: in test mode you can try everything, from the preview to the simulated send, with no tax effect."
+    },
+    "editor": {
+      "titleNew": "New invoice",
+      "titleDraft": "Draft invoice",
+      "titleNumbered": "Invoice no. {number}, to correct",
+      "formTitle": "Invoice details",
+      "details": "Date and payment",
+      "saved": "Draft saved.",
+      "save": "Save the draft",
+      "toPreview": "Go to the preview",
+      "backToEdit": "Back to the details",
+      "finalize": "Finalize…",
+      "regime": {
+        "label": "The rules OpenFatture applies, from your profile",
+        "rf19": "Flat-rate scheme",
+        "noVat": "No VAT",
+        "stamp": "Automatic stamp duty",
+        "inps": "4% INPS surcharge",
+        "rf01": "Standard scheme: VAT on the invoice",
+        "why": "What do they mean?",
+        "explain": {
+          "rf19": "Flat-rate scheme (regime forfettario): the simplified scheme for VAT numbers with revenue up to €85,000: you pay one substitute tax instead of income tax and IRAP (the regional business tax), and the invoice carries no VAT.",
+          "noVat": "No VAT: in the flat-rate scheme you charge no VAT; the invoice carries the legal wording that says why, and OpenFatture writes it for you.",
+          "stamp": "Automatic stamp duty: above €77.47 an invoice without VAT pays €2 stamp duty; OpenFatture records it in the file and charges it to the customer with a reimbursement line.",
+          "inps": "4% INPS surcharge: if you are enrolled in the INPS separate fund (Gestione separata), you may charge the customer 4% of your fee as a contribution; you chose it in your profile.",
+          "rf01": "Standard scheme: the invoice carries VAT, which you collect from the customer and pay to the State; the rate is your profile's unless you choose another for the line.",
+          "stampAbsorbed": "Automatic stamp duty: above €77.47 an invoice without VAT pays €2 stamp duty; OpenFatture records it in the file and, as you chose in your profile, you bear it."
+        }
+      },
+      "customer": {
+        "label": "Customer",
+        "hint": "Type the name (for a private person, the surname) of a saved customer, or paste a VAT number or tax code to create one.",
+        "searching": "Searching…",
+        "found": {
+          "one": "1 customer found.",
+          "other": "{count} customers found."
+        },
+        "results": "Customers found",
+        "choose": "Choose",
+        "change": "Change customer",
+        "createFrom": "New customer from “{text}”",
+        "pastedVat": "This is a VAT number: create the customer, VIES will suggest the name.",
+        "pastedTaxCode": "This is a person’s tax code: create a private customer.",
+        "edit": "Edit the customer",
+        "pastedEntity": "This looks like the tax code of an entity without a VAT number (it starts with 8 or 9, like a condominium or an association): create the customer as an entity.",
+        "foundMore": {
+          "one": "The first customer found: type more to narrow it down.",
+          "other": "The first {count} customers found: type more to narrow it down."
+        },
+        "saveFirst": "Save the new customer first (or cancel): the invoice needs it."
+      },
+      "lines": "What you invoice",
+      "line": {
+        "legend": "Line {number}",
+        "description": "Description",
+        "descriptionHint": "As the customer will see it: for example “December consulting”.",
+        "quantity": "Quantity",
+        "price": "Unit price (euro)",
+        "priceHint": "For example 1,500.00 or 1500.",
+        "vat": "VAT rate",
+        "vatDefault": "Your profile’s rate",
+        "rate": "{rate}%",
+        "remove": "Remove",
+        "add": "Add a line",
+        "priceRead": "Read as {amount}. If you meant a price with three decimals, write it with a dot (for example 1.125).",
+        "vatAbroad": "For a business abroad in the standard scheme, the VAT depends on the transaction (for example N2.1, a service out of scope in Italy, or N3.2, an intra-EU supply of goods): the web editor does not set it yet, so use the API; a nature already set there stays as it is. The preview says what is missing."
+      },
+      "noVatHint": "In the flat-rate scheme invoices carry no VAT: OpenFatture writes the required wording and, above €77.47, adds the €2 stamp duty. You see them in the preview.",
+      "date": "Invoice date",
+      "dateHint": "Optional: left empty, the invoice takes the date of the day you finalize it.",
+      "dateHeld": "OpenFatture sends it again with the same number and date: the way the Revenue Agency sets out to correct a rejection (circular 13/E/2018).",
+      "payment": {
+        "method": "How you are paid",
+        "methods": {
+          "MP05": "Bank transfer",
+          "MP01": "Cash",
+          "MP02": "Cheque",
+          "MP08": "Payment card"
+        },
+        "none": "Not specified",
+        "hint": "Optional: the invoice shows it in the payment details.",
+        "iban": "The invoice shows your profile’s IBAN: {iban}.",
+        "noIban": "Your profile has no IBAN: the customer will only find it if you write it in the notes.",
+        "due": "Payment due date",
+        "dueNeedsMethod": "Choose how you are paid first: without a payment method the invoice carries no due date.",
+        "ibanDraft": "The invoice carries the IBAN already set in this draft: {iban}."
+      },
+      "notes": "Notes for the customer",
+      "notesHint": "Optional: they go into the e-invoice’s description (causale), the free-text field the customer reads.",
+      "errors": {
+        "customer": "Choose or create the customer.",
+        "description": "Write what you invoice.",
+        "priceEmpty": "Write the price.",
+        "price": {
+          "invalid": "Write an amount such as 1,500.00 or 1500.",
+          "ambiguous": "It is not clear which amount you mean: write it with a point for decimals, such as 1,500.00.",
+          "negative": "The price cannot be negative: for a discount, write a lower price.",
+          "empty": "Write the price."
+        },
+        "quantity": {
+          "invalid": "Write a quantity such as 1 or 2.5.",
+          "ambiguous": "“1,500” could mean 1500 or 1.5: write 1500 without a comma, or 1.5 with a point.",
+          "negative": "The quantity cannot be negative.",
+          "empty": "Write the quantity."
+        }
+      },
+      "leave": "This invoice has unsaved changes: leave anyway? The changes will be lost.",
+      "toFix": "To correct: the SdI error",
+      "changedElsewhere": "This draft was changed elsewhere (another tab, a colleague or the API) after you opened it. Load it again before saving: your unsaved changes here will be lost.",
+      "reload": "Load the updated version",
+      "titleReopened": "Invoice no. {number}, being edited",
+      "toFixTest": "To correct: the simulated error",
+      "apiSettings": "This draft has settings written through the API (document type, series or overrides): the preview and finalize use them as they are; change them through the API.",
+      "dateHeldFailed": "The file had not reached SdI: the invoice keeps its number and date."
+    },
+    "preview": {
+      "title": "Preview",
+      "lead": "The invoice as OpenFatture will write it with the rules of your scheme: what is added automatically is in grey, with the reason.",
+      "incomplete": "Add the customer and at least one line with a description and a price to see the preview.",
+      "loading": "Working out the preview…",
+      "failed": "The invoice cannot be issued like this:",
+      "announce": "Preview updated: amount due {total}.",
+      "unavailable": "We cannot work out the preview right now:"
+    },
+    "checks": {
+      "title": "Checks",
+      "data": "Details:",
+      "dataOk": "customer and lines complete.",
+      "dataMissing": "the customer or a line is missing.",
+      "totals": "Totals:",
+      "totalsOk": "worked out with the stamp duty and the surcharge, where needed.",
+      "totalsError": "to correct, see below.",
+      "pending": "waiting for the details.",
+      "numbering": "Numbering:",
+      "numberingAtFinalize": "the number comes when you finalize.",
+      "format": "SdI format:",
+      "formatOk": "the file passes the checks (FatturaPA {version}).",
+      "formatErrors": {
+        "one": "1 error to correct.",
+        "other": "{count} errors to correct."
+      },
+      "formatPending": "use “Check the file” below."
+    },
+    "document": {
+      "title": "What the invoice says",
+      "customer": "Customer",
+      "date": "Date",
+      "dateToday": "today, {date}: the invoice takes the date of the day you finalize it",
+      "lines": "Lines",
+      "automatic": "added automatically",
+      "why": "Why?",
+      "figures": "{quantity} × {price}",
+      "inps": "INPS surcharge {rate}%",
+      "cassa": "Professional pension fund contribution {rate}%",
+      "base": "base: {base}",
+      "stampCharged": "Stamp duty of {amount} (paid virtually): the invoice is above €77.47 without VAT, so the stamp duty is due. No stamp is needed: the Revenue Agency works it out per quarter and you pay it with an F24 (the tax payment form); if the first quarter’s duty is at most €5,000 you may pay it by 30 September, and if the first and second quarters’ together are at most €5,000, by 30 November. Here it is charged to the customer with the reimbursement line.",
+      "stampAbsorbed": "Stamp duty of {amount} (paid virtually): the invoice is above €77.47 without VAT, so the stamp duty is due. No stamp is needed: the Revenue Agency works it out per quarter and you pay it with an F24 (the tax payment form); if the first quarter’s duty is at most €5,000 you may pay it by 30 September, and if the first and second quarters’ together are at most €5,000, by 30 November. Here you bear it.",
+      "notes": "Wording and notes",
+      "warnings": "Good to know",
+      "technical": "Technical details",
+      "regime": "Tax scheme",
+      "rf19": "RF19, flat-rate scheme",
+      "rf01": "RF01, standard scheme",
+      "type": "Document type",
+      "vatSummary": "VAT summary at {rate}%",
+      "channel": "Recipient code or PEC",
+      "rules": "Rules applied",
+      "sdiBlocked": "This invoice does not go through SdI: a health service to a private person is issued on paper or as a PDF, with the €2 stamp duty (a physical stamp) if due, and its data goes to the Sistema Tessera Sanitaria (the national health-card system). OpenFatture will issue it once the PDF arrives; for now it cannot be finalized.",
+      "stampPaper": "Stamp duty of {amount}: the invoice is above €77.47 without VAT, so the stamp duty is due. The document does not go through SdI: it needs a physical stamp, or the authorisation to pay it virtually (art. 15 DPR 642/1972).",
+      "td01": "TD01, invoice",
+      "nature": {
+        "n21": "N2.1, out of scope: outside Italian VAT (arts. 7 to 7-septies DPR 633/1972)",
+        "n22": "N2.2, out of scope: other cases",
+        "n22rf19": "N2.2, out of scope: other cases (flat-rate scheme)"
+      }
+    },
+    "totals": {
+      "lines": "Lines total",
+      "socialSecurity": "INPS surcharge and contributions",
+      "stampRecharge": "Stamp duty reimbursement",
+      "stamp": "Stamp duty",
+      "vat": "VAT",
+      "noVat": "not charged (flat-rate scheme)",
+      "document": "Document total",
+      "withholding": "Withholding tax",
+      "payable": "To be paid"
+    },
+    "file": {
+      "title": "The file for SdI",
+      "lead": "The e-invoice is an XML file in the FatturaPA format. Check it before you finalize: it is the same check we will run then.",
+      "check": "Check the file",
+      "again": "Check again",
+      "valid": "The file is valid (FatturaPA {version}, SdI rules {rules}).",
+      "invalid": {
+        "one": "The file has 1 error:",
+        "other": "The file has {count} errors:"
+      },
+      "show": "Show the XML file",
+      "testFile": "This is the test file: the number is a placeholder and the first description (causale) says the document has no tax value."
+    },
+    "finalize": {
+      "title": "Finalize the invoice?",
+      "againTitle": "Finalize the corrected invoice?",
+      "lead": "Before it gets its number, here is what happens.",
+      "number": "The invoice takes the next number of your numbering, dated {date}.",
+      "numberToday": "The invoice takes the next number of your numbering, dated today, {date}.",
+      "held": "The invoice keeps number {number} and the date {date}, as the rejected invoice.",
+      "mustSend": "Once finalized, the invoice must be sent: the number cannot be released once you issue later ones.",
+      "test": "Test mode: the number and the send are tests. Nothing reaches the Revenue Agency or the customer, and your real numbering does not change.",
+      "live": "You are in live mode: the invoice will have tax value.",
+      "only": "Finalize without sending",
+      "andSend": "Finalize and send the test",
+      "sendAgain": "Finalize and send the test again",
+      "titleTest": "Finalize the test invoice?",
+      "againTitleTest": "Finalize the corrected test invoice?",
+      "heldNumber": "The invoice keeps the number {number} it already had, dated {date}.",
+      "total": "Document total: {total}, as in the preview. If the total has changed since, no number is taken.",
+      "mismatch": "The total is no longer the one in the preview you saw, so no number was taken. Go back to the preview, check the total and try again.",
+      "heldFailed": "The invoice keeps the number {number} and the date {date}: the file had not reached SdI.",
+      "totalSaved": "Document total: {total}, the saved draft’s. If the computed total differs, no number is taken."
+    },
+    "send": {
+      "title": "Send to the simulated SdI",
+      "againTitle": "Send again",
+      "lead": "This is a test send: the invoice goes to a simulated SdI, not to the Revenue Agency or the customer, and has no tax effect.",
+      "live": "Live sending comes with the activation of live mode.",
+      "button": "Send the test",
+      "againButton": "Send the test again",
+      "outcome": {
+        "legend": "Outcome to simulate",
+        "hint": "Test mode only: choose how the simulator answers, to see each case before you invoice for real.",
+        "auto": {
+          "label": "Like SdI",
+          "description": "Delivered if the customer has a recipient code or a PEC address; accepted if abroad (code XXXXXXX); not delivered with 0000000 and no PEC. As SdI would."
+        },
+        "RC": {
+          "label": "Delivered",
+          "description": "The simulator sends the delivery receipt (RC)."
+        },
+        "MC": {
+          "label": "Non-delivery",
+          "description": "Non-delivery (MC): the invoice stays in the customer’s reserved area and is issued all the same."
+        },
+        "NS": {
+          "label": "Rejected",
+          "description": "Rejection (NS) with error {code}, the customer’s VAT number not found in the tax registry: to try “Correct and resend”."
+        },
+        "TF": {
+          "label": "Send failed",
+          "description": "The file does not reach SdI: to try a new send."
+        }
+      }
+    },
+    "timeline": {
+      "title": "Sending status",
+      "finalized": "Finalized",
+      "toSend": "To send",
+      "queued": "Queued for sending",
+      "in_flight": "Being sent to SdI",
+      "reconciling": "Checking the send (OpenFatture checks whether SdI received the file)",
+      "submitted": "Received by SdI",
+      "outcome": "SdI’s outcome",
+      "delivered": "Delivered to the customer",
+      "not_delivered": "Non-delivery: in the customer’s reserved area",
+      "rejected": "Rejection by SdI",
+      "transmission_failed": "Did not reach SdI",
+      "state": {
+        "done": "done",
+        "current": "in progress",
+        "failed": "failed",
+        "todo": "to do"
+      },
+      "deliveredForeign": "Accepted by SdI: you send it to the customer abroad",
+      "test": {
+        "in_flight": "Sending to the simulated SdI",
+        "submitted": "Received by the simulated SdI",
+        "delivered": "Simulated delivery (RC)",
+        "deliveredForeign": "Simulated acceptance (customer abroad)",
+        "not_delivered": "Simulated non-delivery (MC)",
+        "rejected": "Simulated rejection (NS)",
+        "transmission_failed": "Did not reach the simulated SdI"
+      }
+    },
+    "attempts": {
+      "title": "Send attempts",
+      "number": "Attempt {number} of {total}",
+      "state": {
+        "queued": "queued",
+        "in_flight": "sending",
+        "reconciling": "being checked",
+        "submitted": "received by SdI",
+        "delivered": "delivered",
+        "not_delivered": "non-delivery",
+        "rejected": "rejected",
+        "failed": "failed"
+      },
+      "simulated": "simulated outcome {outcome}",
+      "file": "File",
+      "sdiId": "SdI identifier",
+      "sandbox": "the simulator’s answer"
+    },
+    "fix": {
+      "title": "Correct and resend",
+      "lead": "Read the SdI error below. “Correct and resend” reopens the invoice: you correct it and send it again with the same number and date.",
+      "button": "Correct and resend",
+      "leadTest": "Read the simulated error below. “Correct and resend” reopens the test invoice: you correct it and send it again with the same number and date, as after a real rejection."
+    },
+    "reopen": {
+      "title": "Need a change?",
+      "lead": "Until you send it you can reopen it: it goes back to draft and keeps its number.",
+      "button": "Reopen to edit",
+      "leadFailed": "The file did not reach SdI. If the error is in the content, reopen it, correct it and send it again: it keeps its number and date."
+    },
+    "download": {
+      "button": "Download the XML file",
+      "test": "This is the test file, with no tax value: its first description (causale) says so. Do not upload it to the Revenue Agency’s website or send it to the customer: SdI would treat it as a real invoice.",
+      "live": "Careful: after the first download the invoice can no longer be voided or reopened, except after an SdI rejection.",
+      "failed": "The file link is not valid: try again shortly."
+    },
+    "api": {
+      "summary": "See it as an API call",
+      "lead": "The same request with the OpenFatture API. Replace $OPENFATTURE_API_KEY with a test key of yours: the session’s key is never shown."
+    },
+    "explainTest": {
+      "submitting": "Test: the invoice is queued or on its way to the simulated SdI. Nothing goes to the Revenue Agency or the customer.",
+      "submitted": "Test: the simulated SdI has the file and is checking it. Nothing goes to the Revenue Agency or the customer.",
+      "delivered": "Test: the simulator answered with a delivery receipt (RC). For a real invoice it would mean the customer received it and the invoice is issued; here nothing reached anyone.",
+      "deliveredForeign": "Test: the simulator accepted it with the XXXXXXX code for customers abroad. A real invoice would be issued, but the foreign customer would not receive it through SdI: you would send it yourself. Here nothing reached anyone.",
+      "not_delivered": "Test: the simulator answered with a non-delivery receipt (MC). A real invoice would be issued all the same and the customer would find it in their reserved area; here nothing reached anyone.",
+      "rejected": "Test: the simulator rejected the file (NS), with the error below. A real invoice would not be issued and would have to be corrected and sent again; here you can try “Correct and resend”.",
+      "transmission_failed": "Test: the file did not reach the simulated SdI. A real invoice would not be issued; here you can try a new send.",
+      "finalized": "Test: it has its test number, separate from your real numbering. It must now be sent to the simulated SdI; until you send it you can reopen it."
+    },
+    "statusTest": {
+      "submitting": "Sending to the simulator",
+      "submitted": "Received by the simulator",
+      "delivered": "Simulated delivery",
+      "deliveredForeign": "Simulated acceptance (customer abroad)",
+      "not_delivered": "Simulated non-delivery",
+      "rejected": "Simulated rejection",
+      "transmission_failed": "Simulated send failed"
     }
   }
 }

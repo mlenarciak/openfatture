@@ -13,6 +13,8 @@ served from S3 and CloudFront (`WebDeployment` in the App stack). `npm run dev` 
 | `src/public-entry.tsx` | Landing, sign-in, access-pending and error screens (no workspace code) |
 | `src/app/` | The workspace frame: `shell.tsx` (one sidebar for desktop and the mobile sheet), `workspace.ts` (selected company, shell actions) |
 | `src/features/{overview,documents,clients,payments,connections}/` | One folder per screen, with its dialogs |
+| `src/app/signed-in.tsx`, `src/features/{signup,onboarding}/` | A Cognito session's entry (PR-30): the legal acceptance, onboarding, the company home, and the frame of the `/v1` workspace with its test-mode banner and navigation |
+| `src/features/invoices/` | The `/v1` invoice workspace (PR-40), its own chunk: `/fatture` (list), `/fatture/nuova` and `/fatture/:id` (the editor for a draft, else the invoice with its status timeline, send and "Correggi e reinvia"), `/clienti`. `model.ts` maps the form to the canonical input (a JSON Merge Patch on `PATCH`), `money.tsx` reads `1.500,00` and `1500.00`, `api-snippet.tsx` is "Vedi come API" with a placeholder key |
 | `src/features/legal/` | The legal pages `/privacy`, `/termini`, `/dpa` and `/cookie` (PR-24): a small Markdown reader for the texts in the repository's [`legal/`](../../legal/README.md), which a Vite plugin serves and emits as plain files at `/legal/<version>/<document>.<locale>.md`, outside the JavaScript bundle. `public/status.html` (`/status`) and `public/.well-known/security.txt` are static |
 | `src/components/app-ui.tsx` | Shared workspace pieces: page header, metric card, dialog, form field, empty, loading and error states |
 | `src/components/locale-switch.tsx` | The IT/EN switch on every screen |
@@ -83,7 +85,7 @@ timestamp) is shown in Europe/Rome. Date styles: `dayMonth` (`12 nov`), `long`, 
 ## Feature flags
 
 `flag('name')` reads `features` in `config.json`. Register a flag with its default in `FLAG_DEFAULTS`
-(`src/flags.ts`) before using it: an absent flag means the default, so a new flow stays off until the deployed
+(`src/flags.ts`) before using it: an absent flag means the default (off, except `invoices.editor`, on since PR-40 closes M1), so a new flow stays off until the deployed
 configuration turns it on (plan §8.0). Dotted names read nested objects (`onboarding.pathS` →
 `{"onboarding": {"pathS": true}}`); a value that is not a JSON boolean falls back to the default, with a warning.
 
@@ -92,7 +94,7 @@ configuration turns it on (plan §8.0). Dotted names read nested objects (`onboa
 `npm run openapi:web` generates `src/api/v1-schema.ts` from `openapi/openapi.v1.yaml` (run it after
 `npm run openapi:gen`); CI fails when it is stale (`npm run openapi:web:check`). `v1()` returns an openapi-fetch
 client that sends `OpenFatture-Version`, the page's language as `Accept-Language`, the selected company as
-`OpenFatture-Company` and the session token (`createV1Client` also takes `getMode` for `OpenFatture-Mode`).
+`OpenFatture-Company` and the session token, and `OpenFatture-Mode: test` once the workspace selects the mode (`selectMode`, PR-40).
 `unwrap(call)` returns the data or throws `V1ProblemError` with the RFC 9457 problem; a request that got no answer
 throws one too, with the code `network_error`:
 
@@ -118,8 +120,13 @@ names. `test/tokens.test.ts` computes the WCAG contrast of every text pair in bo
   library label reaches the screen, that every workspace screen reflows at 320 px, and the locale switch (keyboard
   focus, a reload when the other catalogue is gone, remembered choice, route and company kept). The other browser
   specs run with the browser's default language: the app starts in Italian.
+- `tests/browser/invoices.spec.ts` walks the M1 path on a 390 px phone by keyboard (every control used with key presses on the element the test focuses, with real Tab steps checked where the view changes; a customer from a pasted
+  partita IVA with VIES, the preview with the stamp duty and the INPS surcharge, the test file, finalize, a simulated
+  rejection, "Correggi e reinvia" with the same number, attempt 2 delivered, the XML download) and checks the editor,
+  the customer form, the finalize dialog and every invoice status at 1280 px in both languages, with axe, and a rejected invoice, a new invoice and `/clienti` at 390 px in both languages (axe, no sideways scroll). Its `/v1` is
+  mocked in `tests/browser/support/invoices-api.ts`, which derives every draft with the domain engine.
 - `npm run web:budget` (part of `npm run check`) compares two gzip sizes with `bundle-budget.json`, each at most
-  15 KiB above the recorded baseline (PR-30's build; main before PR-16 until PR-30): what one visitor downloads (every JS and CSS file, one catalogue) and the first
+  15 KiB above the recorded baseline (PR-40's build; PR-30's before it; main before PR-16 until PR-30): what one visitor downloads (every JS and CSS file, one catalogue) and the first
   load (the assets `index.html` references and the Italian catalogue). Every file with both catalogues is printed
   but not gated. `npm run web:budget -- --record <ref>` rewrites the baseline from the current build; a PR that does
   so says why.

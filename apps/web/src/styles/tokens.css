@@ -40,6 +40,9 @@
   --sidebar-ring: oklch(.708 0 0);
   --radius: 0;
   --text-accent: var(--primary);
+  /* The test-mode banner (PR-40): a colour no live screen uses. */
+  --test-mode: oklch(.94 .11 95);
+  --test-mode-foreground: oklch(.32 .07 60);
 }
 
 .dark {
@@ -76,6 +79,8 @@
   --sidebar-ring: oklch(.556 0 0);
   --radius: 0;
   --text-accent: var(--chart-1);
+  --test-mode: oklch(.34 .07 80);
+  --test-mode-foreground: oklch(.96 .06 95);
 }
 
 @theme inline {

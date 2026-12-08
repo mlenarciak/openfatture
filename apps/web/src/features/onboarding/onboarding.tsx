@@ -361,7 +361,7 @@ const LABELS: Record<PathFField, MessageKey> = {
 };
 const fieldLabel = (field: PathFField) => LABELS[field];
 
-/** The end of Path F: the profile is complete; the first invoice (in test mode) is the next step (PR-40). */
+/** The end of Path F: the profile is complete; the first invoice, in test mode, is the next step (the editor, PR-40). */
 function Done({ company }: { company?: string }) {
   const { t } = useI18n();
   const editor = flag('invoices.editor');
@@ -371,7 +371,7 @@ function Done({ company }: { company?: string }) {
     <section className="next-step" aria-labelledby="next-step-title">
       <h2 id="next-step-title">{t('onboarding.done.next')}{!editor && <Badge variant="outline" className="choice-badge">{t('onboarding.fork.soon')}</Badge>}</h2>
       <p>{t('onboarding.done.testMode')}</p>
-      {editor ? <Button asChild size="lg"><a href="/documents?new=1">{t('onboarding.done.firstInvoice')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></a></Button> : <p className="field-hint">{t('onboarding.done.editorSoon')}</p>}
+      {editor ? <Button asChild size="lg"><Link to="/fatture/$id" params={{ id: 'nuova' }} onClick={() => { if (company) selectCompany(company); }}>{t('onboarding.done.firstInvoice')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Link></Button> : <p className="field-hint">{t('onboarding.done.editorSoon')}</p>}
     </section>
     <p><Link to="/" onClick={() => { if (company) selectCompany(company); }}>{t('onboarding.done.home')}</Link></p>
   </div>;

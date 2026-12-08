@@ -53,12 +53,15 @@ export function Why({ summary, context, children }: { summary: string; context?:
 }
 
 /** After a refused submit, focus goes to the first wrong control once its error is on screen (UX-11). */
-export function useFocusFirstError() {
-  const form = useRef<HTMLFormElement>(null);
+export function useFocusFirstError<T extends HTMLElement = HTMLFormElement>() {
+  const form = useRef<T>(null);
   const [request, setRequest] = useState(0);
   useEffect(() => {
     if (!request) return;
-    const target = form.current?.querySelector<HTMLElement>('[aria-invalid=true], fieldset:has(.field-error) input:not(:disabled)');
+    // In document order: a control marked invalid, a radio group with its error (not a fieldset of text fields, such
+    // as an invoice line or an address, which holds valid ones too), a block whose button fixes it (a chosen customer,
+    // or the submit of a form still open inside it).
+    const target = form.current?.querySelector<HTMLElement>('[aria-invalid=true], fieldset:has(.field-error) input:is([type=radio],[type=checkbox]):not(:disabled), [data-invalid] > button, [data-invalid] > form button[type=submit]');
     // In a radio group, the chosen option: focusing another one would read "not checked", and Space would change the answer.
     const chosen = target instanceof HTMLInputElement && target.type === 'radio' ? form.current?.querySelector<HTMLElement>(`input[name="${target.name}"]:checked`) : undefined;
     (chosen ?? target)?.focus();

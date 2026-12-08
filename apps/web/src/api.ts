@@ -3,9 +3,17 @@ import { LocalizedError, t, type MessageKey, type MessageParams } from './i18n';
 import { saveBlob } from './lib/download';
 
 let companyId: string | undefined;
+let modeName: 'test' | 'live' | undefined;
 export const selectCompany = (id: string) => { companyId = id; };
 /** The company the workspace has selected (sent as `X-Company-Id` to `/api`, `OpenFatture-Company` to `/v1`). */
 export const selectedCompany = () => companyId;
+/** The mode the workspace acts in (`OpenFatture-Mode` on `/v1`, required on the company's routes): test until live activation (PR-50). */
+export const selectMode = (mode: 'test' | 'live') => { modeName = mode; };
+export const selectedMode = () => modeName;
+/** An editor with unsaved changes (PR-40): sign-out asks first, as leaving the page does. */
+let unsaved = false;
+export const markUnsaved = (value: boolean) => { unsaved = value; };
+export const hasUnsaved = () => unsaved;
 
 /**
  * The stable error codes of the legacy `/api` (apps/api/src/app.ts, auth.ts, store.ts, xml.ts) and of the browser demo,

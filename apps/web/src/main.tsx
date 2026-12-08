@@ -50,9 +50,13 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/clients', component: Clients }),
   createRoute({ getParentRoute: () => rootRoute, path: '/payments', component: Payments }),
   createRoute({ getParentRoute: () => rootRoute, path: '/connections', component: Connections }),
-  // Rendered by EntryShell (sign-up) and SignedIn (onboarding); registered so that they are not unknown routes.
+  // Rendered by EntryShell (sign-up) and SignedIn (onboarding, the invoice workspace); registered so that they are not unknown routes.
   createRoute({ getParentRoute: () => rootRoute, path: '/signup', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/onboarding/$step', component: () => null }),
+  // The invoice workspace (PR-40), rendered by SignedIn.
+  createRoute({ getParentRoute: () => rootRoute, path: '/fatture', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/fatture/$id', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/clienti', component: () => null }),
   // Rendered by EntryShell around the router's outlet; registered so that they are not unknown routes.
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];

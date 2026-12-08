@@ -1,0 +1,142 @@
+/**
+ * What the invoice says, as derived by the API (plan §2.1.4 "Invoice editor", §3.3, API-02): the lines, the lines and
+ * blocks OpenFatture adds (the stamp-duty recharge, the INPS surcharge) greyed with their reason, the totals with the
+ * stamp duty, the wording the regime requires, and the advisories. The editor shows it live (`POST /v1/invoices/preview`),
+ * the invoice page as stored. "Controlla il file" renders and validates the FatturaPA file (`POST /v1/invoices/validate`).
+ */
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { CheckCircle2, CircleDashed, FileCode2, LoaderCircle, XCircle } from 'lucide-react';
+import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
+import { errorMessage, useI18n, type MessageKey } from '@/i18n';
+import { Button } from '@/components/ui/button';
+import { Why } from '@/components/form-fields';
+import { formatAmount, euro } from './money';
+import { keys, type Invoice, type Preview, type Validation } from './model';
+
+type Document = Preview | Invoice;
+/** The VAT natures of a forfettario's invoices (Italy, EU), named in words. */
+const NATURES: Record<string, 'n21' | 'n22'> = { 'N2.1': 'n21', 'N2.2': 'n22' };
+const natureKey = (nature: string, regime: string) => (nature === 'N2.2' && regime === 'RF19' ? 'invoices.document.nature.n22rf19' : `invoices.document.nature.${NATURES[nature]!}` as const);
+const zero = (value: string) => /^-?0+(\.0+)?$/.test(value);
+const partyName = (party: Document['customer_details']) => ('name' in party ? party.name : `${party.first_name} ${party.last_name}`);
+
+/** The reasons the derivation gave for a value (its `defaults_applied` at `pointer`), in the page's language. */
+function Reasons({ document, pointers, context }: { document: Document; pointers: string[]; context: string }) {
+  const { t } = useI18n();
+  const reasons = document.defaults_applied.filter(entry => pointers.some(pointer => entry.pointer === pointer || entry.pointer.startsWith(`${pointer}/`)));
+  if (!reasons.length) return null;
+  return <Why summary={t('invoices.document.why')} context={context}><ul>{reasons.map((entry, index) => <li key={index}>{entry.explanation}</li>)}</ul></Why>;
+}
+
+export function DocumentView({ document }: { document: Document }) {
+  const { t, locale, date } = useI18n();
+  const forfettario = document.tax_regime === 'RF19';
+  const { totals, stamp_duty: stamp } = document;
+  const rate = (value: string) => formatAmount(value, locale, 'quantity');
+  const total = (key: MessageKey, value: string, strong = false) => <><dt>{t(key)}</dt><dd className="money">{strong ? <strong>{euro(value, locale)}</strong> : euro(value, locale)}</dd></>;
+  return <div className="invoice-document">
+    <dl className="document-head">
+      <dt>{t('invoices.document.customer')}</dt><dd>{partyName(document.customer_details)}</dd>
+      <dt>{t('invoices.document.date')}</dt><dd>{document.date_source === 'today' ? t('invoices.document.dateToday', { date: date(document.date, 'long') }) : date(document.date, 'long')}</dd>
+    </dl>
+    <h3>{t('invoices.document.lines')}</h3>
+    <ul className="document-lines">
+      {document.lines.map((line, index) => <li key={index} data-derived={line.derived || undefined}>
+        <span className="line-description"><span lang={line.derived ? 'it' : undefined}>{line.description}</span>{line.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</span>
+        <span className="line-figures">{t('invoices.document.figures', { quantity: rate(line.quantity ?? '1'), price: euro(line.unit_price.replace(/(\.\d\d)0+$/, '$1'), locale) })}</span>
+        <strong className="money">{euro(line.amount, locale)}</strong>
+        {line.derived && <Reasons document={document} pointers={[`/lines/${index}`, '/stamp_duty']} context={line.description} />}
+      </li>)}
+      {document.social_security.map((block, index) => <li key={`cassa-${index}`} data-derived>
+        <span className="line-description">{t(block.type === 'TC22' ? 'invoices.document.inps' : 'invoices.document.cassa', { rate: rate(block.rate) })}<em className="derived-tag">{t('invoices.document.automatic')}</em></span>
+        <span className="line-figures">{t('invoices.document.base', { base: euro(block.base, locale) })}</span>
+        <strong className="money">{euro(block.amount, locale)}</strong>
+        <Reasons document={document} pointers={[`/social_security/${index}`]} context={t(block.type === 'TC22' ? 'invoices.document.inps' : 'invoices.document.cassa', { rate: rate(block.rate) })} />
+      </li>)}
+    </ul>
+    <dl className="document-totals">
+      {total('invoices.totals.lines', totals.lines)}
+      {!zero(totals.social_security) && total('invoices.totals.socialSecurity', totals.social_security)}
+      {!zero(totals.stamp_duty_recharge) && total('invoices.totals.stampRecharge', totals.stamp_duty_recharge)}
+      {forfettario ? <><dt>{t('invoices.totals.vat')}</dt><dd>{t('invoices.totals.noVat')}</dd></> : total('invoices.totals.vat', totals.vat)}
+      {total('invoices.totals.document', totals.document_total)}
+      {!zero(totals.withholding) && total('invoices.totals.withholding', `-${totals.withholding}`)}
+      {total('invoices.totals.payable', totals.amount_payable, true)}
+    </dl>
+    {document.sdi_blocked && <p className="form-failure">{t('invoices.document.sdiBlocked')}</p>}
+    {stamp.applies && <div className="document-note"><p>{t(!stamp.virtual ? 'invoices.document.stampPaper' : stamp.charged_to_customer ? 'invoices.document.stampCharged' : 'invoices.document.stampAbsorbed', { amount: euro(stamp.amount, locale) })}</p><Reasons document={document} pointers={['/stamp_duty']} context={t('invoices.totals.stamp')} /></div>}
+    {document.notes.length > 0 && <><h3>{t('invoices.document.notes')}</h3><ul className="document-notes">{document.notes.map((note, index) => <li key={index} data-derived={note.derived || undefined}><span lang={note.derived ? 'it' : undefined}>{note.text}</span>{note.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</li>)}</ul></>}
+    {document.warnings.length > 0 && <div className="document-warnings"><h3>{t('invoices.document.warnings')}</h3><ul>{document.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}</ul></div>}
+    <Why summary={t('invoices.document.technical')}>
+      <dl className="technical">
+        <dt>{t('invoices.document.regime')}</dt><dd>{t(forfettario ? 'invoices.document.rf19' : 'invoices.document.rf01')}</dd>
+        <dt>{t('invoices.document.type')}</dt><dd>{document.document_type === 'TD01' ? t('invoices.document.td01') : document.document_type}</dd>
+        {document.vat_summary.map((row, index) => <Fragment key={index}><dt>{t('invoices.document.vatSummary', { rate: rate(row.rate) })}</dt><dd>{[row.nature && (NATURES[row.nature] ? t(natureKey(row.nature, document.tax_regime)) : row.nature), row.legal_reference].filter(Boolean).join(' · ') || euro(row.vat_amount, locale)}</dd></Fragment>)}
+        <dt>{t('invoices.document.channel')}</dt><dd>{document.delivery.pec ?? document.delivery.recipient_code}</dd>
+        <dt>{t('invoices.document.rules')}</dt><dd>{document.rules_version}</dd>
+      </dl>
+    </Why>
+  </div>;
+}
+
+/** The form's body, `delay` ms after it last changed: the preview follows typing without a request per key. */
+function useSettled<T>(value: T, delay = 400): T {
+  const [settled, setSettled] = useState(value);
+  const key = JSON.stringify(value);
+  useEffect(() => { const timer = setTimeout(() => setSettled(value), delay); return () => clearTimeout(timer); }, [key]);
+  return settled;
+}
+
+/** The live preview of the form, with the editor's checks (customer, totals, numbering, SdI format). */
+export function LivePreview({ company, body, ready, validation, onPreview }: { company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview) => void }) {
+  const i18n = useI18n();
+  const { t, locale } = i18n;
+  const settled = useSettled(body);
+  const preview = useQuery({
+    queryKey: keys.preview(company, JSON.stringify(settled)), enabled: ready, retry: false, placeholderData: previous => previous,
+    queryFn: () => unwrap(v1().POST('/v1/invoices/preview', { body: settled as never })),
+  });
+  const shown = ready && !preview.error ? preview.data : undefined;
+  useEffect(() => { onPreview(shown); }, [shown, onPreview]);
+  // Said once per change of the amount due (or of its failure), not at every pause in typing.
+  const said = useRef('');
+  const settledText = preview.isFetching || !ready ? undefined : shown ? t('invoices.preview.announce', { total: euro(shown.totals.amount_payable, locale) }) : preview.error ? t('invoices.preview.failed') : undefined;
+  if (settledText !== undefined && settledText !== said.current) said.current = settledText;
+  const check = (ok: boolean | undefined, label: MessageKey, text: string) => <li data-ok={ok === undefined ? undefined : ok}>{ok === undefined ? <CircleDashed size={16} aria-hidden="true" /> : ok ? <CheckCircle2 size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />}<span><strong>{t(label)}</strong> {text}</span></li>;
+  return <div className="live-preview" aria-busy={preview.isFetching || undefined}>
+    <ul className="checks" aria-label={t('invoices.checks.title')}>
+      {check(ready ? true : false, 'invoices.checks.data', t(ready ? 'invoices.checks.dataOk' : 'invoices.checks.dataMissing'))}
+      {check(preview.data ? true : preview.error ? false : undefined, 'invoices.checks.totals', t(preview.data ? 'invoices.checks.totalsOk' : preview.error ? 'invoices.checks.totalsError' : 'invoices.checks.pending'))}
+      {check(undefined, 'invoices.checks.numbering', t('invoices.checks.numberingAtFinalize'))}
+      {check(validation ? validation.valid : undefined, 'invoices.checks.format', validation ? validation.valid ? t('invoices.checks.formatOk', { version: validation.xsd_version ?? '' }) : t('invoices.checks.formatErrors', { count: validation.errors.length }) : t('invoices.checks.formatPending'))}
+    </ul>
+    {!ready ? <p className="field-hint">{t('invoices.preview.incomplete')}</p>
+      : preview.error ? <div className="form-failure"><p>{t(preview.error instanceof V1ProblemError && preview.error.status === 422 ? 'invoices.preview.failed' : 'invoices.preview.unavailable')}</p><ul>{((preview.error instanceof V1ProblemError ? preview.error.problem.errors : undefined) ?? [{ detail: errorMessage(preview.error, i18n) }]).map((item, index) => <li key={index}>{item.detail}</li>)}</ul></div>
+        : preview.data ? <DocumentView document={preview.data} /> : <p className="signed-in-status"><LoaderCircle className="spin" aria-hidden="true" /> {t('invoices.preview.loading')}</p>}
+    {/* One polite announcement once the preview settles: the amount due, or that it cannot be computed. */}
+    <p role="status" className="sr-only">{said.current}</p>
+  </div>;
+}
+
+/**
+ * The FatturaPA file of the stored draft, rendered and checked as finalize would (with a placeholder number). In test
+ * mode the API returns the test file, whose first Causale marks it as a test.
+ */
+export function FileCheck({ body, onChecked }: { body: unknown; onChecked: (validation: Validation) => void }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const validate = useMutation({ mutationFn: () => unwrap(v1().POST('/v1/invoices/validate', { body: body as never })), onSuccess: onChecked });
+  const result = validate.data;
+  return <section className="file-check" aria-labelledby="file-check-title">
+    <h3 id="file-check-title"><FileCode2 size={16} aria-hidden="true" /> {t('invoices.file.title')}</h3>
+    <p className="field-hint">{t('invoices.file.lead')}</p>
+    <Button type="button" variant="outline" onClick={() => validate.mutate()} disabled={validate.isPending}>{validate.isPending && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{t(result ? 'invoices.file.again' : 'invoices.file.check')}</Button>
+    <div role="status">
+      {validate.error && <p className="form-failure">{errorMessage(validate.error, i18n)}</p>}
+      {result && (result.valid ? <p className="file-ok"><CheckCircle2 size={16} aria-hidden="true" /> {t('invoices.file.valid', { version: result.xsd_version ?? '', rules: result.rule_set ?? '' })}</p>
+        : <div className="form-failure"><p>{t('invoices.file.invalid', { count: result.errors.length })}</p><ul>{result.errors.map((error, index) => <li key={index}>{error.sdi_code ? `${error.sdi_code}: ` : ''}{error.detail}</li>)}</ul></div>)}
+    </div>
+    {result?.xml && <details className="xml-preview"><summary>{t('invoices.file.show')}</summary><p className="field-hint">{t('invoices.file.testFile')}</p><pre tabIndex={0} role="region" aria-label={t('invoices.file.title')}><code>{result.xml}</code></pre></details>}
+  </section>;
+}

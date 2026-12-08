@@ -136,7 +136,8 @@ test('an invited forfettario signs up, confirms the email, accepts the texts and
   await accessible(page, 'Path F done');
   await page.getByRole('link', { name: 'Vai alla tua attività' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Mario Xx' })).toBeVisible();
-  await expect(page.getByText('Modalità test', { exact: true })).toBeVisible();
+  await expect(page.locator('.company-heading').getByText('Modalità test', { exact: true })).toBeVisible();
+  await expect(page.locator('.test-banner'), 'the test-mode banner of the workspace (PR-40)').toContainText('Niente arriva all’Agenzia delle Entrate');
   await accessible(page, 'company home');
   expect(errors).toEqual([]);
 });

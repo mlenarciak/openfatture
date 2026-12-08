@@ -887,7 +887,10 @@
       },
       "invoice": {
         "title": "Prima fattura, in modalità test",
-        "body": "Prepari una fattura, ne vedi l’anteprima e il file per l’Agenzia delle Entrate, senza inviarla davvero. L’editor delle fatture arriva con il prossimo aggiornamento."
+        "body": "Prepari una fattura, ne vedi l’anteprima e il file per l’Agenzia delle Entrate, la finalizzi e la invii a un SdI simulato: niente arriva davvero.",
+        "bodySoon": "Prepari una fattura, ne vedi l’anteprima e il file per l’Agenzia delle Entrate, senza inviarla davvero. L’editor delle fatture arriva con il prossimo aggiornamento.",
+        "list": "Vai alle fatture",
+        "bodyDone": "Hai già una fattura di prova: le trovi tutte in Fatture."
       }
     },
     "add": "Aggiungi un’altra attività"
@@ -1178,6 +1181,502 @@
       },
       "accountExisting": "Le sandbox vanno nel tuo account «{name}».",
       "nameLocked": "La richiesta precedente potrebbe aver già creato l’account con questo nome: la ripetiamo così, senza creare un doppione."
+    }
+  },
+  "workspace": {
+    "nav": "Sezioni della tua attività",
+    "home": "Inizio",
+    "invoices": "Fatture",
+    "customers": "Clienti",
+    "test": {
+      "title": "Modalità test",
+      "badge": "Test",
+      "banner": "Stai facendo delle prove: le fatture non hanno valore fiscale e gli invii vanno a un SdI simulato (lo SdI è il Sistema di Interscambio dell’Agenzia delle Entrate, che consegna le fatture elettroniche). Niente arriva all’Agenzia delle Entrate né ai tuoi clienti.",
+      "sandbox": "Azienda di prova con dati inventati: gli invii vanno a un SdI simulato e niente arriva mai all’Agenzia delle Entrate.",
+      "tab": "(prova)"
+    }
+  },
+  "customers": {
+    "title": "Clienti",
+    "lead": "Le persone e le aziende a cui fatturi. Per ognuno servono i dati che la fattura elettronica riporta e che l’Agenzia delle Entrate controlla: il nome, la partita IVA o il codice fiscale, l’indirizzo e il canale con cui riceve le fatture.",
+    "new": "Nuovo cliente",
+    "edit": "Modifica",
+    "search": "Cerca per nome",
+    "empty": "Non hai ancora clienti: aggiungi il primo con «Nuovo cliente».",
+    "none": "Nessun cliente il cui nome inizia con «{q}».",
+    "saved": "Cliente «{name}» salvato.",
+    "form": {
+      "newTitle": "Nuovo cliente",
+      "editTitle": "Modifica {name}",
+      "typeLegend": "Chi è il cliente?",
+      "create": "Salva il cliente",
+      "update": "Salva le modifiche",
+      "address": "Indirizzo"
+    },
+    "types": {
+      "it_business": {
+        "label": "Azienda o professionista con partita IVA",
+        "description": "Un’impresa, una società o un libero professionista italiano."
+      },
+      "it_individual": {
+        "label": "Privato",
+        "description": "Una persona senza partita IVA: serve il suo codice fiscale."
+      },
+      "it_entity": {
+        "label": "Condominio, associazione o altro ente",
+        "description": "Ha un codice fiscale di 11 cifre ma non la partita IVA."
+      },
+      "foreign_business": {
+        "label": "Azienda estera",
+        "description": "Un’impresa con sede fuori dall’Italia."
+      },
+      "foreign_individual": {
+        "label": "Privato estero",
+        "description": "Una persona che vive fuori dall’Italia."
+      }
+    },
+    "fields": {
+      "name": "Nome o ragione sociale",
+      "country": "Paese",
+      "taxId": "Codice fiscale o partita IVA estera",
+      "recipientCode": "Codice destinatario",
+      "pec": "PEC",
+      "email": "Email per la copia di cortesia"
+    },
+    "hints": {
+      "vatNumber": "11 cifre, senza IT davanti. Puoi cercare il nome in VIES, l’archivio europeo delle partite IVA.",
+      "taxCode": "Facoltativo per un’azienda: 16 caratteri per una persona, 11 cifre per una società.",
+      "taxCodeEntity": "11 cifre, come sul certificato di attribuzione del codice fiscale.",
+      "country": "Due lettere: FR per la Francia, DE per la Germania.",
+      "recipientCode": "7 caratteri: chiedilo al cliente, di solito è sulla sua carta intestata.",
+      "email": "Facoltativa: la usiamo per mandare al cliente la copia di cortesia, un PDF senza valore fiscale (la fattura vera è il file XML)."
+    },
+    "short": {
+      "vat": "P.IVA",
+      "taxCode": "CF",
+      "recipientCode": "Codice destinatario",
+      "pec": "PEC"
+    },
+    "errors": {
+      "type": "Scegli il tipo di cliente.",
+      "vatNumber": "La partita IVA non è valida: controlla le 11 cifre.",
+      "taxCode": "Il codice fiscale non è valido.",
+      "taxCodePerson": "Il codice fiscale di una persona ha 16 caratteri: controllalo.",
+      "taxCodeEntity": "Il codice fiscale di un ente ha 11 cifre: controllalo.",
+      "postalCode": "Il CAP ha 5 cifre.",
+      "province": "Scrivi la sigla della provincia, due lettere (RM, MI).",
+      "country": "Scrivi il paese con due lettere, diverso da IT.",
+      "delivery": "Scegli come il cliente riceve le fatture.",
+      "recipientCode": "Il codice destinatario ha 7 lettere o cifre."
+    },
+    "delivery": {
+      "legend": "Come riceve le fatture elettroniche?",
+      "recipient_code": "Con un codice destinatario",
+      "recipient_codeHint": "Il codice di 7 caratteri del suo programma di fatturazione.",
+      "pec": "Con la PEC",
+      "pecHint": "L’indirizzo di posta elettronica certificata dove vuole le fatture.",
+      "none": "Non lo so, o non ne ha",
+      "noneHint": "La fattura arriva comunque nella sua area riservata del sito dell’Agenzia delle Entrate.",
+      "why": "Lo SdI, il Sistema di Interscambio dell’Agenzia delle Entrate, consegna la fattura al canale del cliente: il suo codice destinatario o la sua PEC. Se non indichi nessuno dei due, la fattura usa il codice 0000000 e il cliente la trova nella sua area riservata del sito dell’Agenzia delle Entrate: è valida lo stesso.",
+      "test": "In modalità test il codice destinatario RC00000 simula la consegna e MC00000 la mancata consegna; senza codice né PEC il simulatore risponde come lo SdI, con una mancata consegna.",
+      "individual": "Un privato trova la fattura nella sua area riservata del sito dell’Agenzia delle Entrate, senza codice destinatario. Devi però dargli anche una copia (PDF o carta), salvo che vi rinunci.",
+      "foreign": "Un cliente estero non riceve la fattura dallo SdI: mandagli una copia per email."
+    },
+    "vies": {
+      "button": "Cerca il nome in VIES",
+      "valid": "VIES: partita IVA attiva, {name}",
+      "noName": "nome non comunicato",
+      "unavailable": "VIES non ha risposto: inserisci i dati a mano."
+    },
+    "more": "Mostriamo i primi 50 clienti: cerca per nome per trovare gli altri."
+  },
+  "invoices": {
+    "loading": "Caricamento…",
+    "number": "Fattura n. {number}",
+    "page": {
+      "loading": "Fattura",
+      "untitled": "Fattura"
+    },
+    "status": {
+      "draft": "Bozza",
+      "finalized": "Finalizzata",
+      "voided": "Annullata",
+      "submitting": "In invio",
+      "submitted": "Ricevuta dallo SdI",
+      "delivered": "Consegnata",
+      "not_delivered": "Mancata consegna (emessa)",
+      "rejected": "Scartata (non emessa)",
+      "transmission_failed": "Invio non riuscito",
+      "unknown": "Stato aggiornato",
+      "deliveredForeign": "Accettata (cliente estero)"
+    },
+    "explain": {
+      "draft": "Puoi ancora modificarla: non ha un numero.",
+      "finalized": "Ha il suo numero. Ora va inviata allo SdI: finché non la invii puoi riaprirla, ma il numero non si può liberare se dopo ne emetti altre.",
+      "voided": "Il suo numero è stato liberato: la fattura non esiste ai fini fiscali.",
+      "submitting": "La fattura è in coda o in viaggio verso lo SdI, il Sistema di Interscambio dell’Agenzia delle Entrate.",
+      "submitted": "Lo SdI ha il file e lo sta controllando o consegnando al cliente.",
+      "delivered": "Lo SdI l’ha consegnata al cliente: la fattura è emessa.",
+      "not_delivered": "Mancata consegna: lo SdI non è riuscito a consegnarla e l’ha messa nell’area riservata del cliente sul sito dell’Agenzia delle Entrate. La fattura è comunque emessa: avvisa il cliente e, se è un privato, dagli anche una copia (PDF o carta).",
+      "rejected": "Scarto: lo SdI ha scartato il file, quindi la fattura non è emessa. Correggila e inviala di nuovo entro 5 giorni dalla notifica di scarto, di preferenza con lo stesso numero e la stessa data (Circolare AdE 13/E/2018): OpenFatture la reinvia così.",
+      "transmission_failed": "Il file non è arrivato allo SdI: la fattura non è emessa. Puoi inviarla di nuovo.",
+      "polling": "La pagina si aggiorna da sola.",
+      "test": "È una prova: l’esito viene dal simulatore e niente è arrivato all’Agenzia delle Entrate né al cliente.",
+      "operator": "Un operatore di OpenFatture sta verificando questo invio: non serve fare nulla, ti scriveremo se serve.",
+      "unknown": "OpenFatture ha uno stato nuovo per questa fattura: ricarica la pagina per vederlo.",
+      "deliveredForeign": "Lo SdI l’ha accettata con il codice XXXXXXX dei clienti esteri: la fattura è emessa, ma il cliente estero non la riceve dallo SdI. Mandagliela tu, ad esempio in PDF.",
+      "offline": "Sei offline: la pagina si aggiorna di nuovo quando torni in linea.",
+      "retrying": "Non siamo riusciti ad aggiornare la pagina: riproviamo tra poco."
+    },
+    "list": {
+      "title": "Fatture",
+      "lead": "Le tue fatture, dalla più recente. Una bozza prende il numero quando la finalizzi; una fattura riaperta tiene il suo.",
+      "new": "Nuova fattura",
+      "draft": "Bozza",
+      "more": "Sono mostrate le 100 fatture più recenti.",
+      "empty": "Nessuna fattura, per ora",
+      "emptyLead": "Crea la prima: in modalità test puoi provare tutto, dall’anteprima all’invio simulato, senza effetti fiscali."
+    },
+    "editor": {
+      "titleNew": "Nuova fattura",
+      "titleDraft": "Bozza di fattura",
+      "titleNumbered": "Fattura n. {number}, da correggere",
+      "formTitle": "Dati della fattura",
+      "details": "Data e pagamento",
+      "saved": "Bozza salvata.",
+      "save": "Salva la bozza",
+      "toPreview": "Vai all’anteprima",
+      "backToEdit": "Torna ai dati",
+      "finalize": "Finalizza…",
+      "regime": {
+        "label": "Le regole che OpenFatture applica, dal tuo profilo",
+        "rf19": "Regime forfettario",
+        "noVat": "Senza IVA",
+        "stamp": "Bollo automatico",
+        "inps": "Rivalsa INPS 4%",
+        "rf01": "Regime ordinario: IVA in fattura",
+        "why": "Cosa vogliono dire?",
+        "explain": {
+          "rf19": "Regime forfettario: il regime agevolato per partite IVA con ricavi fino a 85.000 euro: paghi un’imposta sostitutiva al posto di IRPEF e IRAP, e in fattura non c’è IVA.",
+          "noVat": "Senza IVA: nel forfettario non addebiti l’IVA; la fattura riporta la frase di legge che lo spiega, e OpenFatture la scrive per te.",
+          "stamp": "Bollo automatico: sopra 77,47 euro una fattura senza IVA paga l’imposta di bollo di 2 euro; OpenFatture la indica nel file e la addebita al cliente con una riga di rimborso.",
+          "inps": "Rivalsa INPS 4%: se sei iscritto alla Gestione separata INPS, puoi addebitare al cliente il 4% del compenso come contributo; lo hai scelto nel tuo profilo.",
+          "rf01": "Regime ordinario: la fattura porta l’IVA, che incassi dal cliente e versi allo Stato; l’aliquota è quella del tuo profilo, se non ne scegli un’altra per la riga.",
+          "stampAbsorbed": "Bollo automatico: sopra 77,47 euro una fattura senza IVA paga l’imposta di bollo di 2 euro; OpenFatture la indica nel file e, come hai scelto nel profilo, resta a tuo carico."
+        }
+      },
+      "customer": {
+        "label": "Cliente",
+        "hint": "Scrivi il nome o la ragione sociale (per un privato, il cognome) di un cliente salvato, oppure incolla una partita IVA o un codice fiscale per crearne uno.",
+        "searching": "Ricerca in corso…",
+        "found": {
+          "one": "1 cliente trovato.",
+          "other": "{count} clienti trovati."
+        },
+        "results": "Clienti trovati",
+        "choose": "Scegli",
+        "change": "Cambia cliente",
+        "createFrom": "Nuovo cliente da «{text}»",
+        "pastedVat": "È una partita IVA: crea il cliente, VIES suggerirà il nome.",
+        "pastedTaxCode": "È il codice fiscale di una persona: crea un cliente privato.",
+        "edit": "Modifica il cliente",
+        "pastedEntity": "Sembra il codice fiscale di un ente senza partita IVA (inizia con 8 o 9, come un condominio o un’associazione): crea il cliente come ente.",
+        "foundMore": {
+          "one": "Il primo cliente trovato: scrivi di più per restringere.",
+          "other": "I primi {count} clienti trovati: scrivi di più per restringere."
+        },
+        "saveFirst": "Salva prima il nuovo cliente (o annulla): la fattura ne ha bisogno."
+      },
+      "lines": "Cosa fatturi",
+      "line": {
+        "legend": "Riga {number}",
+        "description": "Descrizione",
+        "descriptionHint": "Come apparirà al cliente: per esempio «Consulenza di dicembre».",
+        "quantity": "Quantità",
+        "price": "Prezzo unitario (euro)",
+        "priceHint": "Per esempio 1.500,00 oppure 1500.",
+        "vat": "Aliquota IVA",
+        "vatDefault": "Quella del tuo profilo",
+        "rate": "{rate}%",
+        "remove": "Rimuovi",
+        "add": "Aggiungi una riga",
+        "priceRead": "Letto come {amount}. Se intendevi un prezzo con tre decimali, scrivilo con la virgola (ad esempio 1,125).",
+        "vatAbroad": "Per un’azienda estera in regime ordinario l’IVA dipende dall’operazione (ad esempio N2.1, servizio non soggetto in Italia, o N3.2, cessione intracomunitaria): l’editor web non la imposta ancora, usa l’API; una natura già impostata lì resta com’è. L’anteprima dice cosa manca."
+      },
+      "noVatHint": "Nel regime forfettario le fatture non hanno IVA: OpenFatture scrive la frase obbligatoria e, sopra 77,47 euro, aggiunge il bollo da 2 euro. Le vedi nell’anteprima.",
+      "date": "Data della fattura",
+      "dateHint": "Facoltativa: se la lasci vuota, la fattura avrà la data del giorno in cui la finalizzi.",
+      "dateHeld": "OpenFatture la reinvia con lo stesso numero e la stessa data: è la via che l’Agenzia delle Entrate indica per correggere uno scarto (Circolare 13/E/2018).",
+      "payment": {
+        "method": "Come ti pagano",
+        "methods": {
+          "MP05": "Bonifico",
+          "MP01": "Contanti",
+          "MP02": "Assegno",
+          "MP08": "Carta di pagamento"
+        },
+        "none": "Non indicarlo",
+        "hint": "Facoltativo: la fattura lo riporta nei dati di pagamento.",
+        "iban": "La fattura riporta l’IBAN del tuo profilo: {iban}.",
+        "noIban": "Il tuo profilo non ha un IBAN: il cliente lo troverà solo se lo scrivi nelle note.",
+        "due": "Scadenza del pagamento",
+        "dueNeedsMethod": "Scegli prima come ti pagano: senza un modo di pagamento la fattura non riporta la scadenza.",
+        "ibanDraft": "La fattura riporta l’IBAN già indicato in questa bozza: {iban}."
+      },
+      "notes": "Note per il cliente",
+      "notesHint": "Facoltative: finiscono nella causale della fattura elettronica, il campo di testo libero che il cliente legge.",
+      "errors": {
+        "customer": "Scegli o crea il cliente.",
+        "description": "Scrivi cosa fatturi.",
+        "priceEmpty": "Scrivi il prezzo.",
+        "price": {
+          "invalid": "Scrivi un importo come 1.500,00 oppure 1500.",
+          "ambiguous": "Non è chiaro quale importo intendi: scrivilo con la virgola per i decimali, come 1.500,00.",
+          "negative": "Il prezzo non può essere negativo: per uno sconto scrivi un prezzo più basso.",
+          "empty": "Scrivi il prezzo."
+        },
+        "quantity": {
+          "invalid": "Scrivi una quantità come 1 oppure 2,5.",
+          "ambiguous": "«1.500» può voler dire 1500 oppure 1,5: scrivi 1500 senza punto, oppure 1,5 con la virgola.",
+          "negative": "La quantità non può essere negativa.",
+          "empty": "Scrivi la quantità."
+        }
+      },
+      "leave": "Hai modifiche non salvate in questa fattura: vuoi uscire lo stesso? Le modifiche andranno perse.",
+      "toFix": "Da correggere: l’errore dello SdI",
+      "changedElsewhere": "Questa bozza è stata modificata altrove (un’altra scheda, un collega o l’API) dopo che l’hai aperta. Caricala di nuovo prima di salvare: le tue modifiche qui non salvate andranno perse.",
+      "reload": "Carica la versione aggiornata",
+      "titleReopened": "Fattura n. {number}, in modifica",
+      "toFixTest": "Da correggere: l’errore simulato",
+      "apiSettings": "Questa bozza ha impostazioni scritte con l’API (tipo di documento, serie o eccezioni): l’anteprima e la finalizzazione le usano così come sono; per cambiarle usa l’API.",
+      "dateHeldFailed": "Il file non era arrivato allo SdI: la fattura tiene il suo numero e la sua data."
+    },
+    "preview": {
+      "title": "Anteprima",
+      "lead": "La fattura come la scriverà OpenFatture con le regole del tuo regime: ciò che viene aggiunto in automatico è in grigio, con il perché.",
+      "incomplete": "Aggiungi il cliente e almeno una riga con descrizione e prezzo per vedere l’anteprima.",
+      "loading": "Calcolo dell’anteprima…",
+      "failed": "Così la fattura non si può emettere:",
+      "announce": "Anteprima aggiornata: da pagare {total}.",
+      "unavailable": "Non riusciamo a calcolare l’anteprima in questo momento:"
+    },
+    "checks": {
+      "title": "Controlli",
+      "data": "Dati:",
+      "dataOk": "cliente e righe completi.",
+      "dataMissing": "mancano il cliente o una riga.",
+      "totals": "Totali:",
+      "totalsOk": "calcolati con il bollo e la rivalsa, se servono.",
+      "totalsError": "da correggere, vedi sotto.",
+      "pending": "in attesa dei dati.",
+      "numbering": "Numerazione:",
+      "numberingAtFinalize": "il numero arriva quando finalizzi.",
+      "format": "Formato SdI:",
+      "formatOk": "il file supera i controlli (FatturaPA {version}).",
+      "formatErrors": {
+        "one": "1 errore da correggere.",
+        "other": "{count} errori da correggere."
+      },
+      "formatPending": "usa «Controlla il file» qui sotto."
+    },
+    "document": {
+      "title": "Contenuto della fattura",
+      "customer": "Cliente",
+      "date": "Data",
+      "dateToday": "oggi, {date}: la fattura avrà la data del giorno in cui la finalizzi",
+      "lines": "Righe",
+      "automatic": "in automatico",
+      "why": "Perché?",
+      "figures": "{quantity} × {price}",
+      "inps": "Rivalsa INPS {rate}%",
+      "cassa": "Contributo cassa previdenziale {rate}%",
+      "base": "base: {base}",
+      "stampCharged": "Imposta di bollo di {amount} (bollo virtuale): la fattura supera 77,47 euro senza IVA, quindi il bollo è dovuto. Non serve una marca: l’Agenzia delle Entrate lo calcola per trimestre e lo paghi con F24; se il bollo del 1° trimestre non supera 5.000 euro puoi pagarlo entro il 30 settembre, e se quello del 1° e del 2° insieme non supera 5.000 euro, entro il 30 novembre. Qui è addebitato al cliente con la riga di rimborso.",
+      "stampAbsorbed": "Imposta di bollo di {amount} (bollo virtuale): la fattura supera 77,47 euro senza IVA, quindi il bollo è dovuto. Non serve una marca: l’Agenzia delle Entrate lo calcola per trimestre e lo paghi con F24; se il bollo del 1° trimestre non supera 5.000 euro puoi pagarlo entro il 30 settembre, e se quello del 1° e del 2° insieme non supera 5.000 euro, entro il 30 novembre. Qui resta a tuo carico.",
+      "notes": "Diciture e note",
+      "warnings": "Da sapere",
+      "technical": "Dettagli tecnici",
+      "regime": "Regime fiscale",
+      "rf19": "RF19, regime forfettario",
+      "rf01": "RF01, regime ordinario",
+      "type": "Tipo di documento",
+      "vatSummary": "Riepilogo IVA al {rate}%",
+      "channel": "Codice destinatario o PEC",
+      "rules": "Regole applicate",
+      "sdiBlocked": "Questa fattura non passa dallo SdI: una prestazione sanitaria a un privato si emette su carta o in PDF, con la marca da bollo da 2 euro se dovuta, e i dati vanno al Sistema Tessera Sanitaria. OpenFatture la emetterà quando arriva il PDF; per ora non si può finalizzare.",
+      "stampPaper": "Imposta di bollo di {amount}: la fattura supera 77,47 euro senza IVA, quindi il bollo è dovuto. Il documento non passa dallo SdI: serve una marca da bollo fisica, o l’autorizzazione al bollo virtuale (art. 15 DPR 642/1972).",
+      "td01": "TD01, fattura",
+      "nature": {
+        "n21": "N2.1, non soggetta: operazione fuori dal campo IVA in Italia (artt. da 7 a 7-septies DPR 633/1972)",
+        "n22": "N2.2, non soggetta: altri casi",
+        "n22rf19": "N2.2, non soggetta: altri casi (regime forfettario)"
+      }
+    },
+    "totals": {
+      "lines": "Totale delle righe",
+      "socialSecurity": "Rivalsa INPS e contributi",
+      "stampRecharge": "Rimborso del bollo",
+      "stamp": "Bollo",
+      "vat": "IVA",
+      "noVat": "non applicata (regime forfettario)",
+      "document": "Totale documento",
+      "withholding": "Ritenuta d’acconto",
+      "payable": "Da pagare"
+    },
+    "file": {
+      "title": "Il file per lo SdI",
+      "lead": "La fattura elettronica è un file XML nel formato FatturaPA. Controllalo prima di finalizzare: è lo stesso controllo che faremo allora.",
+      "check": "Controlla il file",
+      "again": "Controlla di nuovo",
+      "valid": "Il file è valido (FatturaPA {version}, regole SdI {rules}).",
+      "invalid": {
+        "one": "Il file ha 1 errore:",
+        "other": "Il file ha {count} errori:"
+      },
+      "show": "Mostra il file XML",
+      "testFile": "È il file di prova: il numero è provvisorio e la prima causale dice che il documento non ha valore fiscale."
+    },
+    "finalize": {
+      "title": "Finalizzare la fattura?",
+      "againTitle": "Finalizzare la fattura corretta?",
+      "lead": "Prima di dare il numero, ecco cosa succede.",
+      "number": "La fattura prende il prossimo numero della tua numerazione, con la data del {date}.",
+      "numberToday": "La fattura prende il prossimo numero della tua numerazione, con la data di oggi, {date}.",
+      "held": "La fattura tiene il numero {number} e la data del {date}, come la fattura scartata.",
+      "mustSend": "Una volta finalizzata, la fattura va inviata: il numero non si può liberare se ne emetti altre dopo.",
+      "test": "Modalità test: numero e invio sono di prova. Niente arriva all’Agenzia delle Entrate né al cliente, e la numerazione reale non cambia.",
+      "live": "Sei in modalità reale: la fattura avrà valore fiscale.",
+      "only": "Finalizza senza inviare",
+      "andSend": "Finalizza e invia la prova",
+      "sendAgain": "Finalizza e invia di nuovo la prova",
+      "titleTest": "Finalizzare la fattura di prova?",
+      "againTitleTest": "Finalizzare la fattura di prova corretta?",
+      "heldNumber": "La fattura tiene il numero {number} che aveva già, con la data del {date}.",
+      "total": "Totale documento: {total}, come nell’anteprima. Se nel frattempo il totale è cambiato, non viene preso nessun numero.",
+      "mismatch": "Il totale non è più quello dell’anteprima che hai visto, quindi non abbiamo preso nessun numero. Torna all’anteprima, controlla il totale e riprova.",
+      "heldFailed": "La fattura tiene il numero {number} e la data del {date}: il file non era arrivato allo SdI.",
+      "totalSaved": "Totale documento: {total}, quello della bozza salvata. Se il totale calcolato è diverso, non viene preso nessun numero."
+    },
+    "send": {
+      "title": "Invia allo SdI simulato",
+      "againTitle": "Invia di nuovo",
+      "lead": "È un invio di prova: la fattura va a un SdI simulato, non all’Agenzia delle Entrate né al cliente, e non ha effetti fiscali.",
+      "live": "L’invio reale arriva con l’attivazione della modalità reale.",
+      "button": "Invia la prova",
+      "againButton": "Invia di nuovo la prova",
+      "outcome": {
+        "legend": "Esito da simulare",
+        "hint": "Solo in modalità test: scegli come risponde il simulatore, per vedere ogni caso prima di fatturare davvero.",
+        "auto": {
+          "label": "Come lo SdI",
+          "description": "Consegnata se il cliente ha un codice destinatario o una PEC; accettata se è estero (codice XXXXXXX); non consegnata con 0000000 e senza PEC. Come farebbe lo SdI."
+        },
+        "RC": {
+          "label": "Consegnata",
+          "description": "Il simulatore manda la ricevuta di consegna (RC)."
+        },
+        "MC": {
+          "label": "Mancata consegna",
+          "description": "Mancata consegna (MC): la fattura resta nell’area riservata del cliente ed è comunque emessa."
+        },
+        "NS": {
+          "label": "Scartata",
+          "description": "Scarto (NS) con l’errore {code}, partita IVA del cliente non trovata in Anagrafe tributaria: serve a provare «Correggi e reinvia»."
+        },
+        "TF": {
+          "label": "Invio non riuscito",
+          "description": "Il file non arriva allo SdI: serve a provare un nuovo invio."
+        }
+      }
+    },
+    "timeline": {
+      "title": "Stato dell’invio",
+      "finalized": "Finalizzata",
+      "toSend": "Da inviare",
+      "queued": "In coda per l’invio",
+      "in_flight": "In invio allo SdI",
+      "reconciling": "Verifica dell’invio in corso (OpenFatture controlla se lo SdI ha ricevuto il file)",
+      "submitted": "Ricevuta dallo SdI",
+      "outcome": "Esito dello SdI",
+      "delivered": "Consegnata al cliente",
+      "not_delivered": "Mancata consegna: nell’area riservata del cliente",
+      "rejected": "Scarto dello SdI",
+      "transmission_failed": "Non arrivata allo SdI",
+      "state": {
+        "done": "fatto",
+        "current": "in corso",
+        "failed": "non riuscito",
+        "todo": "da fare"
+      },
+      "deliveredForeign": "Accettata dallo SdI: al cliente estero la mandi tu",
+      "test": {
+        "in_flight": "In invio allo SdI simulato",
+        "submitted": "Ricevuta dallo SdI simulato",
+        "delivered": "Consegna simulata (RC)",
+        "deliveredForeign": "Accettazione simulata (cliente estero)",
+        "not_delivered": "Mancata consegna simulata (MC)",
+        "rejected": "Scarto simulato (NS)",
+        "transmission_failed": "Non arrivata allo SdI simulato"
+      }
+    },
+    "attempts": {
+      "title": "Tentativi di invio",
+      "number": "Tentativo {number} di {total}",
+      "state": {
+        "queued": "in coda",
+        "in_flight": "in invio",
+        "reconciling": "in verifica",
+        "submitted": "ricevuto dallo SdI",
+        "delivered": "consegnato",
+        "not_delivered": "mancata consegna",
+        "rejected": "scartato",
+        "failed": "non riuscito"
+      },
+      "simulated": "esito simulato {outcome}",
+      "file": "File",
+      "sdiId": "Identificativo SdI",
+      "sandbox": "risposta del simulatore"
+    },
+    "fix": {
+      "title": "Correggi e reinvia",
+      "lead": "Leggi l’errore dello SdI qui sotto. «Correggi e reinvia» riapre la fattura: la correggi e la invii di nuovo con lo stesso numero e la stessa data.",
+      "button": "Correggi e reinvia",
+      "leadTest": "Leggi l’errore simulato qui sotto. «Correggi e reinvia» riapre la fattura di prova: la correggi e la invii di nuovo con lo stesso numero e la stessa data, come si fa dopo uno scarto vero."
+    },
+    "reopen": {
+      "title": "Serve una modifica?",
+      "lead": "Finché non la invii puoi riaprirla: torna in bozza e tiene il suo numero.",
+      "button": "Riapri per modificare",
+      "leadFailed": "Il file non è arrivato allo SdI. Se l’errore è nel contenuto, riaprila, correggila e inviala di nuovo: tiene il suo numero e la sua data."
+    },
+    "download": {
+      "button": "Scarica il file XML",
+      "test": "È il file di prova, senza valore fiscale: la prima causale lo dice. Non caricarlo sul sito dell’Agenzia delle Entrate e non mandarlo al cliente: lo SdI lo tratterebbe come una fattura vera.",
+      "live": "Attenzione: dopo il primo download la fattura non si può più annullare né riaprire, salvo uno scarto dello SdI.",
+      "failed": "Il link del file non è valido: riprova tra poco."
+    },
+    "api": {
+      "summary": "Vedi come API",
+      "lead": "La stessa richiesta con l’API di OpenFatture. Al posto di $OPENFATTURE_API_KEY metti una tua chiave di test: la chiave della sessione non viene mai mostrata."
+    },
+    "explainTest": {
+      "submitting": "Prova: la fattura è in coda o in viaggio verso lo SdI simulato. Niente va all’Agenzia delle Entrate né al cliente.",
+      "submitted": "Prova: lo SdI simulato ha il file e lo sta controllando. Niente va all’Agenzia delle Entrate né al cliente.",
+      "delivered": "Prova: il simulatore ha risposto con una ricevuta di consegna (RC). Con una fattura vera vorrebbe dire che il cliente l’ha ricevuta e che la fattura è emessa; qui non è arrivato niente a nessuno.",
+      "deliveredForeign": "Prova: il simulatore l’ha accettata con il codice XXXXXXX dei clienti esteri. Con una fattura vera sarebbe emessa, ma il cliente estero non la riceverebbe dallo SdI: gliela manderesti tu. Qui non è arrivato niente a nessuno.",
+      "not_delivered": "Prova: il simulatore ha risposto con una mancata consegna (MC). Con una fattura vera sarebbe comunque emessa e il cliente la troverebbe nella sua area riservata; qui non è arrivato niente a nessuno.",
+      "rejected": "Prova: il simulatore ha scartato il file (NS), con l’errore qui sotto. Con una fattura vera non sarebbe emessa e andrebbe corretta e reinviata; qui puoi provare «Correggi e reinvia».",
+      "transmission_failed": "Prova: il file non è arrivato allo SdI simulato. Con una fattura vera non sarebbe emessa; qui puoi provare un nuovo invio.",
+      "finalized": "Prova: ha il suo numero di prova, separato dalla numerazione reale. Ora va inviata allo SdI simulato; finché non la invii puoi riaprirla."
+    },
+    "statusTest": {
+      "submitting": "In invio al simulatore",
+      "submitted": "Ricevuta dal simulatore",
+      "delivered": "Consegna simulata",
+      "deliveredForeign": "Accettazione simulata (cliente estero)",
+      "not_delivered": "Mancata consegna simulata",
+      "rejected": "Scarto simulato",
+      "transmission_failed": "Invio simulato non riuscito"
     }
   }
 }
