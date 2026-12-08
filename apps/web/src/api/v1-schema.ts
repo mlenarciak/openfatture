@@ -312,7 +312,7 @@ export type paths = {
         put?: never;
         /**
          * Send an invoice to SdI
-         * @description Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).
+         * @description Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it needs the finalize permission too). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs, with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).
          */
         post: operations["sendInvoice"];
         delete?: never;
@@ -6016,7 +6016,7 @@ export type components = {
             /** @constant */
             object: "invoice_send";
             /**
-             * @description The invoice's status now: `submitting` after a send (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest.
+             * @description The invoice's status now: `submitting` (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest.
              * @enum {string}
              */
             status: "draft" | "finalized" | "voided" | "submitting" | "submitted" | "delivered" | "not_delivered" | "rejected" | "transmission_failed";
@@ -6494,7 +6494,7 @@ export type components = {
             /** @constant */
             object: "sdi_notification_request";
             /**
-             * @description The invoice's status now: `submitting` after a send (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest.
+             * @description The invoice's status before the notification is applied: `submitted` (or `submitting` while in flight). Read the invoice, with a role or key that reads invoices, for the rest.
              * @enum {string}
              */
             status: "draft" | "finalized" | "voided" | "submitting" | "submitted" | "delivered" | "not_delivered" | "rejected" | "transmission_failed";

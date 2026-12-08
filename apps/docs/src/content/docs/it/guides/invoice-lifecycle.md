@@ -59,7 +59,7 @@ Una fattura finalizzata e non inviata si può modificare o ritirare:
 
 ## Invio
 
-`POST /v1/invoices/{id}/send` trasmette allo SdI una fattura finalizzata. La risposta è immediata e breve: l'ID della fattura, il suo stato (`submitting`) e il nuovo tentativo (`transmission: {"number": 1, "state": "queued"}`), nulla del contenuto della fattura, perché una chiave con il solo `invoices:send` non può leggere le fatture. Un worker invia il file poco dopo. Rileggi la fattura (`sdi.phase`, poi l'esito), o attendi i suoi eventi, per seguirla. `finalize: true` finalizza prima una bozza; `expected_total` blocca l'invio (`422 validation_failed`, voce `total_mismatch`) se il totale non è quello atteso.
+`POST /v1/invoices/{id}/send` trasmette allo SdI una fattura finalizzata. La risposta è immediata e breve: l'ID della fattura, il suo stato (`submitting`) e il nuovo tentativo (`transmission: {"number": 1, "state": "queued"}`), nulla del contenuto della fattura, perché una chiave con il solo `invoices:send` non può leggere le fatture. Un worker invia il file poco dopo. Rileggi la fattura (`sdi.phase`, poi l'esito), o attendi i suoi eventi, per seguirla. `finalize: true` finalizza prima una bozza; `expected_total` blocca l'invio (`422 validation_failed`, voce `total_mismatch`, con il dettaglio del totale calcolato se il tuo ruolo o la tua chiave può leggere le fatture) se il totale non è quello atteso.
 
 Lo stato segue poi la risposta dello SdI:
 

@@ -261,6 +261,12 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     expect(Object.keys(sent.json()).sort()).toEqual(['invoice', 'livemode', 'object', 'status', 'transmission']);
     expect(sent.body).not.toMatch(/Cliente Sintetico|customer|lines|totals|document_total/);
     problem(await t.call({ method: 'GET', url: `/v1/invoices/${id}`, headers: { ...t.as(sender), 'openfatture-company': t.company.id } }), 'permission_denied');
+    // …nor through expected_total: a mismatch names no amount (an owner's names the breakdown).
+    const other = await t.finalized();
+    const mismatch = problem(await t.call({ method: 'POST', url: `/v1/invoices/${other}/send`, headers: { ...t.as(sender), 'openfatture-company': t.company.id }, payload: { expected_total: '0.00' } }), 'validation_failed');
+    expect(mismatch.errors).toEqual([expect.objectContaining({ pointer: '/expected_total', code: 'total_mismatch' })]);
+    expect(JSON.stringify(mismatch)).not.toMatch(/\d+\.\d{2}/);
+    expect(problem(await t.send(other, { expected_total: '0.00' }), 'validation_failed').errors[0].detail).toMatch(/document_total \d+\.\d{2}/);
   });
 });
 

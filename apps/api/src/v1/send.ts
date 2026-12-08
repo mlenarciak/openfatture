@@ -11,7 +11,7 @@ import {
   type InvoiceRecord, type JobRecord,
 } from '../repo/index.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
-import { requireLiveActivated, requirePermission } from './authz.js';
+import { authorize, requireLiveActivated, requirePermission } from './authz.js';
 import { withRetries } from './companies.js';
 import { ulid } from './context.js';
 import type { Locale } from './errors/catalog.js';
@@ -60,13 +60,17 @@ const transmissionRef = z.object({
   number: z.int().min(1).describe('The attempt\'s identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`.'),
   state: z.enum(ATTEMPT_STATES).describe('The attempt\'s state now (`queued` right after a send).'),
 });
-const ackFields = {
-  invoice: z.string().describe('The invoice\'s ID.'), livemode: z.boolean(),
-  status: z.enum(INVOICE_STATUSES).describe('The invoice\'s status now: `submitting` after a send (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest.'),
-};
-export const sendResultSchema = z.object({ object: z.literal('invoice_send'), ...ackFields, transmission: transmissionRef.describe('The new transmission attempt.') })
+const ackFields = { invoice: z.string().describe('The invoice\'s ID.'), livemode: z.boolean() };
+const READ_FOR_MORE = 'Read the invoice, with a role or key that reads invoices, for the rest.';
+export const sendResultSchema = z.object({
+  object: z.literal('invoice_send'), ...ackFields,
+  status: z.enum(INVOICE_STATUSES).describe(`The invoice's status now: \`submitting\` (an issued invoice rehearsing a resubmission in test mode keeps its status). ${READ_FOR_MORE}`),
+  transmission: transmissionRef.describe('The new transmission attempt.') })
   .meta({ id: 'InvoiceSendResult', description: 'The send, queued: the invoice and its new transmission attempt (no invoice content).', examples: [{ object: 'invoice_send', invoice: 'inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X', livemode: false, status: 'submitting', transmission: { number: 1, state: 'queued' } }] });
-const notificationResultSchema = z.object({ object: z.literal('sdi_notification_request'), ...ackFields, transmission: transmissionRef.describe('The attempt the notification answers, before it is applied.') })
+const notificationResultSchema = z.object({
+  object: z.literal('sdi_notification_request'), ...ackFields,
+  status: z.enum(INVOICE_STATUSES).describe(`The invoice's status before the notification is applied: \`submitted\` (or \`submitting\` while in flight). ${READ_FOR_MORE}`),
+  transmission: transmissionRef.describe('The attempt the notification answers, before it is applied.') })
   .meta({ id: 'SdiNotificationResult', description: 'The notification, queued for the attempt awaiting the simulated SdI (no invoice content).', examples: [{ object: 'sdi_notification_request', invoice: 'inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X', livemode: false, status: 'submitted', transmission: { number: 1, state: 'submitted' } }] });
 
 const transmissionErrorSchema = sdiErrorSchema.extend({ detail: z.string().optional().describe('What exactly failed, when the validator knows (never a value of the file).') });
@@ -122,10 +126,15 @@ function sendBody(body: unknown, locale: Locale): { finalize?: boolean; test_sce
 }
 
 /** `expected_total` against ImportoTotaleDocumento: `422 total_mismatch` with the breakdown. */
-function totalMatches(expected: string, totals: ReturnType<typeof documentOf>['totals'], locale: Locale) {
+/**
+ * `expected_total` against ImportoTotaleDocumento: `422 total_mismatch`. The computed total and its breakdown only for
+ * a caller who may read the invoice: `invoices:send` reads nothing (§5.2), and a send-only key learns no amount.
+ */
+function totalMatches(expected: string, totals: ReturnType<typeof documentOf>['totals'], locale: Locale, reads: boolean) {
   if (compareDecimals(expected, totals.document_total, 'amount') === 0) return;
+  const message = domainIssueMessage('total_mismatch', locale) ?? '';
   const breakdown = `lines ${totals.lines}, social_security ${totals.social_security}, stamp_duty_recharge ${totals.stamp_duty_recharge}, vat ${totals.vat}, document_total ${totals.document_total}`;
-  throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail: `${domainIssueMessage('total_mismatch', locale) ?? ''} (${breakdown})`.trim() }] });
+  throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail: reads ? `${message} (${breakdown})`.trim() : message }] });
 }
 
 export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale) => Promise<{ record: InvoiceRecord }> }) {
@@ -148,7 +157,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
     ...rawBody,
     schema: {
       operationId: 'sendInvoice', summary: 'Send an invoice to SdI', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Invia una fattura allo SdI' } },
-      description: 'Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice\'s content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).',
+      description: 'Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice\'s content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it needs the finalize permission too). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs, with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).',
       security, 'x-openfatture-scopes': ['invoices:send'],
       headers: headers.extend({ 'if-match': z.string().optional() }), params: idParams, body: sendRequestSchema.nullish(), 'x-openfatture-optional-body': true,
       response: { 200: json('The send, queued.', sendResultSchema), ...problemResponses },
@@ -158,6 +167,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
     requireLiveActivated(access.company, access.mode);
     const locale = request.locale!;
     const body = sendBody(request.body, locale);
+    const reads = authorize(access.subject, 'invoices.read').allowed;
     let test_scenario: TransmissionAttempt['test_scenario'];
     if (body.test_scenario !== undefined) {
       try { test_scenario = parseTestScenario(access.mode, body.test_scenario); } catch (error) { if (error instanceof TestScenarioError) throw scenarioProblem(error, locale); throw error; }
@@ -168,7 +178,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
     if (draft?.status === 'draft') {
       // Finalizing is its own permission (§5.2), and a total that is already wrong refuses before a number is taken.
       requirePermission(access.subject, 'invoices.finalize');
-      if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(draft).totals, locale);
+      if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(draft).totals, locale, reads);
       await helpers.finalize(access, request, locale);
       finalized = true;
     }
@@ -177,7 +187,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       // `If-Match` names the version the client read: the draft's when this request finalized it.
       if (!finalized) matches(request, current);
       if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
-      if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale);
+      if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale, reads);
       const attempts = (await repository.transmissions(access.scope, current.id)).map(entry => entry.attempt);
       const allowed = canSendAgain(attempts, { mode: access.mode, ...(test_scenario ? { test_scenario } : {}) });
       if (!allowed.ok) throw new ProblemError(allowed.reason === 'already_issued' ? 'invoice_already_issued' : allowed.reason === 'awaiting_operator' ? 'transmission_awaiting_operator' : 'transmission_in_progress');
