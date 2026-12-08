@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { civilDateSchema, type Invoice } from '@openfatture/domain';
 import { when, type Item, type WriteOp } from '@openfatture/storage';
 import type { ListRequest } from './cursor.js';
-import { guards, moveCustomerInvoice, type CustomerInvoiceEntry } from './guards.js';
+import { guards, moveCustomerInvoice, releaseGuard, type CustomerInvoiceEntry } from './guards.js';
 import { gsi1, keys, listPartition, partition } from './keys.js';
 import { stampOf, type TenantScope } from './scope.js';
 
@@ -159,4 +159,50 @@ export type Series = z.output<typeof seriesSchema>;
 export function seriesListQuery(scope: TenantScope): ListRequest['query'] {
   const { sk } = keys.entity(scope, 'SER', 'ser_00000000000000000000000000');
   return { pk: partition(scope), sk: { prefix: sk.slice(0, sk.indexOf('#') + 1) } };
+}
+
+/**
+ * The Numero of `sequence` in `series` (FISC-01): the series' `format` when PR-37 sets one (`{seq}`, `{seq:N}` padded
+ * to N digits, `{year}`), else the plain sequence (`1`, `2`, …), which the default series uses.
+ */
+export function formatNumber(series: Pick<Series, 'format'>, sequence: number, year: number): string {
+  const format = series.format ?? '{seq}';
+  return format.replace(/\{seq(?::(\d{1,2}))?\}|\{year\}/g, (token, width?: string) => (token === '{year}' ? String(year) : String(sequence).padStart(Number(width ?? 0), '0')));
+}
+/** The counter of a series and calendar year: `next` is the number the next finalize takes, `last_date` the latest date. */
+export const counterSchema = z.looseObject({ next: z.int().min(1), last_date: civilDateSchema.optional() });
+export const counterKey = (scope: TenantScope, series: string, year: number) => keys.seriesCounter(scope, series, year);
+
+/**
+ * The operations that take number `sequence` of `series`/`year` for invoice `id` (ARCH-05 step 4): the counter moves
+ * on from exactly the value read (`next`, or a counter not yet created for the year), and the number guard is
+ * claimed. Both are labelled `number`, so a concurrent finalize that took it first is a retryable conflict.
+ */
+export function takeNumberOps(scope: TenantScope, input: { series: string; year: number; sequence: number; id: string; read: { next: number; last_date?: string } | undefined; date: string }): WriteOp[] {
+  const { series, year, sequence, id, read, date } = input;
+  const key = counterKey(scope, series, year);
+  const last_date = read?.last_date !== undefined && read.last_date > date ? read.last_date : date;
+  const counter: WriteOp = read
+    ? { update: key, changes: { set: { next: sequence + 1, last_date } }, when: when.eq('next', read.next) }
+    : { put: { ...key, tenant: stampOf(scope), object: 'series_counter', series, year, next: sequence + 1, last_date }, when: when.itemAbsent };
+  return [counter, guards.number(scope, series, year, sequence, id)];
+}
+/** A reopened invoice finalized again keeps its number; a later date still moves the counter's `last_date`. */
+export function counterDateOps(scope: TenantScope, numbering: Numbering, read: { last_date?: string } | undefined, date: string): WriteOp[] {
+  if (!read || (read.last_date !== undefined && read.last_date >= date)) return [];
+  const key = counterKey(scope, numbering.series, numbering.year);
+  return [{ update: key, changes: { set: { last_date: date } }, when: read.last_date === undefined ? when.notExists('last_date') : when.eq('last_date', read.last_date) }];
+}
+/**
+ * `void` (FISC-09): only while the invoice holds the highest number of its series and year. `counter` goes back by
+ * one, with the `last_date` it had before, on the condition that its `next` is the number after this one (the
+ * handler labels it `highest`); `guard` releases the number guard, so the next finalize takes the number again.
+ */
+export function releaseNumberOps(scope: TenantScope, numbering: Numbering, id: string): { counter: WriteOp; guard: WriteOp } {
+  const key = counterKey(scope, numbering.series, numbering.year);
+  const set = { next: numbering.sequence, ...(numbering.previous_last_date !== null ? { last_date: numbering.previous_last_date } : {}) };
+  return {
+    counter: { update: key, changes: { set, ...(numbering.previous_last_date === null ? { remove: ['last_date'] } : {}) }, when: when.eq('next', numbering.sequence + 1) },
+    guard: releaseGuard(keys.numberGuard(scope, numbering.series, numbering.year, numbering.sequence), id),
+  };
 }

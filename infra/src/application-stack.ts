@@ -22,6 +22,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const API_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:ConditionCheckItem'] as const;
 /** The indexes the API queries: the per-company lists of GSI1 (§4.5 AP2-AP7), never the global work queues of GSI2. */
 export const API_INDEXES = ['gsi1'] as const;
+/** The API's Workspace actions and prefixes (PR-31b): canonical renders, live and test (plan §4.9: test under `test/`). */
+export const API_RENDER_ACTIONS = ['s3:PutObject', 's3:GetObject'] as const;
+export const API_RENDER_PREFIXES = ['renders/', 'test/renders/'] as const;
 /** Powerful browser features the app never uses (it uses the clipboard, which stays allowed for itself). */
 export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), browsing-topics=()';
 /**
@@ -236,6 +239,8 @@ export class ApplicationStack extends Stack {
         COGNITO_OAUTH_DOMAIN: signIn.loginUrl, COGNITO_OAUTH_CLIENT_ID: signIn.client.userPoolClientId,
         SESSION_ORIGIN: webUrl, SESSION_REDIRECT_URI: `${webUrl}/auth/callback`, SESSION_COOKIE_KEY_ARN: sessionCookieKey.secretArn,
         ARTIFACTS_BUCKET: data.artifacts.bucketName, OUTBOX_QUEUE_URL: data.outbox.queueUrl,
+        // Finalized invoices' canonical XML (PR-31b, FISC-05): the Data stack already exports the name (PR-11).
+        WORKSPACE_BUCKET: data.workspace.bucketName,
         CORS_ORIGINS: webOrigins.join(','), MULTI_TENANT: String(multiTenant), CONSENT_IP_KEY_SECRET_ARN: consentIpKey.secretArn, CURSOR_HMAC_SECRET_ARN: cursorHmac.secretArn,
         ...(props.sdiOperatorTenantId && props.sdiOperatorReadiness ? { SDI_OPERATOR_TENANT_ID: props.sdiOperatorTenantId, SDI_OPERATOR_READINESS_JSON: JSON.stringify(props.sdiOperatorReadiness) } : {}),
         ...(!multiTenant ? { SELF_HOSTED_COMPANY_ID: props.selfHostedCompanyId! } : {}),
@@ -255,6 +260,10 @@ export class ApplicationStack extends Stack {
     iam.Grant.addToPrincipal({ grantee: apiFunction, actions: [...API_TABLE_ACTIONS], resourceArns: [data.table.tableArn] });
     data.grantIndexQuery(apiFunction, API_INDEXES);
     data.encryptionKey.grant(apiFunction, 'kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*');
+    // The canonical render of a finalized invoice (PR-31b, FISC-05): written once under its content address and read
+    // only to presign a download, under the two render prefixes of Workspace and nothing else (no list, no delete).
+    // The objects use the DataKey the role already holds; the bucket's name and ARN are Data exports since PR-11.
+    iam.Grant.addToPrincipal({ grantee: apiFunction, actions: [...API_RENDER_ACTIONS], resourceArns: API_RENDER_PREFIXES.map(prefix => data.workspace.arnForObjects(`${prefix}*`)) });
     // The API invokes the fatturapa worker (no data access, SEC-12) for /v1/fatturapa/* and, later, renders and imports.
     const worker = fatturapaWorker(this, { encryptionKey: data.encryptionKey, caller: apiFunction, code: props.workerCode });
     sessionCookieKey.grantRead(apiFunction);

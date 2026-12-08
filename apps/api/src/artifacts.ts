@@ -1,0 +1,100 @@
+/**
+ * Artifacts in the `Workspace` bucket (plan §3.7 FISC-05, §4.9; PR-11): the canonical render of a finalized invoice,
+ * content-addressed (`renders/<company>/<sha256>.xml`, test mode under `test/`, which expires after 90 days), written
+ * with the bucket's default encryption (the DataKey) and read only through a short-lived presigned URL that downloads
+ * it as an attachment (SEC-04). The API's role may put and get under those two prefixes only (infra/src/application-stack.ts).
+ *
+ * The presigned URL is signed here (AWS Signature Version 4, query-string authentication) with the role's
+ * credentials, so the API needs no presigner package: the SdI gateway image hashes the root lockfile, and a new
+ * dependency would move that owner-gated asset for no reason.
+ */
+import { createHash, createHmac } from 'node:crypto';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+
+export interface StoredArtifact { readonly key: string; readonly sha256: string; readonly bytes: number }
+export interface ArtifactStore {
+  /** Stores a canonical render under its content address and returns where. */
+  putRender(input: { company: string; livemode: boolean; xml: string }): Promise<StoredArtifact>;
+  /** A URL that downloads the object as `fileName`, valid for `expiresIn` seconds; `undefined` when the store serves no URLs (memory). */
+  downloadUrl(key: string, fileName: string, expiresIn: number): Promise<string | undefined>;
+  /** The object's bytes, for a store without URLs (local and self-hosted runs, tests). */
+  read(key: string): Promise<string | undefined>;
+}
+
+const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
+/** `renders/` live, `test/renders/` test (plan §4.9: every test-mode artifact under `test/`). */
+export const renderKey = (company: string, livemode: boolean, digest: string) => {
+  if (!/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/.test(company) || !/^[0-9a-f]{64}$/.test(digest)) throw new RangeError('Invalid artifact key component');
+  return `${livemode ? '' : 'test/'}renders/${company}/${digest}.xml`;
+};
+
+/** An artifact store in memory: no URLs, the API serves the bytes itself. */
+export class MemoryArtifacts implements ArtifactStore {
+  readonly objects = new Map<string, string>();
+  async putRender(input: { company: string; livemode: boolean; xml: string }) {
+    const digest = sha256(input.xml);
+    const key = renderKey(input.company, input.livemode, digest);
+    this.objects.set(key, input.xml);
+    return { key, sha256: digest, bytes: Buffer.byteLength(input.xml) };
+  }
+  async downloadUrl() { return undefined; }
+  async read(key: string) { return this.objects.get(key); }
+}
+
+/** RFC 3986 encoding, as SigV4 requires (`/` kept in the path). */
+const encode = (text: string, keepSlash = false) => encodeURIComponent(text).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`).replace(keepSlash ? /%2F/g : /$^/, '/');
+const hmac = (key: string | Buffer, text: string) => createHmac('sha256', key).update(text).digest();
+
+export interface Credentials { readonly accessKeyId: string; readonly secretAccessKey: string; readonly sessionToken?: string }
+/**
+ * A presigned GET of an S3 object (SigV4 query-string authentication, `UNSIGNED-PAYLOAD`, host the only signed
+ * header), on the bucket's virtual-hosted endpoint. `query` adds response overrides (`response-content-disposition`).
+ */
+export function presignGet(input: { bucket: string; key: string; region: string; credentials: Credentials; now: Date; expiresIn: number; query?: Readonly<Record<string, string>>; host?: string }): string {
+  const { bucket, key, region, credentials, now, expiresIn } = input;
+  const host = input.host ?? `${bucket}.s3.${region}.amazonaws.com`;
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const day = stamp.slice(0, 8);
+  const scope = `${day}/${region}/s3/aws4_request`;
+  const params: Record<string, string> = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${credentials.accessKeyId}/${scope}`, 'X-Amz-Date': stamp, 'X-Amz-Expires': String(expiresIn),
+    ...(credentials.sessionToken ? { 'X-Amz-Security-Token': credentials.sessionToken } : {}), 'X-Amz-SignedHeaders': 'host', ...input.query,
+  };
+  const query = Object.keys(params).sort().map(name => `${encode(name)}=${encode(params[name]!)}`).join('&');
+  const path = `/${encode(key, true)}`;
+  const request = ['GET', path, query, `host:${host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const toSign = ['AWS4-HMAC-SHA256', stamp, scope, sha256(request)].join('\n');
+  const signingKey = hmac(hmac(hmac(hmac(`AWS4${credentials.secretAccessKey}`, day), region), 's3'), 'aws4_request');
+  return `https://${host}${path}?${query}&X-Amz-Signature=${hmac(signingKey, toSign).toString('hex')}`;
+}
+
+/** The hosted store: the `Workspace` bucket (`WORKSPACE_BUCKET`). */
+export function s3Artifacts(bucket: string, client = new S3Client({}), now: () => Date = () => new Date()): ArtifactStore {
+  return {
+    async putRender(input) {
+      const digest = sha256(input.xml);
+      const key = renderKey(input.company, input.livemode, digest);
+      // The bucket encrypts with the DataKey by default (PR-11); the checksum makes S3 refuse a body changed in transit.
+      await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: input.xml, ContentType: 'application/xml; charset=utf-8', ChecksumSHA256: Buffer.from(digest, 'hex').toString('base64') }));
+      return { key, sha256: digest, bytes: Buffer.byteLength(input.xml) };
+    },
+    async downloadUrl(key, fileName, expiresIn) {
+      const [credentials, region] = await Promise.all([client.config.credentials(), client.config.region()]);
+      return presignGet({
+        bucket, key, region, credentials, now: now(), expiresIn,
+        query: { 'response-content-disposition': `attachment; filename="${fileName.replace(/[^A-Za-z0-9._-]/g, '_')}"`, 'response-content-type': 'application/octet-stream' },
+      });
+    },
+    async read() { return undefined; },
+  };
+}
+
+/**
+ * The store of a deployment: the `Workspace` bucket when `WORKSPACE_BUCKET` is set, otherwise memory (tests, local
+ * runs). Hosted, the bucket is required: a container's memory would lose the XML of every finalized invoice.
+ */
+export function artifactsFromEnv(env: NodeJS.ProcessEnv = process.env): ArtifactStore {
+  if (env.WORKSPACE_BUCKET) return s3Artifacts(env.WORKSPACE_BUCKET);
+  if (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) throw new Error('WORKSPACE_BUCKET is required in production');
+  return new MemoryArtifacts();
+}

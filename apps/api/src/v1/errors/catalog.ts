@@ -161,6 +161,16 @@ export const PROBLEM_CATALOG = {
     title: { en: 'The draft holds a number', it: 'La bozza ha già un numero' },
     detail: { en: 'This draft was finalized and reopened: it keeps its number, so it cannot be deleted. Finalize it again, then send it or void it.', it: 'Questa bozza è stata finalizzata e riaperta: mantiene il suo numero, quindi non si può eliminare. Finalizzala di nuovo, poi inviala oppure annullala.' },
   },
+  invoice_not_finalized: {
+    status: 409, retryable: false,
+    title: { en: 'Not finalized', it: 'Non è finalizzata' },
+    detail: { en: 'This action needs a finalized invoice. A draft has no XML file and nothing to reopen, and a voided invoice neither; only a reopened draft that keeps its number can still be voided.', it: 'Questa operazione richiede una fattura finalizzata. Una bozza non ha un file XML né nulla da riaprire, e nemmeno una fattura annullata; solo una bozza riaperta che mantiene il numero si può ancora annullare.' },
+  },
+  void_not_highest: {
+    status: 409, retryable: false,
+    title: { en: 'Not the highest number', it: 'Non è il numero più alto' },
+    detail: { en: 'Only the invoice with the highest number of its series and year can be voided, and a later number exists. Send this invoice instead (a credit note corrects it once delivered).', it: 'Si può annullare solo la fattura con il numero più alto della sua serie e del suo anno, e ne esiste uno successivo. Invia invece questa fattura (una nota di credito la corregge dopo la consegna).' },
+  },
   precondition_failed: {
     status: 412, retryable: false,
     title: { en: 'Changed since you read it', it: 'Modificato dopo la lettura' },

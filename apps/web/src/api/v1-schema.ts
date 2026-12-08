@@ -261,6 +261,86 @@ export type paths = {
         patch: operations["updateInvoice"];
         trace?: never;
     };
+    "/v1/invoices/{id}/finalize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finalize an invoice
+         * @description Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today's), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number's (`numbering.date_other_year`) or in the future (`date.in_future`) is `422`, like every derivation or file error. A reopened draft keeps its number. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:write`.
+         */
+        post: operations["finalizeInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen a finalized invoice
+         * @description Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number and series (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, then send it or void it. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
+         */
+        post: operations["reopenInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void an invoice and release its number
+         * @description Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (send it instead). The series counter goes back by one in the same transaction. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
+         */
+        post: operations["voidInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}/xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the XML of an invoice
+         * @description The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment); self-hosted without object storage, the file itself. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A draft or a voided invoice has none: `409 invoice_not_finalized`. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
+         */
+        get: operations["retrieveInvoiceXml"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoices/preview": {
         parameters: {
             query?: never;
@@ -275,6 +355,26 @@ export type paths = {
          * @description Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
          */
         post: operations["previewInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summarize the invoices of a year
+         * @description The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and the totals of the numbered ones (every status but `draft` and `voided`): `document_total` and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. `complete` is false when the year has more than 10,000 invoices: the totals then cover the latest 10,000 by date.
+         */
+        get: operations["summarizeInvoices"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5689,6 +5789,66 @@ export type components = {
             type?: "invoice" | "credit_note" | "debit_note";
         };
         /**
+         * @description The invoices of one year and mode: counts by status and the totals of the numbered ones (API-03).
+         * @example {
+         *       "object": "invoice_summary",
+         *       "livemode": false,
+         *       "year": 2026,
+         *       "currency": "EUR",
+         *       "count": 1,
+         *       "document_total": "1042.00",
+         *       "revenue_effect": "1042.00",
+         *       "by_status": [
+         *         {
+         *           "status": "draft",
+         *           "count": 2,
+         *           "document_total": "2084.00",
+         *           "revenue_effect": "2084.00"
+         *         },
+         *         {
+         *           "status": "finalized",
+         *           "count": 1,
+         *           "document_total": "1042.00",
+         *           "revenue_effect": "1042.00"
+         *         },
+         *         {
+         *           "status": "voided",
+         *           "count": 0,
+         *           "document_total": "0.00",
+         *           "revenue_effect": "0.00"
+         *         }
+         *       ],
+         *       "complete": true
+         *     }
+         */
+        InvoiceSummary: {
+            /** @description Every status, with its count and totals (drafts and voided invoices included). */
+            by_status: {
+                count: number;
+                /** @description Σ ImportoTotaleDocumento: a decimal string. */
+                document_total: string;
+                /** @description Σ the signed revenue effect: a decimal string. */
+                revenue_effect: string;
+                /** @enum {string} */
+                status: "draft" | "finalized" | "voided";
+            }[];
+            /** @description False when the year has more invoices than the summary reads (10,000): the totals cover the latest ones by date. */
+            complete: boolean;
+            /** @description The numbered invoices of the year: every status but `draft` and `voided`. */
+            count: number;
+            /** @constant */
+            currency: "EUR";
+            /** @description Σ ImportoTotaleDocumento of the numbered invoices: a decimal string. */
+            document_total: string;
+            livemode: boolean;
+            /** @constant */
+            object: "invoice_summary";
+            /** @description Σ the revenue effect of the numbered invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
+            revenue_effect: string;
+            /** @description The calendar year of the document dates. */
+            year: number;
+        };
+        /**
          * @description Whether an invoice would finalize: derived, rendered and validated like `finalize`, with a placeholder number. Nothing is stored.
          * @example {
          *       "object": "invoice_validation",
@@ -6132,6 +6292,8 @@ export type components = {
     };
     requestBodies: never;
     headers: {
+        /** @description `attachment; filename="…"`: a file to save, never to display. */
+        ContentDisposition: string;
         /** @description Language of the localised text in the body: problem messages, and localised response fields such as warnings and messages. */
         ContentLanguage: "en" | "it";
         /** @description The version of the resource (`"<version>"`), for `If-Match`. */
@@ -6140,8 +6302,10 @@ export type components = {
         IdempotentReplayed: "true";
         /** @description The next page, as `<…>; rel="next"` (RFC 8288); absent on the last page. */
         Link: string;
-        /** @description The URL of the resource created (or replayed). */
+        /** @description The URL of the resource created (or replayed); on a redirect, where to go. */
         Location: string;
+        /** @description Which file of the invoice the response gives (plan §3.7, FISC-05): `canonical`, the render made at finalize; `prepared` (the bytes of a transmission attempt) and `fiscal_original` (the file SdI accepted) come with sending. */
+        OpenFattureArtifact: "canonical" | "prepared" | "fiscal_original";
         /** @description The API version that served the request. */
         OpenFattureVersion: string;
         /** @description The request ID (`req_…`); quote it to support. A problem generated by the API gateway itself (WAF block, throttle, unrouted path) carries the gateway request ID in `x-amzn-RequestId` and in `request_id` instead. */
@@ -7277,6 +7441,215 @@ export interface operations {
             };
         };
     };
+    finalizeInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The finalized invoice, with its warnings. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reopenInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft, with its number. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    voidInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The voided invoice. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveInvoiceXml: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The FatturaPA file, as an attachment. */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    "OpenFatture-Artifact": components["headers"]["OpenFattureArtifact"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
+                };
+            };
+            /** @description The download link of the file, in `Location`. */
+            302: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Artifact": components["headers"]["OpenFattureArtifact"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     previewInvoice: {
         parameters: {
             query?: never;
@@ -7309,6 +7682,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvoicePreview"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    summarizeInvoices: {
+        parameters: {
+            query?: {
+                /** @description The calendar year of the document dates, such as `2026`. */
+                year?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceSummary"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

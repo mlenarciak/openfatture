@@ -11,6 +11,7 @@ import { DynamoStore, LocalStore, type Membership, type Store } from './store.js
 import { consentIpHasher, type IpHasher } from './consent-ip.js';
 import { dynamoConsents, MemoryConsents, type ConsentStore } from './repo/consents.js';
 import { draftInvoiceXml } from './xml.js';
+import { artifactsFromEnv, type ArtifactStore } from './artifacts.js';
 import { isSessionPath, isV1Path, sessionCors, stampV1, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
@@ -44,6 +45,8 @@ export type AppOptions = {
   storage?: Storage;
   /** The VIES client of `/v1/lookups/vat` (default: the EU service, src/vies.ts). */
   vies?: ViesClient;
+  /** Where finalized invoices' XML is stored (default: the Workspace bucket when WORKSPACE_BUCKET is set, otherwise memory; src/artifacts.ts). */
+  artifacts?: ArtifactStore;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
   openapi?: (app: FastifyInstance) => void;
 };
@@ -73,6 +76,7 @@ export function buildApp(options: AppOptions = {}) {
   const now = options.now ?? (() => new Date());
   const consents = options.consents ?? (env.TABLE_NAME ? dynamoConsents(env.TABLE_NAME) : new MemoryConsents());
   const ipHash = options.ipHash ?? consentIpHasher(env);
+  const artifacts = options.artifacts ?? artifactsFromEnv(env);
   const app = Fastify({
     logger: options.logger ? { serializers: { req: request => ({ method: request.method, url: loggedUrl(request.url), host: request.host, remoteAddress: request.ip }) } } : false,
     // /v1 request IDs are `req_` ULIDs; the legacy /api keeps its UUID X-Request-Id until PR-57.
@@ -214,7 +218,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), ...(options.vies ? { vies: options.vies } : {}) });
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}) });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

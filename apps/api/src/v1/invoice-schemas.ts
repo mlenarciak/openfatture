@@ -156,3 +156,23 @@ export const invoiceValidationSchema = z.object({
   errors_truncated: z.boolean().optional().describe('True when there were more errors than the 20 listed: fix those and validate again.'),
   xsd_version: z.string().optional(), rule_set: z.string().optional(),
 }).meta({ id: 'InvoiceValidation', description: 'Whether an invoice would finalize: derived, rendered and validated like `finalize`, with a placeholder number. Nothing is stored.', examples: [{ object: 'invoice_validation', livemode: false, valid: true, errors: [], warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4' }] });
+
+const statusTotals = z.object({
+  status: z.enum(INVOICE_STATUSES), count: z.int().min(0),
+  document_total: decimal('Σ ImportoTotaleDocumento'), revenue_effect: decimal('Σ the signed revenue effect'),
+});
+export const invoiceSummarySchema = z.object({
+  object: z.literal('invoice_summary'), livemode: z.boolean(), year: z.int().describe('The calendar year of the document dates.'), currency: z.literal('EUR'),
+  count: z.int().min(0).describe('The numbered invoices of the year: every status but `draft` and `voided`.'),
+  document_total: decimal('Σ ImportoTotaleDocumento of the numbered invoices'),
+  revenue_effect: decimal('Σ the revenue effect of the numbered invoices: + for an invoice or a debit note, − for a credit note (API-03)'),
+  by_status: z.array(statusTotals).describe('Every status, with its count and totals (drafts and voided invoices included).'),
+  complete: z.boolean().describe('False when the year has more invoices than the summary reads (10,000): the totals cover the latest ones by date.'),
+}).meta({
+  id: 'InvoiceSummary', description: 'The invoices of one year and mode: counts by status and the totals of the numbered ones (API-03).',
+  examples: [{
+    object: 'invoice_summary', livemode: false, year: 2026, currency: 'EUR', count: 1, document_total: '1042.00', revenue_effect: '1042.00',
+    by_status: [{ status: 'draft', count: 2, document_total: '2084.00', revenue_effect: '2084.00' }, { status: 'finalized', count: 1, document_total: '1042.00', revenue_effect: '1042.00' }, { status: 'voided', count: 0, document_total: '0.00', revenue_effect: '0.00' }],
+    complete: true,
+  }],
+});

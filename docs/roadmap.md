@@ -2539,6 +2539,12 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Deploy impact:** App code; S3 grants on `Workspace/renders/*`.
 - **Addresses:** ARCH-05, FISC-01, FISC-05, FISC-09, API-02, API-03, API-10a.
 - **Split (amended in PR-31a):** shipped as two PRs along the scope's seam. **PR-31a**: drafts, `validate`, `preview` (App code only, no grant). **PR-31b**: finalize (ARCH-05), reopen, void, `GET …/xml`, the summary and the `Workspace/renders/*` grant. `validate` renders in the fatturapa worker, so it keeps the stateless tools' safety net of 30 requests a minute per credential and container; `preview` only derives and has no limit. Neither is billed.
+- **Finalize as built (amended in PR-31b):**
+  - on a number conflict (step 5), the attempt starts again from the read and renders again with the new number in the fatturapa worker. The API's CJS bundle cannot load the renderer's libxml2 WebAssembly, so it cannot render the new number itself. A request makes at most 5 attempts, so at most 5 XSD runs; the 50-finalize test counts them (about 290 for 76 requests on DynamoDB Local);
+  - the transaction holds SERCTR, NUM#, INV, EVT and AUD. `IDEMP` joins it with PR-36's idempotency records;
+  - `void` is also allowed on a reopened draft that still holds the highest number; `409 invoice_not_finalized` answers reopen, void and `GET …/xml` on anything else;
+  - the API role's grant is `s3:PutObject` and `s3:GetObject` on `Workspace` `renders/*` and `test/renders/*`. It uses the bucket name and ARN the Data stack has exported since PR-11, so the diff is App-only;
+  - the summary reads at most 10,000 invoices of a year from GSI1 (`complete: false` beyond).
 
 ---
 

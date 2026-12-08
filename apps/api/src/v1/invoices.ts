@@ -23,6 +23,7 @@ import {
   invoiceListSchema, invoicePatchSchema, invoicePreviewSchema, invoiceRequestSchema, invoiceSchema, invoiceValidationSchema, invoiceWarningSchema, previewRequestSchema,
 } from './invoice-schemas.js';
 import { json, problemResponses } from './schemas.js';
+import { invoiceLifecycleRoutes, type LifecycleOptions } from './invoice-lifecycle.js';
 import { callWorker } from './worker.js';
 
 /**
@@ -30,7 +31,7 @@ import { callWorker } from './worker.js';
  * delete), and `validate` and `preview`, which store nothing. A write hands the raw body to `derive()` (PR-09) with the
  * company's profile of the mode and the saved customer; the stored draft is the derived invoice, its derived lines
  * included, and a body sent back is derived again from scratch, never merged with the output (API-02). Finalize, reopen,
- * void, the XML artifact and the summary are in invoice-lifecycle.ts.
+ * void, the XML artifact and the summary are in invoice-lifecycle.ts (PR-31b), with the helpers defined here.
  */
 export interface InvoiceOptions { storage: Storage; now: () => Date; worker?: FatturapaWorker }
 
@@ -42,6 +43,8 @@ const MAX_RECORD_BYTES = 380 * 1024;
 const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts'];
 /** Warnings about the request itself, returned with the write but not kept on the invoice. */
 const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored', 'date.pinned']);
+/** The warnings an invoice keeps: those of the request itself are answered with the write only. */
+export const keptWarnings = <T extends { readonly code: string }>(issues: readonly T[]) => issues.filter(issue => !REQUEST_ONLY.has(issue.code));
 const security: Record<string, string[]>[] = [{ session: [] }, { api_key: [] }, { api_key_basic: [] }];
 const headers = z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional() });
 const ifMatchHeaders = headers.extend({ 'if-match': z.string().optional() });
@@ -162,7 +165,7 @@ export function deriveInput(raw: unknown, scope: DeriveScope, customer: Party | 
 const NOTES_LATER = { en: 'Credit and debit notes are issued from the invoice they correct (the `credit_note` and `debit_note` actions, coming in a later release).', it: 'Le note di credito e di debito si emettono dalla fattura che correggono (le azioni `credit_note` e `debit_note`, in arrivo in una prossima versione).' };
 const SERIES_UNKNOWN = { en: 'This company has no numbering series with this code. Leave `series` out to use the default series.', it: 'L’azienda non ha una serie di numerazione con questo codice. Ometti `series` per usare la serie predefinita.' };
 
-export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
+export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   const { storage, now, worker } = options;
   const repository = storage.repository;
   const api = app.withTypeProvider<ZodTypeProvider>();
@@ -226,7 +229,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
       result.defaults_applied, ({ pointer }) => ({ pointer }),
       ({ rule, value, setting, uncertainty, source_url }) => defined({ rule, value, setting, uncertainty, source_url }), canonical,
     ) as InvoiceRecord['defaults'],
-    warnings: storedWarnings(result.warnings.filter(issue => !REQUEST_ONLY.has(issue.code)), raw, result.invoice),
+    warnings: storedWarnings(keptWarnings(result.warnings), raw, result.invoice),
   });
   /** A record that cannot be stored (a derived invoice far larger than its input) is the client's `invoice_too_large`. */
   const fits = (record: InvoiceRecord, scope: TenantScope, locale: Locale) => {
@@ -496,6 +499,9 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
       ...(check.xml !== undefined && access.mode === 'test' ? { xml: check.xml } : {}), xsd_version: check.selection.latest.xsd_version, rule_set: check.selection.latest.rule_set.id,
     };
   });
+
+  // Finalize, reopen, void, the XML artifact and the summary (PR-31b), with the same reads, derivation and refusals.
+  invoiceLifecycleRoutes(app, options, { authorized, read, scopeOf, customerOf, seriesOf, refusals, derivedParts, fits, matches, tagged });
 }
 
 
