@@ -12,7 +12,7 @@ import type { CompanyAccess } from './auth.js';
 import { requireLiveActivated, type Action } from './authz.js';
 import { withRetries } from './companies.js';
 import type { Locale } from './errors/catalog.js';
-import { ProblemError, type ProblemItem } from './errors/problem.js';
+import { MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
 import { invoiceSchema, invoiceSummarySchema } from './invoice-schemas.js';
 import { deriveInput, eventObject, idParams, invalid, keptWarnings, notice, present, problemItem, renderCheck, storedWarnings, type DeriveScope, type InvoiceOptions } from './invoices.js';
 import { json, problemResponses } from './schemas.js';
@@ -95,7 +95,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const sequence = held?.sequence ?? counter?.next ?? series.start ?? 1;
     const number = held?.number ?? formatNumber(series, sequence, year);
     const check = await renderCheck(worker, { invoice: result.invoice, profile: derive.profile, number, mode: access.mode, adapter: derive.adapter, locale, now });
-    if (!check.valid || check.xml === undefined) throw new ProblemError('validation_failed', { errors: [...check.errors, ...check.issues].map(issue => problemItem(issue, locale, input, result.invoice)) });
+    if (!check.valid || check.xml === undefined) throw new ProblemError('validation_failed', { errors: [...check.errors, ...check.issues].slice(0, MAX_PROBLEM_ITEMS).map(issue => problemItem(issue, locale, input, result.invoice)) });
     const stored = await artifacts.putRender({ company: scope.company, livemode: access.mode === 'live', xml: check.xml });
     const stamp = now().toISOString();
     const numbering: Numbering = held ?? { series: series.id, series_code: series.code, year, sequence, number, previous_last_date: counter?.last_date ?? null };
