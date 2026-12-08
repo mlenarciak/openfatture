@@ -23,7 +23,7 @@ const hasPrefix = (country: string, compact: string) =>
 const PREFIXES: Readonly<Record<string, readonly string[]>> = { ...EU_VAT_PREFIXES, IT: ['IT'], XI: ['XI'] };
 
 const requestSchema = z.strictObject({
-  country: z.enum([...COUNTRIES, 'EL']).optional().describe('The member state (ISO 3166-1 alpha-2; `GR`, or VIES\'s `EL`, for Greece; `XI` for Northern Ireland). Default: the country of the number\'s prefix (`DE123456789`), else `IT` for a number without a letter prefix.'),
+  country: z.enum([...COUNTRIES, 'EL']).optional().describe('The member state (ISO 3166-1 alpha-2; `GR`, or VIES\'s `EL`, for Greece; `XI` for Northern Ireland). Default: the country of the number\'s prefix (`DE123456789`), `IT` for a number without a letter prefix; another letter prefix is `422` (`unsupported_country`: VIES covers only the EU and Northern Ireland).'),
   vat_number: z.string().max(40).describe('The VAT number, with or without its country prefix; spaces are ignored. An Italian one must pass the partita IVA checksum first.'),
 }).meta({ id: 'VatLookupRequest', description: 'A VAT number to check in VIES.', examples: [{ country: 'IT', vat_number: '12345678903' }] });
 const lookupSchema = z.object({
@@ -64,12 +64,16 @@ export function lookupRoutes(app: FastifyInstance, vies: ViesClient) {
     reply.header('Content-Language', locale);
     const compact = request.body.vat_number.replace(/\s/g, '').toUpperCase();
     const given = request.body.country === 'EL' ? 'GR' : request.body.country;
-    const inferred = given ?? COUNTRIES.find(code => hasPrefix(code, compact));
-    // Without `country`, a number with a letter prefix VIES does not know (`GB…`, `CHE…`) needs one: never read as Italian.
-    if (!inferred && /^[A-Z]{2}/.test(compact)) throw new ProblemError('validation_failed', { errors: [{ pointer: '/country', code: 'required', detail: itemDetail('required', locale) }] });
-    const country = inferred ?? 'IT';
+    // Without `country`: the country whose prefix the number carries; else the member state of a two-letter code at its
+    // start, stripped, so a short or long number is reported at `/vat_number`; else Italy for a number of no letter prefix.
+    const byPrefix = given ? undefined : COUNTRIES.find(code => hasPrefix(code, compact));
+    const letters = !given && !byPrefix && /^[A-Z]{2}/.test(compact) ? compact.slice(0, 2) : undefined;
+    const typed = letters === 'EL' ? 'GR' : letters && COUNTRIES.includes(letters) ? letters : undefined;
+    // A letter prefix VIES does not know (`GB…`, `CHE…`) is never read as Italian.
+    if (letters && !typed) throw new ProblemError('validation_failed', { errors: [{ pointer: '/vat_number', code: 'unsupported_country', detail: itemDetail('unsupported_country', locale) }] });
+    const country = given ?? byPrefix ?? typed ?? 'IT';
     const prefix = country === 'GR' ? 'EL' : country;
-    const own = hasPrefix(country, compact) ? PREFIXES[country]!.find(code => compact.startsWith(code)) : undefined;
+    const own = typed ? letters : hasPrefix(country, compact) ? PREFIXES[country]!.find(code => compact.startsWith(code)) : undefined;
     const vat = own ? compact.slice(own.length) : compact;
     if (country === 'IT') {
       const checked = partitaIvaSchema.safeParse(vat);

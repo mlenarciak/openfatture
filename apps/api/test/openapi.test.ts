@@ -37,7 +37,8 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/products', '/v1/products/{id}',
       '/v1/session', '/v1/session/logout', '/v1/session/refresh',
     ]);
-    // The scopes a key needs are the ones the authorization matrix checks (src/v1/authz.ts).
+    // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
+    // customers or products also reads them).
     const scopes: Record<string, string[]> = {
       'post /v1/companies': ['companies:write'], 'get /v1/companies': ['companies:read'], 'get /v1/companies/{id}': ['company:read'], 'patch /v1/companies/{id}': ['company:write'],
       'get /v1/company': ['company:read'], 'patch /v1/company': ['company:write'], 'get /v1/company/profile': ['company:read'], 'patch /v1/company/profile': ['company:write'],

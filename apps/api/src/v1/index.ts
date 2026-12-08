@@ -129,47 +129,57 @@ const LONE_SURROGATE = /\p{Cs}/u;
 const LONE_SURROGATES = /\p{Cs}/gu;
 /** At most this many items name the malformed places of a body. */
 const MALFORMED_ITEMS = 20;
-interface Step { readonly value: unknown; readonly parent?: Step; readonly key?: string }
+/** Objects and arrays nest at most this deep in a body: no request needs more, and no handler then recurses deeper. */
+const MAX_DEPTH = 64;
+/** A pointer longer than this names an ancestor instead, so the problem body stays small. */
+const POINTER_CHARS = 256;
+interface Step { readonly value: unknown; readonly parent?: Step; readonly key?: string | number; readonly depth: number }
 /** The JSON Pointer of a step, its member names' lone surrogates shown as U+FFFD so the problem body stays clean. */
-const pointerOfStep = (step: Step): string => {
+function pointerOfStep(step: Step): string {
   const keys: string[] = [];
-  for (let at: Step | undefined = step; at?.key !== undefined; at = at.parent) keys.push(at.key.replace(LONE_SURROGATES, '\ufffd'));
-  return pointerOf(keys.reverse());
-};
-/**
- * The pointers of the strings and member names of a JSON value that are not well-formed Unicode (a lone surrogate).
- * Iterative, so no nesting depth can overflow the stack; a pointer is built only for a hit, and the walk stops at
- * the item cap.
- */
-function malformed(body: unknown): string[] {
-  const found: string[] = [];
-  if (!body || typeof body !== 'object') return typeof body === 'string' && LONE_SURROGATE.test(body) ? [''] : [];
-  const pending: Step[] = [{ value: body }];
-  /** A child: a string is checked at once, an object or array walked later, anything else skipped. */
-  const visit = (parent: Step, key: string, value: unknown) => {
-    if (typeof value === 'string') { if (LONE_SURROGATE.test(value) && found.length < MALFORMED_ITEMS) found.push(pointerOfStep({ value, parent, key })); }
-    else if (value && typeof value === 'object') pending.push({ value, parent, key });
-  };
-  while (pending.length && found.length < MALFORMED_ITEMS) {
-    const step = pending.pop()!;
-    const value = step.value as object;
-    if (Array.isArray(value)) { for (let index = value.length - 1; index >= 0; index--) visit(step, String(index), value[index]); continue; }
-    const names = Object.keys(value);
-    for (let index = names.length - 1; index >= 0; index--) {
-      const name = names[index]!;
-      if (LONE_SURROGATE.test(name) && found.length < MALFORMED_ITEMS) found.push(pointerOfStep({ value: null, parent: step, key: name }));
-      visit(step, name, (value as Record<string, unknown>)[name]);
-    }
-  }
-  return found;
+  for (let at: Step | undefined = step; at?.key !== undefined; at = at.parent) keys.push(String(at.key).replace(LONE_SURROGATES, '\ufffd'));
+  keys.reverse();
+  while (keys.length && pointerOf(keys).length > POINTER_CHARS) keys.pop();
+  return pointerOf(keys);
 }
 /**
- * A JSON body with a lone surrogate anywhere (`"\ud800"`, in a value or a member name) is `422`, item
- * `invalid_unicode`, before any route checks it: UTF-8, and so storage and FatturaPA, cannot carry it.
+ * Scans a JSON body: nesting deeper than `MAX_DEPTH`, or the pointers (in document order, at most 20) of the strings
+ * and member names that are not well-formed Unicode (a lone surrogate). Iterative, so no nesting overflows the stack;
+ * a step is made only for an object, an array or a hit.
  */
-async function wellFormedBody(request: FastifyRequest) {
-  const pointers = malformed(request.body);
-  if (pointers.length) throw new ProblemError('validation_failed', { errors: pointers.map(pointer => ({ pointer, code: 'invalid_unicode', detail: itemDetail('invalid_unicode', request.locale!) })) });
+function scanBody(body: unknown): { tooDeep: boolean; pointers: string[] } {
+  const pointers: string[] = [];
+  if (!body || typeof body !== 'object') return { tooDeep: false, pointers: typeof body === 'string' && LONE_SURROGATE.test(body) ? [''] : [] };
+  const pending: Step[] = [{ value: body, depth: 1 }];
+  while (pending.length && pointers.length < MALFORMED_ITEMS) {
+    const step = pending.pop()!;
+    if (step.depth > MAX_DEPTH) return { tooDeep: true, pointers };
+    const containers: Step[] = [];
+    const child = (key: string | number, value: unknown) => {
+      if (typeof value === 'string') { if (LONE_SURROGATE.test(value) && pointers.length < MALFORMED_ITEMS) pointers.push(pointerOfStep({ value, parent: step, key, depth: step.depth })); }
+      else if (value && typeof value === 'object') containers.push({ value, parent: step, key, depth: step.depth + 1 });
+    };
+    const value = step.value as Record<string, unknown> | unknown[];
+    if (Array.isArray(value)) for (let index = 0; index < value.length; index++) child(index, value[index]);
+    else {
+      for (const name of Object.keys(value)) {
+        if (LONE_SURROGATE.test(name) && pointers.length < MALFORMED_ITEMS) pointers.push(pointerOfStep({ value: null, parent: step, key: name, depth: step.depth }));
+        child(name, value[name]);
+      }
+    }
+    for (let index = containers.length - 1; index >= 0; index--) pending.push(containers[index]!);
+  }
+  return { tooDeep: false, pointers };
+}
+/**
+ * Every `/v1` JSON body, before any route checks it: objects and arrays nested more than 64 deep are `422`, item
+ * `nesting_too_deep` (no handler then recurses past the stack); a lone surrogate anywhere (`"\ud800"`, in a value or
+ * a member name) is `422`, item `invalid_unicode`: UTF-8, and so storage and FatturaPA, cannot carry it.
+ */
+async function checkBody(request: FastifyRequest) {
+  const scan = scanBody(request.body);
+  if (scan.tooDeep) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'nesting_too_deep', detail: itemDetail('nesting_too_deep', request.locale!) }] });
+  if (scan.pointers.length) throw new ProblemError('validation_failed', { errors: scan.pointers.map(pointer => ({ pointer, code: 'invalid_unicode', detail: itemDetail('invalid_unicode', request.locale!) })) });
 }
 
 /** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */
@@ -228,7 +238,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
     if (request.method === 'OPTIONS' || request.is404 || request.routeOptions.config?.public) return;
     request.principal = await authenticate(request, options.verifySession, resolveApiKey);
   });
-  app.addHook('preValidation', wellFormedBody);
+  app.addHook('preValidation', checkBody);
   // The per-container counts mean nothing to a client across Lambda containers; the contract's RateLimit headers come
   // with the per-key limiter (PR-36). A 429 keeps its Retry-After.
   app.addHook('onSend', async (_request, reply, payload) => {

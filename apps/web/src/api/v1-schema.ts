@@ -164,7 +164,7 @@ export type paths = {
         head?: never;
         /**
          * Update a customer
-         * @description Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent in a partial patch becomes the customer's own value, so a default can be pinned; in the representation sent back (it carries `object`), a flag showing the default in effect stays the default, so sending the representation back changes nothing. A `type` change resets the flags it does not send to the new type's defaults.
+         * @description Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent in a partial patch becomes the customer's own value, so a default can be pinned; in the representation sent back (it carries `object`), a flag still showing its current value is no change, so sending the representation back changes nothing. A `type` change resets an unsent `courtesy_copy` to the new type's default; `is_withholding_agent` carries over between businesses, entities and PA.
          */
         patch: operations["updateCustomer"];
         trace?: never;
@@ -1039,6 +1039,56 @@ export type components = {
          *       "created": "2026-12-07T09:00:00.000Z",
          *       "updated": "2026-12-07T09:00:00.000Z"
          *     }
+         * @example {
+         *       "object": "customer",
+         *       "id": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE",
+         *       "livemode": false,
+         *       "type": "it_business",
+         *       "name": "Cliente Sintetico S.r.l. – sede di Roma",
+         *       "vat_number": "17379701992",
+         *       "address": {
+         *         "street": "Via degli Esempi",
+         *         "street_number": "3",
+         *         "postal_code": "20100",
+         *         "city": "Milano",
+         *         "province": "MI",
+         *         "country": "IT"
+         *       },
+         *       "delivery": {
+         *         "recipient_code": "RC00000"
+         *       },
+         *       "courtesy_copy": false,
+         *       "is_withholding_agent": true,
+         *       "client_reference_id": null,
+         *       "created": "2026-12-07T09:00:00.000Z",
+         *       "updated": "2026-12-07T09:00:00.000Z",
+         *       "warnings": [
+         *         {
+         *           "code": "duplicate_vat",
+         *           "pointer": "/vat_number",
+         *           "message": "Another customer has this VAT number. Both are kept: for example two offices of one business, with their own recipient codes.",
+         *           "customers": [
+         *             "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCF"
+         *           ]
+         *         },
+         *         {
+         *           "code": "text_sanitized",
+         *           "pointer": "/name",
+         *           "message": "The FatturaPA file carries this text with only the characters it allows: see `changes`.",
+         *           "fatturapa_path": "/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione"
+         *         }
+         *       ],
+         *       "changes": [
+         *         {
+         *           "pointer": "/name",
+         *           "fatturapa_path": "/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione",
+         *           "index": 25,
+         *           "original": "–",
+         *           "replacement": "-",
+         *           "reason": "typography"
+         *         }
+         *       ]
+         *     }
          */
         Customer: {
             /** @description Italian address. */
@@ -1065,7 +1115,7 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
-                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
                 index: number;
                 /** @description The characters as stored. */
                 original: string;
@@ -1168,7 +1218,7 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
-                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
                 index: number;
                 /** @description The characters as stored. */
                 original: string;
@@ -1266,7 +1316,7 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
-                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
                 index: number;
                 /** @description The characters as stored. */
                 original: string;
@@ -1339,7 +1389,7 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
-                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
                 index: number;
                 /** @description The characters as stored. */
                 original: string;
@@ -1415,7 +1465,7 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
-                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
                 index: number;
                 /** @description The characters as stored. */
                 original: string;
@@ -1498,7 +1548,7 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
-                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
                 index: number;
                 /** @description The characters as stored. */
                 original: string;
@@ -1936,7 +1986,7 @@ export type components = {
             object: "list";
         };
         /**
-         * @description A JSON Merge Patch (RFC 7396) of the customer: members replace, `null` removes (restoring a default, or releasing `client_reference_id`), objects merge. The result must be a valid customer; a `type` change sends `null` for the members the new type does not have. The read-only members (`object`, `id`, `livemode`, `created`, `updated`, `warnings`, `changes`) are ignored, so the representation can be sent back.
+         * @description A JSON Merge Patch (RFC 7396) of the customer: members replace, `null` removes (restoring a default, or releasing `client_reference_id`), objects merge. The result must be a valid customer; a `type` change sends `null` for the members the new type does not have. The read-only members (`object`, `id`, `livemode`, `created`, `updated`, `warnings`, `changes`) are ignored, so the representation can be sent back; `object: "customer"` marks the body as that representation, in which a `courtesy_copy` or `is_withholding_agent` still showing its current value is no change.
          * @example {
          *       "delivery": {
          *         "recipient_code": null,
@@ -3673,7 +3723,7 @@ export type components = {
          */
         VatLookupRequest: {
             /**
-             * @description The member state (ISO 3166-1 alpha-2; `GR`, or VIES's `EL`, for Greece; `XI` for Northern Ireland). Default: the country of the number's prefix (`DE123456789`), else `IT` for a number without a letter prefix.
+             * @description The member state (ISO 3166-1 alpha-2; `GR`, or VIES's `EL`, for Greece; `XI` for Northern Ireland). Default: the country of the number's prefix (`DE123456789`), `IT` for a number without a letter prefix; another letter prefix is `422` (`unsupported_country`: VIES covers only the EU and Northern Ireland).
              * @enum {string}
              */
             country?: "AT" | "BE" | "BG" | "CY" | "CZ" | "DE" | "DK" | "EE" | "ES" | "FI" | "FR" | "GR" | "HR" | "HU" | "IE" | "IT" | "LT" | "LU" | "LV" | "MT" | "NL" | "PL" | "PT" | "RO" | "SE" | "SI" | "SK" | "XI" | "EL";
@@ -4146,7 +4196,7 @@ export interface operations {
                 cursor?: string;
                 /** @description Items per page, 1 to 100. */
                 limit?: number;
-                /** @description A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. An empty `q` is no filter; a `q` with only punctuation finds nothing. */
+                /** @description A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. An empty or blank `q` is no filter; a `q` with only punctuation finds nothing. */
                 q?: string;
             };
             header?: {

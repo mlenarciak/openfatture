@@ -82,9 +82,13 @@ describe('POST /v1/lookups/vat (VIES, advisory)', () => {
     expect(problem(await lookup({ country: 'DE', vat_number: 'DE-1' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number' });
     expect(problem(await lookup({ country: 'US', vat_number: '123' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/country' });
     expect(problem(await lookup({ vat_number: 'IT\ud800' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number', code: 'invalid_unicode' });
-    // A letter prefix VIES does not know needs a country, never read as Italian.
-    expect(problem(await lookup({ vat_number: 'GB123456789' }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/country', code: 'required' })]);
+    // A letter prefix VIES does not cover is never read as Italian; a member state's code before a malformed number is
+    // stripped, and the number reported.
+    expect(problem(await lookup({ vat_number: 'GB123456789' }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/vat_number', code: 'unsupported_country' })]);
+    expect(problem(await lookup({ vat_number: 'CHE-123.456.788' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number', code: 'unsupported_country' });
     expect(problem(await lookup({ country: 'GB', vat_number: '123456789' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/country' });
+    expect(problem(await lookup({ vat_number: 'IT1234567890' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number' });
+    expect(problem(await lookup({ vat_number: 'XI1' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number', code: 'invalid_vat_number' });
     expect(calls).toEqual([]);
     problem(await call({ method: 'POST', url: '/v1/lookups/vat', payload: { vat_number: VALID } }), 'authentication_required');
   });

@@ -57,7 +57,7 @@ const warningSchema = z.object({
 /** A sanitiser change, shaped like the `changes` of `/v1/fatturapa/render`, with its place in the text. */
 const changeSchema = z.object({
   pointer: z.string().describe('JSON Pointer of the customer member.'), fatturapa_path: z.string().describe('The element of the FatturaPA file that carries it.'),
-  index: z.int().nonnegative().describe('Where `original` starts in the member\'s text (UTF-16 code units), so a preview can apply the changes.'),
+  index: z.int().nonnegative().describe('Where `original` starts in the member\'s stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first.'),
   original: z.string().describe('The characters as stored.'), replacement: z.string().describe('What the FatturaPA file carries instead (empty when removed).'),
   reason: z.string().describe('Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here.'),
 });
@@ -74,13 +74,20 @@ export const customerSchema = z.discriminatedUnion('type', [
   itBusinessSchema.safeExtend({ ...output, ...withholding, ...courtesy }), itEntitySchema.safeExtend({ ...output, ...withholding, ...courtesy }),
   itIndividualSchema.safeExtend({ ...output, ...courtesy }), foreignBusinessSchema.safeExtend({ ...output, ...courtesy }),
   foreignIndividualSchema.safeExtend({ ...output, ...courtesy }), publicAdministrationSchema.safeExtend({ ...output, ...withholding }),
-]).meta({ id: 'Customer', description: 'A customer of one mode. `is_withholding_agent` and `courtesy_copy` show the value in effect: the one sent, else the default of the type; `null` in a PATCH restores the default.', examples: [CUSTOMER_EXAMPLE] });
+]).meta({ id: 'Customer', description: 'A customer of one mode. `is_withholding_agent` and `courtesy_copy` show the value in effect: the one sent, else the default of the type; `null` in a PATCH restores the default.', examples: [CUSTOMER_EXAMPLE, {
+  ...CUSTOMER_EXAMPLE, name: 'Cliente Sintetico S.r.l. – sede di Roma', client_reference_id: null,
+  warnings: [
+    { code: 'duplicate_vat', pointer: '/vat_number', message: 'Another customer has this VAT number. Both are kept: for example two offices of one business, with their own recipient codes.', customers: ['cus_01JF9B6Z3V8Q4W2N7R5T0YXKCF'] },
+    { code: 'text_sanitized', pointer: '/name', message: 'The FatturaPA file carries this text with only the characters it allows: see `changes`.', fatturapa_path: '/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione' },
+  ],
+  changes: [{ pointer: '/name', fatturapa_path: '/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione', index: 25, original: '–', replacement: '-', reason: 'typography' }],
+}] });
 type CustomerResponse = z.output<typeof customerSchema>;
 const customerListSchema = z.object({ object: z.literal('list'), data: z.array(customerSchema), has_more: z.boolean(), next_cursor: z.string().nullable().describe('The cursor of the next page; null on the last page.') })
   .meta({ id: 'CustomerList', description: 'One page of customers, by name.', examples: [{ object: 'list', data: [CUSTOMER_EXAMPLE], has_more: false, next_cursor: null }] });
 const patchSchema = z.record(z.string(), z.unknown()).meta({
   id: 'CustomerPatchRequest',
-  description: 'A JSON Merge Patch (RFC 7396) of the customer: members replace, `null` removes (restoring a default, or releasing `client_reference_id`), objects merge. The result must be a valid customer; a `type` change sends `null` for the members the new type does not have. The read-only members (`object`, `id`, `livemode`, `created`, `updated`, `warnings`, `changes`) are ignored, so the representation can be sent back.',
+  description: 'A JSON Merge Patch (RFC 7396) of the customer: members replace, `null` removes (restoring a default, or releasing `client_reference_id`), objects merge. The result must be a valid customer; a `type` change sends `null` for the members the new type does not have. The read-only members (`object`, `id`, `livemode`, `created`, `updated`, `warnings`, `changes`) are ignored, so the representation can be sent back; `object: "customer"` marks the body as that representation, in which a `courtesy_copy` or `is_withholding_agent` still showing its current value is no change.',
   examples: [{ delivery: { recipient_code: null, pec: 'fatture@pec.example.com' } }, { is_withholding_agent: false }],
 });
 export const deletedSchema = z.object({ object: z.string(), id: z.string().regex(/^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$/), livemode: z.boolean(), deleted: z.literal(true) })
@@ -91,9 +98,11 @@ const FLAGS = ['is_withholding_agent', 'courtesy_copy'];
 /** The members whose value is defined: a stored item never carries an `undefined` attribute. */
 export const defined = <T extends Record<string, unknown>>(value: T) => Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as Partial<T>;
 
+/** The types that withhold on professional fees by default (§3.4), and so show `is_withholding_agent`. */
+const WITHHOLDING_TYPES: readonly string[] = ['it_business', 'it_entity', 'public_administration'];
 /** The flags of a party in effect (§3.4 defaults by type), for the types that show them. */
 function flagsOf(party: Party): Record<string, boolean> {
-  const withholds = party.type === 'it_business' || party.type === 'it_entity' || party.type === 'public_administration';
+  const withholds = WITHHOLDING_TYPES.includes(party.type);
   return { ...(withholds ? { is_withholding_agent: isWithholdingAgent(party) } : {}), ...(party.type !== 'public_administration' ? { courtesy_copy: courtesyCopyEnabled(party) } : {}) };
 }
 type Advisories = { warnings: z.output<typeof warningSchema>[]; changes: z.output<typeof changeSchema>[] };
@@ -204,7 +213,7 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
       description: 'The customers of the mode, by name (a person by last name). `q` is a prefix of the name, matched on letters and digits regardless of case and accents; `client_reference_id` finds the one customer that has it. Lists are eventually consistent: a customer created a moment ago may be missing for a second. Keys with `customers:read` or `customers:write`.',
       security, 'x-openfatture-scopes': ['customers:read'], 'x-openfatture-default-sort': 'name asc', 'x-openfatture-response-headers': { 200: ['Link'] }, headers,
       querystring: listQuerySchema.extend({
-        q: z.string().max(200).optional().describe('A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. An empty `q` is no filter; a `q` with only punctuation finds nothing.'),
+        q: z.string().max(200).optional().describe('A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. An empty or blank `q` is no filter; a `q` with only punctuation finds nothing.'),
         client_reference_id: clientReferenceSchema.optional().describe('Your own ID: the list holds the customer that has it, or nothing. Not with `q` or `cursor`.'),
       }),
       response: { 200: json('A page of customers.', customerListSchema), ...problemResponses },
@@ -240,7 +249,7 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
   api.patch('/customers/:id', {
     schema: {
       operationId: 'updateCustomer', summary: 'Update a customer', tags: ['Customers'], 'x-i18n': { it: { summary: 'Modifica un cliente' } },
-      description: 'Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent in a partial patch becomes the customer\'s own value, so a default can be pinned; in the representation sent back (it carries `object`), a flag showing the default in effect stays the default, so sending the representation back changes nothing. A `type` change resets the flags it does not send to the new type\'s defaults.',
+      description: 'Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent in a partial patch becomes the customer\'s own value, so a default can be pinned; in the representation sent back (it carries `object`), a flag still showing its current value is no change, so sending the representation back changes nothing. A `type` change resets an unsent `courtesy_copy` to the new type\'s default; `is_withholding_agent` carries over between businesses, entities and PA.',
       security, 'x-openfatture-scopes': ['customers:write'], 'x-openfatture-merge-patch': true, 'x-openfatture-localised': true, headers, params: idParams, body: patchSchema,
       response: { 200: json('The customer, with its warnings and changes.', customerSchema), ...problemResponses },
     },
@@ -255,16 +264,15 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
     return withRetries(async () => {
       const current = await read(resolved.scope, request.params.id);
       const input = { ...current.party, ...(current.client_reference_id !== undefined ? { client_reference_id: current.client_reference_id } : {}) };
-      // A `type` change resets the flags it does not send to the new type's defaults (they mean other things per type).
-      const typeChange = typeof body.type === 'string' && body.type !== current.party.type;
-      const sentBody = { ...(typeChange ? Object.fromEntries(FLAGS.filter(name => !Object.hasOwn(body, name)).map(name => [name, null])) : {}), ...body };
-      // In a representation sent back, a flag with the value the result would show without it, when the result has
-      // none of its own, keeps the default: it is no change. In any other patch a flag sent is the customer's own, so a
-      // default can be pinned, also when the same patch changes the delivery or the type.
-      const sent = representation ? FLAGS.filter(name => typeof sentBody[name] === 'boolean') : [];
-      const without = sent.length ? customerRequestSchema.safeParse(mergePatch(input, Object.fromEntries(Object.entries(sentBody).filter(([name]) => !sent.includes(name))))) : undefined;
-      const echoed = (name: string, value: unknown) => !!without?.success && sent.includes(name) && !Object.hasOwn(without.data, name) && value === flagsOf(without.data as Party)[name];
-      const patch = Object.fromEntries(Object.entries(sentBody).filter(([name, value]) => !echoed(name, value)));
+      // In a representation sent back, a flag still showing the customer's current value expresses no choice: unsent.
+      // In any other patch a flag sent is the customer's own, so a default can be pinned, also with a delivery change.
+      const shown = flagsOf(current.party);
+      const sent = Object.fromEntries(Object.entries(body).filter(([name, value]) => !(representation && FLAGS.includes(name) && value === shown[name])));
+      // A `type` change resets the unsent `courtesy_copy` (its default follows the type and delivery) to the new type's
+      // default; `is_withholding_agent` means the same for businesses, entities and PA and carries over between them.
+      const newType = typeof sent.type === 'string' && sent.type !== current.party.type ? sent.type : undefined;
+      const resets = newType ? FLAGS.filter(name => !Object.hasOwn(sent, name) && (name === 'courtesy_copy' || !WITHHOLDING_TYPES.includes(newType))) : [];
+      const patch = { ...Object.fromEntries(resets.map(name => [name, null])), ...sent };
       const merged = mergePatch(input, patch);
       const parsed = customerRequestSchema.safeParse(merged);
       if (!parsed.success) throw validationProblem(parsed.error, locale, merged);

@@ -103,19 +103,32 @@ describe('customers: the §2.1.4 types and their defaults', () => {
     }
     // A valid surrogate pair is well-formed.
     expect((await post(business({ client_reference_id: 'ref-😀' }))).statusCode).toBe(201);
-    // At most 20 items, however many malformed places.
+    // At most 20 items, in document order, however many malformed places.
     const many = Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`k${index}\ud800`, 1]));
-    expect(problem(await post({ ...business(), ...many }), 'validation_failed').errors).toHaveLength(20);
-    // A deeply nested body never overflows the walk: a 4xx, with or without credentials.
+    expect(problem(await post({ ...business(), ...many }), 'validation_failed').errors.map((item: { pointer: string }) => item.pointer)).toEqual(Array.from({ length: 20 }, (_, index) => `/k${index}\ufffd`));
+    // Nesting deeper than 64 is one item, never a 500 nor a walk of the whole body: with or without credentials, and
+    // on the routes that merge a patch recursively.
     const deep = (depth: number) => '['.repeat(depth) + '"\\ud800"' + ']'.repeat(depth);
-    const nested = await send({ method: 'POST', url: '/v1/customers', headers: { ...headers(), 'content-type': 'application/json' }, payload: deep(20_000) });
-    expect(nested.statusCode).toBe(422);
-    expect(nested.json().errors[0]).toMatchObject({ code: 'invalid_unicode', pointer: '/0'.repeat(20_000) });
-    const plain = '['.repeat(20_000) + ']'.repeat(20_000);
-    expect((await send({ method: 'POST', url: '/v1/customers', headers: { ...headers(), 'content-type': 'application/json' }, payload: plain })).statusCode).toBe(422);
+    const json = { ...headers(), 'content-type': 'application/json' };
+    for (const payload of [deep(20_000), '['.repeat(20_000) + ']'.repeat(20_000), deep(65)]) {
+      const nested = await send({ method: 'POST', url: '/v1/customers', headers: json, payload });
+      expect(problem(nested, 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '', code: 'nesting_too_deep' })]);
+    }
+    expect(problem(await send({ method: 'POST', url: '/v1/customers', headers: json, payload: deep(63) }), 'validation_failed').errors[0]).toMatchObject({ code: 'invalid_unicode', pointer: '/0'.repeat(63) });
+    const objects = (depth: number) => '{"a":'.repeat(depth) + '1' + '}'.repeat(depth);
+    for (const url of [`/v1/customers/${id}`, '/v1/company/profile']) {
+      const patched = await send({ method: 'PATCH', url, headers: json, payload: objects(5_000) });
+      expect(problem(patched, 'validation_failed').errors[0].code, url).toBe('nesting_too_deep');
+    }
+    // A pointer is at most 256 characters (an ancestor's, when the place is deeper), so the problem stays small.
+    const long = 'n'.repeat(100);
+    const far = `{"${long}":`.repeat(10) + '"\\ud800"' + '}'.repeat(10);
+    const bounded = problem(await send({ method: 'POST', url: '/v1/customers', headers: json, payload: far }), 'validation_failed').errors[0];
+    expect(bounded.pointer).toBe(`/${long}/${long}`);
     for (const url of ['/v1/nowhere', '/v1/session/logout']) {
       const anonymous = await call({ method: 'POST', url, headers: { 'content-type': 'application/json', origin: 'http://localhost:5173', 'openfatture-csrf': '1' }, payload: deep(20_000) });
       expect(anonymous.statusCode, `${url} ${anonymous.body.slice(0, 200)}`).toBeLessThan(500);
+      expect(anonymous.body.length).toBeLessThan(4_096);
     }
   });
 });
@@ -166,6 +179,33 @@ describe('client_reference_id: unique per company and mode (AP8)', () => {
     const second = (await post(business({ client_reference_id: 'crm-r3', name: 'Secondo' }))).json();
     expect((await send({ method: 'PATCH', url: `/v1/customers/${first.id}`, headers: headers(), payload: { client_reference_id: 'crm-r4' } })).json().client_reference_id).toBe('crm-r4');
     expect((await send({ url: '/v1/customers?client_reference_id=crm-r3', headers: headers() })).json().data.map((customer: { id: string }) => customer.id)).toEqual([second.id]);
+  });
+
+  it('never releases a guard another customer claims between the read and the commit', async () => {
+    const { post, send, headers, kv } = await setup();
+    const first = (await post(business({ client_reference_id: 'crm-r5', name: 'Primo' }))).json();
+    const guardOf = (owner: string) => kv.snapshot().find(item => item.sk.startsWith('UNQ#') && item.owner === owner);
+    const lost = guardOf(first.id)!;
+    await kv.transact([{ delete: { pk: lost.pk, sk: lost.sk } }]);
+    // The first customer reads its guard as gone; before its commit, another customer claims the reference.
+    const transact = kv.transact.bind(kv);
+    let armed = true;
+    let intruder: { id: string } | undefined;
+    kv.transact = async ops => {
+      if (armed && ops.some(op => 'delete' in op && op.delete.sk === lost.sk)) {
+        armed = false;
+        intruder = (await post(business({ client_reference_id: 'crm-r5', name: 'Intruso' }))).json();
+      }
+      return transact(ops);
+    };
+    // The release holds only for an absent guard or its own: this attempt is a retryable conflict, and the retry reads
+    // the intruder's guard and leaves it alone.
+    expect(problem(await send({ method: 'PATCH', url: `/v1/customers/${first.id}`, headers: headers(), payload: { client_reference_id: 'crm-r6' } }), 'concurrent_modification').retryable).toBe(true);
+    expect(armed).toBe(false);
+    const renamed = await send({ method: 'PATCH', url: `/v1/customers/${first.id}`, headers: headers(), payload: { client_reference_id: 'crm-r6' } });
+    expect(renamed.json().client_reference_id).toBe('crm-r6');
+    expect(guardOf(intruder!.id)).toMatchObject({ sk: lost.sk });
+    problem(await post(business({ client_reference_id: 'crm-r5', name: 'Terzo' })), 'duplicate_client_reference');
   });
 });
 
@@ -280,6 +320,16 @@ describe('updates, deletes, events and isolation', () => {
     const pinned = (await post(business({ delivery: { none: true }, name: 'Fisso' }))).json();
     expect((await patch(pinned.id, { courtesy_copy: true })).json().courtesy_copy).toBe(true);
     expect((await patch(pinned.id, { delivery: { none: null, recipient_code: 'XYZ7890' } })).json().courtesy_copy).toBe(true);
+    // `is_withholding_agent` means the same for businesses, entities and PA: a type change among them keeps it.
+    const exempt = (await post(business({ name: 'Esente' }))).json();
+    expect((await patch(exempt.id, { is_withholding_agent: false })).json().is_withholding_agent).toBe(false);
+    expect((await patch(exempt.id, { type: 'public_administration', vat_number: null, delivery: null, tax_code: ENTITY_CF, office_code: 'UFABCD' })).json()).toMatchObject({ type: 'public_administration', is_withholding_agent: false });
+    // The representation sent back with a type change pins nothing of the old type: the new type's default applies.
+    const single = (await post({ type: 'it_individual', first_name: 'Anna', last_name: 'Bianchi', tax_code: PERSON_CF, address: ADDRESS })).json();
+    const back = (await send({ url: `/v1/customers/${single.id}`, headers: headers() })).json();
+    expect(back.courtesy_copy).toBe(true);
+    const switched = await patch(single.id, { ...back, type: 'it_business', first_name: null, last_name: null, tax_code: null, name: 'Bianchi S.r.l.', vat_number: VAT2, delivery: { none: null, recipient_code: 'ABC1234' } });
+    expect(switched.json()).toMatchObject({ type: 'it_business', courtesy_copy: false, is_withholding_agent: true });
   });
 
   it('keeps customers to their company and mode (404, never 403), and to the §5.2 roles', async () => {
