@@ -77,8 +77,13 @@ export function presignGet(input: { bucket: string; key: string; region: string;
   return `https://${host}${path}?${query}&X-Amz-Signature=${hmac(signingKey, toSign).toString('hex')}`;
 }
 
+/**
+ * Short timeouts that throw (the SDK only logs a stalled request without `throwOnRequestTimeout`), so a hung S3 call
+ * answers a retryable 503 well inside the API's 29 seconds instead of a gateway 504.
+ */
+export const WORKSPACE_CLIENT_CONFIG = { maxAttempts: 3, requestHandler: { connectionTimeout: 1000, requestTimeout: 3000, throwOnRequestTimeout: true } } as const;
 /** The hosted store: the `Workspace` bucket (`WORKSPACE_BUCKET`). */
-export function s3Artifacts(bucket: string, client = new S3Client({}), now: () => Date = () => new Date()): ArtifactStore {
+export function s3Artifacts(bucket: string, client = new S3Client(WORKSPACE_CLIENT_CONFIG), now: () => Date = () => new Date()): ArtifactStore {
   return {
     async putRender(input) {
       const digest = sha256(input.xml);

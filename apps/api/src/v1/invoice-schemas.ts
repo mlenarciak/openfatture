@@ -97,6 +97,7 @@ const lifecycle = {
   revision: z.int().min(1).describe('Increases when a finalized invoice is reopened (FISC-09).'),
   created: timestamp, updated: timestamp,
   finalized_at: timestamp.nullable().describe('When it was last finalized; null on a draft never finalized.'),
+  exported_at: timestamp.nullable().describe('Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode.'),
 };
 export const invoiceSchema = z.object({
   ...lifecycle, ...invoiceDocumentShape, ...explained,
@@ -109,7 +110,7 @@ export const invoiceSchema = z.object({
   }),
 }).meta({
   id: 'Invoice', description: 'An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories.',
-  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
+  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
 });
 
 export const invoiceListItemSchema = z.object({
@@ -120,7 +121,7 @@ export const invoiceListItemSchema = z.object({
   client_reference_id: z.string().nullable(),
 }).meta({ id: 'InvoiceListItem', description: 'An invoice in a list: what a table shows, without lines. `GET /v1/invoices/{id}` has the rest.' });
 const LIST_ITEM_EXAMPLE = {
-  ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, type: 'invoice', document_type: 'TD01', date: '2026-12-07', series: null, customer: null, customer_name: EXAMPLE_CUSTOMER.name,
+  ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, type: 'invoice', document_type: 'TD01', date: '2026-12-07', series: null, customer: null, customer_name: EXAMPLE_CUSTOMER.name,
   totals: { document_total: EXAMPLE_DOCUMENT.totals.document_total, amount_payable: EXAMPLE_DOCUMENT.totals.amount_payable, revenue_effect: EXAMPLE_DOCUMENT.totals.revenue_effect }, client_reference_id: null,
 };
 export const invoiceListSchema = z.object({ object: z.literal('list'), data: z.array(invoiceListItemSchema), has_more: z.boolean(), next_cursor: z.string().nullable().describe('The cursor of the next page; null on the last page.') })

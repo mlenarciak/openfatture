@@ -292,7 +292,7 @@ export type paths = {
         put?: never;
         /**
          * Reopen a finalized invoice
-         * @description Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. It keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; its next file is a new hand-out. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
+         * @description Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
          */
         post: operations["reopenInvoice"];
         delete?: never;
@@ -3596,6 +3596,7 @@ export type components = {
          *       "created": "2026-12-07T09:00:00.000Z",
          *       "updated": "2026-12-07T09:00:00.000Z",
          *       "finalized_at": null,
+         *       "exported_at": null,
          *       "type": "invoice",
          *       "document_type": "TD01",
          *       "date": "2026-12-07",
@@ -3827,6 +3828,8 @@ export type components = {
             document_channel: "sdi" | "paper_health";
             /** @enum {string} */
             document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
+            exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
             finalized_at: string | null;
             /** @description The invoice ID (`inv_…`). */
@@ -4576,6 +4579,7 @@ export type components = {
          *           "created": "2026-12-07T09:00:00.000Z",
          *           "updated": "2026-12-07T09:00:00.000Z",
          *           "finalized_at": null,
+         *           "exported_at": null,
          *           "type": "invoice",
          *           "document_type": "TD01",
          *           "date": "2026-12-07",
@@ -4614,6 +4618,8 @@ export type components = {
             date: string;
             /** @enum {string} */
             document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
+            exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
             finalized_at: string | null;
             /** @description The invoice ID (`inv_…`). */

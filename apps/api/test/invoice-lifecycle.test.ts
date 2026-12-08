@@ -352,7 +352,8 @@ describe('reopen and void (FISC-09)', () => {
     expect(invoice.artifacts.canonical.downloaded_at).toBeNull();
     expect((await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(200);
     const read = async () => (await h.send({ url: `/v1/invoices/${id}`, headers: h.headers('live') })).json();
-    expect(await read()).toMatchObject({ status: 'finalized', number: '1', version: 3, artifacts: { canonical: { sha256: invoice.artifacts.canonical.sha256, downloaded_at: NOW.toISOString() } } });
+    expect(invoice.exported_at).toBeNull();
+    expect(await read()).toMatchObject({ status: 'finalized', number: '1', version: 3, exported_at: NOW.toISOString(), artifacts: { canonical: { sha256: invoice.artifacts.canonical.sha256, downloaded_at: NOW.toISOString() } } });
     problem(await h.act(id, 'reopen', 'live'), 'invoice_exported');
     problem(await h.act(id, 'void', 'live'), 'invoice_exported');
     // A second download changes nothing; the audit record names the bytes that left.
@@ -368,12 +369,21 @@ describe('reopen and void (FISC-09)', () => {
     expect((h.kv as MemoryKV).snapshot().filter(item => item.action === 'invoice.reopen').map(item => item.details)).toEqual([{ number: '1', revision: 2, reason: 'sdi_rejected', exported_at: NOW.toISOString() }]);
     // Same number, same date: the date is held.
     const patch = (payload: object) => h.send({ method: 'PATCH', url: `/v1/invoices/${id}`, headers: h.headers('live'), payload });
-    for (const date of ['2026-12-01', null]) expect(problem(await patch({ date }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/date', code: 'numbering.date_held' })]);
+    for (const date of ['2026-12-01', null]) {
+      const { errors } = problem(await patch({ date }), 'validation_failed');
+      expect(errors).toEqual([expect.objectContaining({ pointer: '/date', code: 'numbering.date_held' })]);
+      expect(errors[0].detail).toContain(invoice.date);
+      expect(errors[0].detail).not.toContain('{');
+    }
     expect((await patch({ notes: ['Corretta dopo lo scarto'] })).statusCode).toBe(200);
     // The corrected file is a new hand-out: gated and audited again.
     const corrected = await h.finalize(id, 'live');
-    expect(corrected).toMatchObject({ number: '1', revision: 2, date: invoice.date, artifacts: { canonical: { downloaded_at: null } } });
+    expect(corrected).toMatchObject({ number: '1', revision: 2, date: invoice.date, exported_at: NOW.toISOString(), artifacts: { canonical: { downloaded_at: null } } });
     expect(corrected.artifacts.canonical.sha256).not.toBe(invoice.artifacts.canonical.sha256);
+    // Not handed out yet: it reopens without a reason, still never voids, and finalizes again.
+    expect((await h.act(id, 'reopen', 'live')).json()).toMatchObject({ status: 'draft', revision: 3, exported_at: NOW.toISOString() });
+    problem(await h.act(id, 'void', 'live'), 'invoice_exported');
+    expect((await h.finalize(id, 'live')).artifacts.canonical.sha256).toBe(corrected.artifacts.canonical.sha256);
     await h.join(h.company, 'viewer-2', 'viewer');
     problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.as('viewer-2', { 'openfatture-company': h.company.id, 'openfatture-mode': 'live' }) }), 'permission_denied');
     expect((await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(200);

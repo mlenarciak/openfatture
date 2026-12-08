@@ -40,7 +40,7 @@ export const INVOICE_BODY_LIMIT = INVOICE_LIMITS.max_request_bytes + 64 * 1024;
 /** A stored record must fit a DynamoDB item (400 KB) with its keys, stamp and index attributes. */
 const MAX_RECORD_BYTES = 380 * 1024;
 /** The representation's members a client may send back: ignored on a write. */
-const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts'];
+const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts'];
 /** Warnings about the request itself, returned with the write but not kept on the invoice. */
 const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored', 'date.pinned']);
 /** The warnings an invoice keeps: those of the request itself are answered with the write only. */
@@ -129,6 +129,7 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
+    exported_at: record.exported_at ?? null,
     ...document, ...(record.numbering ? { series: record.numbering.series_code } : {}),
     defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
     warnings: options.warnings ?? presentWarnings(record.warnings, locale),
@@ -144,6 +145,7 @@ function listItem(record: InvoiceRecord) {
   return {
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
+    exported_at: record.exported_at ?? null,
     type: document.type, document_type: document.document_type, date: document.date, series: record.numbering?.series_code ?? document.series ?? null,
     customer: typeof document.customer === 'string' ? document.customer : null, customer_name: 'name' in party ? party.name : `${party.first_name} ${party.last_name}`,
     totals: { document_total: document.totals.document_total, amount_payable: document.totals.amount_payable, revenue_effect: document.totals.revenue_effect },
@@ -402,7 +404,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       // the same number and date (Circ. AdE 13/E/2018 §1.6), never under its number with another date.
       // A date made to float again (`date: null`) would move on a later day, so it is refused too.
       if (current.exported_at !== undefined && (result.invoice.date !== documentOf(current).date || result.invoice.date_source !== 'input')) {
-        throw new ProblemError('validation_failed', { errors: [{ pointer: '/date', code: 'numbering.date_held', detail: DATE_HELD[locale].replace('{date}', documentOf(current).date) }] });
+        throw new ProblemError('validation_failed', { errors: [{ pointer: '/date', code: 'numbering.date_held', detail: DATE_HELD[locale].replaceAll('{date}', documentOf(current).date) }] });
       }
       const warnings = result.warnings.map(issue => notice(issue, locale, merged, result.invoice));
       const parts = derivedParts(result, merged);

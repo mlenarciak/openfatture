@@ -194,7 +194,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
   api.post('/invoices/:id/reopen', {
     schema: {
       operationId: 'reopenInvoice', summary: 'Reopen a finalized invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Riapri una fattura finalizzata' } },
-      description: 'Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. It keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; its next file is a new hand-out. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
+      description: 'Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
       // No body at all is fine (Fastify passes `null` for an empty POST): the reason is optional.
       body: reopenRequestSchema.nullish(), 'x-openfatture-optional-body': true,
@@ -208,8 +208,9 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       const current = await read(access.scope, request.params.id);
       matches(request, current);
       if (current.status !== 'finalized') throw new ProblemError('invoice_not_finalized');
-      // A file handed out may have reached SdI: only its rejection (never issued) lets it change, and the mark stays.
-      if (current.exported_at !== undefined && reason !== 'sdi_rejected') throw new ProblemError('invoice_exported');
+      // The file handed out may have reached SdI: only its rejection (never issued) lets it change, and the mark stays.
+      // A file rendered again and not handed out yet reopens freely (the number still never voids, the date is held).
+      if (current.artifacts?.canonical?.downloaded_at !== undefined && reason !== 'sdi_rejected') throw new ProblemError('invoice_exported');
       const { artifacts: _artifacts, finalized_at: _finalized, ...rest } = current;
       const record = invoiceRecordSchema.parse({ ...rest, status: 'draft', revision: current.revision + 1, version: current.version + 1, updated: now().toISOString() });
       const unit = unitOf(access);
