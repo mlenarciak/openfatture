@@ -59,8 +59,13 @@ test('reads rispostaSdIRiceviFile and faults, plain or MTOM, and refuses anythin
   assert.equal(hasLateProcessingInstruction(Buffer.from('<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="fatturaPA_v1.2.1.xsl"?><!-- <b> --><a/>')), false);
   assert.equal(hasLateProcessingInstruction(Buffer.from('<?xml version="1.0"?><a><b>1</b><?pi x?><c/></a>')), true);
   assert.equal(hasLateProcessingInstruction(Buffer.from('\ufeff<?xml version="1.0"?><a><?pi x?></a>', 'utf16le')), true);
-  // Whatever the root's name: a non-Latin-1 first character in UTF-16 (no BOM) still starts the search.
-  assert.equal(hasLateProcessingInstruction(Buffer.from('<中:a xmlns:中="urn:x"><?pi x?></中:a>', 'utf16le')), true);
+  // Whatever the root's name: a non-Latin-1 first character in UTF-16 (no BOM) still starts the search, also one whose
+  // low byte is '?' (U+4E3F) or whose code unit holds a NUL (U+3F00); UTF-16BE, UCS-4 and undecodable UTF-16 too.
+  for (const name of ['中:a', '\u4e3f', '\u3f00']) assert.equal(hasLateProcessingInstruction(Buffer.from(`<${name} xmlns:中="urn:x"><?pi x?></${name}>`, 'utf16le')), true, name);
+  assert.equal(hasLateProcessingInstruction(Buffer.from('<\u4e3f/>', 'utf16le')), false);
+  assert.equal(hasLateProcessingInstruction(Buffer.from('<a><?pi x?></a>', 'utf16le').swap16()), true);
+  assert.equal(hasLateProcessingInstruction(Buffer.from('<\u0000\u0000\u0000a\u0000\u0000\u0000/\u0000\u0000\u0000>\u0000\u0000\u0000', 'latin1')), true);
+  assert.equal(hasLateProcessingInstruction(Buffer.from([0x3c, 0x00, 0x61, 0x00, 0x00, 0xd8, 0x3e, 0x00])), true);
   assert.equal(printable('ok\u009b2J\u001b[31m\nx'), 'ok?2J?[31m?x');
   for (const [contentType, body] of [
     ['text/html', good], ['text/xml', ''], ['text/xml', good.replace(TYPES_NS, 'urn:other')], ['text/xml', good.replace('</DataOraRicezione>', '</DataOraRicezione><Errore>EI09</Errore>')],

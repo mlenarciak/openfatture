@@ -93,14 +93,27 @@ const leaf = (node: Node | undefined, name: string): string => (node && node.ns 
  * True when XML bytes hold a processing instruction after the root element's start tag. The tree reader behind
  * parseXml and validateInvoiceXml stops at one (libxml2-wasm, issue #35), so such a document would be half read: it
  * is refused instead. A prolog PI (`<?xml-stylesheet …?>`) is a sibling of the root and harmless. The root starts at
- * the first `<` that opens neither a PI nor a comment/declaration; with NULs dropped this holds for UTF-8, UTF-16 and
- * UCS-4 whatever the root's name. Anything that looks like a start tag earlier (in a prolog comment) only widens the
- * search (fail closed), and a `<?` inside a comment or CDATA in the body is refused too.
+ * the first `<` that opens neither a PI nor a comment/declaration. UTF-16 (with or without BOM) is decoded first, so a
+ * name character cannot alias `?` or `!`; any other text holding NUL bytes (UCS-4, say) is refused. Anything that
+ * looks like a start tag earlier (in a prolog comment) only widens the search (fail closed), and a `<?` inside a
+ * comment or CDATA in the body is refused too.
  */
 export function hasLateProcessingInstruction(bytes: Uint8Array): boolean {
-  const text = Buffer.from(bytes).toString('latin1').replaceAll('\u0000', '');
+  const text = xmlText(bytes);
+  if (text === undefined) return true;
   const root = /<[^?!]/.exec(text);
   return root !== null && text.includes('<?', root.index);
+}
+
+function xmlText(bytes: Uint8Array): string | undefined {
+  const [a, b, c] = bytes;
+  if ((a === 0xff && b === 0xfe) || (a === 0x3c && b === 0 && c !== 0)) return utf16(bytes, 'utf-16le');
+  if ((a === 0xfe && b === 0xff) || (a === 0 && b === 0x3c)) return utf16(bytes, 'utf-16be');
+  return bytes.includes(0) ? undefined : Buffer.from(bytes).toString('latin1');
+}
+
+function utf16(bytes: Uint8Array, encoding: 'utf-16le' | 'utf-16be'): string | undefined {
+  try { return new TextDecoder(encoding, { fatal: true }).decode(bytes); } catch { return undefined; }
 }
 
 const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
