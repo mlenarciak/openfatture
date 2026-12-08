@@ -312,7 +312,7 @@ export type paths = {
         put?: never;
         /**
          * Send an invoice to SdI
-         * @description Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there; read the invoice (or wait for `invoice.delivered`, `invoice.rejected`, …) for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).
+         * @description Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).
          */
         post: operations["sendInvoice"];
         delete?: never;
@@ -668,7 +668,7 @@ export type paths = {
         put?: never;
         /**
          * Fire an SdI notification (test mode)
-         * @description Test mode only (`404` in live): the sandbox answers the invoice's attempt that reached the simulated SdI and has no outcome yet (status `submitted`, for example after a `test_scenario` with a `delay`, or the recipient code `SL00000`) with a receipt of `type` now, instead of what was scheduled: RC delivered, MC not delivered (issued: in the customer's reserved area), NS rejected with `errors` (the sandbox then forgets the file, as SdI keeps no rejected file). An RC or MC over a file the sandbox itself rejects is ignored. The receipt is applied in a moment: read the invoice, or wait for its event. Anything else is `409 transmission_not_open`. Who may send invoices, or keys with `invoices:send`.
+         * @description Test mode only (`404` in live): the sandbox answers the invoice's attempt that reached the simulated SdI and has no outcome yet (status `submitted`, for example after a `test_scenario` with a `delay`, or the recipient code `SL00000`) with a receipt of `type` now, instead of what was scheduled: RC delivered, MC not delivered (issued: in the customer's reserved area), NS rejected with `errors` (the sandbox then forgets the file, as SdI keeps no rejected file). An RC or MC over a file the sandbox itself rejects is ignored. The receipt is applied in a moment; the answer names the invoice and the attempt, nothing of the invoice's content: read the invoice, or wait for its event. Anything else is `409 transmission_not_open`. Who may send invoices, or keys with `invoices:send`.
          */
         post: operations["fireSdiNotification"];
         delete?: never;
@@ -5997,6 +5997,41 @@ export type components = {
             };
         };
         /**
+         * @description The send, queued: the invoice and its new transmission attempt (no invoice content).
+         * @example {
+         *       "object": "invoice_send",
+         *       "invoice": "inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X",
+         *       "livemode": false,
+         *       "status": "submitting",
+         *       "transmission": {
+         *         "number": 1,
+         *         "state": "queued"
+         *       }
+         *     }
+         */
+        InvoiceSendResult: {
+            /** @description The invoice's ID. */
+            invoice: string;
+            livemode: boolean;
+            /** @constant */
+            object: "invoice_send";
+            /**
+             * @description The invoice's status now: `submitting` after a send (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest.
+             * @enum {string}
+             */
+            status: "draft" | "finalized" | "voided" | "submitting" | "submitted" | "delivered" | "not_delivered" | "rejected" | "transmission_failed";
+            /** @description The new transmission attempt. */
+            transmission: {
+                /** @description The attempt's identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`. */
+                number: number;
+                /**
+                 * @description The attempt's state now (`queued` right after a send).
+                 * @enum {string}
+                 */
+                state: "queued" | "in_flight" | "reconciling" | "submitted" | "delivered" | "not_delivered" | "rejected" | "failed";
+            };
+        };
+        /**
          * @description The invoices of one year and mode: counts by status and the totals of the issued ones (API-03).
          * @example {
          *       "object": "invoice_summary",
@@ -6438,6 +6473,41 @@ export type components = {
              * @enum {string}
              */
             type: "RC" | "MC" | "NS";
+        };
+        /**
+         * @description The notification, queued for the attempt awaiting the simulated SdI (no invoice content).
+         * @example {
+         *       "object": "sdi_notification_request",
+         *       "invoice": "inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X",
+         *       "livemode": false,
+         *       "status": "submitted",
+         *       "transmission": {
+         *         "number": 1,
+         *         "state": "submitted"
+         *       }
+         *     }
+         */
+        SdiNotificationResult: {
+            /** @description The invoice's ID. */
+            invoice: string;
+            livemode: boolean;
+            /** @constant */
+            object: "sdi_notification_request";
+            /**
+             * @description The invoice's status now: `submitting` after a send (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest.
+             * @enum {string}
+             */
+            status: "draft" | "finalized" | "voided" | "submitting" | "submitted" | "delivered" | "not_delivered" | "rejected" | "transmission_failed";
+            /** @description The attempt the notification answers, before it is applied. */
+            transmission: {
+                /** @description The attempt's identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`. */
+                number: number;
+                /**
+                 * @description The attempt's state now (`queued` right after a send).
+                 * @enum {string}
+                 */
+                state: "queued" | "in_flight" | "reconciling" | "submitted" | "delivered" | "not_delivered" | "rejected" | "failed";
+            };
         };
         /**
          * @description The tokens of a browser session. The refresh token never leaves the API: it stays in the `__Host-of_rt` cookie.
@@ -7935,17 +8005,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The invoice, now submitting. */
+            /** @description The send, queued. */
             200: {
                 headers: {
-                    "Content-Language": components["headers"]["ContentLanguage"];
-                    ETag: components["headers"]["ETag"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Invoice"];
+                    "application/json": components["schemas"]["InvoiceSendResult"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
@@ -8921,17 +8989,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The invoice, before the notification is applied. */
+            /** @description The notification, queued. */
             202: {
                 headers: {
-                    "Content-Language": components["headers"]["ContentLanguage"];
-                    ETag: components["headers"]["ETag"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Invoice"];
+                    "application/json": components["schemas"]["SdiNotificationResult"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

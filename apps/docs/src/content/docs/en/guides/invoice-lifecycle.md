@@ -59,7 +59,7 @@ A finalized invoice that was not sent can be changed or withdrawn:
 
 ## Send
 
-`POST /v1/invoices/{id}/send` hands a finalized invoice to SdI. The answer comes at once: the invoice is `submitting`, with `sdi.phase: queued`, and a provider worker sends the file a moment later. Read the invoice again (or wait for its events) to follow it. `finalize: true` finalizes a draft first; `expected_total` refuses the send (`422 validation_failed`, item `total_mismatch`) when the total is not the one you expect.
+`POST /v1/invoices/{id}/send` hands a finalized invoice to SdI. The answer comes at once and is short: the invoice's ID, its status (`submitting`) and the new attempt (`transmission: {"number": 1, "state": "queued"}`), nothing of the invoice's content, since a key with only `invoices:send` may not read invoices. A provider worker sends the file a moment later. Read the invoice (`sdi.phase`, then the outcome), or wait for its events, to follow it. `finalize: true` finalizes a draft first; `expected_total` refuses the send (`422 validation_failed`, item `total_mismatch`) when the total is not the one you expect.
 
 The status then follows SdI's answer:
 

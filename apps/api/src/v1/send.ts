@@ -7,7 +7,7 @@ import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt 
 import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
 import { when } from '@openfatture/storage';
 import {
-  documentOf, invoiceItem, invoiceRecordSchema, jobItem, jobKey, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
+  documentOf, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
   type InvoiceRecord, type JobRecord,
 } from '../repo/index.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
@@ -16,8 +16,8 @@ import { withRetries } from './companies.js';
 import { ulid } from './context.js';
 import type { Locale } from './errors/catalog.js';
 import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
-import { sdiErrorSchema, invoiceSchema } from './invoice-schemas.js';
-import { eventObject, idParams, present, presentSdiError } from './invoices.js';
+import { sdiErrorSchema } from './invoice-schemas.js';
+import { eventObject, idParams, presentSdiError } from './invoices.js';
 import type { LifecycleHelpers, LifecycleOptions } from './invoice-lifecycle.js';
 import { json, problemResponses } from './schemas.js';
 
@@ -51,10 +51,28 @@ const notificationRequestSchema = z.strictObject({
   errors: z.array(z.string().regex(/^\d{5}$/)).min(1).max(200).optional().describe('NS only: official SdI error codes.'),
 }).meta({ id: 'SdiNotificationRequest', description: 'The SdI notification the sandbox fires for the invoice\'s attempt awaiting SdI.', examples: [{ type: 'RC' }, { type: 'NS', errors: ['00404'] }] });
 
+const ATTEMPT_STATES = ['queued', 'in_flight', 'reconciling', 'submitted', 'delivered', 'not_delivered', 'rejected', 'failed'] as const;
+/**
+ * What `send` and the test helper answer: the invoice's ID and status and the attempt concerned, nothing of the
+ * invoice's content. `invoices:send` reads nothing (§5.2): a send-only caller learns only what its own request did.
+ */
+const transmissionRef = z.object({
+  number: z.int().min(1).describe('The attempt\'s identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`.'),
+  state: z.enum(ATTEMPT_STATES).describe('The attempt\'s state now (`queued` right after a send).'),
+});
+const ackFields = {
+  invoice: z.string().describe('The invoice\'s ID.'), livemode: z.boolean(),
+  status: z.enum(INVOICE_STATUSES).describe('The invoice\'s status now: `submitting` after a send (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest.'),
+};
+export const sendResultSchema = z.object({ object: z.literal('invoice_send'), ...ackFields, transmission: transmissionRef.describe('The new transmission attempt.') })
+  .meta({ id: 'InvoiceSendResult', description: 'The send, queued: the invoice and its new transmission attempt (no invoice content).', examples: [{ object: 'invoice_send', invoice: 'inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X', livemode: false, status: 'submitting', transmission: { number: 1, state: 'queued' } }] });
+const notificationResultSchema = z.object({ object: z.literal('sdi_notification_request'), ...ackFields, transmission: transmissionRef.describe('The attempt the notification answers, before it is applied.') })
+  .meta({ id: 'SdiNotificationResult', description: 'The notification, queued for the attempt awaiting the simulated SdI (no invoice content).', examples: [{ object: 'sdi_notification_request', invoice: 'inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X', livemode: false, status: 'submitted', transmission: { number: 1, state: 'submitted' } }] });
+
 const transmissionErrorSchema = sdiErrorSchema.extend({ detail: z.string().optional().describe('What exactly failed, when the validator knows (never a value of the file).') });
 export const transmissionSchema = z.object({
   object: z.literal('transmission'), invoice: z.string(), number: z.int().min(1).describe('The attempt\'s number, from 1.'), livemode: z.boolean(), adapter: z.string(),
-  state: z.enum(['queued', 'in_flight', 'reconciling', 'submitted', 'delivered', 'not_delivered', 'rejected', 'failed']),
+  state: z.enum(ATTEMPT_STATES),
   file_name: z.string().nullable(), sdi_id: z.string().nullable(), provider_state: z.string().nullable(),
   prepared: z.object({ sha256: z.string(), bytes: z.int() }).nullable().describe('The file as handed to the provider.'),
   test_scenario: z.object({ outcome: z.string(), errors: z.array(z.string()).optional(), delay: z.string().optional() }).nullable().describe('The `test_scenario` the attempt was sent with.'), retry_at: z.string().nullable(), defer_reason: z.string().nullable(),
@@ -110,11 +128,11 @@ function totalMatches(expected: string, totals: ReturnType<typeof documentOf>['t
   throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail: `${domainIssueMessage('total_mismatch', locale) ?? ''} (${breakdown})`.trim() }] });
 }
 
-export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches' | 'tagged'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale) => Promise<{ record: InvoiceRecord }> }) {
+export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale) => Promise<{ record: InvoiceRecord }> }) {
   const { storage, now } = options;
   const repository = storage.repository;
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const { read, matches, tagged } = helpers;
+  const { read, matches } = helpers;
   /**
    * §5.2 send: owners and admins; members and approvers while no approval is required (approvals arrive with PR-33,
    * so none is yet); keys with `invoices:send`, where an agent key needs a person's approval, which no route grants yet.
@@ -130,10 +148,10 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
     ...rawBody,
     schema: {
       operationId: 'sendInvoice', summary: 'Send an invoice to SdI', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Invia una fattura allo SdI' } },
-      description: 'Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there; read the invoice (or wait for `invoice.delivered`, `invoice.rejected`, …) for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).',
-      security, 'x-openfatture-scopes': ['invoices:send'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] },
+      description: 'Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice\'s content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).',
+      security, 'x-openfatture-scopes': ['invoices:send'],
       headers: headers.extend({ 'if-match': z.string().optional() }), params: idParams, body: sendRequestSchema.nullish(), 'x-openfatture-optional-body': true,
-      response: { 200: json('The invoice, now submitting.', invoiceSchema), ...problemResponses },
+      response: { 200: json('The send, queued.', sendResultSchema), ...problemResponses },
     },
   }, async (request, reply) => {
     const access = await sender(request);
@@ -154,7 +172,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       await helpers.finalize(access, request, locale);
       finalized = true;
     }
-    const { record, job } = await withRetries(async () => {
+    const { record, job, attempt } = await withRetries(async () => {
       const current = await read(access.scope, request.params.id);
       // `If-Match` names the version the client read: the draft's when this request finalized it.
       if (!finalized) matches(request, current);
@@ -185,11 +203,10 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
         event: (types.length ? types : ['invoice.updated' as const]).map(type => ({ type, object: eventObject(updated) })),
         audit: { action: 'invoice.send', target: current.id, details: { attempt: number, adapter: attempt.adapter, ...(test_scenario ? { test_scenario: { ...test_scenario } } : {}) } },
       });
-      return { record: updated, job: queued };
+      return { record: updated, job: queued, attempt };
     });
     options.dispatchJob?.(jobKey(access.scope, job));
-    tagged(reply, record, locale);
-    return present(record, locale);
+    return { object: 'invoice_send' as const, invoice: record.id, livemode: record.livemode, status: record.status, transmission: { number: attempt.number, state: attempt.state } };
   });
 
   api.get('/invoices/:id/transmissions', {
@@ -210,9 +227,9 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
   api.post('/test_helpers/invoices/:id/sdi_notifications', {
     schema: {
       operationId: 'fireSdiNotification', summary: 'Fire an SdI notification (test mode)', tags: ['Test helpers'], 'x-i18n': { it: { summary: 'Simula una notifica dello SdI (modalità test)' } },
-      description: 'Test mode only (`404` in live): the sandbox answers the invoice\'s attempt that reached the simulated SdI and has no outcome yet (status `submitted`, for example after a `test_scenario` with a `delay`, or the recipient code `SL00000`) with a receipt of `type` now, instead of what was scheduled: RC delivered, MC not delivered (issued: in the customer\'s reserved area), NS rejected with `errors` (the sandbox then forgets the file, as SdI keeps no rejected file). An RC or MC over a file the sandbox itself rejects is ignored. The receipt is applied in a moment: read the invoice, or wait for its event. Anything else is `409 transmission_not_open`. Who may send invoices, or keys with `invoices:send`.',
-      security, 'x-openfatture-scopes': ['invoices:send'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 202: ['ETag'] }, headers, params: idParams, body: notificationRequestSchema,
-      response: { 202: json('The invoice, before the notification is applied.', invoiceSchema), ...problemResponses },
+      description: 'Test mode only (`404` in live): the sandbox answers the invoice\'s attempt that reached the simulated SdI and has no outcome yet (status `submitted`, for example after a `test_scenario` with a `delay`, or the recipient code `SL00000`) with a receipt of `type` now, instead of what was scheduled: RC delivered, MC not delivered (issued: in the customer\'s reserved area), NS rejected with `errors` (the sandbox then forgets the file, as SdI keeps no rejected file). An RC or MC over a file the sandbox itself rejects is ignored. The receipt is applied in a moment; the answer names the invoice and the attempt, nothing of the invoice\'s content: read the invoice, or wait for its event. Anything else is `409 transmission_not_open`. Who may send invoices, or keys with `invoices:send`.',
+      security, 'x-openfatture-scopes': ['invoices:send'], headers, params: idParams, body: notificationRequestSchema,
+      response: { 202: json('The notification, queued.', notificationResultSchema), ...problemResponses },
     },
   }, async (request, reply) => {
     // Live first: test helpers do not exist there (§2.2), whoever asks. A simulation needs no person's approval.
@@ -241,7 +258,6 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       .put(jobItem(access.scope, requested), { when: when.itemAbsent })
       .commit({ audit: { action: 'test_helper.sdi_notification', target: current.id, details: { attempt: open.number, type, ...(errors ? { errors: errors.slice(0, 20) } : {}) } } });
     options.dispatchJob?.(jobKey(access.scope, requested));
-    tagged(reply, current, locale);
-    return reply.code(202).send(present(current, locale));
+    return reply.code(202).send({ object: 'sdi_notification_request' as const, invoice: current.id, livemode: current.livemode, status: current.status, transmission: { number: open.number, state: open.state } });
   });
 }

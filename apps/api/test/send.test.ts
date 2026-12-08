@@ -78,8 +78,10 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     const id = await t.finalized('RC00000');
     const sent = await t.send(id);
     expect(sent.statusCode, sent.body).toBe(200);
-    expect(sent.json()).toMatchObject({ status: 'submitting', fiscal_issuance: 'pending', sdi: { phase: 'queued', best_attempt: 1, attempts: 1, adapter: 'sandbox', sdi_id: null, operator_alarm: false } });
-    expect(sent.headers.etag).toBeDefined();
+    // The answer names the invoice and the new attempt, nothing of the invoice's content (invoices:send reads nothing).
+    expect(sent.json()).toEqual({ object: 'invoice_send', invoice: id, livemode: false, status: 'submitting', transmission: { number: 1, state: 'queued' } });
+    expect(sent.headers.etag).toBeUndefined();
+    expect(await t.get(id)).toMatchObject({ status: 'submitting', fiscal_issuance: 'pending', sdi: { phase: 'queued', best_attempt: 1, attempts: 1, adapter: 'sandbox', sdi_id: null, operator_alarm: false } });
     expect(t.dispatched).toHaveLength(1);
     expect(await t.drain()).toEqual(['done']);
     const invoice = await t.get(id);
@@ -112,7 +114,8 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     expect(rejected.sdi.errors[0].source_url).toMatch(/^https:/);
     const resent = await t.send(id);
     expect(resent.statusCode, resent.body).toBe(200);
-    expect(resent.json()).toMatchObject({ status: 'submitting', sdi: { best_attempt: 2, attempts: 2, phase: 'queued' } });
+    expect(resent.json()).toMatchObject({ status: 'submitting', transmission: { number: 2, state: 'queued' } });
+    expect(await t.get(id)).toMatchObject({ status: 'submitting', sdi: { best_attempt: 2, attempts: 2, phase: 'queued' } });
     await t.drain();
     expect(await t.get(id)).toMatchObject({ status: 'delivered', fiscal_issuance: 'issued', sdi: { best_attempt: 2, attempts: 2 } });
     expect((await t.transmissions(id)).data.map((attempt: { number: number; state: string }) => [attempt.number, attempt.state])).toEqual([[1, 'rejected'], [2, 'delivered']]);
@@ -137,7 +140,8 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     expect(patched.statusCode, patched.body).toBe(200);
     const sent = await t.send(id, { finalize: true });
     expect(sent.statusCode, sent.body).toBe(200);
-    expect(sent.json()).toMatchObject({ number: finalized.number, date: finalized.date, sdi: { attempts: 2, best_attempt: 2 } });
+    expect(sent.json()).toMatchObject({ status: 'submitting', transmission: { number: 2, state: 'queued' } });
+    expect(await t.get(id)).toMatchObject({ number: finalized.number, date: finalized.date, sdi: { attempts: 2, best_attempt: 2 } });
     await t.drain();
     expect(await t.get(id)).toMatchObject({ status: 'delivered', number: finalized.number, sdi: { best_attempt: 2 } });
     // Delivered: no reopen.
@@ -157,7 +161,8 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     // Test mode may rehearse a resubmission of an issued invoice with a test_scenario.
     const rehearsal = await t.send(id, { test_scenario: { outcome: 'RC' } });
     expect(rehearsal.statusCode, rehearsal.body).toBe(200);
-    expect(rehearsal.json()).toMatchObject({ status: 'not_delivered', fiscal_issuance: 'issued', sdi: { best_attempt: 1, attempts: 2 } });
+    expect(rehearsal.json()).toMatchObject({ status: 'not_delivered', transmission: { number: 2, state: 'queued' } });
+    expect(await t.get(id)).toMatchObject({ status: 'not_delivered', fiscal_issuance: 'issued', sdi: { best_attempt: 1, attempts: 2 } });
     await t.drain();
     // The simulated SdI holds the invoice already: 00404 (duplicate), and the invoice stays issued.
     expect((await t.transmissions(id)).data[1]).toMatchObject({ number: 2, state: 'rejected', errors: [{ code: '00404' }] });
@@ -184,7 +189,8 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     problem(await t.send(id), 'invoice_not_finalized');
     const sent = await t.send(id, { finalize: true });
     expect(sent.statusCode, sent.body).toBe(200);
-    expect(sent.json()).toMatchObject({ status: 'submitting', number: expect.any(String) });
+    expect(sent.json()).toMatchObject({ status: 'submitting', transmission: { number: 1 } });
+    expect(await t.get(id)).toMatchObject({ status: 'submitting', number: expect.any(String) });
     expect(problem(await t.send(id, { surprise: 1 }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/surprise' });
     expect(problem(await t.send(id, { test_scenario: { outcome: 'NS' } }), 'validation_failed').errors[0].pointer).toMatch(/^\/test_scenario/);
     const other = await t.finalized();
@@ -249,7 +255,12 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     await t.join(t.company, 'viewer-1', 'viewer');
     problem(await t.call({ method: 'POST', url: `/v1/test_helpers/invoices/${id}/sdi_notifications`, headers: t.as('viewer-1', { 'openfatture-company': t.company.id, 'openfatture-mode': 'live' }), payload: { type: 'RC' } }), 'route_not_found');
     const sender = t.key({ account: t.company.account, company: t.company.id }, 'test', ['invoices:send']);
-    expect((await t.call({ method: 'POST', url: `/v1/invoices/${id}/send`, headers: { ...t.as(sender), 'openfatture-company': t.company.id }, payload: {} })).statusCode).toBe(200);
+    const sent = await t.call({ method: 'POST', url: `/v1/invoices/${id}/send`, headers: { ...t.as(sender), 'openfatture-company': t.company.id }, payload: {} });
+    expect(sent.statusCode, sent.body).toBe(200);
+    // Least privilege: a send-only key learns the status and its attempt, never the invoice's content.
+    expect(Object.keys(sent.json()).sort()).toEqual(['invoice', 'livemode', 'object', 'status', 'transmission']);
+    expect(sent.body).not.toMatch(/Cliente Sintetico|customer|lines|totals|document_total/);
+    problem(await t.call({ method: 'GET', url: `/v1/invoices/${id}`, headers: { ...t.as(sender), 'openfatture-company': t.company.id } }), 'permission_denied');
   });
 });
 
@@ -291,6 +302,7 @@ describe('the provider worker', () => {
     expect(problem(await helper({ type: 'NS' }), 'validation_failed').errors[0].pointer).toBe('/errors');
     const fired = await helper({ type: 'NS', errors: ['00404'] });
     expect(fired.statusCode, fired.body).toBe(202);
+    expect(fired.json()).toEqual({ object: 'sdi_notification_request', invoice: id, livemode: false, status: 'submitted', transmission: { number: 1, state: 'submitted' } });
     expect(await t.drain()).toEqual(['done']);
     expect(await t.get(id)).toMatchObject({ status: 'rejected', sdi: { errors: [{ code: '00404', origin: 'test_scenario' }] } });
     problem(await helper({ type: 'RC' }), 'transmission_not_open');
