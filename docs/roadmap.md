@@ -2538,6 +2538,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Docs:** API reference (auto); an invoice-lifecycle page skeleton.
 - **Deploy impact:** App code; S3 grants on `Workspace/renders/*`.
 - **Addresses:** ARCH-05, FISC-01, FISC-05, FISC-09, API-02, API-03, API-10a.
+- **Split (amended in PR-31a):** shipped as two PRs along the scope's seam. **PR-31a**: drafts, `validate`, `preview` (App code only, no grant). **PR-31b**: finalize (ARCH-05), reopen, void, `GET …/xml`, the summary and the `Workspace/renders/*` grant. `validate` renders in the fatturapa worker, so it keeps the stateless tools' safety net of 30 requests a minute per credential and container; `preview` only derives and has no limit. Neither is billed.
 
 ---
 
