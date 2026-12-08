@@ -19,6 +19,7 @@ import { UnitOfWork, type Actor, type Administration, type UnitOfWorkOptions } f
 
 export * from './creation-keys.js';
 export * from './cursor.js';
+export * from './customers.js';
 export * from './entities.js';
 export * from './guards.js';
 export * from './keys.js';

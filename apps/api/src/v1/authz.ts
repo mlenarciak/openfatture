@@ -52,6 +52,9 @@ export const AUTHZ_RULES = Object.freeze({
   'customers.read': { roles: ALL, keys: { scopes: ['customers:read'] } },
   'company.read': { roles: ALL, keys: { scopes: ['company:read'] } },
   'customers.write': { roles: WRITERS, keys: { scopes: ['customers:write'] } },
+  /** The product catalogue (§2.1.6; amended in PR-28): read like customers, written by the writers. */
+  'products.read': { roles: ALL, keys: { scopes: ['products:read'] } },
+  'products.write': { roles: WRITERS, keys: { scopes: ['products:write'] } },
   'drafts.write': { roles: WRITERS, keys: { scopes: ['invoices:write'] } },
   'drafts.delete': { roles: { owner: true, admin: true, member: 'own', approver: true }, keys: { scopes: ['invoices:write'] } },
   /** Finalize, reopen, void. */

@@ -18,6 +18,7 @@ import { sendProblem } from './v1/errors/problem.js';
 import { lambdaWorker } from './v1/worker.js';
 import { sessionOptions, type SessionOptions } from './v1/session.js';
 import { storageFromEnv, type Storage } from './repo/index.js';
+import type { ViesClient } from './vies.js';
 import { crossesGatewayRoute, type GatewayEvent } from './gateway.js';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 
@@ -41,6 +42,8 @@ export type AppOptions = {
   ipHash?: IpHasher;
   /** The `/v1` storage: the Ledger when TABLE_NAME is set, otherwise memory (src/repo, PR-14). */
   storage?: Storage;
+  /** The VIES client of `/v1/lookups/vat` (default: the EU service, src/vies.ts). */
+  vies?: ViesClient;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
   openapi?: (app: FastifyInstance) => void;
 };
@@ -211,7 +214,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env) });
+  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), ...(options.vies ? { vies: options.vies } : {}) });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

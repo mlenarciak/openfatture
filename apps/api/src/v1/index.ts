@@ -10,6 +10,10 @@ import { companyRoutes } from './companies.js';
 import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
 import type { Locale, ProblemCode } from './errors/catalog.js';
 import { hasItemDetail, itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
+import { catalogueRoutes } from './customers.js';
+import { lookupRoutes } from './lookups.js';
+import { productRoutes } from './products.js';
+import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
 import { sessionRoutes, type SessionOptions } from './session.js';
@@ -32,6 +36,8 @@ export interface V1Options {
   consents: ConsentOptions;
   /** Accounts, companies and profiles (repo/, PR-25). */
   storage: Storage;
+  /** The VIES client of `/v1/lookups/vat` (PR-28; default: the EU service). */
+  vies?: ViesClient;
 }
 
 /**
@@ -118,6 +124,31 @@ export function validationProblem(error: z.ZodError, locale: Locale, body: unkno
   return new ProblemError('validation_failed', { errors: error.issues.flatMap(issue => issueItems(issue as unknown as ZodIssueLike, base + pointerOf(issue.path), locale, body)) });
 }
 
+/** A lone surrogate: with the `u` flag a valid pair is one astral code point, so only an unpaired half matches. */
+const LONE_SURROGATE = /\p{Cs}/u;
+/** The pointers of the strings and member names of a JSON value that are not well-formed Unicode (a lone surrogate). */
+function malformed(value: unknown, pointer: string, found: string[]): string[] {
+  if (found.length >= 20) return found;
+  if (typeof value === 'string') { if (LONE_SURROGATE.test(value)) found.push(pointer); return found; }
+  if (Array.isArray(value)) { value.forEach((entry, index) => malformed(entry, `${pointer}/${index}`, found)); return found; }
+  if (value && typeof value === 'object') {
+    for (const [name, entry] of Object.entries(value)) {
+      const at = pointer + pointerOf([name]);
+      if (LONE_SURROGATE.test(name)) found.push(at);
+      malformed(entry, at, found);
+    }
+  }
+  return found;
+}
+/**
+ * A JSON body with a lone surrogate anywhere (`"\ud800"`, in a value or a member name) is `422`, item
+ * `not_well_formed`, before any route checks it: UTF-8, and so storage and FatturaPA, cannot carry it.
+ */
+async function wellFormedBody(request: FastifyRequest) {
+  const pointers = malformed(request.body, '', []);
+  if (pointers.length) throw new ProblemError('validation_failed', { errors: pointers.map(pointer => ({ pointer, code: 'not_well_formed', detail: itemDetail('not_well_formed', request.locale!) })) });
+}
+
 /** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */
 function classify(error: FastifyError, locale: Locale, requestBody?: unknown): { code: ProblemCode; errors?: ProblemItem[] } {
   if (hasZodFastifySchemaValidationErrors(error)) {
@@ -174,6 +205,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
     if (request.method === 'OPTIONS' || request.is404 || request.routeOptions.config?.public) return;
     request.principal = await authenticate(request, options.verifySession, resolveApiKey);
   });
+  app.addHook('preValidation', wellFormedBody);
   // The per-container counts mean nothing to a client across Lambda containers; the contract's RateLimit headers come
   // with the per-key limiter (PR-36). A 429 keeps its Retry-After.
   app.addHook('onSend', async (_request, reply, payload) => {
@@ -245,4 +277,8 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
   consentRoutes(app, options.consents);
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  // Customers, products and the VIES lookup (PR-28).
+  catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  lookupRoutes(app, options.vies ?? viesClient());
 }

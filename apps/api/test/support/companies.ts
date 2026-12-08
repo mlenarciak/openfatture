@@ -7,6 +7,7 @@ import { CursorCodec, membershipItems, Repository, tenantScope, type CompanyRole
 import { generateApiKey } from '../../src/v1/api-key-format.js';
 import type { Principal } from '../../src/v1/auth.js';
 import { ulid } from '../../src/v1/context.js';
+import { viesClient, type ViesClient } from '../../src/vies.js';
 
 /** The clock of the /v1 company tests: a Monday in December 2026, Europe/Rome. */
 export const NOW = new Date('2026-12-07T10:00:00.000Z');
@@ -36,13 +37,16 @@ export function pathF(overrides: { profile?: Record<string, unknown>; [field: st
 
 type KeyPrincipal = Extract<Principal, { type: 'api_key' }>;
 /** A `/v1` app on MemoryKV (or `store`), with sessions `Bearer user:<sub>` and API keys registered by `key()`. */
-export function harness<K extends KeyValueStore = MemoryKV>(store?: K) {
+/** A VIES client that never reaches the network: every lookup is `unavailable` unless a test passes its own. */
+export const offlineVies = () => viesClient({ fetch: async () => { throw new Error('no network in tests'); } });
+export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { vies?: ViesClient } = {}) {
   const kv = store ?? new MemoryKV({ clock: () => NOW.getTime() });
   const repository = new Repository(kv, { clock: () => NOW.getTime() });
   const resolved = new Map<string, KeyPrincipal>();
   const app: FastifyInstance = buildApp({
     store: new MemoryStore(), env: { AUTH_MODE: 'demo' }, now: () => NOW,
     storage: { repository, cursors: async () => new CursorCodec(Buffer.alloc(32, 9)) },
+    vies: options.vies ?? offlineVies(),
     verifySession: async token => { const match = /^user:([\w-]+)$/.exec(token); if (!match) throw new Error('invalid'); return { subject: match[1]! }; },
     resolveApiKey: async key => resolved.get(key.secret),
   });

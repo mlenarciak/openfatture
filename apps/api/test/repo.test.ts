@@ -228,6 +228,29 @@ describe('the unit of work keeps writes inside the scope (§5.1, §5.2)', () => 
     uow().put({ ...customer, tenant: stampOf(scope), ...gsi1(scope, 'CUS', ['Rossi'], id('cus', 3)), ...gsi2('DUE', shardOf(customer), '2026-12-07', customer) });
   });
 
+  it('lists an object in GSI1 only with both attributes, in its own type\'s list, its sort key ending with its ID (ADR-0006 seam, PR-28)', () => {
+    const cus = id('cus', 3);
+    const customer = keys.entity(scope, 'CUS', cus);
+    const listed = gsi1(scope, 'CUS', ['rossi'], cus);
+    const stamped = { ...customer, tenant: stampOf(scope) };
+    for (const attributes of [{ gsi1pk: listed.gsi1pk }, { gsi1sk: listed.gsi1sk }, { gsi1pk: listed.gsi1pk, gsi1sk: undefined }]) {
+      expect(() => uow().put({ ...stamped, ...attributes }), JSON.stringify(attributes)).toThrow(/set together or removed together/);
+    }
+    for (const changes of [{ set: { gsi1sk: 'alfa#x' } }, { remove: ['gsi1pk'] }, { set: { gsi1pk: listed.gsi1pk }, remove: ['gsi1sk'] }] as const) {
+      expect(() => uow().update(customer, changes as never), JSON.stringify(changes)).toThrow(/set together or removed together/);
+    }
+    expect(() => uow().update(customer, { add: { gsi1pk: 1, gsi1sk: 1 } })).toThrow(/gsi1pk/);
+    // Another object's ID, or none, at the end of the sort key; another type's list; an item that is no listed object.
+    expect(() => uow().put({ ...stamped, ...listed, gsi1sk: `rossi#${id('cus', 4)}` })).toThrow(/ends with the object ID/);
+    expect(() => uow().put({ ...stamped, ...listed, gsi1sk: cus })).toThrow(/ends with the object ID/);
+    expect(() => uow().put({ ...stamped, gsi1pk: listPartition(scope, 'INV'), gsi1sk: listed.gsi1sk })).toThrow(/gsi1pk/);
+    expect(() => uow().put({ ...stamped, ...listed, gsi1pk: `${listed.gsi1pk}X` })).toThrow(/gsi1pk/);
+    for (const key of [keys.entity(scope, 'SER', id('ser', 1)), keys.customerVat(scope, 'IT', '12345678903', cus), keys.uniqueReference(scope, 'CUS', 'x')]) {
+      expect(() => uow().put({ ...key, tenant: stampOf(scope), gsi1pk: `${key.pk}#CUS`, gsi1sk: `x#${cus}` }), key.sk).toThrow(/gsi1pk/);
+    }
+    uow().put({ ...stamped, ...listed }).update(customer, { set: gsi1(scope, 'CUS', ['bianchi'], cus) }).update(customer, { remove: ['gsi1pk', 'gsi1sk'] });
+  });
+
   it('never lets a test-mode unit change what live reads; beyond its own it only creates, and seeds live only with the company', () => {
     const liveVisible = [keys.company(scope), keys.binding(scope, 'aruba', 'prod'), keys.companyMember(scope, 'sub-1'), keys.membership('sub-1', scope), keys.account(scope), keys.accountCompany(scope, scope.company), keys.profile(live), keys.entity(live, 'SER', id('ser', 1))];
     for (const key of liveVisible) {

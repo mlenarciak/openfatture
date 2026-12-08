@@ -156,6 +156,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
   },
+  duplicate_client_reference: {
+    status: 409, retryable: false,
+    title: { en: 'Duplicate client_reference_id', it: 'client_reference_id già usato' },
+    detail: { en: 'Another customer of this company and mode already has this client_reference_id. Find it with GET /v1/customers?client_reference_id=…, or use another value.', it: 'Un altro cliente di questa azienda e modalità ha già questo client_reference_id. Trovalo con GET /v1/customers?client_reference_id=…, oppure usa un altro valore.' },
+  },
   concurrent_modification: {
     status: 409, retryable: true,
     title: { en: 'Changed at the same time', it: 'Modificato nello stesso momento' },

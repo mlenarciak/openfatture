@@ -1,0 +1,47 @@
+{
+  "recorded": "2026-12-07 from POST https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-test-service, the Commission's test service: the numbers select an outcome and the data is fictional. Same contract as check-vat-number (swagger_publicVAT.yaml).",
+  "responses": {
+    "100": {
+      "countryCode": "IT",
+      "vatNumber": "100",
+      "requestDate": "2026-12-07T22:08:56.455Z",
+      "valid": true,
+      "requestIdentifier": "",
+      "name": "John Doe",
+      "address": "123 Main St, Anytown, UK"
+    },
+    "200": {
+      "countryCode": "IT",
+      "vatNumber": "200",
+      "requestDate": "2026-12-07T22:08:56.615Z",
+      "valid": false,
+      "requestIdentifier": "",
+      "name": "---",
+      "address": "---"
+    },
+    "201": {
+      "actionSucceed": false,
+      "errorWrappers": [
+        {
+          "error": "INVALID_INPUT"
+        }
+      ]
+    },
+    "301": {
+      "actionSucceed": false,
+      "errorWrappers": [
+        {
+          "error": "MS_UNAVAILABLE"
+        }
+      ]
+    },
+    "600": {
+      "actionSucceed": false,
+      "errorWrappers": [
+        {
+          "error": "MS_MAX_CONCURRENT_REQ"
+        }
+      ]
+    }
+  }
+}

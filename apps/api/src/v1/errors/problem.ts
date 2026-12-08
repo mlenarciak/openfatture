@@ -57,6 +57,8 @@ const ITEM_DETAIL: Record<string, { en: string; it: string }> = {
   at_least_one_version: { en: 'Send at least one of `terms_version`, `privacy_version` and `onerous_clauses_version`.', it: 'Invia almeno uno tra `terms_version`, `privacy_version` e `onerous_clauses_version`.' },
   exactly_one_of_xml: { en: 'Send exactly one of `xml` and `xml_base64`.', it: 'Invia uno solo tra `xml` e `xml_base64`.' },
   unsupported_container: { en: 'Signed (.p7m) and ZIP files are not supported yet: send the XML inside them.', it: 'I file firmati (.p7m) e ZIP non sono ancora supportati: invia l’XML che contengono.' },
+  not_well_formed: { en: 'This text has a broken character (an unpaired surrogate) that UTF-8 cannot carry.', it: 'Il testo contiene un carattere non valido (un surrogato spaiato) che UTF-8 non può rappresentare.' },
+  duplicate_client_reference: { en: 'Another customer of this company and mode has this `client_reference_id`.', it: 'Un altro cliente di questa azienda e modalità ha questo `client_reference_id`.' },
   invalid: { en: 'This value is not valid.', it: 'Il valore non è valido.' },
 };
 export const itemDetail = (kind: string, locale: Locale) => (ITEM_DETAIL[kind] ?? ITEM_DETAIL.invalid)[locale];

@@ -132,7 +132,7 @@ const presentProfile = (record: FiscalProfileRecord) => ({
 });
 
 /** RFC 7396. */
-function mergePatch(target: unknown, patch: unknown): unknown {
+export function mergePatch(target: unknown, patch: unknown): unknown {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return patch;
   const result: Record<string, unknown> = target && typeof target === 'object' && !Array.isArray(target) ? { ...target as Record<string, unknown> } : {};
   for (const [name, value] of Object.entries(patch)) {
@@ -141,7 +141,7 @@ function mergePatch(target: unknown, patch: unknown): unknown {
   }
   return result;
 }
-const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+export const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
   : value && typeof value === 'object' ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}` : JSON.stringify(value ?? null);
 const displayName = (profile: CompanyFiscalProfile) => {
   const issuer = profile.identity.name;
@@ -200,7 +200,7 @@ function idempotencyKey(request: FastifyRequest): string | undefined {
  * Commits a change of one versioned item, re-reading and re-applying it up to five times, with a jittered wait, when
  * another request won.
  */
-async function withRetries<T>(attempt: () => Promise<T>): Promise<T> {
+export async function withRetries<T>(attempt: () => Promise<T>): Promise<T> {
   for (let tries = 1; ; tries++) {
     try { return await attempt(); } catch (error) {
       if (!(error instanceof UnitOfWorkConflict) || !error.labels.includes('version')) throw error;
