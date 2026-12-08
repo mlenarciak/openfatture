@@ -10,6 +10,10 @@ import { companyRoutes } from './companies.js';
 import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
 import type { Locale, ProblemCode } from './errors/catalog.js';
 import { hasItemDetail, itemDetail, ProblemError, sendProblem, type ProblemItem } from './errors/problem.js';
+import { catalogueRoutes } from './customers.js';
+import { lookupRoutes } from './lookups.js';
+import { productRoutes } from './products.js';
+import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
 import { sessionRoutes, type SessionOptions } from './session.js';
@@ -32,6 +36,8 @@ export interface V1Options {
   consents: ConsentOptions;
   /** Accounts, companies and profiles (repo/, PR-25). */
   storage: Storage;
+  /** The VIES client of `/v1/lookups/vat` (PR-28; default: the EU service). */
+  vies?: ViesClient;
 }
 
 /**
@@ -118,6 +124,93 @@ export function validationProblem(error: z.ZodError, locale: Locale, body: unkno
   return new ProblemError('validation_failed', { errors: error.issues.flatMap(issue => issueItems(issue as unknown as ZodIssueLike, base + pointerOf(issue.path), locale, body)) });
 }
 
+/** A lone surrogate: with the `u` flag a valid pair is one astral code point, so only an unpaired half matches. */
+const LONE_SURROGATE = /\p{Cs}/u;
+const LONE_SURROGATES = /\p{Cs}/gu;
+/** At most this many items name the malformed places of a body. */
+const MALFORMED_ITEMS = 20;
+/** Objects and arrays nest at most this deep in a body: no request needs more, and no handler then recurses deeper. */
+const MAX_DEPTH = 64;
+/** A pointer longer than this names an ancestor instead, so the problem body stays small. */
+const POINTER_CHARS = 256;
+/** A container to walk, or (`hit`) a malformed string or member name to report, with the way back to the root. */
+interface Step { readonly value: unknown; readonly parent: Step | undefined; readonly key: string | number | undefined; readonly depth: number; readonly hit: boolean }
+/**
+ * The JSON Pointer of a step, built from the root and cut before the first level that would make it longer than 256
+ * characters (each key cut to 257 characters before it is escaped, so the work is bounded whatever the names); lone
+ * surrogates in member names show as U+FFFD, so the problem body stays clean.
+ */
+function pointerOfStep(step: Step): string {
+  const keys: (string | number)[] = [];
+  for (let at: Step | undefined = step; at && at.key !== undefined; at = at.parent) keys.push(at.key);
+  let pointer = '';
+  for (let index = keys.length - 1; index >= 0; index--) {
+    const next = pointer + pointerOf([String(keys[index]).slice(0, POINTER_CHARS + 1).replace(LONE_SURROGATES, '\ufffd')]);
+    if (next.length > POINTER_CHARS) break;
+    pointer = next;
+  }
+  return pointer;
+}
+/**
+ * Scans a JSON body in document order (as parsed: member names that are array indexes come first): nesting deeper
+ * than `MAX_DEPTH`, or the pointers (the first 20) of the strings and member names that are not well-formed Unicode (a
+ * lone surrogate). Iterative, so no nesting overflows the stack; a step is made only for a non-empty object or array
+ * or a hit, pushed straight onto one stack in reverse, and nesting is checked as a container is met.
+ */
+function scanBody(body: unknown): { tooDeep: boolean; pointers: string[] } {
+  if (typeof body === 'string') return { tooDeep: false, pointers: LONE_SURROGATE.test(body) ? [''] : [] };
+  if (!body || typeof body !== 'object') return { tooDeep: false, pointers: [] };
+  const pointers: string[] = [];
+  const pending: Step[] = [{ value: body, parent: undefined, key: undefined, depth: 1, hit: false }];
+  while (pending.length && pointers.length < MALFORMED_ITEMS) {
+    const step = pending.pop()!;
+    if (step.hit) { pointers.push(pointerOfStep(step)); continue; }
+    const depth = step.depth + 1;
+    if (Array.isArray(step.value)) {
+      const array: unknown[] = step.value;
+      for (let index = array.length - 1; index >= 0; index--) {
+        const value = array[index];
+        if (typeof value === 'string') { if (LONE_SURROGATE.test(value)) pending.push({ value: undefined, parent: step, key: index, depth, hit: true }); }
+        else if (value && typeof value === 'object') {
+          if (depth > MAX_DEPTH) return { tooDeep: true, pointers };
+          if (!isEmpty(value)) pending.push({ value, parent: step, key: index, depth, hit: false });
+        }
+      }
+      continue;
+    }
+    const object = step.value as Record<string, unknown>;
+    const names = Object.keys(object);
+    for (let index = names.length - 1; index >= 0; index--) {
+      const name = names[index]!;
+      const value = object[name];
+      if (typeof value === 'string') { if (LONE_SURROGATE.test(value)) pending.push({ value: undefined, parent: step, key: name, depth, hit: true }); }
+      else if (value && typeof value === 'object') {
+        if (depth > MAX_DEPTH) return { tooDeep: true, pointers };
+        if (!isEmpty(value)) pending.push({ value, parent: step, key: name, depth, hit: false });
+      }
+      // Pushed after its value, so a malformed name is reported before anything inside the member.
+      if (LONE_SURROGATE.test(name)) pending.push({ value: undefined, parent: step, key: name, depth, hit: true });
+    }
+  }
+  return { tooDeep: false, pointers };
+}
+/** An array or object with nothing to scan, told without copying its member names. */
+function isEmpty(value: object): boolean {
+  if (Array.isArray(value)) return value.length === 0;
+  for (const name in value) if (Object.hasOwn(value, name)) return false;
+  return true;
+}
+/**
+ * Every `/v1` JSON body, before any route checks it: objects and arrays nested more than 64 deep are `422`, item
+ * `nesting_too_deep` (no handler then recurses past the stack); a lone surrogate anywhere (`"\ud800"`, in a value or
+ * a member name) is `422`, item `invalid_unicode`: UTF-8, and so storage and FatturaPA, cannot carry it.
+ */
+async function checkBody(request: FastifyRequest) {
+  const scan = scanBody(request.body);
+  if (scan.tooDeep) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'nesting_too_deep', detail: itemDetail('nesting_too_deep', request.locale!) }] });
+  if (scan.pointers.length) throw new ProblemError('validation_failed', { errors: scan.pointers.map(pointer => ({ pointer, code: 'invalid_unicode', detail: itemDetail('invalid_unicode', request.locale!) })) });
+}
+
 /** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */
 function classify(error: FastifyError, locale: Locale, requestBody?: unknown): { code: ProblemCode; errors?: ProblemItem[] } {
   if (hasZodFastifySchemaValidationErrors(error)) {
@@ -174,6 +267,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
     if (request.method === 'OPTIONS' || request.is404 || request.routeOptions.config?.public) return;
     request.principal = await authenticate(request, options.verifySession, resolveApiKey);
   });
+  app.addHook('preValidation', checkBody);
   // The per-container counts mean nothing to a client across Lambda containers; the contract's RateLimit headers come
   // with the per-key limiter (PR-36). A 429 keeps its Retry-After.
   app.addHook('onSend', async (_request, reply, payload) => {
@@ -245,4 +339,8 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
   consentRoutes(app, options.consents);
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  // Customers, products and the VIES lookup (PR-28).
+  catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  lookupRoutes(app, options.vies ?? viesClient());
 }

@@ -49,9 +49,14 @@ export const AUTHZ_RULES = Object.freeze({
   // Read invoices / received / customers (`*:read`), and the company itself and its profiles.
   'invoices.read': { roles: ALL, keys: { scopes: ['invoices:read'] } },
   'received_invoices.read': { roles: ALL, keys: { scopes: ['received_invoices:read'] } },
-  'customers.read': { roles: ALL, keys: { scopes: ['customers:read'] } },
+  // A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes
+  // Read: a write answers with the object written (amended in PR-28).
+  'customers.read': { roles: ALL, keys: { scopes: ['customers:read', 'customers:write'] } },
   'company.read': { roles: ALL, keys: { scopes: ['company:read'] } },
   'customers.write': { roles: WRITERS, keys: { scopes: ['customers:write'] } },
+  /** The product catalogue (§2.1.6; amended in PR-28): read like customers, written by the writers. */
+  'products.read': { roles: ALL, keys: { scopes: ['products:read', 'products:write'] } },
+  'products.write': { roles: WRITERS, keys: { scopes: ['products:write'] } },
   'drafts.write': { roles: WRITERS, keys: { scopes: ['invoices:write'] } },
   'drafts.delete': { roles: { owner: true, admin: true, member: 'own', approver: true }, keys: { scopes: ['invoices:write'] } },
   /** Finalize, reopen, void. */

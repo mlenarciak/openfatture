@@ -1403,6 +1403,1303 @@ components:
             - year_to_date
             - foreign_suppliers
             - health
+    Customer:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_business
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            vat_number:
+              type: string
+              description: Italian Partita IVA, 11 digits without the IT prefix.
+              examples:
+                - "12345678903"
+            tax_code:
+              type: string
+              description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+              examples:
+                - XXXBCD85T10H501M
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            delivery:
+              default:
+                none: true
+              type: object
+              properties:
+                recipient_code:
+                  type: string
+                  description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                  examples:
+                    - ABC1234
+                pec:
+                  type: string
+                  description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                  examples:
+                    - fatture@pec.example.com
+                none:
+                  type: boolean
+                  const: true
+              description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+              oneOf:
+                - required:
+                    - recipient_code
+                - required:
+                    - pec
+                - required:
+                    - none
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              type: boolean
+              description: "In effect: the value set, else true when SdI has no channel to the customer."
+            is_withholding_agent:
+              type: boolean
+              description: "In effect: the value set, else the default of the type (true)."
+            object:
+              type: string
+              const: customer
+            id:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+              description: The customer ID (`cus_…`).
+            livemode:
+              type: boolean
+            client_reference_id:
+              description: Your own ID for the customer; null when none.
+              type:
+                - string
+                - "null"
+            created:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            updated:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            warnings:
+              description: Advisories of a create or an update (localised); absent on reads.
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    description: "`duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`)."
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member the warning is about.
+                  message:
+                    type: string
+                    description: The advisory, in the language of `Accept-Language`.
+                  fatturapa_path:
+                    description: "For `text_sanitized`: the element of the FatturaPA file that carries the text."
+                    type: string
+                  customers:
+                    description: "For `duplicate_vat`: the other customers with the VAT number (at most 10)."
+                    type: array
+                    items:
+                      type: string
+                      pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+                required:
+                  - code
+                  - pointer
+                  - message
+            changes:
+              description: What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent.
+              type: array
+              items:
+                type: object
+                properties:
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member.
+                  fatturapa_path:
+                    type: string
+                    description: The element of the FatturaPA file that carries it.
+                  index:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                    description: Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first.
+                  original:
+                    type: string
+                    description: The characters as stored.
+                  replacement:
+                    type: string
+                    description: What the FatturaPA file carries instead (empty when removed).
+                  reason:
+                    type: string
+                    description: Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here.
+                required:
+                  - pointer
+                  - fatturapa_path
+                  - index
+                  - original
+                  - replacement
+                  - reason
+          required:
+            - type
+            - name
+            - vat_number
+            - address
+            - delivery
+            - courtesy_copy
+            - is_withholding_agent
+            - object
+            - id
+            - livemode
+            - client_reference_id
+            - created
+            - updated
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_entity
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of an entity: 11 digits."
+              examples:
+                - "12345678903"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            delivery:
+              default:
+                none: true
+              type: object
+              properties:
+                recipient_code:
+                  type: string
+                  description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                  examples:
+                    - ABC1234
+                pec:
+                  type: string
+                  description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                  examples:
+                    - fatture@pec.example.com
+                none:
+                  type: boolean
+                  const: true
+              description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+              oneOf:
+                - required:
+                    - recipient_code
+                - required:
+                    - pec
+                - required:
+                    - none
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              type: boolean
+              description: "In effect: the value set, else true when SdI has no channel to the customer."
+            is_withholding_agent:
+              type: boolean
+              description: "In effect: the value set, else the default of the type (true)."
+            object:
+              type: string
+              const: customer
+            id:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+              description: The customer ID (`cus_…`).
+            livemode:
+              type: boolean
+            client_reference_id:
+              description: Your own ID for the customer; null when none.
+              type:
+                - string
+                - "null"
+            created:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            updated:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            warnings:
+              description: Advisories of a create or an update (localised); absent on reads.
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    description: "`duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`)."
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member the warning is about.
+                  message:
+                    type: string
+                    description: The advisory, in the language of `Accept-Language`.
+                  fatturapa_path:
+                    description: "For `text_sanitized`: the element of the FatturaPA file that carries the text."
+                    type: string
+                  customers:
+                    description: "For `duplicate_vat`: the other customers with the VAT number (at most 10)."
+                    type: array
+                    items:
+                      type: string
+                      pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+                required:
+                  - code
+                  - pointer
+                  - message
+            changes:
+              description: What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent.
+              type: array
+              items:
+                type: object
+                properties:
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member.
+                  fatturapa_path:
+                    type: string
+                    description: The element of the FatturaPA file that carries it.
+                  index:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                    description: Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first.
+                  original:
+                    type: string
+                    description: The characters as stored.
+                  replacement:
+                    type: string
+                    description: What the FatturaPA file carries instead (empty when removed).
+                  reason:
+                    type: string
+                    description: Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here.
+                required:
+                  - pointer
+                  - fatturapa_path
+                  - index
+                  - original
+                  - replacement
+                  - reason
+          required:
+            - type
+            - name
+            - tax_code
+            - address
+            - delivery
+            - courtesy_copy
+            - is_withholding_agent
+            - object
+            - id
+            - livemode
+            - client_reference_id
+            - created
+            - updated
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_individual
+            first_name:
+              type: string
+              description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+            last_name:
+              type: string
+              description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of a natural person: 16 characters."
+              examples:
+                - XXXBCD85T10H501M
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              type: boolean
+              description: "In effect: the value set, else true when SdI has no channel to the customer."
+            object:
+              type: string
+              const: customer
+            id:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+              description: The customer ID (`cus_…`).
+            livemode:
+              type: boolean
+            client_reference_id:
+              description: Your own ID for the customer; null when none.
+              type:
+                - string
+                - "null"
+            created:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            updated:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            warnings:
+              description: Advisories of a create or an update (localised); absent on reads.
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    description: "`duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`)."
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member the warning is about.
+                  message:
+                    type: string
+                    description: The advisory, in the language of `Accept-Language`.
+                  fatturapa_path:
+                    description: "For `text_sanitized`: the element of the FatturaPA file that carries the text."
+                    type: string
+                  customers:
+                    description: "For `duplicate_vat`: the other customers with the VAT number (at most 10)."
+                    type: array
+                    items:
+                      type: string
+                      pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+                required:
+                  - code
+                  - pointer
+                  - message
+            changes:
+              description: What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent.
+              type: array
+              items:
+                type: object
+                properties:
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member.
+                  fatturapa_path:
+                    type: string
+                    description: The element of the FatturaPA file that carries it.
+                  index:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                    description: Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first.
+                  original:
+                    type: string
+                    description: The characters as stored.
+                  replacement:
+                    type: string
+                    description: What the FatturaPA file carries instead (empty when removed).
+                  reason:
+                    type: string
+                    description: Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here.
+                required:
+                  - pointer
+                  - fatturapa_path
+                  - index
+                  - original
+                  - replacement
+                  - reason
+          required:
+            - type
+            - first_name
+            - last_name
+            - tax_code
+            - address
+            - courtesy_copy
+            - object
+            - id
+            - livemode
+            - client_reference_id
+            - created
+            - updated
+        - type: object
+          properties:
+            type:
+              type: string
+              const: foreign_business
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            country:
+              type: string
+              description: ISO 3166-1 alpha-2 country code other than IT.
+              examples:
+                - DE
+            tax_id:
+              type: string
+              description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+              examples:
+                - "123456789"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 country code other than IT.
+                  examples:
+                    - DE
+              required:
+                - street
+                - city
+                - country
+              description: Address outside Italy.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              type: boolean
+              description: "In effect: the value set, else true when SdI has no channel to the customer."
+            object:
+              type: string
+              const: customer
+            id:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+              description: The customer ID (`cus_…`).
+            livemode:
+              type: boolean
+            client_reference_id:
+              description: Your own ID for the customer; null when none.
+              type:
+                - string
+                - "null"
+            created:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            updated:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            warnings:
+              description: Advisories of a create or an update (localised); absent on reads.
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    description: "`duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`)."
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member the warning is about.
+                  message:
+                    type: string
+                    description: The advisory, in the language of `Accept-Language`.
+                  fatturapa_path:
+                    description: "For `text_sanitized`: the element of the FatturaPA file that carries the text."
+                    type: string
+                  customers:
+                    description: "For `duplicate_vat`: the other customers with the VAT number (at most 10)."
+                    type: array
+                    items:
+                      type: string
+                      pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+                required:
+                  - code
+                  - pointer
+                  - message
+            changes:
+              description: What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent.
+              type: array
+              items:
+                type: object
+                properties:
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member.
+                  fatturapa_path:
+                    type: string
+                    description: The element of the FatturaPA file that carries it.
+                  index:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                    description: Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first.
+                  original:
+                    type: string
+                    description: The characters as stored.
+                  replacement:
+                    type: string
+                    description: What the FatturaPA file carries instead (empty when removed).
+                  reason:
+                    type: string
+                    description: Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here.
+                required:
+                  - pointer
+                  - fatturapa_path
+                  - index
+                  - original
+                  - replacement
+                  - reason
+          required:
+            - type
+            - name
+            - country
+            - tax_id
+            - address
+            - courtesy_copy
+            - object
+            - id
+            - livemode
+            - client_reference_id
+            - created
+            - updated
+        - type: object
+          properties:
+            type:
+              type: string
+              const: foreign_individual
+            first_name:
+              type: string
+              description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+            last_name:
+              type: string
+              description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+            country:
+              type: string
+              description: ISO 3166-1 alpha-2 country code other than IT.
+              examples:
+                - DE
+            tax_id:
+              type: string
+              description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+              examples:
+                - "123456789"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 country code other than IT.
+                  examples:
+                    - DE
+              required:
+                - street
+                - city
+                - country
+              description: Address outside Italy.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              type: boolean
+              description: "In effect: the value set, else true when SdI has no channel to the customer."
+            object:
+              type: string
+              const: customer
+            id:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+              description: The customer ID (`cus_…`).
+            livemode:
+              type: boolean
+            client_reference_id:
+              description: Your own ID for the customer; null when none.
+              type:
+                - string
+                - "null"
+            created:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            updated:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            warnings:
+              description: Advisories of a create or an update (localised); absent on reads.
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    description: "`duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`)."
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member the warning is about.
+                  message:
+                    type: string
+                    description: The advisory, in the language of `Accept-Language`.
+                  fatturapa_path:
+                    description: "For `text_sanitized`: the element of the FatturaPA file that carries the text."
+                    type: string
+                  customers:
+                    description: "For `duplicate_vat`: the other customers with the VAT number (at most 10)."
+                    type: array
+                    items:
+                      type: string
+                      pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+                required:
+                  - code
+                  - pointer
+                  - message
+            changes:
+              description: What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent.
+              type: array
+              items:
+                type: object
+                properties:
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member.
+                  fatturapa_path:
+                    type: string
+                    description: The element of the FatturaPA file that carries it.
+                  index:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                    description: Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first.
+                  original:
+                    type: string
+                    description: The characters as stored.
+                  replacement:
+                    type: string
+                    description: What the FatturaPA file carries instead (empty when removed).
+                  reason:
+                    type: string
+                    description: Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here.
+                required:
+                  - pointer
+                  - fatturapa_path
+                  - index
+                  - original
+                  - replacement
+                  - reason
+          required:
+            - type
+            - first_name
+            - last_name
+            - country
+            - address
+            - courtesy_copy
+            - object
+            - id
+            - livemode
+            - client_reference_id
+            - created
+            - updated
+        - type: object
+          properties:
+            type:
+              type: string
+              const: public_administration
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of an entity: 11 digits."
+              examples:
+                - "12345678903"
+            office_code:
+              type: string
+              description: IPA office code (codice univoco ufficio), 6 characters.
+              examples:
+                - UFABCD
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+              description: Italian address.
+            cig:
+              type: string
+              description: CIG (codice identificativo gara).
+              examples:
+                - ABC1234567
+            cup:
+              type: string
+              description: CUP (codice unico di progetto), 15 characters.
+              examples:
+                - A12B34567890123
+            is_withholding_agent:
+              type: boolean
+              description: "In effect: the value set, else the default of the type (true)."
+            object:
+              type: string
+              const: customer
+            id:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+              description: The customer ID (`cus_…`).
+            livemode:
+              type: boolean
+            client_reference_id:
+              description: Your own ID for the customer; null when none.
+              type:
+                - string
+                - "null"
+            created:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            updated:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            warnings:
+              description: Advisories of a create or an update (localised); absent on reads.
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    description: "`duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`)."
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member the warning is about.
+                  message:
+                    type: string
+                    description: The advisory, in the language of `Accept-Language`.
+                  fatturapa_path:
+                    description: "For `text_sanitized`: the element of the FatturaPA file that carries the text."
+                    type: string
+                  customers:
+                    description: "For `duplicate_vat`: the other customers with the VAT number (at most 10)."
+                    type: array
+                    items:
+                      type: string
+                      pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+                required:
+                  - code
+                  - pointer
+                  - message
+            changes:
+              description: What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent.
+              type: array
+              items:
+                type: object
+                properties:
+                  pointer:
+                    type: string
+                    description: JSON Pointer of the customer member.
+                  fatturapa_path:
+                    type: string
+                    description: The element of the FatturaPA file that carries it.
+                  index:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                    description: Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first.
+                  original:
+                    type: string
+                    description: The characters as stored.
+                  replacement:
+                    type: string
+                    description: What the FatturaPA file carries instead (empty when removed).
+                  reason:
+                    type: string
+                    description: Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here.
+                required:
+                  - pointer
+                  - fatturapa_path
+                  - index
+                  - original
+                  - replacement
+                  - reason
+          required:
+            - type
+            - name
+            - tax_code
+            - office_code
+            - address
+            - is_withholding_agent
+            - object
+            - id
+            - livemode
+            - client_reference_id
+            - created
+            - updated
+      description: "A customer of one mode. `is_withholding_agent` and `courtesy_copy` show the value in effect: the one sent, else the default of the type; `null` in a PATCH restores the default."
+      examples:
+        - object: customer
+          id: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE
+          livemode: false
+          type: it_business
+          name: Cliente Sintetico S.r.l.
+          vat_number: "17379701992"
+          address:
+            street: Via degli Esempi
+            street_number: "3"
+            postal_code: "20100"
+            city: Milano
+            province: MI
+            country: IT
+          delivery:
+            recipient_code: RC00000
+          courtesy_copy: false
+          is_withholding_agent: true
+          client_reference_id: crm-0042
+          created: "2026-12-07T09:00:00.000Z"
+          updated: "2026-12-07T09:00:00.000Z"
+        - object: customer
+          id: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE
+          livemode: false
+          type: it_business
+          name: Cliente Sintetico S.r.l. – sede di Roma
+          vat_number: "17379701992"
+          address:
+            street: Via degli Esempi
+            street_number: "3"
+            postal_code: "20100"
+            city: Milano
+            province: MI
+            country: IT
+          delivery:
+            recipient_code: RC00000
+          courtesy_copy: false
+          is_withholding_agent: true
+          client_reference_id: null
+          created: "2026-12-07T09:00:00.000Z"
+          updated: "2026-12-07T09:00:00.000Z"
+          warnings:
+            - code: duplicate_vat
+              pointer: /vat_number
+              message: "Another customer has this VAT number. Both are kept: for example two offices of one business, with their own recipient codes."
+              customers:
+                - cus_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+            - code: text_sanitized
+              pointer: /name
+              message: "The FatturaPA file carries this text with only the characters it allows: see `changes`."
+              fatturapa_path: /FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione
+          changes:
+            - pointer: /name
+              fatturapa_path: /FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione
+              index: 25
+              original: –
+              replacement: "-"
+              reason: typography
+    CustomerList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Customer"
+        has_more:
+          type: boolean
+        next_cursor:
+          description: The cursor of the next page; null on the last page.
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      description: One page of customers, by name.
+      examples:
+        - object: list
+          data:
+            - object: customer
+              id: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE
+              livemode: false
+              type: it_business
+              name: Cliente Sintetico S.r.l.
+              vat_number: "17379701992"
+              address:
+                street: Via degli Esempi
+                street_number: "3"
+                postal_code: "20100"
+                city: Milano
+                province: MI
+                country: IT
+              delivery:
+                recipient_code: RC00000
+              courtesy_copy: false
+              is_withholding_agent: true
+              client_reference_id: crm-0042
+              created: "2026-12-07T09:00:00.000Z"
+              updated: "2026-12-07T09:00:00.000Z"
+          has_more: false
+          next_cursor: null
+    DeletedObject:
+      type: object
+      properties:
+        object:
+          type: string
+        id:
+          type: string
+          pattern: ^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        deleted:
+          type: boolean
+          const: true
+      required:
+        - object
+        - id
+        - livemode
+        - deleted
+      description: The object that was deleted.
+      examples:
+        - object: customer
+          id: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE
+          livemode: false
+          deleted: true
+    VatLookup:
+      type: object
+      properties:
+        object:
+          type: string
+          const: vat_lookup
+        country:
+          type: string
+          description: "The member state checked (ISO 3166-1 alpha-2: `GR` for Greece)."
+        vat_number:
+          type: string
+          description: The number as checked, without its country prefix.
+        result:
+          type: string
+          enum:
+            - valid
+            - not_found
+            - unavailable
+          description: "`valid`: VIES knows the number; `not_found`: it does not (see `message`); `unavailable`: VIES or the member state did not answer. Advisory: never block on it."
+        name:
+          description: The name VIES holds, when the member state discloses it.
+          type:
+            - string
+            - "null"
+        address:
+          description: The address VIES holds, lines separated by `\n`, when the member state discloses it.
+          type:
+            - string
+            - "null"
+        message:
+          description: What to tell the user when the result is not `valid` (localised).
+          type:
+            - string
+            - "null"
+        checked_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: When VIES answered.
+        cached:
+          type: boolean
+          description: True when the answer comes from your own lookups of the last 24 hours (cached per API instance).
+        source_url:
+          type: string
+          format: uri
+      required:
+        - object
+        - country
+        - vat_number
+        - result
+        - name
+        - address
+        - message
+        - checked_at
+        - cached
+        - source_url
+      description: The answer of VIES, the EU VAT Information Exchange System.
+      examples:
+        - object: vat_lookup
+          country: IT
+          vat_number: "12345678903"
+          result: not_found
+          name: null
+          address: null
+          message: VIES non ha questa partita IVA. È normale se è stata aperta da pochi giorni; inoltre una partita IVA italiana è in VIES solo dopo l’inclusione nell’archivio VIES, per le operazioni intracomunitarie. Inserisci i dati a mano.
+          checked_at: "2026-12-07T09:00:00.000Z"
+          cached: false
+          source_url: https://ec.europa.eu/taxation_customs/vies/
+    Product:
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The line description it fills (FatturaPA Descrizione: at most 1,000 Latin-1 characters after sanitising)."
+        unit_price:
+          type: string
+          description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}(\.\d{1,8})?$
+        unit:
+          type: string
+          description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+        vat:
+          type: object
+          properties:
+            rate:
+              type: string
+              description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+              examples:
+                - "22.00"
+              pattern: ^\d{1,3}\.\d{2}$
+            nature:
+              type: string
+              enum:
+                - N1
+                - N2.1
+                - N2.2
+                - N3.1
+                - N3.2
+                - N3.3
+                - N3.4
+                - N3.5
+                - N3.6
+                - N4
+                - N5
+                - N6.1
+                - N6.2
+                - N6.3
+                - N6.4
+                - N6.5
+                - N6.6
+                - N6.7
+                - N6.8
+                - N6.9
+                - N7
+            legal_reference:
+              type: string
+              description: "FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead."
+          required:
+            - rate
+        item_code:
+          type: string
+          description: Article code (CodiceValore), at most 35 characters.
+          examples:
+            - SKU-1042
+        object:
+          type: string
+          const: product
+        id:
+          type: string
+          pattern: ^prd_[0-9A-HJKMNP-TV-Z]{26}$
+          description: The product ID (`prd_…`).
+        livemode:
+          type: boolean
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - name
+        - unit_price
+        - object
+        - id
+        - livemode
+        - created
+        - updated
+      description: A product of one mode.
+      examples:
+        - object: product
+          id: prd_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          livemode: false
+          name: Consulenza informatica (ora)
+          unit_price: "60.00"
+          unit: ora
+          created: "2026-12-07T09:00:00.000Z"
+          updated: "2026-12-07T09:00:00.000Z"
+    ProductList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        has_more:
+          type: boolean
+        next_cursor:
+          description: The cursor of the next page; null on the last page.
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      description: One page of products, oldest first.
+      examples:
+        - object: list
+          data:
+            - object: product
+              id: prd_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+              livemode: false
+              name: Consulenza informatica (ora)
+              unit_price: "60.00"
+              unit: ora
+              created: "2026-12-07T09:00:00.000Z"
+              updated: "2026-12-07T09:00:00.000Z"
+          has_more: false
+          next_cursor: null
     FatturapaIssue:
       type: object
       properties:
@@ -2504,6 +3801,625 @@ components:
           bank_accounts:
             - iban: IT60X0542811101000000123456
               default: true
+    CustomerCreateRequest:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_business
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            vat_number:
+              type: string
+              description: Italian Partita IVA, 11 digits without the IT prefix.
+              examples:
+                - "12345678903"
+            tax_code:
+              type: string
+              description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+              examples:
+                - XXXBCD85T10H501M
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+              additionalProperties: false
+              description: Italian address.
+            delivery:
+              default:
+                none: true
+              type: object
+              properties:
+                recipient_code:
+                  type: string
+                  description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                  examples:
+                    - ABC1234
+                pec:
+                  type: string
+                  description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                  examples:
+                    - fatture@pec.example.com
+                none:
+                  type: boolean
+                  const: true
+              additionalProperties: false
+              description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+              oneOf:
+                - required:
+                    - recipient_code
+                - required:
+                    - pec
+                - required:
+                    - none
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+            is_withholding_agent:
+              description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+              type: boolean
+            client_reference_id:
+              type: string
+              pattern: ^[^\p{Cc}\p{Cs}]{1,200}$
+              description: "Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`."
+          required:
+            - type
+            - name
+            - vat_number
+            - address
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_entity
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of an entity: 11 digits."
+              examples:
+                - "12345678903"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+              additionalProperties: false
+              description: Italian address.
+            delivery:
+              default:
+                none: true
+              type: object
+              properties:
+                recipient_code:
+                  type: string
+                  description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                  examples:
+                    - ABC1234
+                pec:
+                  type: string
+                  description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                  examples:
+                    - fatture@pec.example.com
+                none:
+                  type: boolean
+                  const: true
+              additionalProperties: false
+              description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+              oneOf:
+                - required:
+                    - recipient_code
+                - required:
+                    - pec
+                - required:
+                    - none
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+            is_withholding_agent:
+              description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+              type: boolean
+            client_reference_id:
+              type: string
+              pattern: ^[^\p{Cc}\p{Cs}]{1,200}$
+              description: "Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`."
+          required:
+            - type
+            - name
+            - tax_code
+            - address
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: it_individual
+            first_name:
+              type: string
+              description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+            last_name:
+              type: string
+              description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of a natural person: 16 characters."
+              examples:
+                - XXXBCD85T10H501M
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+              additionalProperties: false
+              description: Italian address.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              default: true
+              type: boolean
+            client_reference_id:
+              type: string
+              pattern: ^[^\p{Cc}\p{Cs}]{1,200}$
+              description: "Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`."
+          required:
+            - type
+            - first_name
+            - last_name
+            - tax_code
+            - address
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: foreign_business
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            country:
+              type: string
+              description: ISO 3166-1 alpha-2 country code other than IT.
+              examples:
+                - DE
+            tax_id:
+              type: string
+              description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+              examples:
+                - "123456789"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 country code other than IT.
+                  examples:
+                    - DE
+              required:
+                - street
+                - city
+                - country
+              additionalProperties: false
+              description: Address outside Italy.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+            client_reference_id:
+              type: string
+              pattern: ^[^\p{Cc}\p{Cs}]{1,200}$
+              description: "Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`."
+          required:
+            - type
+            - name
+            - country
+            - tax_id
+            - address
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: foreign_individual
+            first_name:
+              type: string
+              description: "FatturaPA Nome: at most 60 Latin-1 characters after sanitising."
+            last_name:
+              type: string
+              description: "FatturaPA Cognome: at most 60 Latin-1 characters after sanitising."
+            country:
+              type: string
+              description: ISO 3166-1 alpha-2 country code other than IT.
+              examples:
+                - DE
+            tax_id:
+              type: string
+              description: Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+              examples:
+                - "123456789"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9 -]{0,11}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                country:
+                  type: string
+                  description: ISO 3166-1 alpha-2 country code other than IT.
+                  examples:
+                    - DE
+              required:
+                - street
+                - city
+                - country
+              additionalProperties: false
+              description: Address outside Italy.
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+            client_reference_id:
+              type: string
+              pattern: ^[^\p{Cc}\p{Cs}]{1,200}$
+              description: "Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`."
+          required:
+            - type
+            - first_name
+            - last_name
+            - country
+            - address
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              const: public_administration
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            tax_code:
+              type: string
+              description: "Codice fiscale of an entity: 11 digits."
+              examples:
+                - "12345678903"
+            office_code:
+              type: string
+              description: IPA office code (codice univoco ufficio), 6 characters.
+              examples:
+                - UFABCD
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+              additionalProperties: false
+              description: Italian address.
+            cig:
+              type: string
+              description: CIG (codice identificativo gara).
+              examples:
+                - ABC1234567
+            cup:
+              type: string
+              description: CUP (codice unico di progetto), 15 characters.
+              examples:
+                - A12B34567890123
+            is_withholding_agent:
+              description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+              type: boolean
+            client_reference_id:
+              type: string
+              pattern: ^[^\p{Cc}\p{Cs}]{1,200}$
+              description: "Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`."
+          required:
+            - type
+            - name
+            - tax_code
+            - office_code
+            - address
+          additionalProperties: false
+      description: "A customer: a party of one `type` (plan §3.3) with the checks of its FatturaPA fields, and an optional `client_reference_id`. `it_business`: P.IVA, and a recipient code, a PEC or neither (`0000000`); `it_entity` (condominium, association: a codice fiscale, no P.IVA); `it_individual` (codice fiscale); `foreign_business` and `foreign_individual` (country other than IT; a foreign consumer's `tax_id` is optional); `public_administration` (IPA office code; sending to PA is disabled in v1). `is_withholding_agent` defaults by type (businesses, entities and PA withhold on professional fees) and `courtesy_copy` to true when SdI has no channel to the customer."
+      examples:
+        - type: it_business
+          name: Cliente Sintetico S.r.l.
+          vat_number: "17379701992"
+          address:
+            street: Via degli Esempi
+            street_number: "3"
+            postal_code: "20100"
+            city: Milano
+            province: MI
+            country: IT
+          delivery:
+            recipient_code: RC00000
+          client_reference_id: crm-0042
+        - type: it_entity
+          name: Condominio Via Esempio 7
+          tax_code: "50121501998"
+          address:
+            street: Via Esempio
+            street_number: "7"
+            postal_code: "00100"
+            city: Roma
+            province: RM
+          delivery:
+            none: true
+    CustomerPatchRequest:
+      type: object
+      propertyNames:
+        type: string
+      additionalProperties: {}
+      description: 'A JSON Merge Patch (RFC 7396) of the customer: members replace, `null` removes (restoring a default, or releasing `client_reference_id`), objects merge. The result must be a valid customer; a `type` change sends `null` for the members the new type does not have. The read-only members (`object`, `id`, `livemode`, `created`, `updated`, `warnings`, `changes`) are ignored, so the representation can be sent back; `object: "customer"` marks the body as that representation, in which a `courtesy_copy` or `is_withholding_agent` still showing its current value is no change.'
+      examples:
+        - delivery:
+            recipient_code: null
+            pec: fatture@pec.example.com
+        - is_withholding_agent: false
+    VatLookupRequest:
+      type: object
+      properties:
+        country:
+          description: "The member state (ISO 3166-1 alpha-2; `GR`, or VIES's `EL`, for Greece; `XI` for Northern Ireland). Default: the country of the number's prefix (`DE123456789`), `IT` for a number without a letter prefix; another letter prefix is `422` (`unsupported_country`: VIES covers only the EU and Northern Ireland)."
+          type: string
+          enum:
+            - AT
+            - BE
+            - BG
+            - CY
+            - CZ
+            - DE
+            - DK
+            - EE
+            - ES
+            - FI
+            - FR
+            - GR
+            - HR
+            - HU
+            - IE
+            - IT
+            - LT
+            - LU
+            - LV
+            - MT
+            - NL
+            - PL
+            - PT
+            - RO
+            - SE
+            - SI
+            - SK
+            - XI
+            - EL
+        vat_number:
+          type: string
+          maxLength: 40
+          description: The VAT number, with or without its country prefix; spaces are ignored. An Italian one must pass the partita IVA checksum first.
+      required:
+        - vat_number
+      additionalProperties: false
+      description: A VAT number to check in VIES.
+      examples:
+        - country: IT
+          vat_number: "12345678903"
+    ProductCreateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: "The line description it fills (FatturaPA Descrizione: at most 1,000 Latin-1 characters after sanitising)."
+        unit_price:
+          type: string
+          description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}(\.\d{1,8})?$
+        unit:
+          type: string
+          description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+        vat:
+          type: object
+          properties:
+            rate:
+              type: string
+              description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+              examples:
+                - "22.00"
+              pattern: ^\d{1,3}\.\d{2}$
+            nature:
+              type: string
+              enum:
+                - N1
+                - N2.1
+                - N2.2
+                - N3.1
+                - N3.2
+                - N3.3
+                - N3.4
+                - N3.5
+                - N3.6
+                - N4
+                - N5
+                - N6.1
+                - N6.2
+                - N6.3
+                - N6.4
+                - N6.5
+                - N6.6
+                - N6.7
+                - N6.8
+                - N6.9
+                - N7
+            legal_reference:
+              type: string
+              description: "FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead."
+          required:
+            - rate
+          additionalProperties: false
+        item_code:
+          type: string
+          description: Article code (CodiceValore), at most 35 characters.
+          examples:
+            - SKU-1042
+      required:
+        - name
+        - unit_price
+      additionalProperties: false
+      description: "A product: the defaults a draft line takes from it. Omit `vat` to let the line take the regime's or the profile's default."
+      examples:
+        - name: Consulenza informatica (ora)
+          unit_price: "60.00"
+          unit: ora
+    ProductPatchRequest:
+      type: object
+      propertyNames:
+        type: string
+      additionalProperties: {}
+      description: A JSON Merge Patch (RFC 7396) of the product; `null` removes an optional member. The read-only members (`object`, `id`, `livemode`, `created`, `updated`) are ignored.
+      examples:
+        - unit_price: "65.00"
     FatturapaValidateRequest:
       type: object
       properties:
@@ -3984,7 +5900,7 @@ components:
       name: Accept-Language
       in: header
       required: false
-      description: "Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`."
+      description: "Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`."
       schema:
         type: string
         examples:
@@ -4045,7 +5961,7 @@ components:
       schema:
         type: string
     ContentLanguage:
-      description: "Language of the localised text in the body: problem messages, and the issues and warnings of the FatturaPA tools."
+      description: "Language of the localised text in the body: problem messages, and localised response fields such as warnings and messages."
       schema:
         type: string
         enum:
@@ -5144,6 +7060,635 @@ paths:
               $ref: "#/components/headers/OpenFattureVersion"
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
+  /v1/customers:
+    post:
+      operationId: createCustomer
+      summary: Create a customer
+      tags:
+        - Customers
+      description: Creates a customer in the mode of the credential. A `client_reference_id` already used by another customer of this company and mode is `409 duplicate_client_reference`; a VAT number another customer has is accepted, with a `duplicate_vat` warning. Owners, admins, members and approvers, or keys with `customers:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerCreateRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Crea un cliente
+      x-openfatture-scopes:
+        - customers:write
+      responses:
+        "201":
+          description: The customer, with its warnings and changes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            Location:
+              $ref: "#/components/headers/Location"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    get:
+      operationId: listCustomers
+      summary: List customers
+      tags:
+        - Customers
+      description: "The customers of the mode, by name (a person by last name). `q` is a prefix of the name, matched on letters and digits regardless of case and accents; `client_reference_id` finds the one customer that has it. Lists are eventually consistent: a customer created a moment ago may be missing for a second. Keys with `customers:read` or `customers:write`."
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            maxLength: 200
+          in: query
+          name: q
+          required: false
+          description: "A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. An empty or blank `q` is no filter; a `q` with only punctuation finds nothing."
+        - schema:
+            type: string
+            pattern: ^[^\p{Cc}\p{Cs}]{1,200}$
+          in: query
+          name: client_reference_id
+          required: false
+          description: "Your own ID: the list holds the customer that has it, or nothing. Not with `q` or `cursor`."
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca i clienti
+      x-openfatture-scopes:
+        - customers:read
+      x-openfatture-default-sort: name asc
+      responses:
+        "200":
+          description: A page of customers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/customers/{id}:
+    get:
+      operationId: retrieveCustomer
+      summary: Retrieve a customer
+      tags:
+        - Customers
+      description: A customer of the mode of the credential; another mode's or company's is not found. Keys with `customers:read` or `customers:write`.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The customer ID (`cus_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Recupera un cliente
+      x-openfatture-scopes:
+        - customers:read
+      responses:
+        "200":
+          description: The customer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    patch:
+      operationId: updateCustomer
+      summary: Update a customer
+      tags:
+        - Customers
+      description: Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent in a partial patch becomes the customer's own value, so a default can be pinned; in the representation sent back (it carries `object`), a flag still showing its current value is no change, so sending the representation back changes nothing. A `type` change resets an unsent `courtesy_copy` to the new type's default; `is_withholding_agent` carries over between businesses, entities and PA.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerPatchRequest"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/CustomerPatchRequest"
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The customer ID (`cus_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Modifica un cliente
+      x-openfatture-scopes:
+        - customers:write
+      responses:
+        "200":
+          description: The customer, with its warnings and changes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    delete:
+      operationId: deleteCustomer
+      summary: Delete a customer
+      tags:
+        - Customers
+      description: Deletes a customer and releases its `client_reference_id`. Invoices keep their own snapshot of it.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The customer ID (`cus_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elimina un cliente
+      x-openfatture-scopes:
+        - customers:write
+      responses:
+        "200":
+          description: The deleted customer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedObject"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/products:
+    post:
+      operationId: createProduct
+      summary: Create a product
+      tags:
+        - Products
+      description: Adds a product to the catalogue of the mode of the credential. Owners, admins, members and approvers, or keys with `products:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductCreateRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Crea un prodotto
+      x-openfatture-scopes:
+        - products:write
+      responses:
+        "201":
+          description: The product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    get:
+      operationId: listProducts
+      summary: List products
+      tags:
+        - Products
+      description: The products of the mode, oldest first (by ID, whose ULID starts with the creation time). Keys with `products:read` or `products:write`.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca i prodotti
+      x-openfatture-scopes:
+        - products:read
+      x-openfatture-default-sort: created asc
+      responses:
+        "200":
+          description: A page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/products/{id}:
+    get:
+      operationId: retrieveProduct
+      summary: Retrieve a product
+      tags:
+        - Products
+      description: A product of the mode of the credential. Keys with `products:read` or `products:write`.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The product ID (`prd_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Recupera un prodotto
+      x-openfatture-scopes:
+        - products:read
+      responses:
+        "200":
+          description: The product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    patch:
+      operationId: updateProduct
+      summary: Update a product
+      tags:
+        - Products
+      description: Changes a product with a JSON Merge Patch. Invoices keep the lines they were given.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductPatchRequest"
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ProductPatchRequest"
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The product ID (`prd_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Modifica un prodotto
+      x-openfatture-scopes:
+        - products:write
+      responses:
+        "200":
+          description: The product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    delete:
+      operationId: deleteProduct
+      summary: Delete a product
+      tags:
+        - Products
+      description: Removes a product from the catalogue. Invoices keep the lines they were given.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The product ID (`prd_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elimina un prodotto
+      x-openfatture-scopes:
+        - products:write
+      responses:
+        "200":
+          description: The deleted product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedObject"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/lookups/vat:
+    post:
+      operationId: lookupVatNumber
+      summary: Check a VAT number in VIES
+      tags:
+        - Lookups
+      description: "Asks VIES, the EU VAT Information Exchange System, whether it knows a VAT number, and the name and address it holds. Advisory: VIES may be down or have no record (an Italian number is there only once included in the VIES archive for intra-EU operations: https://www.agenziaentrate.gov.it/portale/schede/istanze/inclusione-archivio-vies/scheda-info-partite-iva_intra), so the user can always type the data. Best effort, per API instance (your requests may reach several): your definite answers are cached for 24 hours (yours only), and each credential may make 10 VIES calls a minute (`429 rate_limited` with `Retry-After`). Any credential; no company is needed."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VatLookupRequest"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Verifica una partita IVA in VIES
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: The VIES answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VatLookup"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
 servers:
   - url: https://api.openfatture.com
     description: Hosted OpenFatture
@@ -5152,6 +7697,12 @@ tags:
     description: The credential of a request, and the signed-in user's accounts and companies.
   - name: Companies
     description: "Accounts, companies and their fiscal profiles (one per mode: live is authoritative, test is a copy). Company-scoped routes need `OpenFatture-Company` and, for sessions, `OpenFatture-Mode`."
+  - name: Customers
+    description: "The customers of a company, per mode: the party types of FatturaPA (Italian business, entity, private person, foreign business or person, public administration), a unique `client_reference_id`, and a name-ordered list. Company-scoped."
+  - name: Products
+    description: "A catalogue of line defaults (name, unit price, unit, VAT), per mode. A convenience: invoices copy what they take. Company-scoped."
+  - name: Lookups
+    description: "Advisory checks against public registries: the EU VIES VAT check. Any credential; no company is needed."
   - name: Meta
     description: "Reference data: code lists and fiscal rule packs. No credential is needed."
   - name: FatturaPA

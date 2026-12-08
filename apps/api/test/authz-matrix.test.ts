@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { InjectOptions } from 'fastify';
 import { COMPANY_ROLES, type AccountRole, type CompanyRole, type Mode } from '../src/repo/index.js';
 import { ACTIONS, authorize, requireLiveActivated, type Action, type AuthzContext, type AuthzSubject } from '../src/v1/authz.js';
+import { createSyntheticIdentifiers } from '@openfatture/domain';
 import { harness, pathF } from './support/companies.js';
 
 // The authorization matrix of plan §5.2, written out here as the oracle, independently of src/v1/authz.ts. Every
@@ -15,6 +16,8 @@ interface Row {
   readonly roles: readonly Mark[] | 'account';
   /** The key scope that allows it; `never`: people only; `unrestricted`: never via restricted keys. */
   readonly key: string | 'never' | 'unrestricted';
+  /** Another scope that also allows it: a resource's write scope includes reading it (§5.2, amended in PR-28). */
+  readonly alsoKey?: string;
   readonly accountKey?: true;
   readonly live?: true;
   readonly approval?: true;
@@ -22,9 +25,11 @@ interface Row {
 const ROWS: Record<Action, Row> = {
   'invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'invoices:read' },
   'received_invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'received_invoices:read' },
-  'customers.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'customers:read' },
+  'customers.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'customers:read', alsoKey: 'customers:write' },
   'company.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'company:read' },
   'customers.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'customers:write' },
+  'products.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'products:read', alsoKey: 'products:write' },
+  'products.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'products:write' },
   'drafts.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoices:write' },
   'drafts.delete': { roles: ['y', 'y', 'own', 'y', 'n', 'n'], key: 'invoices:write' },
   'invoices.finalize': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoices:write' },
@@ -69,7 +74,7 @@ function expected(action: Action, subject: AuthzSubject, context: AuthzContext):
     if (!allowed) return 'permission_denied';
   } else {
     if (row.key === 'never' || (row.accountKey && subject.owner !== 'account')) return 'permission_denied';
-    if (row.key === 'unrestricted' ? subject.scopes !== null : subject.scopes !== null && !subject.scopes.includes(row.key)) return 'permission_denied';
+    if (row.key === 'unrestricted' ? subject.scopes !== null : subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey))) return 'permission_denied';
   }
   if (row.live && subject.mode !== 'live') return 'live_credentials_required';
   return subject.kind === 'key' && row.approval && subject.agent ? 'approval' : 'allowed';
@@ -118,9 +123,23 @@ describe('the §5.2 matrix (authz.ts)', () => {
   });
 });
 
-// The routes of the actions above that exist so far. `mode` is the credential's; `ok` the success status.
-type Context = { company: { id: string; account: string }; headers: (mode: Mode) => Record<string, string> };
-const ROUTES: Partial<Record<Action, { mode: Mode; ok: number; request: (context: Context) => InjectOptions }>> = {
+// The routes of the actions above that exist so far. `mode` is the credential's; `ok` the success status. A by-ID route
+// gets a fresh object (`seed`, created by the owner in that mode) for each call, so a DELETE never meets a 404.
+const CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: createSyntheticIdentifiers(2828).partitaIva(), address: { street: 'Via degli Esempi', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } };
+const PRODUCT = { name: 'Consulenza', unit_price: '60.00' };
+type Context = { company: { id: string; account: string }; headers: (mode: Mode) => Record<string, string>; seed: (path: '/v1/customers' | '/v1/products', mode: Mode) => Promise<string> };
+type Route = { mode: Mode; ok: number; request: (context: Context) => InjectOptions | Promise<InjectOptions> };
+/** GET, PATCH and DELETE of one object of `path`, as routes of its read and write actions. */
+const byId = (path: '/v1/customers' | '/v1/products', patch: object): { read: Route; write: Route[] } => ({
+  read: { mode: 'test', ok: 200, request: async ({ headers, seed }) => ({ url: `${path}/${await seed(path, 'test')}`, headers: headers('test') }) },
+  write: [
+    { mode: 'live', ok: 200, request: async ({ headers, seed }) => ({ method: 'PATCH', url: `${path}/${await seed(path, 'live')}`, headers: headers('live'), payload: patch }) },
+    { mode: 'test', ok: 200, request: async ({ headers, seed }) => ({ method: 'DELETE', url: `${path}/${await seed(path, 'test')}`, headers: headers('test') }) },
+  ],
+});
+const customerById = byId('/v1/customers', { name: 'Rinominato S.r.l.' });
+const productById = byId('/v1/products', { unit_price: '70.00' });
+const ROUTES: Partial<Record<Action, Route | Route[]>> = {
   'company.read': { mode: 'test', ok: 200, request: ({ headers }) => ({ url: '/v1/company', headers: headers('test') }) },
   'company.settings.write': { mode: 'live', ok: 200, request: ({ headers }) => ({ method: 'PATCH', url: '/v1/company', headers: headers('live'), payload: { display_name: 'Rinominata' } }) },
   'profile.live.write': { mode: 'live', ok: 200, request: ({ headers }) => ({ method: 'PATCH', url: '/v1/company/profile?mode=live', headers: headers('live'), payload: { seat: { street_number: '3' } } }) },
@@ -128,17 +147,27 @@ const ROUTES: Partial<Record<Action, { mode: Mode; ok: number; request: (context
   'profile.test.reset': { mode: 'live', ok: 200, request: ({ headers }) => ({ method: 'POST', url: '/v1/company/profile/test/reset_from_live', headers: headers('live') }) },
   'companies.read': { mode: 'live', ok: 200, request: ({ company, headers }) => ({ url: `/v1/companies?account=${company.account}`, headers: headers('live') }) },
   'companies.create': { mode: 'live', ok: 201, request: ({ company, headers }) => ({ method: 'POST', url: '/v1/companies', headers: { ...headers('live'), 'idempotency-key': `k-${Math.random()}` }, payload: pathF({ account: company.account }) }) },
+  // PR-28: customers and products, in both modes: the list and create routes, and GET, PATCH and DELETE by ID.
+  'customers.read': [{ mode: 'live', ok: 200, request: ({ headers }) => ({ url: '/v1/customers', headers: headers('live') }) }, customerById.read],
+  'customers.write': [{ mode: 'test', ok: 201, request: ({ headers }) => ({ method: 'POST', url: '/v1/customers', headers: headers('test'), payload: CUSTOMER }) }, ...customerById.write],
+  'products.read': [{ mode: 'test', ok: 200, request: ({ headers }) => ({ url: '/v1/products', headers: headers('test') }) }, productById.read],
+  'products.write': [{ mode: 'live', ok: 201, request: ({ headers }) => ({ method: 'POST', url: '/v1/products', headers: headers('live'), payload: PRODUCT }) }, ...productById.write],
 };
+const CASES = Object.entries(ROUTES).flatMap(([action, routes]) => [routes!].flat().map((route, index) => [`${action} #${index}`, action as Action, route] as const));
 
 describe('the matrix over HTTP, for the routes that exist', () => {
   const apps: Array<ReturnType<typeof harness>> = [];
   afterEach(async () => { await Promise.all(apps.splice(0).map(entry => entry.app.close())); });
 
-  it.each(Object.keys(ROUTES) as Action[])('%s', async action => {
-    const route = ROUTES[action]!;
+  it.each(CASES)('%s', async (_name, action, route) => {
     const h = harness();
     apps.push(h);
     const company = await h.create('owner-0');
+    const seed: Context['seed'] = async (path, mode) => {
+      const created = await h.call({ method: 'POST', url: path, headers: h.as('owner-0', { 'openfatture-company': company.id, 'openfatture-mode': mode }), payload: path === '/v1/customers' ? CUSTOMER : PRODUCT });
+      expect(created.statusCode, created.body).toBe(201);
+      return created.json().id as string;
+    };
     const statusOf = (outcome: Expected) => outcome === 'allowed' || outcome === 'approval' ? route.ok : 403;
     // People: one per company role, and an account admin without a company role. An account-level route does not find
     // an account its caller holds no role in (404, never 403).
@@ -146,16 +175,17 @@ describe('the matrix over HTTP, for the routes that exist', () => {
     for (const { sub, subject } of persons) await h.join(company, sub, (subject as { role: CompanyRole }).role);
     persons.push({ sub: 'owner-0', subject: { kind: 'person', mode: route.mode, role: 'owner', account_role: 'account_owner' } });
     for (const { sub, subject } of persons) {
-      const response = await h.call(route.request({ company, headers: mode => h.as(sub, { 'openfatture-company': company.id, 'openfatture-mode': mode }) }));
+      const response = await h.call(await route.request({ company, seed, headers: mode => h.as(sub, { 'openfatture-company': company.id, 'openfatture-mode': mode }) }));
       const want = expected(action, subject, {});
       const status = ROWS[action].roles === 'account' && want === 'permission_denied' ? 404 : statusOf(want);
       expect(`${sub}: ${response.statusCode}`, response.body).toBe(`${sub}: ${status}`);
       if (status === 403) expect(response.json().code).toBe(want);
     }
-    // Keys of the route's mode: company and account keys, with the action's scope, another scope, or unrestricted.
-    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ['exports:read']]) {
+    // Keys of the route's mode: company and account keys, with the action's scope (or the write scope that includes
+    // it), another scope, or unrestricted.
+    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ['exports:read']]) {
       const secret = h.key({ account: company.account, ...(owner === 'company' ? { company: company.id } : {}) }, route.mode, scopes);
-      const response = await h.call(route.request({ company, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
+      const response = await h.call(await route.request({ company, seed, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
       const want = expected(action, { kind: 'key', mode: route.mode, owner, scopes, agent: false }, {});
       expect(`${owner} ${JSON.stringify(scopes)}: ${response.statusCode}`, response.body).toBe(`${owner} ${JSON.stringify(scopes)}: ${statusOf(want)}`);
     }

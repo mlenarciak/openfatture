@@ -28,7 +28,7 @@ import { checkOp, ConditionFailedError, InvalidRequestError, opKey, TransactionC
 import { isEventType, type EventType } from '../events/types.js';
 import { ulid } from '../v1/context.js';
 import { creationZone, OPERATOR_SK } from './creation-keys.js';
-import { InvalidKeyError, keys, undispatched, WORK_SHARDS, writeZone as keyZone, type WriteZone as KeyZone } from './keys.js';
+import { InvalidKeyError, keys, LIST_TYPES, undispatched, WORK_SHARDS, writeZone as keyZone, type WriteZone as KeyZone } from './keys.js';
 import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
 import { ttlFor } from './ttl.js';
 
@@ -251,11 +251,25 @@ export class UnitOfWork {
     }
   }
 
-  /** Index attributes only where they cannot reach another scope's lists or queues (§4.5). */
-  #checkIndexAttributes(zone: WriteZone, key: Key, values: Readonly<Record<string, unknown>>) {
-    const pk = values.gsi1pk, queue = values.gsi2pk, sk2 = values.gsi2sk;
+  /**
+   * Index attributes only where they cannot reach another scope's lists or queues (§4.5). GSI1 (ADR-0006 seams, PR-28):
+   * an item is in a list with both attributes or in none, so an operation sets both or removes both (never `add`); only
+   * a listed object (`<TYPE>#<id>` of a GSI1 list type) carries them, in its own mode partition's list of that type,
+   * and its sort key ends with its ID.
+   */
+  #checkIndexAttributes(zone: WriteZone, key: Key, op: WriteOp) {
+    const values: Readonly<Record<string, unknown>> = 'put' in op ? op.put : 'update' in op ? op.changes.set ?? {} : {};
+    const pk = values.gsi1pk, sk1 = values.gsi1sk, queue = values.gsi2pk, sk2 = values.gsi2sk;
     const listed = zone === 'mode' || zone === 'other_mode';
-    if (pk !== undefined && !(listed && typeof pk === 'string' && pk.startsWith(`${key.pk}#`))) throw new InvalidKeyError('gsi1pk names a list of the item\'s own mode partition');
+    const together = (pk === undefined) === (sk1 === undefined) && (!('update' in op) || (!Object.hasOwn(op.changes.add ?? {}, 'gsi1pk') && !Object.hasOwn(op.changes.add ?? {}, 'gsi1sk')
+      && !!op.changes.remove?.includes('gsi1pk') === !!op.changes.remove?.includes('gsi1sk')));
+    if (!together) throw new InvalidKeyError('gsi1pk and gsi1sk are set together or removed together');
+    if (pk !== undefined) {
+      const [type = '', objectId = ''] = key.sk.split('#');
+      const object = (LIST_TYPES as readonly string[]).includes(type) && key.sk === `${type}#${objectId}` && OBJECT_ID.test(objectId);
+      if (!(listed && object && pk === `${key.pk}#${type}`)) throw new InvalidKeyError('gsi1pk names a list of the item\'s own mode partition');
+      if (typeof sk1 !== 'string' || !sk1.endsWith(`#${objectId}`)) throw new InvalidKeyError('gsi1sk ends with the object ID');
+    }
     const operator = zone === 'company' && this.#scope.mode === 'live' ? OPERATOR_QUEUES[key.sk.split('#')[0]!] : undefined;
     const queued = typeof queue === 'string' && (listed ? WORK_QUEUE.test(queue) : queue === operator);
     if (queue !== undefined && !queued) throw new InvalidKeyError('gsi2pk names a work queue (DUE# or OPEN#, mode items) or, from a live unit, the operator queue of verifications and bindings');
@@ -334,7 +348,7 @@ export class UnitOfWork {
       if ('delete' in op && vat) return { op: { ...op, when: and(when.eq('company', this.#scope.company), op.when) } };
       throw new InvalidKeyError('A global guard is only claimed (put on an absent key) by its company; only VATCLAIM# is ever released');
     }
-    this.#checkIndexAttributes(zone, key, written);
+    this.#checkIndexAttributes(zone, key, op);
     const company = sameKey(key, keys.company(this.#scope));
     if (zone === 'account' && key.sk === OPERATOR_SK && this.#actor.type !== 'system') throw new InvalidKeyError('An account\'s operator flags (platform_pilot) are set by the operator only (§2.1.1)');
     if (sameKey(key, keys.account(this.#scope)) && touchesAny(op, OPERATOR_FIELDS)) throw new InvalidKeyError('An account\'s operator flags live in its OPERATOR item, never in its PROFILE');

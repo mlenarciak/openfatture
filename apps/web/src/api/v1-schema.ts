@@ -117,6 +117,58 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List customers
+         * @description The customers of the mode, by name (a person by last name). `q` is a prefix of the name, matched on letters and digits regardless of case and accents; `client_reference_id` finds the one customer that has it. Lists are eventually consistent: a customer created a moment ago may be missing for a second. Keys with `customers:read` or `customers:write`.
+         */
+        get: operations["listCustomers"];
+        put?: never;
+        /**
+         * Create a customer
+         * @description Creates a customer in the mode of the credential. A `client_reference_id` already used by another customer of this company and mode is `409 duplicate_client_reference`; a VAT number another customer has is accepted, with a `duplicate_vat` warning. Owners, admins, members and approvers, or keys with `customers:write`.
+         */
+        post: operations["createCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/customers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a customer
+         * @description A customer of the mode of the credential; another mode's or company's is not found. Keys with `customers:read` or `customers:write`.
+         */
+        get: operations["retrieveCustomer"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a customer
+         * @description Deletes a customer and releases its `client_reference_id`. Invoices keep their own snapshot of it.
+         */
+        delete: operations["deleteCustomer"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a customer
+         * @description Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent in a partial patch becomes the customer's own value, so a default can be pinned; in the representation sent back (it carries `object`), a flag still showing its current value is no change, so sending the representation back changes nothing. A `type` change resets an unsent `courtesy_copy` to the new type's default; `is_withholding_agent` carries over between businesses, entities and PA.
+         */
+        patch: operations["updateCustomer"];
+        trace?: never;
+    };
     "/v1/fatturapa/render": {
         parameters: {
             query?: never;
@@ -151,6 +203,26 @@ export type paths = {
          * @description Runs the checks SdI runs that need no registry: the XSD (L0), the SdI content checks (L1) and the identifier checksums (L2), each failure with its SdI code, the element, an explanation and a fix. An invalid file is a `200` with `valid: false`. Any API key or session; no company needed. The body is at most 5,767,168 bytes (`413 payload_too_large`); the file itself at most 5 MiB (00003). Signed (`.p7m`) and ZIP files are not opened yet (`422`, `unsupported_container`). Nothing is stored.
          */
         post: operations["validateFatturapa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/lookups/vat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a VAT number in VIES
+         * @description Asks VIES, the EU VAT Information Exchange System, whether it knows a VAT number, and the name and address it holds. Advisory: VIES may be down or have no record (an Italian number is there only once included in the VIES archive for intra-EU operations: https://www.agenziaentrate.gov.it/portale/schede/istanze/inclusione-archivio-vies/scheda-info-partite-iva_intra), so the user can always type the data. Best effort, per API instance (your requests may reach several): your definite answers are cached for 24 hours (yours only), and each credential may make 10 VIES calls a minute (`429 rate_limited` with `Retry-After`). Any credential; no company is needed.
+         */
+        post: operations["lookupVatNumber"];
         delete?: never;
         options?: never;
         head?: never;
@@ -239,6 +311,58 @@ export type paths = {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List products
+         * @description The products of the mode, oldest first (by ID, whose ULID starts with the creation time). Keys with `products:read` or `products:write`.
+         */
+        get: operations["listProducts"];
+        put?: never;
+        /**
+         * Create a product
+         * @description Adds a product to the catalogue of the mode of the credential. Owners, admins, members and approvers, or keys with `products:write`.
+         */
+        post: operations["createProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a product
+         * @description A product of the mode of the credential. Keys with `products:read` or `products:write`.
+         */
+        get: operations["retrieveProduct"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a product
+         * @description Removes a product from the catalogue. Invoices keep the lines they were given.
+         */
+        delete: operations["deleteProduct"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a product
+         * @description Changes a product with a JSON Merge Patch. Invoices keep the lines they were given.
+         */
+        patch: operations["updateProduct"];
         trace?: never;
     };
     "/v1/session": {
@@ -888,6 +1012,1009 @@ export type components = {
             }[];
             /** @constant */
             object: "consent_status";
+        };
+        /**
+         * @description A customer of one mode. `is_withholding_agent` and `courtesy_copy` show the value in effect: the one sent, else the default of the type; `null` in a PATCH restores the default.
+         * @example {
+         *       "object": "customer",
+         *       "id": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE",
+         *       "livemode": false,
+         *       "type": "it_business",
+         *       "name": "Cliente Sintetico S.r.l.",
+         *       "vat_number": "17379701992",
+         *       "address": {
+         *         "street": "Via degli Esempi",
+         *         "street_number": "3",
+         *         "postal_code": "20100",
+         *         "city": "Milano",
+         *         "province": "MI",
+         *         "country": "IT"
+         *       },
+         *       "delivery": {
+         *         "recipient_code": "RC00000"
+         *       },
+         *       "courtesy_copy": false,
+         *       "is_withholding_agent": true,
+         *       "client_reference_id": "crm-0042",
+         *       "created": "2026-12-07T09:00:00.000Z",
+         *       "updated": "2026-12-07T09:00:00.000Z"
+         *     }
+         * @example {
+         *       "object": "customer",
+         *       "id": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE",
+         *       "livemode": false,
+         *       "type": "it_business",
+         *       "name": "Cliente Sintetico S.r.l. – sede di Roma",
+         *       "vat_number": "17379701992",
+         *       "address": {
+         *         "street": "Via degli Esempi",
+         *         "street_number": "3",
+         *         "postal_code": "20100",
+         *         "city": "Milano",
+         *         "province": "MI",
+         *         "country": "IT"
+         *       },
+         *       "delivery": {
+         *         "recipient_code": "RC00000"
+         *       },
+         *       "courtesy_copy": false,
+         *       "is_withholding_agent": true,
+         *       "client_reference_id": null,
+         *       "created": "2026-12-07T09:00:00.000Z",
+         *       "updated": "2026-12-07T09:00:00.000Z",
+         *       "warnings": [
+         *         {
+         *           "code": "duplicate_vat",
+         *           "pointer": "/vat_number",
+         *           "message": "Another customer has this VAT number. Both are kept: for example two offices of one business, with their own recipient codes.",
+         *           "customers": [
+         *             "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCF"
+         *           ]
+         *         },
+         *         {
+         *           "code": "text_sanitized",
+         *           "pointer": "/name",
+         *           "message": "The FatturaPA file carries this text with only the characters it allows: see `changes`.",
+         *           "fatturapa_path": "/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione"
+         *         }
+         *       ],
+         *       "changes": [
+         *         {
+         *           "pointer": "/name",
+         *           "fatturapa_path": "/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione",
+         *           "index": 25,
+         *           "original": "–",
+         *           "replacement": "-",
+         *           "reason": "typography"
+         *         }
+         *       ]
+         *     }
+         */
+        Customer: {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent. */
+            changes?: {
+                /** @description The element of the FatturaPA file that carries it. */
+                fatturapa_path: string;
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
+                index: number;
+                /** @description The characters as stored. */
+                original: string;
+                /** @description JSON Pointer of the customer member. */
+                pointer: string;
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
+                reason: string;
+                /** @description What the FatturaPA file carries instead (empty when removed). */
+                replacement: string;
+            }[];
+            /** @description Your own ID for the customer; null when none. */
+            client_reference_id: string | null;
+            /** @description In effect: the value set, else true when SdI has no channel to the customer. */
+            courtesy_copy: boolean;
+            /** Format: date-time */
+            created: string;
+            /**
+             * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+             * @default {
+             *       "none": true
+             *     }
+             */
+            delivery: {
+                /** @constant */
+                none?: true;
+                /**
+                 * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                 * @example fatture@pec.example.com
+                 */
+                pec?: string;
+                /**
+                 * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                 * @example ABC1234
+                 */
+                recipient_code?: string;
+            } & (unknown | unknown | unknown);
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description The customer ID (`cus_…`). */
+            id: string;
+            /** @description In effect: the value set, else the default of the type (true). */
+            is_withholding_agent: boolean;
+            livemode: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /** @constant */
+            object: "customer";
+            /**
+             * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+             * @example XXXBCD85T10H501M
+             */
+            tax_code?: string;
+            /** @constant */
+            type: "it_business";
+            /** Format: date-time */
+            updated: string;
+            /**
+             * @description Italian Partita IVA, 11 digits without the IT prefix.
+             * @example 12345678903
+             */
+            vat_number: string;
+            /** @description Advisories of a create or an update (localised); absent on reads. */
+            warnings?: {
+                /** @description `duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`). */
+                code: string;
+                /** @description For `duplicate_vat`: the other customers with the VAT number (at most 10). */
+                customers?: string[];
+                /** @description For `text_sanitized`: the element of the FatturaPA file that carries the text. */
+                fatturapa_path?: string;
+                /** @description The advisory, in the language of `Accept-Language`. */
+                message: string;
+                /** @description JSON Pointer of the customer member the warning is about. */
+                pointer: string;
+            }[];
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent. */
+            changes?: {
+                /** @description The element of the FatturaPA file that carries it. */
+                fatturapa_path: string;
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
+                index: number;
+                /** @description The characters as stored. */
+                original: string;
+                /** @description JSON Pointer of the customer member. */
+                pointer: string;
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
+                reason: string;
+                /** @description What the FatturaPA file carries instead (empty when removed). */
+                replacement: string;
+            }[];
+            /** @description Your own ID for the customer; null when none. */
+            client_reference_id: string | null;
+            /** @description In effect: the value set, else true when SdI has no channel to the customer. */
+            courtesy_copy: boolean;
+            /** Format: date-time */
+            created: string;
+            /**
+             * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+             * @default {
+             *       "none": true
+             *     }
+             */
+            delivery: {
+                /** @constant */
+                none?: true;
+                /**
+                 * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                 * @example fatture@pec.example.com
+                 */
+                pec?: string;
+                /**
+                 * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                 * @example ABC1234
+                 */
+                recipient_code?: string;
+            } & (unknown | unknown | unknown);
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description The customer ID (`cus_…`). */
+            id: string;
+            /** @description In effect: the value set, else the default of the type (true). */
+            is_withholding_agent: boolean;
+            livemode: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /** @constant */
+            object: "customer";
+            /**
+             * @description Codice fiscale of an entity: 11 digits.
+             * @example 12345678903
+             */
+            tax_code: string;
+            /** @constant */
+            type: "it_entity";
+            /** Format: date-time */
+            updated: string;
+            /** @description Advisories of a create or an update (localised); absent on reads. */
+            warnings?: {
+                /** @description `duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`). */
+                code: string;
+                /** @description For `duplicate_vat`: the other customers with the VAT number (at most 10). */
+                customers?: string[];
+                /** @description For `text_sanitized`: the element of the FatturaPA file that carries the text. */
+                fatturapa_path?: string;
+                /** @description The advisory, in the language of `Accept-Language`. */
+                message: string;
+                /** @description JSON Pointer of the customer member the warning is about. */
+                pointer: string;
+            }[];
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent. */
+            changes?: {
+                /** @description The element of the FatturaPA file that carries it. */
+                fatturapa_path: string;
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
+                index: number;
+                /** @description The characters as stored. */
+                original: string;
+                /** @description JSON Pointer of the customer member. */
+                pointer: string;
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
+                reason: string;
+                /** @description What the FatturaPA file carries instead (empty when removed). */
+                replacement: string;
+            }[];
+            /** @description Your own ID for the customer; null when none. */
+            client_reference_id: string | null;
+            /** @description In effect: the value set, else true when SdI has no channel to the customer. */
+            courtesy_copy: boolean;
+            /** Format: date-time */
+            created: string;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+            first_name: string;
+            /** @description The customer ID (`cus_…`). */
+            id: string;
+            /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+            last_name: string;
+            livemode: boolean;
+            /** @constant */
+            object: "customer";
+            /**
+             * @description Codice fiscale of a natural person: 16 characters.
+             * @example XXXBCD85T10H501M
+             */
+            tax_code: string;
+            /** @constant */
+            type: "it_individual";
+            /** Format: date-time */
+            updated: string;
+            /** @description Advisories of a create or an update (localised); absent on reads. */
+            warnings?: {
+                /** @description `duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`). */
+                code: string;
+                /** @description For `duplicate_vat`: the other customers with the VAT number (at most 10). */
+                customers?: string[];
+                /** @description For `text_sanitized`: the element of the FatturaPA file that carries the text. */
+                fatturapa_path?: string;
+                /** @description The advisory, in the language of `Accept-Language`. */
+                message: string;
+                /** @description JSON Pointer of the customer member the warning is about. */
+                pointer: string;
+            }[];
+        } | {
+            /** @description Address outside Italy. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                postal_code?: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent. */
+            changes?: {
+                /** @description The element of the FatturaPA file that carries it. */
+                fatturapa_path: string;
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
+                index: number;
+                /** @description The characters as stored. */
+                original: string;
+                /** @description JSON Pointer of the customer member. */
+                pointer: string;
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
+                reason: string;
+                /** @description What the FatturaPA file carries instead (empty when removed). */
+                replacement: string;
+            }[];
+            /** @description Your own ID for the customer; null when none. */
+            client_reference_id: string | null;
+            /**
+             * @description ISO 3166-1 alpha-2 country code other than IT.
+             * @example DE
+             */
+            country: string;
+            /** @description In effect: the value set, else true when SdI has no channel to the customer. */
+            courtesy_copy: boolean;
+            /** Format: date-time */
+            created: string;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description The customer ID (`cus_…`). */
+            id: string;
+            livemode: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /** @constant */
+            object: "customer";
+            /**
+             * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+             * @example 123456789
+             */
+            tax_id: string;
+            /** @constant */
+            type: "foreign_business";
+            /** Format: date-time */
+            updated: string;
+            /** @description Advisories of a create or an update (localised); absent on reads. */
+            warnings?: {
+                /** @description `duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`). */
+                code: string;
+                /** @description For `duplicate_vat`: the other customers with the VAT number (at most 10). */
+                customers?: string[];
+                /** @description For `text_sanitized`: the element of the FatturaPA file that carries the text. */
+                fatturapa_path?: string;
+                /** @description The advisory, in the language of `Accept-Language`. */
+                message: string;
+                /** @description JSON Pointer of the customer member the warning is about. */
+                pointer: string;
+            }[];
+        } | {
+            /** @description Address outside Italy. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                postal_code?: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent. */
+            changes?: {
+                /** @description The element of the FatturaPA file that carries it. */
+                fatturapa_path: string;
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
+                index: number;
+                /** @description The characters as stored. */
+                original: string;
+                /** @description JSON Pointer of the customer member. */
+                pointer: string;
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
+                reason: string;
+                /** @description What the FatturaPA file carries instead (empty when removed). */
+                replacement: string;
+            }[];
+            /** @description Your own ID for the customer; null when none. */
+            client_reference_id: string | null;
+            /**
+             * @description ISO 3166-1 alpha-2 country code other than IT.
+             * @example DE
+             */
+            country: string;
+            /** @description In effect: the value set, else true when SdI has no channel to the customer. */
+            courtesy_copy: boolean;
+            /** Format: date-time */
+            created: string;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+            first_name: string;
+            /** @description The customer ID (`cus_…`). */
+            id: string;
+            /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+            last_name: string;
+            livemode: boolean;
+            /** @constant */
+            object: "customer";
+            /**
+             * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+             * @example 123456789
+             */
+            tax_id?: string;
+            /** @constant */
+            type: "foreign_individual";
+            /** Format: date-time */
+            updated: string;
+            /** @description Advisories of a create or an update (localised); absent on reads. */
+            warnings?: {
+                /** @description `duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`). */
+                code: string;
+                /** @description For `duplicate_vat`: the other customers with the VAT number (at most 10). */
+                customers?: string[];
+                /** @description For `text_sanitized`: the element of the FatturaPA file that carries the text. */
+                fatturapa_path?: string;
+                /** @description The advisory, in the language of `Accept-Language`. */
+                message: string;
+                /** @description JSON Pointer of the customer member the warning is about. */
+                pointer: string;
+            }[];
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description What the sanitiser changes in the FatturaPA file (`’` to `'`, `€` to `EUR`); on a create or an update only. The customer keeps the text as sent. */
+            changes?: {
+                /** @description The element of the FatturaPA file that carries it. */
+                fatturapa_path: string;
+                /** @description Where `original` starts in the member's stored text (UTF-16 code units). To preview the FatturaPA text, apply the changes of a member from the last `index` to the first. */
+                index: number;
+                /** @description The characters as stored. */
+                original: string;
+                /** @description JSON Pointer of the customer member. */
+                pointer: string;
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
+                reason: string;
+                /** @description What the FatturaPA file carries instead (empty when removed). */
+                replacement: string;
+            }[];
+            /**
+             * @description CIG (codice identificativo gara).
+             * @example ABC1234567
+             */
+            cig?: string;
+            /** @description Your own ID for the customer; null when none. */
+            client_reference_id: string | null;
+            /** Format: date-time */
+            created: string;
+            /**
+             * @description CUP (codice unico di progetto), 15 characters.
+             * @example A12B34567890123
+             */
+            cup?: string;
+            /** @description The customer ID (`cus_…`). */
+            id: string;
+            /** @description In effect: the value set, else the default of the type (true). */
+            is_withholding_agent: boolean;
+            livemode: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /** @constant */
+            object: "customer";
+            /**
+             * @description IPA office code (codice univoco ufficio), 6 characters.
+             * @example UFABCD
+             */
+            office_code: string;
+            /**
+             * @description Codice fiscale of an entity: 11 digits.
+             * @example 12345678903
+             */
+            tax_code: string;
+            /** @constant */
+            type: "public_administration";
+            /** Format: date-time */
+            updated: string;
+            /** @description Advisories of a create or an update (localised); absent on reads. */
+            warnings?: {
+                /** @description `duplicate_vat`: another customer has this VAT number (both are kept); `text_sanitized`: the FatturaPA file carries the text with only the characters it allows (each change in `changes`). */
+                code: string;
+                /** @description For `duplicate_vat`: the other customers with the VAT number (at most 10). */
+                customers?: string[];
+                /** @description For `text_sanitized`: the element of the FatturaPA file that carries the text. */
+                fatturapa_path?: string;
+                /** @description The advisory, in the language of `Accept-Language`. */
+                message: string;
+                /** @description JSON Pointer of the customer member the warning is about. */
+                pointer: string;
+            }[];
+        };
+        /**
+         * @description A customer: a party of one `type` (plan §3.3) with the checks of its FatturaPA fields, and an optional `client_reference_id`. `it_business`: P.IVA, and a recipient code, a PEC or neither (`0000000`); `it_entity` (condominium, association: a codice fiscale, no P.IVA); `it_individual` (codice fiscale); `foreign_business` and `foreign_individual` (country other than IT; a foreign consumer's `tax_id` is optional); `public_administration` (IPA office code; sending to PA is disabled in v1). `is_withholding_agent` defaults by type (businesses, entities and PA withhold on professional fees) and `courtesy_copy` to true when SdI has no channel to the customer.
+         * @example {
+         *       "type": "it_business",
+         *       "name": "Cliente Sintetico S.r.l.",
+         *       "vat_number": "17379701992",
+         *       "address": {
+         *         "street": "Via degli Esempi",
+         *         "street_number": "3",
+         *         "postal_code": "20100",
+         *         "city": "Milano",
+         *         "province": "MI",
+         *         "country": "IT"
+         *       },
+         *       "delivery": {
+         *         "recipient_code": "RC00000"
+         *       },
+         *       "client_reference_id": "crm-0042"
+         *     }
+         * @example {
+         *       "type": "it_entity",
+         *       "name": "Condominio Via Esempio 7",
+         *       "tax_code": "50121501998",
+         *       "address": {
+         *         "street": "Via Esempio",
+         *         "street_number": "7",
+         *         "postal_code": "00100",
+         *         "city": "Roma",
+         *         "province": "RM"
+         *       },
+         *       "delivery": {
+         *         "none": true
+         *       }
+         *     }
+         */
+        CustomerCreateRequest: {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country?: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`. */
+            client_reference_id?: string;
+            /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+            courtesy_copy?: boolean;
+            /**
+             * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+             * @default {
+             *       "none": true
+             *     }
+             */
+            delivery?: {
+                /** @constant */
+                none?: true;
+                /**
+                 * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                 * @example fatture@pec.example.com
+                 */
+                pec?: string;
+                /**
+                 * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                 * @example ABC1234
+                 */
+                recipient_code?: string;
+            } & (unknown | unknown | unknown);
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+            is_withholding_agent?: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /**
+             * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+             * @example XXXBCD85T10H501M
+             */
+            tax_code?: string;
+            /** @constant */
+            type: "it_business";
+            /**
+             * @description Italian Partita IVA, 11 digits without the IT prefix.
+             * @example 12345678903
+             */
+            vat_number: string;
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country?: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`. */
+            client_reference_id?: string;
+            /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+            courtesy_copy?: boolean;
+            /**
+             * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+             * @default {
+             *       "none": true
+             *     }
+             */
+            delivery?: {
+                /** @constant */
+                none?: true;
+                /**
+                 * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                 * @example fatture@pec.example.com
+                 */
+                pec?: string;
+                /**
+                 * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                 * @example ABC1234
+                 */
+                recipient_code?: string;
+            } & (unknown | unknown | unknown);
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+            is_withholding_agent?: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /**
+             * @description Codice fiscale of an entity: 11 digits.
+             * @example 12345678903
+             */
+            tax_code: string;
+            /** @constant */
+            type: "it_entity";
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country?: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`. */
+            client_reference_id?: string;
+            /** @default true */
+            courtesy_copy?: boolean;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+            first_name: string;
+            /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+            last_name: string;
+            /**
+             * @description Codice fiscale of a natural person: 16 characters.
+             * @example XXXBCD85T10H501M
+             */
+            tax_code: string;
+            /** @constant */
+            type: "it_individual";
+        } | {
+            /** @description Address outside Italy. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                postal_code?: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`. */
+            client_reference_id?: string;
+            /**
+             * @description ISO 3166-1 alpha-2 country code other than IT.
+             * @example DE
+             */
+            country: string;
+            /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+            courtesy_copy?: boolean;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /**
+             * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+             * @example 123456789
+             */
+            tax_id: string;
+            /** @constant */
+            type: "foreign_business";
+        } | {
+            /** @description Address outside Italy. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                postal_code?: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`. */
+            client_reference_id?: string;
+            /**
+             * @description ISO 3166-1 alpha-2 country code other than IT.
+             * @example DE
+             */
+            country: string;
+            /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+            courtesy_copy?: boolean;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+            first_name: string;
+            /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+            last_name: string;
+            /**
+             * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+             * @example 123456789
+             */
+            tax_id?: string;
+            /** @constant */
+            type: "foreign_individual";
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country?: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /**
+             * @description CIG (codice identificativo gara).
+             * @example ABC1234567
+             */
+            cig?: string;
+            /** @description Your own ID for the customer (1 to 200 characters, compared exactly), unique per company and mode: a second customer with it is `409 duplicate_client_reference`. */
+            client_reference_id?: string;
+            /**
+             * @description CUP (codice unico di progetto), 15 characters.
+             * @example A12B34567890123
+             */
+            cup?: string;
+            /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+            is_withholding_agent?: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /**
+             * @description IPA office code (codice univoco ufficio), 6 characters.
+             * @example UFABCD
+             */
+            office_code: string;
+            /**
+             * @description Codice fiscale of an entity: 11 digits.
+             * @example 12345678903
+             */
+            tax_code: string;
+            /** @constant */
+            type: "public_administration";
+        };
+        /**
+         * @description One page of customers, by name.
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "customer",
+         *           "id": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE",
+         *           "livemode": false,
+         *           "type": "it_business",
+         *           "name": "Cliente Sintetico S.r.l.",
+         *           "vat_number": "17379701992",
+         *           "address": {
+         *             "street": "Via degli Esempi",
+         *             "street_number": "3",
+         *             "postal_code": "20100",
+         *             "city": "Milano",
+         *             "province": "MI",
+         *             "country": "IT"
+         *           },
+         *           "delivery": {
+         *             "recipient_code": "RC00000"
+         *           },
+         *           "courtesy_copy": false,
+         *           "is_withholding_agent": true,
+         *           "client_reference_id": "crm-0042",
+         *           "created": "2026-12-07T09:00:00.000Z",
+         *           "updated": "2026-12-07T09:00:00.000Z"
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        CustomerList: {
+            data: components["schemas"]["Customer"][];
+            has_more: boolean;
+            /** @description The cursor of the next page; null on the last page. */
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @description A JSON Merge Patch (RFC 7396) of the customer: members replace, `null` removes (restoring a default, or releasing `client_reference_id`), objects merge. The result must be a valid customer; a `type` change sends `null` for the members the new type does not have. The read-only members (`object`, `id`, `livemode`, `created`, `updated`, `warnings`, `changes`) are ignored, so the representation can be sent back; `object: "customer"` marks the body as that representation, in which a `courtesy_copy` or `is_withholding_agent` still showing its current value is no change.
+         * @example {
+         *       "delivery": {
+         *         "recipient_code": null,
+         *         "pec": "fatture@pec.example.com"
+         *       }
+         *     }
+         * @example {
+         *       "is_withholding_agent": false
+         *     }
+         */
+        CustomerPatchRequest: {
+            [key: string]: unknown;
+        };
+        /**
+         * @description The object that was deleted.
+         * @example {
+         *       "object": "customer",
+         *       "id": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE",
+         *       "livemode": false,
+         *       "deleted": true
+         *     }
+         */
+        DeletedObject: {
+            /** @constant */
+            deleted: true;
+            id: string;
+            livemode: boolean;
+            object: string;
         };
         /** @description A failed check, with its SdI code. */
         FatturapaIssue: {
@@ -2377,6 +3504,127 @@ export type components = {
              */
             type: string;
         };
+        /**
+         * @description A product of one mode.
+         * @example {
+         *       "object": "product",
+         *       "id": "prd_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "livemode": false,
+         *       "name": "Consulenza informatica (ora)",
+         *       "unit_price": "60.00",
+         *       "unit": "ora",
+         *       "created": "2026-12-07T09:00:00.000Z",
+         *       "updated": "2026-12-07T09:00:00.000Z"
+         *     }
+         */
+        Product: {
+            /** Format: date-time */
+            created: string;
+            /** @description The product ID (`prd_…`). */
+            id: string;
+            /**
+             * @description Article code (CodiceValore), at most 35 characters.
+             * @example SKU-1042
+             */
+            item_code?: string;
+            livemode: boolean;
+            /** @description The line description it fills (FatturaPA Descrizione: at most 1,000 Latin-1 characters after sanitising). */
+            name: string;
+            /** @constant */
+            object: "product";
+            /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+            unit?: string;
+            /**
+             * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+             * @example 1500.00
+             */
+            unit_price: string;
+            /** Format: date-time */
+            updated: string;
+            vat?: {
+                /** @description FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead. */
+                legal_reference?: string;
+                /** @enum {string} */
+                nature?: "N1" | "N2.1" | "N2.2" | "N3.1" | "N3.2" | "N3.3" | "N3.4" | "N3.5" | "N3.6" | "N4" | "N5" | "N6.1" | "N6.2" | "N6.3" | "N6.4" | "N6.5" | "N6.6" | "N6.7" | "N6.8" | "N6.9" | "N7";
+                /**
+                 * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                 * @example 22.00
+                 */
+                rate: string;
+            };
+        };
+        /**
+         * @description A product: the defaults a draft line takes from it. Omit `vat` to let the line take the regime's or the profile's default.
+         * @example {
+         *       "name": "Consulenza informatica (ora)",
+         *       "unit_price": "60.00",
+         *       "unit": "ora"
+         *     }
+         */
+        ProductCreateRequest: {
+            /**
+             * @description Article code (CodiceValore), at most 35 characters.
+             * @example SKU-1042
+             */
+            item_code?: string;
+            /** @description The line description it fills (FatturaPA Descrizione: at most 1,000 Latin-1 characters after sanitising). */
+            name: string;
+            /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+            unit?: string;
+            /**
+             * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+             * @example 1500.00
+             */
+            unit_price: string;
+            vat?: {
+                /** @description FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead. */
+                legal_reference?: string;
+                /** @enum {string} */
+                nature?: "N1" | "N2.1" | "N2.2" | "N3.1" | "N3.2" | "N3.3" | "N3.4" | "N3.5" | "N3.6" | "N4" | "N5" | "N6.1" | "N6.2" | "N6.3" | "N6.4" | "N6.5" | "N6.6" | "N6.7" | "N6.8" | "N6.9" | "N7";
+                /**
+                 * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                 * @example 22.00
+                 */
+                rate: string;
+            };
+        };
+        /**
+         * @description One page of products, oldest first.
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "product",
+         *           "id": "prd_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *           "livemode": false,
+         *           "name": "Consulenza informatica (ora)",
+         *           "unit_price": "60.00",
+         *           "unit": "ora",
+         *           "created": "2026-12-07T09:00:00.000Z",
+         *           "updated": "2026-12-07T09:00:00.000Z"
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        ProductList: {
+            data: components["schemas"]["Product"][];
+            has_more: boolean;
+            /** @description The cursor of the next page; null on the last page. */
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @description A JSON Merge Patch (RFC 7396) of the product; `null` removes an optional member. The read-only members (`object`, `id`, `livemode`, `created`, `updated`) are ignored.
+         * @example {
+         *       "unit_price": "65.00"
+         *     }
+         */
+        ProductPatchRequest: {
+            [key: string]: unknown;
+        };
         /** @description A versioned fiscal rule pack. Further fields are added as rule packs ship. */
         RulePack: {
             /** @description Rule pack version, such as `it-2026.1+sdi-1.8.4`. */
@@ -2423,10 +3671,69 @@ export type components = {
             /** @constant */
             token_type: "Bearer";
         };
+        /**
+         * @description The answer of VIES, the EU VAT Information Exchange System.
+         * @example {
+         *       "object": "vat_lookup",
+         *       "country": "IT",
+         *       "vat_number": "12345678903",
+         *       "result": "not_found",
+         *       "name": null,
+         *       "address": null,
+         *       "message": "VIES non ha questa partita IVA. È normale se è stata aperta da pochi giorni; inoltre una partita IVA italiana è in VIES solo dopo l’inclusione nell’archivio VIES, per le operazioni intracomunitarie. Inserisci i dati a mano.",
+         *       "checked_at": "2026-12-07T09:00:00.000Z",
+         *       "cached": false,
+         *       "source_url": "https://ec.europa.eu/taxation_customs/vies/"
+         *     }
+         */
+        VatLookup: {
+            /** @description The address VIES holds, lines separated by `\n`, when the member state discloses it. */
+            address: string | null;
+            /** @description True when the answer comes from your own lookups of the last 24 hours (cached per API instance). */
+            cached: boolean;
+            /**
+             * Format: date-time
+             * @description When VIES answered.
+             */
+            checked_at: string;
+            /** @description The member state checked (ISO 3166-1 alpha-2: `GR` for Greece). */
+            country: string;
+            /** @description What to tell the user when the result is not `valid` (localised). */
+            message: string | null;
+            /** @description The name VIES holds, when the member state discloses it. */
+            name: string | null;
+            /** @constant */
+            object: "vat_lookup";
+            /**
+             * @description `valid`: VIES knows the number; `not_found`: it does not (see `message`); `unavailable`: VIES or the member state did not answer. Advisory: never block on it.
+             * @enum {string}
+             */
+            result: "valid" | "not_found" | "unavailable";
+            /** Format: uri */
+            source_url: string;
+            /** @description The number as checked, without its country prefix. */
+            vat_number: string;
+        };
+        /**
+         * @description A VAT number to check in VIES.
+         * @example {
+         *       "country": "IT",
+         *       "vat_number": "12345678903"
+         *     }
+         */
+        VatLookupRequest: {
+            /**
+             * @description The member state (ISO 3166-1 alpha-2; `GR`, or VIES's `EL`, for Greece; `XI` for Northern Ireland). Default: the country of the number's prefix (`DE123456789`), `IT` for a number without a letter prefix; another letter prefix is `422` (`unsupported_country`: VIES covers only the EU and Northern Ireland).
+             * @enum {string}
+             */
+            country?: "AT" | "BE" | "BG" | "CY" | "CZ" | "DE" | "DK" | "EE" | "ES" | "FI" | "FR" | "GR" | "HR" | "HU" | "IE" | "IT" | "LT" | "LU" | "LV" | "MT" | "NL" | "PL" | "PT" | "RO" | "SE" | "SI" | "SK" | "XI" | "EL";
+            /** @description The VAT number, with or without its country prefix; spaces are ignored. An Italian one must pass the partita IVA checksum first. */
+            vat_number: string;
+        };
     };
     responses: never;
     parameters: {
-        /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+        /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
         AcceptLanguage: string;
         /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when. */
         IdempotencyKey: string;
@@ -2441,7 +3748,7 @@ export type components = {
     };
     requestBodies: never;
     headers: {
-        /** @description Language of the localised text in the body: problem messages, and the issues and warnings of the FatturaPA tools. */
+        /** @description Language of the localised text in the body: problem messages, and localised response fields such as warnings and messages. */
         ContentLanguage: "en" | "it";
         /** @description `true` when the response replays an earlier request with the same `Idempotency-Key`. */
         IdempotentReplayed: "true";
@@ -2473,7 +3780,7 @@ export interface operations {
                 limit?: number;
             };
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -2513,7 +3820,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when. */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
@@ -2560,7 +3867,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
@@ -2604,7 +3911,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
                 "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
@@ -2653,7 +3960,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
@@ -2696,7 +4003,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
@@ -2747,7 +4054,7 @@ export interface operations {
                 mode?: "test" | "live";
             };
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
@@ -2793,7 +4100,7 @@ export interface operations {
                 mode?: "test" | "live";
             };
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
@@ -2841,7 +4148,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
@@ -2880,11 +4187,257 @@ export interface operations {
             };
         };
     };
+    listCustomers: {
+        parameters: {
+            query?: {
+                /** @description Your own ID: the list holds the customer that has it, or nothing. Not with `q` or `cursor`. */
+                client_reference_id?: string;
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                /** @description A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. An empty or blank `q` is no filter; a `q` with only punctuation finds nothing. */
+                q?: string;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of customers. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createCustomer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The customer, with its warnings and changes. */
+            201: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveCustomer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The customer ID (`cus_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteCustomer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The customer ID (`cus_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deleted customer. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedObject"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateCustomer: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The customer ID (`cus_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerPatchRequest"];
+                "application/merge-patch+json": components["schemas"]["CustomerPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The customer, with its warnings and changes. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Customer"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     renderFatturapa: {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -2979,7 +4532,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -3070,11 +4623,55 @@ export interface operations {
             };
         };
     };
+    lookupVatNumber: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VatLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description The VIES answer. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VatLookup"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     retrieveMe: {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -3113,7 +4710,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -3152,7 +4749,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -3195,7 +4792,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -3237,7 +4834,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -3272,11 +4869,251 @@ export interface operations {
             };
         };
     };
+    listProducts: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of products. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createProduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The product. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveProduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The product ID (`prd_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The product. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteProduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The product ID (`prd_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deleted product. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedObject"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateProduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The product ID (`prd_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductPatchRequest"];
+                "application/merge-patch+json": components["schemas"]["ProductPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The product. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     createSession: {
         parameters: {
             query?: never;
             header: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
                 "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
@@ -3327,7 +5164,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
                 "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
@@ -3367,7 +5204,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Language of problem messages, and of the localised fields of a response (the issues and warnings of the FatturaPA tools): `en` (default) or `it`. */
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
                 /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
                 "OpenFatture-CSRF": components["parameters"]["OpenFattureCsrf"];
