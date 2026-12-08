@@ -13,7 +13,7 @@ describe('official contract and durable receipt', () => {
   it('pins the downloaded official WSDL/XSD bytes', () => {
     const directory = fileURLToPath(new URL('../references/', import.meta.url));
     const sources = JSON.parse(readFileSync(`${directory}sources.json`, 'utf8')) as { file: string; url: string; sha256: string }[];
-    expect(sources).toHaveLength(4);
+    expect(sources).toHaveLength(6);
     for (const source of sources) { expect(source.url).toMatch(/^https:\/\/www\.fatturapa\.gov\.it\//); expect(createHash('sha256').update(readFileSync(directory + source.file)).digest('hex')).toBe(source.sha256); }
   });
   it('persists raw invoice plus metadata and completion marker before returning ER01', async () => {

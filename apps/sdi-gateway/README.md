@@ -2,7 +2,7 @@
 
 This service receives **test callbacks only**. It does not send invoices, call Agenzia services, activate a channel, assign a codice destinatario, or process production fiscal traffic.
 
-It implements the provider-facing SOAP 1.1 operations from the official RicezioneFatture v1.0 and TrasmissioneFatture v1.1 WSDLs referenced by the SdICoop 3.3 manuals. Exact downloaded files, official URLs, retrieval date and SHA-256 hashes are in [references/sources.json](references/sources.json). Source files remain unchanged; tests verify their hashes.
+It implements the provider-facing SOAP 1.1 operations from the official RicezioneFatture v1.0 and TrasmissioneFatture v1.1 WSDLs referenced by the SdICoop 3.3 manuals. Exact downloaded files, official URLs, retrieval date and SHA-256 hashes are in [references/sources.json](references/sources.json). Source files remain unchanged; tests verify their hashes. The same directory pins `SdIRiceviFile_v1.0.wsdl` and its `TrasmissioneTypes_v1.0.xsd` for the operator's TEST sender (`npm run sdi:test-send`, in `scripts/`); the gateway never calls SdI and its image does not contain the sender.
 
 ## Endpoints and acknowledgement
 
@@ -45,7 +45,7 @@ The optional Lambda adapter uses only API Gateway's `requestContext.authenticati
 
 ## Safe parsing and storage
 
-- SOAP 1.1 `text/xml` and MTOM `multipart/related` are supported. MTOM root and content IDs are checked, binary bytes are preserved, and XOP references can point only to included MIME parts. Remote references, duplicate IDs, missing or unused attachments, malformed framing, and excessive parts are rejected.
+- SOAP 1.1 `text/xml` and MTOM `multipart/related` are supported. A MIME preamble of at most two CRLFs is accepted (RFC 2046), nothing else. MTOM root and content IDs are checked, binary bytes are preserved, and XOP references can point only to included MIME parts. Remote references, duplicate IDs, missing or unused attachments, malformed framing, and excessive parts are rejected.
 - The receiver supports up to 5 MiB for the invoice/archive/notification file, 1 MiB for metadata, and 12 MiB for the complete wire body. These are explicit bounded receiver limits; invoice/archive bytes are never decompressed or executed. HTTP content encoding is restricted to identity.
 - SOAP must be UTF-8. DTDs, entity declarations, external entities, unknown entities, extra operations, wrong namespaces, unknown SOAP headers, invalid base64, and excessive structure are rejected. Primitive constraints and sequences are checked against the pinned transport schemas; this is not a general fiscal XSD validation engine.
 - Attachments remain opaque, quarantined bytes. Invoice XML/P7M/ZIP semantics, signatures and fiscal XSD validation must be performed by a separate controlled processor. The gateway never extracts an archive or parses a stored invoice as executable content.
