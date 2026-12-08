@@ -36,7 +36,7 @@ When the company profile or the customer changes, a draft shows `derivation_stal
 - The default series is `FV`; a draft can name another series of the company with `series`. Numbers start again at 1 each year (or at the number you gave when you signed up, for the current year).
 - A date earlier than the last finalized invoice of the series is allowed, with a `numbering.date_order` warning: whether numbers must follow dates is an open question for your accountant, and a separate series for deferred invoices avoids it. A date in the future, or in another year than the number's, is refused (`422`).
 - A date in a year before you started using OpenFatture is refused too (`422 numbering.year_not_open`): that year's numbers were given in your previous software, so OpenFatture cannot know the next one. Number such an invoice there.
-- Finalizing uses your company profile as it is at that moment. If the draft shows `derivation_stale`, the finalized totals will differ from the draft's: preview it first.
+- Finalizing uses your company profile as it is at that moment. If the draft shows `derivation_stale`, the finalized totals will differ from the draft's: preview it first, or finalize with `{"expected_total": "1042.00"}`: when the total derived now differs from it, nothing is numbered and the answer is `422` (`total_mismatch`, with the computed total and its breakdown).
 - From then on the date is fixed: reopening the invoice later keeps it.
 - In live mode the company must have activated live mode first (`403 live_mode_not_activated`).
 - If many invoices of one series are finalized at once, a request may answer `503` with `Retry-After`: retry it.
@@ -59,7 +59,7 @@ A finalized invoice that was not sent can be changed or withdrawn:
 
 ## Send
 
-`POST /v1/invoices/{id}/send` hands a finalized invoice to SdI. The answer comes at once and is short: the invoice's ID, its status (`submitting`) and the new attempt (`transmission: {"number": 1, "state": "queued"}`), nothing of the invoice's content, since a key with only `invoices:send` may not read invoices. A provider worker sends the file a moment later. Read the invoice (`sdi.phase`, then the outcome), or wait for its events, to follow it. `finalize: true` finalizes a draft first; `expected_total` refuses the send (`422 validation_failed`, item `total_mismatch`, with the computed breakdown when your role or key may read invoices) when the total is not the one you expect.
+`POST /v1/invoices/{id}/send` hands a finalized invoice to SdI. The answer comes at once and is short: the invoice's ID, its status (`submitting`) and the new attempt (`transmission: {"number": 1, "state": "queued"}`), nothing of the invoice's content, since a key with only `invoices:send` may not read invoices. A provider worker sends the file a moment later. Read the invoice (`sdi.phase`, then the outcome), or wait for its events, to follow it. `finalize: true` finalizes a draft first; `expected_total` refuses the send (`422 validation_failed`, item `total_mismatch`, with the computed breakdown when your role or key may read invoices); with `finalize: true` it is checked as finalize derives the draft today, so a draft whose total changed since you last saved it is refused before it gets a number when the total is not the one you expect.
 
 The status then follows SdI's answer:
 

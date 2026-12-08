@@ -206,6 +206,33 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     expect(refused.errors[0].pointer).toBe('/x~10~0');
   });
 
+  it('finalize: true with expected_total checks the total as finalize derives it today: a stale draft is refused before any number is read', async () => {
+    const t = await setup();
+    let counterReads = 0;
+    const get = t.kv.get.bind(t.kv);
+    t.kv.get = async key => { if (key.sk.startsWith('SERCTR#')) counterReads++; return get(key); };
+    const id = await t.draft();
+    expect((await t.get(id)).totals.document_total).toBe('1042.00');
+    // The profile changes after the draft's last write: finalize derives 1002.00 (no INPS recharge).
+    const profile = await t.call({ method: 'PATCH', url: '/v1/company/profile', headers: t.headers(), payload: { forfettario: { inps_recharge: { enabled: false } } } });
+    expect(profile.statusCode, profile.body).toBe(200);
+    const refused = problem(await t.send(id, { finalize: true, expected_total: '1042.00' }), 'validation_failed');
+    expect(refused.errors).toEqual([expect.objectContaining({ pointer: '/expected_total', code: 'total_mismatch' })]);
+    expect(refused.errors[0].detail).toMatch(/Computed: 1002\.00 = lines 1000\.00 \+ recharge 0\.00 \+ stamp duty 2\.00 \+ VAT 0\.00\.$/);
+    // Nothing numbered, nothing queued, no attempt: the counter was never read.
+    expect(counterReads).toBe(0);
+    expect(await t.get(id)).toMatchObject({ status: 'draft', number: null, sdi: null });
+    expect(t.dispatched).toHaveLength(0);
+    expect((await t.transmissions(id)).data).toHaveLength(0);
+    const sent = await t.send(id, { finalize: true, expected_total: '1002.00' });
+    expect(sent.statusCode, sent.body).toBe(200);
+    expect(counterReads).toBeGreaterThan(0); // the spy sees the counter read of a finalize that numbers
+    const numbered = await t.get(id);
+    expect(numbered).toMatchObject({ status: 'submitting', number: expect.stringMatching(/^\d+$/), totals: { document_total: '1002.00' } });
+    // No number was spent by the refusal: the next invoice takes the next one.
+    expect(Number(await t.get(await t.finalized()).then(invoice => invoice.number))).toBe(Number(numbered.number) + 1);
+  });
+
   it('one open attempt at a time: a second send while submitting is 409, and nothing is queued twice', async () => {
     const t = await setup();
     const id = await t.finalized();
@@ -266,7 +293,7 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     const mismatch = problem(await t.call({ method: 'POST', url: `/v1/invoices/${other}/send`, headers: { ...t.as(sender), 'openfatture-company': t.company.id }, payload: { expected_total: '0.00' } }), 'validation_failed');
     expect(mismatch.errors).toEqual([expect.objectContaining({ pointer: '/expected_total', code: 'total_mismatch' })]);
     expect(JSON.stringify(mismatch)).not.toMatch(/\d+\.\d{2}/);
-    expect(problem(await t.send(other, { expected_total: '0.00' }), 'validation_failed').errors[0].detail).toMatch(/document_total \d+\.\d{2}/);
+    expect(problem(await t.send(other, { expected_total: '0.00' }), 'validation_failed').errors[0].detail).toMatch(/Computed: \d+\.\d{2} = lines \d+\.\d{2} \+ recharge/);
   });
 });
 
