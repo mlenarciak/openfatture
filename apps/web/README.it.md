@@ -13,6 +13,8 @@ servita da S3 e CloudFront (`WebDeployment` nello stack App). `npm run dev` nell
 | `src/public-entry.tsx` | Pagina iniziale, accesso, schermate di accesso in attesa e di errore (senza codice del workspace) |
 | `src/app/` | La cornice del workspace: `shell.tsx` (un'unica barra laterale per desktop e per il pannello mobile), `workspace.ts` (azienda selezionata, azioni della cornice) |
 | `src/features/{overview,documents,clients,payments,connections}/` | Una cartella per schermata, con le sue finestre di dialogo |
+| `src/app/signed-in.tsx`, `src/features/{signup,onboarding}/` | L'ingresso di una sessione Cognito (PR-30): l'accettazione dei testi legali, l'onboarding, la pagina dell'attività e la cornice del workspace `/v1` con il banner della modalità test e la navigazione |
+| `src/features/invoices/` | Il workspace delle fatture su `/v1` (PR-40), in un chunk proprio: `/fatture` (elenco), `/fatture/nuova` e `/fatture/:id` (l'editor per una bozza, altrimenti la fattura con la cronologia dello stato, l'invio e "Correggi e reinvia"), `/clienti`. `model.ts` traduce il modulo nell'input canonico (un JSON Merge Patch per il `PATCH`), `money.tsx` legge `1.500,00` e `1500.00`, `api-snippet.tsx` è "Vedi come API" con una chiave segnaposto |
 | `src/features/legal/` | Le pagine legali `/privacy`, `/termini`, `/dpa` e `/cookie` (PR-24): un piccolo lettore Markdown per i testi della cartella [`legal/`](../../legal/README.md), che un plugin di Vite serve e copia nella build come file semplici in `/legal/<versione>/<documento>.<lingua>.md`, fuori dal bundle JavaScript. `public/status.html` (`/status`) e `public/.well-known/security.txt` sono statici |
 | `src/components/app-ui.tsx` | Elementi condivisi del workspace: intestazione di pagina, scheda metrica, finestra di dialogo, campo di modulo, stati vuoto, caricamento ed errore |
 | `src/components/locale-switch.tsx` | Il selettore IT/EN su ogni schermata |
@@ -86,7 +88,7 @@ istante (un timestamp ISO) è mostrato nell'ora di Europe/Rome. Stili di data: `
 ## Feature flag
 
 `flag('name')` legge `features` in `config.json`. Registra un flag con il suo valore predefinito in `FLAG_DEFAULTS`
-(`src/flags.ts`) prima di usarlo: un flag assente vale il predefinito, così un nuovo flusso resta spento finché la
+(`src/flags.ts`) prima di usarlo: un flag assente vale il predefinito (spento, salvo `invoices.editor`, acceso perché la PR-40 chiude M1), così un nuovo flusso resta spento finché la
 configurazione distribuita non lo accende (piano §8.0). I nomi con il punto leggono oggetti annidati (`onboarding.pathS`
 → `{"onboarding": {"pathS": true}}`); un valore che non è un booleano JSON torna al predefinito, con un avviso.
 
@@ -95,8 +97,8 @@ configurazione distribuita non lo accende (piano §8.0). I nomi con il punto leg
 `npm run openapi:web` genera `src/api/v1-schema.ts` da `openapi/openapi.v1.yaml` (eseguilo dopo
 `npm run openapi:gen`); la CI fallisce se il file non è aggiornato (`npm run openapi:web:check`). `v1()` restituisce un
 client openapi-fetch che invia `OpenFatture-Version`, la lingua della pagina come `Accept-Language`, l'azienda
-selezionata come `OpenFatture-Company` e il token di sessione (`createV1Client` accetta anche `getMode` per
-`OpenFatture-Mode`). `unwrap(call)` restituisce i dati o lancia `V1ProblemError` con il problema RFC 9457; anche una
+selezionata come `OpenFatture-Company` e il token di sessione, e `OpenFatture-Mode: test` quando il workspace sceglie la
+modalità (`selectMode`, PR-40). `unwrap(call)` restituisce i dati o lancia `V1ProblemError` con il problema RFC 9457; anche una
 richiesta rimasta senza risposta ne lancia uno, con il codice `network_error`:
 
 ```ts
@@ -124,8 +126,15 @@ nomi semantici. `test/tokens.test.ts` calcola da quel file il contrasto WCAG di 
   workspace si adatti a 320 px, e il selettore di lingua (focus da tastiera, ricarica quando l'altro catalogo non
   esiste più, scelta ricordata, rotta e azienda mantenute). Le altre specifiche del browser usano la lingua predefinita
   del browser: l'app parte in italiano.
+- `tests/browser/invoices.spec.ts` percorre il cammino M1 su un telefono da 390 px con la tastiera (ogni controllo usato con i tasti sull'elemento che il test mette a fuoco, con passi di Tab reali verificati dove la vista cambia; un cliente da una
+  partita IVA incollata con VIES, l'anteprima con il bollo e la rivalsa INPS, il file di prova, la finalizzazione, uno
+  scarto simulato, "Correggi e reinvia" con lo stesso numero, il tentativo 2 consegnato, il download dell'XML) e
+  controlla l'editor, il modulo cliente, la finestra di finalizzazione e ogni stato della fattura a 1280 px nelle due
+  lingue, con axe, e una fattura scartata, una nuova fattura e `/clienti` a 390 px nelle due lingue (axe, nessuno
+  scorrimento laterale). La sua `/v1` è simulata in `tests/browser/support/invoices-api.ts`, che deriva ogni bozza con il
+  motore di dominio.
 - `npm run web:budget` (parte di `npm run check`) confronta due dimensioni gzip con `bundle-budget.json`, ciascuna al
-  massimo 15 KiB sopra la base registrata (la build della PR-30; fino alla PR-30, main prima della PR-16): ciò che scarica un visitatore (ogni file JS e CSS, un solo catalogo) e
+  massimo 15 KiB sopra la base registrata (la build della PR-40; prima la build della PR-30; fino alla PR-30, main prima della PR-16): ciò che scarica un visitatore (ogni file JS e CSS, un solo catalogo) e
   il primo caricamento (i file che `index.html` richiama e il catalogo italiano). Il totale di tutti i file, con
   entrambi i cataloghi, viene stampato ma non bloccato. `npm run web:budget -- --record <ref>` riscrive la base dalla
   build corrente; una PR che lo fa ne spiega il motivo.

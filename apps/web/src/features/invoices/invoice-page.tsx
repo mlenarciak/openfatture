@@ -1,0 +1,161 @@
+/**
+ * An invoice once finalized (plan §3.8, §2.1.4; PR-35's statuses): what it is now, in words, its status timeline
+ * (finalized, queued, sending, received by SdI, the outcome) and every transmission attempt ("tentativo 2 di 2"),
+ * then what to do next: send it, send it again, or "Correggi e reinvia" after a rejection, which keeps the number
+ * and the date. The page reads the invoice again every 1.5 s while SdI has not answered.
+ */
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, CircleDashed, Download, FlaskConical, LoaderCircle, PencilLine, X } from 'lucide-react';
+import { unwrap, v1 } from '@/api/v1-client';
+import { errorMessage, INTL_LOCALE, useI18n, type MessageKey } from '@/i18n';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ApiSnippet } from './api-snippet';
+import { downloadable, ifMatch, IN_FLIGHT, keys, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
+import { DocumentView } from './preview';
+import { PageTitle } from './routes';
+import { SendPanel, type Outcome } from './send';
+
+/** The test-mode badge, in the banner's colours and with its flask: next to every status and title in test mode. */
+export function TestBadge() {
+  const { t } = useI18n();
+  return <Badge variant="outline" className="test-badge"><FlaskConical aria-hidden="true" />{t('workspace.test.badge')}</Badge>;
+}
+
+/** A status in words, with a TEST badge in test mode: never colour alone (ux-benchmark §7.11). */
+export function StatusBadge({ status, livemode, abroad }: { status: Status; livemode: boolean; abroad?: boolean }) {
+  const { t } = useI18n();
+  return <span className="status-badges"><Badge variant={status === 'draft' ? 'outline' : 'secondary'} data-failed={status === 'rejected' || status === 'transmission_failed' || undefined}>{t(statusLabel(status, livemode, abroad))}</Badge>{!livemode && <TestBadge />}</span>;
+}
+
+/** SdI's errors on a file: the code, its official description (Italian), what it means and how to fix it, and where. */
+export function SdiErrors({ errors }: { errors: NonNullable<Invoice['sdi']>['errors'] }) {
+  return <ul className="sdi-errors">{errors.map((error, index) => <li key={index}><strong>{error.code}</strong> <span lang="it">{error.description}</span>
+    <p>{error.summary} {error.hint}</p>{error.fatturapa_path && <p><code>{error.fatturapa_path}</code></p>}</li>)}</ul>;
+}
+
+/** A customer abroad: SdI accepts the file under XXXXXXX but delivers it to nobody (the issuer sends it by other means). */
+const abroad = (invoice: Invoice) => invoice.customer_details.type.startsWith('foreign_');
+
+type StepKey = 'finalized' | 'queued' | 'in_flight' | 'submitted' | 'outcome';
+type Step = { key: StepKey; state: 'done' | 'current' | 'failed' | 'todo'; title: MessageKey; at?: string | null };
+/** The phases of an invoice from finalize to SdI's answer, from the status of its best attempt (§3.8). */
+export function timelineOf(invoice: Invoice): Step[] {
+  const { status } = invoice;
+  // In test mode every answer is the simulator's, and the titles say so.
+  const said = (key: 'in_flight' | 'submitted' | 'delivered' | 'deliveredForeign' | 'not_delivered' | 'rejected' | 'transmission_failed'): MessageKey => (invoice.livemode ? `invoices.timeline.${key}` : `invoices.timeline.test.${key}`);
+  // A rejected invoice corrected and finalized again keeps its earlier attempts: it waits to be sent again.
+  const sdi = SENT.includes(status) ? invoice.sdi : null;
+  const phase = sdi?.phase;
+  const answered = status === 'delivered' || status === 'not_delivered' || status === 'rejected';
+  const outcome: Step = status === 'delivered' ? { key: 'outcome', state: 'done', title: said(abroad(invoice) ? 'deliveredForeign' : 'delivered'), at: sdi?.delivered_at }
+    : status === 'not_delivered' ? { key: 'outcome', state: 'done', title: said('not_delivered'), at: sdi?.available_at }
+      : status === 'rejected' || status === 'transmission_failed' ? { key: 'outcome', state: 'failed', title: said(status) }
+        : { key: 'outcome', state: 'todo', title: 'invoices.timeline.outcome' };
+  const steps: Step[] = [
+    { key: 'finalized', state: 'done', title: 'invoices.timeline.finalized', at: invoice.finalized_at },
+    { key: 'queued', state: !sdi || phase === 'queued' ? 'current' : 'done', title: sdi ? 'invoices.timeline.queued' : 'invoices.timeline.toSend', at: sdi?.sent_at },
+    { key: 'in_flight', state: phase === 'in_flight' || phase === 'reconciling' ? 'current' : answered || status === 'submitted' || status === 'transmission_failed' ? 'done' : 'todo', title: phase === 'reconciling' ? 'invoices.timeline.reconciling' : said('in_flight') },
+    { key: 'submitted', state: status === 'submitted' ? 'current' : answered ? 'done' : 'todo', title: said('submitted') },
+    outcome,
+  ];
+  // A transmission failure never reached SdI.
+  return status === 'transmission_failed' ? steps.filter(step => step.key !== 'submitted') : steps;
+}
+
+function Timeline({ invoice }: { invoice: Invoice }) {
+  const { t, date, locale } = useI18n();
+  const time = new Intl.DateTimeFormat(INTL_LOCALE[locale], { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+  const icon = { done: <Check size={16} aria-hidden="true" />, current: <LoaderCircle size={16} className="spin" aria-hidden="true" />, failed: <X size={16} aria-hidden="true" />, todo: <CircleDashed size={16} aria-hidden="true" /> };
+  return <section aria-labelledby="timeline-title" className="timeline-section">
+    <h2 id="timeline-title">{t('invoices.timeline.title')}</h2>
+    <ol className="timeline">{timelineOf(invoice).map(step => <li key={step.key} data-state={step.state} aria-current={step.state === 'current' ? 'step' : undefined}>
+      {icon[step.state]}<div><strong>{t(step.title)}</strong><span className="sr-only"> ({t(`invoices.timeline.state.${step.state}`)})</span>{step.at && <span className="timeline-at">{date(step.at, 'long')} {time.format(new Date(step.at))}</span>}</div>
+    </li>)}</ol>
+  </section>;
+}
+
+function Attempts({ attempts, livemode }: { attempts: Transmission[]; livemode: boolean }) {
+  const { t } = useI18n();
+  return <section aria-labelledby="attempts-title" className="attempts">
+    <h2 id="attempts-title">{t('invoices.attempts.title')}</h2>
+    <ol>{attempts.map(attempt => <li key={attempt.number}>
+      <p><strong>{t('invoices.attempts.number', { number: attempt.number, total: attempts.length })}</strong> · {t(`invoices.attempts.state.${attempt.state}`)}{attempt.test_scenario ? <> · {t('invoices.attempts.simulated', { outcome: t(`invoices.send.outcome.${attempt.test_scenario.outcome as Outcome}.label`) })}</> : !livemode && <> · {t('invoices.attempts.sandbox')}</>}</p>
+      <dl>
+        {attempt.file_name && <><dt>{t('invoices.attempts.file')}</dt><dd>{attempt.file_name}</dd></>}
+        {attempt.sdi_id && <><dt>{t('invoices.attempts.sdiId')}</dt><dd>{attempt.sdi_id}</dd></>}
+      </dl>
+      {attempt.errors.length > 0 && <SdiErrors errors={attempt.errors} />}
+      {attempt.issues.length > 0 && <ul className="sdi-errors">{attempt.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}
+    </li>)}</ol>
+  </section>;
+}
+
+/** The finalized file: a short-lived link the browser opens (the API cannot hand it over through `fetch`, PR-31b). */
+function XmlDownload({ invoice }: { invoice: Invoice }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true); setFailure('');
+    try {
+      const link = await unwrap(v1().GET('/v1/invoices/{id}/xml', { params: { path: { id: invoice.id }, query: { redirect: 'false' } } }));
+      // Only the storage's https link (or this origin, in local runs) is opened: never another host or scheme.
+      const url = typeof link === 'object' ? downloadable(link.url, window.location.href) : undefined;
+      if (url) window.location.assign(url.href);
+      else setFailure(t('invoices.download.failed'));
+    }
+    catch (error) { setFailure(errorMessage(error, i18n)); }
+    finally { setBusy(false); }
+  }
+  return <div className="download">
+    <Button variant="outline" onClick={() => void download()} disabled={busy}>{busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Download data-icon="inline-start" aria-hidden="true" />}{t('invoices.download.button')}</Button>
+    <p className="field-hint">{t(invoice.livemode ? 'invoices.download.live' : 'invoices.download.test')}</p>
+    {failure && <p className="form-failure" role="alert">{failure}</p>}
+  </div>;
+}
+
+/** `refresh`: a failed or paused re-read of an invoice in transmission, said without hiding the page. */
+export function InvoiceDetail({ company, invoice, refresh }: { company: string; invoice: Invoice; refresh?: string }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const cache = useQueryClient();
+  const sent = SENT.includes(invoice.status);
+  const attempts = useQuery({
+    queryKey: [...keys.transmissions(company, invoice.id), invoice.version], enabled: sent,
+    queryFn: () => unwrap(v1().GET('/v1/invoices/{id}/transmissions', { params: { path: { id: invoice.id } } })), placeholderData: previous => previous,
+  });
+  const [reopening, setReopening] = useState(false);
+  const [failure, setFailure] = useState('');
+  async function reopen() {
+    setReopening(true); setFailure('');
+    try { cache.setQueryData(keys.invoice(company, invoice.id), await unwrap(v1().POST('/v1/invoices/{id}/reopen', { params: { path: { id: invoice.id }, header: ifMatch(invoice.version) } }))); }
+    catch (error) { setFailure(errorMessage(error, i18n)); setReopening(false); }
+  }
+  const title = invoice.number ? t('invoices.number', { number: invoice.number }) : t('invoices.page.untitled');
+  // In test mode the explanation starts from the simulator, then says what the answer would mean for a real invoice.
+  const explain = invoice.status === 'delivered' && abroad(invoice) ? 'deliveredForeign' : invoice.status;
+  const explainKey = (!invoice.livemode && (sent || invoice.status === 'finalized') ? `invoices.explainTest.${explain}` : invoice.status === 'delivered' ? `invoices.explain.${explain}` : statusKey(invoice.status, 'explain')) as MessageKey;
+  // While an operator checks the send, the API refuses every action: none is offered.
+  const alarm = invoice.sdi?.operator_alarm === true;
+  const fixable = !alarm && (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
+  return <div className="invoice-page">
+    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><StatusBadge status={invoice.status} livemode={invoice.livemode} abroad={abroad(invoice)} /></div>
+    <p role="status" className="status-summary"><strong>{t(statusLabel(invoice.status, invoice.livemode, abroad(invoice)))}.</strong> {t(explainKey)}{IN_FLIGHT.includes(invoice.status) && <> {refresh ?? t('invoices.explain.polling')}</>}</p>
+    {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
+    {invoice.status !== 'voided' && <Timeline invoice={invoice} />}
+    {!alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') ? <SendPanel company={company} invoice={invoice} /> : null}
+    {fixable && <section className="next-step" aria-labelledby="fix-title">
+      <h2 id="fix-title">{t(invoice.status === 'rejected' ? 'invoices.fix.title' : 'invoices.reopen.title')}</h2>
+      <p>{t(invoice.status === 'rejected' ? (invoice.livemode ? 'invoices.fix.lead' : 'invoices.fix.leadTest') : invoice.status === 'transmission_failed' ? 'invoices.reopen.leadFailed' : 'invoices.reopen.lead')}</p>
+      <div><Button variant={invoice.status === 'rejected' ? 'default' : 'outline'} onClick={() => void reopen()} disabled={reopening}>{reopening ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <PencilLine data-icon="inline-start" aria-hidden="true" />}{t(invoice.status === 'rejected' ? 'invoices.fix.button' : 'invoices.reopen.button')}</Button></div>
+      {failure && <p className="form-failure" role="alert">{failure}</p>}
+    </section>}
+    {sent && attempts.data && attempts.data.data.length > 0 && <Attempts attempts={attempts.data.data} livemode={invoice.livemode} />}
+    {invoice.artifacts.canonical && <XmlDownload invoice={invoice} />}
+    <section aria-labelledby="document-title"><h2 id="document-title">{t('invoices.document.title')}</h2><DocumentView document={invoice} /></section>
+    <ApiSnippet method="GET" path={`/v1/invoices/${invoice.id}`} company={company} />
+  </div>;
+}

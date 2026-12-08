@@ -16,7 +16,7 @@
 import createClient from 'openapi-fetch';
 import { API_VERSION, getConfig } from '../config';
 import { freshToken, isPublicDemo } from '../auth';
-import { selectedCompany } from '../api';
+import { selectedCompany, selectedMode } from '../api';
 import { getLocale, t, type Locale } from '../i18n';
 import type { components, paths } from './v1-schema';
 
@@ -120,9 +120,9 @@ export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; respo
 let shared: V1Client | undefined;
 /**
  * The app's client, built on first use from the loaded `config.json`: the session token, the page's language and the
- * workspace's selected company. In the public browser demo it sends nothing (`offline`).
+ * workspace's selected company and mode. In the public browser demo it sends nothing (`offline`).
  */
 export function v1(): V1Client {
-  shared ??= createV1Client({ baseUrl: getConfig().apiV1BaseUrl ?? '/v1', getToken: freshToken, getLocale, getCompany: selectedCompany, offline: isPublicDemo });
+  shared ??= createV1Client({ baseUrl: getConfig().apiV1BaseUrl ?? '/v1', getToken: freshToken, getLocale, getCompany: selectedCompany, getMode: selectedMode, offline: isPublicDemo });
   return shared;
 }

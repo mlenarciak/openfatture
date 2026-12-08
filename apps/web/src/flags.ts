@@ -3,7 +3,7 @@
  * PRs ships dark behind a flag, so `main` is always deployable and never shows a half-built path.
  *
  * - Every flag is registered here with its default. The default is what an absent flag means, so a new flow is
- *   off until the deployed `config.json` turns it on.
+ *   off until the deployed `config.json` turns it on, unless its default says otherwise (`invoices.editor`).
  * - Dotted names read nested objects: `onboarding.pathS` is `{"features": {"onboarding": {"pathS": true}}}`.
  * - Only a JSON boolean counts. Anything else (a string "true", a number) falls back to the default, with one
  *   console warning per flag, so a typo in a deploy profile never switches a flow on.
@@ -21,8 +21,12 @@ export const FLAG_DEFAULTS = {
   'onboarding.pathS': false,
   /** Onboarding Path D, developer sandboxes (PR-30): its test key needs the API keys of PR-29, so it ships dark until then. */
   'onboarding.pathD': false,
-  /** The "Crea la prima fattura" action that ends onboarding: the invoice editor (PR-40) switches it on. */
-  'invoices.editor': false,
+  /**
+   * The invoice workspace (PR-40): `/fatture`, `/clienti` and the "Crea la prima fattura" action that ends onboarding.
+   * On by default since it completes the M1 path. The App stack writes `config.json` with its own `features` only, so
+   * switching it off is a code change (this default, or a `features` entry there) and an App deploy.
+   */
+  'invoices.editor': true,
 } as const satisfies Record<string, boolean>;
 
 export type FlagName = keyof typeof FLAG_DEFAULTS;

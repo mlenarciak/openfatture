@@ -8,7 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 export type Locale = 'it' | 'en';
 // A catalogue key that reached the screen untranslated, such as "documents.title" (but not a dotted name inside a host
 // or storage key that a legal text quotes, such as openfatture.auth.eu-south-1.amazoncognito.com).
-export const RAW_KEY = /(?<![\w.-])(?:common|shell|overview|documents|clients|payments|connections|sdi|public|demo|auth|errors|locale|theme|brand|meta|legal|signup|onboarding|consents|home|documentKind|documentStatus|paymentMethod|bulkType|integrationStatus)\.[a-z][A-Za-z]+/;
+export const RAW_KEY = /(?<![\w.-])(?:common|shell|workspace|invoices|customers|overview|documents|clients|payments|connections|sdi|public|demo|auth|errors|locale|theme|brand|meta|legal|signup|onboarding|consents|home|documentKind|documentStatus|paymentMethod|bulkType|integrationStatus)\.[a-z][A-Za-z]+/;
 
 type Tree = { [key: string]: string | Tree };
 const texts = (tree: Tree): string[] => Object.values(tree).flatMap(value => typeof value === 'string' ? [value] : texts(value));

@@ -7,19 +7,20 @@
  *    company home, with the account and company switcher. A user the legacy `/api` store knows keeps the legacy
  *    workspace until PR-57 retires it.
  *
- * The invoice editor (PR-40) plugs into the home; until then the home says what comes next.
+ * 3. the invoice workspace (PR-40, behind `invoices.editor`): `/fatture` and `/clienti`, a chunk of its own. Every
+ *    workspace screen, the home included, carries the test-mode banner and the workspace navigation.
  */
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { useLocation, useNavigate } from '@tanstack/react-router';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Building2, Check, LoaderCircle, LogOut, Plus } from 'lucide-react';
+import { ArrowRight, Building2, Check, FlaskConical, LoaderCircle, LogOut, Plus } from 'lucide-react';
 import { signOut } from '@/auth';
-import { request, selectCompany, selectedCompany } from '@/api';
+import { hasUnsaved, request, selectCompany, selectedCompany, selectedMode, selectMode } from '@/api';
 import { unwrap, v1, V1ProblemError, type Problem } from '@/api/v1-client';
 import type { components } from '@/api/v1-schema';
 import { flag } from '@/flags';
 import { LEGAL_PATHS } from '@/features/legal/documents';
-import { errorMessage, useI18n, type MessageKey } from '@/i18n';
+import { errorMessage, getI18n, useI18n, type MessageKey } from '@/i18n';
 import { Brand, LegalLinks, ThemeToggle } from '@/public-entry';
 import { LocaleSwitch } from '@/components/locale-switch';
 import { CheckField, useFocusFirstError } from '@/components/form-fields';
@@ -31,13 +32,29 @@ import { Onboarding } from '@/features/onboarding/onboarding';
 export type Me = components['schemas']['Me'];
 type ConsentStatus = components['schemas']['ConsentStatus'];
 
-/** The frame of the signed-in screens outside the workspace: brand, language, theme, sign-out, legal links. */
-function Frame({ children }: { children: ReactNode }) {
+// The invoice workspace (PR-40) loads on use: the editor, customers and the invoice page are one chunk.
+const InvoiceRoutes = lazy(() => import('@/features/invoices/routes').then(module => ({ default: module.InvoiceRoutes })));
+const WORKSPACE_PATH = /^\/(?:fatture|clienti)(?:\/|$)/;
+
+/**
+ * The frame of the signed-in screens: brand, language, theme, sign-out, legal links. In a company's workspace
+ * (`company`), the test-mode banner, which no sandbox send can be mistaken past, and the workspace navigation.
+ */
+function Frame({ children, company, wide = false }: { children: ReactNode; company?: Membership; wide?: boolean }) {
   const { t } = useI18n();
+  const { pathname } = useLocation();
+  const links = [{ to: '/', key: 'home' }, { to: '/fatture', key: 'invoices' }, { to: '/clienti', key: 'customers' }] as const;
   return <div className="public-page signed-in">
     <a className="skip-link" href="#signed-in-content">{t('common.skipToContent')}</a>
-    <header className="public-header"><Brand /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => void signOut()}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
-    <main id="signed-in-content" className="signed-in-main">{children}</main>
+    <header className="public-header"><Brand /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => { if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void signOut(); }}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
+    {company && <>
+      <section className="test-banner" aria-label={t('workspace.test.title')}><FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong> <span>{t(company.sandbox_only ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span></section>
+      {flag('invoices.editor') && <nav className="workspace-nav" aria-label={t('workspace.nav')}>{links.map(link => {
+        const current = link.to === '/' ? pathname === '/' : pathname.startsWith(link.to);
+        return <Link key={link.key} to={link.to} aria-current={current ? 'page' : undefined}>{t(`workspace.${link.key}`)}</Link>;
+      })}</nav>}
+    </>}
+    <main id="signed-in-content" className={wide ? 'signed-in-main wide' : 'signed-in-main'}>{children}</main>
     <footer className="public-footer"><LegalLinks /></footer>
   </div>;
 }
@@ -76,8 +93,32 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   if (legacyUser) return legacyWorkspace;
   const refresh = () => cache.invalidateQueries({ queryKey: ['v1', 'me'] });
   if (onboarding) return <Frame><Onboarding me={me.data} step={location.pathname.split('/')[2] ?? 'start'} onCreated={refresh} /></Frame>;
+  if (companies.length && flag('invoices.editor') && WORKSPACE_PATH.test(location.pathname)) return <Workspace me={me.data} path={location.pathname} />;
   if (companies.length) return <Home me={me.data} />;
   return <Waiting />;
+}
+
+/**
+ * The selected company, by default the first: it is set before any child's first request, as `OpenFatture-Company`
+ * with `OpenFatture-Mode: test` (§2.2; live mode comes with the activation, PR-50 and PR-55).
+ */
+function useCompany(me: Me) {
+  const companies = me.memberships?.companies ?? [];
+  const [selected, setSelected] = useState(() => selectedCompany());
+  const company = companies.find(item => item.id === selected) ?? companies[0]!;
+  selectCompany(company.id);
+  selectMode('test');
+  return [company, setSelected] as const;
+}
+
+/** Set when the workspace closes ("Inizio"): the home page then takes the focus, as a new page does. */
+let leftWorkspace = false;
+function Workspace({ me, path }: { me: Me; path: string }) {
+  const [company] = useCompany(me);
+  useEffect(() => () => { leftWorkspace = true; }, []);
+  return <Frame company={company} wide><Suspense fallback={<p role="status" className="signed-in-status"><LoaderCircle className="spin" aria-hidden="true" /> {getI18n().t('common.loadingWorkspaceEllipsis')}</p>}>
+    <InvoiceRoutes key={company.id} company={company.id} path={path} />
+  </Suspense></Frame>;
 }
 
 // --- Legal texts changed ---------------------------------------------------------------------------------------------
@@ -148,24 +189,27 @@ function Switcher({ me, company, onSelect }: { me: Me; company: Membership; onSe
 
 function Home({ me }: { me: Me }) {
   const { t } = useI18n();
-  const companies = me.memberships?.companies ?? [];
-  const [selected, setSelected] = useState(() => selectedCompany());
-  const company = companies.find(item => item.id === selected) ?? companies[0]!;
-  // `/v1` calls of the workspace carry it as OpenFatture-Company (api.ts).
-  useEffect(() => { selectCompany(company.id); }, [company.id]);
+  const [company, setSelected] = useCompany(me);
   const editor = flag('invoices.editor');
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (leftWorkspace) heading.current?.focus(); leftWorkspace = false; }, []);
+  // The first invoice is done once the company has any (test) invoice.
+  const any = useQuery({ queryKey: ['v1', company.id, selectedMode() ?? 'test', 'invoices', { limit: 1 }], queryFn: () => unwrap(v1().GET('/v1/invoices', { params: { query: { limit: 1 } } })), enabled: editor, refetchOnMount: 'always' });
+  const invoiced = (any.data?.data.length ?? 0) > 0;
   const steps: { key: 'profile' | 'invoice'; done: boolean; action?: ReactNode }[] = [
     { key: 'profile', done: true },
-    { key: 'invoice', done: false, action: editor ? <Button asChild><a href="/documents?new=1">{t('onboarding.done.firstInvoice')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></a></Button> : <Badge variant="outline">{t('onboarding.fork.soon')}</Badge> },
+    { key: 'invoice', done: invoiced, action: !editor ? <Badge variant="outline">{t('onboarding.fork.soon')}</Badge> : invoiced
+      ? <Button asChild variant="outline"><Link to="/fatture">{t('home.steps.invoice.list')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Link></Button>
+      : <Button asChild><Link to="/fatture/$id" params={{ id: 'nuova' }}>{t('onboarding.done.firstInvoice')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Link></Button> },
   ];
-  const stepText = (key: 'profile' | 'invoice', part: 'title' | 'body'): MessageKey => `home.steps.${key}.${part}`;
-  return <Frame><div className="company-home">
+  const stepText = (key: 'profile' | 'invoice', part: 'title' | 'body' | 'bodySoon' | 'bodyDone'): MessageKey => `home.steps.${key}.${part}` as MessageKey;
+  return <Frame company={company}><div className="company-home">
     <Switcher me={me} company={company} onSelect={id => setSelected(id)} />
-    <div className="company-heading"><span className="workspace-icon"><Building2 size={20} aria-hidden="true" /></span><div><h1>{company.display_name}</h1><p><Badge variant="secondary">{company.sandbox_only ? t('home.sandbox') : t('home.testMode')}</Badge></p></div></div>
+    <div className="company-heading"><span className="workspace-icon"><Building2 size={20} aria-hidden="true" /></span><div><h1 ref={heading} tabIndex={-1}>{company.display_name}</h1><p><Badge variant="secondary">{company.sandbox_only ? t('home.sandbox') : t('home.testMode')}</Badge></p></div></div>
     <p className="onboarding-lead">{company.sandbox_only ? t('home.sandboxLead') : t('home.testLead')}</p>
     <section aria-labelledby="checklist-title" className="checklist">
       <h2 id="checklist-title">{t('home.checklist')}</h2>
-      <ol>{steps.map(step => <li key={step.key} data-done={step.done || undefined}>{step.done ? <Check size={18} aria-hidden="true" /> : <span className="step-dot" aria-hidden="true" />}<div><strong>{t(stepText(step.key, 'title'))}</strong>{step.done && <span className="sr-only"> {t('home.done')}</span>}<p>{t(stepText(step.key, 'body'))}</p>{step.action}</div></li>)}</ol>
+      <ol>{steps.map(step => <li key={step.key} data-done={step.done || undefined}>{step.done ? <Check size={18} aria-hidden="true" /> : <span className="step-dot" aria-hidden="true" />}<div><strong>{t(stepText(step.key, 'title'))}</strong>{step.done && <span className="sr-only"> {t('home.done')}</span>}<p>{t(stepText(step.key, step.key === 'invoice' && !editor ? 'bodySoon' : step.key === 'invoice' && invoiced ? 'bodyDone' : 'body'))}</p>{step.action}</div></li>)}</ol>
     </section>
     <p><a href="/onboarding/start" className="add-company"><Plus size={16} aria-hidden="true" />{t('home.add')}</a></p>
   </div></Frame>;

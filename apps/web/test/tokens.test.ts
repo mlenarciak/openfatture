@@ -38,6 +38,8 @@ const TEXT_PAIRS: [string, string][] = [
   ['sidebar-foreground', 'sidebar'], ['sidebar-accent-foreground', 'sidebar-accent'],
   // The accent text colour: the active navigation link, the workflow step numbers, the operator card icon.
   ['text-accent', 'sidebar-accent'], ['text-accent', 'background'], ['text-accent', 'muted'],
+  // The test-mode banner of the workspace (PR-40).
+  ['test-mode-foreground', 'test-mode'],
 ];
 // `sidebar-primary` is only a border (the active link's left edge), so `sidebar-primary-foreground` is not checked.
 
