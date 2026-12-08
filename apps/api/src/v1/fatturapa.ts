@@ -127,11 +127,16 @@ export const renderSchema = z.object({
     changes: [] }],
 });
 
-type Located = { readonly target?: string; readonly pointer?: string };
-type Where = { pointer: string; invoice_pointer?: string };
+export type Located = { readonly target?: string; readonly pointer?: string };
+export type Where = { pointer: string; invoice_pointer?: string };
 type Vat = { readonly rate?: string; readonly nature?: string; readonly legal_reference?: string };
-interface RenderContext {
+export interface RenderContext {
   readonly preset: boolean;
+  /**
+   * Where the invoice is in the request: `/invoice` in `/v1/fatturapa/render` (the default), the root in
+   * `/v1/invoices` (PR-31), whose requests carry no issuer: a profile pointer has no request member there.
+   */
+  readonly prefix?: '/invoice' | '';
   readonly input: Readonly<Record<string, unknown>> & { readonly lines: readonly { readonly vat?: Vat }[]; readonly overrides?: { readonly stamp_duty?: { readonly charge_customer?: unknown } } };
   /** The derived invoice, to trace a summary's legal reference back to the client line that gave it. */
   readonly derived?: { readonly lines?: readonly { readonly vat?: Vat }[]; readonly vat_summary?: readonly Vat[] };
@@ -144,18 +149,20 @@ const INPUT_FIELDS = new Set(['type', 'document_type', 'date', 'series', 'paymen
  * client line, a line's legal reference, the stamp-duty override, a field of the same name), and are always kept as
  * `invoice_pointer` too; with no request field the request pointer is empty.
  */
-function locate({ target, pointer }: Located, context: RenderContext): Where | undefined {
+export function locate({ target, pointer }: Located, context: RenderContext): Where | undefined {
   if (pointer === undefined) return undefined;
-  if (target === 'profile' || target === 'issuer') return { pointer: context.preset ? '/issuer' : `/issuer${pointer}` };
-  if (target === 'input') return { pointer: `/invoice${pointer}` };
-  if (pointer === '/number') return { pointer };
+  const invoice = context.prefix ?? '/invoice';
+  const own = invoice === '/invoice';
+  if (target === 'profile' || target === 'issuer') return own ? { pointer: context.preset ? '/issuer' : `/issuer${pointer}` } : { pointer: '' };
+  if (target === 'input') return { pointer: `${invoice}${pointer}` };
+  if (pointer === '/number') return { pointer: own ? pointer : '' };
   const derived = (request: string) => ({ pointer: request, invoice_pointer: pointer });
   const [, head = '', index] = /^\/([^/]+)(?:\/([^/]+))?/.exec(pointer) ?? [];
-  if (head === 'customer_details') return derived(`/invoice/customer${pointer.slice('/customer_details'.length)}`);
-  if (head === 'customer_tax_ids') return derived('/invoice/customer');
-  if (head === 'delivery') return derived(`/invoice/customer${pointer}`);
-  if (head === 'lines' && index !== undefined && Number(index) < context.input.lines.length) return derived(`/invoice${pointer}`);
-  if (head === 'stamp_duty' && pointer.startsWith('/stamp_duty/charged_to_customer') && context.input.overrides?.stamp_duty?.charge_customer !== undefined) return derived('/invoice/overrides/stamp_duty/charge_customer');
+  if (head === 'customer_details') return derived(`${invoice}/customer${pointer.slice('/customer_details'.length)}`);
+  if (head === 'customer_tax_ids') return derived(`${invoice}/customer`);
+  if (head === 'delivery') return derived(`${invoice}/customer${pointer}`);
+  if (head === 'lines' && index !== undefined && Number(index) < context.input.lines.length) return derived(`${invoice}${pointer}`);
+  if (head === 'stamp_duty' && pointer.startsWith('/stamp_duty/charged_to_customer') && context.input.overrides?.stamp_duty?.charge_customer !== undefined) return derived(`${invoice}/overrides/stamp_duty/charge_customer`);
   if (head === 'vat_summary' && pointer.endsWith('/legal_reference')) {
     // The first client line of the same summary group (rate, Natura and reference) that wrote the reference.
     const group = context.derived?.vat_summary?.[Number(index)];
@@ -163,9 +170,9 @@ function locate({ target, pointer }: Located, context: RenderContext): Where | u
       const vat = context.derived?.lines?.[at]?.vat;
       return item.vat?.legal_reference === group.legal_reference && vat?.nature === group.nature && compareDecimals(vat?.rate, group.rate, 'percentage') === 0;
     });
-    if (line >= 0) return derived(`/invoice/lines/${line}/vat/legal_reference`);
+    if (line >= 0) return derived(`${invoice}/lines/${line}/vat/legal_reference`);
   }
-  if (INPUT_FIELDS.has(head) && context.input[head] !== undefined) return derived(`/invoice${pointer}`);
+  if (INPUT_FIELDS.has(head) && context.input[head] !== undefined) return derived(`${invoice}${pointer}`);
   return derived('');
 }
 const NO_CONTEXT: RenderContext = { preset: false, input: { lines: [] } };
@@ -253,7 +260,7 @@ const STATELESS_TEXT: Partial<Record<string, BilingualText>> = {
 };
 
 /** The domain's relative element paths (`FatturaElettronicaBody/…`) as the absolute form of every other path. */
-const absolutePath = (path: string) => (path.startsWith('/') ? path : `/FatturaElettronica/${path.replace(/^FatturaElettronicaBody(?=\/|$)/, 'FatturaElettronicaBody[1]')}`);
+export const absolutePath = (path: string) => (path.startsWith('/') ? path : `/FatturaElettronica/${path.replace(/^FatturaElettronicaBody(?=\/|$)/, 'FatturaElettronicaBody[1]')}`);
 /** The render's date bound is the send date, not today: the domain's "in the future" would mislead. */
 const afterSendDate = ({ date, given }: { date: CivilDate; given: boolean }): BilingualText => ({
   en: `The invoice date is after the send date (${given ? '' : 'today, '}${date}): SdI refuses a file it receives before the invoice date (00403), and it can receive it on the send date.`,
@@ -296,7 +303,7 @@ const NOT_WELL_FORMED_HINT: BilingualText = {
 };
 const integer = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined);
 
-interface Selection { readonly format: 'FPR12' | 'FSM10'; readonly schemas: readonly SchemaId[]; readonly latest: SchemaSelection; readonly reception_date: CivilDate }
+export interface Selection { readonly format: 'FPR12' | 'FSM10'; readonly schemas: readonly SchemaId[]; readonly latest: SchemaSelection; readonly reception_date: CivilDate }
 function validation(report: WorkerReport, selection: Selection, locale: Locale, context: RenderContext = NO_CONTEXT): z.output<typeof validationSchema> {
   const { latest } = selection;
   return {
@@ -331,7 +338,7 @@ const SEND_RANGE = (() => {
  * be after the send date (00403). A simplified invoice (FSM10) has one schema. A date no rule pack covers is the
  * client's error; a default date (today) that none covers is ours.
  */
-function schemaSelection(given: CivilDate | undefined, adapter: AdapterId, format: Selection['format'], now: () => Date, locale: Locale): Selection {
+export function schemaSelection(given: CivilDate | undefined, adapter: AdapterId, format: Selection['format'], now: () => Date, locale: Locale): Selection {
   const send_date = given ?? todayInRome(now());
   try {
     const rules = rulePackFor(send_date);
@@ -361,7 +368,7 @@ function sniff(xml: string | undefined, base64: string | undefined): { format: S
 }
 
 /** The per-container limiter's key: the credential (authentication runs first, so there always is one). */
-const credentialKey = (request: FastifyRequest) => {
+export const credentialKey = (request: FastifyRequest) => {
   const principal = request.principal;
   return principal?.type === 'api_key' ? `key:${principal.keyId}` : principal?.type === 'session' ? `session:${principal.subject}` : `ip:${request.ip}`;
 };

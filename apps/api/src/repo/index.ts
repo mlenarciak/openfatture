@@ -22,6 +22,7 @@ export * from './cursor.js';
 export * from './customers.js';
 export * from './entities.js';
 export * from './guards.js';
+export * from './invoices.js';
 export * from './keys.js';
 export * from './outbox.js';
 export * from './scope.js';

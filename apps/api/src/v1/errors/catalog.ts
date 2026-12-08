@@ -151,6 +151,21 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Legal text version not in force', it: 'Versione del testo legale non in vigore' },
     detail: { en: 'A legal text changed: only its version in force can be accepted. Read the current versions with GET /v1/me/consents, show those texts and send their versions.', it: 'Un testo legale è cambiato: si può accettare solo la versione in vigore. Leggi le versioni attuali con GET /v1/me/consents, mostra quei testi e invia le loro versioni.' },
   },
+  invoice_not_draft: {
+    status: 409, retryable: false,
+    title: { en: 'Not a draft', it: 'Non è una bozza' },
+    detail: { en: 'Only a draft can be changed or deleted. Reopen a finalized invoice that was not sent to edit it again.', it: 'Si può modificare o eliminare solo una bozza. Per modificare una fattura finalizzata e non inviata, riaprila.' },
+  },
+  invoice_number_held: {
+    status: 409, retryable: false,
+    title: { en: 'The draft holds a number', it: 'La bozza ha già un numero' },
+    detail: { en: 'This draft was finalized and reopened: it keeps its number, so it cannot be deleted. Finalize it again, then send it or void it.', it: 'Questa bozza è stata finalizzata e riaperta: mantiene il suo numero, quindi non si può eliminare. Finalizzala di nuovo, poi inviala oppure annullala.' },
+  },
+  precondition_failed: {
+    status: 412, retryable: false,
+    title: { en: 'Changed since you read it', it: 'Modificato dopo la lettura' },
+    detail: { en: 'The If-Match header names a version that is no longer current: someone changed the resource since you read it. Read it again, apply your change and retry.', it: 'L’intestazione If-Match indica una versione non più attuale: la risorsa è stata modificata dopo la tua lettura. Rileggila, applica la modifica e riprova.' },
+  },
   payload_too_large: {
     status: 413, retryable: false,
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
@@ -159,7 +174,7 @@ export const PROBLEM_CATALOG = {
   duplicate_client_reference: {
     status: 409, retryable: false,
     title: { en: 'Duplicate client_reference_id', it: 'client_reference_id già usato' },
-    detail: { en: 'Another customer of this company and mode already has this client_reference_id. Find it with GET /v1/customers?client_reference_id=…, or use another value.', it: 'Un altro cliente di questa azienda e modalità ha già questo client_reference_id. Trovalo con GET /v1/customers?client_reference_id=…, oppure usa un altro valore.' },
+    detail: { en: 'Another object of this type, company and mode already has this client_reference_id. Find it with GET /v1/customers?client_reference_id=… (or /v1/invoices), or use another value.', it: 'Un altro oggetto dello stesso tipo, azienda e modalità ha già questo client_reference_id. Trovalo con GET /v1/customers?client_reference_id=… (o /v1/invoices), oppure usa un altro valore.' },
   },
   concurrent_modification: {
     status: 409, retryable: true,

@@ -209,6 +209,98 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List invoices
+         * @description The invoices of the mode, by date and number, newest first, without their lines. `customer` lists a saved customer's; `client_reference_id` finds the one invoice that has it. Lists are eventually consistent: an invoice written a moment ago may show its previous state for a second. A filtered page may hold fewer than `limit` invoices.
+         */
+        get: operations["listInvoices"];
+        put?: never;
+        /**
+         * Create a draft invoice
+         * @description Creates a draft in the mode of the credential, derived with the company's fiscal profile of that mode (regime defaults, stamp duty, social security, wording: `defaults_applied` says which). Nothing is numbered until `finalize`. The body is the canonical input or an `Invoice` sent back. A derivation error is `422 validation_failed`, each item at the request member; a `client_reference_id` another invoice of the mode holds is `409 duplicate_client_reference`. Credit and debit notes come from the invoice they correct, in a later release. Owners, admins, members and approvers, or keys with `invoices:write`.
+         */
+        post: operations["createInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve an invoice
+         * @description An invoice of the mode of the credential; another mode's or company's is not found. A draft says whether it would derive differently now (`derivation_stale`); the `ETag` is its version, for `If-Match`.
+         */
+        get: operations["retrieveInvoice"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a draft invoice
+         * @description Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, then send it or void it). Members delete their own drafts only.
+         */
+        delete: operations["deleteInvoice"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a draft invoice
+         * @description Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A patch that changes nothing derived answers the draft as it is.
+         */
+        patch: operations["updateInvoice"];
+        trace?: never;
+    };
+    "/v1/invoices/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an invoice
+         * @description Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read`.
+         */
+        post: operations["previewInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate an invoice
+         * @description Derives an invoice with the company's profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read`.
+         */
+        post: operations["validateInvoice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/lookups/vat": {
         parameters: {
             query?: never;
@@ -3361,6 +3453,2293 @@ export type components = {
             [key: string]: unknown;
         };
         /**
+         * @description An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories.
+         * @example {
+         *       "object": "invoice",
+         *       "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "livemode": false,
+         *       "status": "draft",
+         *       "number": null,
+         *       "version": 1,
+         *       "revision": 1,
+         *       "created": "2026-12-07T09:00:00.000Z",
+         *       "updated": "2026-12-07T09:00:00.000Z",
+         *       "finalized_at": null,
+         *       "type": "invoice",
+         *       "document_type": "TD01",
+         *       "date": "2026-12-07",
+         *       "date_source": "today",
+         *       "customer": {
+         *         "type": "it_business",
+         *         "name": "Cliente Sintetico S.r.l.",
+         *         "vat_number": "12352081991",
+         *         "address": {
+         *           "street": "Via degli Esempi",
+         *           "street_number": "3",
+         *           "postal_code": "20100",
+         *           "city": "Milano",
+         *           "province": "MI",
+         *           "country": "IT"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000"
+         *         }
+         *       },
+         *       "customer_details": {
+         *         "type": "it_business",
+         *         "name": "Cliente Sintetico S.r.l.",
+         *         "vat_number": "12352081991",
+         *         "address": {
+         *           "street": "Via degli Esempi",
+         *           "street_number": "3",
+         *           "postal_code": "20100",
+         *           "city": "Milano",
+         *           "province": "MI",
+         *           "country": "IT"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000"
+         *         }
+         *       },
+         *       "customer_tax_ids": {
+         *         "vat": {
+         *           "country": "IT",
+         *           "id": "12352081991"
+         *         }
+         *       },
+         *       "tax_regime": "RF19",
+         *       "lines": [
+         *         {
+         *           "number": 1,
+         *           "description": "Consulenza di dicembre",
+         *           "unit_price": "1000.00",
+         *           "vat": {
+         *             "rate": "0.00",
+         *             "nature": "N2.2"
+         *           },
+         *           "vat_source": "regime",
+         *           "kind": "standard",
+         *           "amount": "1000.00",
+         *           "derived": false,
+         *           "counts_as_revenue": true,
+         *           "withholding": false
+         *         },
+         *         {
+         *           "number": 2,
+         *           "description": "Rimborso imposta di bollo",
+         *           "unit_price": "2.00",
+         *           "vat": {
+         *             "rate": "0.00",
+         *             "nature": "N2.2"
+         *           },
+         *           "vat_source": "regime",
+         *           "kind": "stamp_duty_recharge",
+         *           "amount": "2.00",
+         *           "derived": true,
+         *           "derived_by": "stamp_duty",
+         *           "counts_as_revenue": true,
+         *           "withholding": false
+         *         }
+         *       ],
+         *       "social_security": [
+         *         {
+         *           "type": "TC22",
+         *           "rate": "4.00",
+         *           "base": "1000.00",
+         *           "amount": "40.00",
+         *           "vat": {
+         *             "rate": "0.00",
+         *             "nature": "N2.2"
+         *           },
+         *           "withholding": false,
+         *           "encoding": "cassa_block"
+         *         }
+         *       ],
+         *       "withholding_taxes": [],
+         *       "stamp_duty": {
+         *         "applies": true,
+         *         "virtual": true,
+         *         "amount": "2.00",
+         *         "threshold": "77.47",
+         *         "trigger_base": "1040.00",
+         *         "charged_to_customer": true,
+         *         "included_in_total": true
+         *       },
+         *       "notes": [
+         *         {
+         *           "text": "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni",
+         *           "derived": true,
+         *           "derived_by": "regime_wording",
+         *           "causale": [
+         *             "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni"
+         *           ]
+         *         },
+         *         {
+         *           "text": "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni",
+         *           "derived": true,
+         *           "derived_by": "no_withholding_wording",
+         *           "causale": [
+         *             "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni"
+         *           ]
+         *         }
+         *       ],
+         *       "vat_summary": [
+         *         {
+         *           "rate": "0.00",
+         *           "nature": "N2.2",
+         *           "taxable_amount": "1042.00",
+         *           "vat_amount": "0.00",
+         *           "legal_reference": "Art. 1 c.54-89 L.190/2014 - regime forfettario"
+         *         }
+         *       ],
+         *       "totals": {
+         *         "lines": "1000.00",
+         *         "social_security": "40.00",
+         *         "stamp_duty_recharge": "2.00",
+         *         "taxable": "1042.00",
+         *         "vat": "0.00",
+         *         "document_total": "1042.00",
+         *         "withholding": "0.00",
+         *         "amount_payable": "1042.00",
+         *         "revenue_effect": "1042.00"
+         *       },
+         *       "payment": {
+         *         "method": "MP05",
+         *         "due_date": "2026-12-31",
+         *         "amount": "1042.00"
+         *       },
+         *       "delivery": {
+         *         "recipient_code": "RC00000",
+         *         "channel": "recipient_code",
+         *         "courtesy_copy": false
+         *       },
+         *       "sdi_blocked": false,
+         *       "document_channel": "sdi",
+         *       "overrides": {},
+         *       "rules_version": "it-2026.1+sdi-1.8.4",
+         *       "derivation_fingerprint": "fnv1a64:e294ba683e3fab76",
+         *       "defaults_applied": [
+         *         {
+         *           "pointer": "/date",
+         *           "rule": "invoice.date_today",
+         *           "explanation": "Invoice date: today (Italian time), because none was given. The issue date is the one in the Data field.",
+         *           "source_url": "https://www.agenziaentrate.gov.it/portale/documents/20143/297470/Circolare+n+13+del+02+luglio+2018_Circolare_13_02072018.pdf/da0b0db7-64eb-ac7b-c925-4fdbc776279d",
+         *           "confidence": "V",
+         *           "value": "2026-12-07"
+         *         },
+         *         {
+         *           "pointer": "/delivery/recipient_code",
+         *           "rule": "delivery.recipient_code",
+         *           "explanation": "Recipient code: the customer's channel, 0000000 with a PEC or no channel, XXXXXXX for foreign customers.",
+         *           "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_",
+         *           "confidence": "V",
+         *           "value": "RC00000"
+         *         }
+         *       ],
+         *       "warnings": [],
+         *       "derivation_stale": false,
+         *       "artifacts": {
+         *         "canonical": null
+         *       }
+         *     }
+         */
+        Invoice: {
+            altri_dati_gestionali?: {
+                [key: string]: unknown;
+            }[];
+            artifacts: {
+                /** @description The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`. */
+                canonical: {
+                    bytes: number;
+                    /** Format: date-time */
+                    created: string;
+                    sha256: string;
+                } | null;
+            };
+            client_reference_id?: string;
+            /** Format: date-time */
+            created: string;
+            /** @description As sent: a saved customer's ID, or the inline party. */
+            customer: string | components["schemas"]["InvoiceParty"];
+            /** @description The frozen snapshot of the customer the invoice was derived for. */
+            customer_details: components["schemas"]["InvoiceParty"];
+            customer_tax_ids: {
+                tax_code?: string;
+                vat?: {
+                    country: string;
+                    /** @description IdCodice. */
+                    id: string;
+                };
+            };
+            /** @description Data, Europe/Rome. */
+            date: string;
+            /**
+             * @description `today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it.
+             * @enum {string}
+             */
+            date_source: "input" | "today";
+            defaults_applied: components["schemas"]["InvoiceDefaultApplied"][];
+            delivery: {
+                /** @enum {string} */
+                channel: "recipient_code" | "pec" | "none" | "foreign" | "pa_office";
+                courtesy_copy: boolean;
+                pec?: string;
+                recipient_code: string;
+            };
+            /** @description What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`. */
+            derivation_fingerprint: string;
+            /** @description A draft that would derive differently now (another profile, customer, rule pack or day): the next write or finalize derives it again (API-10a). Always false once finalized. */
+            derivation_stale: boolean;
+            /** @enum {string} */
+            document_channel: "sdi" | "paper_health";
+            /** @enum {string} */
+            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            /** @description When it was last finalized; null on a draft never finalized. */
+            finalized_at: string | null;
+            /** @description The invoice ID (`inv_…`). */
+            id: string;
+            issuer_rea?: {
+                [key: string]: unknown;
+            };
+            lines: components["schemas"]["InvoiceLine"][];
+            livemode: boolean;
+            metadata?: {
+                [key: string]: string;
+            };
+            /** @description The derived wording first (stripped from every write), then your notes; each with its Causale elements. */
+            notes: {
+                causale: string[];
+                derived: boolean;
+                derived_by?: string;
+                text: string;
+            }[];
+            /** @description Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized. */
+            number: string | null;
+            /** @constant */
+            object: "invoice";
+            overrides: {
+                social_security?: {
+                    recharge?: boolean;
+                };
+                stamp_duty?: {
+                    charge_customer?: boolean;
+                };
+                withholding?: {
+                    causale: string;
+                    rate: string;
+                    type: string;
+                }[];
+            };
+            payment?: {
+                amount: string;
+                due_date?: string;
+                iban?: string;
+                method?: string;
+                terms?: string;
+            };
+            references?: {
+                [key: string]: unknown;
+            };
+            related_document?: {
+                date: string;
+                number: string;
+                sdi_id?: string;
+            };
+            /** @description Increases when a finalized invoice is reopened (FISC-09). */
+            revision: number;
+            /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
+            rules_version: string;
+            sdi_blocked: boolean;
+            /** @description The numbering series code; absent: the company's default series. */
+            series?: string;
+            social_security: {
+                amount: string;
+                base: string;
+                /** @enum {string} */
+                encoding: "cassa_block" | "line";
+                rate: string;
+                type: string;
+                vat: {
+                    legal_reference?: string;
+                    nature?: string;
+                    /** @description AliquotaIVA: a decimal string. */
+                    rate: string;
+                };
+                withholding: boolean;
+            }[];
+            stamp_duty: {
+                amount: string;
+                applies: boolean;
+                charged_to_customer: boolean;
+                included_in_total: boolean;
+                threshold: string;
+                trigger_base: string;
+                virtual: boolean;
+            };
+            /**
+             * @description `draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones).
+             * @enum {string}
+             */
+            status: "draft" | "finalized" | "voided";
+            /** @enum {string} */
+            tax_regime: "RF19" | "RF01";
+            totals: {
+                /** @description ImportoPagamento: a decimal string. */
+                amount_payable: string;
+                /** @description ImportoTotaleDocumento: a decimal string. */
+                document_total: string;
+                lines: string;
+                /** @description The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
+                revenue_effect: string;
+                social_security: string;
+                stamp_duty_recharge: string;
+                taxable: string;
+                vat: string;
+                withholding: string;
+            };
+            /** @enum {string} */
+            type: "invoice" | "credit_note" | "debit_note";
+            /** Format: date-time */
+            updated: string;
+            vat_summary: {
+                /** @enum {string} */
+                esigibilita?: "I" | "D" | "S";
+                legal_reference?: string;
+                nature?: string;
+                rate: string;
+                taxable_amount: string;
+                vat_amount: string;
+            }[];
+            /** @description Increases with every change: the `ETag`, for `If-Match`. */
+            version: number;
+            warnings: components["schemas"]["InvoiceWarning"][];
+            withholding_taxes: {
+                amount: string;
+                base: string;
+                causale: string;
+                rate: string;
+                type: string;
+            }[];
+        };
+        /**
+         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.
+         * @example {
+         *       "customer": {
+         *         "type": "it_business",
+         *         "name": "Cliente Sintetico S.r.l.",
+         *         "vat_number": "12352081991",
+         *         "address": {
+         *           "street": "Via degli Esempi",
+         *           "street_number": "3",
+         *           "postal_code": "20100",
+         *           "city": "Milano",
+         *           "province": "MI"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000"
+         *         }
+         *       },
+         *       "lines": [
+         *         {
+         *           "description": "Consulenza di dicembre",
+         *           "unit_price": "1000.00"
+         *         }
+         *       ],
+         *       "payment": {
+         *         "method": "MP05",
+         *         "due_date": "2026-12-31"
+         *       }
+         *     }
+         */
+        InvoiceCreateRequest: {
+            altri_dati_gestionali?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date?: string;
+                /**
+                 * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                 * @example 1500.00
+                 */
+                number?: string;
+                /** @description FatturaPA Causale: at most 200 Latin-1 characters after sanitising. */
+                text?: string;
+                type: string;
+            }[];
+            client_reference_id?: string;
+            customer: string | ({
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+                 * @default {
+                 *       "none": true
+                 *     }
+                 */
+                delivery?: {
+                    /** @constant */
+                    none?: true;
+                    /**
+                     * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                     * @example fatture@pec.example.com
+                     */
+                    pec?: string;
+                    /**
+                     * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                     * @example ABC1234
+                     */
+                    recipient_code?: string;
+                } & (unknown | unknown | unknown);
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+                is_withholding_agent?: boolean;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+                 * @example XXXBCD85T10H501M
+                 */
+                tax_code?: string;
+                /** @constant */
+                type: "it_business";
+                /**
+                 * @description Italian Partita IVA, 11 digits without the IT prefix.
+                 * @example 12345678903
+                 */
+                vat_number: string;
+            } | {
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+                 * @default {
+                 *       "none": true
+                 *     }
+                 */
+                delivery?: {
+                    /** @constant */
+                    none?: true;
+                    /**
+                     * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                     * @example fatture@pec.example.com
+                     */
+                    pec?: string;
+                    /**
+                     * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                     * @example ABC1234
+                     */
+                    recipient_code?: string;
+                } & (unknown | unknown | unknown);
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+                is_withholding_agent?: boolean;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description Codice fiscale of an entity: 11 digits.
+                 * @example 12345678903
+                 */
+                tax_code: string;
+                /** @constant */
+                type: "it_entity";
+            } | {
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @default true */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+                first_name: string;
+                /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+                last_name: string;
+                /**
+                 * @description Codice fiscale of a natural person: 16 characters.
+                 * @example XXXBCD85T10H501M
+                 */
+                tax_code: string;
+                /** @constant */
+                type: "it_individual";
+            } | {
+                /** @description Address outside Italy. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @description ISO 3166-1 alpha-2 country code other than IT.
+                     * @example DE
+                     */
+                    country: string;
+                    postal_code?: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+                 * @example 123456789
+                 */
+                tax_id: string;
+                /** @constant */
+                type: "foreign_business";
+            } | {
+                /** @description Address outside Italy. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @description ISO 3166-1 alpha-2 country code other than IT.
+                     * @example DE
+                     */
+                    country: string;
+                    postal_code?: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+                first_name: string;
+                /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+                last_name: string;
+                /**
+                 * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+                 * @example 123456789
+                 */
+                tax_id?: string;
+                /** @constant */
+                type: "foreign_individual";
+            } | {
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /**
+                 * @description CIG (codice identificativo gara).
+                 * @example ABC1234567
+                 */
+                cig?: string;
+                /**
+                 * @description CUP (codice unico di progetto), 15 characters.
+                 * @example A12B34567890123
+                 */
+                cup?: string;
+                /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+                is_withholding_agent?: boolean;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description IPA office code (codice univoco ufficio), 6 characters.
+                 * @example UFABCD
+                 */
+                office_code: string;
+                /**
+                 * @description Codice fiscale of an entity: 11 digits.
+                 * @example 12345678903
+                 */
+                tax_code: string;
+                /** @constant */
+                type: "public_administration";
+            });
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date?: string;
+            /**
+             * @description Round-trip marker: a `date` equal to today stays floating; any other date is explicit.
+             * @enum {string}
+             */
+            date_source?: "input" | "today";
+            /** @enum {string} */
+            document_type?: "TD01" | "TD24" | "TD04" | "TD05";
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            expected_total?: string;
+            lines: {
+                activity_ateco?: string;
+                /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                description: string;
+                discounts?: {
+                    /**
+                     * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                     * @example 1500.00
+                     */
+                    amount?: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    percent?: string;
+                }[];
+                /**
+                 * @description Article code (CodiceValore), at most 35 characters.
+                 * @example SKU-1042
+                 */
+                item_code?: string;
+                /** @enum {string} */
+                kind?: "standard" | "expense_reimbursement_analytic" | "expense_reimbursement_flat";
+                period?: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    from: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    to: string;
+                };
+                /**
+                 * @description Non-negative decimal string with up to 8 decimals.
+                 * @example 1.00
+                 */
+                quantity?: string;
+                traceable_payment?: boolean;
+                /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+                unit?: string;
+                /**
+                 * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                 * @example 1500.00
+                 */
+                unit_price: string;
+                vat?: {
+                    /** @description FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead. */
+                    legal_reference?: string;
+                    /** @enum {string} */
+                    nature?: "N1" | "N2.1" | "N2.2" | "N3.1" | "N3.2" | "N3.3" | "N3.4" | "N3.5" | "N3.6" | "N4" | "N5" | "N6.1" | "N6.2" | "N6.3" | "N6.4" | "N6.5" | "N6.6" | "N6.7" | "N6.8" | "N6.9" | "N7";
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    rate: string;
+                };
+                /**
+                 * @description Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT.
+                 * @enum {string}
+                 */
+                vat_source?: "input" | "default" | "regime";
+            }[];
+            metadata?: {
+                [key: string]: string;
+            };
+            notes?: (string | {
+                text: string;
+            })[];
+            overrides?: {
+                social_security?: {
+                    recharge?: boolean;
+                };
+                stamp_duty?: {
+                    charge_customer?: boolean;
+                };
+                withholding?: {
+                    /** @enum {string} */
+                    causale: "A" | "B" | "C" | "D" | "E" | "G" | "H" | "I" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "L1" | "M1" | "M2" | "O1" | "V1" | "ZO";
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    rate: string;
+                    /** @enum {string} */
+                    type: "RT01" | "RT02" | "RT03" | "RT04" | "RT05" | "RT06";
+                }[];
+            };
+            payment?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                due_date?: string;
+                /**
+                 * @description IBAN in electronic format (spaces are removed).
+                 * @example IT60X0542811101000000123456
+                 */
+                iban?: string;
+                /** @enum {string} */
+                method?: "MP01" | "MP02" | "MP03" | "MP04" | "MP05" | "MP06" | "MP07" | "MP08" | "MP09" | "MP10" | "MP11" | "MP12" | "MP13" | "MP14" | "MP15" | "MP16" | "MP17" | "MP18" | "MP19" | "MP20" | "MP21" | "MP22" | "MP23";
+                /** @enum {string} */
+                terms?: "TP01" | "TP02" | "TP03";
+            };
+            references?: {
+                agreement?: {
+                    /**
+                     * @description CIG.
+                     * @example ABC1234567
+                     */
+                    cig?: string;
+                    /**
+                     * @description CUP.
+                     * @example A12B34567890123
+                     */
+                    cup?: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date?: string;
+                    id: string;
+                };
+                contract?: {
+                    /**
+                     * @description CIG.
+                     * @example ABC1234567
+                     */
+                    cig?: string;
+                    /**
+                     * @description CUP.
+                     * @example A12B34567890123
+                     */
+                    cup?: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date?: string;
+                    id: string;
+                };
+                purchase_order?: {
+                    /**
+                     * @description CIG.
+                     * @example ABC1234567
+                     */
+                    cig?: string;
+                    /**
+                     * @description CUP.
+                     * @example A12B34567890123
+                     */
+                    cup?: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date?: string;
+                    id: string;
+                };
+            };
+            related_document?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                number: string;
+                sdi_id?: string;
+            };
+            /**
+             * @description Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit.
+             * @example FV
+             */
+            series?: string;
+            /** @enum {string} */
+            type?: "invoice" | "credit_note" | "debit_note";
+        };
+        /** @description A value the derivation set from the regime, the profile or the rule pack (plan §3.4 "Explainability"). */
+        InvoiceDefaultApplied: {
+            /**
+             * @description Verified, secondary source, uncertain or proposed (plan §3.10).
+             * @enum {string}
+             */
+            confidence: "V" | "S" | "U" | "P";
+            /** @description Why, in the language of `Accept-Language`. */
+            explanation: string;
+            /** @description JSON Pointer into the invoice of the value the rule set. */
+            pointer: string;
+            /** @description The rule (`regime.rf19.vat_not_applicable`, `stamp_duty.recharge_line`, …). */
+            rule: string;
+            /** @description For a [U] choice: the value in effect, whether it is OpenFatture's default, and whether the commercialista verified it. */
+            setting?: {
+                is_default: boolean;
+                value: unknown;
+                verified_by_accountant: boolean;
+            };
+            /** Format: uri */
+            source_url: string;
+            uncertainty?: string;
+            value?: unknown;
+        };
+        /** @description A line of the derived invoice (DettaglioLinee). */
+        InvoiceLine: {
+            activity_ateco?: string;
+            /** @description PrezzoTotale: a decimal string. */
+            amount: string;
+            counts_as_revenue: boolean;
+            /** @description Added by the derivation (the stamp-duty recharge): stripped from every write, with a warning (API-02). */
+            derived: boolean;
+            /** @enum {string} */
+            derived_by?: "stamp_duty" | "social_security";
+            description: string;
+            discounts?: {
+                amount?: string;
+                percent?: string;
+            }[];
+            item_code?: string;
+            /** @description `standard`, an expense reimbursement, or a derived kind (`stamp_duty_recharge`, `social_security_recharge`). */
+            kind: string;
+            /** @description NumeroLinea. */
+            number: number;
+            period?: {
+                from: string;
+                to: string;
+            };
+            /** @description Quantita: a decimal string. */
+            quantity?: string;
+            traceable_payment?: boolean;
+            unit?: string;
+            /** @description PrezzoUnitario: a decimal string. */
+            unit_price: string;
+            vat: {
+                legal_reference?: string;
+                nature?: string;
+                /** @description AliquotaIVA: a decimal string. */
+                rate: string;
+            };
+            /**
+             * @description Where `vat` came from; send it back so a defaulted VAT stays defaulted.
+             * @enum {string}
+             */
+            vat_source: "input" | "default" | "regime";
+            /** @description DettaglioLinee/Ritenuta = SI. */
+            withholding: boolean;
+        };
+        /**
+         * @description One page of invoices, by date and number, newest first.
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "invoice",
+         *           "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *           "livemode": false,
+         *           "status": "draft",
+         *           "number": null,
+         *           "version": 1,
+         *           "revision": 1,
+         *           "created": "2026-12-07T09:00:00.000Z",
+         *           "updated": "2026-12-07T09:00:00.000Z",
+         *           "finalized_at": null,
+         *           "type": "invoice",
+         *           "document_type": "TD01",
+         *           "date": "2026-12-07",
+         *           "series": null,
+         *           "customer": null,
+         *           "customer_name": "Cliente Sintetico S.r.l.",
+         *           "totals": {
+         *             "document_total": "1042.00",
+         *             "amount_payable": "1042.00",
+         *             "revenue_effect": "1042.00"
+         *           },
+         *           "client_reference_id": null
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        InvoiceList: {
+            data: components["schemas"]["InvoiceListItem"][];
+            has_more: boolean;
+            /** @description The cursor of the next page; null on the last page. */
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /** @description An invoice in a list: what a table shows, without lines. `GET /v1/invoices/{id}` has the rest. */
+        InvoiceListItem: {
+            client_reference_id: string | null;
+            /** Format: date-time */
+            created: string;
+            /** @description The saved customer's ID; null for an inline party. */
+            customer: string | null;
+            /** @description The customer's name, or first and last name. */
+            customer_name: string;
+            date: string;
+            /** @enum {string} */
+            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            /** @description When it was last finalized; null on a draft never finalized. */
+            finalized_at: string | null;
+            /** @description The invoice ID (`inv_…`). */
+            id: string;
+            livemode: boolean;
+            /** @description Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized. */
+            number: string | null;
+            /** @constant */
+            object: "invoice";
+            /** @description Increases when a finalized invoice is reopened (FISC-09). */
+            revision: number;
+            series: string | null;
+            /**
+             * @description `draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones).
+             * @enum {string}
+             */
+            status: "draft" | "finalized" | "voided";
+            totals: {
+                amount_payable: string;
+                document_total: string;
+                revenue_effect: string;
+            };
+            /** @enum {string} */
+            type: "invoice" | "credit_note" | "debit_note";
+            /** Format: date-time */
+            updated: string;
+            /** @description Increases with every change: the `ETag`, for `If-Match`. */
+            version: number;
+        };
+        /** @description The customer as the invoice names it: a business, a public administration, a private person or a foreign party. */
+        InvoiceParty: {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+            courtesy_copy?: boolean;
+            /**
+             * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+             * @default {
+             *       "none": true
+             *     }
+             */
+            delivery: {
+                /** @constant */
+                none?: true;
+                /**
+                 * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                 * @example fatture@pec.example.com
+                 */
+                pec?: string;
+                /**
+                 * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                 * @example ABC1234
+                 */
+                recipient_code?: string;
+            } & (unknown | unknown | unknown);
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+            is_withholding_agent?: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /**
+             * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+             * @example XXXBCD85T10H501M
+             */
+            tax_code?: string;
+            /** @constant */
+            type: "it_business";
+            /**
+             * @description Italian Partita IVA, 11 digits without the IT prefix.
+             * @example 12345678903
+             */
+            vat_number: string;
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+            courtesy_copy?: boolean;
+            /**
+             * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+             * @default {
+             *       "none": true
+             *     }
+             */
+            delivery: {
+                /** @constant */
+                none?: true;
+                /**
+                 * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                 * @example fatture@pec.example.com
+                 */
+                pec?: string;
+                /**
+                 * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                 * @example ABC1234
+                 */
+                recipient_code?: string;
+            } & (unknown | unknown | unknown);
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+            is_withholding_agent?: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /**
+             * @description Codice fiscale of an entity: 11 digits.
+             * @example 12345678903
+             */
+            tax_code: string;
+            /** @constant */
+            type: "it_entity";
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /** @default true */
+            courtesy_copy: boolean;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+            first_name: string;
+            /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+            last_name: string;
+            /**
+             * @description Codice fiscale of a natural person: 16 characters.
+             * @example XXXBCD85T10H501M
+             */
+            tax_code: string;
+            /** @constant */
+            type: "it_individual";
+        } | {
+            /** @description Address outside Italy. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                postal_code?: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /**
+             * @description ISO 3166-1 alpha-2 country code other than IT.
+             * @example DE
+             */
+            country: string;
+            /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+            courtesy_copy?: boolean;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /**
+             * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+             * @example 123456789
+             */
+            tax_id: string;
+            /** @constant */
+            type: "foreign_business";
+        } | {
+            /** @description Address outside Italy. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                postal_code?: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /**
+             * @description ISO 3166-1 alpha-2 country code other than IT.
+             * @example DE
+             */
+            country: string;
+            /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+            courtesy_copy?: boolean;
+            /**
+             * @description Email address, 7 to 256 characters.
+             * @example amministrazione@example.com
+             */
+            email?: string;
+            /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+            first_name: string;
+            /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+            last_name: string;
+            /**
+             * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+             * @example 123456789
+             */
+            tax_id?: string;
+            /** @constant */
+            type: "foreign_individual";
+        } | {
+            /** @description Italian address. */
+            address: {
+                /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                city: string;
+                /**
+                 * @default IT
+                 * @constant
+                 */
+                country: "IT";
+                postal_code: string;
+                /**
+                 * @description Province code (sigla), two letters.
+                 * @example RM
+                 */
+                province: string;
+                /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                street: string;
+                /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                street_number?: string;
+            };
+            /**
+             * @description CIG (codice identificativo gara).
+             * @example ABC1234567
+             */
+            cig?: string;
+            /**
+             * @description CUP (codice unico di progetto), 15 characters.
+             * @example A12B34567890123
+             */
+            cup?: string;
+            /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+            is_withholding_agent?: boolean;
+            /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+            name: string;
+            /**
+             * @description IPA office code (codice univoco ufficio), 6 characters.
+             * @example UFABCD
+             */
+            office_code: string;
+            /**
+             * @description Codice fiscale of an entity: 11 digits.
+             * @example 12345678903
+             */
+            tax_code: string;
+            /** @constant */
+            type: "public_administration";
+        };
+        /**
+         * @description A JSON Merge Patch (RFC 7396) of the draft's canonical input: members replace, `null` removes, arrays (`lines`, `notes`) are replaced whole. The full `Invoice` sent back works too: its read-only and output-only members are ignored and its derived lines dropped, so a round trip never duplicates the stamp-duty line.
+         * @example {
+         *       "lines": [
+         *         {
+         *           "description": "Consulenza di dicembre",
+         *           "unit_price": "1200.00"
+         *         }
+         *       ]
+         *     }
+         * @example {
+         *       "date": null
+         *     }
+         */
+        InvoicePatchRequest: {
+            [key: string]: unknown;
+        };
+        /**
+         * @description The invoice derived as it would be stored, with the company's profile. Nothing is stored or numbered.
+         * @example {
+         *       "object": "invoice_preview",
+         *       "livemode": false,
+         *       "type": "invoice",
+         *       "document_type": "TD01",
+         *       "date": "2026-12-07",
+         *       "date_source": "today",
+         *       "customer": {
+         *         "type": "it_business",
+         *         "name": "Cliente Sintetico S.r.l.",
+         *         "vat_number": "12352081991",
+         *         "address": {
+         *           "street": "Via degli Esempi",
+         *           "street_number": "3",
+         *           "postal_code": "20100",
+         *           "city": "Milano",
+         *           "province": "MI",
+         *           "country": "IT"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000"
+         *         }
+         *       },
+         *       "customer_details": {
+         *         "type": "it_business",
+         *         "name": "Cliente Sintetico S.r.l.",
+         *         "vat_number": "12352081991",
+         *         "address": {
+         *           "street": "Via degli Esempi",
+         *           "street_number": "3",
+         *           "postal_code": "20100",
+         *           "city": "Milano",
+         *           "province": "MI",
+         *           "country": "IT"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000"
+         *         }
+         *       },
+         *       "customer_tax_ids": {
+         *         "vat": {
+         *           "country": "IT",
+         *           "id": "12352081991"
+         *         }
+         *       },
+         *       "tax_regime": "RF19",
+         *       "lines": [
+         *         {
+         *           "number": 1,
+         *           "description": "Consulenza di dicembre",
+         *           "unit_price": "1000.00",
+         *           "vat": {
+         *             "rate": "0.00",
+         *             "nature": "N2.2"
+         *           },
+         *           "vat_source": "regime",
+         *           "kind": "standard",
+         *           "amount": "1000.00",
+         *           "derived": false,
+         *           "counts_as_revenue": true,
+         *           "withholding": false
+         *         },
+         *         {
+         *           "number": 2,
+         *           "description": "Rimborso imposta di bollo",
+         *           "unit_price": "2.00",
+         *           "vat": {
+         *             "rate": "0.00",
+         *             "nature": "N2.2"
+         *           },
+         *           "vat_source": "regime",
+         *           "kind": "stamp_duty_recharge",
+         *           "amount": "2.00",
+         *           "derived": true,
+         *           "derived_by": "stamp_duty",
+         *           "counts_as_revenue": true,
+         *           "withholding": false
+         *         }
+         *       ],
+         *       "social_security": [
+         *         {
+         *           "type": "TC22",
+         *           "rate": "4.00",
+         *           "base": "1000.00",
+         *           "amount": "40.00",
+         *           "vat": {
+         *             "rate": "0.00",
+         *             "nature": "N2.2"
+         *           },
+         *           "withholding": false,
+         *           "encoding": "cassa_block"
+         *         }
+         *       ],
+         *       "withholding_taxes": [],
+         *       "stamp_duty": {
+         *         "applies": true,
+         *         "virtual": true,
+         *         "amount": "2.00",
+         *         "threshold": "77.47",
+         *         "trigger_base": "1040.00",
+         *         "charged_to_customer": true,
+         *         "included_in_total": true
+         *       },
+         *       "notes": [
+         *         {
+         *           "text": "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni",
+         *           "derived": true,
+         *           "derived_by": "regime_wording",
+         *           "causale": [
+         *             "Operazione effettuata in regime forfettario ai sensi dell'articolo 1, commi da 54 a 89, della Legge n. 190/2014 e successive modificazioni"
+         *           ]
+         *         },
+         *         {
+         *           "text": "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni",
+         *           "derived": true,
+         *           "derived_by": "no_withholding_wording",
+         *           "causale": [
+         *             "Operazione non soggetta a ritenuta alla fonte a titolo di acconto ai sensi dell'articolo 1, comma 67, Legge n. 190 del 2014 e successive modificazioni"
+         *           ]
+         *         }
+         *       ],
+         *       "vat_summary": [
+         *         {
+         *           "rate": "0.00",
+         *           "nature": "N2.2",
+         *           "taxable_amount": "1042.00",
+         *           "vat_amount": "0.00",
+         *           "legal_reference": "Art. 1 c.54-89 L.190/2014 - regime forfettario"
+         *         }
+         *       ],
+         *       "totals": {
+         *         "lines": "1000.00",
+         *         "social_security": "40.00",
+         *         "stamp_duty_recharge": "2.00",
+         *         "taxable": "1042.00",
+         *         "vat": "0.00",
+         *         "document_total": "1042.00",
+         *         "withholding": "0.00",
+         *         "amount_payable": "1042.00",
+         *         "revenue_effect": "1042.00"
+         *       },
+         *       "payment": {
+         *         "method": "MP05",
+         *         "due_date": "2026-12-31",
+         *         "amount": "1042.00"
+         *       },
+         *       "delivery": {
+         *         "recipient_code": "RC00000",
+         *         "channel": "recipient_code",
+         *         "courtesy_copy": false
+         *       },
+         *       "sdi_blocked": false,
+         *       "document_channel": "sdi",
+         *       "overrides": {},
+         *       "rules_version": "it-2026.1+sdi-1.8.4",
+         *       "derivation_fingerprint": "fnv1a64:e294ba683e3fab76",
+         *       "defaults_applied": [
+         *         {
+         *           "pointer": "/date",
+         *           "rule": "invoice.date_today",
+         *           "explanation": "Invoice date: today (Italian time), because none was given. The issue date is the one in the Data field.",
+         *           "source_url": "https://www.agenziaentrate.gov.it/portale/documents/20143/297470/Circolare+n+13+del+02+luglio+2018_Circolare_13_02072018.pdf/da0b0db7-64eb-ac7b-c925-4fdbc776279d",
+         *           "confidence": "V",
+         *           "value": "2026-12-07"
+         *         },
+         *         {
+         *           "pointer": "/delivery/recipient_code",
+         *           "rule": "delivery.recipient_code",
+         *           "explanation": "Recipient code: the customer's channel, 0000000 with a PEC or no channel, XXXXXXX for foreign customers.",
+         *           "source_url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_",
+         *           "confidence": "V",
+         *           "value": "RC00000"
+         *         }
+         *       ],
+         *       "warnings": []
+         *     }
+         */
+        InvoicePreview: {
+            altri_dati_gestionali?: {
+                [key: string]: unknown;
+            }[];
+            client_reference_id?: string;
+            /** @description As sent: a saved customer's ID, or the inline party. */
+            customer: string | components["schemas"]["InvoiceParty"];
+            /** @description The frozen snapshot of the customer the invoice was derived for. */
+            customer_details: components["schemas"]["InvoiceParty"];
+            customer_tax_ids: {
+                tax_code?: string;
+                vat?: {
+                    country: string;
+                    /** @description IdCodice. */
+                    id: string;
+                };
+            };
+            /** @description Data, Europe/Rome. */
+            date: string;
+            /**
+             * @description `today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it.
+             * @enum {string}
+             */
+            date_source: "input" | "today";
+            defaults_applied: components["schemas"]["InvoiceDefaultApplied"][];
+            delivery: {
+                /** @enum {string} */
+                channel: "recipient_code" | "pec" | "none" | "foreign" | "pa_office";
+                courtesy_copy: boolean;
+                pec?: string;
+                recipient_code: string;
+            };
+            /** @description What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`. */
+            derivation_fingerprint: string;
+            /** @enum {string} */
+            document_channel: "sdi" | "paper_health";
+            /** @enum {string} */
+            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            issuer_rea?: {
+                [key: string]: unknown;
+            };
+            lines: components["schemas"]["InvoiceLine"][];
+            livemode: boolean;
+            metadata?: {
+                [key: string]: string;
+            };
+            /** @description The derived wording first (stripped from every write), then your notes; each with its Causale elements. */
+            notes: {
+                causale: string[];
+                derived: boolean;
+                derived_by?: string;
+                text: string;
+            }[];
+            /** @constant */
+            object: "invoice_preview";
+            overrides: {
+                social_security?: {
+                    recharge?: boolean;
+                };
+                stamp_duty?: {
+                    charge_customer?: boolean;
+                };
+                withholding?: {
+                    causale: string;
+                    rate: string;
+                    type: string;
+                }[];
+            };
+            payment?: {
+                amount: string;
+                due_date?: string;
+                iban?: string;
+                method?: string;
+                terms?: string;
+            };
+            references?: {
+                [key: string]: unknown;
+            };
+            related_document?: {
+                date: string;
+                number: string;
+                sdi_id?: string;
+            };
+            /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
+            rules_version: string;
+            sdi_blocked: boolean;
+            /** @description The numbering series code; absent: the company's default series. */
+            series?: string;
+            social_security: {
+                amount: string;
+                base: string;
+                /** @enum {string} */
+                encoding: "cassa_block" | "line";
+                rate: string;
+                type: string;
+                vat: {
+                    legal_reference?: string;
+                    nature?: string;
+                    /** @description AliquotaIVA: a decimal string. */
+                    rate: string;
+                };
+                withholding: boolean;
+            }[];
+            stamp_duty: {
+                amount: string;
+                applies: boolean;
+                charged_to_customer: boolean;
+                included_in_total: boolean;
+                threshold: string;
+                trigger_base: string;
+                virtual: boolean;
+            };
+            target_total?: {
+                target: string;
+                /** @description The unit price of the line that gives the target total. */
+                unit_price: string;
+            };
+            /** @enum {string} */
+            tax_regime: "RF19" | "RF01";
+            totals: {
+                /** @description ImportoPagamento: a decimal string. */
+                amount_payable: string;
+                /** @description ImportoTotaleDocumento: a decimal string. */
+                document_total: string;
+                lines: string;
+                /** @description The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
+                revenue_effect: string;
+                social_security: string;
+                stamp_duty_recharge: string;
+                taxable: string;
+                vat: string;
+                withholding: string;
+            };
+            /** @enum {string} */
+            type: "invoice" | "credit_note" | "debit_note";
+            vat_summary: {
+                /** @enum {string} */
+                esigibilita?: "I" | "D" | "S";
+                legal_reference?: string;
+                nature?: string;
+                rate: string;
+                taxable_amount: string;
+                vat_amount: string;
+            }[];
+            warnings: components["schemas"]["InvoiceWarning"][];
+            withholding_taxes: {
+                amount: string;
+                base: string;
+                causale: string;
+                rate: string;
+                type: string;
+            }[];
+        };
+        /**
+         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown. Nothing is stored.
+         * @example {
+         *       "customer": {
+         *         "type": "it_business",
+         *         "name": "Cliente Sintetico S.r.l.",
+         *         "vat_number": "12352081991",
+         *         "address": {
+         *           "street": "Via degli Esempi",
+         *           "street_number": "3",
+         *           "postal_code": "20100",
+         *           "city": "Milano",
+         *           "province": "MI"
+         *         },
+         *         "delivery": {
+         *           "recipient_code": "RC00000"
+         *         }
+         *       },
+         *       "lines": [
+         *         {
+         *           "description": "Consulenza di dicembre",
+         *           "unit_price": "1000.00"
+         *         }
+         *       ],
+         *       "payment": {
+         *         "method": "MP05",
+         *         "due_date": "2026-12-31"
+         *       },
+         *       "target_total": "1000.00"
+         *     }
+         */
+        InvoicePreviewRequest: {
+            altri_dati_gestionali?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date?: string;
+                /**
+                 * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                 * @example 1500.00
+                 */
+                number?: string;
+                /** @description FatturaPA Causale: at most 200 Latin-1 characters after sanitising. */
+                text?: string;
+                type: string;
+            }[];
+            client_reference_id?: string;
+            customer: string | ({
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+                 * @default {
+                 *       "none": true
+                 *     }
+                 */
+                delivery?: {
+                    /** @constant */
+                    none?: true;
+                    /**
+                     * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                     * @example fatture@pec.example.com
+                     */
+                    pec?: string;
+                    /**
+                     * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                     * @example ABC1234
+                     */
+                    recipient_code?: string;
+                } & (unknown | unknown | unknown);
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+                is_withholding_agent?: boolean;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+                 * @example XXXBCD85T10H501M
+                 */
+                tax_code?: string;
+                /** @constant */
+                type: "it_business";
+                /**
+                 * @description Italian Partita IVA, 11 digits without the IT prefix.
+                 * @example 12345678903
+                 */
+                vat_number: string;
+            } | {
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+                 * @default {
+                 *       "none": true
+                 *     }
+                 */
+                delivery?: {
+                    /** @constant */
+                    none?: true;
+                    /**
+                     * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                     * @example fatture@pec.example.com
+                     */
+                    pec?: string;
+                    /**
+                     * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                     * @example ABC1234
+                     */
+                    recipient_code?: string;
+                } & (unknown | unknown | unknown);
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+                is_withholding_agent?: boolean;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description Codice fiscale of an entity: 11 digits.
+                 * @example 12345678903
+                 */
+                tax_code: string;
+                /** @constant */
+                type: "it_entity";
+            } | {
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @default true */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+                first_name: string;
+                /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+                last_name: string;
+                /**
+                 * @description Codice fiscale of a natural person: 16 characters.
+                 * @example XXXBCD85T10H501M
+                 */
+                tax_code: string;
+                /** @constant */
+                type: "it_individual";
+            } | {
+                /** @description Address outside Italy. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @description ISO 3166-1 alpha-2 country code other than IT.
+                     * @example DE
+                     */
+                    country: string;
+                    postal_code?: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+                 * @example 123456789
+                 */
+                tax_id: string;
+                /** @constant */
+                type: "foreign_business";
+            } | {
+                /** @description Address outside Italy. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @description ISO 3166-1 alpha-2 country code other than IT.
+                     * @example DE
+                     */
+                    country: string;
+                    postal_code?: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /**
+                 * @description ISO 3166-1 alpha-2 country code other than IT.
+                 * @example DE
+                 */
+                country: string;
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description FatturaPA Nome: at most 60 Latin-1 characters after sanitising. */
+                first_name: string;
+                /** @description FatturaPA Cognome: at most 60 Latin-1 characters after sanitising. */
+                last_name: string;
+                /**
+                 * @description Foreign tax or VAT identifier, at most 28 characters, without the country prefix for EU VAT numbers.
+                 * @example 123456789
+                 */
+                tax_id?: string;
+                /** @constant */
+                type: "foreign_individual";
+            } | {
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /**
+                 * @description CIG (codice identificativo gara).
+                 * @example ABC1234567
+                 */
+                cig?: string;
+                /**
+                 * @description CUP (codice unico di progetto), 15 characters.
+                 * @example A12B34567890123
+                 */
+                cup?: string;
+                /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+                is_withholding_agent?: boolean;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description IPA office code (codice univoco ufficio), 6 characters.
+                 * @example UFABCD
+                 */
+                office_code: string;
+                /**
+                 * @description Codice fiscale of an entity: 11 digits.
+                 * @example 12345678903
+                 */
+                tax_code: string;
+                /** @constant */
+                type: "public_administration";
+            });
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date?: string;
+            /**
+             * @description Round-trip marker: a `date` equal to today stays floating; any other date is explicit.
+             * @enum {string}
+             */
+            date_source?: "input" | "today";
+            /** @enum {string} */
+            document_type?: "TD01" | "TD24" | "TD04" | "TD05";
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            expected_total?: string;
+            lines: {
+                activity_ateco?: string;
+                /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                description: string;
+                discounts?: {
+                    /**
+                     * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                     * @example 1500.00
+                     */
+                    amount?: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    percent?: string;
+                }[];
+                /**
+                 * @description Article code (CodiceValore), at most 35 characters.
+                 * @example SKU-1042
+                 */
+                item_code?: string;
+                /** @enum {string} */
+                kind?: "standard" | "expense_reimbursement_analytic" | "expense_reimbursement_flat";
+                period?: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    from: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    to: string;
+                };
+                /**
+                 * @description Non-negative decimal string with up to 8 decimals.
+                 * @example 1.00
+                 */
+                quantity?: string;
+                traceable_payment?: boolean;
+                /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+                unit?: string;
+                /**
+                 * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                 * @example 1500.00
+                 */
+                unit_price: string;
+                vat?: {
+                    /** @description FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead. */
+                    legal_reference?: string;
+                    /** @enum {string} */
+                    nature?: "N1" | "N2.1" | "N2.2" | "N3.1" | "N3.2" | "N3.3" | "N3.4" | "N3.5" | "N3.6" | "N4" | "N5" | "N6.1" | "N6.2" | "N6.3" | "N6.4" | "N6.5" | "N6.6" | "N6.7" | "N6.8" | "N6.9" | "N7";
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    rate: string;
+                };
+                /**
+                 * @description Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT.
+                 * @enum {string}
+                 */
+                vat_source?: "input" | "default" | "regime";
+            }[];
+            metadata?: {
+                [key: string]: string;
+            };
+            notes?: (string | {
+                text: string;
+            })[];
+            overrides?: {
+                social_security?: {
+                    recharge?: boolean;
+                };
+                stamp_duty?: {
+                    charge_customer?: boolean;
+                };
+                withholding?: {
+                    /** @enum {string} */
+                    causale: "A" | "B" | "C" | "D" | "E" | "G" | "H" | "I" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "L1" | "M1" | "M2" | "O1" | "V1" | "ZO";
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    rate: string;
+                    /** @enum {string} */
+                    type: "RT01" | "RT02" | "RT03" | "RT04" | "RT05" | "RT06";
+                }[];
+            };
+            payment?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                due_date?: string;
+                /**
+                 * @description IBAN in electronic format (spaces are removed).
+                 * @example IT60X0542811101000000123456
+                 */
+                iban?: string;
+                /** @enum {string} */
+                method?: "MP01" | "MP02" | "MP03" | "MP04" | "MP05" | "MP06" | "MP07" | "MP08" | "MP09" | "MP10" | "MP11" | "MP12" | "MP13" | "MP14" | "MP15" | "MP16" | "MP17" | "MP18" | "MP19" | "MP20" | "MP21" | "MP22" | "MP23";
+                /** @enum {string} */
+                terms?: "TP01" | "TP02" | "TP03";
+            };
+            references?: {
+                agreement?: {
+                    /**
+                     * @description CIG.
+                     * @example ABC1234567
+                     */
+                    cig?: string;
+                    /**
+                     * @description CUP.
+                     * @example A12B34567890123
+                     */
+                    cup?: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date?: string;
+                    id: string;
+                };
+                contract?: {
+                    /**
+                     * @description CIG.
+                     * @example ABC1234567
+                     */
+                    cig?: string;
+                    /**
+                     * @description CUP.
+                     * @example A12B34567890123
+                     */
+                    cup?: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date?: string;
+                    id: string;
+                };
+                purchase_order?: {
+                    /**
+                     * @description CIG.
+                     * @example ABC1234567
+                     */
+                    cig?: string;
+                    /**
+                     * @description CUP.
+                     * @example A12B34567890123
+                     */
+                    cup?: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date?: string;
+                    id: string;
+                };
+            };
+            related_document?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                number: string;
+                sdi_id?: string;
+            };
+            /**
+             * @description Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit.
+             * @example FV
+             */
+            series?: string;
+            /** @description Solves the unit price of a single-line invoice so that ImportoTotaleDocumento equals this amount ("Calcola dal totale"). */
+            target_total?: string;
+            /** @enum {string} */
+            type?: "invoice" | "credit_note" | "debit_note";
+        };
+        /**
+         * @description Whether an invoice would finalize: derived, rendered and validated like `finalize`, with a placeholder number. Nothing is stored.
+         * @example {
+         *       "object": "invoice_validation",
+         *       "livemode": false,
+         *       "valid": true,
+         *       "errors": [],
+         *       "warnings": [],
+         *       "xsd_version": "1.2.3",
+         *       "rule_set": "sdi-1.8.4"
+         *     }
+         */
+        InvoiceValidation: {
+            /** @description What blocks it: the derivation's and the renderer's errors, then the file's failed checks (with `sdi_code`). */
+            errors: {
+                code: string;
+                detail: string;
+                fatturapa_path?: string;
+                invoice_pointer?: string;
+                pointer: string;
+                sdi_code?: string;
+                /** Format: uri */
+                source_url?: string;
+            }[];
+            livemode: boolean;
+            /** @constant */
+            object: "invoice_validation";
+            rule_set?: string;
+            /** @description True when the invoice derives without errors and its FatturaPA file passes every schema and SdI check that needs no registry. */
+            valid: boolean;
+            warnings: components["schemas"]["InvoiceWarning"][];
+            /** @description In test mode only: the FatturaPA test file (its first Causale is the test marker, its Numero a placeholder). */
+            xml?: string;
+            xsd_version?: string;
+        };
+        /** @description An advisory of the derivation, the renderer or the numbering: never blocking. */
+        InvoiceWarning: {
+            /** @description The rule (`numbering.date_order`, `fiscal.uncertain_default`, `line.derived_stripped`, …). */
+            code: string;
+            fatturapa_path?: string;
+            /** @description For an element of the derived invoice that no request member gives (a summary, a derived line), its JSON Pointer in the invoice. */
+            invoice_pointer?: string;
+            /** @description The advisory, in the language of `Accept-Language`. */
+            message: string;
+            /** @description JSON Pointer of the request member the warning is about; empty when no member gives the element. */
+            pointer: string;
+            sdi_code?: string;
+            /** Format: uri */
+            source_url?: string;
+            /** @description The item of the uncertainty register (plan §3.9) to confirm with the commercialista. */
+            uncertainty?: string;
+        };
+        /**
          * @description The credential of the request.
          * @example {
          *       "object": "me",
@@ -3737,6 +6116,8 @@ export type components = {
         AcceptLanguage: string;
         /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when. */
         IdempotencyKey: string;
+        /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+        IfMatch: string;
         /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
         OpenFattureCompany: string;
         /** @description Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app's, the answer is `403 csrf_check_failed`. */
@@ -3750,6 +6131,8 @@ export type components = {
     headers: {
         /** @description Language of the localised text in the body: problem messages, and localised response fields such as warnings and messages. */
         ContentLanguage: "en" | "it";
+        /** @description The version of the resource (`"<version>"`), for `If-Match`. */
+        ETag: string;
         /** @description `true` when the response replays an earlier request with the same `Idempotency-Key`. */
         IdempotentReplayed: "true";
         /** @description The next page, as `<…>; rel="next"` (RFC 8288); absent on the last page. */
@@ -4607,6 +6990,370 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listInvoices: {
+        parameters: {
+            query?: {
+                /** @description Your own ID: the list holds the invoice that has it, or nothing. Not with `cursor` or `customer`. */
+                client_reference_id?: string;
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description A saved customer's ID (`cus_…`). */
+                customer?: string;
+                /**
+                 * @description The earliest document date, included.
+                 * @example 2026-12-01
+                 */
+                date_from?: string;
+                /**
+                 * @description The latest document date, included.
+                 * @example 2026-12-01
+                 */
+                date_to?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                /** @description A numbering series code, such as `FV`. */
+                series?: string;
+                status?: "draft" | "finalized" | "voided";
+                type?: "invoice" | "credit_note" | "debit_note";
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of invoices. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft, with its warnings. */
+            201: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invoice. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deleted draft. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedObject"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoicePatchRequest"];
+                "application/merge-patch+json": components["schemas"]["InvoicePatchRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft, with its warnings. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoicePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The derived invoice. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePreview"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    validateInvoice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The validation result. */
+            200: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceValidation"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

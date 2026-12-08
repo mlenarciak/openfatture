@@ -1,0 +1,472 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import {
+  civilDateSchema, defaultApplied, DERIVATION_RULES, derive, INVOICE_LIMITS, invoiceToInput, invoiceTypes, isDerivationStale, IT_RULE_PACKS, solveTargetTotal, todayInRome,
+  type AdapterId, type CivilDate, type CompanyFiscalProfile, type DeriveResult, type DerivationRuleId, type Invoice, type Party, type SeriesContext,
+} from '@openfatture/domain';
+import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
+import { when } from '@openfatture/storage';
+import {
+  customerInvoicesQuery, customerRecordSchema, documentOf, entityOf, INVOICE_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, invoiceReferenceKey,
+  keys, listQuerySchema, seriesListQuery, seriesSchema, UnitOfWorkConflict, type EventInput, type InvoiceRecord, type Series, type Storage, type TenantScope,
+} from '../repo/index.js';
+import { companyAccess, type CompanyAccess } from './auth.js';
+import { requirePermission, type Action } from './authz.js';
+import { canonical, mergePatch, withRetries } from './companies.js';
+import { ulid } from './context.js';
+import { defined, deletedSchema } from './customers.js';
+import type { Locale } from './errors/catalog.js';
+import { ProblemError, type ProblemItem } from './errors/problem.js';
+import { absolutePath, credentialKey, FATTURAPA_RATE_LIMIT, locate, schemaSelection, type RenderContext, type Where } from './fatturapa.js';
+import {
+  invoiceListSchema, invoicePatchSchema, invoicePreviewSchema, invoiceRequestSchema, invoiceSchema, invoiceValidationSchema, invoiceWarningSchema, previewRequestSchema,
+} from './invoice-schemas.js';
+import { json, problemResponses } from './schemas.js';
+import { callWorker } from './worker.js';
+
+/**
+ * Invoices (plan §2.1.4, §2.2, §3.3, §3.8; PR-31): drafts (create, list, retrieve, JSON Merge Patch with `If-Match`,
+ * delete), and `validate` and `preview`, which store nothing. A write hands the raw body to `derive()` (PR-09) with the
+ * company's profile of the mode and the saved customer; the stored draft is the derived invoice, its derived lines
+ * included, and a body sent back is derived again from scratch, never merged with the output (API-02). Finalize, reopen,
+ * void, the XML artifact and the summary are in invoice-lifecycle.ts.
+ */
+export interface InvoiceOptions { storage: Storage; now: () => Date; worker?: FatturapaWorker }
+
+/** A body may be an `Invoice` sent back, larger than its document (`max_request_bytes`), plus the JSON envelope. */
+export const INVOICE_BODY_LIMIT = INVOICE_LIMITS.max_request_bytes + 64 * 1024;
+/** A stored record must fit a DynamoDB item (400 KB) with its keys, stamp and index attributes. */
+const MAX_RECORD_BYTES = 380 * 1024;
+/** The representation's members a client may send back: ignored on a write. */
+const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts'];
+/** Warnings about the request itself, returned with the write but not kept on the invoice. */
+const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored']);
+const security: Record<string, string[]>[] = [{ session: [] }, { api_key: [] }, { api_key_basic: [] }];
+const headers = z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional() });
+const ifMatchHeaders = headers.extend({ 'if-match': z.string().optional() });
+export const idParams = z.object({ id: z.string().describe('The invoice ID (`inv_…`).') });
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+/** A body without the representation's read-only members, which a client sending an `Invoice` back includes. */
+const writable = (body: unknown) => Object.fromEntries(Object.entries(body as Record<string, unknown>).filter(([name]) => !READ_ONLY.includes(name)));
+
+/** An issue of the engine or the renderer: what a problem item or a warning is made of. */
+export interface Issue {
+  readonly code: string; readonly pointer?: string; readonly target?: string; readonly message: { readonly en: string; readonly it: string };
+  readonly sdi_code?: string; readonly fatturapa_path?: string; readonly source_url?: string; readonly uncertainty?: string; readonly params?: Readonly<Record<string, unknown>>;
+}
+/**
+ * Where an issue is in the request, as `/v1/fatturapa/render` locates it (its `locate`, with the invoice at the root):
+ * an input issue points there; a derived-invoice or renderer issue at the request member that gives the element (the
+ * customer, a client line, a member of the same name), keeping `invoice_pointer`; a profile issue has none. `input`
+ * is the raw body, or the draft's canonical input for a stored draft; its client lines are those it did not send back
+ * as derived.
+ */
+export function where(issue: Pick<Issue, 'pointer' | 'target'>, input: unknown, derived?: Invoice): Where {
+  const body = isObject(input) ? input : {};
+  const lines = Array.isArray(body.lines) ? body.lines.filter(line => !(isObject(line) && line.derived === true)) : [];
+  const context = { preset: false, prefix: '', input: { ...body, lines }, ...(derived ? { derived } : {}) } as RenderContext;
+  return locate({ ...(issue.target !== undefined ? { target: issue.target } : {}), pointer: issue.pointer ?? '' }, context) ?? { pointer: '' };
+}
+const absolute = (path: string | undefined) => (path === undefined ? undefined : absolutePath(path));
+const optional = <T>(key: string, value: T | undefined) => (value === undefined ? {} : { [key]: value });
+/** A blocking issue as a problem item. */
+export function problemItem(issue: Issue, locale: Locale, input: unknown, derived?: Invoice): ProblemItem & { pointer: string } {
+  const at = where(issue, input, derived);
+  return {
+    pointer: at.pointer, ...optional('invoice_pointer', at.invoice_pointer), code: issue.code, detail: issue.message[locale],
+    ...optional('sdi_code', issue.sdi_code), ...optional('fatturapa_path', absolute(issue.fatturapa_path)), ...optional('source_url', issue.source_url),
+  };
+}
+export const invalid = (errors: readonly Issue[], locale: Locale, input: unknown, derived?: Invoice) => new ProblemError('validation_failed', { errors: errors.map(issue => problemItem(issue, locale, input, derived)) });
+/** An advisory as the API shows it (the warnings of `/v1/fatturapa/render`). */
+export function notice(issue: Issue, locale: Locale, input: unknown, derived?: Invoice): z.output<typeof invoiceWarningSchema> {
+  const at = where(issue, input, derived);
+  return {
+    code: issue.code, pointer: at.pointer, ...optional('invoice_pointer', at.invoice_pointer), ...optional('uncertainty', issue.uncertainty), message: issue.message[locale],
+    ...optional('sdi_code', issue.sdi_code), ...optional('fatturapa_path', absolute(issue.fatturapa_path)), ...optional('source_url', issue.source_url),
+  };
+}
+/** An advisory as it is kept on the invoice: its texts in both languages, its pointer resolved against the request. */
+export const storedWarning = (issue: Issue, input: unknown, derived?: Invoice) => {
+  const at = where(issue, input, derived);
+  return defined({
+    code: issue.code, pointer: at.pointer, invoice_pointer: at.invoice_pointer, message: { en: issue.message.en, it: issue.message.it },
+    params: issue.params as Record<string, unknown> | undefined, source_url: issue.source_url, sdi_code: issue.sdi_code, fatturapa_path: issue.fatturapa_path, uncertainty: issue.uncertainty,
+  }) as InvoiceRecord['warnings'][number];
+};
+const presentWarning = (warning: InvoiceRecord['warnings'][number], locale: Locale) => defined({
+  code: warning.code, pointer: warning.pointer, invoice_pointer: warning.invoice_pointer,
+  uncertainty: warning.uncertainty, message: warning.message[locale], sdi_code: warning.sdi_code, fatturapa_path: absolute(warning.fatturapa_path), source_url: warning.source_url,
+}) as z.output<typeof invoiceWarningSchema>;
+function presentDefault(entry: InvoiceRecord['defaults'][number], locale: Locale) {
+  // Rebuilt from the rule's definition, so a stored invoice carries no copy of the texts.
+  if (!Object.hasOwn(DERIVATION_RULES, entry.rule)) return undefined;
+  const full = defaultApplied(entry.rule as DerivationRuleId, entry.pointer, defined({ value: entry.value, setting: entry.setting as never, uncertainty: entry.uncertainty as never, source_url: entry.source_url }));
+  return { ...full, explanation: full.explanation[locale] };
+}
+
+/** The invoice as the API shows it. */
+export function present(record: InvoiceRecord, locale: Locale, options: { stale?: boolean; warnings?: z.output<typeof invoiceWarningSchema>[] } = {}): InvoiceResponse {
+  const { fatturapa_overrides: _overrides, ...document } = documentOf(record);
+  const canonicalArtifact = record.artifacts?.canonical;
+  return {
+    object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
+    version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
+    ...document, ...(record.numbering ? { series: record.numbering.series_code } : {}),
+    defaults_applied: record.defaults.flatMap(entry => presentDefault(entry, locale) ?? []),
+    warnings: options.warnings ?? record.warnings.map(warning => presentWarning(warning, locale)),
+    derivation_stale: options.stale ?? false,
+    artifacts: { canonical: canonicalArtifact ? { sha256: canonicalArtifact.sha256, bytes: canonicalArtifact.bytes, created: canonicalArtifact.created } : null },
+  } as unknown as InvoiceResponse;
+}
+type InvoiceResponse = z.output<typeof invoiceSchema>;
+/** A list row: what a table shows, without lines. */
+function listItem(record: InvoiceRecord) {
+  const document = documentOf(record);
+  const party = document.customer_details;
+  return {
+    object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
+    version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
+    type: document.type, document_type: document.document_type, date: document.date, series: record.numbering?.series_code ?? document.series ?? null,
+    customer: typeof document.customer === 'string' ? document.customer : null, customer_name: 'name' in party ? party.name : `${party.first_name} ${party.last_name}`,
+    totals: { document_total: document.totals.document_total, amount_payable: document.totals.amount_payable, revenue_effect: document.totals.revenue_effect },
+    client_reference_id: document.client_reference_id ?? null,
+  };
+}
+/** The snapshot-lite of an event (§4.4): never the lines. */
+export const eventObject = (record: InvoiceRecord) => listItem(record) as unknown as EventInput['object'];
+
+/** What a derivation of the scope needs besides the input: the profile of the mode, today, the transport. */
+export interface DeriveScope { readonly profile: CompanyFiscalProfile; readonly today: CivilDate; readonly adapter: AdapterId }
+/**
+ * Derives a write. `type` credit and debit notes are issued from the invoice they correct (PR-37, with the send
+ * permission): refused here.
+ */
+export function deriveInput(raw: unknown, scope: DeriveScope, customer: Party | undefined, series?: SeriesContext): DeriveResult {
+  return derive(raw, { profile: scope.profile, ...(customer ? { customer } : {}), rules: IT_RULE_PACKS, today: scope.today, adapter: scope.adapter, ...(series ? { series } : {}) });
+}
+const NOTES_LATER = { en: 'Credit and debit notes are issued from the invoice they correct (the `credit_note` and `debit_note` actions, coming in a later release).', it: 'Le note di credito e di debito si emettono dalla fattura che correggono (le azioni `credit_note` e `debit_note`, in arrivo in una prossima versione).' };
+const SERIES_UNKNOWN = { en: 'This company has no numbering series with this code. Leave `series` out to use the default series.', it: 'L’azienda non ha una serie di numerazione con questo codice. Ometti `series` per usare la serie predefinita.' };
+
+export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
+  const { storage, now, worker } = options;
+  const repository = storage.repository;
+  const api = app.withTypeProvider<ZodTypeProvider>();
+
+  const authorized = async (request: FastifyRequest, action: Action) => {
+    const access = await companyAccess(request, repository);
+    requirePermission(access.subject, action);
+    return access;
+  };
+  const read = async (scope: TenantScope, id: string) => {
+    const item = await repository.entity(scope, 'INV', id);
+    if (!item) throw new ProblemError('resource_not_found');
+    return entityOf(invoiceRecordSchema, item);
+  };
+  /** The profile of the mode, today in Europe/Rome and the transport (test: the sandbox; live: the company's adapter). */
+  const scopeOf = async (access: CompanyAccess): Promise<DeriveScope> => {
+    const profile = await repository.profile(access.scope);
+    if (!profile) throw new Error('The company has no fiscal profile in this mode');
+    return { profile: profile.profile, today: todayInRome(now()), adapter: access.mode === 'test' ? 'sandbox' : access.company.live_adapter ?? 'manual' };
+  };
+  /** The saved customer an input names (`cus_…`): undefined when it names none, or none of this scope (`customer.unresolved`). */
+  const customerOf = async (scope: TenantScope, input: unknown): Promise<Party | undefined> => {
+    const reference = isObject(input) ? input.customer : undefined;
+    if (typeof reference !== 'string') return undefined;
+    const item = await repository.entity(scope, 'CUS', reference);
+    return item ? entityOf(customerRecordSchema, item).party : undefined;
+  };
+  /** The numbering series of the scope; a draft names one by its code, or takes the default. */
+  const seriesOf = async (scope: TenantScope): Promise<Series[]> => {
+    const page = await repository.list(await storage.cursors(), { binding: { list: 'series', scope, filters: {} }, query: seriesListQuery(scope), limit: 100 });
+    return page.items.map(item => entityOf(seriesSchema, item));
+  };
+  /** Derives a write, refusing what blocks it; the result is a document the scope can finalize later. */
+  const deriveWrite = async (access: CompanyAccess, raw: unknown, locale: Locale) => {
+    const [scope, customer] = await Promise.all([scopeOf(access), customerOf(access.scope, raw)]);
+    const result = deriveInput(raw, scope, customer);
+    if (!result.invoice || result.errors.length > 0) throw invalid(result.errors, locale, raw);
+    if (result.invoice.type !== 'invoice') throw new ProblemError('validation_failed', { errors: [{ pointer: isObject(raw) && raw.type !== undefined ? '/type' : '/document_type', code: 'document_type.not_available', detail: NOTES_LATER[locale] }] });
+    const code = result.invoice.series;
+    if (code !== undefined && !(await seriesOf(access.scope)).some(series => series.code === code)) throw new ProblemError('validation_failed', { errors: [{ pointer: '/series', code: 'series_not_found', detail: SERIES_UNKNOWN[locale] }] });
+    return { result: result as DeriveResult & { invoice: Invoice }, scope, customer };
+  };
+  /** The derived parts of a record: the document, the defaults without their texts, the warnings worth keeping. */
+  const derivedParts = (result: DeriveResult & { invoice: Invoice }, raw: unknown) => ({
+    document: JSON.parse(JSON.stringify(result.invoice)) as Record<string, unknown>,
+    defaults: result.defaults_applied.map(({ pointer, rule, value, setting, uncertainty, source_url }) => defined({ pointer, rule, value, setting, uncertainty, source_url }) as InvoiceRecord['defaults'][number]),
+    warnings: result.warnings.filter(issue => !REQUEST_ONLY.has(issue.code)).map(issue => storedWarning(issue, raw, result.invoice)),
+  });
+  /** A record that cannot be stored (a derived invoice far larger than its input) is the client's `invoice_too_large`. */
+  const fits = (record: InvoiceRecord, scope: TenantScope) => {
+    const bytes = Buffer.byteLength(JSON.stringify(invoiceItem(scope, record)));
+    if (bytes > MAX_RECORD_BYTES) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'invoice_too_large', detail: `The derived invoice is too large to store (${bytes} bytes): split it into several invoices.` }] });
+  };
+
+  /** Commits a create, an update or a delete of a draft, with its guard, index moves and event (§4.4). */
+  async function commit(access: CompanyAccess, locale: Locale, before: InvoiceRecord | undefined, after: InvoiceRecord | undefined) {
+    const scope = access.scope;
+    const record = (after ?? before)!;
+    const unit = repository.unitOfWork(scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+    const version = { when: before ? when.eq('version', before.version) : when.itemAbsent, label: 'version' };
+    if (after) unit.put(invoiceItem(scope, after), version);
+    else unit.delete(keys.entity(scope, 'INV', record.id), version);
+    const { claim, others } = invoiceIndexOps(scope, before, after);
+    if (claim) unit.include(claim, 'client_reference_id');
+    if (others.length) unit.include(others, 'index');
+    const [type, action] = !before ? ['invoice.created', 'invoice.create'] as const : after ? ['invoice.updated', 'invoice.update'] as const : ['invoice.deleted', 'invoice.delete'] as const;
+    try {
+      await unit.commit({ event: { type, object: eventObject(record) }, audit: { action, target: record.id, details: { status: record.status, revision: record.revision } } });
+    } catch (error) {
+      if (error instanceof UnitOfWorkConflict && !error.labels.includes('version')) {
+        if (!error.labels.includes('client_reference_id')) throw new ProblemError('concurrent_modification');
+        throw new ProblemError('duplicate_client_reference', { errors: [{ pointer: '/client_reference_id', code: 'duplicate_client_reference', detail: locale === 'it' ? 'Un’altra fattura di questa azienda e modalità ha questo `client_reference_id`.' : 'Another invoice of this company and mode has this `client_reference_id`.' }] });
+      }
+      throw error;
+    }
+  }
+  const tagged = (reply: FastifyReply, record: InvoiceRecord, locale: Locale) => reply.header('ETag', `"${record.version}"`).header('Content-Language', locale);
+  /** `If-Match` (RFC 9110): the version read must still be the one the client edited; `*` or no header accepts any. */
+  const matches = (request: FastifyRequest, record: InvoiceRecord) => {
+    const header = request.headers['if-match'];
+    if (header === undefined) return;
+    const tags = String(header).split(',').map(tag => tag.trim().replace(/^W\//, ''));
+    if (!tags.includes('*') && !tags.includes(`"${record.version}"`)) throw new ProblemError('precondition_failed');
+  };
+  /** A draft would derive differently now (API-10a): another profile, customer, rule pack or day. */
+  const staleness = async (access: CompanyAccess, record: InvoiceRecord) => {
+    if (record.status !== 'draft') return false;
+    const document = documentOf(record);
+    const [scope, customer] = await Promise.all([scopeOf(access), customerOf(access.scope, document)]);
+    // A saved customer deleted since: the next write cannot derive it as it is.
+    if (typeof document.customer === 'string' && !customer) return true;
+    return isDerivationStale(document, { profile: scope.profile, ...(customer ? { customer } : {}), rules: IT_RULE_PACKS, today: scope.today, adapter: scope.adapter });
+  };
+  // Invoice writes take the raw body (derive() validates it); the request schema documents the canonical input.
+  const rawBody = { validatorCompiler: (route: { schema: unknown; httpPart?: string }) => (route.httpPart === 'body' ? (data: unknown) => (isObject(data) ? { value: data } : { error: new Error('The body is a JSON object') }) : validatorCompiler(route as never)) };
+
+  api.post('/invoices', {
+    ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
+    schema: {
+      operationId: 'createInvoice', summary: 'Create a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Crea una bozza di fattura' } },
+      description: 'Creates a draft in the mode of the credential, derived with the company\'s fiscal profile of that mode (regime defaults, stamp duty, social security, wording: `defaults_applied` says which). Nothing is numbered until `finalize`. The body is the canonical input or an `Invoice` sent back. A derivation error is `422 validation_failed`, each item at the request member; a `client_reference_id` another invoice of the mode holds is `409 duplicate_client_reference`. Credit and debit notes come from the invoice they correct, in a later release. Owners, admins, members and approvers, or keys with `invoices:write`.',
+      security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 201: ['Location', 'ETag'] }, headers, body: invoiceRequestSchema,
+      response: { 201: json('The draft, with its warnings.', invoiceSchema), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await authorized(request, 'drafts.write');
+    const locale = request.locale!;
+    const raw = writable(request.body);
+    const { result } = await deriveWrite(access, raw, locale);
+    const stamp = now();
+    const record = invoiceRecordSchema.parse({
+      object: 'invoice', id: `inv_${ulid(stamp.getTime())}`, livemode: access.mode === 'live', status: 'draft', ...derivedParts(result, raw),
+      version: 1, revision: 1, created_by: access.actor, created: stamp.toISOString(), updated: stamp.toISOString(),
+    });
+    fits(record, access.scope);
+    await commit(access, locale, undefined, record);
+    tagged(reply, record, locale).header('Location', `/v1/invoices/${record.id}`);
+    return reply.code(201).send(present(record, locale, { warnings: result.warnings.map(issue => notice(issue, locale, raw, result.invoice)) }));
+  });
+
+  api.get('/invoices', {
+    schema: {
+      operationId: 'listInvoices', summary: 'List invoices', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Elenca le fatture' } },
+      description: 'The invoices of the mode, by date and number, newest first, without their lines. `customer` lists a saved customer\'s; `client_reference_id` finds the one invoice that has it. Lists are eventually consistent: an invoice written a moment ago may show its previous state for a second. A filtered page may hold fewer than `limit` invoices.',
+      security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-default-sort': 'date desc, number desc', 'x-openfatture-response-headers': { 200: ['Link'] }, headers,
+      querystring: listQuerySchema.extend({
+        status: z.enum(INVOICE_STATUSES).optional(), type: z.enum(invoiceTypes).optional(),
+        series: z.string().max(10).optional().describe('A numbering series code, such as `FV`.'),
+        date_from: civilDateSchema.optional().describe('The earliest document date, included.'), date_to: civilDateSchema.optional().describe('The latest document date, included.'),
+        customer: z.string().max(40).optional().describe('A saved customer\'s ID (`cus_…`).'),
+        client_reference_id: z.string().max(200).optional().describe('Your own ID: the list holds the invoice that has it, or nothing. Not with `cursor` or `customer`.'),
+      }),
+      response: { 200: json('A page of invoices.', invoiceListSchema), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await authorized(request, 'invoices.read');
+    const { limit, cursor, status, type, series, date_from, date_to, customer, client_reference_id } = request.query;
+    const scope = access.scope;
+    const defaultCode = series === undefined ? undefined : (await seriesOf(scope)).find(entry => entry.default)?.code;
+    const wanted = (record: InvoiceRecord) => {
+      const document = documentOf(record);
+      return (status === undefined || record.status === status) && (type === undefined || document.type === type)
+        && (series === undefined || (record.numbering?.series_code ?? document.series ?? defaultCode) === series)
+        && (date_from === undefined || document.date >= date_from) && (date_to === undefined || document.date <= date_to);
+    };
+    const filters = { status, type, series, date_from, date_to, customer };
+    if (client_reference_id !== undefined) {
+      if (cursor !== undefined || customer !== undefined) throw new ProblemError('invalid_request', { errors: [{ parameter: 'client_reference_id', code: 'exclusive', detail: request.locale === 'it' ? 'Non insieme a `cursor` o `customer`.' : 'Not with `cursor` or `customer`.' }] });
+      const guard = await repository.read(scope, invoiceReferenceKey(scope, client_reference_id));
+      const item = typeof guard?.owner === 'string' ? await repository.entity(scope, 'INV', guard.owner) : undefined;
+      const record = item && entityOf(invoiceRecordSchema, item);
+      return { object: 'list' as const, data: record && wanted(record) ? [listItem(record)] : [], has_more: false, next_cursor: null };
+    }
+    let records: InvoiceRecord[];
+    let page: { has_more: boolean; next_cursor: string | null };
+    if (customer !== undefined) {
+      // AP3: the customer's index entries, then each invoice (strongly consistent); the other filters after the read.
+      const entries = await repository.list(await storage.cursors(), { binding: { list: 'customer_invoices', scope, filters }, query: customerInvoicesQuery(scope, customer), limit, ...(cursor !== undefined ? { cursor } : {}) });
+      const items = await Promise.all(entries.items.map(entry => repository.entity(scope, 'INV', String(entry.invoice))));
+      records = items.flatMap(item => (item ? [entityOf(invoiceRecordSchema, item)] : [])).filter(wanted);
+      page = entries;
+    } else {
+      const found = await repository.list(await storage.cursors(), {
+        binding: { list: 'invoices', scope, filters }, query: invoiceListQuery(scope, { ...defined({ from: date_from, to: date_to }) }), limit, ...(cursor !== undefined ? { cursor } : {}),
+        keep: item => wanted(entityOf(invoiceRecordSchema, item)),
+      });
+      records = found.items.map(item => entityOf(invoiceRecordSchema, item));
+      page = found;
+    }
+    if (page.next_cursor) {
+      const query = defined({ limit: String(limit), cursor: page.next_cursor, status, type, series, date_from, date_to, customer }) as Record<string, string>;
+      reply.header('Link', `</v1/invoices?${new URLSearchParams(query)}>; rel="next"`);
+    }
+    return { object: 'list' as const, data: records.map(listItem), has_more: page.has_more, next_cursor: page.next_cursor };
+  });
+
+  api.get('/invoices/:id', {
+    schema: {
+      operationId: 'retrieveInvoice', summary: 'Retrieve an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Recupera una fattura' } },
+      description: 'An invoice of the mode of the credential; another mode\'s or company\'s is not found. A draft says whether it would derive differently now (`derivation_stale`); the `ETag` is its version, for `If-Match`.',
+      security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers, params: idParams,
+      response: { 200: json('The invoice.', invoiceSchema), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await authorized(request, 'invoices.read');
+    const record = await read(access.scope, request.params.id);
+    tagged(reply, record, request.locale!);
+    return present(record, request.locale!, { stale: await staleness(access, record) });
+  });
+
+  api.patch('/invoices/:id', {
+    ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
+    schema: {
+      operationId: 'updateInvoice', summary: 'Update a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Modifica una bozza di fattura' } },
+      description: 'Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A patch that changes nothing derived answers the draft as it is.',
+      security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-merge-patch': true, 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams, body: invoicePatchSchema,
+      response: { 200: json('The draft, with its warnings.', invoiceSchema), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await authorized(request, 'drafts.write');
+    const locale = request.locale!;
+    const patch = writable(request.body);
+    return withRetries(async () => {
+      const current = await read(access.scope, request.params.id);
+      matches(request, current);
+      if (current.status !== 'draft') throw new ProblemError('invoice_not_draft');
+      const merged = mergePatch(invoiceToInput(documentOf(current)), patch);
+      const { result } = await deriveWrite(access, merged, locale);
+      const warnings = result.warnings.map(issue => notice(issue, locale, merged, result.invoice));
+      const parts = derivedParts(result, merged);
+      tagged(reply, current, locale);
+      if (canonical(parts.document) === canonical(current.document)) return present(current, locale, { warnings });
+      const record = invoiceRecordSchema.parse({ ...current, ...parts, updated: now().toISOString(), version: current.version + 1 });
+      fits(record, access.scope);
+      await commit(access, locale, current, record);
+      tagged(reply, record, locale);
+      return present(record, locale, { warnings });
+    });
+  });
+
+  api.delete('/invoices/:id', {
+    schema: {
+      operationId: 'deleteInvoice', summary: 'Delete a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Elimina una bozza di fattura' } },
+      description: 'Deletes a draft and releases its `client_reference_id`. A finalized or voided invoice is `409 invoice_not_draft`; a reopened draft keeps its number, so it is `409 invoice_number_held` (finalize it again, then send it or void it). Members delete their own drafts only.',
+      security, 'x-openfatture-scopes': ['invoices:write'], headers: ifMatchHeaders, params: idParams,
+      response: { 200: json('The deleted draft.', deletedSchema), ...problemResponses },
+    },
+  }, async request => {
+    const access = await companyAccess(request, repository);
+    return withRetries(async () => {
+      const current = await read(access.scope, request.params.id);
+      const by = current.created_by;
+      const own = access.principal.type === 'session' && by.type === 'user' && by.subject === access.principal.subject;
+      requirePermission(access.subject, 'drafts.delete', { own });
+      matches(request, current);
+      if (current.status !== 'draft') throw new ProblemError('invoice_not_draft');
+      if (current.numbering) throw new ProblemError('invoice_number_held');
+      await commit(access, request.locale!, current, undefined);
+      return { object: 'invoice', id: current.id, livemode: current.livemode, deleted: true as const };
+    });
+  });
+
+  api.post('/invoices/preview', {
+    ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
+    schema: {
+      operationId: 'previewInvoice', summary: 'Preview an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Anteprima di una fattura' } },
+      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read`.',
+      security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: previewRequestSchema,
+      response: { 200: json('The derived invoice.', invoicePreviewSchema), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await authorized(request, 'invoices.read');
+    const locale = request.locale!;
+    const { target_total: target, ...raw } = request.body as Record<string, unknown>;
+    const [scope, customer] = await Promise.all([scopeOf(access), customerOf(access.scope, raw)]);
+    let result: DeriveResult;
+    let solved: { target: string; unit_price: string } | undefined;
+    if (target !== undefined) {
+      const context = { profile: scope.profile, ...(customer ? { customer } : {}), rules: IT_RULE_PACKS, today: scope.today, adapter: scope.adapter };
+      const outcome = solveTargetTotal(raw, context, target);
+      if (!outcome.ok) {
+        const nearest = (outcome.error.params?.nearest as Array<{ unit_price: string; document_total?: string }> | undefined)?.map(entry => `${entry.unit_price} → ${entry.document_total ?? '-'}`).join('; ');
+        const item = problemItem(outcome.error, locale, raw);
+        throw new ProblemError('validation_failed', { errors: [{ ...item, ...(nearest ? { detail: `${item.detail} (${nearest})` } : {}) }, ...(outcome.result?.errors.slice(outcome.result.errors[0] === outcome.error ? 1 : 0).map(issue => problemItem(issue, locale, raw)) ?? [])] });
+      }
+      result = outcome.result;
+      solved = { target: String(target), unit_price: outcome.unit_price };
+    } else result = deriveInput(raw, scope, customer);
+    if (!result.invoice || result.errors.length > 0) throw invalid(result.errors, locale, raw);
+    reply.header('Content-Language', locale);
+    const { fatturapa_overrides: _overrides, ...document } = result.invoice;
+    return {
+      object: 'invoice_preview' as const, livemode: access.mode === 'live', ...document,
+      defaults_applied: result.defaults_applied.map(entry => ({ ...entry, explanation: entry.explanation[locale] })),
+      warnings: result.warnings.map(issue => notice(issue, locale, raw, result.invoice)), ...(solved ? { target_total: solved } : {}),
+    } as unknown as z.output<typeof invoicePreviewSchema>;
+  });
+
+  api.post('/invoices/validate', {
+    ...rawBody, bodyLimit: INVOICE_BODY_LIMIT, config: { rateLimit: { ...FATTURAPA_RATE_LIMIT, keyGenerator: (request: FastifyRequest) => credentialKey(request) } },
+    schema: {
+      operationId: 'validateInvoice', summary: 'Validate an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Valida una fattura' } },
+      description: 'Derives an invoice with the company\'s profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read`.',
+      security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: invoiceRequestSchema,
+      response: { 200: json('The validation result.', invoiceValidationSchema), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await authorized(request, 'invoices.read');
+    const locale = request.locale!;
+    const raw: unknown = request.body;
+    const [scope, customer] = await Promise.all([scopeOf(access), customerOf(access.scope, raw)]);
+    const result = deriveInput(raw, scope, customer);
+    reply.header('Content-Language', locale);
+    const livemode = access.mode === 'live';
+    const warnings = result.warnings.map(issue => notice(issue, locale, raw, result.invoice));
+    if (!result.invoice || result.errors.length > 0) return { object: 'invoice_validation' as const, livemode, valid: false, errors: result.errors.map(issue => problemItem(issue, locale, raw, result.invoice)), warnings };
+    const check = await renderCheck(worker, { invoice: result.invoice, profile: scope.profile, number: '1', mode: access.mode, adapter: scope.adapter, locale, now });
+    const errors = [...check.errors, ...check.issues].map(issue => problemItem(issue, locale, raw, result.invoice));
+    return {
+      object: 'invoice_validation' as const, livemode, valid: check.valid, errors, warnings: [...warnings, ...check.warnings.map(issue => notice(issue, locale, raw, result.invoice))],
+      ...(check.xml !== undefined && access.mode === 'test' ? { xml: check.xml } : {}), xsd_version: check.selection.latest.xsd_version, rule_set: check.selection.latest.rule_set.id,
+    };
+  });
+}
+
+
+/**
+ * Renders a derived invoice with `number` in the fatturapa worker (no data access, SEC-12) and validates the file
+ * against every schema in force from today to the end of the transport's allowance (ARCH-10). `errors` are the
+ * renderer's (nothing was rendered), `issues` the file's failed checks.
+ */
+export async function renderCheck(worker: FatturapaWorker | undefined, input: { invoice: Invoice; profile: CompanyFiscalProfile; number: string; mode: 'test' | 'live'; adapter: AdapterId; locale: Locale; now: () => Date }) {
+  // Sent today: the file must pass every schema in force from today to the end of the transport's allowance.
+  const selection = schemaSelection(undefined, input.adapter, 'FPR12', input.now, input.locale);
+  const response = await callWorker(worker, { op: 'render_check', invoice: input.invoice, issuer: input.profile, number: input.number, mode: input.mode, schemas: [...selection.schemas], reception_date: selection.reception_date });
+  if (response.op !== 'render_check' || (!response.ok && response.error !== 'render_failed')) throw new Error(`fatturapa worker answered ${response.op}`);
+  if (!response.ok) return { valid: false, selection, errors: response.errors as readonly Issue[], issues: [] as Issue[], warnings: response.warnings as readonly Issue[], xml: undefined };
+  const issues: Issue[] = response.report.issues.map(issue => ({ ...issue, message: { en: [issue.message.en, issue.detail?.en].filter(Boolean).join(' '), it: [issue.message.it, issue.detail?.it].filter(Boolean).join(' ') } }));
+  return { valid: response.report.valid, selection, errors: [] as Issue[], issues, warnings: response.warnings as readonly Issue[], xml: response.xml };
+}

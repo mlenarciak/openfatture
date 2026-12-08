@@ -26,6 +26,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
       { name: 'Companies', description: 'Accounts, companies and their fiscal profiles (one per mode: live is authoritative, test is a copy). Company-scoped routes need `OpenFatture-Company` and, for sessions, `OpenFatture-Mode`.' },
       { name: 'Customers', description: 'The customers of a company, per mode: the party types of FatturaPA (Italian business, entity, private person, foreign business or person, public administration), a unique `client_reference_id`, and a name-ordered list. Company-scoped.' },
       { name: 'Products', description: 'A catalogue of line defaults (name, unit price, unit, VAT), per mode. A convenience: invoices copy what they take. Company-scoped.' },
+      { name: 'Invoices', description: 'Invoices of a company, per mode: drafts derived with the company\'s fiscal profile, `validate` and `preview`, and the lifecycle (finalize, reopen, void) with the XML artifact. Company-scoped.' },
       { name: 'Lookups', description: 'Advisory checks against public registries: the EU VIES VAT check. Any credential; no company is needed.' },
       { name: 'Meta', description: 'Reference data: code lists and fiscal rule packs. No credential is needed.' },
       { name: 'FatturaPA', description: 'Stateless FatturaPA tools: validate a file, render an invoice. Any API key or session, no company needed; nothing is stored.' },
@@ -92,6 +93,7 @@ export function finishDocument(document: Record<string, any>) {
     OpenFattureCsrf: { name: 'OpenFatture-CSRF', in: 'header', required: true, description: 'Required on the session routes: a header a cross-site form cannot send. Without it, or from another origin than the web app\'s, the answer is `403 csrf_check_failed`.', schema: { type: 'string', enum: ['1'] } },
     OpenFattureCompany: { name: 'OpenFatture-Company', in: 'header', required: false, description: 'The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.', schema: { type: 'string', pattern: '^cmp_[0-9A-HJKMNP-TV-Z]{26}$' } },
     IdempotencyKey: { name: 'Idempotency-Key', in: 'header', required: false, description: 'Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when.', schema: { type: 'string', minLength: 1, maxLength: 255 } },
+    IfMatch: { name: 'If-Match', in: 'header', required: false, description: 'The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version.', schema: { type: 'string', examples: ['"3"'] } },
     OpenFattureMode: { name: 'OpenFatture-Mode', in: 'header', required: false, description: '`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company\'s home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`).', schema: { type: 'string', enum: ['test', 'live'] } },
   };
   document.components.headers = {
@@ -103,11 +105,12 @@ export function finishDocument(document: Record<string, any>) {
     Location: { description: 'The URL of the resource created (or replayed).', schema: { type: 'string' } },
     IdempotentReplayed: { description: '`true` when the response replays an earlier request with the same `Idempotency-Key`.', schema: { type: 'string', enum: ['true'] } },
     Link: { description: 'The next page, as `<…>; rel="next"` (RFC 8288); absent on the last page.', schema: { type: 'string' } },
+    ETag: { description: 'The version of the resource (`"<version>"`), for `If-Match`.', schema: { type: 'string' } },
   };
   const operations = Object.values<Record<string, Operation>>(document.paths ?? {}).flatMap(item => Object.values(item));
   for (const operation of operations) {
     // Fastify lower-cases header names; the shared OpenFatture-* headers are documented once, with their canonical spelling.
-    const canonical: Record<string, string> = { 'openfatture-csrf': 'OpenFattureCsrf', 'openfatture-company': 'OpenFattureCompany', 'openfatture-mode': 'OpenFattureMode', 'idempotency-key': 'IdempotencyKey' };
+    const canonical: Record<string, string> = { 'openfatture-csrf': 'OpenFattureCsrf', 'openfatture-company': 'OpenFattureCompany', 'openfatture-mode': 'OpenFattureMode', 'idempotency-key': 'IdempotencyKey', 'if-match': 'IfMatch' };
     const shared = (operation.parameters ?? []).map(parameter => {
       const { in: where, name } = parameter as { in?: string; name?: string };
       return where === 'header' && name && canonical[name] ? { $ref: `#/components/parameters/${canonical[name]}` } : parameter;

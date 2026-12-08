@@ -1,0 +1,157 @@
+/**
+ * The `/v1` invoice contract (plan §2.2, §3.3 `Invoice`; API-02, API-03, API-10a): the request (the canonical input,
+ * or an `Invoice` sent back), the representation, the list rows, the preview and the validation. The examples are
+ * derived at load from a synthetic draft with the domain engine, so they are always what the API answers.
+ */
+import { z } from 'zod';
+import {
+  createPresetProfile, createSyntheticIdentifiers, derive, invoiceDocumentTypes, invoiceInputSchema, invoiceTypes, IT_RULE_PACKS, partySchema,
+  type Invoice,
+} from '@openfatture/domain';
+import { INVOICE_ID, INVOICE_STATUSES } from '../repo/index.js';
+
+const timestamp = z.iso.datetime();
+const decimal = (what: string) => z.string().describe(`${what}: a decimal string.`);
+const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** An advisory, shaped like the warnings of `/v1/fatturapa/render`: `code`, `pointer`, localised `message`, the FatturaPA path. */
+export const invoiceWarningSchema = z.object({
+  code: z.string().describe('The rule (`numbering.date_order`, `fiscal.uncertain_default`, `line.derived_stripped`, …).'),
+  pointer: z.string().describe('JSON Pointer of the request member the warning is about; empty when no member gives the element.'),
+  invoice_pointer: z.string().optional().describe('For an element of the derived invoice that no request member gives (a summary, a derived line), its JSON Pointer in the invoice.'),
+  uncertainty: z.string().regex(/^U-\d{2}$/).optional().describe('The item of the uncertainty register (plan §3.9) to confirm with the commercialista.'),
+  message: z.string().describe('The advisory, in the language of `Accept-Language`.'),
+  sdi_code: z.string().optional(), fatturapa_path: z.string().optional(), source_url: z.url().optional(),
+}).meta({ id: 'InvoiceWarning', description: 'An advisory of the derivation, the renderer or the numbering: never blocking.' });
+type Warning = z.output<typeof invoiceWarningSchema>;
+
+export const defaultAppliedSchema = z.object({
+  pointer: z.string().describe('JSON Pointer into the invoice of the value the rule set.'),
+  rule: z.string().describe('The rule (`regime.rf19.vat_not_applicable`, `stamp_duty.recharge_line`, …).'),
+  explanation: z.string().describe('Why, in the language of `Accept-Language`.'),
+  source_url: z.url(), confidence: z.enum(['V', 'S', 'U', 'P']).describe('Verified, secondary source, uncertain or proposed (plan §3.10).'),
+  value: z.unknown().optional(), uncertainty: z.string().regex(/^U-\d{2}$/).optional(),
+  setting: z.object({ value: z.unknown(), is_default: z.boolean(), verified_by_accountant: z.boolean() }).optional().describe('For a [U] choice: the value in effect, whether it is OpenFatture\'s default, and whether the commercialista verified it.'),
+}).meta({ id: 'InvoiceDefaultApplied', description: 'A value the derivation set from the regime, the profile or the rule pack (plan §3.4 \"Explainability\").' });
+
+const lineVat = z.object({ rate: decimal('AliquotaIVA'), nature: z.string().optional(), legal_reference: z.string().optional() });
+const lineSchema = z.object({
+  number: z.int().positive().describe('NumeroLinea.'), description: z.string(), quantity: decimal('Quantita').optional(), unit: z.string().optional(),
+  unit_price: decimal('PrezzoUnitario'), discounts: z.array(z.object({ percent: z.string().optional(), amount: z.string().optional() })).optional(),
+  vat: lineVat, vat_source: z.enum(['input', 'default', 'regime']).describe('Where `vat` came from; send it back so a defaulted VAT stays defaulted.'),
+  kind: z.string().describe('`standard`, an expense reimbursement, or a derived kind (`stamp_duty_recharge`, `social_security_recharge`).'),
+  traceable_payment: z.boolean().optional(), period: z.object({ from: civilDate, to: civilDate }).optional(), activity_ateco: z.string().optional(), item_code: z.string().optional(),
+  amount: decimal('PrezzoTotale'), derived: z.boolean().describe('Added by the derivation (the stamp-duty recharge): stripped from every write, with a warning (API-02).'),
+  derived_by: z.enum(['stamp_duty', 'social_security']).optional(), counts_as_revenue: z.boolean(), withholding: z.boolean().describe('DettaglioLinee/Ritenuta = SI.'),
+}).meta({ id: 'InvoiceLine', description: 'A line of the derived invoice (DettaglioLinee).' });
+const invoicePartySchema = partySchema.meta({ id: 'InvoiceParty', description: 'The customer as the invoice names it: a business, a public administration, a private person or a foreign party.' });
+/** The derived invoice (plan §3.3), as `derive()` returns it. */
+export const invoiceDocumentShape = {
+  type: z.enum(invoiceTypes), document_type: z.enum(invoiceDocumentTypes),
+  date: civilDate.describe('Data, Europe/Rome.'),
+  date_source: z.enum(['input', 'today']).describe('`today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it.'),
+  series: z.string().optional().describe('The numbering series code; absent: the company\'s default series.'),
+  customer: z.union([z.string(), invoicePartySchema]).describe('As sent: a saved customer\'s ID, or the inline party.'),
+  customer_details: invoicePartySchema.describe('The frozen snapshot of the customer the invoice was derived for.'),
+  customer_tax_ids: z.object({ vat: z.object({ country: z.string(), id: z.string().regex(/^[A-Za-z0-9]{1,28}$/).describe('IdCodice.') }).optional(), tax_code: z.string().optional() }),
+  tax_regime: z.enum(['RF19', 'RF01']),
+  lines: z.array(lineSchema),
+  social_security: z.array(z.object({ type: z.string(), rate: z.string(), base: z.string(), amount: z.string(), vat: lineVat, withholding: z.boolean(), encoding: z.enum(['cassa_block', 'line']) })),
+  withholding_taxes: z.array(z.object({ type: z.string(), rate: z.string(), base: z.string(), amount: z.string(), causale: z.string() })),
+  stamp_duty: z.object({ applies: z.boolean(), virtual: z.boolean(), amount: z.string(), threshold: z.string(), trigger_base: z.string(), charged_to_customer: z.boolean(), included_in_total: z.boolean() }),
+  notes: z.array(z.object({ text: z.string(), derived: z.boolean(), derived_by: z.string().optional(), causale: z.array(z.string()) })).describe('The derived wording first (stripped from every write), then your notes; each with its Causale elements.'),
+  vat_summary: z.array(z.object({ rate: z.string(), nature: z.string().optional(), esigibilita: z.enum(['I', 'D', 'S']).optional(), taxable_amount: z.string(), vat_amount: z.string(), legal_reference: z.string().optional() })),
+  totals: z.object({
+    lines: z.string(), social_security: z.string(), stamp_duty_recharge: z.string(), taxable: z.string(), vat: z.string(), document_total: decimal('ImportoTotaleDocumento'),
+    withholding: z.string(), amount_payable: decimal('ImportoPagamento'), revenue_effect: decimal('The signed effect on revenue: + for an invoice or a debit note, − for a credit note (API-03)'),
+  }),
+  payment: z.object({ terms: z.string().optional(), method: z.string().optional(), due_date: civilDate.optional(), iban: z.string().optional(), amount: z.string() }).optional(),
+  delivery: z.object({ recipient_code: z.string(), pec: z.string().optional(), channel: z.enum(['recipient_code', 'pec', 'none', 'foreign', 'pa_office']), courtesy_copy: z.boolean() }),
+  sdi_blocked: z.boolean(), document_channel: z.enum(['sdi', 'paper_health']),
+  issuer_rea: z.record(z.string(), z.unknown()).optional(),
+  overrides: z.object({ stamp_duty: z.object({ charge_customer: z.boolean().optional() }).optional(), social_security: z.object({ recharge: z.boolean().optional() }).optional(), withholding: z.array(z.object({ type: z.string(), rate: z.string(), causale: z.string() })).optional() }),
+  related_document: z.object({ number: z.string(), date: civilDate, sdi_id: z.string().optional() }).optional(),
+  references: z.record(z.string(), z.unknown()).optional(), altri_dati_gestionali: z.array(z.record(z.string(), z.unknown())).optional(),
+  client_reference_id: z.string().optional(), metadata: z.record(z.string(), z.string()).optional(),
+  rules_version: z.string().describe('The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`).'),
+  derivation_fingerprint: z.string().describe('What the derivation depended on: a change of profile, customer or rule pack makes a draft `derivation_stale`.'),
+};
+const explained = { defaults_applied: z.array(defaultAppliedSchema), warnings: z.array(invoiceWarningSchema) };
+
+// Examples: a synthetic forfettario's draft, derived with the engine itself.
+const IDS = createSyntheticIdentifiers(3131);
+const EXAMPLE_CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: IDS.partitaIva(), address: { street: 'Via degli Esempi', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } } as const;
+export const EXAMPLE_INPUT = { customer: EXAMPLE_CUSTOMER, lines: [{ description: 'Consulenza di dicembre', unit_price: '1000.00' }], payment: { method: 'MP05', due_date: '2026-12-31' } };
+const derived = derive(EXAMPLE_INPUT, { profile: createPresetProfile('forfettario_professional'), rules: IT_RULE_PACKS, today: '2026-12-07' });
+const EXAMPLE_DOCUMENT = derived.invoice as Invoice;
+const EXAMPLE_WARNINGS: Warning[] = [];
+const EXAMPLE_DEFAULTS = derived.defaults_applied.slice(0, 2).map(entry => ({ ...entry, explanation: entry.explanation.en }));
+const META = { object: 'invoice', id: 'inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false } as const;
+const STAMPS = { version: 1, revision: 1, created: '2026-12-07T09:00:00.000Z', updated: '2026-12-07T09:00:00.000Z' };
+
+const lifecycle = {
+  object: z.literal('invoice'), id: z.string().regex(INVOICE_ID).describe('The invoice ID (`inv_…`).'), livemode: z.boolean(),
+  status: z.enum(INVOICE_STATUSES).describe('`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones).'),
+  number: z.string().nullable().describe('Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized.'),
+  version: z.int().min(1).describe('Increases with every change: the `ETag`, for `If-Match`.'),
+  revision: z.int().min(1).describe('Increases when a finalized invoice is reopened (FISC-09).'),
+  created: timestamp, updated: timestamp,
+  finalized_at: timestamp.nullable().describe('When it was last finalized; null on a draft never finalized.'),
+};
+export const invoiceSchema = z.object({
+  ...lifecycle, ...invoiceDocumentShape, ...explained,
+  derivation_stale: z.boolean().describe('A draft that would derive differently now (another profile, customer, rule pack or day): the next write or finalize derives it again (API-10a). Always false once finalized.'),
+  artifacts: z.object({ canonical: z.object({ sha256: z.string(), bytes: z.int(), created: timestamp }).nullable().describe('The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`.') }),
+}).meta({
+  id: 'Invoice', description: 'An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories.',
+  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
+});
+
+export const invoiceListItemSchema = z.object({
+  ...lifecycle,
+  type: z.enum(invoiceTypes), document_type: z.enum(invoiceDocumentTypes), date: civilDate, series: z.string().nullable(),
+  customer: z.string().nullable().describe('The saved customer\'s ID; null for an inline party.'), customer_name: z.string().describe('The customer\'s name, or first and last name.'),
+  totals: z.object({ document_total: z.string(), amount_payable: z.string(), revenue_effect: z.string() }),
+  client_reference_id: z.string().nullable(),
+}).meta({ id: 'InvoiceListItem', description: 'An invoice in a list: what a table shows, without lines. `GET /v1/invoices/{id}` has the rest.' });
+const LIST_ITEM_EXAMPLE = {
+  ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, type: 'invoice', document_type: 'TD01', date: '2026-12-07', series: null, customer: null, customer_name: EXAMPLE_CUSTOMER.name,
+  totals: { document_total: EXAMPLE_DOCUMENT.totals.document_total, amount_payable: EXAMPLE_DOCUMENT.totals.amount_payable, revenue_effect: EXAMPLE_DOCUMENT.totals.revenue_effect }, client_reference_id: null,
+};
+export const invoiceListSchema = z.object({ object: z.literal('list'), data: z.array(invoiceListItemSchema), has_more: z.boolean(), next_cursor: z.string().nullable().describe('The cursor of the next page; null on the last page.') })
+  .meta({ id: 'InvoiceList', description: 'One page of invoices, by date and number, newest first.', examples: [{ object: 'list', data: [LIST_ITEM_EXAMPLE], has_more: false, next_cursor: null }] });
+
+/**
+ * The request as documented: the canonical input (`invoiceInputSchema`, without `fatturapa_overrides`, which are
+ * refused until they are typed, SEC-03). At run time the handler hands the raw body to `derive()`, which also accepts
+ * an `Invoice` sent back (PR-09): its output-only members are dropped, and its derived lines with a warning.
+ */
+const { fatturapa_overrides: _overrides, ...requestShape } = invoiceInputSchema.shape;
+const REQUEST_TEXT = 'An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.';
+export const invoiceRequestSchema = z.strictObject(requestShape).meta({ id: 'InvoiceCreateRequest', description: REQUEST_TEXT, examples: [EXAMPLE_INPUT] });
+export const invoicePatchSchema = z.record(z.string(), z.unknown()).meta({
+  id: 'InvoicePatchRequest',
+  description: 'A JSON Merge Patch (RFC 7396) of the draft\'s canonical input: members replace, `null` removes, arrays (`lines`, `notes`) are replaced whole. The full `Invoice` sent back works too: its read-only and output-only members are ignored and its derived lines dropped, so a round trip never duplicates the stamp-duty line.',
+  examples: [{ lines: [{ description: 'Consulenza di dicembre', unit_price: '1200.00' }] }, { date: null }],
+});
+export const previewRequestSchema = z.strictObject({ ...requestShape, target_total: z.string().optional().describe('Solves the unit price of a single-line invoice so that ImportoTotaleDocumento equals this amount (\"Calcola dal totale\").') })
+  .meta({ id: 'InvoicePreviewRequest', description: `${REQUEST_TEXT} Nothing is stored.`, examples: [{ ...EXAMPLE_INPUT, target_total: '1000.00' }] });
+
+export const invoicePreviewSchema = z.object({
+  object: z.literal('invoice_preview'), livemode: z.boolean(), ...invoiceDocumentShape, ...explained,
+  target_total: z.object({ target: z.string(), unit_price: z.string().describe('The unit price of the line that gives the target total.') }).optional(),
+}).meta({ id: 'InvoicePreview', description: 'The invoice derived as it would be stored, with the company\'s profile. Nothing is stored or numbered.', examples: [{ object: 'invoice_preview', livemode: false, ...EXAMPLE_DOCUMENT, ...{ defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS } }] });
+
+/** A problem item, as `errors[]` of `422 validation_failed`. */
+const errorItem = z.object({
+  pointer: z.string(), invoice_pointer: z.string().optional(), code: z.string(), detail: z.string(),
+  sdi_code: z.string().optional(), fatturapa_path: z.string().optional(), source_url: z.url().optional(),
+});
+export const invoiceValidationSchema = z.object({
+  object: z.literal('invoice_validation'), livemode: z.boolean(),
+  valid: z.boolean().describe('True when the invoice derives without errors and its FatturaPA file passes every schema and SdI check that needs no registry.'),
+  errors: z.array(errorItem).describe('What blocks it: the derivation\'s and the renderer\'s errors, then the file\'s failed checks (with `sdi_code`).'),
+  warnings: z.array(invoiceWarningSchema),
+  xml: z.string().optional().describe('In test mode only: the FatturaPA test file (its first Causale is the test marker, its Numero a placeholder).'),
+  xsd_version: z.string().optional(), rule_set: z.string().optional(),
+}).meta({ id: 'InvoiceValidation', description: 'Whether an invoice would finalize: derived, rendered and validated like `finalize`, with a placeholder number. Nothing is stored.', examples: [{ object: 'invoice_validation', livemode: false, valid: true, errors: [], warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4' }] });

@@ -3,6 +3,7 @@ import type { InjectOptions } from 'fastify';
 import { COMPANY_ROLES, type AccountRole, type CompanyRole, type Mode } from '../src/repo/index.js';
 import { ACTIONS, authorize, requireLiveActivated, type Action, type AuthzContext, type AuthzSubject } from '../src/v1/authz.js';
 import { createSyntheticIdentifiers } from '@openfatture/domain';
+import { handle } from '@openfatture/fatturapa-worker/handler';
 import { harness, pathF } from './support/companies.js';
 
 // The authorization matrix of plan §5.2, written out here as the oracle, independently of src/v1/authz.ts. Every
@@ -127,10 +128,12 @@ describe('the §5.2 matrix (authz.ts)', () => {
 // gets a fresh object (`seed`, created by the owner in that mode) for each call, so a DELETE never meets a 404.
 const CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: createSyntheticIdentifiers(2828).partitaIva(), address: { street: 'Via degli Esempi', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } };
 const PRODUCT = { name: 'Consulenza', unit_price: '60.00' };
-type Context = { company: { id: string; account: string }; headers: (mode: Mode) => Record<string, string>; seed: (path: '/v1/customers' | '/v1/products', mode: Mode) => Promise<string> };
+const INVOICE = { customer: CUSTOMER, lines: [{ description: 'Consulenza', unit_price: '100.00' }] };
+const SEEDS = { '/v1/customers': CUSTOMER, '/v1/products': PRODUCT, '/v1/invoices': INVOICE } as const;
+type Context = { company: { id: string; account: string }; headers: (mode: Mode) => Record<string, string>; seed: (path: keyof typeof SEEDS, mode: Mode) => Promise<string> };
 type Route = { mode: Mode; ok: number; request: (context: Context) => InjectOptions | Promise<InjectOptions> };
 /** GET, PATCH and DELETE of one object of `path`, as routes of its read and write actions. */
-const byId = (path: '/v1/customers' | '/v1/products', patch: object): { read: Route; write: Route[] } => ({
+const byId = (path: keyof typeof SEEDS, patch: object): { read: Route; write: Route[] } => ({
   read: { mode: 'test', ok: 200, request: async ({ headers, seed }) => ({ url: `${path}/${await seed(path, 'test')}`, headers: headers('test') }) },
   write: [
     { mode: 'live', ok: 200, request: async ({ headers, seed }) => ({ method: 'PATCH', url: `${path}/${await seed(path, 'live')}`, headers: headers('live'), payload: patch }) },
@@ -139,6 +142,7 @@ const byId = (path: '/v1/customers' | '/v1/products', patch: object): { read: Ro
 });
 const customerById = byId('/v1/customers', { name: 'Rinominato S.r.l.' });
 const productById = byId('/v1/products', { unit_price: '70.00' });
+const invoiceById = byId('/v1/invoices', { notes: ['Grazie'] });
 const ROUTES: Partial<Record<Action, Route | Route[]>> = {
   'company.read': { mode: 'test', ok: 200, request: ({ headers }) => ({ url: '/v1/company', headers: headers('test') }) },
   'company.settings.write': { mode: 'live', ok: 200, request: ({ headers }) => ({ method: 'PATCH', url: '/v1/company', headers: headers('live'), payload: { display_name: 'Rinominata' } }) },
@@ -152,6 +156,14 @@ const ROUTES: Partial<Record<Action, Route | Route[]>> = {
   'customers.write': [{ mode: 'test', ok: 201, request: ({ headers }) => ({ method: 'POST', url: '/v1/customers', headers: headers('test'), payload: CUSTOMER }) }, ...customerById.write],
   'products.read': [{ mode: 'test', ok: 200, request: ({ headers }) => ({ url: '/v1/products', headers: headers('test') }) }, productById.read],
   'products.write': [{ mode: 'live', ok: 201, request: ({ headers }) => ({ method: 'POST', url: '/v1/products', headers: headers('live'), payload: PRODUCT }) }, ...productById.write],
+  // PR-31: invoice drafts (the owner's, so a member's delete is not their own), preview and validate, in both modes.
+  'invoices.read': [
+    { mode: 'live', ok: 200, request: ({ headers }) => ({ url: '/v1/invoices', headers: headers('live') }) }, invoiceById.read,
+    { mode: 'test', ok: 200, request: ({ headers }) => ({ method: 'POST', url: '/v1/invoices/preview', headers: headers('test'), payload: INVOICE }) },
+    { mode: 'live', ok: 200, request: ({ headers }) => ({ method: 'POST', url: '/v1/invoices/validate', headers: headers('live'), payload: INVOICE }) },
+  ],
+  'drafts.write': [{ mode: 'test', ok: 201, request: ({ headers }) => ({ method: 'POST', url: '/v1/invoices', headers: headers('test'), payload: INVOICE }) }, invoiceById.write[0]!],
+  'drafts.delete': invoiceById.write[1]!,
 };
 const CASES = Object.entries(ROUTES).flatMap(([action, routes]) => [routes!].flat().map((route, index) => [`${action} #${index}`, action as Action, route] as const));
 
@@ -160,11 +172,11 @@ describe('the matrix over HTTP, for the routes that exist', () => {
   afterEach(async () => { await Promise.all(apps.splice(0).map(entry => entry.app.close())); });
 
   it.each(CASES)('%s', async (_name, action, route) => {
-    const h = harness();
+    const h = harness(undefined, { worker: handle });
     apps.push(h);
     const company = await h.create('owner-0');
     const seed: Context['seed'] = async (path, mode) => {
-      const created = await h.call({ method: 'POST', url: path, headers: h.as('owner-0', { 'openfatture-company': company.id, 'openfatture-mode': mode }), payload: path === '/v1/customers' ? CUSTOMER : PRODUCT });
+      const created = await h.call({ method: 'POST', url: path, headers: h.as('owner-0', { 'openfatture-company': company.id, 'openfatture-mode': mode }), payload: SEEDS[path] });
       expect(created.statusCode, created.body).toBe(201);
       return created.json().id as string;
     };

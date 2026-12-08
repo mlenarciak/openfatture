@@ -15,6 +15,7 @@ import { lookupRoutes } from './lookups.js';
 import { productRoutes } from './products.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
+import { invoiceRoutes } from './invoices.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
 import { sessionRoutes, type SessionOptions } from './session.js';
 import { consentRoutes, type ConsentOptions } from './consents.js';
@@ -47,8 +48,8 @@ export interface V1Options {
  */
 export const V1_CORS = {
   methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'Idempotency-Key', 'OpenFatture-Version', 'OpenFatture-Company', 'OpenFatture-Mode'],
-  exposedHeaders: ['Request-Id', 'OpenFatture-Version', 'Content-Language', 'Idempotent-Replayed', 'RateLimit', 'RateLimit-Policy', 'Retry-After', 'Link'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'Idempotency-Key', 'If-Match', 'OpenFatture-Version', 'OpenFatture-Company', 'OpenFatture-Mode'],
+  exposedHeaders: ['Request-Id', 'OpenFatture-Version', 'Content-Language', 'Idempotent-Replayed', 'RateLimit', 'RateLimit-Policy', 'Retry-After', 'Link', 'ETag'],
   credentials: false,
   maxAge: 600,
 };
@@ -343,4 +344,6 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   lookupRoutes(app, options.vies ?? viesClient());
+  // Invoices: drafts, validate and preview (PR-31).
+  invoiceRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker });
 }
