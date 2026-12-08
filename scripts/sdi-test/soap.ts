@@ -113,7 +113,8 @@ function xmlText(bytes: Uint8Array): string | undefined {
 }
 
 function utf16(bytes: Uint8Array, encoding: 'utf-16le' | 'utf-16be'): string | undefined {
-  try { return new TextDecoder(encoding, { fatal: true }).decode(bytes); } catch { return undefined; }
+  // A NUL is never legal XML text: UTF-32 read as UTF-16 lands here and is refused.
+  try { const text = new TextDecoder(encoding, { fatal: true }).decode(bytes); return text.includes('\u0000') ? undefined : text; } catch { return undefined; }
 }
 
 const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -138,7 +139,7 @@ export async function parseRiceviFileResponse(contentType: string, body: Buffer)
   if (type.mime === 'multipart/related') {
     try { xml = parseMime(body, type).root; } catch (error) { return fail(error instanceof Error ? error.message : 'unreadable MIME'); }
   }
-  if (hasLateProcessingInstruction(xml)) fail('processing instruction');
+  if (hasLateProcessingInstruction(xml)) fail('processing instruction or encoding');
   const envelope = resolve(await parseXml(xml, MAX_RESPONSE_BYTES), new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]));
   if (envelope.ns !== SOAP_NS || envelope.local !== 'Envelope') fail('not a SOAP 1.1 Envelope');
   const parts = envelope.children.filter(child => !(child.ns === SOAP_NS && child.local === 'Header'));

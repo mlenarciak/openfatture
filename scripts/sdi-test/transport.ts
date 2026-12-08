@@ -59,7 +59,8 @@ const REFUSED_FLAGS = Object.freeze(['tls-keylog', 'openssl-config', 'openssl-le
  * detected in this process, which covers a config file or a spelling the list misses.
  */
 export function assertTlsEnvironment(env: NodeJS.ProcessEnv = process.env, execArgv: readonly string[] = process.execArgv): void {
-  // Node strips quotes and backslash escapes inside a NODE_OPTIONS token, so they are dropped before matching.
+  // Node reads double quotes and backslash escapes inside a NODE_OPTIONS token, so they are dropped before matching;
+  // single quotes are dropped too (literal for Node: this only adds refusals, never a miss).
   const names = [...(env.NODE_OPTIONS ?? '').replace(/["'\\]/g, '').split(/\s+/), ...execArgv].map(token => token.replace(/^["']+/, '')).filter(token => token.startsWith('--'))
     .map(token => token.slice(2).split('=')[0]!.replaceAll('_', '-'));
   const refused = names.find(name => REFUSED_FLAGS.includes(name));

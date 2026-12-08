@@ -66,6 +66,9 @@ test('reads rispostaSdIRiceviFile and faults, plain or MTOM, and refuses anythin
   assert.equal(hasLateProcessingInstruction(Buffer.from('<a><?pi x?></a>', 'utf16le').swap16()), true);
   assert.equal(hasLateProcessingInstruction(Buffer.from('<\u0000\u0000\u0000a\u0000\u0000\u0000/\u0000\u0000\u0000>\u0000\u0000\u0000', 'latin1')), true);
   assert.equal(hasLateProcessingInstruction(Buffer.from([0x3c, 0x00, 0x61, 0x00, 0x00, 0xd8, 0x3e, 0x00])), true);
+  // UTF-32 that the UTF-16 branches would decode (3412 order, UTF-32LE with BOM) holds NULs: refused.
+  assert.equal(hasLateProcessingInstruction(Buffer.from([0x00, 0x3c, 0x00, 0x00, 0x00, 0x61, 0x00, 0x00, 0x00, 0x2f, 0x00, 0x00, 0x00, 0x3e, 0x00, 0x00])), true);
+  assert.equal(hasLateProcessingInstruction(Buffer.from([0xff, 0xfe, 0x00, 0x00, 0x3c, 0x00, 0x00, 0x00, 0x61, 0x00, 0x00, 0x00, 0x2f, 0x00, 0x00, 0x00, 0x3e, 0x00, 0x00, 0x00])), true);
   assert.equal(printable('ok\u009b2J\u001b[31m\nx'), 'ok?2J?[31m?x');
   for (const [contentType, body] of [
     ['text/html', good], ['text/xml', ''], ['text/xml', good.replace(TYPES_NS, 'urn:other')], ['text/xml', good.replace('</DataOraRicezione>', '</DataOraRicezione><Errore>EI09</Errore>')],

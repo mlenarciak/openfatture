@@ -68,7 +68,7 @@ const find = (node: XmlElement, name: string): XmlElement[] => [...(local(node) 
  * the root is refused first, whatever `--allow-invalid` says: the tree reader stops at one (#35) and could miss a PEC.
  */
 export async function checkRecipient(xml: Uint8Array): Promise<string> {
-  if (hasLateProcessingInstruction(xml)) throw new Error('Refused: the file holds a processing instruction inside its root element, which the local reader cannot see past (issue #35)');
+  if (hasLateProcessingInstruction(xml)) throw new Error('Refused: the file holds a processing instruction inside its root element, which the local reader cannot see past (issue #35), or is not UTF-8 or UTF-16');
   let root: XmlElement;
   try { root = await parseXml(xml); } catch { throw new Error('Refused: the file is not well-formed XML'); }
   const codes = find(root, 'CodiceDestinatario').map(node => (node.text ?? '').trim());
