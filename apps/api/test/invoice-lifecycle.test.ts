@@ -359,11 +359,41 @@ describe('reopen and void (FISC-09)', () => {
     expect((await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(200);
     expect((await read()).version).toBe(3);
     expect((h.kv as MemoryKV).snapshot().filter(item => item.action === 'invoice.export').map(item => item.details)).toEqual([{ artifact: 'canonical', number: '1', sha256: invoice.artifacts.canonical.sha256 }]);
+    // SdI rejected the file sent by hand: it was never issued, so it reopens (with the reason) under its number and date,
+    // and is finalized again; it still never voids, and its number is never given again.
+    const reopened = await h.send({ method: 'POST', url: `/v1/invoices/${id}/reopen`, headers: h.headers('live'), payload: { reason: 'sdi_rejected' } });
+    expect(reopened.statusCode, reopened.body).toBe(200);
+    expect(reopened.json()).toMatchObject({ status: 'draft', number: '1', date: invoice.date, revision: 2 });
+    problem(await h.act(id, 'void', 'live'), 'invoice_exported');
+    expect((h.kv as MemoryKV).snapshot().filter(item => item.action === 'invoice.reopen').map(item => item.details)).toEqual([{ number: '1', revision: 2, reason: 'sdi_rejected', exported_at: NOW.toISOString() }]);
+    expect(await h.finalize(id, 'live')).toMatchObject({ number: '1', revision: 2, artifacts: { canonical: { downloaded_at: NOW.toISOString() } } });
+    expect(problem(await h.send({ method: 'POST', url: `/v1/invoices/${id}/reopen`, headers: h.headers('live'), payload: { reason: 'other' } }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/reason', code: 'invalid_value' })]);
     // Test-mode files carry the test marker and are never sent: downloading one changes nothing.
     const test = await h.create(draft());
     await h.finalize(test.id);
     expect((await h.send({ url: `/v1/invoices/${test.id}/xml`, headers: h.headers() })).statusCode).toBe(200);
     expect((await h.act(test.id, 'reopen')).json()).toMatchObject({ status: 'draft', version: 3 });
+  });
+
+  it('leaves the first live download, which fixes the number, to those who may finalize; HEAD is not served', async () => {
+    const h = await setup();
+    await h.activate();
+    await h.join(h.company, 'viewer-1', 'viewer');
+    await h.join(h.company, 'accountant-1', 'accountant');
+    const { id } = await h.create(draft(), 'live');
+    await h.finalize(id, 'live');
+    const as = (credential: string) => (credential.startsWith('of_') ? h.as(credential) : h.as(credential, { 'openfatture-company': h.company.id, 'openfatture-mode': 'live' }));
+    const reader = h.key({ account: h.company.account, company: h.company.id }, 'live', ['invoices:read']);
+    const xml = (credential: string) => h.send({ url: `/v1/invoices/${id}/xml`, headers: as(credential) });
+    for (const credential of ['viewer-1', 'accountant-1', reader]) problem(await xml(credential), 'permission_denied');
+    expect((await h.send({ method: 'HEAD', url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(404);
+    expect((await h.send({ url: `/v1/invoices/${id}`, headers: h.headers('live') })).json()).toMatchObject({ version: 2, artifacts: { canonical: { downloaded_at: null } } });
+    // A writer's key hands it out; from then on every reader downloads it.
+    expect((await xml(h.key({ account: h.company.account, company: h.company.id }, 'live', ['invoices:write']))).statusCode).toBe(200);
+    for (const credential of ['viewer-1', 'accountant-1', reader]) expect((await xml(credential)).statusCode).toBe(200);
+    // A test credential never sees the live invoice.
+    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('test') }), 'resource_not_found');
+    problem(await h.send({ method: 'POST', url: `/v1/invoices/${id}/reopen`, headers: h.headers('test') }), 'resource_not_found');
   });
 });
 
@@ -387,19 +417,39 @@ describe('the XML artifact and the summary', () => {
     expect(link.headers).toMatchObject({ 'content-type': 'application/json; charset=utf-8', 'openfatture-artifact': 'canonical' });
     expect(link.json()).toEqual({ object: 'artifact_link', artifact: 'canonical', url: response.headers.location, file_name: 'FV-2026-1.xml', expires_at: new Date(NOW.getTime() + 300_000).toISOString() });
     problem(await h.send({ url: `/v1/invoices/${id}/xml?redirect=no`, headers: h.headers() }), 'invalid_request');
-    // A file the bucket's lifecycle expired: a clear 410, never a dead link.
+    // A file the bucket's lifecycle expired (test mode: 90 days) is a clear 410, never a dead link; one missing before
+    // then is a server error, which alarms.
     memory.objects.clear();
-    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() }), 'artifact_unavailable');
+    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() }), 'internal_error');
+    const later = harness(h.kv, { worker: handle, artifacts, now: new Date(NOW.getTime() + 90 * 86_400_000) });
+    apps.push(later);
+    problem(await context(later, h.company, 'owner').send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() }), 'artifact_unavailable');
     expect(links).toHaveLength(2);
   });
 
-  it('answers 410 artifact_unavailable for a file the memory store no longer has', async () => {
+  it('marks a live file as handed out only once its link is signed: a failed signing hands out and marks nothing', async () => {
     const memory = new MemoryArtifacts();
-    const h = await setup({ artifacts: memory });
+    let failures = 1;
+    const artifacts: ArtifactStore = { putRender: input => memory.putRender(input), read: key => memory.read(key), exists: key => memory.exists(key), downloadUrl: async key => { if (failures-- > 0) throw new Error('No credentials'); return `https://workspace.example.invalid/${key}?signed`; } };
+    const h = await setup({ artifacts });
+    await h.activate();
+    const { id } = await h.create(draft(), 'live');
+    await h.finalize(id, 'live');
+    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') }), 'internal_error');
+    expect((await h.send({ url: `/v1/invoices/${id}`, headers: h.headers('live') })).json()).toMatchObject({ version: 2, artifacts: { canonical: { downloaded_at: null } } });
+    expect((await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(302);
+    expect((await h.send({ url: `/v1/invoices/${id}`, headers: h.headers('live') })).json()).toMatchObject({ version: 3, artifacts: { canonical: { downloaded_at: NOW.toISOString() } } });
+  });
+
+  it('answers 503 when the store cannot say whether the file is kept (S3 throttling or 5xx)', async () => {
+    const memory = new MemoryArtifacts();
+    const artifacts: ArtifactStore = { putRender: input => memory.putRender(input), read: key => memory.read(key), downloadUrl: async () => undefined, exists: async () => { throw Object.assign(new Error('SlowDown'), { $metadata: { httpStatusCode: 503 } }); } };
+    const h = await setup({ artifacts });
     const { id } = await h.create(draft());
     await h.finalize(id);
-    memory.objects.clear();
-    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() }), 'artifact_unavailable');
+    const response = await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() });
+    problem(response, 'service_unavailable');
+    expect(response.headers['retry-after']).toBe('1');
   });
 
   it('sums the year\'s numbered invoices with their signed revenue effect, and counts every status', async () => {
@@ -578,6 +628,21 @@ describe.each(backends)('numbering under interleavings, %s', (_name, store) => {
     expect(d.number).toBe('3');
     expect((await h.act(d.id, 'void')).statusCode).toBe(200);
     expect(await h.kv.get(keys.seriesCounter(h.scope('test'), (await h.stored(c.id)).record.numbering!.series, 2026))).toMatchObject({ next: 3, last_date: '2026-12-06' });
+    expect(await invariant()).toEqual([]);
+  });
+
+  it('a void never sets the last date below a reopened lower number finalized again on an earlier date than the last', { timeout: 120_000 }, async () => {
+    const { h, invariant } = await company();
+    const a = await h.create(draft({ date: '2026-12-01' })), b = await h.create(draft({ date: '2026-12-05' }));
+    await h.finalize(a.id);
+    await h.finalize(b.id);
+    expect((await h.act(a.id, 'reopen')).statusCode).toBe(200);
+    expect((await h.send({ method: 'PATCH', url: `/v1/invoices/${a.id}`, headers: h.headers(), payload: { date: '2026-12-04' } })).statusCode).toBe(200);
+    await h.finalize(a.id);
+    expect((await h.act(b.id, 'void')).statusCode).toBe(200);
+    const series = (await h.stored(a.id)).record.numbering!.series;
+    expect(await h.kv.get(keys.seriesCounter(h.scope('test'), series, 2026))).toMatchObject({ next: 2, last_date: '2026-12-04', held_last_date: '2026-12-04' });
+    expect(await h.finalize((await h.create(draft({ date: '2026-12-02' }))).id)).toMatchObject({ number: '2', warnings: expect.arrayContaining([expect.objectContaining({ code: 'numbering.date_order' })]) });
     expect(await invariant()).toEqual([]);
   });
 

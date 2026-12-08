@@ -191,3 +191,7 @@ export const artifactLinkSchema = z.object({
   id: 'ArtifactLink', description: 'A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).',
   examples: [{ object: 'artifact_link', artifact: 'canonical', url: 'https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d', file_name: 'FV-2026-1.xml', expires_at: '2026-12-07T10:05:00.000Z' }],
 });
+
+export const reopenRequestSchema = z.object({
+  reason: z.enum(['sdi_rejected']).optional().describe('`sdi_rejected`: SdI rejected the file of this live invoice that was downloaded (and sent by hand), so it was never issued and may be corrected. Required to reopen a live invoice whose file was downloaded; recorded in the audit trail.'),
+}).meta({ id: 'InvoiceReopenRequest', description: 'Optional: why a finalized invoice is reopened.', examples: [{ reason: 'sdi_rejected' }] });

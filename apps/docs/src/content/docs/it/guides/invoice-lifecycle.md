@@ -38,9 +38,9 @@ Quando cambiano il profilo dell'azienda o il cliente, una bozza mostra `derivati
 - In modalità live l'azienda deve prima aver attivato la modalità live (`403 live_mode_not_activated`).
 - Se si finalizzano molte fatture della stessa serie nello stesso momento, una richiesta può rispondere `503` con `Retry-After`: ripetila.
 
-`GET /v1/invoices/{id}/xml` scarica il file: la risposta reindirizza a un link di download valido 5 minuti. Un'app nel browser non può seguire quel reindirizzamento con `fetch`; chiede `GET /v1/invoices/{id}/xml?redirect=false`, che restituisce il link in JSON, e poi apre il link. L'intestazione `OpenFatture-Artifact: canonical` indica che è il file generato alla finalizzazione; il file effettivamente inviato allo SdI arriverà con l'invio. In modalità test la prima Causale del file dice che è un documento di prova: non inviarlo mai. I file in modalità test si conservano per 90 giorni (dopo, `410 artifact_unavailable`).
+`GET /v1/invoices/{id}/xml` scarica il file: la risposta reindirizza a un link di download valido 5 minuti. Un'app nel browser non può seguire quel reindirizzamento con `fetch`; chiede `GET /v1/invoices/{id}/xml?redirect=false`, che restituisce il link in JSON, e poi apre il link. L'intestazione `OpenFatture-Artifact: canonical` indica che è il file generato alla finalizzazione; il file effettivamente inviato allo SdI arriverà con l'invio. In modalità test la prima Causale del file dice che è un documento di prova: non inviarlo mai. OpenFatture conserva i file in modalità test per 90 giorni e le copie di lavoro dei file live per 400 giorni (dopo, `410 artifact_unavailable`). Non è un sistema di conservazione a norma: tieni una tua copia.
 
-In modalità live scaricare il file conta come emettere la fattura: potresti caricarlo tu stesso sullo SdI, quindi dal primo download la fattura non si può più riaprire né annullare (`409 invoice_exported`) e il suo numero non viene mai riassegnato. Dopo la consegna, la si corregge con una nota di credito.
+In modalità live scaricare il file conta come emettere la fattura: potresti caricarlo tu stesso sullo SdI. Per questo il primo download spetta a chi può finalizzare, e da quel momento la fattura non si può mai annullare (`409 invoice_exported`) e il suo numero non viene mai riassegnato. Se lo SdI ha scartato il file che hai caricato, la fattura non è mai stata emessa: riaprila con `{"reason": "sdi_rejected"}`, correggila, finalizzala di nuovo e caricala entro cinque giorni, con lo stesso numero e la stessa data. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.
 
 ## Riaprire e annullare
 
@@ -48,7 +48,7 @@ Una fattura finalizzata e non inviata si può modificare o ritirare:
 
 - `POST /v1/invoices/{id}/reopen` la riporta a bozza, come nuova revisione, con lo stesso numero e la stessa data. Modificala, poi finalizzala di nuovo: mantiene il suo numero. Una bozza riaperta non si può eliminare.
 - `POST /v1/invoices/{id}/void` la ritira e libera il numero, che la finalizzazione successiva riusa. Funziona solo finché ha l'ultimo numero della sua serie e del suo anno, così nessun numero viene saltato; altrimenti la risposta è `409 void_not_highest`: riapri la fattura per correggerla.
-- Nessuna delle due vale per una fattura live il cui file è stato scaricato (vedi sopra).
+- Una fattura live il cui file è stato scaricato non si annulla mai, e si riapre solo dopo che lo SdI ha scartato quel file (vedi sopra).
 
 ## Riepilogo
 

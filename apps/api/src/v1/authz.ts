@@ -60,7 +60,7 @@ export const AUTHZ_RULES = Object.freeze({
   'products.write': { roles: WRITERS, keys: { scopes: ['products:write'] } },
   'drafts.write': { roles: WRITERS, keys: { scopes: ['invoices:write'] } },
   'drafts.delete': { roles: { owner: true, admin: true, member: 'own', approver: true }, keys: { scopes: ['invoices:write'] } },
-  /** Finalize, reopen, void. */
+  /** Finalize, reopen, void; the first download of a live invoice's XML, which fixes its number as issued (PR-31b). */
   'invoices.finalize': { roles: WRITERS, keys: { scopes: ['invoices:write'] } },
   /** Send to SdI, the fiscal act: agent keys need approval. */
   'invoices.send': { roles: { owner: true, admin: true, member: 'no_approval_required', approver: 'not_own_when_four_eyes' }, keys: { scopes: ['invoices:send'], approval: true } },

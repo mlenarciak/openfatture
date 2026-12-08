@@ -3,16 +3,16 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type Party, type SeriesContext } from '@openfatture/domain';
 import { TransactionConflictError, when } from '@openfatture/storage';
-import type { ArtifactStore } from '../artifacts.js';
+import { retainedUntil, type ArtifactStore } from '../artifacts.js';
 import {
   counterDateOps, counterKey, counterSchema, documentOf, entityOf, formatNumber, INVOICE_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, releaseNumberOps, takeNumberOps,
   UnitOfWorkConflict, type InvoiceRecord, type InvoiceStatus, type Numbering, type Series, type TenantScope,
 } from '../repo/index.js';
 import type { CompanyAccess } from './auth.js';
-import { requireLiveActivated, type Action } from './authz.js';
+import { requireLiveActivated, requirePermission, type Action } from './authz.js';
 import type { Locale } from './errors/catalog.js';
 import { MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
-import { artifactLinkSchema, invoiceSchema, invoiceSummarySchema } from './invoice-schemas.js';
+import { artifactLinkSchema, invoiceSchema, invoiceSummarySchema, reopenRequestSchema } from './invoice-schemas.js';
 import { deriveInput, eventObject, idParams, invalid, keptWarnings, notice, present, problemItem, renderCheck, storedWarnings, type DeriveScope, type InvoiceOptions } from './invoices.js';
 import { json, problemResponses } from './schemas.js';
 
@@ -78,6 +78,22 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
   const api = app.withTypeProvider<ZodTypeProvider>();
   const { authorized, read, scopeOf, customerOf, seriesOf, refusals, derivedParts, fits, matches, tagged } = helpers;
   const unitOf = (access: CompanyAccess) => repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+  /**
+   * The canonical file is still kept: past its retention (the bucket's lifecycle) it is `410 artifact_unavailable`.
+   * Missing or unreadable within its retention is a server error, which alarms, never a 410; a store that is
+   * unavailable (S3 throttling, 5xx) is a retryable 503.
+   */
+  const ensureKept = async (artifact: { key: string; created: string }) => {
+    let kept: boolean;
+    try { kept = await artifacts.exists(artifact.key); } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+      if (status !== undefined && status >= 500) throw new ProblemError('service_unavailable', { headers: { 'Retry-After': '1' } });
+      throw error;
+    }
+    if (kept) return;
+    if (now().getTime() >= retainedUntil(artifact.key, artifact.created).getTime()) throw new ProblemError('artifact_unavailable');
+    throw new Error('The canonical file of a finalized invoice is missing or unreadable within its retention');
+  };
 
   /**
    * One attempt of ARCH-05: derive the draft again as of today (a floating date becomes today), with the counter of its
@@ -174,23 +190,27 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
   api.post('/invoices/:id/reopen', {
     schema: {
       operationId: 'reopenInvoice', summary: 'Reopen a finalized invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Riapri una fattura finalizzata' } },
-      description: 'Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose XML was downloaded may have been sent by hand, so it can no longer be reopened: `409 invoice_exported`. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
+      description: 'Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, under the same number and date, within five days; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`; it can never be voided. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
+      // No body at all is fine (Fastify passes `null` for an empty POST): the reason is optional.
+      body: reopenRequestSchema.nullish(), 'x-openfatture-optional-body': true,
       response: { 200: json('The draft, with its number.', invoiceSchema), ...problemResponses },
     },
   }, async (request, reply) => {
     const access = await authorized(request, 'invoices.finalize');
     const locale = request.locale!;
+    const reason = request.body?.reason;
     return retried(async () => {
       const current = await read(access.scope, request.params.id);
       matches(request, current);
       if (current.status !== 'finalized') throw new ProblemError('invoice_not_finalized');
-      if (current.exported_at !== undefined) throw new ProblemError('invoice_exported');
+      // A file handed out may have reached SdI: only its rejection (never issued) lets it change, and the mark stays.
+      if (current.exported_at !== undefined && reason !== 'sdi_rejected') throw new ProblemError('invoice_exported');
       const { artifacts: _artifacts, finalized_at: _finalized, ...rest } = current;
       const record = invoiceRecordSchema.parse({ ...rest, status: 'draft', revision: current.revision + 1, version: current.version + 1, updated: now().toISOString() });
       const unit = unitOf(access);
       unit.put(invoiceItem(access.scope, record), { when: when.eq('version', current.version), label: 'version' });
-      await unit.commit({ event: { type: 'invoice.reopened', object: eventObject(record) }, audit: { action: 'invoice.reopen', target: record.id, details: { number: current.numbering!.number, revision: record.revision } } });
+      await unit.commit({ event: { type: 'invoice.reopened', object: eventObject(record) }, audit: { action: 'invoice.reopen', target: record.id, details: { number: current.numbering!.number, revision: record.revision, ...(reason ? { reason } : {}), ...(current.exported_at ? { exported_at: current.exported_at } : {}) } } });
       tagged(reply, record, locale);
       return present(record, locale);
     });
@@ -199,7 +219,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
   api.post('/invoices/:id/void', {
     schema: {
       operationId: 'voidInvoice', summary: 'Void an invoice and release its number', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Annulla una fattura e libera il numero' } },
-      description: 'Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent by hand, so its number counts as issued and it cannot be voided: `409 invoice_exported`. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
+      description: 'Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams,
       response: { 200: json('The voided invoice.', invoiceSchema), ...problemResponses },
     },
@@ -232,9 +252,11 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
   });
 
   api.get('/invoices/:id/xml', {
+    // No automatic HEAD: a HEAD would hand out the link (or mark a live file) without the body it describes.
+    exposeHeadRoute: false,
     schema: {
       operationId: 'retrieveInvoiceXml', summary: 'Download the XML of an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Scarica l’XML di una fattura' } },
-      description: 'The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment, kept out of caches); with `redirect=false`, that link as JSON (`200`, `ArtifactLink`). A browser app cannot follow the redirect with `fetch` (the storage host is another origin): read the link with `redirect=false`, then navigate to it. Local runs without object storage answer the file itself. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A live file may be sent to SdI by hand, so its first download fixes the number as issued: the invoice can no longer be reopened or voided (`artifacts.canonical.downloaded_at`). A draft or a voided invoice has no file: `409 invoice_not_finalized`; a file past its retention (test mode 90 days, live working copies 400 days) is `410 artifact_unavailable`. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
+      description: 'The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment, kept out of caches); with `redirect=false`, that link as JSON (`200`, `ArtifactLink`). A browser app cannot follow the redirect with `fetch` (the storage host is another origin): read the link with `redirect=false`, then navigate to it. Local runs without object storage answer the file itself, with `redirect=false` too: branch on `Content-Type`. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A live file may be sent to SdI by hand, so its first download fixes the number as issued (`artifacts.canonical.downloaded_at`): from then on the invoice can be reopened only after SdI rejected that file, and never voided. That first download is for those who may finalize (owners, admins, members and approvers, or keys with `invoices:write`; others get `403 permission_denied` until then); afterwards any role that reads invoices, or keys with `invoices:read`, may download it. A draft or a voided invoice has no file: `409 invoice_not_finalized`; a file past its retention (test mode 90 days, live working copies 400 days) is `410 artifact_unavailable`. `HEAD` is not supported.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-response-headers': { 200: ['OpenFatture-Artifact', 'Content-Disposition'], 302: ['Location', 'OpenFatture-Artifact'] }, headers, params: idParams,
       querystring: z.object({ redirect: z.enum(['true', 'false']).optional().describe('`false`: answer the download link as JSON instead of redirecting to it (default `true`).') }),
       response: {
@@ -244,25 +266,31 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     },
   }, async (request, reply) => {
     const access = await authorized(request, 'invoices.read');
-    const record = await retried(async () => {
+    const { url, xml, name } = await retried(async () => {
       const current = await read(access.scope, request.params.id);
       const artifact = current.artifacts?.canonical;
       if (!artifact || !current.numbering || current.status === 'voided' || current.status === 'draft') throw new ProblemError('invoice_not_finalized');
-      if (!(await artifacts.exists(artifact.key))) throw new ProblemError('artifact_unavailable');
-      if (access.mode !== 'live' || current.exported_at !== undefined) return current;
-      // A live file handed out may be sent to SdI by hand: from now on its number counts as issued (FISC-09: no reopen,
-      // no void), and the audit record keeps which bytes left.
-      const stamp = now().toISOString();
-      const marked = invoiceRecordSchema.parse({ ...current, exported_at: stamp, updated: stamp, version: current.version + 1 });
-      const unit = unitOf(access);
-      unit.put(invoiceItem(access.scope, marked), { when: when.eq('version', current.version), label: 'version' });
-      await unit.commit({ event: { type: 'invoice.updated', object: eventObject(marked) }, audit: { action: 'invoice.export', target: marked.id, details: { artifact: 'canonical', number: current.numbering.number, sha256: artifact.sha256 } } });
-      return marked;
+      // The first hand-out of a live file fixes its number as issued (FISC-09): only who may finalize does it.
+      const mark = access.mode === 'live' && current.exported_at === undefined;
+      if (mark) requirePermission(access.subject, 'invoices.finalize');
+      await ensureKept(artifact);
+      const name = fileName(current.numbering);
+      // Signed (or read) before the mark: a failure here hands out nothing and marks nothing.
+      const url = await artifacts.downloadUrl(artifact.key, name, DOWNLOAD_SECONDS);
+      const xml = url === undefined ? await artifacts.read(artifact.key) : undefined;
+      if (url === undefined && xml === undefined) throw new Error('The canonical file of a finalized invoice is missing within its retention');
+      if (mark) {
+        // Its holder may send it to SdI by hand: from now on the number counts as issued, and the audit record keeps
+        // which bytes left.
+        const stamp = now().toISOString();
+        const marked = invoiceRecordSchema.parse({ ...current, exported_at: stamp, updated: stamp, version: current.version + 1 });
+        const unit = unitOf(access);
+        unit.put(invoiceItem(access.scope, marked), { when: when.eq('version', current.version), label: 'version' });
+        await unit.commit({ event: { type: 'invoice.updated', object: eventObject(marked) }, audit: { action: 'invoice.export', target: marked.id, details: { artifact: 'canonical', number: current.numbering.number, sha256: artifact.sha256 } } });
+      }
+      return { url, xml, name };
     });
-    const key = record.artifacts!.canonical!.key;
-    const name = fileName(record.numbering!);
     reply.header('OpenFatture-Artifact', 'canonical');
-    const url = await artifacts.downloadUrl(key, name, DOWNLOAD_SECONDS);
     if (url !== undefined) {
       if (request.query.redirect === 'false') {
         const link = { object: 'artifact_link' as const, artifact: 'canonical' as const, url, file_name: name, expires_at: new Date(now().getTime() + DOWNLOAD_SECONDS * 1000).toISOString() };
@@ -271,9 +299,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       // A redirect has no body (the 302 schema documents the header only).
       return (reply as FastifyReply).code(302).header('Location', url).send();
     }
-    const xml = await artifacts.read(key);
-    if (xml === undefined) throw new ProblemError('artifact_unavailable');
-    return reply.type('application/xml; charset=utf-8').header('Content-Disposition', `attachment; filename="${name}"`).send(xml);
+    return reply.type('application/xml; charset=utf-8').header('Content-Disposition', `attachment; filename="${name}"`).send(xml!);
   });
 
   api.get('/invoices/summary', {

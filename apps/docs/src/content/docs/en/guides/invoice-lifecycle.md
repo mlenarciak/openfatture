@@ -38,9 +38,9 @@ When the company profile or the customer changes, a draft shows `derivation_stal
 - In live mode the company must have activated live mode first (`403 live_mode_not_activated`).
 - If many invoices of one series are finalized at once, a request may answer `503` with `Retry-After`: retry it.
 
-`GET /v1/invoices/{id}/xml` downloads the file: the answer redirects to a download link valid for 5 minutes. A browser app cannot follow that redirect with `fetch`; it asks for `GET /v1/invoices/{id}/xml?redirect=false`, which gives the link as JSON, and then opens the link. The `OpenFatture-Artifact: canonical` header says it is the file built at finalize; the file actually sent to SdI comes with sending. In test mode the file's first Causale says it is a test document: never send it. Test-mode files are kept for 90 days (`410 artifact_unavailable` after that).
+`GET /v1/invoices/{id}/xml` downloads the file: the answer redirects to a download link valid for 5 minutes. A browser app cannot follow that redirect with `fetch`; it asks for `GET /v1/invoices/{id}/xml?redirect=false`, which gives the link as JSON, and then opens the link. The `OpenFatture-Artifact: canonical` header says it is the file built at finalize; the file actually sent to SdI comes with sending. In test mode the file's first Causale says it is a test document: never send it. OpenFatture keeps test-mode files for 90 days and working copies of live files for 400 days (`410 artifact_unavailable` after that). It is not a legal archive (conservazione a norma): keep your own copy.
 
-In live mode, downloading the file counts as issuing the invoice: you could upload it to SdI yourself, so from the first download on the invoice can no longer be reopened or voided (`409 invoice_exported`), and its number is never given again. Once it is delivered, a credit note corrects it.
+In live mode, downloading the file counts as issuing the invoice: you could upload it to SdI yourself. So the first download is left to those who may finalize, and from then on the invoice can never be voided (`409 invoice_exported`) and its number is never given again. If SdI rejected the file you uploaded, the invoice was never issued: reopen it with `{"reason": "sdi_rejected"}`, correct it, finalize it again and upload it within five days, under the same number and date. Once SdI has delivered it, only a credit note corrects it.
 
 ## Reopen and void
 
@@ -48,7 +48,7 @@ A finalized invoice that was not sent can be changed or withdrawn:
 
 - `POST /v1/invoices/{id}/reopen` makes it a draft again, as a new revision, with the same number and date. Change it, then finalize it again: it keeps its number. A reopened draft cannot be deleted.
 - `POST /v1/invoices/{id}/void` withdraws it and frees its number, which the next finalize takes. This works only while it holds the latest number of its series and year, so that no number is skipped; otherwise the answer is `409 void_not_highest`: reopen the invoice to correct it instead.
-- Neither works on a live invoice whose file was downloaded (see above).
+- A live invoice whose file was downloaded never voids, and reopens only after SdI rejected that file (see above).
 
 ## Summary
 

@@ -26,6 +26,10 @@ export interface ArtifactStore {
 }
 
 const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
+/** Days the bucket keeps a render (infra/src/data-stack.ts `WORKSPACE_EXPIRY_DAYS`, asserted equal in infra/test/storage.test.ts). */
+export const RENDER_RETENTION_DAYS = { live: 400, test: 90 } as const;
+/** When the bucket's lifecycle may have removed a render put at `created` (S3 counts days from the object's creation). */
+export const retainedUntil = (key: string, created: string) => new Date(Date.parse(created) + RENDER_RETENTION_DAYS[key.startsWith('test/') ? 'test' : 'live'] * 86_400_000);
 /** `renders/` live, `test/renders/` test (plan §4.9: every test-mode artifact under `test/`). */
 export const renderKey = (company: string, livemode: boolean, digest: string) => {
   if (!/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/.test(company) || !/^[0-9a-f]{64}$/.test(digest)) throw new RangeError('Invalid artifact key component');

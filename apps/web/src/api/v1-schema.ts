@@ -292,7 +292,7 @@ export type paths = {
         put?: never;
         /**
          * Reopen a finalized invoice
-         * @description Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose XML was downloaded may have been sent by hand, so it can no longer be reopened: `409 invoice_exported`. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
+         * @description Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, under the same number and date, within five days; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`; it can never be voided. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
          */
         post: operations["reopenInvoice"];
         delete?: never;
@@ -312,7 +312,7 @@ export type paths = {
         put?: never;
         /**
          * Void an invoice and release its number
-         * @description Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent by hand, so its number counts as issued and it cannot be voided: `409 invoice_exported`. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
+         * @description Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
          */
         post: operations["voidInvoice"];
         delete?: never;
@@ -330,7 +330,7 @@ export type paths = {
         };
         /**
          * Download the XML of an invoice
-         * @description The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment, kept out of caches); with `redirect=false`, that link as JSON (`200`, `ArtifactLink`). A browser app cannot follow the redirect with `fetch` (the storage host is another origin): read the link with `redirect=false`, then navigate to it. Local runs without object storage answer the file itself. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A live file may be sent to SdI by hand, so its first download fixes the number as issued: the invoice can no longer be reopened or voided (`artifacts.canonical.downloaded_at`). A draft or a voided invoice has no file: `409 invoice_not_finalized`; a file past its retention (test mode 90 days, live working copies 400 days) is `410 artifact_unavailable`. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
+         * @description The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment, kept out of caches); with `redirect=false`, that link as JSON (`200`, `ArtifactLink`). A browser app cannot follow the redirect with `fetch` (the storage host is another origin): read the link with `redirect=false`, then navigate to it. Local runs without object storage answer the file itself, with `redirect=false` too: branch on `Content-Type`. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A live file may be sent to SdI by hand, so its first download fixes the number as issued (`artifacts.canonical.downloaded_at`): from then on the invoice can be reopened only after SdI rejected that file, and never voided. That first download is for those who may finalize (owners, admins, members and approvers, or keys with `invoices:write`; others get `403 permission_denied` until then); afterwards any role that reads invoices, or keys with `invoices:read`, may download it. A draft or a voided invoice has no file: `409 invoice_not_finalized`; a file past its retention (test mode 90 days, live working copies 400 days) is `410 artifact_unavailable`. `HEAD` is not supported.
          */
         get: operations["retrieveInvoiceXml"];
         put?: never;
@@ -5822,6 +5822,19 @@ export type components = {
             type?: "invoice" | "credit_note" | "debit_note";
         };
         /**
+         * @description Optional: why a finalized invoice is reopened.
+         * @example {
+         *       "reason": "sdi_rejected"
+         *     }
+         */
+        InvoiceReopenRequest: {
+            /**
+             * @description `sdi_rejected`: SdI rejected the file of this live invoice that was downloaded (and sent by hand), so it was never issued and may be corrected. Required to reopen a live invoice whose file was downloaded; recorded in the audit trail.
+             * @enum {string}
+             */
+            reason?: "sdi_rejected";
+        };
+        /**
          * @description The invoices of one year and mode: counts by status and the totals of the issued ones (API-03).
          * @example {
          *       "object": "invoice_summary",
@@ -7545,7 +7558,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InvoiceReopenRequest"];
+            };
+        };
         responses: {
             /** @description The draft, with its number. */
             200: {

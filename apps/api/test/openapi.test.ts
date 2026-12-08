@@ -85,7 +85,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(document.components.schemas).sort()).toEqual([
       'ArtifactLink', 'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
-      'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
+      'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'RulePack', 'RulePackList', 'Session', 'VatLookup', 'VatLookupRequest',
     ]);
@@ -94,6 +94,8 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(document.paths['/v1/invoices/{id}'].patch.responses['200'].headers)).toContain('ETag');
     // The lifecycle (PR-31b): If-Match on every action; the XML is a 302 to a download link, or the file, with OpenFatture-Artifact.
     for (const action of ['finalize', 'reopen', 'void']) expect(document.paths[`/v1/invoices/{id}/${action}`].post.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });
+    // Reopen takes an optional body: the reason a live file handed out may change (SdI rejected it).
+    expect(document.paths['/v1/invoices/{id}/reopen'].post.requestBody).toEqual({ required: false, content: { 'application/json': { schema: { $ref: '#/components/schemas/InvoiceReopenRequest' } } } });
     const xml = document.paths['/v1/invoices/{id}/xml'].get.responses;
     expect(Object.keys(xml['302'].headers)).toEqual(expect.arrayContaining(['Location', 'OpenFatture-Artifact']));
     // `redirect=false`: the link as JSON, for a browser app; without object storage, the file itself.

@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { App, CfnResource, Duration, aws_iam as iam, aws_lambda as lambda, aws_s3 as s3 } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { DataStack } from '../src/data-stack.js';
+import { DataStack, WORKSPACE_EXPIRY_DAYS } from '../src/data-stack.js';
+import { RENDER_RETENTION_DAYS } from '../../apps/api/src/artifacts.js';
 import { decide, globMatches, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { inlineCode, synthProfile } from './support/synth-profile.js';
 
@@ -290,4 +291,9 @@ test('the API puts and gets canonical renders under Workspace renders/ and test/
   const prefix = (path: string) => ({ 'Fn::Join': ['', [{ 'Fn::ImportValue': workspaceArn }, `/${path}`]] });
   assert.deepEqual(onWorkspace.map(({ statement }) => statement), [{ Action: ['s3:PutObject', 's3:GetObject'], Effect: 'Allow', Resource: [prefix('renders/*'), prefix('test/renders/*')] }], 'no list, no delete, no other prefix');
   assert.deepEqual(onWorkspace[0]!.roles, [{ Ref: api.Properties!.Role['Fn::GetAtt'][0] }], 'the API role only');
+});
+
+test('the API knows how long Workspace keeps a render: its 410 artifact_unavailable follows the lifecycle (PR-31b)', () => {
+  assert.equal(RENDER_RETENTION_DAYS.test, WORKSPACE_EXPIRY_DAYS['test/']);
+  assert.equal(RENDER_RETENTION_DAYS.live, WORKSPACE_EXPIRY_DAYS['renders/']);
 });
