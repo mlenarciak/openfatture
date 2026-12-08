@@ -272,7 +272,7 @@ export type paths = {
         put?: never;
         /**
          * Finalize an invoice
-         * @description Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today's), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number's (`numbering.date_other_year`) or in the future (`date.in_future`) is `422`, like every derivation or file error. A reopened draft keeps its number. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:write`.
+         * @description Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today's), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. It is derived with the company's profile as it is now: when the draft says `derivation_stale`, the finalized totals differ from the draft's. The date is fixed from then on (`date_source: input`). A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number's (`numbering.date_other_year`), in the future (`date.in_future`), or in a year before the company was created here (`numbering.year_not_open`: its numbers were given elsewhere) is `422`, like every derivation or file error; the problem lists the first 20 errors (`validate` says whether there are more). A reopened draft keeps its number. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:write`.
          */
         post: operations["finalizeInvoice"];
         delete?: never;
@@ -292,7 +292,7 @@ export type paths = {
         put?: never;
         /**
          * Reopen a finalized invoice
-         * @description Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number and series (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, then send it or void it. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
+         * @description Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose XML was downloaded may have been sent by hand, so it can no longer be reopened: `409 invoice_exported`. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
          */
         post: operations["reopenInvoice"];
         delete?: never;
@@ -312,7 +312,7 @@ export type paths = {
         put?: never;
         /**
          * Void an invoice and release its number
-         * @description Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (send it instead). The series counter goes back by one in the same transaction. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
+         * @description Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent by hand, so its number counts as issued and it cannot be voided: `409 invoice_exported`. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`.
          */
         post: operations["voidInvoice"];
         delete?: never;
@@ -330,7 +330,7 @@ export type paths = {
         };
         /**
          * Download the XML of an invoice
-         * @description The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment); self-hosted without object storage, the file itself. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A draft or a voided invoice has none: `409 invoice_not_finalized`. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
+         * @description The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment, kept out of caches); with `redirect=false`, that link as JSON (`200`, `ArtifactLink`). A browser app cannot follow the redirect with `fetch` (the storage host is another origin): read the link with `redirect=false`, then navigate to it. Local runs without object storage answer the file itself. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A live file may be sent to SdI by hand, so its first download fixes the number as issued: the invoice can no longer be reopened or voided (`artifacts.canonical.downloaded_at`). A draft or a voided invoice has no file: `409 invoice_not_finalized`; a file past its retention (test mode 90 days, live working copies 400 days) is `410 artifact_unavailable`. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
          */
         get: operations["retrieveInvoiceXml"];
         put?: never;
@@ -370,7 +370,7 @@ export type paths = {
         };
         /**
          * Summarize the invoices of a year
-         * @description The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and the totals of the numbered ones (every status but `draft` and `voided`): `document_total` and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. `complete` is false when the year has more than 10,000 invoices: the totals then cover the latest 10,000 by date.
+         * @description The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and the totals of the issued ones (`finalized`; a reopened draft is counted as a draft until it is finalized again): `document_total` (ImportoTotaleDocumento, as printed: a credit note adds its own positive total) and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. The summary reads at most 100 pages of the index (up to 100 invoices each, fewer when they are large) for at most 10 seconds; `complete` is false when it stopped before the end of the year, and the totals then cover the latest invoices by date.
          */
         get: operations["summarizeInvoices"];
         put?: never;
@@ -621,6 +621,37 @@ export type paths = {
 export type webhooks = Record<string, never>;
 export type components = {
     schemas: {
+        /**
+         * @description A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).
+         * @example {
+         *       "object": "artifact_link",
+         *       "artifact": "canonical",
+         *       "url": "https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d",
+         *       "file_name": "FV-2026-1.xml",
+         *       "expires_at": "2026-12-07T10:05:00.000Z"
+         *     }
+         */
+        ArtifactLink: {
+            /**
+             * @description Which file: `canonical`, the render made at finalize.
+             * @constant
+             */
+            artifact: "canonical";
+            /**
+             * Format: date-time
+             * @description When the link stops working (5 minutes).
+             */
+            expires_at: string;
+            /** @description The file name the download takes. */
+            file_name: string;
+            /** @constant */
+            object: "artifact_link";
+            /**
+             * Format: uri
+             * @description The download link: a GET of it (a navigation, no headers) answers the file as an attachment.
+             */
+            url: string;
+        };
         /**
          * @description A FatturaPA code list, generated from the checksum-pinned XSD and the official specifications.
          * @example {
@@ -3753,6 +3784,8 @@ export type components = {
                     bytes: number;
                     /** Format: date-time */
                     created: string;
+                    /** @description Live mode: when the file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice can no longer be reopened or voided (`409 invoice_exported`). Always null in test mode. */
+                    downloaded_at: string | null;
                     sha256: string;
                 } | null;
             };
@@ -3767,7 +3800,7 @@ export type components = {
                 tax_code?: string;
                 vat?: {
                     country: string;
-                    /** @description IdCodice. */
+                    /** @description IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`). */
                     id: string;
                 };
             };
@@ -5107,7 +5140,7 @@ export type components = {
                 tax_code?: string;
                 vat?: {
                     country: string;
-                    /** @description IdCodice. */
+                    /** @description IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`). */
                     id: string;
                 };
             };
@@ -5789,7 +5822,7 @@ export type components = {
             type?: "invoice" | "credit_note" | "debit_note";
         };
         /**
-         * @description The invoices of one year and mode: counts by status and the totals of the numbered ones (API-03).
+         * @description The invoices of one year and mode: counts by status and the totals of the issued ones (API-03).
          * @example {
          *       "object": "invoice_summary",
          *       "livemode": false,
@@ -5832,18 +5865,18 @@ export type components = {
                 /** @enum {string} */
                 status: "draft" | "finalized" | "voided";
             }[];
-            /** @description False when the year has more invoices than the summary reads (10,000): the totals cover the latest ones by date. */
+            /** @description False when the summary stopped before the end of the year (100 pages of the index or 10 seconds): the totals cover the latest invoices by date. */
             complete: boolean;
-            /** @description The numbered invoices of the year: every status but `draft` and `voided`. */
+            /** @description The issued invoices of the year (`finalized`; PR-35 adds the sent statuses). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`. */
             count: number;
             /** @constant */
             currency: "EUR";
-            /** @description Σ ImportoTotaleDocumento of the numbered invoices: a decimal string. */
+            /** @description Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total): a decimal string. */
             document_total: string;
             livemode: boolean;
             /** @constant */
             object: "invoice_summary";
-            /** @description Σ the revenue effect of the numbered invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
+            /** @description Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
             revenue_effect: string;
             /** @description The calendar year of the document dates. */
             year: number;
@@ -7593,7 +7626,10 @@ export interface operations {
     };
     retrieveInvoiceXml: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `false`: answer the download link as JSON instead of redirecting to it (default `true`). */
+                redirect?: "true" | "false";
+            };
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
@@ -7612,7 +7648,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The FatturaPA file, as an attachment. */
+            /** @description The download link as JSON (`redirect=false`), or, without object storage, the FatturaPA file as an attachment. */
             200: {
                 headers: {
                     "Content-Disposition": components["headers"]["ContentDisposition"];
@@ -7622,6 +7658,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["ArtifactLink"];
                     "application/xml": string;
                 };
             };

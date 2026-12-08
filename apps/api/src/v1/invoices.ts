@@ -133,7 +133,7 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
     defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
     warnings: options.warnings ?? presentWarnings(record.warnings, locale),
     derivation_stale: options.stale ?? false,
-    artifacts: { canonical: canonicalArtifact ? { sha256: canonicalArtifact.sha256, bytes: canonicalArtifact.bytes, created: canonicalArtifact.created } : null },
+    artifacts: { canonical: canonicalArtifact ? { sha256: canonicalArtifact.sha256, bytes: canonicalArtifact.bytes, created: canonicalArtifact.created, downloaded_at: record.exported_at ?? null } : null },
   } as unknown as InvoiceResponse;
 }
 type InvoiceResponse = z.output<typeof invoiceSchema>;

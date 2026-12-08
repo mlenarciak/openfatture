@@ -32,21 +32,27 @@ When the company profile or the customer changes, a draft shows `derivation_stal
 
 - The default series is `FV`; a draft can name another series of the company with `series`. Numbers start again at 1 each year (or at the number you gave when you signed up, for the current year).
 - A date earlier than the last finalized invoice of the series is allowed, with a `numbering.date_order` warning: whether numbers must follow dates is an open question for your accountant, and a separate series for deferred invoices avoids it. A date in the future, or in another year than the number's, is refused (`422`).
+- A date in a year before you started using OpenFatture is refused too (`422 numbering.year_not_open`): that year's numbers were given in your previous software, so OpenFatture cannot know the next one. Number such an invoice there.
+- Finalizing uses your company profile as it is at that moment. If the draft shows `derivation_stale`, the finalized totals will differ from the draft's: preview it first.
+- From then on the date is fixed: reopening the invoice later keeps it.
 - In live mode the company must have activated live mode first (`403 live_mode_not_activated`).
 - If many invoices of one series are finalized at once, a request may answer `503` with `Retry-After`: retry it.
 
-`GET /v1/invoices/{id}/xml` downloads the file. The `OpenFatture-Artifact: canonical` header says it is the file built at finalize; the file actually sent to SdI comes with sending. In test mode the file's first Causale says it is a test document: never send it.
+`GET /v1/invoices/{id}/xml` downloads the file: the answer redirects to a download link valid for 5 minutes. A browser app cannot follow that redirect with `fetch`; it asks for `GET /v1/invoices/{id}/xml?redirect=false`, which gives the link as JSON, and then opens the link. The `OpenFatture-Artifact: canonical` header says it is the file built at finalize; the file actually sent to SdI comes with sending. In test mode the file's first Causale says it is a test document: never send it. Test-mode files are kept for 90 days (`410 artifact_unavailable` after that).
+
+In live mode, downloading the file counts as issuing the invoice: you could upload it to SdI yourself, so from the first download on the invoice can no longer be reopened or voided (`409 invoice_exported`), and its number is never given again. Once it is delivered, a credit note corrects it.
 
 ## Reopen and void
 
 A finalized invoice that was not sent can be changed or withdrawn:
 
-- `POST /v1/invoices/{id}/reopen` makes it a draft again, as a new revision, with the same number. Change it, then finalize it again: it keeps its number. A reopened draft cannot be deleted.
-- `POST /v1/invoices/{id}/void` withdraws it and frees its number, which the next finalize takes. This works only while it holds the latest number of its series and year; otherwise the answer is `409 void_not_highest`, and the invoice must be sent (a credit note corrects it later).
+- `POST /v1/invoices/{id}/reopen` makes it a draft again, as a new revision, with the same number and date. Change it, then finalize it again: it keeps its number. A reopened draft cannot be deleted.
+- `POST /v1/invoices/{id}/void` withdraws it and frees its number, which the next finalize takes. This works only while it holds the latest number of its series and year, so that no number is skipped; otherwise the answer is `409 void_not_highest`: reopen the invoice to correct it instead.
+- Neither works on a live invoice whose file was downloaded (see above).
 
 ## Summary
 
-`GET /v1/invoices/summary?year=2026` counts the year's invoices by status and adds up the numbered ones (`document_total`, and `revenue_effect`, where a credit note counts negative).
+`GET /v1/invoices/summary?year=2026` counts the year's invoices by status and adds up the finalized ones (`document_total`, and `revenue_effect`, where a credit note counts negative). A reopened invoice counts as a draft until it is finalized again.
 
 ## Send (coming next)
 

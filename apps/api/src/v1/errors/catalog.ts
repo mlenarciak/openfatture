@@ -154,12 +154,12 @@ export const PROBLEM_CATALOG = {
   invoice_not_draft: {
     status: 409, retryable: false,
     title: { en: 'Not a draft', it: 'Non è una bozza' },
-    detail: { en: 'Only a draft can be changed or deleted, and this invoice is not a draft.', it: 'Si può modificare o eliminare solo una bozza, e questa fattura non lo è.' },
+    detail: { en: 'Only a draft can be changed, deleted or finalized, and this invoice is not a draft: it may have been finalized already. Read it to see its status.', it: 'Si può modificare, eliminare o finalizzare solo una bozza, e questa fattura non lo è: potrebbe essere già stata finalizzata. Leggila per vederne lo stato.' },
   },
   invoice_number_held: {
     status: 409, retryable: false,
     title: { en: 'The draft holds a number', it: 'La bozza ha già un numero' },
-    detail: { en: 'This draft was finalized and reopened: it keeps its number, so it cannot be deleted. Finalize it again, then send it or void it.', it: 'Questa bozza è stata finalizzata e riaperta: mantiene il suo numero, quindi non si può eliminare. Finalizzala di nuovo, poi inviala oppure annullala.' },
+    detail: { en: 'This draft was finalized and reopened: it keeps its number, so it cannot be deleted. Finalize it again, or void it if it holds the highest number of its series.', it: 'Questa bozza è stata finalizzata e riaperta: mantiene il suo numero, quindi non si può eliminare. Finalizzala di nuovo, oppure annullala se ha il numero più alto della sua serie.' },
   },
   invoice_not_finalized: {
     status: 409, retryable: false,
@@ -169,7 +169,17 @@ export const PROBLEM_CATALOG = {
   void_not_highest: {
     status: 409, retryable: false,
     title: { en: 'Not the highest number', it: 'Non è il numero più alto' },
-    detail: { en: 'Only the invoice with the highest number of its series and year can be voided, and a later number exists. Send this invoice instead (a credit note corrects it once delivered).', it: 'Si può annullare solo la fattura con il numero più alto della sua serie e del suo anno, e ne esiste uno successivo. Invia invece questa fattura (una nota di credito la corregge dopo la consegna).' },
+    detail: { en: 'Only the invoice with the highest number of its series and year can be voided, and a later number exists: voiding this one would leave a gap. Reopen it to correct it and finalize it again under its number.', it: 'Si può annullare solo la fattura con il numero più alto della sua serie e del suo anno, e ne esiste uno successivo: annullare questa lascerebbe un buco nella numerazione. Riaprila per correggerla e finalizzala di nuovo con il suo numero.' },
+  },
+  invoice_exported: {
+    status: 409, retryable: false,
+    title: { en: 'The file was downloaded', it: 'Il file è stato scaricato' },
+    detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice can no longer be reopened or voided. Once it is delivered, a credit note corrects it.', it: 'Il file XML di questa fattura reale è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può più riaprire né annullare. Dopo la consegna, la si corregge con una nota di credito.' },
+  },
+  artifact_unavailable: {
+    status: 410, retryable: false,
+    title: { en: 'File no longer kept', it: 'File non più conservato' },
+    detail: { en: 'The XML file of this invoice is no longer kept: test-mode files are kept for 90 days, working copies of live ones for 400 days. A test-mode invoice can be reopened and finalized again to render it again.', it: 'Il file XML di questa fattura non è più conservato: i file in modalità test si conservano per 90 giorni, le copie di lavoro di quelli reali per 400 giorni. Una fattura in modalità test si può riaprire e finalizzare di nuovo per generarlo di nuovo.' },
   },
   precondition_failed: {
     status: 412, retryable: false,

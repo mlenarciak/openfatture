@@ -1,19 +1,20 @@
 import { createHash } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { InjectOptions } from 'fastify';
-import type { KeyValueStore } from '@openfatture/storage';
-import { when } from '@openfatture/storage';
+import type { Item, Key, KeyValueStore, WriteOp } from '@openfatture/storage';
+import { MemoryKV, TransactionConflictError, when } from '@openfatture/storage';
 import { DynamoKV } from '@openfatture/storage/dynamo';
 import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/dynamo-local';
-import { createSyntheticIdentifiers } from '@openfatture/domain';
+import { createSyntheticIdentifiers, type CompanyFiscalProfile } from '@openfatture/domain';
 import { renderInvoice } from '@openfatture/fatturapa/render';
 import { TEST_MODE_CAUSALE } from '@openfatture/fatturapa/test-mode';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { handle } from '@openfatture/fatturapa-worker/handler';
 import { artifactsFromEnv, MemoryArtifacts, presignGet, s3Artifacts, type ArtifactStore } from '../src/artifacts.js';
-import { documentOf, entityOf, invoiceRecordSchema, keys, stampOf, tenantScope, type Mode } from '../src/repo/index.js';
+import { documentOf, entityOf, invoiceRecordSchema, keys, partition, stampOf, tenantScope, type Mode } from '../src/repo/index.js';
 import { PROBLEM_CATALOG } from '../src/v1/errors/catalog.js';
 import { harness, NOW, pathF } from './support/companies.js';
+import { business, GOLDEN_CASES } from '../../../packages/fatturapa/test/fixtures/cases.js';
 
 // PR-31b acceptance (plan §8.2 PR-31): finalize with the ARCH-05 algorithm (one number per invoice, consecutive, no gap,
 // even under 50 concurrent finalizes on DynamoDB Local, with the worker's XSD runs counted), the FISC-01 date rules, the
@@ -37,13 +38,61 @@ function countingWorker() {
   return { worker, counter };
 }
 
+/** A hook that runs once, right after the first consistent read of a matching key: a request that interleaves there. */
+type Hook = { match: (key: Key) => boolean; run: () => Promise<unknown> };
+interface Hooked { hooks: Hook[]; transient: number }
+async function afterRead(store: Hooked, key: Key) {
+  const index = store.hooks.findIndex(hook => hook.match(key));
+  if (index >= 0) await store.hooks.splice(index, 1)[0]!.run();
+}
+function beforeTransact(store: Hooked) {
+  if (store.transient > 0) { store.transient--; throw new TransactionConflictError('A transient cancellation (injected)'); }
+}
+class HookedMemory extends MemoryKV implements Hooked {
+  hooks: Hook[] = [];
+  transient = 0;
+  override async get(key: Key): Promise<Item | undefined> { const item = await super.get(key); await afterRead(this, key); return item; }
+  override async transact(ops: readonly WriteOp[]): Promise<void> { beforeTransact(this); return super.transact(ops); }
+}
+class HookedDynamo extends DynamoKV implements Hooked {
+  hooks: Hook[] = [];
+  transient = 0;
+  override async get(key: Key): Promise<Item | undefined> { const item = await super.get(key); await afterRead(this, key); return item; }
+  override async transact(ops: readonly WriteOp[]): Promise<void> { beforeTransact(this); return super.transact(ops); }
+}
+const isCounter = (key: Key) => key.sk.startsWith('SERCTR#');
+
+/**
+ * The numbering invariant of a mode partition (FISC-09): for every counter, the number guards, the numbers the invoices
+ * hold and the range [first, next) are the same set; every guard's owner holds its number; no voided invoice holds one.
+ */
+async function numberingInvariant(kv: KeyValueStore, pk: string, first = 1) {
+  const items: Item[] = [];
+  let after: Awaited<ReturnType<KeyValueStore['query']>>['next'];
+  do { const page = await kv.query({ pk, limit: 1000, ...(after ? { after } : {}) }); items.push(...page.items); after = page.next; } while (after);
+  const problems: string[] = [];
+  const invoices = items.filter(item => item.sk.startsWith('INV#')) as Array<Item & { id: string; status: string; numbering?: { series: string; year: number; sequence: number } }>;
+  for (const counter of items.filter(item => item.sk.startsWith('SERCTR#'))) {
+    const [, series, year] = counter.sk.split('#');
+    const guards = items.filter(item => item.sk.startsWith(`NUM#${series}#${year}#`)).map(item => ({ sequence: Number(item.sk.split('#')[3]), owner: item.owner }));
+    const held = invoices.filter(item => item.numbering?.series === series && item.numbering.year === Number(year));
+    const range = Array.from({ length: Number(counter.next) - first }, (_, index) => first + index);
+    const sorted = (list: number[]) => [...list].sort((a, b) => a - b);
+    if (JSON.stringify(sorted(guards.map(guard => guard.sequence))) !== JSON.stringify(range)) problems.push(`${year}: guards ${JSON.stringify(sorted(guards.map(guard => guard.sequence)))}, next ${String(counter.next)}`);
+    if (JSON.stringify(sorted(held.map(item => item.numbering!.sequence))) !== JSON.stringify(range)) problems.push(`${year}: held ${JSON.stringify(sorted(held.map(item => item.numbering!.sequence)))}, next ${String(counter.next)}`);
+    for (const guard of guards) if (!held.some(item => item.id === guard.owner && item.numbering!.sequence === guard.sequence)) problems.push(`guard ${guard.sequence} is held by no ${String(guard.owner)}`);
+  }
+  for (const item of invoices) if (item.status === 'voided' && item.numbering) problems.push(`voided ${item.id} holds a number`);
+  return problems;
+}
+
 /** A Path F company whose series start at `next` (1: a business that has not invoiced this year). */
-async function setup(options: { store?: KeyValueStore; artifacts?: ArtifactStore; owner?: string; next?: number } = {}) {
+async function setup(options: { store?: KeyValueStore; artifacts?: ArtifactStore; owner?: string; next?: number; profile?: CompanyFiscalProfile } = {}) {
   const owner = options.owner ?? 'owner';
   const { worker, counter } = countingWorker();
   const entry = harness(options.store, { worker, ...(options.artifacts ? { artifacts: options.artifacts } : {}) });
   apps.push(entry);
-  const company = await entry.create(owner, pathF({ next_invoice_number: options.next ?? 1 }));
+  const company = await entry.create(owner, options.profile ? { profile: options.profile, next_invoice_number: options.next ?? 1 } : pathF({ next_invoice_number: options.next ?? 1 }));
   return context(entry, company, owner, counter);
 }
 type Company = { id: string; account: string };
@@ -148,7 +197,7 @@ describe('finalize (ARCH-05, FISC-01)', () => {
     expect((await h.send({ url: `/v1/invoices/${back.id}`, headers: h.headers() })).json().warnings).toContainEqual(expect.objectContaining({ code: 'numbering.date_order' }));
     // A floating draft takes today's date at finalize, and the series' last date moves on.
     const floating = await h.create(draft());
-    expect(await h.finalize(floating.id)).toMatchObject({ number: '3', date: '2026-12-07', date_source: 'today', warnings: expect.not.arrayContaining([expect.objectContaining({ code: 'numbering.date_order' })]) });
+    expect(await h.finalize(floating.id)).toMatchObject({ number: '3', date: '2026-12-07', date_source: 'input', warnings: expect.not.arrayContaining([expect.objectContaining({ code: 'numbering.date_order' })]) });
     // The same store a day earlier: a draft dated 2026-12-07 is in the future.
     const dated = await h.create(draft({ date: '2026-12-07' }));
     const earlier = harness(h.kv, { worker: handle, now: new Date('2026-12-06T10:00:00.000Z') });
@@ -181,6 +230,33 @@ describe('finalize (ARCH-05, FISC-01)', () => {
     expect((await h.finalize((await h.create(draft())).id)).number).toBe('7');
   });
 
+  it('fixes a floating date at finalize, so an invoice reopened and finalized again on a later day keeps its date', async () => {
+    const h = await setup();
+    const { id } = await h.create(draft());
+    expect(await h.finalize(id)).toMatchObject({ number: '1', date: '2026-12-07', date_source: 'input' });
+    const later = harness(h.kv, { worker: handle, now: new Date('2026-12-10T10:00:00.000Z') });
+    apps.push(later);
+    const tenth = context(later, h.company, 'owner');
+    expect((await tenth.act(id, 'reopen')).json()).toMatchObject({ status: 'draft', number: '1', date: '2026-12-07', date_source: 'input' });
+    expect((await tenth.send({ url: `/v1/invoices/${id}`, headers: tenth.headers() })).json()).toMatchObject({ date: '2026-12-07', derivation_stale: false });
+    expect(await tenth.finalize(id)).toMatchObject({ number: '1', date: '2026-12-07' });
+  });
+
+  it('refuses a year before the company was created here, whose numbers were given elsewhere (numbering.year_not_open)', async () => {
+    // Created on 2026-12-07 with 40 as its next number: a December invoice finalized in January continues from it.
+    const h = await setup({ next: 40 });
+    const late = await h.create(draft({ date: '2026-12-05' }));
+    const january = harness(h.kv, { worker: handle, now: new Date('2027-01-05T10:00:00.000Z') });
+    apps.push(january);
+    expect(await context(january, h.company, 'owner').finalize(late.id)).toMatchObject({ number: '40', date: '2026-12-05' });
+    // A company created on 2027-01-05: its 2026 numbers are unknown; its 2027 ones start where sign-up said.
+    const newcomer = context(january, await january.create('newcomer', pathF({ next_invoice_number: 3 })), 'newcomer');
+    const december = await newcomer.create(draft({ date: '2026-12-31' }));
+    expect(problem(await newcomer.act(december.id, 'finalize'), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/date', code: 'numbering.year_not_open' })]);
+    expect(await newcomer.finalize((await newcomer.create(draft({ date: '2027-01-04' }))).id)).toMatchObject({ number: '3' });
+    expect((await newcomer.send({ url: `/v1/invoices/${december.id}`, headers: newcomer.headers() })).json()).toMatchObject({ status: 'draft', number: null });
+  });
+
   it('is refused to roles and keys without invoices.finalize (§5.2)', async () => {
     const h = await setup();
     await h.join(h.company, 'viewer-1', 'viewer');
@@ -190,7 +266,16 @@ describe('finalize (ARCH-05, FISC-01)', () => {
     const reader = h.key({ account: h.company.account, company: h.company.id }, 'test', ['invoices:read']);
     problem(await h.send({ method: 'POST', url: `/v1/invoices/${id}/finalize`, headers: h.as(reader) }), 'permission_denied');
     const writer = h.key({ account: h.company.account, company: h.company.id }, 'test', ['invoices:write']);
+    // Another company's owner, and this company's other mode, find no such invoice.
+    const created = await h.send({ method: 'POST', url: '/v1/companies', headers: h.as('stranger'), payload: pathF() });
+    expect(created.statusCode, created.body).toBe(201);
+    const stranger = created.json() as Company;
+    const theirs = (target: string, path: string, method: 'GET' | 'POST' = 'POST') => h.send({ method, url: `/v1/invoices/${target}${path}`, headers: h.as('stranger', { 'openfatture-company': stranger.id, 'openfatture-mode': 'test' }) });
+    problem(await theirs(id, '/finalize'), 'resource_not_found');
     expect((await h.send({ method: 'POST', url: `/v1/invoices/${id}/finalize`, headers: h.as(writer) })).statusCode).toBe(200);
+    for (const [path, method] of [['/xml', 'GET'], ['/reopen', 'POST'], ['/void', 'POST']] as const) problem(await theirs(id, path, method), 'resource_not_found');
+    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') }), 'resource_not_found');
+    problem(await h.send({ method: 'POST', url: `/v1/invoices/${id}/void`, headers: h.headers('live') }), 'resource_not_found');
   });
 });
 
@@ -258,13 +343,35 @@ describe('reopen and void (FISC-09)', () => {
     // A draft never numbered has nothing to void.
     problem(await h.act((await h.create(draft())).id, 'void'), 'invoice_not_finalized');
   });
+
+  it('counts a live number as issued once its XML is downloaded: no reopen and no void after that', async () => {
+    const h = await setup();
+    await h.activate();
+    const { id } = await h.create(draft(), 'live');
+    const invoice = await h.finalize(id, 'live');
+    expect(invoice.artifacts.canonical.downloaded_at).toBeNull();
+    expect((await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(200);
+    const read = async () => (await h.send({ url: `/v1/invoices/${id}`, headers: h.headers('live') })).json();
+    expect(await read()).toMatchObject({ status: 'finalized', number: '1', version: 3, artifacts: { canonical: { sha256: invoice.artifacts.canonical.sha256, downloaded_at: NOW.toISOString() } } });
+    problem(await h.act(id, 'reopen', 'live'), 'invoice_exported');
+    problem(await h.act(id, 'void', 'live'), 'invoice_exported');
+    // A second download changes nothing; the audit record names the bytes that left.
+    expect((await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(200);
+    expect((await read()).version).toBe(3);
+    expect((h.kv as MemoryKV).snapshot().filter(item => item.action === 'invoice.export').map(item => item.details)).toEqual([{ artifact: 'canonical', number: '1', sha256: invoice.artifacts.canonical.sha256 }]);
+    // Test-mode files carry the test marker and are never sent: downloading one changes nothing.
+    const test = await h.create(draft());
+    await h.finalize(test.id);
+    expect((await h.send({ url: `/v1/invoices/${test.id}/xml`, headers: h.headers() })).statusCode).toBe(200);
+    expect((await h.act(test.id, 'reopen')).json()).toMatchObject({ status: 'draft', version: 3 });
+  });
 });
 
 describe('the XML artifact and the summary', () => {
   it('redirects to a short-lived download link where the store has one', async () => {
     const memory = new MemoryArtifacts();
     const links: Array<{ key: string; name: string; seconds: number }> = [];
-    const artifacts: ArtifactStore = { putRender: input => memory.putRender(input), read: async () => undefined, downloadUrl: async (key, name, seconds) => { links.push({ key, name, seconds }); return `https://workspace.example.invalid/${key}?signed`; } };
+    const artifacts: ArtifactStore = { putRender: input => memory.putRender(input), read: async () => undefined, exists: key => memory.exists(key), downloadUrl: async (key, name, seconds) => { links.push({ key, name, seconds }); return `https://workspace.example.invalid/${key}?signed`; } };
     const h = await setup({ artifacts });
     const { id } = await h.create(draft());
     const invoice = await h.finalize(id);
@@ -274,6 +381,25 @@ describe('the XML artifact and the summary', () => {
     expect(response.body).toBe('');
     expect(links).toEqual([{ key: `test/renders/${h.company.id}/${invoice.artifacts.canonical.sha256}.xml`, name: 'FV-2026-1.xml', seconds: 300 }]);
     expect(memory.objects.size).toBe(1);
+    // The link as JSON, for a browser app: its fetch cannot follow the redirect to the storage host, a navigation can.
+    const link = await h.send({ url: `/v1/invoices/${id}/xml?redirect=false`, headers: h.headers() });
+    expect(link.statusCode, link.body).toBe(200);
+    expect(link.headers).toMatchObject({ 'content-type': 'application/json; charset=utf-8', 'openfatture-artifact': 'canonical' });
+    expect(link.json()).toEqual({ object: 'artifact_link', artifact: 'canonical', url: response.headers.location, file_name: 'FV-2026-1.xml', expires_at: new Date(NOW.getTime() + 300_000).toISOString() });
+    problem(await h.send({ url: `/v1/invoices/${id}/xml?redirect=no`, headers: h.headers() }), 'invalid_request');
+    // A file the bucket's lifecycle expired: a clear 410, never a dead link.
+    memory.objects.clear();
+    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() }), 'artifact_unavailable');
+    expect(links).toHaveLength(2);
+  });
+
+  it('answers 410 artifact_unavailable for a file the memory store no longer has', async () => {
+    const memory = new MemoryArtifacts();
+    const h = await setup({ artifacts: memory });
+    const { id } = await h.create(draft());
+    await h.finalize(id);
+    memory.objects.clear();
+    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() }), 'artifact_unavailable');
   });
 
   it('sums the year\'s numbered invoices with their signed revenue effect, and counts every status', async () => {
@@ -304,6 +430,33 @@ describe('the XML artifact and the summary', () => {
   });
 });
 
+describe('the golden cases through the API (FISC-05)', () => {
+  it('finalizes every golden invoice into XML byte-identical to the library\'s render of the stored invoice', { timeout: 600_000 }, async () => {
+    const companies = new Map<string, Awaited<ReturnType<typeof setup>>>();
+    const checked: string[] = [];
+    for (const golden of GOLDEN_CASES) {
+      // The API creates invoices only (a note comes from the invoice it corrects, PR-37); the transmission profile is the sender's.
+      if (golden.input.type === 'credit_note' || golden.transmission) continue;
+      const profileKey = JSON.stringify(golden.profile);
+      const h = companies.get(profileKey) ?? await setup({ profile: golden.profile });
+      companies.set(profileKey, h);
+      const { date: _date, ...input } = golden.input;
+      const { id } = await h.create({ ...input, customer: golden.context?.customer ?? business(), date: '2026-12-01' });
+      const invoice = await h.finalize(id);
+      const response = await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() });
+      expect(response.statusCode, `${golden.name}: ${response.body}`).toBe(200);
+      const { document, profile } = await h.stored(id);
+      const library = renderInvoice({ invoice: document, issuer: profile, number: invoice.number, mode: 'test' });
+      expect(library.ok, golden.name).toBe(true);
+      expect(response.body, golden.name).toBe(library.ok ? library.xml : '');
+      expect(sha256(response.body), golden.name).toBe(invoice.artifacts.canonical.sha256);
+      checked.push(golden.name);
+    }
+    expect(checked).toEqual(expect.arrayContaining(['srl-22', 'srl-foreign-business', 'forfettario-foreign-consumer', 'professional-cassa-exempt-references']));
+    expect(checked.length).toBe(GOLDEN_CASES.length - 2);
+  });
+});
+
 describe('the Workspace store (src/artifacts.ts)', () => {
   it('signs a presigned GET as AWS documents it (SigV4 query-string example)', () => {
     // https://docs.aws.amazon.com/AmazonS3/latest/API/sigv4-query-string-auth.html, "Example: Presigned URL".
@@ -327,15 +480,27 @@ describe('the Workspace store (src/artifacts.ts)', () => {
     expect(url.host).toBe('openfatture-workspace.s3.eu-south-1.amazonaws.com');
     expect(Object.fromEntries(url.searchParams)).toMatchObject({
       'X-Amz-Expires': '300', 'X-Amz-Security-Token': 'token/+=', 'X-Amz-Date': '20261207T100000Z', 'X-Amz-Credential': 'AKIDEXAMPLE/20261207/eu-south-1/s3/aws4_request',
-      'response-content-disposition': 'attachment; filename="FV-2026-1_x.xml"', 'response-content-type': 'application/octet-stream',
+      'response-content-disposition': 'attachment; filename="FV-2026-1_x.xml"', 'response-content-type': 'application/octet-stream', 'response-cache-control': 'private, no-store',
     });
     expect(await store.read(stored.key)).toBeUndefined();
     await expect(store.putRender({ company: 'cmp_../x', livemode: true, xml: 'x' })).rejects.toThrow(RangeError);
   });
 
+  it('tells a kept object from an expired one with a HEAD (403 without s3:ListBucket, 404 with it)', async () => {
+    const answers: Array<number | undefined> = [undefined, 404, 403, 500];
+    const client = { send: async () => { const status = answers.shift(); if (status === undefined) return {}; throw Object.assign(new Error(`S3 ${status}`), { $metadata: { httpStatusCode: status } }); }, config: {} };
+    const store = s3Artifacts('openfatture-workspace', client as never);
+    expect(await store.exists('renders/x.xml')).toBe(true);
+    expect(await store.exists('renders/x.xml')).toBe(false);
+    expect(await store.exists('renders/x.xml')).toBe(false);
+    await expect(store.exists('renders/x.xml')).rejects.toThrow('S3 500');
+  });
+
   it('needs WORKSPACE_BUCKET when hosted, and keeps renders in memory locally', () => {
     expect(() => artifactsFromEnv({ AWS_LAMBDA_FUNCTION_NAME: 'api' })).toThrow(/WORKSPACE_BUCKET/);
     expect(() => artifactsFromEnv({ NODE_ENV: 'production' })).toThrow(/WORKSPACE_BUCKET/);
+    // A durable ledger with renders in a process's memory would lose the files of records that outlive it.
+    expect(() => artifactsFromEnv({ TABLE_NAME: 'Ledger' })).toThrow(/WORKSPACE_BUCKET/);
     expect(artifactsFromEnv({})).toBeInstanceOf(MemoryArtifacts);
     expect(artifactsFromEnv({ WORKSPACE_BUCKET: 'b', AWS_REGION: 'eu-south-1' })).not.toBeInstanceOf(MemoryArtifacts);
   });
@@ -346,6 +511,94 @@ it.runIf(process.env.CI === 'true')('runs on DynamoDB Local in CI', () => expect
 let ledger: Awaited<ReturnType<typeof createLocalLedger>> | undefined;
 beforeAll(async () => { if (endpoint) ledger = await createLocalLedger(endpoint); });
 afterAll(async () => ledger?.drop());
+// The interleavings ARCH-05 and FISC-09 must survive, forced at the consistent read of the counter, on both back ends.
+const backends: Array<[string, () => HookedMemory | HookedDynamo]> = [
+  ['in memory', () => new HookedMemory({ clock: () => NOW.getTime() })],
+  ...(endpoint ? [['on DynamoDB Local', () => new HookedDynamo({ table: ledger!.table, client: ledger!.client, clock: () => NOW.getTime() })] as [string, () => HookedDynamo]] : []),
+];
+describe.each(backends)('numbering under interleavings, %s', (_name, store) => {
+  const company = async () => {
+    const kv = store();
+    const h = await setup({ store: kv, owner: `race-${Math.random().toString(36).slice(2, 8)}` });
+    return { kv, h, invariant: () => numberingInvariant(kv, partition(h.scope('test'))) };
+  };
+
+  it('a finalize that read the counter before a void of the highest number takes the freed number: no gap', { timeout: 120_000 }, async () => {
+    const { kv, h, invariant } = await company();
+    const [a, b, c] = [await h.create(draft()), await h.create(draft()), await h.create(draft())];
+    await h.finalize(a.id);
+    await h.finalize(b.id);
+    let voided = 0;
+    kv.hooks.push({ match: isCounter, run: async () => { voided = (await h.act(b.id, 'void')).statusCode; } });
+    expect(await h.finalize(c.id)).toMatchObject({ number: '2' });
+    expect(voided).toBe(200);
+    expect(await invariant()).toEqual([]);
+    expect((await h.finalize((await h.create(draft())).id)).number).toBe('3');
+  });
+
+  it('a void that read the counter before another finalize took the next number is 409 void_not_highest', { timeout: 120_000 }, async () => {
+    const { kv, h, invariant } = await company();
+    const [a, b] = [await h.create(draft()), await h.create(draft())];
+    await h.finalize(a.id);
+    let taken = '';
+    kv.hooks.push({ match: isCounter, run: async () => { taken = (await h.finalize(b.id)).number; } });
+    problem(await h.act(a.id, 'void'), 'void_not_highest');
+    expect(taken).toBe('2');
+    expect(await invariant()).toEqual([]);
+  });
+
+  it('a finalize that read the counter before a reopened invoice moved its date tries again: the last date never goes back', { timeout: 120_000 }, async () => {
+    const { kv, h, invariant } = await company();
+    const a = await h.create(draft({ date: '2026-12-01' })), b = await h.create(draft({ date: '2026-12-03' }));
+    await h.finalize(a.id);
+    await h.finalize(b.id);
+    expect((await h.act(a.id, 'reopen')).statusCode).toBe(200);
+    expect((await h.send({ method: 'PATCH', url: `/v1/invoices/${a.id}`, headers: h.headers(), payload: { date: '2026-12-06' } })).statusCode).toBe(200);
+    const c = await h.create(draft({ date: '2026-12-04' }));
+    kv.hooks.push({ match: isCounter, run: async () => expect((await h.act(a.id, 'finalize')).statusCode).toBe(200) });
+    const third = await h.finalize(c.id);
+    expect(third).toMatchObject({ number: '3', warnings: expect.arrayContaining([expect.objectContaining({ code: 'numbering.date_order' })]) });
+    expect(await kv.get(keys.seriesCounter(h.scope('test'), (await h.stored(c.id)).record.numbering!.series, 2026))).toMatchObject({ next: 4, last_date: '2026-12-06' });
+    expect(await invariant()).toEqual([]);
+  });
+
+  it('a void keeps a later date a reopened invoice set, so a back-dated finalize is still warned', { timeout: 120_000 }, async () => {
+    const { h, invariant } = await company();
+    const a = await h.create(draft({ date: '2026-12-01' })), b = await h.create(draft({ date: '2026-12-03' }));
+    await h.finalize(a.id);
+    await h.finalize(b.id);
+    expect((await h.act(a.id, 'reopen')).statusCode).toBe(200);
+    expect((await h.send({ method: 'PATCH', url: `/v1/invoices/${a.id}`, headers: h.headers(), payload: { date: '2026-12-06' } })).statusCode).toBe(200);
+    await h.finalize(a.id);
+    expect((await h.act(b.id, 'void')).statusCode).toBe(200);
+    const c = await h.finalize((await h.create(draft({ date: '2026-12-02' }))).id);
+    expect(c).toMatchObject({ number: '2', warnings: expect.arrayContaining([expect.objectContaining({ code: 'numbering.date_order' })]) });
+    // Voiding the highest number whose own date is the latest gives back the date from before it.
+    const d = await h.finalize((await h.create(draft({ date: '2026-12-07' }))).id);
+    expect(d.number).toBe('3');
+    expect((await h.act(d.id, 'void')).statusCode).toBe(200);
+    expect(await h.kv.get(keys.seriesCounter(h.scope('test'), (await h.stored(c.id)).record.numbering!.series, 2026))).toMatchObject({ next: 3, last_date: '2026-12-06' });
+    expect(await invariant()).toEqual([]);
+  });
+
+  it('reopen and void try a transiently cancelled transaction again, and answer 503 when it does not clear', { timeout: 120_000 }, async () => {
+    const { kv, h, invariant } = await company();
+    const a = await h.create(draft()), b = await h.create(draft());
+    await h.finalize(a.id);
+    await h.finalize(b.id);
+    kv.transient = 2;
+    expect((await h.act(b.id, 'void')).statusCode).toBe(200);
+    kv.transient = 2;
+    expect((await h.act(a.id, 'reopen')).statusCode).toBe(200);
+    kv.transient = 99;
+    const response = await h.act(a.id, 'void');
+    expect(problem(response, 'service_unavailable').retryable).toBe(true);
+    expect(response.headers['retry-after']).toBe('1');
+    kv.transient = 0;
+    expect(await invariant()).toEqual([]);
+  });
+});
+
 describe.runIf(!!endpoint)('on DynamoDB Local', () => {
   it('gives 50 concurrent finalizes of one series the numbers 1 to 50, with no gap and no duplicate, and bounded renders', { timeout: 600_000 }, async () => {
     const h = await setup({ store: new DynamoKV({ table: ledger!.table, client: ledger!.client, clock: () => NOW.getTime() }), owner: `ddb-${Math.random().toString(36).slice(2, 8)}` });
@@ -374,6 +627,7 @@ describe.runIf(!!endpoint)('on DynamoDB Local', () => {
     // Every stored record holds the number it answered, and the counter moved on exactly to 51.
     for (const [index, id] of drafts.entries()) expect((await h.stored(id)).record.numbering).toMatchObject({ number: numbers[index], sequence: Number(numbers[index]), year: 2026 });
     expect((await h.finalize((await h.create(draft())).id)).number).toBe('51');
+    expect(await numberingInvariant(h.kv, partition(h.scope('test')))).toEqual([]);
     console.info(`50 concurrent finalizes: ${requests} requests (${unavailable} answered 503), ${used} renders`);
   });
 });

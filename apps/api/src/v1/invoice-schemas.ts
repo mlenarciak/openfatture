@@ -53,7 +53,7 @@ export const invoiceDocumentShape = {
   series: z.string().optional().describe('The numbering series code; absent: the company\'s default series.'),
   customer: z.union([z.string(), invoicePartySchema]).describe('As sent: a saved customer\'s ID, or the inline party.'),
   customer_details: invoicePartySchema.describe('The frozen snapshot of the customer the invoice was derived for.'),
-  customer_tax_ids: z.object({ vat: z.object({ country: z.string(), id: z.string().regex(/^[A-Za-z0-9]{1,28}$/).describe('IdCodice.') }).optional(), tax_code: z.string().optional() }),
+  customer_tax_ids: z.object({ vat: z.object({ country: z.string(), id: z.string().regex(/^[\x21-\x7E]{1,28}$/).describe('IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`).') }).optional(), tax_code: z.string().optional() }),
   tax_regime: z.enum(['RF19', 'RF01']),
   lines: z.array(lineSchema),
   social_security: z.array(z.object({ type: z.string(), rate: z.string(), base: z.string(), amount: z.string(), vat: lineVat, withholding: z.boolean(), encoding: z.enum(['cassa_block', 'line']) })),
@@ -101,7 +101,12 @@ const lifecycle = {
 export const invoiceSchema = z.object({
   ...lifecycle, ...invoiceDocumentShape, ...explained,
   derivation_stale: z.boolean().describe('A draft that would derive differently now (another profile, customer, rule pack or day): the next write or finalize derives it again (API-10a). Always false once finalized.'),
-  artifacts: z.object({ canonical: z.object({ sha256: z.string(), bytes: z.int(), created: timestamp }).nullable().describe('The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`.') }),
+  artifacts: z.object({
+    canonical: z.object({
+      sha256: z.string(), bytes: z.int(), created: timestamp,
+      downloaded_at: timestamp.nullable().describe('Live mode: when the file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice can no longer be reopened or voided (`409 invoice_exported`). Always null in test mode.'),
+    }).nullable().describe('The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`.'),
+  }),
 }).meta({
   id: 'Invoice', description: 'An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories.',
   examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
@@ -163,16 +168,26 @@ const statusTotals = z.object({
 });
 export const invoiceSummarySchema = z.object({
   object: z.literal('invoice_summary'), livemode: z.boolean(), year: z.int().describe('The calendar year of the document dates.'), currency: z.literal('EUR'),
-  count: z.int().min(0).describe('The numbered invoices of the year: every status but `draft` and `voided`.'),
-  document_total: decimal('Σ ImportoTotaleDocumento of the numbered invoices'),
-  revenue_effect: decimal('Σ the revenue effect of the numbered invoices: + for an invoice or a debit note, − for a credit note (API-03)'),
+  count: z.int().min(0).describe('The issued invoices of the year (`finalized`; PR-35 adds the sent statuses). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`.'),
+  document_total: decimal('Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total)'),
+  revenue_effect: decimal('Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03)'),
   by_status: z.array(statusTotals).describe('Every status, with its count and totals (drafts and voided invoices included).'),
-  complete: z.boolean().describe('False when the year has more invoices than the summary reads (10,000): the totals cover the latest ones by date.'),
+  complete: z.boolean().describe('False when the summary stopped before the end of the year (100 pages of the index or 10 seconds): the totals cover the latest invoices by date.'),
 }).meta({
-  id: 'InvoiceSummary', description: 'The invoices of one year and mode: counts by status and the totals of the numbered ones (API-03).',
+  id: 'InvoiceSummary', description: 'The invoices of one year and mode: counts by status and the totals of the issued ones (API-03).',
   examples: [{
     object: 'invoice_summary', livemode: false, year: 2026, currency: 'EUR', count: 1, document_total: '1042.00', revenue_effect: '1042.00',
     by_status: [{ status: 'draft', count: 2, document_total: '2084.00', revenue_effect: '2084.00' }, { status: 'finalized', count: 1, document_total: '1042.00', revenue_effect: '1042.00' }, { status: 'voided', count: 0, document_total: '0.00', revenue_effect: '0.00' }],
     complete: true,
   }],
+});
+
+export const artifactLinkSchema = z.object({
+  object: z.literal('artifact_link'), artifact: z.literal('canonical').describe('Which file: `canonical`, the render made at finalize.'),
+  url: z.url().describe('The download link: a GET of it (a navigation, no headers) answers the file as an attachment.'),
+  file_name: z.string().describe('The file name the download takes.'),
+  expires_at: timestamp.describe('When the link stops working (5 minutes).'),
+}).meta({
+  id: 'ArtifactLink', description: 'A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).',
+  examples: [{ object: 'artifact_link', artifact: 'canonical', url: 'https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d', file_name: 'FV-2026-1.xml', expires_at: '2026-12-07T10:05:00.000Z' }],
 });

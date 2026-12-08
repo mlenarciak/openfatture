@@ -2544,7 +2544,12 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - the transaction holds SERCTR, NUM#, INV, EVT and AUD. `IDEMP` joins it with PR-36's idempotency records;
   - `void` is also allowed on a reopened draft that still holds the highest number; `409 invoice_not_finalized` answers reopen, void and `GET …/xml` on anything else;
   - the API role's grant is `s3:PutObject` and `s3:GetObject` on `Workspace` `renders/*` and `test/renders/*`. It uses the bucket name and ARN the Data stack has exported since PR-11, so the diff is App-only;
-  - the summary reads at most 10,000 invoices of a year from GSI1 (`complete: false` beyond).
+  - the summary reads at most 100 GSI1 pages of up to 100 invoices for at most 10 seconds (`complete: false` when it stops early), and totals the `finalized` invoices only: PR-35 adds its sent statuses to that list. A yearly aggregate kept in the finalize and void transactions replaces the read if a year outgrows it;
+  - the counter condition covers `next` and `last_date`, so a reopened invoice finalized again with a later date never has that date overwritten by a concurrent finalize; `void` reads the counter, refuses unless `next` is its sequence + 1, and keeps a `last_date` that a reopened invoice moved past the voided invoice's own date;
+  - finalize fixes the date (`date_source: input`), so reopening an invoice keeps its date; a year without a counter before the company's creation year is `422 numbering.year_not_open` (its numbers were given elsewhere; PR-37's series resource may let a company open such a year with its next number);
+  - **a live file handed out counts as issued**: the first live `GET …/xml` records `exported_at` (`artifacts.canonical.downloaded_at`, audit `invoice.export` with the SHA-256), and from then on reopen and void are `409 invoice_exported`. The holder may have uploaded the file to SdI by hand, so voiding it and reusing its number would issue the number twice. PR-35 keeps the rule for its `prepared` file and refuses reopen and void of any sent status;
+  - `GET …/xml?redirect=false` answers the presigned link as JSON (`ArtifactLink`). A browser `fetch` cannot follow the `302`: `Workspace`'s CORS allows `POST` only and the storage host is not in the app's `connect-src`. The web app (PR-40) reads the link and navigates to it; the Data stack's CORS rule stays as it is. A file past the bucket's lifecycle (test 90 days, live working copy 400) is `410 artifact_unavailable`, checked with a HEAD;
+  - review seams for PR-37 (series resource): a series `format` must hold exactly one `{seq}`, Basic Latin only, at least one digit and at most 20 characters at the largest sequence, and two series must not print the same Numero in a year (`formatNumber` trusts the format today); a reopened invoice whose date moves past its neighbours' numbers gets no date-order warning yet.
 
 ---
 
@@ -2768,6 +2773,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **Tests:** Playwright (desktop and mobile viewports); component tests for money input (`1.500,00` and `1500.00`).
 - **Docs:** in-app copy IT/EN.
 - **Deploy impact:** web.
+- **Seam from PR-31b (amended in PR-31b):** the XML download calls `GET /v1/invoices/{id}/xml?redirect=false` with the session token and then navigates to the returned `url` (`window.location.assign`). A `fetch` of the `302` cannot follow it to the storage host (the `Workspace` CORS rule allows `POST` only, and the host is not in `connect-src`), and a plain link to the API carries no `Authorization` header. In live mode the first download makes the invoice impossible to reopen or void (`artifacts.canonical.downloaded_at`): say so before the download.
 - **Addresses:** UX-11, ROAD-02 (closes M1).
 
 ---

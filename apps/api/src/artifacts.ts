@@ -1,15 +1,17 @@
 /**
  * Artifacts in the `Workspace` bucket (plan §3.7 FISC-05, §4.9; PR-11): the canonical render of a finalized invoice,
- * content-addressed (`renders/<company>/<sha256>.xml`, test mode under `test/`, which expires after 90 days), written
- * with the bucket's default encryption (the DataKey) and read only through a short-lived presigned URL that downloads
- * it as an attachment (SEC-04). The API's role may put and get under those two prefixes only (infra/src/application-stack.ts).
+ * content-addressed (`renders/<company>/<sha256>.xml`, test mode under `test/`), written with the bucket's default
+ * encryption (the DataKey) and read only through a short-lived presigned URL that downloads it as an attachment and
+ * keeps it out of caches (SEC-04). The API's role may put and get under those two prefixes only
+ * (infra/src/application-stack.ts). The bucket's lifecycle (infra/src/data-stack.ts) expires `test/` after 90 days and
+ * `renders/` after 400: the download checks the object first (`exists`).
  *
  * The presigned URL is signed here (AWS Signature Version 4, query-string authentication) with the role's
  * credentials, so the API needs no presigner package: the SdI gateway image hashes the root lockfile, and a new
  * dependency would move that owner-gated asset for no reason.
  */
 import { createHash, createHmac } from 'node:crypto';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 export interface StoredArtifact { readonly key: string; readonly sha256: string; readonly bytes: number }
 export interface ArtifactStore {
@@ -17,8 +19,10 @@ export interface ArtifactStore {
   putRender(input: { company: string; livemode: boolean; xml: string }): Promise<StoredArtifact>;
   /** A URL that downloads the object as `fileName`, valid for `expiresIn` seconds; `undefined` when the store serves no URLs (memory). */
   downloadUrl(key: string, fileName: string, expiresIn: number): Promise<string | undefined>;
-  /** The object's bytes, for a store without URLs (local and self-hosted runs, tests). */
+  /** The object's bytes, for a store without URLs (local runs, tests). */
   read(key: string): Promise<string | undefined>;
+  /** Whether the object is still kept (the bucket's lifecycle expires renders). */
+  exists(key: string): Promise<boolean>;
 }
 
 const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
@@ -39,6 +43,7 @@ export class MemoryArtifacts implements ArtifactStore {
   }
   async downloadUrl() { return undefined; }
   async read(key: string) { return this.objects.get(key); }
+  async exists(key: string) { return this.objects.has(key); }
 }
 
 /** RFC 3986 encoding, as SigV4 requires (`/` kept in the path). */
@@ -82,19 +87,32 @@ export function s3Artifacts(bucket: string, client = new S3Client({}), now: () =
       const [credentials, region] = await Promise.all([client.config.credentials(), client.config.region()]);
       return presignGet({
         bucket, key, region, credentials, now: now(), expiresIn,
-        query: { 'response-content-disposition': `attachment; filename="${fileName.replace(/[^A-Za-z0-9._-]/g, '_')}"`, 'response-content-type': 'application/octet-stream' },
+        // An attachment of no displayable type, kept out of every cache: the file holds the customer's personal data (SEC-04).
+        query: { 'response-content-disposition': `attachment; filename="${fileName.replace(/[^A-Za-z0-9._-]/g, '_')}"`, 'response-content-type': 'application/octet-stream', 'response-cache-control': 'private, no-store' },
       });
     },
     async read() { return undefined; },
+    async exists(key) {
+      try {
+        await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+        return true;
+      } catch (error) {
+        // Without s3:ListBucket (the role has none), S3 answers a missing key with 403 rather than 404.
+        const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+        if (status === 404 || status === 403) return false;
+        throw error;
+      }
+    },
   };
 }
 
 /**
- * The store of a deployment: the `Workspace` bucket when `WORKSPACE_BUCKET` is set, otherwise memory (tests, local
- * runs). Hosted, the bucket is required: a container's memory would lose the XML of every finalized invoice.
+ * The store of a deployment: the `Workspace` bucket when `WORKSPACE_BUCKET` is set, otherwise memory (tests and local
+ * development; lost on restart). Hosted, or with a durable ledger (`TABLE_NAME`), the bucket is required: a process's
+ * memory would lose the XML of invoices whose records outlive it.
  */
 export function artifactsFromEnv(env: NodeJS.ProcessEnv = process.env): ArtifactStore {
   if (env.WORKSPACE_BUCKET) return s3Artifacts(env.WORKSPACE_BUCKET);
-  if (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME) throw new Error('WORKSPACE_BUCKET is required in production');
+  if (env.NODE_ENV === 'production' || env.AWS_LAMBDA_FUNCTION_NAME || env.TABLE_NAME) throw new Error('WORKSPACE_BUCKET is required in production and with TABLE_NAME');
   return new MemoryArtifacts();
 }

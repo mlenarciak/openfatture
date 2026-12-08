@@ -210,7 +210,9 @@ describe('the matrix over HTTP, for the routes that exist', () => {
     }
     // Keys of the route's mode: company and account keys, with the action's scope (or the write scope that includes
     // it), another scope, or unrestricted.
-    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ['exports:read']]) {
+    // Invoice routes also try the read scope and the send scope alone (PR-31b: neither may finalize, reopen or void).
+    const invoiceScopes = /^(invoices|drafts)\./.test(action) ? [['invoices:read'], ['invoices:send']] : [];
+    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ['exports:read'], ...invoiceScopes]) {
       const secret = h.key({ account: company.account, ...(owner === 'company' ? { company: company.id } : {}) }, route.mode, scopes);
       const response = await h.call(await route.request({ company, seed, finalized, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
       const want = expected(action, { kind: 'key', mode: route.mode, owner, scopes, agent: false }, {});

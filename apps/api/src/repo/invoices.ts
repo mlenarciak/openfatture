@@ -96,6 +96,11 @@ export const invoiceRecordSchema = z.strictObject({
   /** Increases when a finalized invoice is reopened (FISC-09). */
   revision: z.int().min(1),
   created_by: actorSchema, created: timestamp, updated: timestamp, finalized_at: timestamp.optional(), voided_at: timestamp.optional(),
+  /**
+   * When the canonical XML of a live invoice was first handed out (`GET …/xml`). Its holder may have sent it to SdI by
+   * hand, so from then on the number counts as issued: the invoice can no longer be reopened or voided.
+   */
+  exported_at: timestamp.optional(),
 });
 export type InvoiceRecord = z.output<typeof invoiceRecordSchema>;
 /** The derived invoice of a record. */
@@ -173,17 +178,20 @@ export function formatNumber(series: Pick<Series, 'format'>, sequence: number, y
 export const counterSchema = z.looseObject({ next: z.int().min(1), last_date: civilDateSchema.optional() });
 export const counterKey = (scope: TenantScope, series: string, year: number) => keys.seriesCounter(scope, series, year);
 
+/** The counter as read: its `next` and its `last_date` (absent: no condition on a date never set). */
+const counterRead = (read: { next: number; last_date?: string }) => when.and(when.eq('next', read.next), read.last_date === undefined ? when.notExists('last_date') : when.eq('last_date', read.last_date));
 /**
  * The operations that take number `sequence` of `series`/`year` for invoice `id` (ARCH-05 step 4): the counter moves
- * on from exactly the value read (`next`, or a counter not yet created for the year), and the number guard is
- * claimed. Both are labelled `number`, so a concurrent finalize that took it first is a retryable conflict.
+ * on from exactly the value read (`next` and `last_date`, or a counter not yet created for the year), and the number
+ * guard is claimed. Both are labelled `number`, so a concurrent finalize that took it first, or a reopened invoice
+ * finalized again with a later date meanwhile, is a retryable conflict: `last_date` never goes back.
  */
 export function takeNumberOps(scope: TenantScope, input: { series: string; year: number; sequence: number; id: string; read: { next: number; last_date?: string } | undefined; date: string }): WriteOp[] {
   const { series, year, sequence, id, read, date } = input;
   const key = counterKey(scope, series, year);
   const last_date = read?.last_date !== undefined && read.last_date > date ? read.last_date : date;
   const counter: WriteOp = read
-    ? { update: key, changes: { set: { next: sequence + 1, last_date } }, when: when.eq('next', read.next) }
+    ? { update: key, changes: { set: { next: sequence + 1, last_date } }, when: counterRead(read) }
     : { put: { ...key, tenant: stampOf(scope), object: 'series_counter', series, year, next: sequence + 1, last_date }, when: when.itemAbsent };
   return [counter, guards.number(scope, series, year, sequence, id)];
 }
@@ -194,15 +202,19 @@ export function counterDateOps(scope: TenantScope, numbering: Numbering, read: {
   return [{ update: key, changes: { set: { last_date: date } }, when: read.last_date === undefined ? when.notExists('last_date') : when.eq('last_date', read.last_date) }];
 }
 /**
- * `void` (FISC-09): only while the invoice holds the highest number of its series and year. `counter` goes back by
- * one, with the `last_date` it had before, on the condition that its `next` is the number after this one (the
- * handler labels it `highest`); `guard` releases the number guard, so the next finalize takes the number again.
+ * `void` (FISC-09): only while the invoice holds the highest number of its series and year, which the handler checks
+ * on the counter it read (`next` is this sequence + 1). `counter` goes back by one on the condition that it is still
+ * as read (the handler labels it `highest`); `guard` releases the number guard, so the next finalize takes the number
+ * again. `last_date` goes back to what it was before this number (`previous_last_date`), unless a reopened invoice
+ * finalized again since moved it past this invoice's own date (`date`): that later date stays, so the date-order
+ * warning keeps seeing it.
  */
-export function releaseNumberOps(scope: TenantScope, numbering: Numbering, id: string): { counter: WriteOp; guard: WriteOp } {
+export function releaseNumberOps(scope: TenantScope, numbering: Numbering, id: string, read: { next: number; last_date?: string }, date: string): { counter: WriteOp; guard: WriteOp } {
   const key = counterKey(scope, numbering.series, numbering.year);
-  const set = { next: numbering.sequence, ...(numbering.previous_last_date !== null ? { last_date: numbering.previous_last_date } : {}) };
+  const own = numbering.previous_last_date !== null && numbering.previous_last_date > date ? numbering.previous_last_date : date;
+  const last_date = read.last_date !== undefined && read.last_date > own ? read.last_date : numbering.previous_last_date;
   return {
-    counter: { update: key, changes: { set, ...(numbering.previous_last_date === null ? { remove: ['last_date'] } : {}) }, when: when.eq('next', numbering.sequence + 1) },
+    counter: { update: key, changes: { set: { next: numbering.sequence, ...(last_date !== null ? { last_date } : {}) }, ...(last_date === null ? { remove: ['last_date'] } : {}) }, when: counterRead(read) },
     guard: releaseGuard(keys.numberGuard(scope, numbering.series, numbering.year, numbering.sequence), id),
   };
 }

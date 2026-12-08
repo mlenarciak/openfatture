@@ -83,7 +83,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.paths['/v1/me'].get.responses['200'].headers['Set-Cookie']).toBeUndefined();
     expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
     expect(Object.keys(document.components.schemas).sort()).toEqual([
-      'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
+      'ArtifactLink', 'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
       'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
@@ -96,7 +96,10 @@ describe('the committed /v1 OpenAPI document', () => {
     for (const action of ['finalize', 'reopen', 'void']) expect(document.paths[`/v1/invoices/{id}/${action}`].post.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });
     const xml = document.paths['/v1/invoices/{id}/xml'].get.responses;
     expect(Object.keys(xml['302'].headers)).toEqual(expect.arrayContaining(['Location', 'OpenFatture-Artifact']));
-    expect(Object.keys(xml['200'].content)).toEqual(['application/xml']);
+    // `redirect=false`: the link as JSON, for a browser app; without object storage, the file itself.
+    expect(Object.keys(xml['200'].content).sort()).toEqual(['application/json', 'application/xml']);
+    expect(xml['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/ArtifactLink' });
+    expect(document.paths['/v1/invoices/{id}/xml'].get.parameters).toContainEqual(expect.objectContaining({ in: 'query', name: 'redirect', schema: expect.objectContaining({ enum: ['true', 'false'] }) }));
     expect(document.components.headers.OpenFattureArtifact.schema.enum).toEqual(['canonical', 'prepared', 'fiscal_original']);
     // Sessions only: acceptance records belong to a person, and an API key has none (PR-24).
     for (const method of ['get', 'post']) expect(document.paths['/v1/me/consents'][method].security).toEqual([{ session: [] }]);
