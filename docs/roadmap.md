@@ -1410,7 +1410,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 | Provider bindings, **live activation** | ✓ | — | — | — | — | — | never via key |
 | Offboarding, delete company / close account | ✓ | — | — | — | — | — | never via key |
 
-A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes Read: `customers:write` reads customers, `products:write` reads products, so a write answering with the object written and a `duplicate_vat` warning naming other customers reveal nothing the key could not read (amended in PR-28).
+A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes Read: `customers:write` reads customers, `products:write` reads products, so a write answering with the object written and a `duplicate_vat` warning naming other customers reveal nothing the key could not read (amended in PR-28). `invoices:write` reads invoices the same way: a draft write answers with the invoice (amended in PR-31a).
 
 **Operator role** (hosted): see §2.3. A Cognito group managed only by an AWS administrator, with mandatory TOTP. `/admin` only; no tenant data access by default; break-glass read access is time-boxed and audited.
 

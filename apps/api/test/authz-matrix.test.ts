@@ -24,7 +24,7 @@ interface Row {
   readonly approval?: true;
 }
 const ROWS: Record<Action, Row> = {
-  'invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'invoices:read' },
+  'invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'invoices:read', alsoKey: 'invoices:write' },
   'received_invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'received_invoices:read' },
   'customers.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'customers:read', alsoKey: 'customers:write' },
   'company.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'company:read' },
