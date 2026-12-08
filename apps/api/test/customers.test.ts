@@ -71,7 +71,7 @@ describe('customers: the §2.1.4 types and their defaults', () => {
       { code: 'text_sanitized', pointer: '/name', fatturapa_path: '/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/Anagrafica/Denominazione', message: expect.stringContaining('`changes`') },
     ]);
     // The sanitiser's changes, shaped like /v1/fatturapa/render's; the customer keeps the text as sent.
-    expect(second.json().changes).toEqual([expect.objectContaining({ pointer: '/name', fatturapa_path: expect.stringMatching(/Anagrafica\/Denominazione$/), original: '–', replacement: '-' })]);
+    expect(second.json().changes).toEqual([expect.objectContaining({ pointer: '/name', fatturapa_path: expect.stringMatching(/Anagrafica\/Denominazione$/), index: 'Cliente Sintetico S.r.l. '.length, original: '–', replacement: '-' })]);
     expect(second.json().name).toBe('Cliente Sintetico S.r.l. – sede di Roma');
     // A foreign business is indexed by its country and tax ID, on its letters and digits; a person never is.
     const foreign = { type: 'foreign_business', name: 'Example Ltd', country: 'IE', tax_id: '1234567T', address: FOREIGN_ADDRESS };
@@ -88,21 +88,35 @@ describe('customers: the §2.1.4 types and their defaults', () => {
     expect(italian.json().warnings[0].message).toMatch(/^Un altro cliente ha questa partita IVA/);
   });
 
-  it('refuses a lone surrogate anywhere in the body (422 not_well_formed, never a 500)', async () => {
-    const { post, send, headers } = await setup();
+  it('refuses a lone surrogate anywhere in the body (422 invalid_unicode, never a 500), and any nesting depth', async () => {
+    const { post, send, headers, call } = await setup();
     const id = (await post(business())).json().id;
     const malformed = [
       [business({ client_reference_id: 'ref-\ud800' }), '/client_reference_id'], [business({ name: 'Rossi \udc00' }), '/name'],
-      [business({ address: { ...ADDRESS, city: 'Mi\ud83d' } }), '/address/city'], [{ ...business(), 'x\ud800': 1 }, '/x\ud800'],
+      [business({ address: { ...ADDRESS, city: 'Mi\ud83d' } }), '/address/city'], [{ ...business(), 'x\ud800': 1 }, '/x\ufffd'],
     ] as const;
     for (const [payload, pointer] of malformed) {
-      expect(problem(await post(payload), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer, code: 'not_well_formed' })]);
+      expect(problem(await post(payload), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer, code: 'invalid_unicode' })]);
     }
     for (const payload of [{ client_reference_id: '\udfff' }, { name: 'A\ud800B' }, { delivery: { pec: '\ud800@pec.example.com' } }]) {
-      expect(problem(await send({ method: 'PATCH', url: `/v1/customers/${id}`, headers: headers(), payload }), 'validation_failed').errors[0].code).toBe('not_well_formed');
+      expect(problem(await send({ method: 'PATCH', url: `/v1/customers/${id}`, headers: headers(), payload }), 'validation_failed').errors[0].code).toBe('invalid_unicode');
     }
     // A valid surrogate pair is well-formed.
     expect((await post(business({ client_reference_id: 'ref-😀' }))).statusCode).toBe(201);
+    // At most 20 items, however many malformed places.
+    const many = Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`k${index}\ud800`, 1]));
+    expect(problem(await post({ ...business(), ...many }), 'validation_failed').errors).toHaveLength(20);
+    // A deeply nested body never overflows the walk: a 4xx, with or without credentials.
+    const deep = (depth: number) => '['.repeat(depth) + '"\\ud800"' + ']'.repeat(depth);
+    const nested = await send({ method: 'POST', url: '/v1/customers', headers: { ...headers(), 'content-type': 'application/json' }, payload: deep(20_000) });
+    expect(nested.statusCode).toBe(422);
+    expect(nested.json().errors[0]).toMatchObject({ code: 'invalid_unicode', pointer: '/0'.repeat(20_000) });
+    const plain = '['.repeat(20_000) + ']'.repeat(20_000);
+    expect((await send({ method: 'POST', url: '/v1/customers', headers: { ...headers(), 'content-type': 'application/json' }, payload: plain })).statusCode).toBe(422);
+    for (const url of ['/v1/nowhere', '/v1/session/logout']) {
+      const anonymous = await call({ method: 'POST', url, headers: { 'content-type': 'application/json', origin: 'http://localhost:5173', 'openfatture-csrf': '1' }, payload: deep(20_000) });
+      expect(anonymous.statusCode, `${url} ${anonymous.body.slice(0, 200)}`).toBeLessThan(500);
+    }
   });
 });
 
@@ -145,6 +159,13 @@ describe('client_reference_id: unique per company and mode (AP8)', () => {
     expect((await send({ method: 'PATCH', url: `/v1/customers/${kept.id}`, headers: headers(), payload: { client_reference_id: null } })).json().client_reference_id).toBeNull();
     await drop('crm-r2');
     expect((await send({ method: 'DELETE', url: `/v1/customers/${gone.id}`, headers: headers() })).statusCode).toBe(200);
+    // A guard another customer took after a repair is left to it: the first customer can still change or delete.
+    const first = (await post(business({ client_reference_id: 'crm-r3', name: 'Primo' }))).json();
+    const guard = kv.snapshot().find(item => item.sk.startsWith('UNQ#') && item.owner === first.id)!;
+    await kv.transact([{ delete: { pk: guard.pk, sk: guard.sk } }]);
+    const second = (await post(business({ client_reference_id: 'crm-r3', name: 'Secondo' }))).json();
+    expect((await send({ method: 'PATCH', url: `/v1/customers/${first.id}`, headers: headers(), payload: { client_reference_id: 'crm-r4' } })).json().client_reference_id).toBe('crm-r4');
+    expect((await send({ url: '/v1/customers?client_reference_id=crm-r3', headers: headers() })).json().data.map((customer: { id: string }) => customer.id)).toEqual([second.id]);
   });
 });
 
@@ -192,6 +213,10 @@ describe('lists by name (AP7, GSI1)', () => {
     expect(await names('?q=ROSSI%20')).toEqual(['Rossi', 'Rossi Mario S.r.l.', 'Rossini S.r.l.']);
     expect(await names('?q=rossi%20m')).toEqual(['Rossi Mario S.r.l.']);
     expect(await names('?q=!!!')).toEqual([]);
+    // An empty `q` (a cleared search box) is no filter.
+    expect(await names('?q=')).toHaveLength(7);
+    expect(await names('?q=%20%20')).toHaveLength(7);
+    expect(nameKey('Ħal Far Ros\u00adsi O\u02bcBrien \u00b5Tech ㊗')).toBe('hal-far-rossi-o-brien-mtech');
   });
 
   it('moves a renamed customer in the list (both index attributes rewritten)', async () => {
@@ -240,13 +265,21 @@ describe('updates, deletes, events and isolation', () => {
     const none = (await post(business({ delivery: { none: true } }))).json();
     expect(none.courtesy_copy).toBe(true);
     expect((await patch(none.id, { delivery: { none: null, recipient_code: 'ABC1234' }, courtesy_copy: true })).json()).toMatchObject({ delivery: { recipient_code: 'ABC1234' }, courtesy_copy: true });
-    // A type change: the new type's default.
-    const person = (await patch(coded.id, { type: 'it_individual', name: null, vat_number: null, delivery: null, courtesy_copy: null, first_name: 'Mario', last_name: 'Rossi', tax_code: PERSON_CF })).json();
+    // A type change: the new type's defaults for the flags it does not send.
+    const person = (await patch(coded.id, { type: 'it_individual', name: null, vat_number: null, delivery: null, first_name: 'Mario', last_name: 'Rossi', tax_code: PERSON_CF })).json();
     expect(person.courtesy_copy).toBe(true);
-    // An echoed default is dropped, so the default still follows the delivery afterwards.
+    const pa = (await patch(coded.id, { type: 'public_administration', first_name: null, last_name: null, name: 'Comune di Esempio', tax_code: ENTITY_CF, office_code: 'UFABCD' })).json();
+    expect(pa).toMatchObject({ type: 'public_administration', is_withholding_agent: true });
+    expect((await patch(coded.id, { type: 'it_business', office_code: null, tax_code: null, vat_number: VAT2, delivery: { recipient_code: 'ABC1234' } })).json()).toMatchObject({ is_withholding_agent: true, courtesy_copy: false });
+    // The representation sent back keeps a default a default: it still follows the delivery afterwards.
     const echo = (await post(business({ delivery: { none: true }, name: 'Eco' }))).json();
-    expect((await patch(echo.id, { name: 'Eco Due', courtesy_copy: true })).json()).toMatchObject({ name: 'Eco Due', courtesy_copy: true });
+    const shown = (await send({ url: `/v1/customers/${echo.id}`, headers: headers() })).json();
+    expect((await patch(echo.id, { ...shown, name: 'Eco Due' })).json()).toMatchObject({ name: 'Eco Due', courtesy_copy: true });
     expect((await patch(echo.id, { delivery: { none: null, recipient_code: 'XYZ7890' } })).json().courtesy_copy).toBe(false);
+    // A partial patch pins the default it sends: it stays when the delivery changes.
+    const pinned = (await post(business({ delivery: { none: true }, name: 'Fisso' }))).json();
+    expect((await patch(pinned.id, { courtesy_copy: true })).json().courtesy_copy).toBe(true);
+    expect((await patch(pinned.id, { delivery: { none: null, recipient_code: 'XYZ7890' } })).json().courtesy_copy).toBe(true);
   });
 
   it('keeps customers to their company and mode (404, never 403), and to the §5.2 roles', async () => {

@@ -16,6 +16,8 @@ interface Row {
   readonly roles: readonly Mark[] | 'account';
   /** The key scope that allows it; `never`: people only; `unrestricted`: never via restricted keys. */
   readonly key: string | 'never' | 'unrestricted';
+  /** Another scope that also allows it: a resource's write scope includes reading it (§5.2, amended in PR-28). */
+  readonly alsoKey?: string;
   readonly accountKey?: true;
   readonly live?: true;
   readonly approval?: true;
@@ -23,10 +25,10 @@ interface Row {
 const ROWS: Record<Action, Row> = {
   'invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'invoices:read' },
   'received_invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'received_invoices:read' },
-  'customers.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'customers:read' },
+  'customers.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'customers:read', alsoKey: 'customers:write' },
   'company.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'company:read' },
   'customers.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'customers:write' },
-  'products.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'products:read' },
+  'products.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'products:read', alsoKey: 'products:write' },
   'products.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'products:write' },
   'drafts.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoices:write' },
   'drafts.delete': { roles: ['y', 'y', 'own', 'y', 'n', 'n'], key: 'invoices:write' },
@@ -72,7 +74,7 @@ function expected(action: Action, subject: AuthzSubject, context: AuthzContext):
     if (!allowed) return 'permission_denied';
   } else {
     if (row.key === 'never' || (row.accountKey && subject.owner !== 'account')) return 'permission_denied';
-    if (row.key === 'unrestricted' ? subject.scopes !== null : subject.scopes !== null && !subject.scopes.includes(row.key)) return 'permission_denied';
+    if (row.key === 'unrestricted' ? subject.scopes !== null : subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey))) return 'permission_denied';
   }
   if (row.live && subject.mode !== 'live') return 'live_credentials_required';
   return subject.kind === 'key' && row.approval && subject.agent ? 'approval' : 'allowed';
@@ -179,8 +181,9 @@ describe('the matrix over HTTP, for the routes that exist', () => {
       expect(`${sub}: ${response.statusCode}`, response.body).toBe(`${sub}: ${status}`);
       if (status === 403) expect(response.json().code).toBe(want);
     }
-    // Keys of the route's mode: company and account keys, with the action's scope, another scope, or unrestricted.
-    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ['exports:read']]) {
+    // Keys of the route's mode: company and account keys, with the action's scope (or the write scope that includes
+    // it), another scope, or unrestricted.
+    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ['exports:read']]) {
       const secret = h.key({ account: company.account, ...(owner === 'company' ? { company: company.id } : {}) }, route.mode, scopes);
       const response = await h.call(await route.request({ company, seed, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
       const want = expected(action, { kind: 'key', mode: route.mode, owner, scopes, agent: false }, {});

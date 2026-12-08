@@ -54,11 +54,12 @@ const warningSchema = z.object({
   fatturapa_path: z.string().optional().describe('For `text_sanitized`: the element of the FatturaPA file that carries the text.'),
   customers: z.array(z.string().regex(CUSTOMER_ID)).optional().describe('For `duplicate_vat`: the other customers with the VAT number (at most 10).'),
 });
-/** A sanitiser change, shaped like the `changes` of `/v1/fatturapa/render`. */
+/** A sanitiser change, shaped like the `changes` of `/v1/fatturapa/render`, with its place in the text. */
 const changeSchema = z.object({
   pointer: z.string().describe('JSON Pointer of the customer member.'), fatturapa_path: z.string().describe('The element of the FatturaPA file that carries it.'),
+  index: z.int().nonnegative().describe('Where `original` starts in the member\'s text (UTF-16 code units), so a preview can apply the changes.'),
   original: z.string().describe('The characters as stored.'), replacement: z.string().describe('What the FatturaPA file carries instead (empty when removed).'),
-  reason: z.string().describe('Why: `normalized`, `typography`, `diacritic`, `compatibility`, `emoji`, `invisible`, `whitespace` or `unmappable`.'),
+  reason: z.string().describe('Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here.'),
 });
 const output = {
   object: z.literal('customer'), id: z.string().regex(CUSTOMER_ID).describe('The customer ID (`cus_…`).'), livemode: z.boolean(),
@@ -142,7 +143,7 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
       const others = page.items.map(item => String(item.customer)).filter(id => id !== record.id).slice(0, 10);
       if (others.length) warnings.push({ code: 'duplicate_vat', pointer: record.party.type === 'it_business' ? '/vat_number' : '/tax_id', message: DUPLICATE_VAT[locale], customers: others });
     }
-    const changes = sanitizeParty(record.party).changes.map(change => ({ pointer: change.pointer, fatturapa_path: FATTURAPA_PATHS[change.pointer] ?? CUSTOMER_PATH, original: change.original, replacement: change.replacement, reason: change.reason }));
+    const changes = sanitizeParty(record.party).changes.map(change => ({ pointer: change.pointer, fatturapa_path: FATTURAPA_PATHS[change.pointer] ?? CUSTOMER_PATH, index: change.index, original: change.original, replacement: change.replacement, reason: change.reason }));
     for (const pointer of new Set(changes.map(change => change.pointer))) warnings.push({ code: 'text_sanitized', pointer, message: SANITIZED[locale], fatturapa_path: FATTURAPA_PATHS[pointer] ?? CUSTOMER_PATH });
     return { warnings, changes };
   }
@@ -155,7 +156,10 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
     const version = { when: before ? when.eq('version', before.version) : when.itemAbsent, label: 'version' };
     if (after) unit.put(customerItem(scope, after), version);
     else unit.delete(keys.entity(scope, 'CUS', record.id), version);
-    const { claim, others } = customerIndexOps(scope, before, after);
+    // The old reference's guard, read when it is released: one another customer holds after a repair is left alone.
+    const released = before?.client_reference_id !== undefined && before.client_reference_id !== after?.client_reference_id;
+    const oldGuard = released ? await repository.read(scope, customerReferenceKey(scope, before.client_reference_id!)) : undefined;
+    const { claim, others } = customerIndexOps(scope, before, after, oldGuard?.owner);
     if (claim) unit.include(claim, 'client_reference_id');
     if (others.length) unit.include(others, 'index');
     const [type, action] = !before ? ['customer.created', 'customer.create'] as const : after ? ['customer.updated', 'customer.update'] as const : ['customer.deleted', 'customer.delete'] as const;
@@ -197,17 +201,19 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
   api.get('/customers', {
     schema: {
       operationId: 'listCustomers', summary: 'List customers', tags: ['Customers'], 'x-i18n': { it: { summary: 'Elenca i clienti' } },
-      description: 'The customers of the mode, by name (a person by last name). `q` is a prefix of the name, matched on letters and digits regardless of case and accents; `client_reference_id` finds the one customer that has it. Lists are eventually consistent: a customer created a moment ago may be missing for a second.',
+      description: 'The customers of the mode, by name (a person by last name). `q` is a prefix of the name, matched on letters and digits regardless of case and accents; `client_reference_id` finds the one customer that has it. Lists are eventually consistent: a customer created a moment ago may be missing for a second. Keys with `customers:read` or `customers:write`.',
       security, 'x-openfatture-scopes': ['customers:read'], 'x-openfatture-default-sort': 'name asc', 'x-openfatture-response-headers': { 200: ['Link'] }, headers,
       querystring: listQuerySchema.extend({
-        q: z.string().max(200).optional().describe('A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. A `q` with no letter or digit finds nothing.'),
+        q: z.string().max(200).optional().describe('A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. An empty `q` is no filter; a `q` with only punctuation finds nothing.'),
         client_reference_id: clientReferenceSchema.optional().describe('Your own ID: the list holds the customer that has it, or nothing. Not with `q` or `cursor`.'),
       }),
       response: { 200: json('A page of customers.', customerListSchema), ...problemResponses },
     },
   }, async (request, reply) => {
     const resolved = await authorized(request, 'customers.read');
-    const { limit, cursor, q, client_reference_id } = request.query;
+    const { limit, cursor, client_reference_id } = request.query;
+    // An empty `q` (a cleared search box) is no filter.
+    const q = request.query.q?.trim() ? request.query.q : undefined;
     if (client_reference_id !== undefined) {
       if (q !== undefined || cursor !== undefined) throw new ProblemError('invalid_request', { errors: [{ parameter: 'client_reference_id', code: 'exclusive', detail: request.locale === 'it' ? 'Non insieme a `q` o `cursor`.' : 'Not with `q` or `cursor`.' }] });
       const guard = await repository.read(resolved.scope, customerReferenceKey(resolved.scope, client_reference_id));
@@ -225,7 +231,7 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
   api.get('/customers/:id', {
     schema: {
       operationId: 'retrieveCustomer', summary: 'Retrieve a customer', tags: ['Customers'], 'x-i18n': { it: { summary: 'Recupera un cliente' } },
-      description: 'A customer of the mode of the credential; another mode\'s or company\'s is not found.',
+      description: 'A customer of the mode of the credential; another mode\'s or company\'s is not found. Keys with `customers:read` or `customers:write`.',
       security, 'x-openfatture-scopes': ['customers:read'], headers, params: idParams,
       response: { 200: json('The customer.', customerSchema), ...problemResponses },
     },
@@ -234,7 +240,7 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
   api.patch('/customers/:id', {
     schema: {
       operationId: 'updateCustomer', summary: 'Update a customer', tags: ['Customers'], 'x-i18n': { it: { summary: 'Modifica un cliente' } },
-      description: 'Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent with the value the result would show anyway, while the customer has none of its own, is no change (the representation can be sent back); any other value sent becomes the customer\'s own.',
+      description: 'Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent in a partial patch becomes the customer\'s own value, so a default can be pinned; in the representation sent back (it carries `object`), a flag showing the default in effect stays the default, so sending the representation back changes nothing. A `type` change resets the flags it does not send to the new type\'s defaults.',
       security, 'x-openfatture-scopes': ['customers:write'], 'x-openfatture-merge-patch': true, 'x-openfatture-localised': true, headers, params: idParams, body: patchSchema,
       response: { 200: json('The customer, with its warnings and changes.', customerSchema), ...problemResponses },
     },
@@ -244,16 +250,21 @@ export function catalogueRoutes(app: FastifyInstance, options: CatalogueOptions)
     // The warnings are localised (§2.2 "Errors"), so the body carries Content-Language like a problem.
     reply.header('Content-Language', locale);
     const body = Object.fromEntries(Object.entries(request.body).filter(([name]) => !READ_ONLY.includes(name)));
+    // A representation sent back carries `object`: in it, the flags shown in effect are no change (below).
+    const representation = request.body.object === 'customer';
     return withRetries(async () => {
       const current = await read(resolved.scope, request.params.id);
       const input = { ...current.party, ...(current.client_reference_id !== undefined ? { client_reference_id: current.client_reference_id } : {}) };
-      // A flag sent with the value the result would show without it, when the result has none of its own (the
-      // representation sent back), keeps the default: it is no change. Any other value sent is the customer's own, also
-      // when the same patch changes the delivery or the type and so the default.
-      const sent = FLAGS.filter(name => typeof body[name] === 'boolean');
-      const without = sent.length ? customerRequestSchema.safeParse(mergePatch(input, Object.fromEntries(Object.entries(body).filter(([name]) => !sent.includes(name))))) : undefined;
+      // A `type` change resets the flags it does not send to the new type's defaults (they mean other things per type).
+      const typeChange = typeof body.type === 'string' && body.type !== current.party.type;
+      const sentBody = { ...(typeChange ? Object.fromEntries(FLAGS.filter(name => !Object.hasOwn(body, name)).map(name => [name, null])) : {}), ...body };
+      // In a representation sent back, a flag with the value the result would show without it, when the result has
+      // none of its own, keeps the default: it is no change. In any other patch a flag sent is the customer's own, so a
+      // default can be pinned, also when the same patch changes the delivery or the type.
+      const sent = representation ? FLAGS.filter(name => typeof sentBody[name] === 'boolean') : [];
+      const without = sent.length ? customerRequestSchema.safeParse(mergePatch(input, Object.fromEntries(Object.entries(sentBody).filter(([name]) => !sent.includes(name))))) : undefined;
       const echoed = (name: string, value: unknown) => !!without?.success && sent.includes(name) && !Object.hasOwn(without.data, name) && value === flagsOf(without.data as Party)[name];
-      const patch = Object.fromEntries(Object.entries(body).filter(([name, value]) => !echoed(name, value)));
+      const patch = Object.fromEntries(Object.entries(sentBody).filter(([name, value]) => !echoed(name, value)));
       const merged = mergePatch(input, patch);
       const parsed = customerRequestSchema.safeParse(merged);
       if (!parsed.success) throw validationProblem(parsed.error, locale, merged);

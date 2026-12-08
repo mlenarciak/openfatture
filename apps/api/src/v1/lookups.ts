@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { EU_VAT_PREFIXES, hasEuCountryPrefix, partitaIvaSchema } from '@openfatture/domain';
 import { VIES_SOURCE_URL, ViesRateLimited, type ViesClient } from '../vies.js';
 import type { Locale } from './errors/catalog.js';
-import { ProblemError } from './errors/problem.js';
+import { itemDetail, ProblemError } from './errors/problem.js';
 import { validationProblem } from './index.js';
 import { json, problemResponses } from './schemas.js';
 
@@ -13,14 +13,17 @@ import { json, problemResponses } from './schemas.js';
  * VIES check of a VAT number, for pre-filling a profile or a customer. Any credential, no company: onboarding uses it
  * before the company exists.
  */
-const COUNTRIES = ['IT', ...Object.keys(EU_VAT_PREFIXES)].sort() as [string, ...string[]];
+/** The EU member states, and `XI` (Northern Ireland, which VIES covers for goods). */
+const COUNTRIES = ['IT', 'XI', ...Object.keys(EU_VAT_PREFIXES)].sort() as [string, ...string[]];
 /** Italian VAT numbers are in VIES only once their holder opts in to intra-EU operations (DPR 633/1972 art. 35). */
 const INCLUSION_SOURCE = 'https://www.agenziaentrate.gov.it/portale/schede/istanze/inclusione-archivio-vies/scheda-info-partite-iva_intra';
-/** `IT` and its prefix, then the domain's rule for the other member states (a French key may itself be letters). */
-const hasPrefix = (country: string, compact: string) => (country === 'IT' ? /^IT\d{11}$/.test(compact) : hasEuCountryPrefix(country, compact));
+/** `IT` and `XI` and their prefixes, then the domain's rule for the other member states (a French key may itself be letters). */
+const hasPrefix = (country: string, compact: string) =>
+  (country === 'IT' ? /^IT\d{11}$/.test(compact) : country === 'XI' ? /^XI[0-9A-Z]{2,}$/.test(compact) : hasEuCountryPrefix(country, compact));
+const PREFIXES: Readonly<Record<string, readonly string[]>> = { ...EU_VAT_PREFIXES, IT: ['IT'], XI: ['XI'] };
 
 const requestSchema = z.strictObject({
-  country: z.enum([...COUNTRIES, 'EL']).optional().describe('The member state (ISO 3166-1 alpha-2; `GR`, or VIES\'s `EL`, for Greece). Default: the country of the number\'s prefix (`DE123456789`), else `IT`.'),
+  country: z.enum([...COUNTRIES, 'EL']).optional().describe('The member state (ISO 3166-1 alpha-2; `GR`, or VIES\'s `EL`, for Greece; `XI` for Northern Ireland). Default: the country of the number\'s prefix (`DE123456789`), else `IT` for a number without a letter prefix.'),
   vat_number: z.string().max(40).describe('The VAT number, with or without its country prefix; spaces are ignored. An Italian one must pass the partita IVA checksum first.'),
 }).meta({ id: 'VatLookupRequest', description: 'A VAT number to check in VIES.', examples: [{ country: 'IT', vat_number: '12345678903' }] });
 const lookupSchema = z.object({
@@ -52,7 +55,7 @@ export function lookupRoutes(app: FastifyInstance, vies: ViesClient) {
   api.post('/lookups/vat', {
     schema: {
       operationId: 'lookupVatNumber', summary: 'Check a VAT number in VIES', tags: ['Lookups'], 'x-i18n': { it: { summary: 'Verifica una partita IVA in VIES' } },
-      description: `Asks VIES, the EU VAT Information Exchange System, whether it knows a VAT number, and the name and address it holds. Advisory: VIES may be down or have no record (an Italian number is there only once included in the VIES archive for intra-EU operations: ${INCLUSION_SOURCE}), so the user can always type the data. Best effort, per API instance: your definite answers are cached for 24 hours (yours only), and each credential may make 10 VIES calls a minute (\`429 rate_limited\` with \`Retry-After\`). Any credential; no company is needed.`,
+      description: `Asks VIES, the EU VAT Information Exchange System, whether it knows a VAT number, and the name and address it holds. Advisory: VIES may be down or have no record (an Italian number is there only once included in the VIES archive for intra-EU operations: ${INCLUSION_SOURCE}), so the user can always type the data. Best effort, per API instance (your requests may reach several): your definite answers are cached for 24 hours (yours only), and each credential may make 10 VIES calls a minute (\`429 rate_limited\` with \`Retry-After\`). Any credential; no company is needed.`,
       security: [{ session: [] }, { api_key: [] }, { api_key_basic: [] }], 'x-openfatture-scopes': [], 'x-openfatture-localised': true, body: requestSchema,
       response: { 200: json('The VIES answer.', lookupSchema), ...problemResponses },
     },
@@ -61,9 +64,12 @@ export function lookupRoutes(app: FastifyInstance, vies: ViesClient) {
     reply.header('Content-Language', locale);
     const compact = request.body.vat_number.replace(/\s/g, '').toUpperCase();
     const given = request.body.country === 'EL' ? 'GR' : request.body.country;
-    const country = given ?? COUNTRIES.find(code => hasPrefix(code, compact)) ?? 'IT';
+    const inferred = given ?? COUNTRIES.find(code => hasPrefix(code, compact));
+    // Without `country`, a number with a letter prefix VIES does not know (`GB…`, `CHE…`) needs one: never read as Italian.
+    if (!inferred && /^[A-Z]{2}/.test(compact)) throw new ProblemError('validation_failed', { errors: [{ pointer: '/country', code: 'required', detail: itemDetail('required', locale) }] });
+    const country = inferred ?? 'IT';
     const prefix = country === 'GR' ? 'EL' : country;
-    const own = hasPrefix(country, compact) ? (EU_VAT_PREFIXES[country] ?? ['IT']).find(code => compact.startsWith(code)) : undefined;
+    const own = hasPrefix(country, compact) ? PREFIXES[country]!.find(code => compact.startsWith(code)) : undefined;
     const vat = own ? compact.slice(own.length) : compact;
     if (country === 'IT') {
       const checked = partitaIvaSchema.safeParse(vat);

@@ -71,6 +71,9 @@ describe('POST /v1/lookups/vat (VIES, advisory)', () => {
     expect((await lookup({ country: 'FR', vat_number: 'FR123456789' })).json()).toMatchObject({ country: 'FR', vat_number: 'FR123456789' });
     expect((await lookup({ vat_number: 'FRXX123456789' })).json()).toMatchObject({ country: 'FR', vat_number: 'XX123456789' });
     expect(calls.slice(-2)).toEqual([{ countryCode: 'FR', vatNumber: 'FR123456789' }, { countryCode: 'FR', vatNumber: 'XX123456789' }]);
+    // Northern Ireland (XI), which VIES covers for goods.
+    expect((await lookup({ vat_number: 'XI 123456789' })).json()).toMatchObject({ country: 'XI', vat_number: '123456789' });
+    expect(calls.at(-1)).toEqual({ countryCode: 'XI', vatNumber: '123456789' });
   });
 
   it('checks the partita IVA before calling VIES, and needs a credential but no company', async () => {
@@ -78,7 +81,10 @@ describe('POST /v1/lookups/vat (VIES, advisory)', () => {
     expect(problem(await lookup({ vat_number: '12345678901' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number', code: 'invalid_vat_number' });
     expect(problem(await lookup({ country: 'DE', vat_number: 'DE-1' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number' });
     expect(problem(await lookup({ country: 'US', vat_number: '123' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/country' });
-    expect(problem(await lookup({ vat_number: 'IT\ud800' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number', code: 'not_well_formed' });
+    expect(problem(await lookup({ vat_number: 'IT\ud800' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/vat_number', code: 'invalid_unicode' });
+    // A letter prefix VIES does not know needs a country, never read as Italian.
+    expect(problem(await lookup({ vat_number: 'GB123456789' }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/country', code: 'required' })]);
+    expect(problem(await lookup({ country: 'GB', vat_number: '123456789' }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/country' });
     expect(calls).toEqual([]);
     problem(await call({ method: 'POST', url: '/v1/lookups/vat', payload: { vat_number: VALID } }), 'authentication_required');
   });

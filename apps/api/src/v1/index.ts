@@ -126,27 +126,50 @@ export function validationProblem(error: z.ZodError, locale: Locale, body: unkno
 
 /** A lone surrogate: with the `u` flag a valid pair is one astral code point, so only an unpaired half matches. */
 const LONE_SURROGATE = /\p{Cs}/u;
-/** The pointers of the strings and member names of a JSON value that are not well-formed Unicode (a lone surrogate). */
-function malformed(value: unknown, pointer: string, found: string[]): string[] {
-  if (found.length >= 20) return found;
-  if (typeof value === 'string') { if (LONE_SURROGATE.test(value)) found.push(pointer); return found; }
-  if (Array.isArray(value)) { value.forEach((entry, index) => malformed(entry, `${pointer}/${index}`, found)); return found; }
-  if (value && typeof value === 'object') {
-    for (const [name, entry] of Object.entries(value)) {
-      const at = pointer + pointerOf([name]);
-      if (LONE_SURROGATE.test(name)) found.push(at);
-      malformed(entry, at, found);
+const LONE_SURROGATES = /\p{Cs}/gu;
+/** At most this many items name the malformed places of a body. */
+const MALFORMED_ITEMS = 20;
+interface Step { readonly value: unknown; readonly parent?: Step; readonly key?: string }
+/** The JSON Pointer of a step, its member names' lone surrogates shown as U+FFFD so the problem body stays clean. */
+const pointerOfStep = (step: Step): string => {
+  const keys: string[] = [];
+  for (let at: Step | undefined = step; at?.key !== undefined; at = at.parent) keys.push(at.key.replace(LONE_SURROGATES, '\ufffd'));
+  return pointerOf(keys.reverse());
+};
+/**
+ * The pointers of the strings and member names of a JSON value that are not well-formed Unicode (a lone surrogate).
+ * Iterative, so no nesting depth can overflow the stack; a pointer is built only for a hit, and the walk stops at
+ * the item cap.
+ */
+function malformed(body: unknown): string[] {
+  const found: string[] = [];
+  if (!body || typeof body !== 'object') return typeof body === 'string' && LONE_SURROGATE.test(body) ? [''] : [];
+  const pending: Step[] = [{ value: body }];
+  /** A child: a string is checked at once, an object or array walked later, anything else skipped. */
+  const visit = (parent: Step, key: string, value: unknown) => {
+    if (typeof value === 'string') { if (LONE_SURROGATE.test(value) && found.length < MALFORMED_ITEMS) found.push(pointerOfStep({ value, parent, key })); }
+    else if (value && typeof value === 'object') pending.push({ value, parent, key });
+  };
+  while (pending.length && found.length < MALFORMED_ITEMS) {
+    const step = pending.pop()!;
+    const value = step.value as object;
+    if (Array.isArray(value)) { for (let index = value.length - 1; index >= 0; index--) visit(step, String(index), value[index]); continue; }
+    const names = Object.keys(value);
+    for (let index = names.length - 1; index >= 0; index--) {
+      const name = names[index]!;
+      if (LONE_SURROGATE.test(name) && found.length < MALFORMED_ITEMS) found.push(pointerOfStep({ value: null, parent: step, key: name }));
+      visit(step, name, (value as Record<string, unknown>)[name]);
     }
   }
   return found;
 }
 /**
  * A JSON body with a lone surrogate anywhere (`"\ud800"`, in a value or a member name) is `422`, item
- * `not_well_formed`, before any route checks it: UTF-8, and so storage and FatturaPA, cannot carry it.
+ * `invalid_unicode`, before any route checks it: UTF-8, and so storage and FatturaPA, cannot carry it.
  */
 async function wellFormedBody(request: FastifyRequest) {
-  const pointers = malformed(request.body, '', []);
-  if (pointers.length) throw new ProblemError('validation_failed', { errors: pointers.map(pointer => ({ pointer, code: 'not_well_formed', detail: itemDetail('not_well_formed', request.locale!) })) });
+  const pointers = malformed(request.body);
+  if (pointers.length) throw new ProblemError('validation_failed', { errors: pointers.map(pointer => ({ pointer, code: 'invalid_unicode', detail: itemDetail('invalid_unicode', request.locale!) })) });
 }
 
 /** Maps a Fastify or plugin error to a catalogue code. Unknown errors are a 500 whose message is never returned. */

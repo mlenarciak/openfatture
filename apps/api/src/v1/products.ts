@@ -76,7 +76,7 @@ export function productRoutes(app: FastifyInstance, options: CatalogueOptions) {
   api.get('/products', {
     schema: {
       operationId: 'listProducts', summary: 'List products', tags: ['Products'], 'x-i18n': { it: { summary: 'Elenca i prodotti' } },
-      description: 'The products of the mode, oldest first (by ID, whose ULID starts with the creation time).',
+      description: 'The products of the mode, oldest first (by ID, whose ULID starts with the creation time). Keys with `products:read` or `products:write`.',
       security, 'x-openfatture-scopes': ['products:read'], 'x-openfatture-default-sort': 'created asc', 'x-openfatture-response-headers': { 200: ['Link'] }, headers, querystring: listQuerySchema,
       response: { 200: json('A page of products.', productListSchema), ...problemResponses },
     },
@@ -91,7 +91,7 @@ export function productRoutes(app: FastifyInstance, options: CatalogueOptions) {
   api.get('/products/:id', {
     schema: {
       operationId: 'retrieveProduct', summary: 'Retrieve a product', tags: ['Products'], 'x-i18n': { it: { summary: 'Recupera un prodotto' } },
-      description: 'A product of the mode of the credential.',
+      description: 'A product of the mode of the credential. Keys with `products:read` or `products:write`.',
       security, 'x-openfatture-scopes': ['products:read'], headers, params: idParams,
       response: { 200: json('The product.', productSchema), ...problemResponses },
     },

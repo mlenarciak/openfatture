@@ -126,7 +126,7 @@ export type paths = {
         };
         /**
          * List customers
-         * @description The customers of the mode, by name (a person by last name). `q` is a prefix of the name, matched on letters and digits regardless of case and accents; `client_reference_id` finds the one customer that has it. Lists are eventually consistent: a customer created a moment ago may be missing for a second.
+         * @description The customers of the mode, by name (a person by last name). `q` is a prefix of the name, matched on letters and digits regardless of case and accents; `client_reference_id` finds the one customer that has it. Lists are eventually consistent: a customer created a moment ago may be missing for a second. Keys with `customers:read` or `customers:write`.
          */
         get: operations["listCustomers"];
         put?: never;
@@ -150,7 +150,7 @@ export type paths = {
         };
         /**
          * Retrieve a customer
-         * @description A customer of the mode of the credential; another mode's or company's is not found.
+         * @description A customer of the mode of the credential; another mode's or company's is not found. Keys with `customers:read` or `customers:write`.
          */
         get: operations["retrieveCustomer"];
         put?: never;
@@ -164,7 +164,7 @@ export type paths = {
         head?: never;
         /**
          * Update a customer
-         * @description Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent with the value the result would show anyway, while the customer has none of its own, is no change (the representation can be sent back); any other value sent becomes the customer's own.
+         * @description Changes a customer with a JSON Merge Patch (`application/json` or `application/merge-patch+json`). Invoices already issued keep the customer as it was (their own snapshot). Answers with the warnings and changes of the result. A `courtesy_copy` or `is_withholding_agent` sent in a partial patch becomes the customer's own value, so a default can be pinned; in the representation sent back (it carries `object`), a flag showing the default in effect stays the default, so sending the representation back changes nothing. A `type` change resets the flags it does not send to the new type's defaults.
          */
         patch: operations["updateCustomer"];
         trace?: never;
@@ -220,7 +220,7 @@ export type paths = {
         put?: never;
         /**
          * Check a VAT number in VIES
-         * @description Asks VIES, the EU VAT Information Exchange System, whether it knows a VAT number, and the name and address it holds. Advisory: VIES may be down or have no record (an Italian number is there only once included in the VIES archive for intra-EU operations: https://www.agenziaentrate.gov.it/portale/schede/istanze/inclusione-archivio-vies/scheda-info-partite-iva_intra), so the user can always type the data. Best effort, per API instance: your definite answers are cached for 24 hours (yours only), and each credential may make 10 VIES calls a minute (`429 rate_limited` with `Retry-After`). Any credential; no company is needed.
+         * @description Asks VIES, the EU VAT Information Exchange System, whether it knows a VAT number, and the name and address it holds. Advisory: VIES may be down or have no record (an Italian number is there only once included in the VIES archive for intra-EU operations: https://www.agenziaentrate.gov.it/portale/schede/istanze/inclusione-archivio-vies/scheda-info-partite-iva_intra), so the user can always type the data. Best effort, per API instance (your requests may reach several): your definite answers are cached for 24 hours (yours only), and each credential may make 10 VIES calls a minute (`429 rate_limited` with `Retry-After`). Any credential; no company is needed.
          */
         post: operations["lookupVatNumber"];
         delete?: never;
@@ -322,7 +322,7 @@ export type paths = {
         };
         /**
          * List products
-         * @description The products of the mode, oldest first (by ID, whose ULID starts with the creation time).
+         * @description The products of the mode, oldest first (by ID, whose ULID starts with the creation time). Keys with `products:read` or `products:write`.
          */
         get: operations["listProducts"];
         put?: never;
@@ -346,7 +346,7 @@ export type paths = {
         };
         /**
          * Retrieve a product
-         * @description A product of the mode of the credential.
+         * @description A product of the mode of the credential. Keys with `products:read` or `products:write`.
          */
         get: operations["retrieveProduct"];
         put?: never;
@@ -1065,11 +1065,13 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
+                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                index: number;
                 /** @description The characters as stored. */
                 original: string;
                 /** @description JSON Pointer of the customer member. */
                 pointer: string;
-                /** @description Why: `normalized`, `typography`, `diacritic`, `compatibility`, `emoji`, `invisible`, `whitespace` or `unmappable`. */
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
                 reason: string;
                 /** @description What the FatturaPA file carries instead (empty when removed). */
                 replacement: string;
@@ -1166,11 +1168,13 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
+                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                index: number;
                 /** @description The characters as stored. */
                 original: string;
                 /** @description JSON Pointer of the customer member. */
                 pointer: string;
-                /** @description Why: `normalized`, `typography`, `diacritic`, `compatibility`, `emoji`, `invisible`, `whitespace` or `unmappable`. */
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
                 reason: string;
                 /** @description What the FatturaPA file carries instead (empty when removed). */
                 replacement: string;
@@ -1262,11 +1266,13 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
+                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                index: number;
                 /** @description The characters as stored. */
                 original: string;
                 /** @description JSON Pointer of the customer member. */
                 pointer: string;
-                /** @description Why: `normalized`, `typography`, `diacritic`, `compatibility`, `emoji`, `invisible`, `whitespace` or `unmappable`. */
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
                 reason: string;
                 /** @description What the FatturaPA file carries instead (empty when removed). */
                 replacement: string;
@@ -1333,11 +1339,13 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
+                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                index: number;
                 /** @description The characters as stored. */
                 original: string;
                 /** @description JSON Pointer of the customer member. */
                 pointer: string;
-                /** @description Why: `normalized`, `typography`, `diacritic`, `compatibility`, `emoji`, `invisible`, `whitespace` or `unmappable`. */
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
                 reason: string;
                 /** @description What the FatturaPA file carries instead (empty when removed). */
                 replacement: string;
@@ -1407,11 +1415,13 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
+                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                index: number;
                 /** @description The characters as stored. */
                 original: string;
                 /** @description JSON Pointer of the customer member. */
                 pointer: string;
-                /** @description Why: `normalized`, `typography`, `diacritic`, `compatibility`, `emoji`, `invisible`, `whitespace` or `unmappable`. */
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
                 reason: string;
                 /** @description What the FatturaPA file carries instead (empty when removed). */
                 replacement: string;
@@ -1488,11 +1498,13 @@ export type components = {
             changes?: {
                 /** @description The element of the FatturaPA file that carries it. */
                 fatturapa_path: string;
+                /** @description Where `original` starts in the member's text (UTF-16 code units), so a preview can apply the changes. */
+                index: number;
                 /** @description The characters as stored. */
                 original: string;
                 /** @description JSON Pointer of the customer member. */
                 pointer: string;
-                /** @description Why: `normalized`, `typography`, `diacritic`, `compatibility`, `emoji`, `invisible`, `whitespace` or `unmappable`. */
+                /** @description Why, such as `normalized`, `typography`, `currency`, `space`, `whitespace`, `control`, `diacritic`, `compatibility`, `emoji`, `invisible`, `unmappable` or `truncated`; accept values not listed here. */
                 reason: string;
                 /** @description What the FatturaPA file carries instead (empty when removed). */
                 replacement: string;
@@ -3661,10 +3673,10 @@ export type components = {
          */
         VatLookupRequest: {
             /**
-             * @description The member state (ISO 3166-1 alpha-2; `GR`, or VIES's `EL`, for Greece). Default: the country of the number's prefix (`DE123456789`), else `IT`.
+             * @description The member state (ISO 3166-1 alpha-2; `GR`, or VIES's `EL`, for Greece; `XI` for Northern Ireland). Default: the country of the number's prefix (`DE123456789`), else `IT` for a number without a letter prefix.
              * @enum {string}
              */
-            country?: "AT" | "BE" | "BG" | "CY" | "CZ" | "DE" | "DK" | "EE" | "ES" | "FI" | "FR" | "GR" | "HR" | "HU" | "IE" | "IT" | "LT" | "LU" | "LV" | "MT" | "NL" | "PL" | "PT" | "RO" | "SE" | "SI" | "SK" | "EL";
+            country?: "AT" | "BE" | "BG" | "CY" | "CZ" | "DE" | "DK" | "EE" | "ES" | "FI" | "FR" | "GR" | "HR" | "HU" | "IE" | "IT" | "LT" | "LU" | "LV" | "MT" | "NL" | "PL" | "PT" | "RO" | "SE" | "SI" | "SK" | "XI" | "EL";
             /** @description The VAT number, with or without its country prefix; spaces are ignored. An Italian one must pass the partita IVA checksum first. */
             vat_number: string;
         };
@@ -4134,7 +4146,7 @@ export interface operations {
                 cursor?: string;
                 /** @description Items per page, 1 to 100. */
                 limit?: number;
-                /** @description A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. A `q` with no letter or digit finds nothing. */
+                /** @description A prefix of the name, matched on its letters and digits regardless of case and accents: `ross` finds Rossi Mario and Rossetti S.r.l., `rossi m` Rossi Mario. An empty `q` is no filter; a `q` with only punctuation finds nothing. */
                 q?: string;
             };
             header?: {

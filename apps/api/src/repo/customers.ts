@@ -40,17 +40,22 @@ export const productRecordSchema = z.strictObject({
 });
 export type ProductRecord = z.output<typeof productRecordSchema>;
 
-/** Letters NFKD leaves whole, spelled as their base letters (`Ørsted` is found as `orsted`). */
-const FOLD: Readonly<Record<string, string>> = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', þ: 'th', ð: 'd', đ: 'd', ł: 'l', ı: 'i' };
+/** Letters NFKD leaves whole, spelled as their base letters (`Ørsted` is found as `orsted`); `µ` decomposes to `μ`. */
+const FOLD: Readonly<Record<string, string>> = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', þ: 'th', ð: 'd', đ: 'd', ł: 'l', ı: 'i', ħ: 'h', ŧ: 't', ĸ: 'k', ŋ: 'n', μ: 'm' };
+const FOLDED = new RegExp(`[${Object.keys(FOLD).join('')}]`, 'g');
 /**
  * AP7's sort key: the name's words of letters and digits, lower case, without accents and joined by `-`, so `q` is a
- * case- and accent-insensitive prefix. `-` sorts after the `#` that ends the name in the index key and before every
- * letter and digit, so `Rossi` comes before `Rossi Mario`, which comes before `Rossini`. A person sorts by last name,
- * then first name. The key ends with the customer ID (ADR-0006); a name of no letter or digit sorts last.
+ * case- and accent-insensitive prefix. Invisible format characters (a soft hyphen, a zero-width space) are dropped,
+ * so they never split a word; a modifier letter (`ʼ`) separates words like an apostrophe. `-` sorts after the `#`
+ * that ends the name in the index key and before every letter and digit, so `Rossi` comes before `Rossi Mario`, which
+ * comes before `Rossini`. A person sorts by last name, then first name. The key ends with the customer ID (ADR-0006);
+ * a name of no letter or digit sorts last.
  */
 export function nameKey(text: string): string {
-  const words = text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[ßæœøþðđłı]/g, letter => FOLD[letter]!);
-  return words.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+/, '').slice(0, 120).replace(/-+$/, '');
+  const words = text.replace(/\p{Cf}/gu, '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/\p{Lm}/gu, ' ').toLowerCase().replace(FOLDED, letter => FOLD[letter]!);
+  // After folding, every Latin letter a name may hold is a-z (all 2,948 characters the name field accepts were checked):
+  // anything else (`㊗` decomposes to an ideograph) separates words, so the key is plain ASCII.
+  return words.replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 120).replace(/-+$/, '');
 }
 const sortName = (party: Party) => nameKey('name' in party ? party.name : `${party.last_name} ${party.first_name}`) || '\ufffd';
 
@@ -74,15 +79,17 @@ export function productItem(scope: TenantScope, record: ProductRecord): Item {
 /**
  * The guard and index operations that move a customer from `before` to `after` (either absent on a create or a
  * delete), in the customer's transaction: the `client_reference_id` guard is claimed (labelled, so a held one is a
- * 409) and released, and the VAT index item moved.
+ * 409) and released, and the VAT index item moved. `oldGuardOwner` is the owner the old reference's guard was read
+ * with: a guard another customer holds (only a data repair can do that) is left alone, and one already gone is
+ * released as a no-op, so a repaired guard never blocks the customer.
  */
-export function customerIndexOps(scope: TenantScope, before: CustomerRecord | undefined, after: CustomerRecord | undefined): { claim?: WriteOp; others: WriteOp[] } {
+export function customerIndexOps(scope: TenantScope, before: CustomerRecord | undefined, after: CustomerRecord | undefined, oldGuardOwner?: unknown): { claim?: WriteOp; others: WriteOp[] } {
   const id = (after ?? before)!.id;
   const [oldRef, newRef] = [before?.client_reference_id, after?.client_reference_id];
   const others = moveCustomerVat(scope, before && vatEntryOf(id, before.party), after && vatEntryOf(id, after.party));
   if (oldRef === newRef) return { others };
-  // Released when this customer holds it, or already gone: a guard lost by a repair never blocks the customer.
-  if (oldRef !== undefined) others.push({ delete: keys.uniqueReference(scope, 'CUS', oldRef), when: when.or(when.itemAbsent, when.eq('owner', id)) });
+  const foreign = typeof oldGuardOwner === 'string' && oldGuardOwner !== id;
+  if (oldRef !== undefined && !foreign) others.push({ delete: keys.uniqueReference(scope, 'CUS', oldRef), when: when.or(when.itemAbsent, when.eq('owner', id)) });
   return { ...(newRef !== undefined ? { claim: guards.uniqueReference(scope, 'CUS', newRef, id) } : {}), others };
 }
 
