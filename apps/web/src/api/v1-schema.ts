@@ -272,7 +272,7 @@ export type paths = {
         put?: never;
         /**
          * Preview an invoice
-         * @description Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read`.
+         * @description Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
          */
         post: operations["previewInvoice"];
         delete?: never;
@@ -292,7 +292,7 @@ export type paths = {
         put?: never;
         /**
          * Validate an invoice
-         * @description Derives an invoice with the company's profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read`.
+         * @description Derives an invoice with the company's profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
          */
         post: operations["validateInvoice"];
         delete?: never;

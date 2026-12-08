@@ -8,7 +8,7 @@ import {
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { when } from '@openfatture/storage';
 import {
-  CUSTOMER_ID, customerInvoicesQuery, customerRecordSchema, documentOf, entityOf, INVOICE_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, invoiceReferenceKey,
+  CUSTOMER_ID, customerInvoicesQuery, groupOccurrences, ungroup, type Occurrence, customerRecordSchema, documentOf, entityOf, INVOICE_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, invoiceReferenceKey,
   keys, listQuerySchema, seriesListQuery, seriesSchema, UnitOfWorkConflict, type EventInput, type InvoiceRecord, type Series, type Storage, type TenantScope,
 } from '../repo/index.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
@@ -95,19 +95,21 @@ export function notice(issue: Issue, locale: Locale, input: unknown, derived?: I
     ...optional('sdi_code', issue.sdi_code), ...optional('fatturapa_path', absolute(issue.fatturapa_path)), ...optional('source_url', issue.source_url),
   };
 }
-/** An advisory as it is kept on the invoice: its texts in both languages, its pointer resolved against the request. */
-export const storedWarning = (issue: Issue, input: unknown, derived?: Invoice) => {
-  const at = where(issue, input, derived);
-  return defined({
-    code: issue.code, pointer: at.pointer, invoice_pointer: at.invoice_pointer, message: { en: issue.message.en, it: issue.message.it },
-    params: issue.params as Record<string, unknown> | undefined, source_url: issue.source_url, sdi_code: issue.sdi_code, fatturapa_path: issue.fatturapa_path, uncertainty: issue.uncertainty,
-  }) as InvoiceRecord['warnings'][number];
-};
-const presentWarning = (warning: InvoiceRecord['warnings'][number], locale: Locale) => defined({
-  code: warning.code, pointer: warning.pointer, invoice_pointer: warning.invoice_pointer,
-  uncertainty: warning.uncertainty, message: warning.message[locale], sdi_code: warning.sdi_code, fatturapa_path: absolute(warning.fatturapa_path), source_url: warning.source_url,
-}) as z.output<typeof invoiceWarningSchema>;
-function presentDefault(entry: Omit<InvoiceRecord['defaults'][number], 'pointers'> & { pointer: string }, locale: Locale) {
+/**
+ * The advisories as they are kept on the invoice: their texts in both languages, their pointers resolved against the
+ * request, grouped by code and message (an advisory of each of 500 lines is stored once).
+ */
+export const storedWarnings = (issues: readonly Issue[], input: unknown, derived?: Invoice): InvoiceRecord['warnings'] => groupOccurrences(
+  issues,
+  issue => { const at = where(issue, input, derived); return defined({ pointer: at.pointer, invoice_pointer: at.invoice_pointer, fatturapa_path: issue.fatturapa_path }) as Omit<Occurrence, 'at'>; },
+  issue => defined({ code: issue.code, message: { en: issue.message.en, it: issue.message.it }, params: issue.params as Record<string, unknown> | undefined, source_url: issue.source_url, sdi_code: issue.sdi_code, uncertainty: issue.uncertainty }),
+  canonical,
+) as InvoiceRecord['warnings'];
+const presentWarnings = (warnings: InvoiceRecord['warnings'], locale: Locale) => ungroup(warnings).map(({ group, occurrence }) => defined({
+  code: group.code, pointer: occurrence.pointer, invoice_pointer: occurrence.invoice_pointer,
+  uncertainty: group.uncertainty, message: group.message[locale], sdi_code: group.sdi_code, fatturapa_path: absolute(occurrence.fatturapa_path), source_url: group.source_url,
+}) as z.output<typeof invoiceWarningSchema>);
+function presentDefault(entry: Omit<InvoiceRecord['defaults'][number], 'occurrences'> & { pointer: string }, locale: Locale) {
   // Rebuilt from the rule's definition, so a stored invoice carries no copy of the texts.
   if (!Object.hasOwn(DERIVATION_RULES, entry.rule)) return undefined;
   const full = defaultApplied(entry.rule as DerivationRuleId, entry.pointer, defined({ value: entry.value, setting: entry.setting as never, uncertainty: entry.uncertainty as never, source_url: entry.source_url }));
@@ -122,8 +124,8 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
     object: 'invoice' as const, id: record.id, livemode: record.livemode, status: record.status, number: record.numbering?.number ?? null,
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
     ...document, ...(record.numbering ? { series: record.numbering.series_code } : {}),
-    defaults_applied: record.defaults.flatMap(({ pointers, ...entry }) => pointers.flatMap(pointer => presentDefault({ ...entry, pointer }, locale) ?? [])),
-    warnings: options.warnings ?? record.warnings.map(warning => presentWarning(warning, locale)),
+    defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
+    warnings: options.warnings ?? presentWarnings(record.warnings, locale),
     derivation_stale: options.stale ?? false,
     artifacts: { canonical: canonicalArtifact ? { sha256: canonicalArtifact.sha256, bytes: canonicalArtifact.bytes, created: canonicalArtifact.created } : null },
   } as unknown as InvoiceResponse;
@@ -215,25 +217,19 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
    * The derived parts of a record: the document; the defaults without their texts, one entry per rule and value with
    * every pointer it set (a regime default repeats on each of 500 lines); the warnings worth keeping.
    */
-  const derivedParts = (result: DeriveResult & { invoice: Invoice }, raw: unknown) => {
-    const groups = new Map<string, InvoiceRecord['defaults'][number]>();
-    for (const { pointer, rule, value, setting, uncertainty, source_url } of result.defaults_applied) {
-      const entry = defined({ rule, value, setting, uncertainty, source_url });
-      const key = canonical(entry);
-      const group = groups.get(key);
-      if (group) group.pointers.push(pointer);
-      else groups.set(key, { ...entry, pointers: [pointer] } as InvoiceRecord['defaults'][number]);
-    }
-    return {
-      document: JSON.parse(JSON.stringify(result.invoice)) as Record<string, unknown>,
-      defaults: [...groups.values()],
-      warnings: result.warnings.filter(issue => !REQUEST_ONLY.has(issue.code)).map(issue => storedWarning(issue, raw, result.invoice)),
-    };
-  };
+  const derivedParts = (result: DeriveResult & { invoice: Invoice }, raw: unknown) => ({
+    document: JSON.parse(JSON.stringify(result.invoice)) as Record<string, unknown>,
+    defaults: groupOccurrences(
+      result.defaults_applied, ({ pointer }) => ({ pointer }),
+      ({ rule, value, setting, uncertainty, source_url }) => defined({ rule, value, setting, uncertainty, source_url }), canonical,
+    ) as InvoiceRecord['defaults'],
+    warnings: storedWarnings(result.warnings.filter(issue => !REQUEST_ONLY.has(issue.code)), raw, result.invoice),
+  });
   /** A record that cannot be stored (a derived invoice far larger than its input) is the client's `invoice_too_large`. */
-  const fits = (record: InvoiceRecord, scope: TenantScope) => {
+  const fits = (record: InvoiceRecord, scope: TenantScope, locale: Locale) => {
     const bytes = Buffer.byteLength(JSON.stringify(invoiceItem(scope, record)));
-    if (bytes > MAX_RECORD_BYTES) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'invoice_too_large', detail: `The derived invoice is too large to store (${bytes} bytes): split it into several invoices.` }] });
+    const detail = { en: `The derived invoice is too large to store (${bytes} bytes): split it into several invoices.`, it: `La fattura derivata è troppo grande per essere salvata (${bytes} byte): dividila in più fatture.` };
+    if (bytes > MAX_RECORD_BYTES) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'invoice_too_large', detail: detail[locale] }] });
   };
 
   /** Commits a create, an update or a delete of a draft, with its guard, index moves and event (§4.4). */
@@ -300,7 +296,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
       object: 'invoice', id: `inv_${ulid(stamp.getTime())}`, livemode: access.mode === 'live', status: 'draft', ...derivedParts(result, raw),
       version: 1, revision: 1, created_by: access.actor, created: stamp.toISOString(), updated: stamp.toISOString(),
     });
-    fits(record, access.scope);
+    fits(record, access.scope, locale);
     await commit(access, locale, undefined, record);
     tagged(reply, record, locale).header('Location', `/v1/invoices/${record.id}`);
     return reply.code(201).send(present(record, locale, { warnings: result.warnings.map(issue => notice(issue, locale, raw, result.invoice)) }));
@@ -400,7 +396,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
       tagged(reply, current, locale);
       if (canonical(parts.document) === canonical(current.document)) return present(current, locale, { warnings });
       const record = invoiceRecordSchema.parse({ ...current, ...parts, updated: now().toISOString(), version: current.version + 1 });
-      fits(record, access.scope);
+      fits(record, access.scope, locale);
       await commit(access, locale, current, record);
       tagged(reply, record, locale);
       return present(record, locale, { warnings });
@@ -435,7 +431,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'previewInvoice', summary: 'Preview an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Anteprima di una fattura' } },
-      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read`.',
+      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: previewRequestSchema,
       response: { 200: json('The derived invoice.', invoicePreviewSchema), ...problemResponses },
     },
@@ -473,7 +469,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT, config: { rateLimit: { ...FATTURAPA_RATE_LIMIT, keyGenerator: (request: FastifyRequest) => credentialKey(request) } },
     schema: {
       operationId: 'validateInvoice', summary: 'Validate an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Valida una fattura' } },
-      description: 'Derives an invoice with the company\'s profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read`.',
+      description: 'Derives an invoice with the company\'s profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: invoiceRequestSchema,
       response: { 200: json('The validation result.', invoiceValidationSchema), ...problemResponses },
     },

@@ -2515,7 +2515,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
     - the `type`/`document_type` fields and the line and size limits;
     - `XCI#` index items;
     - `client_reference_id` guard.
-  - `POST /v1/invoices/validate` and `/preview` (with `target_total`; **free and unlimited**).
+  - `POST /v1/invoices/validate` and `/preview` (with `target_total`; **free and unlimited**; `validate`: 30 requests a minute per credential and container, amended in PR-31a).
   - `POST /v1/invoices/{id}/finalize`, using **the ARCH-05 algorithm**:
     1. a consistent read of `SERCTR#`;
     2. render with the tentative number, then validate in the fatturapa worker;

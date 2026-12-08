@@ -30,18 +30,45 @@ const actorSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('api_key'), key: z.string().min(1), agent: z.boolean() }),
   z.strictObject({ type: z.literal('system'), name: z.string().min(1) }),
 ]);
+/**
+ * Where a stored default or advisory applies: its position in the derivation's list (`at`, so the representation
+ * keeps the derivation's order) and its pointers. A rule or advisory that repeats on each of 500 lines is stored once,
+ * with 500 occurrences, so the record stays within an item (§4.5).
+ */
+const occurrenceSchema = z.tuple([z.int().min(0), z.string()], z.string().nullable());
+/** A place as the API reads it; stored as the tuple `[at, pointer, invoice_pointer?, fatturapa_path?]` (a 500-line invoice has thousands). */
+export interface Occurrence { readonly at: number; readonly pointer: string; readonly invoice_pointer?: string; readonly fatturapa_path?: string }
+const packOccurrence = ({ at, pointer, invoice_pointer, fatturapa_path }: Occurrence): z.output<typeof occurrenceSchema> =>
+  fatturapa_path !== undefined ? [at, pointer, invoice_pointer ?? null, fatturapa_path] : invoice_pointer !== undefined ? [at, pointer, invoice_pointer] : [at, pointer];
+const unpackOccurrence = ([at, pointer, invoice_pointer, fatturapa_path]: z.output<typeof occurrenceSchema>): Occurrence =>
+  ({ at, pointer, ...(typeof invoice_pointer === 'string' ? { invoice_pointer } : {}), ...(typeof fatturapa_path === 'string' ? { fatturapa_path } : {}) });
 /** The `defaults_applied` entries of one rule and value, without their texts, which `defaultApplied()` rebuilds from the rule ID (§3.4). */
 export const storedDefaultSchema = z.strictObject({
-  /** Every pointer the rule set with this value, in derivation order. */
-  pointers: z.array(z.string()).min(1), rule: z.string(), value: z.unknown().optional(), uncertainty: z.string().optional(), source_url: z.string().optional(),
+  occurrences: z.array(occurrenceSchema).min(1), rule: z.string(), value: z.unknown().optional(), uncertainty: z.string().optional(), source_url: z.string().optional(),
   setting: z.strictObject({ value: z.unknown(), is_default: z.boolean(), verified_by_accountant: z.boolean() }).optional(),
 });
-/** An advisory of the last derivation (or of finalize), with its IT/EN message. */
+/** The advisories of one code and message of the last derivation (or of finalize), with the IT/EN message. */
 export const storedWarningSchema = z.strictObject({
-  code: z.string(), pointer: z.string(), invoice_pointer: z.string().optional(), message: z.strictObject({ en: z.string(), it: z.string() }),
-  params: z.record(z.string(), z.unknown()).optional(), source_url: z.string().optional(), sdi_code: z.string().optional(),
-  fatturapa_path: z.string().optional(), uncertainty: z.string().optional(),
+  occurrences: z.array(occurrenceSchema).min(1), code: z.string(), message: z.strictObject({ en: z.string(), it: z.string() }),
+  params: z.record(z.string(), z.unknown()).optional(), source_url: z.string().optional(), sdi_code: z.string().optional(), uncertainty: z.string().optional(),
 });
+/**
+ * Groups entries that differ only in where they apply: `place` gives an entry's occurrence (without `at`), `rest` what
+ * the group shares. Groups keep the order of their first entry; occurrences keep the derivation's index.
+ */
+export function groupOccurrences<T, G extends Record<string, unknown>>(entries: readonly T[], place: (entry: T) => Omit<Occurrence, 'at'>, rest: (entry: T) => G, key: (group: G) => string): Array<G & { occurrences: Array<z.output<typeof occurrenceSchema>> }> {
+  const groups = new Map<string, G & { occurrences: Array<z.output<typeof occurrenceSchema>> }>();
+  entries.forEach((entry, at) => {
+    const shared = rest(entry);
+    const id = key(shared);
+    const group = groups.get(id) ?? groups.set(id, { ...shared, occurrences: [] }).get(id)!;
+    group.occurrences.push(packOccurrence({ at, ...place(entry) }));
+  });
+  return [...groups.values()];
+}
+/** The entries of groups back in the derivation's order. */
+export const ungroup = <G extends { occurrences: ReadonlyArray<z.output<typeof occurrenceSchema>> }>(groups: readonly G[]): Array<{ group: G; occurrence: Occurrence }> =>
+  groups.flatMap(group => group.occurrences.map(packed => ({ group, occurrence: unpackOccurrence(packed) }))).sort((a, b) => a.occurrence.at - b.occurrence.at);
 
 /**
  * The number an invoice holds (FISC-01, FISC-09): its series (`SER#` ID and code), the calendar year of the counter,

@@ -192,7 +192,7 @@ describe('drafts: derived with the company profile of the mode', () => {
   });
 
   it('stores a 500-line draft of about 256 KB of input, its regime defaults grouped by rule', async () => {
-    const { create, get } = await setup();
+    const { create, get, send, headers } = await setup();
     const description = `Consulenza ${'x'.repeat(420)}`;
     const lines = Array.from({ length: 500 }, (_, at) => ({ description: `${at} ${description}`, unit_price: '1.00' }));
     expect(JSON.stringify(draft({ lines })).length).toBeGreaterThan(220_000);
@@ -201,6 +201,18 @@ describe('drafts: derived with the company profile of the mode', () => {
     const invoice = (await get(created.json().id)).json();
     expect(invoice.lines).toHaveLength(501);
     expect(invoice.defaults_applied.filter((entry: { rule: string }) => entry.rule === 'regime.rf19.vat_not_applicable')).toHaveLength(500);
+    // 500 analytic reimbursements without traceable_payment: one advisory per line, stored once with 500 places.
+    const reimbursements = Array.from({ length: 500 }, (_, at) => ({ description: `${at} Rimborso ${'x'.repeat(400)}`, unit_price: '1.00', kind: 'expense_reimbursement_analytic' }));
+    const many = await create(draft({ lines: reimbursements }));
+    expect(many.statusCode, many.body.slice(0, 500)).toBe(201);
+    const stored = (await get(many.json().id)).json();
+    // The stored draft keeps the derivation's order, as preview shows it.
+    const preview = (await send({ method: 'POST', url: '/v1/invoices/preview', headers: headers(), payload: draft({ lines: reimbursements.slice(0, 3) }) })).json();
+    const small = (await get((await create(draft({ lines: reimbursements.slice(0, 3) }))).json().id)).json();
+    const order = (entries: Array<{ rule?: string; code?: string; pointer: string }>) => entries.map(entry => `${entry.rule ?? entry.code}@${entry.pointer}`);
+    expect(order(small.defaults_applied)).toEqual(order(preview.defaults_applied));
+    expect(order(small.warnings)).toEqual(order(preview.warnings.filter((warning: { code: string }) => warning.code !== 'line.derived_stripped')));
+    expect(stored.warnings.length).toBeGreaterThanOrEqual(500);
   });
 });
 
