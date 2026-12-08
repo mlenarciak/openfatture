@@ -366,7 +366,21 @@ describe('reopen and void (FISC-09)', () => {
     expect(reopened.json()).toMatchObject({ status: 'draft', number: '1', date: invoice.date, revision: 2 });
     problem(await h.act(id, 'void', 'live'), 'invoice_exported');
     expect((h.kv as MemoryKV).snapshot().filter(item => item.action === 'invoice.reopen').map(item => item.details)).toEqual([{ number: '1', revision: 2, reason: 'sdi_rejected', exported_at: NOW.toISOString() }]);
-    expect(await h.finalize(id, 'live')).toMatchObject({ number: '1', revision: 2, artifacts: { canonical: { downloaded_at: NOW.toISOString() } } });
+    // Same number, same date: the date is held.
+    const patch = (payload: object) => h.send({ method: 'PATCH', url: `/v1/invoices/${id}`, headers: h.headers('live'), payload });
+    for (const date of ['2026-12-01', null]) expect(problem(await patch({ date }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/date', code: 'numbering.date_held' })]);
+    expect((await patch({ notes: ['Corretta dopo lo scarto'] })).statusCode).toBe(200);
+    // The corrected file is a new hand-out: gated and audited again.
+    const corrected = await h.finalize(id, 'live');
+    expect(corrected).toMatchObject({ number: '1', revision: 2, date: invoice.date, artifacts: { canonical: { downloaded_at: null } } });
+    expect(corrected.artifacts.canonical.sha256).not.toBe(invoice.artifacts.canonical.sha256);
+    await h.join(h.company, 'viewer-2', 'viewer');
+    problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.as('viewer-2', { 'openfatture-company': h.company.id, 'openfatture-mode': 'live' }) }), 'permission_denied');
+    expect((await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(200);
+    const exports = (h.kv as MemoryKV).snapshot().filter(item => item.action === 'invoice.export').map(item => item.details!);
+    expect(exports).toHaveLength(2);
+    expect(exports).toEqual(expect.arrayContaining([{ artifact: 'canonical', number: '1', sha256: invoice.artifacts.canonical.sha256 }, { artifact: 'canonical', number: '1', sha256: corrected.artifacts.canonical.sha256 }]));
+    problem(await h.act(id, 'void', 'live'), 'invoice_exported');
     expect(problem(await h.send({ method: 'POST', url: `/v1/invoices/${id}/reopen`, headers: h.headers('live'), payload: { reason: 'other' } }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/reason', code: 'invalid_value' })]);
     // Test-mode files carry the test marker and are never sent: downloading one changes nothing.
     const test = await h.create(draft());
@@ -443,13 +457,19 @@ describe('the XML artifact and the summary', () => {
 
   it('answers 503 when the store cannot say whether the file is kept (S3 throttling or 5xx)', async () => {
     const memory = new MemoryArtifacts();
-    const artifacts: ArtifactStore = { putRender: input => memory.putRender(input), read: key => memory.read(key), downloadUrl: async () => undefined, exists: async () => { throw Object.assign(new Error('SlowDown'), { $metadata: { httpStatusCode: 503 } }); } };
+    const failures = [
+      Object.assign(new Error('SlowDown'), { $metadata: { httpStatusCode: 503 } }), Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }),
+      Object.assign(new Error('timed out'), { name: 'TimeoutError' }), Object.assign(new Error('throttled'), { $retryable: { throttling: true } }),
+    ];
+    const artifacts: ArtifactStore = { putRender: input => memory.putRender(input), read: key => memory.read(key), downloadUrl: async () => undefined, exists: async () => { throw failures.shift()!; } };
     const h = await setup({ artifacts });
     const { id } = await h.create(draft());
     await h.finalize(id);
-    const response = await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() });
-    problem(response, 'service_unavailable');
-    expect(response.headers['retry-after']).toBe('1');
+    for (let index = 0; index < 4; index++) {
+      const response = await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() });
+      problem(response, 'service_unavailable');
+      expect(response.headers['retry-after']).toBe('1');
+    }
   });
 
   it('sums the year\'s numbered invoices with their signed revenue effect, and counts every status', async () => {

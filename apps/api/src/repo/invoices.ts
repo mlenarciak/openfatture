@@ -82,7 +82,11 @@ export const numberingSchema = z.strictObject({
 export type Numbering = z.output<typeof numberingSchema>;
 
 /** FISC-05: the canonical render in `Workspace` (content-addressed; its key never leaves the API). */
-export const canonicalArtifactSchema = z.strictObject({ key: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: z.int().min(1), created: timestamp });
+export const canonicalArtifactSchema = z.strictObject({
+  key: z.string().min(1).max(512), sha256: z.string().regex(/^[0-9a-f]{64}$/), bytes: z.int().min(1), created: timestamp,
+  /** Live mode: when this file was first handed out (`GET …/xml`); a file rendered again after a reopen has none yet. */
+  downloaded_at: timestamp.optional(),
+});
 
 export const invoiceRecordSchema = z.strictObject({
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID), livemode: z.boolean(), status: z.enum(INVOICE_STATUSES),
@@ -97,8 +101,9 @@ export const invoiceRecordSchema = z.strictObject({
   revision: z.int().min(1),
   created_by: actorSchema, created: timestamp, updated: timestamp, finalized_at: timestamp.optional(), voided_at: timestamp.optional(),
   /**
-   * When the canonical XML of a live invoice was first handed out (`GET …/xml`). Its holder may have sent it to SdI by
-   * hand, so from then on the number counts as issued: the invoice can no longer be reopened or voided.
+   * When a canonical XML of this live invoice was first handed out (`GET …/xml`); it stays through a reopen. Its holder
+   * may have sent the file to SdI by hand, so from then on the number counts as issued: the invoice never voids, keeps
+   * its date, and reopens only after SdI rejected that file (`reason: sdi_rejected`).
    */
   exported_at: timestamp.optional(),
 });

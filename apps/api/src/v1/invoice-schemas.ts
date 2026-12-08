@@ -104,7 +104,7 @@ export const invoiceSchema = z.object({
   artifacts: z.object({
     canonical: z.object({
       sha256: z.string(), bytes: z.int(), created: timestamp,
-      downloaded_at: timestamp.nullable().describe('Live mode: when the file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice can no longer be reopened or voided (`409 invoice_exported`). Always null in test mode.'),
+      downloaded_at: timestamp.nullable().describe('Live mode: when this file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode.'),
     }).nullable().describe('The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`.'),
   }),
 }).meta({

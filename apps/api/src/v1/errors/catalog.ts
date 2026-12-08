@@ -159,7 +159,7 @@ export const PROBLEM_CATALOG = {
   invoice_number_held: {
     status: 409, retryable: false,
     title: { en: 'The draft holds a number', it: 'La bozza ha già un numero' },
-    detail: { en: 'This draft was finalized and reopened: it keeps its number, so it cannot be deleted. Finalize it again, or void it if it holds the highest number of its series and year.', it: 'Questa bozza è stata finalizzata e riaperta: mantiene il suo numero, quindi non si può eliminare. Finalizzala di nuovo, oppure annullala se ha il numero più alto della sua serie e del suo anno.' },
+    detail: { en: 'This draft was finalized and reopened: it keeps its number, so it cannot be deleted. Finalize it again, or void it if it holds the highest number of its series and year and, in live mode, its file was never downloaded.', it: 'Questa bozza è stata finalizzata e riaperta: mantiene il suo numero, quindi non si può eliminare. Finalizzala di nuovo, oppure annullala se ha il numero più alto della sua serie e del suo anno e, in modalità live, il suo file non è mai stato scaricato.' },
   },
   invoice_not_finalized: {
     status: 409, retryable: false,
@@ -174,7 +174,7 @@ export const PROBLEM_CATALOG = {
   invoice_exported: {
     status: 409, retryable: false,
     title: { en: 'The file was downloaded', it: 'Il file è stato scaricato' },
-    detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice cannot be voided. If SdI rejected that file, it was never issued: reopen the invoice with `reason: sdi_rejected`, correct it and send it again under the same number and date within five days. Once SdI has delivered it, only a credit note corrects it.', it: 'Il file XML di questa fattura live è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può annullare. Se lo SdI ha scartato quel file, la fattura non è mai stata emessa: riaprila con `reason: sdi_rejected`, correggila e inviala di nuovo con lo stesso numero e la stessa data entro cinque giorni. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.' },
+    detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice cannot be voided. If SdI rejected that file, it was never issued: correct it (a finalized invoice reopens with `reason: sdi_rejected`), finalize it again and send it again, preferably under the same number and date within five days of the rejection notice. Once SdI has delivered it, only a credit note corrects it.', it: 'Il file XML di questa fattura live è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può annullare. Se lo SdI ha scartato quel file, la fattura non è mai stata emessa: correggila (una fattura finalizzata si riapre con `reason: sdi_rejected`), finalizzala di nuovo e inviala di nuovo, preferibilmente con lo stesso numero e la stessa data entro cinque giorni dalla notifica di scarto. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.' },
   },
   artifact_unavailable: {
     status: 410, retryable: false,
