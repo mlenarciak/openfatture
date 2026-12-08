@@ -272,7 +272,7 @@ export type paths = {
         put?: never;
         /**
          * Finalize an invoice
-         * @description Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today's), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. It is derived with the company's profile as it is now: when the draft says `derivation_stale`, the finalized totals differ from the draft's. The date is fixed from then on (`date_source: input`). A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number's (`numbering.date_other_year`), in the future (`date.in_future`), or in a year before the company was created here (`numbering.year_not_open`: its numbers were given elsewhere) is `422`, like every derivation or file error; the problem lists the first 20 errors (`validate` says whether there are more). A reopened draft keeps its number. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:write`.
+         * @description Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today's), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. It is derived with the company's profile as it is now: when the draft says `derivation_stale`, the finalized totals differ from the draft's. The date is fixed from then on (`date_source: input`). A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number's (`numbering.date_other_year`), in the future (`date.in_future`), or in a year before the company was created here (`numbering.year_not_open`: its numbers were given elsewhere) is `422`, like every derivation or file error; the problem lists the first 20 errors (`validate` says whether there are more). A reopened draft keeps its number. An optional `expected_total` is checked in that derivation: a different total is `422` (`total_mismatch`, with the computed total and its parts) and nothing is numbered. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:write`.
          */
         post: operations["finalizeInvoice"];
         delete?: never;
@@ -312,7 +312,7 @@ export type paths = {
         put?: never;
         /**
          * Send an invoice to SdI
-         * @description Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it needs the finalize permission too). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs, with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).
+         * @description Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it needs the finalize permission too). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs (with `finalize: true`, in finalize's derivation as of today, before a number is taken), with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).
          */
         post: operations["sendInvoice"];
         delete?: never;
@@ -4588,6 +4588,16 @@ export type components = {
             uncertainty?: string;
             value?: unknown;
         };
+        /**
+         * @description Optional: a check before the invoice is numbered.
+         * @example {
+         *       "expected_total": "1042.00"
+         *     }
+         */
+        InvoiceFinalizeRequest: {
+            /** @description A check (plan §3.8 guardrails): the ImportoTotaleDocumento you expect, as a decimal string. When the draft, derived again as of today, totals otherwise, nothing is numbered: `422 validation_failed`, item `total_mismatch` with the breakdown. Useful when the draft says `derivation_stale`. */
+            expected_total?: string;
+        };
         /** @description A line of the derived invoice (DettaglioLinee). */
         InvoiceLine: {
             activity_ateco?: string;
@@ -5979,7 +5989,7 @@ export type components = {
          *     }
          */
         InvoiceSendRequest: {
-            /** @description A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`, with the breakdown). */
+            /** @description A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`; the breakdown only for callers who read invoices). With `finalize: true` it is checked as finalize derives the draft today, so nothing is numbered either. */
             expected_total?: string;
             /** @description Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is. */
             finalize?: boolean;
@@ -7895,7 +7905,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InvoiceFinalizeRequest"];
+            };
+        };
         responses: {
             /** @description The finalized invoice, with its warnings. */
             200: {

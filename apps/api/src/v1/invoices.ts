@@ -82,11 +82,30 @@ export function where(issue: Pick<Issue, 'pointer' | 'target'>, input: unknown, 
 }
 const absolute = (path: string | undefined) => (path === undefined ? undefined : absolutePath(path));
 const optional = <T>(key: string, value: T | undefined) => (value === undefined ? {} : { [key]: value });
+/** The parts of ImportoTotaleDocumento, in the words of the `total_mismatch` message (the withholding is not one). */
+const TOTAL_PARTS = {
+  it: { label: 'Calcolato', lines: 'righe', social_security: 'rivalsa', stamp_duty_recharge: 'bollo', vat: 'IVA' },
+  en: { label: 'Computed', lines: 'lines', social_security: 'recharge', stamp_duty_recharge: 'stamp duty', vat: 'VAT' },
+} as const;
+/** `total_mismatch` names the computed total and its parts (plan §3.8: "with the computed breakdown"). */
+function withBreakdown(issue: Issue, locale: Locale): string {
+  const params = (issue as { params?: { computed?: unknown; breakdown?: unknown } }).params;
+  const breakdown = params?.breakdown as Record<string, unknown> | undefined;
+  if (issue.code !== 'total_mismatch' || typeof params?.computed !== 'string' || !breakdown || typeof breakdown !== 'object') return issue.message[locale];
+  return `${issue.message[locale]} ${totalBreakdown(params.computed, breakdown, locale)}`;
+}
+/** "Computed: 1042.00 = lines 1000.00 + recharge 40.00 + stamp duty 2.00 + VAT 0.00." (also `send`'s check on a finalized invoice). */
+export function totalBreakdown(computed: string, breakdown: object, locale: Locale): string {
+  const values = breakdown as Readonly<Record<string, unknown>>;
+  const words = TOTAL_PARTS[locale];
+  const parts = (['lines', 'social_security', 'stamp_duty_recharge', 'vat'] as const).filter(name => typeof values[name] === 'string').map(name => `${words[name]} ${values[name] as string}`);
+  return `${words.label}: ${computed} = ${parts.join(' + ')}.`;
+}
 /** A blocking issue as a problem item. */
 export function problemItem(issue: Issue, locale: Locale, input: unknown, derived?: Invoice): ProblemItem & { pointer: string } {
   const at = where(issue, input, derived);
   return {
-    pointer: at.pointer, ...optional('invoice_pointer', at.invoice_pointer), code: issue.code, detail: issue.message[locale],
+    pointer: at.pointer, ...optional('invoice_pointer', at.invoice_pointer), code: issue.code, detail: withBreakdown(issue, locale),
     ...optional('sdi_code', issue.sdi_code), ...optional('fatturapa_path', absolute(issue.fatturapa_path)), ...optional('source_url', issue.source_url),
   };
 }

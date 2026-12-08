@@ -155,6 +155,39 @@ describe('finalize (ARCH-05, FISC-01)', () => {
     expect(h.counter.renders).toBe(2);
   });
 
+  it('expected_total is checked in the derivation as of today, before a number is taken: a stale draft is refused unnumbered (§3.8)', async () => {
+    let counterReads = 0;
+    const store = new MemoryKV({ clock: () => NOW.getTime() });
+    const get = store.get.bind(store);
+    store.get = async key => { if (key.sk.startsWith('SERCTR#')) counterReads++; return get(key); };
+    const h = await setup({ store });
+    const stale = await h.create(draft());
+    const drafted = (await h.send({ url: `/v1/invoices/${stale.id}`, headers: h.headers() })).json();
+    expect(drafted.totals.document_total).toBe('1042.00');
+    // The profile changes after the last write: finalizing derives again (no INPS recharge) and the total becomes 1002.00.
+    const profile = await h.send({ method: 'PATCH', url: '/v1/company/profile', headers: h.headers(), payload: { forfettario: { inps_recharge: { enabled: false } } } });
+    expect(profile.statusCode, profile.body).toBe(200);
+    const refused = problem(await h.send({ method: 'POST', url: `/v1/invoices/${stale.id}/finalize`, headers: h.headers(), payload: { expected_total: drafted.totals.document_total } }), 'validation_failed');
+    expect(refused.errors).toEqual([expect.objectContaining({ pointer: '/expected_total', code: 'total_mismatch' })]);
+    expect(refused.errors[0].detail).toMatch(/Computed: 1002\.00 = lines 1000\.00 \+ recharge 0\.00 \+ stamp duty 2\.00 \+ VAT 0\.00\.$/);
+    // Refused in the first derivation: the series counter was never read.
+    expect(counterReads).toBe(0);
+    // Nothing was numbered or rendered: still a draft, and the next finalize takes number 1.
+    expect((await h.send({ url: `/v1/invoices/${stale.id}`, headers: h.headers() })).json()).toMatchObject({ status: 'draft', number: null, version: 1 });
+    expect(h.counter.renders).toBe(0);
+    const finalized = await h.send({ method: 'POST', url: `/v1/invoices/${stale.id}/finalize`, headers: h.headers(), payload: { expected_total: '1002.00' } });
+    expect(finalized.statusCode, finalized.body).toBe(200);
+    expect(finalized.json()).toMatchObject({ status: 'finalized', number: '1', totals: { document_total: '1002.00' } });
+    expect(finalized.json()).not.toHaveProperty('expected_total');
+    expect(counterReads).toBeGreaterThan(0); // the spy sees the counter read of a finalize that numbers
+    // The check is never stored; a malformed amount or an unknown member is refused; no body is fine.
+    expect((await h.stored(stale.id)).document).not.toHaveProperty('expected_total');
+    const other = await h.create(draft());
+    expect(problem(await h.send({ method: 'POST', url: `/v1/invoices/${other.id}/finalize`, headers: h.headers(), payload: { expected_total: '1.5' } }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/expected_total' });
+    expect(problem(await h.send({ method: 'POST', url: `/v1/invoices/${other.id}/finalize`, headers: h.headers(), payload: { expected: '1002.00' } }), 'validation_failed').errors[0]).toMatchObject({ pointer: '/expected' });
+    expect((await h.finalize(other.id)).number).toBe('2');
+  });
+
   it('serves the XML byte-identical to the library\'s render of the stored invoice, with the test marker in test mode (FISC-05)', async () => {
     const h = await setup();
     await h.activate();

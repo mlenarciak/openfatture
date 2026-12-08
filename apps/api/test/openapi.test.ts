@@ -86,7 +86,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(document.components.schemas).sort()).toEqual([
       'ArtifactLink', 'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
-      'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
+      'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'RulePack', 'RulePackList', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'Transmission', 'TransmissionList', 'VatLookup', 'VatLookupRequest',
     ]);
