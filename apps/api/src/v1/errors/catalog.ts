@@ -154,7 +154,7 @@ export const PROBLEM_CATALOG = {
   invoice_not_draft: {
     status: 409, retryable: false,
     title: { en: 'Not a draft', it: 'Non è una bozza' },
-    detail: { en: 'Only a draft can be changed or deleted. Reopen a finalized invoice that was not sent to edit it again.', it: 'Si può modificare o eliminare solo una bozza. Per modificare una fattura finalizzata e non inviata, riaprila.' },
+    detail: { en: 'Only a draft can be changed or deleted, and this invoice is not a draft.', it: 'Si può modificare o eliminare solo una bozza, e questa fattura non lo è.' },
   },
   invoice_number_held: {
     status: 409, retryable: false,
@@ -174,7 +174,7 @@ export const PROBLEM_CATALOG = {
   duplicate_client_reference: {
     status: 409, retryable: false,
     title: { en: 'Duplicate client_reference_id', it: 'client_reference_id già usato' },
-    detail: { en: 'Another object of this type, company and mode already has this client_reference_id. Find it with GET /v1/customers?client_reference_id=… (or /v1/invoices), or use another value.', it: 'Un altro oggetto dello stesso tipo, azienda e modalità ha già questo client_reference_id. Trovalo con GET /v1/customers?client_reference_id=… (o /v1/invoices), oppure usa un altro valore.' },
+    detail: { en: 'Another object of this type, company and mode already has this client_reference_id. Find it with GET /v1/customers?client_reference_id=… (or /v1/invoices), or use another value.', it: 'Un altro oggetto dello stesso tipo, della stessa azienda e modalità, ha già questo client_reference_id. Trovalo con GET /v1/customers?client_reference_id=… (o /v1/invoices), oppure usa un altro valore.' },
   },
   concurrent_modification: {
     status: 409, retryable: true,

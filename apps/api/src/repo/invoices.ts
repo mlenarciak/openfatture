@@ -30,9 +30,10 @@ const actorSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('api_key'), key: z.string().min(1), agent: z.boolean() }),
   z.strictObject({ type: z.literal('system'), name: z.string().min(1) }),
 ]);
-/** A `defaults_applied` entry without its texts, which `defaultApplied()` rebuilds from the rule ID (§3.4). */
+/** The `defaults_applied` entries of one rule and value, without their texts, which `defaultApplied()` rebuilds from the rule ID (§3.4). */
 export const storedDefaultSchema = z.strictObject({
-  pointer: z.string(), rule: z.string(), value: z.unknown().optional(), uncertainty: z.string().optional(), source_url: z.string().optional(),
+  /** Every pointer the rule set with this value, in derivation order. */
+  pointers: z.array(z.string()).min(1), rule: z.string(), value: z.unknown().optional(), uncertainty: z.string().optional(), source_url: z.string().optional(),
   setting: z.strictObject({ value: z.unknown(), is_default: z.boolean(), verified_by_accountant: z.boolean() }).optional(),
 });
 /** An advisory of the last derivation (or of finalize), with its IT/EN message. */

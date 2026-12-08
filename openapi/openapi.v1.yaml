@@ -4265,6 +4265,7 @@ components:
           type: string
           pattern: ^\d{4}-\d{2}-\d{2}$
         series:
+          description: "The numbering series code; null: the company's default series (`FV` unless changed)."
           type:
             - string
             - "null"
@@ -4937,6 +4938,9 @@ components:
         xml:
           description: "In test mode only: the FatturaPA test file (its first Causale is the test marker, its Numero a placeholder)."
           type: string
+        errors_truncated:
+          description: True when the file had more failed checks than the 200 listed.
+          type: boolean
         xsd_version:
           type: string
         rule_set:
@@ -11620,7 +11624,7 @@ paths:
           description: The latest document date, included.
         - schema:
             type: string
-            maxLength: 40
+            pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
           in: query
           name: customer
           required: false

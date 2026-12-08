@@ -4492,6 +4492,7 @@ export type components = {
             object: "invoice";
             /** @description Increases when a finalized invoice is reopened (FISC-09). */
             revision: number;
+            /** @description The numbering series code; null: the company's default series (`FV` unless changed). */
             series: string | null;
             /**
              * @description `draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones).
@@ -5711,6 +5712,8 @@ export type components = {
                 /** Format: uri */
                 source_url?: string;
             }[];
+            /** @description True when the file had more failed checks than the 200 listed. */
+            errors_truncated?: boolean;
             livemode: boolean;
             /** @constant */
             object: "invoice_validation";

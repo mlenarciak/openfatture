@@ -109,7 +109,7 @@ export const invoiceSchema = z.object({
 
 export const invoiceListItemSchema = z.object({
   ...lifecycle,
-  type: z.enum(invoiceTypes), document_type: z.enum(invoiceDocumentTypes), date: civilDate, series: z.string().nullable(),
+  type: z.enum(invoiceTypes), document_type: z.enum(invoiceDocumentTypes), date: civilDate, series: z.string().nullable().describe('The numbering series code; null: the company\'s default series (`FV` unless changed).'),
   customer: z.string().nullable().describe('The saved customer\'s ID; null for an inline party.'), customer_name: z.string().describe('The customer\'s name, or first and last name.'),
   totals: z.object({ document_total: z.string(), amount_payable: z.string(), revenue_effect: z.string() }),
   client_reference_id: z.string().nullable(),
@@ -153,5 +153,6 @@ export const invoiceValidationSchema = z.object({
   errors: z.array(errorItem).describe('What blocks it: the derivation\'s and the renderer\'s errors, then the file\'s failed checks (with `sdi_code`).'),
   warnings: z.array(invoiceWarningSchema),
   xml: z.string().optional().describe('In test mode only: the FatturaPA test file (its first Causale is the test marker, its Numero a placeholder).'),
+  errors_truncated: z.boolean().optional().describe('True when the file had more failed checks than the 200 listed.'),
   xsd_version: z.string().optional(), rule_set: z.string().optional(),
 }).meta({ id: 'InvoiceValidation', description: 'Whether an invoice would finalize: derived, rendered and validated like `finalize`, with a placeholder number. Nothing is stored.', examples: [{ object: 'invoice_validation', livemode: false, valid: true, errors: [], warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4' }] });

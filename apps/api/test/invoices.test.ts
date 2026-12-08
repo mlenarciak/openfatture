@@ -91,7 +91,7 @@ describe('drafts: derived with the company profile of the mode', () => {
     // 50 + 2 (rivalsa): under the 77.47 threshold, so no stamp duty.
     expect(changed.json()).toMatchObject({ version: 2, date: '2026-12-01', date_source: 'input', totals: { document_total: '52.00' }, stamp_duty: { applies: false } });
     problem(await patch(invoice.id, { notes: ['x'] }, { 'if-match': '"1"' }), 'precondition_failed');
-    expect((await patch(invoice.id, { notes: ['Grazie'] }, { 'if-match': 'W/"2", "9"' })).json()).toMatchObject({ version: 3 });
+    expect((await patch(invoice.id, { notes: ['Grazie'] }, { 'if-match': '"9", "2"' })).json()).toMatchObject({ version: 3 });
     // `null` removes: the date floats again (today).
     expect((await patch(invoice.id, { date: null })).json()).toMatchObject({ date: '2026-12-07', date_source: 'today', version: 4 });
     // Read-only members are ignored.
@@ -162,19 +162,62 @@ describe('drafts: derived with the company profile of the mode', () => {
   });
 
   it('deletes drafts (members their own only) and releases the reference', async () => {
-    const { create, send, headers, join, company } = await setup();
+    const { create, send, headers, join, company, key } = await setup();
     await join(company, 'member-1', 'member');
     await join(company, 'member-2', 'member');
+    await join(company, 'viewer-1', 'viewer');
     const own = (await create(draft({ client_reference_id: 'r-1' }), 'test', 'member-1')).json();
     problem(await send({ method: 'DELETE', url: `/v1/invoices/${own.id}`, headers: headers('test', 'member-2') }), 'permission_denied');
-    const deleted = await send({ method: 'DELETE', url: `/v1/invoices/${own.id}`, headers: headers('test', 'member-1') });
+    // Refused before the read: an unknown ID answers like an existing one.
+    for (const id of [own.id, 'inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF']) {
+      problem(await send({ method: 'DELETE', url: `/v1/invoices/${id}`, headers: headers('test', 'viewer-1') }), 'permission_denied');
+      problem(await send({ method: 'DELETE', url: `/v1/invoices/${id}`, headers: headers('test', key({ account: company.account, company: company.id }, 'test', ['customers:read'])) }), 'permission_denied');
+    }
+    problem(await send({ method: 'DELETE', url: `/v1/invoices/${own.id}`, headers: headers('test', 'member-1', { 'if-match': 'W/"1"' }) }), 'precondition_failed');
+    const deleted = await send({ method: 'DELETE', url: `/v1/invoices/${own.id}`, headers: headers('test', 'member-1', { 'if-match': '"1"' }) });
     expect(deleted.json()).toEqual({ object: 'invoice', id: own.id, livemode: false, deleted: true });
     expect((await create(draft({ client_reference_id: 'r-1' }))).statusCode).toBe(201);
     problem(await send({ method: 'DELETE', url: `/v1/invoices/${own.id}`, headers: headers() }), 'resource_not_found');
   });
+
+  it('refuses bad list parameters and bodies that are not objects as client errors', async () => {
+    const { send, headers } = await setup();
+    for (const query of ['customer=foo', 'customer=cus_01JF9B6Z3V8Q4W2N7R5T0YXKC!', 'date_from=2026-12-05&date_to=2026-12-01']) {
+      problem(await send({ url: `/v1/invoices?${query}`, headers: headers() }), 'invalid_request');
+    }
+    for (const url of ['/v1/invoices', '/v1/invoices/preview', '/v1/invoices/validate']) for (const payload of [[], 'x', 1]) {
+      const response = await send({ method: 'POST', url, headers: { ...headers(), 'content-type': 'application/json' }, payload: JSON.stringify(payload) });
+      expect(problem(response, 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '', code: 'invalid_type' })]);
+    }
+  });
+
+  it('stores a 500-line draft of about 256 KB of input, its regime defaults grouped by rule', async () => {
+    const { create, get } = await setup();
+    const description = `Consulenza ${'x'.repeat(420)}`;
+    const lines = Array.from({ length: 500 }, (_, at) => ({ description: `${at} ${description}`, unit_price: '1.00' }));
+    expect(JSON.stringify(draft({ lines })).length).toBeGreaterThan(220_000);
+    const created = await create(draft({ lines }));
+    expect(created.statusCode, created.body.slice(0, 500)).toBe(201);
+    const invoice = (await get(created.json().id)).json();
+    expect(invoice.lines).toHaveLength(501);
+    expect(invoice.defaults_applied.filter((entry: { rule: string }) => entry.rule === 'regime.rf19.vat_not_applicable')).toHaveLength(500);
+  });
 });
 
 describe('preview and validate: nothing stored', () => {
+  it('accept an Invoice sent back, and refuse what create refuses (other types, unknown series)', async () => {
+    const { create, send, headers } = await setup();
+    const invoice = (await create(draft())).json();
+    for (const url of ['/v1/invoices/preview', '/v1/invoices/validate']) {
+      const back = await send({ method: 'POST', url, headers: headers(), payload: invoice });
+      expect(back.statusCode, back.body.slice(0, 400)).toBe(200);
+    }
+    const back = await send({ method: 'POST', url: '/v1/invoices/preview', headers: headers(), payload: invoice });
+    expect(back.json().lines.filter((line: { derived: boolean }) => line.derived)).toHaveLength(1);
+    const note = draft({ type: 'credit_note', related_document: { number: '1', date: '2026-12-01' } });
+    expect(problem(await send({ method: 'POST', url: '/v1/invoices/preview', headers: headers(), payload: note }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/type', code: 'document_type.not_available' })]);
+    expect((await send({ method: 'POST', url: '/v1/invoices/validate', headers: headers(), payload: draft({ series: 'ZZ' }) })).json()).toMatchObject({ valid: false, errors: [expect.objectContaining({ pointer: '/series', code: 'series_not_found' })] });
+  });
   it('previews with target_total, solving the unit price for an exact total', async () => {
     const { send, headers } = await setup();
     const preview = await send({ method: 'POST', url: '/v1/invoices/preview', headers: headers(), payload: { ...draft(), target_total: '1042.00' } });
