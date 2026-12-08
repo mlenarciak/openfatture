@@ -152,9 +152,10 @@ function pointerOfStep(step: Step): string {
   return pointer;
 }
 /**
- * Scans a JSON body in document order: nesting deeper than `MAX_DEPTH`, or the pointers (the first 20) of the strings
- * and member names that are not well-formed Unicode (a lone surrogate). Iterative, so no nesting overflows the stack;
- * a step is made only for an object, an array or a hit, pushed straight onto one stack in reverse.
+ * Scans a JSON body in document order (as parsed: member names that are array indexes come first): nesting deeper
+ * than `MAX_DEPTH`, or the pointers (the first 20) of the strings and member names that are not well-formed Unicode (a
+ * lone surrogate). Iterative, so no nesting overflows the stack; a step is made only for a non-empty object or array
+ * or a hit, pushed straight onto one stack in reverse, and nesting is checked as a container is met.
  */
 function scanBody(body: unknown): { tooDeep: boolean; pointers: string[] } {
   if (typeof body === 'string') return { tooDeep: false, pointers: LONE_SURROGATE.test(body) ? [''] : [] };
@@ -164,14 +165,16 @@ function scanBody(body: unknown): { tooDeep: boolean; pointers: string[] } {
   while (pending.length && pointers.length < MALFORMED_ITEMS) {
     const step = pending.pop()!;
     if (step.hit) { pointers.push(pointerOfStep(step)); continue; }
-    if (step.depth > MAX_DEPTH) return { tooDeep: true, pointers };
     const depth = step.depth + 1;
     if (Array.isArray(step.value)) {
       const array: unknown[] = step.value;
       for (let index = array.length - 1; index >= 0; index--) {
         const value = array[index];
         if (typeof value === 'string') { if (LONE_SURROGATE.test(value)) pending.push({ value: undefined, parent: step, key: index, depth, hit: true }); }
-        else if (value && typeof value === 'object') pending.push({ value, parent: step, key: index, depth, hit: false });
+        else if (value && typeof value === 'object') {
+          if (depth > MAX_DEPTH) return { tooDeep: true, pointers };
+          if (!isEmpty(value)) pending.push({ value, parent: step, key: index, depth, hit: false });
+        }
       }
       continue;
     }
@@ -181,12 +184,21 @@ function scanBody(body: unknown): { tooDeep: boolean; pointers: string[] } {
       const name = names[index]!;
       const value = object[name];
       if (typeof value === 'string') { if (LONE_SURROGATE.test(value)) pending.push({ value: undefined, parent: step, key: name, depth, hit: true }); }
-      else if (value && typeof value === 'object') pending.push({ value, parent: step, key: name, depth, hit: false });
+      else if (value && typeof value === 'object') {
+        if (depth > MAX_DEPTH) return { tooDeep: true, pointers };
+        if (!isEmpty(value)) pending.push({ value, parent: step, key: name, depth, hit: false });
+      }
       // Pushed after its value, so a malformed name is reported before anything inside the member.
       if (LONE_SURROGATE.test(name)) pending.push({ value: undefined, parent: step, key: name, depth, hit: true });
     }
   }
   return { tooDeep: false, pointers };
+}
+/** An array or object with nothing to scan, told without copying its member names. */
+function isEmpty(value: object): boolean {
+  if (Array.isArray(value)) return value.length === 0;
+  for (const name in value) if (Object.hasOwn(value, name)) return false;
+  return true;
 }
 /**
  * Every `/v1` JSON body, before any route checks it: objects and arrays nested more than 64 deep are `422`, item

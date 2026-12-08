@@ -125,9 +125,14 @@ describe('customers: the §2.1.4 types and their defaults', () => {
     const far = `{"${long}":`.repeat(10) + '"\\ud800"' + '}'.repeat(10);
     const bounded = problem(await send({ method: 'POST', url: '/v1/customers', headers: json, payload: far }), 'validation_failed').errors[0];
     expect(bounded.pointer).toBe(`/${long}/${long}`);
-    // Document order: a nested place before the later members.
+    // Document order: a nested place before the later members; a malformed name before what its value holds; array
+    // items first to last; a pointer whose first level is already too long is the root's.
     const ordered = await send({ method: 'POST', url: '/v1/customers', headers: json, payload: '{"a":{"x":"\\ud800"},"b":"\\ud800","c":[{"y":"\\ud800"}],"d":"\\ud800"}' });
     expect(problem(ordered, 'validation_failed').errors.map((item: { pointer: string }) => item.pointer)).toEqual(['/a/x', '/b', '/c/0/y', '/d']);
+    const named = await send({ method: 'POST', url: '/v1/customers', headers: json, payload: '["\\ud800",{"x\\ud800":"\\ud800"},"\\ud800"]' });
+    expect(problem(named, 'validation_failed').errors.map((item: { pointer: string }) => item.pointer)).toEqual(['/0', '/1/x\ufffd', '/1/x\ufffd', '/2']);
+    const rootOnly = await send({ method: 'POST', url: '/v1/customers', headers: json, payload: `{"${'n'.repeat(300)}":{"b":"\\ud800"}}` });
+    expect(problem(rootOnly, 'validation_failed').errors[0].pointer).toBe('');
     const anonymousHeaders = { 'content-type': 'application/json', origin: 'http://localhost:5173', 'openfatture-csrf': '1' };
     // Building the pointers costs little whatever the names: a 400,000-character escaped name over 62 levels, 20 hits.
     const heavy = `{"${'/'.repeat(200_000)}":` + '['.repeat(62) + Array.from({ length: 20 }, () => '"\\ud800"').join(',') + ']'.repeat(62) + '}';
