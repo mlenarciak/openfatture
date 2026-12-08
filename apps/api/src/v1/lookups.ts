@@ -65,7 +65,7 @@ export function lookupRoutes(app: FastifyInstance, vies: ViesClient) {
     const compact = request.body.vat_number.replace(/\s/g, '').toUpperCase();
     const given = request.body.country === 'EL' ? 'GR' : request.body.country;
     // Without `country`: the country whose prefix the number carries; else the member state of a two-letter code at its
-    // start, stripped, so a short or long number is reported at `/vat_number`; else Italy for a number of no letter prefix.
+    // start, stripped, the rest checked as that country's number; else Italy for a number of no letter prefix.
     const byPrefix = given ? undefined : COUNTRIES.find(code => hasPrefix(code, compact));
     const letters = !given && !byPrefix && /^[A-Z]{2}/.test(compact) ? compact.slice(0, 2) : undefined;
     const typed = letters === 'EL' ? 'GR' : letters && COUNTRIES.includes(letters) ? letters : undefined;

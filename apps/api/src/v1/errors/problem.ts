@@ -59,7 +59,7 @@ const ITEM_DETAIL: Record<string, { en: string; it: string }> = {
   unsupported_container: { en: 'Signed (.p7m) and ZIP files are not supported yet: send the XML inside them.', it: 'I file firmati (.p7m) e ZIP non sono ancora supportati: invia l’XML che contengono.' },
   invalid_unicode: { en: 'This text has a broken character (an unpaired surrogate) that UTF-8 cannot carry.', it: 'Il testo contiene un carattere non valido (un surrogato spaiato) che UTF-8 non può rappresentare.' },
   nesting_too_deep: { en: 'The body nests objects and arrays more than 64 levels deep.', it: 'Il corpo annida oggetti e array per più di 64 livelli.' },
-  unsupported_country: { en: 'VIES covers only the EU member states and Northern Ireland (XI): check the prefix, or send `country`.', it: 'VIES copre solo gli Stati membri dell’UE e l’Irlanda del Nord (XI): controlla il prefisso, o invia `country`.' },
+  unsupported_country: { en: 'VIES covers only the EU member states and Northern Ireland (XI): check the prefix, or send `country`.', it: 'VIES copre solo gli Stati membri dell’UE e l’Irlanda del Nord (XI): controlla il prefisso, oppure invia `country`.' },
   duplicate_client_reference: { en: 'Another customer of this company and mode has this `client_reference_id`.', it: 'Un altro cliente di questa azienda e modalità ha questo `client_reference_id`.' },
   invalid: { en: 'This value is not valid.', it: 'Il valore non è valido.' },
 };

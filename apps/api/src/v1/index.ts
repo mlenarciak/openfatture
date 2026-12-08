@@ -133,41 +133,58 @@ const MALFORMED_ITEMS = 20;
 const MAX_DEPTH = 64;
 /** A pointer longer than this names an ancestor instead, so the problem body stays small. */
 const POINTER_CHARS = 256;
-interface Step { readonly value: unknown; readonly parent?: Step; readonly key?: string | number; readonly depth: number }
-/** The JSON Pointer of a step, its member names' lone surrogates shown as U+FFFD so the problem body stays clean. */
+/** A container to walk, or (`hit`) a malformed string or member name to report, with the way back to the root. */
+interface Step { readonly value: unknown; readonly parent: Step | undefined; readonly key: string | number | undefined; readonly depth: number; readonly hit: boolean }
+/**
+ * The JSON Pointer of a step, built from the root and cut before the first level that would make it longer than 256
+ * characters (each key cut to 257 characters before it is escaped, so the work is bounded whatever the names); lone
+ * surrogates in member names show as U+FFFD, so the problem body stays clean.
+ */
 function pointerOfStep(step: Step): string {
-  const keys: string[] = [];
-  for (let at: Step | undefined = step; at?.key !== undefined; at = at.parent) keys.push(String(at.key).replace(LONE_SURROGATES, '\ufffd'));
-  keys.reverse();
-  while (keys.length && pointerOf(keys).length > POINTER_CHARS) keys.pop();
-  return pointerOf(keys);
+  const keys: (string | number)[] = [];
+  for (let at: Step | undefined = step; at && at.key !== undefined; at = at.parent) keys.push(at.key);
+  let pointer = '';
+  for (let index = keys.length - 1; index >= 0; index--) {
+    const next = pointer + pointerOf([String(keys[index]).slice(0, POINTER_CHARS + 1).replace(LONE_SURROGATES, '\ufffd')]);
+    if (next.length > POINTER_CHARS) break;
+    pointer = next;
+  }
+  return pointer;
 }
 /**
- * Scans a JSON body: nesting deeper than `MAX_DEPTH`, or the pointers (in document order, at most 20) of the strings
+ * Scans a JSON body in document order: nesting deeper than `MAX_DEPTH`, or the pointers (the first 20) of the strings
  * and member names that are not well-formed Unicode (a lone surrogate). Iterative, so no nesting overflows the stack;
- * a step is made only for an object, an array or a hit.
+ * a step is made only for an object, an array or a hit, pushed straight onto one stack in reverse.
  */
 function scanBody(body: unknown): { tooDeep: boolean; pointers: string[] } {
+  if (typeof body === 'string') return { tooDeep: false, pointers: LONE_SURROGATE.test(body) ? [''] : [] };
+  if (!body || typeof body !== 'object') return { tooDeep: false, pointers: [] };
   const pointers: string[] = [];
-  if (!body || typeof body !== 'object') return { tooDeep: false, pointers: typeof body === 'string' && LONE_SURROGATE.test(body) ? [''] : [] };
-  const pending: Step[] = [{ value: body, depth: 1 }];
+  const pending: Step[] = [{ value: body, parent: undefined, key: undefined, depth: 1, hit: false }];
   while (pending.length && pointers.length < MALFORMED_ITEMS) {
     const step = pending.pop()!;
+    if (step.hit) { pointers.push(pointerOfStep(step)); continue; }
     if (step.depth > MAX_DEPTH) return { tooDeep: true, pointers };
-    const containers: Step[] = [];
-    const child = (key: string | number, value: unknown) => {
-      if (typeof value === 'string') { if (LONE_SURROGATE.test(value) && pointers.length < MALFORMED_ITEMS) pointers.push(pointerOfStep({ value, parent: step, key, depth: step.depth })); }
-      else if (value && typeof value === 'object') containers.push({ value, parent: step, key, depth: step.depth + 1 });
-    };
-    const value = step.value as Record<string, unknown> | unknown[];
-    if (Array.isArray(value)) for (let index = 0; index < value.length; index++) child(index, value[index]);
-    else {
-      for (const name of Object.keys(value)) {
-        if (LONE_SURROGATE.test(name) && pointers.length < MALFORMED_ITEMS) pointers.push(pointerOfStep({ value: null, parent: step, key: name, depth: step.depth }));
-        child(name, value[name]);
+    const depth = step.depth + 1;
+    if (Array.isArray(step.value)) {
+      const array: unknown[] = step.value;
+      for (let index = array.length - 1; index >= 0; index--) {
+        const value = array[index];
+        if (typeof value === 'string') { if (LONE_SURROGATE.test(value)) pending.push({ value: undefined, parent: step, key: index, depth, hit: true }); }
+        else if (value && typeof value === 'object') pending.push({ value, parent: step, key: index, depth, hit: false });
       }
+      continue;
     }
-    for (let index = containers.length - 1; index >= 0; index--) pending.push(containers[index]!);
+    const object = step.value as Record<string, unknown>;
+    const names = Object.keys(object);
+    for (let index = names.length - 1; index >= 0; index--) {
+      const name = names[index]!;
+      const value = object[name];
+      if (typeof value === 'string') { if (LONE_SURROGATE.test(value)) pending.push({ value: undefined, parent: step, key: name, depth, hit: true }); }
+      else if (value && typeof value === 'object') pending.push({ value, parent: step, key: name, depth, hit: false });
+      // Pushed after its value, so a malformed name is reported before anything inside the member.
+      if (LONE_SURROGATE.test(name)) pending.push({ value: undefined, parent: step, key: name, depth, hit: true });
+    }
   }
   return { tooDeep: false, pointers };
 }

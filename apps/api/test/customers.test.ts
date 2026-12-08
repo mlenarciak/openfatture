@@ -125,8 +125,18 @@ describe('customers: the §2.1.4 types and their defaults', () => {
     const far = `{"${long}":`.repeat(10) + '"\\ud800"' + '}'.repeat(10);
     const bounded = problem(await send({ method: 'POST', url: '/v1/customers', headers: json, payload: far }), 'validation_failed').errors[0];
     expect(bounded.pointer).toBe(`/${long}/${long}`);
+    // Document order: a nested place before the later members.
+    const ordered = await send({ method: 'POST', url: '/v1/customers', headers: json, payload: '{"a":{"x":"\\ud800"},"b":"\\ud800","c":[{"y":"\\ud800"}],"d":"\\ud800"}' });
+    expect(problem(ordered, 'validation_failed').errors.map((item: { pointer: string }) => item.pointer)).toEqual(['/a/x', '/b', '/c/0/y', '/d']);
+    const anonymousHeaders = { 'content-type': 'application/json', origin: 'http://localhost:5173', 'openfatture-csrf': '1' };
+    // Building the pointers costs little whatever the names: a 400,000-character escaped name over 62 levels, 20 hits.
+    const heavy = `{"${'/'.repeat(200_000)}":` + '['.repeat(62) + Array.from({ length: 20 }, () => '"\\ud800"').join(',') + ']'.repeat(62) + '}';
+    const started = performance.now();
+    const costly = await call({ method: 'POST', url: '/v1/nowhere', headers: anonymousHeaders, payload: heavy });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(costly.statusCode).toBeLessThan(500);
     for (const url of ['/v1/nowhere', '/v1/session/logout']) {
-      const anonymous = await call({ method: 'POST', url, headers: { 'content-type': 'application/json', origin: 'http://localhost:5173', 'openfatture-csrf': '1' }, payload: deep(20_000) });
+      const anonymous = await call({ method: 'POST', url, headers: anonymousHeaders, payload: deep(20_000) });
       expect(anonymous.statusCode, `${url} ${anonymous.body.slice(0, 200)}`).toBeLessThan(500);
       expect(anonymous.body.length).toBeLessThan(4_096);
     }
