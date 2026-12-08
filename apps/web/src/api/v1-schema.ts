@@ -5989,7 +5989,7 @@ export type components = {
          *     }
          */
         InvoiceSendRequest: {
-            /** @description A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`, with the breakdown). */
+            /** @description A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`; the breakdown only for callers who read invoices). With `finalize: true` it is checked as finalize derives the draft today, so nothing is numbered either. */
             expected_total?: string;
             /** @description Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is. */
             finalize?: boolean;

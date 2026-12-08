@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { compareDecimals, domainIssueMessage } from '@openfatture/domain';
+import { compareDecimals, DOMAIN_ISSUES, domainIssueMessage } from '@openfatture/domain';
 import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt } from '@openfatture/providers/attempts';
 import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
@@ -18,6 +18,7 @@ import type { Locale } from './errors/catalog.js';
 import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
 import { sdiErrorSchema } from './invoice-schemas.js';
 import { eventObject, idParams, presentSdiError, totalBreakdown } from './invoices.js';
+import { absolutePath } from './fatturapa.js';
 import type { FinalizeChecks, LifecycleHelpers, LifecycleOptions } from './invoice-lifecycle.js';
 import { json, problemResponses } from './schemas.js';
 
@@ -43,7 +44,7 @@ export const sendRequestSchema = z.strictObject({
     errors: z.array(z.string().regex(/^\d{5}$/)).min(1).max(200).optional().describe('NS only: official SdI error codes.'),
     delay: z.string().max(40).optional().describe('ISO 8601 duration on the sandbox clock from reception to the outcome, at most P30D; not with TF.'),
   }).optional().describe('Test mode only (`422` in live): the outcome the sandbox simulates for this send, whatever the recipient code.'),
-  expected_total: z.string().regex(AMOUNT).optional().describe('A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`, with the breakdown).'),
+  expected_total: z.string().regex(AMOUNT).optional().describe('A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`; the breakdown only for callers who read invoices). With `finalize: true` it is checked as finalize derives the draft today, so nothing is numbered either.'),
 }).meta({ id: 'InvoiceSendRequest', description: 'Everything is optional: an empty body sends the finalized invoice.', examples: [{}, { test_scenario: { outcome: 'NS', errors: ['00423'] } }] });
 
 const notificationRequestSchema = z.strictObject({
@@ -120,20 +121,25 @@ function sendBody(body: unknown, locale: Locale): { finalize?: boolean; test_sce
   if (!isObject(value)) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'invalid_type', detail: itemDetail('invalid_type', locale) }] });
   const errors: ProblemItem[] = Object.keys(value).filter(name => !['finalize', 'test_scenario', 'expected_total'].includes(name)).slice(0, MAX_PROBLEM_ITEMS).map(name => ({ pointer: pointerTo(name), code: 'unrecognized_keys', detail: itemDetail('unrecognized_keys', locale) }));
   if (value.finalize !== undefined && typeof value.finalize !== 'boolean') errors.push({ pointer: '/finalize', code: 'invalid_type', detail: itemDetail('invalid_type', locale) });
-  if (value.expected_total !== undefined && !(typeof value.expected_total === 'string' && AMOUNT.test(value.expected_total))) errors.push({ pointer: '/expected_total', code: 'invalid_decimal', detail: itemDetail('invalid_format', locale) });
+  // The codes of `POST …/finalize`'s body (zod): a string that is no amount is `invalid_format`, anything else `invalid_type`.
+  if (value.expected_total !== undefined && !(typeof value.expected_total === 'string' && AMOUNT.test(value.expected_total))) {
+    const code = typeof value.expected_total === 'string' ? 'invalid_format' : 'invalid_type';
+    errors.push({ pointer: '/expected_total', code, detail: itemDetail(code, locale) });
+  }
   if (errors.length) throw new ProblemError('validation_failed', { errors: errors.slice(0, MAX_PROBLEM_ITEMS) });
   return value as { finalize?: boolean; test_scenario?: unknown; expected_total?: string };
 }
 
-/** `expected_total` against ImportoTotaleDocumento: `422 total_mismatch` with the breakdown. */
 /**
- * `expected_total` against ImportoTotaleDocumento: `422 total_mismatch`. The computed total and its breakdown only for
- * a caller who may read the invoice: `invoices:send` reads nothing (§5.2), and a send-only key learns no amount.
+ * A finalized invoice's `expected_total` against its stored ImportoTotaleDocumento: `422 total_mismatch`, the item
+ * finalize's derivation gives (a draft's is checked there, before a number is taken). The computed total and its parts
+ * only for a caller who may read the invoice: `invoices:send` reads nothing (§5.2), and a send-only key learns no amount.
  */
 function totalMatches(expected: string, totals: ReturnType<typeof documentOf>['totals'], locale: Locale, reads: boolean) {
   if (compareDecimals(expected, totals.document_total, 'amount') === 0) return;
   const message = domainIssueMessage('total_mismatch', locale) ?? '';
-  throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail: reads ? `${message} ${totalBreakdown(totals.document_total, totals, locale)}` : message }] });
+  const detail = reads ? `${message} ${totalBreakdown(totals.document_total, totals, locale)}` : message;
+  throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail, fatturapa_path: absolutePath(DOMAIN_ISSUES.total_mismatch.fatturapa_path ?? '') }] });
 }
 
 export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale, checks?: FinalizeChecks) => Promise<{ record: InvoiceRecord }> }) {

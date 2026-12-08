@@ -199,6 +199,12 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     const third = await t.draft();
     problem(await t.send(third, { finalize: true, expected_total: '1.00' }), 'validation_failed');
     expect(await t.get(third)).toMatchObject({ status: 'draft', number: null });
+    // A malformed expected_total is refused with finalize's codes, before anything is read or numbered.
+    for (const [value, code] of [['1.5', 'invalid_format'], ['', 'invalid_format'], [12, 'invalid_type'], [null, 'invalid_type']] as const) {
+      expect(problem(await t.send(third, { finalize: true, expected_total: value }), 'validation_failed').errors, String(value)).toEqual([expect.objectContaining({ pointer: '/expected_total', code })]);
+      expect(problem(await t.call({ method: 'POST', url: `/v1/invoices/${third}/finalize`, headers: t.headers(), payload: { expected_total: value } }), 'validation_failed').errors, String(value)).toEqual([expect.objectContaining({ pointer: '/expected_total', code })]);
+    }
+    expect(await t.get(third)).toMatchObject({ status: 'draft', number: null });
     // At most 20 items, each pointer escaped (RFC 6901).
     const many = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`x/${index}~`, 1]));
     const refused = problem(await t.send(other, many), 'validation_failed');
@@ -231,6 +237,48 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     expect(numbered).toMatchObject({ status: 'submitting', number: expect.stringMatching(/^\d+$/), totals: { document_total: '1002.00' } });
     // No number was spent by the refusal: the next invoice takes the next one.
     expect(Number(await t.get(await t.finalized()).then(invoice => invoice.number))).toBe(Number(numbered.number) + 1);
+  });
+
+  it('the check holds on every attempt of the retry loop: a profile change and a number taken during attempt 1 refuse attempt 2 unnumbered (send and finalize)', async () => {
+    const t = await setup();
+    let recharge = true;
+    const flip = async () => {
+      recharge = !recharge;
+      const r = await t.call({ method: 'PATCH', url: '/v1/company/profile', headers: t.headers(), payload: { forfettario: { inps_recharge: { enabled: recharge } } } });
+      expect(r.statusCode, r.body).toBe(200);
+    };
+    // After the first counter read: the profile changes and another draft takes the number, so attempt 1 loses its
+    // number guard and attempt 2 derives the draft again, with the new total.
+    let hook: (() => Promise<void>) | undefined;
+    let counterReads = 0;
+    const get = t.kv.get.bind(t.kv);
+    t.kv.get = async key => {
+      if (!key.sk.startsWith('SERCTR#')) return get(key);
+      counterReads++;
+      const value = await get(key);
+      const run = hook; hook = undefined;
+      if (run) await run();
+      return value;
+    };
+    for (const route of ['send', 'finalize'] as const) {
+      const [id, other] = [await t.draft(), await t.draft()];
+      const expected = (await t.get(id)).totals.document_total;
+      hook = async () => {
+        await flip();
+        const r = await t.call({ method: 'POST', url: `/v1/invoices/${other}/finalize`, headers: t.headers() });
+        expect(r.statusCode, r.body).toBe(200);
+      };
+      const before = counterReads;
+      const answer = route === 'send'
+        ? await t.send(id, { finalize: true, expected_total: expected })
+        : await t.call({ method: 'POST', url: `/v1/invoices/${id}/finalize`, headers: t.headers(), payload: { expected_total: expected } });
+      expect(problem(answer, 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/expected_total', code: 'total_mismatch' })]);
+      // Two reads: attempt 1's and the racing finalize's. Attempt 2 was refused in its derivation, before reading it.
+      expect(counterReads - before, route).toBe(2);
+      expect(await t.get(id), route).toMatchObject({ status: 'draft', number: null });
+      await flip(); // back to the profile the drafts were written with
+    }
+    expect(t.dispatched).toHaveLength(0);
   });
 
   it('one open attempt at a time: a second send while submitting is 409, and nothing is queued twice', async () => {
@@ -291,7 +339,7 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     // …nor through expected_total: a mismatch names no amount (an owner's names the breakdown).
     const other = await t.finalized();
     const mismatch = problem(await t.call({ method: 'POST', url: `/v1/invoices/${other}/send`, headers: { ...t.as(sender), 'openfatture-company': t.company.id }, payload: { expected_total: '0.00' } }), 'validation_failed');
-    expect(mismatch.errors).toEqual([expect.objectContaining({ pointer: '/expected_total', code: 'total_mismatch' })]);
+    expect(mismatch.errors).toEqual([expect.objectContaining({ pointer: '/expected_total', code: 'total_mismatch', fatturapa_path: '/FatturaElettronica/FatturaElettronicaBody[1]/DatiGenerali/DatiGeneraliDocumento/ImportoTotaleDocumento' })]);
     expect(JSON.stringify(mismatch)).not.toMatch(/\d+\.\d{2}/);
     expect(problem(await t.send(other, { expected_total: '0.00' }), 'validation_failed').errors[0].detail).toMatch(/Computed: \d+\.\d{2} = lines \d+\.\d{2} \+ recharge/);
   });

@@ -10464,7 +10464,7 @@ components:
             - outcome
           additionalProperties: false
         expected_total:
-          description: "A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`, with the breakdown)."
+          description: "A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`; the breakdown only for callers who read invoices). With `finalize: true` it is checked as finalize derives the draft today, so nothing is numbered either."
           type: string
           pattern: ^-?\d{1,11}\.\d{2}$
       additionalProperties: false
