@@ -1,8 +1,8 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterProvider, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
-import { loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
+import { RouterProvider, createRootRoute, createRoute, createRouter, useLocation } from '@tanstack/react-router';
+import { getConfig, isPublicDemo, loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
 import { legalDocumentAt, LEGAL_PATHS } from './features/legal/documents';
 import { initI18n, subscribeLocale, useI18n } from './i18n';
 import { AuthErrorScreen, PublicEntry, PublicPage } from './public-entry';
@@ -22,12 +22,20 @@ const Payments = lazy(() => screens().then(module => ({ default: module.Payments
 const Connections = lazy(() => screens().then(module => ({ default: module.Connections })));
 // The legal pages (PR-24) are public whether or not someone is signed in; their reader loads with them only.
 const LegalDocumentPage = lazy(() => import('./features/legal/legal-page').then(module => ({ default: module.LegalDocumentPage })));
+// Sign-up (PR-30) and, for a Cognito session, the legal acceptance, onboarding and the company home load on use.
+const SignUpPage = lazy(() => import('./features/signup/signup-page').then(module => ({ default: module.SignUpPage })));
+const SignedIn = lazy(() => import('./app/signed-in').then(module => ({ default: module.SignedIn })));
 function EntryShell() {
   const { t } = useI18n();
   const signedIn = useAuthenticated();
-  const legal = legalDocumentAt(location.pathname);
+  const { pathname } = useLocation();
+  const legal = legalDocumentAt(pathname);
+  const loading = <main className="boot-error" role="status">{t('common.loadingWorkspaceEllipsis')}</main>;
   if (legal) return <PublicPage><Suspense fallback={<main id="public-content" className="legal-page"><p role="status">{t('legal.loading')}</p></main>}><LegalDocumentPage document={legal} /></Suspense></PublicPage>;
-  return signedIn ? <Suspense fallback={<main className="boot-error" role="status">{t('common.loadingWorkspaceEllipsis')}</main>}><AppShell /></Suspense> : <PublicEntry />;
+  if (pathname === '/signup' && !signedIn) return <PublicPage><Suspense fallback={loading}><SignUpPage /></Suspense></PublicPage>;
+  if (!signedIn) return <PublicEntry />;
+  // The browser demos keep the legacy workspace; a session goes through the legal acceptance and onboarding first.
+  return <Suspense fallback={loading}>{getConfig().auth.mode === 'cognito' && !isPublicDemo() ? <SignedIn legacyWorkspace={<AppShell />} /> : <AppShell />}</Suspense>;
 }
 function NotFound() {
   const { t } = useI18n();
@@ -42,6 +50,9 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/clients', component: Clients }),
   createRoute({ getParentRoute: () => rootRoute, path: '/payments', component: Payments }),
   createRoute({ getParentRoute: () => rootRoute, path: '/connections', component: Connections }),
+  // Rendered by EntryShell (sign-up) and SignedIn (onboarding); registered so that they are not unknown routes.
+  createRoute({ getParentRoute: () => rootRoute, path: '/signup', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/onboarding/$step', component: () => null }),
   // Rendered by EntryShell around the router's outlet; registered so that they are not unknown routes.
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];

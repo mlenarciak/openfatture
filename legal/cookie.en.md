@@ -11,7 +11,7 @@ Similar technologies, such as localStorage and sessionStorage, let a website sav
 ## Technical cookies only, no banner
 
 OpenFatture uses only strictly necessary (technical) cookies and browser storage.
-They let you sign in, keep you signed in and tell you when your session has ended, make the public demo work and remember the language and theme you choose, and the open sections of the documentation menu.
+They let you sign in, keep you signed in and tell you when your session has ended, keep what you type during sign-up and while you set up your business, make the public demo work and remember the language and theme you choose, and the open sections of the documentation menu.
 We use no analytics, profiling, advertising or third-party cookies, no tracking pixels and no social network widgets.
 Technical cookies, and browser storage used for the same purposes, do not require your consent (art. 122(1) of d.lgs. 196/2003, the Italian Data Protection Code; Garante per la protezione dei dati personali, "Linee guida cookie e altri strumenti di tracciamento", 10 June 2021).
 This is why we do not ask for your consent and show no cookie banner.
@@ -30,6 +30,8 @@ This is the complete list.
 | openfatture.pkce | openfatture.com | Verification code used during sign-in | Removed after sign-in; at most until the tab is closed | sessionStorage, technical |
 | openfatture.locale | openfatture.com | Remembers the language you choose | Until you delete the site's data from your browser | localStorage, technical |
 | openfatture.theme | openfatture.com | Remembers the light or dark theme you choose | Until you delete the site's data from your browser | localStorage, technical |
+| openfatture.sign-up | openfatture.com | Remembers the email address you are confirming during sign-up, so the verification-code page shows it even if you reload it | Removed when you sign in after confirming; at the latest when the tab is closed | sessionStorage, technical |
+| openfatture.onboarding | openfatture.com | Keeps the answers you give while you set up your business (for example VAT number, tax code and address), so they are not lost if you reload the page | Removed when the business is created or when you sign out; at the latest when the tab is closed | sessionStorage, technical |
 | openfatture.public-demo | openfatture.com | Shows that you are using the public demo | Until the tab is closed | sessionStorage, technical |
 | openfatture.browser-demo.v1 | openfatture.com | Invented sample data of the public demo, which stay in the browser tab | Until the tab is closed | sessionStorage, technical |
 | starlight-theme | openfatture.com (documentation pages) | Remembers the theme you choose in the documentation | Until you delete the site's data from your browser | localStorage, technical |

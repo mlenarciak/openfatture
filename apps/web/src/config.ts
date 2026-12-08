@@ -8,7 +8,11 @@ export interface RuntimeConfig {
   apiV1BaseUrl?: string;
   /** Feature flags, read through `flag()` (flags.ts), never directly. */
   features?: Record<string, unknown>;
-  auth: { mode: 'demo' | 'cognito'; domain: string; clientId: string; redirectUri: string; logoutUri: string };
+  /**
+   * `signUpEndpoint`: the user pool's public API (`https://cognito-idp.<region>.amazonaws.com/`) where the sign-up page
+   * calls `SignUp` with the invite code (PR-30); absent where the stage has no invite-gated pool, and then /signup says so.
+   */
+  auth: { mode: 'demo' | 'cognito'; domain: string; clientId: string; redirectUri: string; logoutUri: string; signUpEndpoint?: string };
 }
 
 let config: RuntimeConfig | undefined;

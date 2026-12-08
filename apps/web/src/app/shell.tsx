@@ -6,7 +6,7 @@ import { ArrowRight, ArrowUpRight, Building2, ChevronDown, ChevronRight, FileTex
 import type { Company, Document as Invoice } from '@openfatture/domain';
 import { toast as notifyToast } from 'sonner';
 import { exitDemo, getConfig, isPublicDemo, signOut, useAuthenticated } from '@/auth';
-import { request, selectCompany } from '@/api';
+import { request, selectCompany, selectedCompany } from '@/api';
 import { flag } from '@/flags';
 import { useI18n, type MessageKey } from '@/i18n';
 import { AccessPending, Brand, LegalLinks, PublicEntry, ThemeToggle } from '@/public-entry';
@@ -59,7 +59,7 @@ export function AppShell() {
   // Reactive: a session that ends while the workspace is open returns to the public entry (UX-07).
   const signedIn = useAuthenticated();
   const companies = useQuery({ queryKey: ['companies'], queryFn: () => request<Company[]>('/api/companies'), enabled: signedIn });
-  const [companyId, setCompanyId] = useState('');
+  const [companyId, setCompanyId] = useState(() => selectedCompany() ?? '');
   const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Invoice | null>(null);
@@ -76,7 +76,9 @@ export function AppShell() {
   function chooseCompany(id: string) {
     setCompanyId(id);
     selectCompany(id);
-    queryClient.removeQueries({ predicate: query => query.queryKey[0] !== 'companies' });
+    // The company's data goes; the company list and the signed-in gate's /v1 answers (signed-in.tsx) stay, or the
+    // gate would wait for them again and remount the workspace on the first company.
+    queryClient.removeQueries({ predicate: query => query.queryKey[0] !== 'companies' && !(query.queryKey[0] === 'v1' && ['me', 'consents'].includes(String(query.queryKey[1]))) });
   }
   const activePage = navItems.find(item => item.to === location.pathname)?.label ?? 'shell.nav.overview';
   const demoData = isPublicDemo() || getConfig().auth.mode === 'demo';

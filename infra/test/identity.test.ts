@@ -171,8 +171,9 @@ test('the mail identity is opt-in: without mailDomain there is no Identity stack
   assert.deepEqual(Object.keys(without.templates).sort(), ['Openfatture-dev-App', 'Openfatture-dev-Data']);
   const withMail = devApp({ mailDomain: 'fatture.example.it', dmarcReportMailbox: 'dmarc', dnsCaa: 'true' });
   assert.deepEqual(withMail.templates['Openfatture-dev-Data'], without.templates['Openfatture-dev-Data'], 'Data is unchanged');
-  // App: the edge ACL association with UsersV2, the two /v1 environment variables, and the sign-in pool (PR-19): the
-  // token handler's domain and client, the /api authorizer and config.json. Nothing else.
+  // App: the edge ACL association with UsersV2, the two /v1 environment variables, the sign-in pool (PR-19): the
+  // token handler's domain and client, the /api authorizer and config.json; and the pool's API in the CSP for the
+  // sign-up page (PR-30). Nothing else.
   const app = structuredClone(withMail.templates['Openfatture-dev-App']) as CfnTemplate;
   const [association] = Object.keys(app.Resources!).filter(id => id.startsWith('EdgeUsersV2Association'));
   assert.ok(association);
@@ -193,6 +194,11 @@ test('the mail identity is opt-in: without mailDomain there is no Identity stack
   const [web] = Object.keys(app.Resources!).filter(id => id.startsWith('WebDeploymentCustomResource'));
   assert.deepEqual(Object.values(app.Resources![web!].Properties!.SourceMarkers[1]), [{ 'Fn::GetAtt': ['HttpApiF5A9A8A7', 'ApiEndpoint'] }, v2Client], 'config.json: the legacy API, then WebClientV2 (its login URL is a literal)');
   app.Resources![web!] = legacy.Resources![web!]!;
+  for (const [id, resource] of Object.entries(app.Resources!).filter(([, resource]) => resource.Type === 'AWS::CloudFront::ResponseHeadersPolicy' && !resource.Properties!.ResponseHeadersPolicyConfig.Comment?.includes('docs'))) {
+    const csp = resource.Properties!.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy;
+    assert.match(JSON.stringify(csp), / https:\/\/cognito-idp\.eu-south-1\.amazonaws\.com;/, `${id}: the sign-up page reaches the pool's API`);
+    csp.ContentSecurityPolicy = legacy.Resources![id]!.Properties!.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy;
+  }
   assert.deepEqual(app, legacy);
   Template.fromJSON(withMail.templates['Openfatture-dev-Identity'] as Record<string, unknown>).hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'openfatture-dev' });
   const noPool = devApp({ mailDomain: 'fatture.example.it', identityPool: 'false' });

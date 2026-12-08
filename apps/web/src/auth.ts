@@ -29,6 +29,10 @@ const hintKey = 'openfatture.signed-in';
  * sessionStorage, and as a timestamp in localStorage for the other tabs, which see the signed-in hint disappear.
  */
 const endedKey = 'openfatture.session-ended';
+/** The onboarding answers typed in this tab (features/onboarding/draft.ts): personal data, so sign-out removes them. */
+export const ONBOARDING_DRAFT_KEY = 'openfatture.onboarding';
+/** The address a sign-up in this tab is confirming (features/signup/signup-page.tsx): gone once a session starts or ends. */
+export const SIGN_UP_PENDING_KEY = 'openfatture.sign-up';
 /** Read once at start-up: whether this page load follows a session the server ended. */
 let sessionEnded = false;
 /** Tokens are refreshed this long before they expire. */
@@ -48,6 +52,15 @@ export const getToken = () => !isPublicDemo() && tokens && tokens.expiresAt > Da
 export function subscribeAuth(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
 export const useAuthenticated = () => useSyncExternalStore(subscribeAuth, authenticated);
 
+/** The signed-in user's email, the ID token's `email` claim: onboarding pre-fills the company's contact email with it. */
+export function sessionEmail(): string | undefined {
+  try {
+    const payload = tokens?.id.split('.')[1]?.replaceAll('-', '+').replaceAll('_', '/');
+    const claims = payload ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), char => char.charCodeAt(0)))) as { email?: unknown } : undefined;
+    return typeof claims?.email === 'string' ? claims.email : undefined;
+  } catch { return undefined; }
+}
+
 /** The access token, refreshed first when it is about to expire (a tab that slept, a laptop that woke up). */
 export async function freshToken(): Promise<string | undefined> {
   if (isPublicDemo() || !tokens) return undefined;
@@ -63,8 +76,14 @@ function setTokens(next: Tokens | undefined, retryIn?: number) {
   timer = wait === undefined ? undefined : setTimeout(() => void refresh(), wait);
   if (changed) listeners.forEach(listener => listener());
 }
+/** The onboarding answers are personal data: they go with the session, in this tab and when another tab ends it. */
+function forgetPersonalData() {
+  try { sessionStorage.removeItem(ONBOARDING_DRAFT_KEY); } catch { /* storage may be blocked */ }
+  try { sessionStorage.removeItem(SIGN_UP_PENDING_KEY); } catch { /* storage may be blocked */ }
+}
 function endLocally() {
   try { localStorage.removeItem(hintKey); } catch { /* storage may be blocked */ }
+  forgetPersonalData();
   setTokens(undefined);
 }
 const recentlyEnded = () => { try { return Date.now() - Number(localStorage.getItem(endedKey)) < 10_000; } catch { return false; } };
@@ -92,6 +111,7 @@ function accept(body: unknown): Tokens {
   const session = (body ?? {}) as { access_token?: unknown; id_token?: unknown; expires_in?: unknown };
   if (typeof session.access_token !== 'string' || !session.access_token || typeof session.id_token !== 'string' || typeof session.expires_in !== 'number' || !Number.isFinite(session.expires_in) || session.expires_in <= 60) throw new LocalizedError('auth.tokenInvalid');
   try { localStorage.setItem(hintKey, '1'); } catch { /* without storage, a reload asks to sign in again */ }
+  try { sessionStorage.removeItem(SIGN_UP_PENDING_KEY); } catch { /* storage may be blocked */ }
   return { access: session.access_token, id: session.id_token, expiresAt: Date.now() + session.expires_in * 1000 };
 }
 
@@ -152,6 +172,7 @@ if (typeof window !== 'undefined') window.addEventListener('storage', event => {
   if (event.newValue === null) {
     const open = tokens !== undefined;
     epoch += 1;
+    forgetPersonalData();
     setTokens(undefined);
     if (open && recentlyEnded()) toSignIn();
   } else if (!tokens && !isPublicDemo()) void refresh();

@@ -27,7 +27,8 @@ export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=
 /**
  * The app's CSP (PR-19): scripts from the app only, and connections to the app's origin and its two APIs, never to
  * any other https origin. Sign-in is a full-page navigation to managed login, so Cognito needs no connect-src: the API
- * redeems the code (apps/api/src/v1/session.ts).
+ * redeems the code (apps/api/src/v1/session.ts). The one exception is the sign-up page (PR-30), which reaches the
+ * user pool's regional API (`cognito-idp.<region>.amazonaws.com`) to sign up and confirm the email.
  */
 export function appContentSecurityPolicy(connectSources: string[]): string {
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${["'self'", ...connectSources].join(' ')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.amazoncognito.com`;
@@ -282,6 +283,10 @@ export class ApplicationStack extends Stack {
     // Exact origins with a custom domain: api.<domain> and the legacy HTTP API until PR-57. Without one, both APIs'
     // generated hosts depend on the distribution (a cycle), so the app may reach this Region's API Gateway hosts.
     connectSources = customDomain ? [`https://api.${customDomain.domainName}`, api.apiEndpoint] : [`https://*.execute-api.${this.region}.amazonaws.com`];
+    // The sign-up page calls UsersV2's public API itself (SignUp, ConfirmSignUp, ResendConfirmationCode; PR-30): managed
+    // login cannot carry the invite code (PR-15). Unauthenticated calls with the public client's ID, never a token.
+    const signUpEndpoint = props.identity ? `https://cognito-idp.${this.region}.amazonaws.com` : undefined;
+    if (signUpEndpoint) connectSources.push(signUpEndpoint);
     // The same edge ACL protects UsersV2 (SEC-05). The association lives here, referencing Identity: no cycle (ARCH-01).
     // A new ACL takes minutes to reach Cognito (WAFUnavailableEntityException otherwise): the association waits for the
     // REST association and, on a first deploy, for the DNS-validated API domain, which takes minutes too.
@@ -312,7 +317,7 @@ export class ApplicationStack extends Stack {
     const ops = opsMonitor(this, { stage, data, topic: alarms, subscriptionExpected: Boolean(props.alarmEmail), checks, budgetUsd: props.monthlyBudgetUsd ?? DEFAULT_MONTHLY_BUDGET_USD, code: props.opsCode });
     // The stream router, the scheduler and their queues and alarms (PR-21, ADR-0028).
     eventsCore(this, { stage, data, topic: alarms, code: props.eventsCode });
-    const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: signIn.loginUrl, clientId: signIn.client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/` } };
+    const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: signIn.loginUrl, clientId: signIn.client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/`, ...(signUpEndpoint ? { signUpEndpoint: `${signUpEndpoint}/` } : {}) } };
     // Both deployments share one handler Lambda (a singleton), so they share its log group.
     const deploymentLogs = new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     new deployment.BucketDeployment(this, 'WebDeployment', {

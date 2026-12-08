@@ -125,7 +125,7 @@ nomi semantici. `test/tokens.test.ts` calcola da quel file il contrasto WCAG di 
   esiste più, scelta ricordata, rotta e azienda mantenute). Le altre specifiche del browser usano la lingua predefinita
   del browser: l'app parte in italiano.
 - `npm run web:budget` (parte di `npm run check`) confronta due dimensioni gzip con `bundle-budget.json`, ciascuna al
-  massimo 15 KiB sopra main prima della PR-16: ciò che scarica un visitatore (ogni file JS e CSS, un solo catalogo) e
+  massimo 15 KiB sopra la base registrata (la build della PR-30; fino alla PR-30, main prima della PR-16): ciò che scarica un visitatore (ogni file JS e CSS, un solo catalogo) e
   il primo caricamento (i file che `index.html` richiama e il catalogo italiano). Il totale di tutti i file, con
   entrambi i cataloghi, viene stampato ma non bloccato. `npm run web:budget -- --record <ref>` riscrive la base dalla
   build corrente; una PR che lo fa ne spiega il motivo.

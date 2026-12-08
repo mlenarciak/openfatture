@@ -136,8 +136,19 @@ export class LocalizedError extends Error {
   }
 }
 
+/**
+ * Problems the API gateway or the edge ACL write are English only (a gateway response cannot read Accept-Language):
+ * the page says them in its own words.
+ */
+const GATEWAY_PROBLEMS: Record<string, MessageKey> = {
+  request_blocked: 'errors.blocked', rate_limited: 'errors.rateLimited',
+  internal_error: 'errors.internal', bad_gateway: 'errors.internal', service_unavailable: 'errors.internal', gateway_timeout: 'errors.internal',
+};
+
 /** The message of `error` in the language of `i18n` (the current one by default). */
 export function errorMessage(error: unknown, i18n: I18n = current): string {
   if (error instanceof LocalizedError) return i18n.t(error.key, error.params);
+  const code = (error as { problem?: { code?: unknown } } | null | undefined)?.problem?.code;
+  if (typeof code === 'string' && GATEWAY_PROBLEMS[code]) return i18n.t(GATEWAY_PROBLEMS[code]);
   return error instanceof Error ? error.message : String(error);
 }

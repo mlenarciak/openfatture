@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { mockSignedInGate } from './support/session';
 
 // The session token handler end to end (plan §4.7, PR-19, ADR-0020): PKCE against a mocked managed login
 // (support/cognito-mock.ts), the real API's /v1/session* behind the Vite proxy, and the browser's own cookie jar.
@@ -13,6 +14,8 @@ type Stats = { authorize: Record<string, string>[]; codes: number; refreshes: nu
 
 async function cognitoConfig(context: BrowserContext) {
   await context.route('**/config.json', route => route.fulfill({ json: config }));
+  // The local API's /v1 accepts only the demo token, so the gate's two calls are mocked: texts accepted, no /v1 company.
+  await mockSignedInGate(context, origin);
 }
 const workspace = (page: Page) => expect(page.getByRole('button', { name: 'Esci', exact: true })).toBeVisible();
 const landing = (page: Page) => expect(page.getByRole('button', { name: 'Prova la demo' }).first()).toBeVisible();
@@ -75,13 +78,14 @@ test('PKCE sign-in through the token handler; a reload, a new tab and a two-hour
   expect(errors).toEqual([]);
 });
 
-test('an account without a company gets the access-pending page and signs out from there; a session the server ends sends the workspace to the sign-in page', async ({ page, context }) => {
+test('an account without a company gets onboarding (PR-30) and signs out from there; a session the server ends sends the workspace to the sign-in page', async ({ page, context }) => {
   await cognitoConfig(context);
   await context.route('**/api/companies', route => route.fulfill({ json: [] }));
   await page.goto('/login');
   await page.getByRole('button', { name: 'Continua con il tuo account' }).click();
-  await expect(page.getByText('Il tuo account è pronto. Manca il tuo spazio.')).toBeVisible();
-  await page.getByRole('button', { name: 'Esci dall’account' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chi emette le fatture?' })).toBeVisible();
+  await expect(page).toHaveURL(`${origin}/onboarding/start`);
+  await page.getByRole('button', { name: 'Esci', exact: true }).click();
   await landing(page);
   expect((await context.cookies()).some(item => item.name === '__Host-of_rt')).toBe(false);
 
