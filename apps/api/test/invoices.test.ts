@@ -189,6 +189,24 @@ describe('drafts: derived with the company profile of the mode', () => {
       const response = await send({ method: 'POST', url, headers: { ...headers(), 'content-type': 'application/json' }, payload: JSON.stringify(payload) });
       expect(problem(response, 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '', code: 'invalid_type' })]);
     }
+    // The shared /v1 body check (PR-28) runs before the raw-body routes too.
+    for (const url of ['/v1/invoices', '/v1/invoices/preview', '/v1/invoices/validate']) {
+      const surrogate = await send({ method: 'POST', url, headers: { ...headers(), 'content-type': 'application/json' }, payload: JSON.stringify(draft({ notes: ['x'] })).replace('"x"', '"\\ud800"') });
+      expect(problem(surrogate, 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/notes/0', code: 'invalid_unicode' })]);
+      const deep = await send({ method: 'POST', url, headers: { ...headers(), 'content-type': 'application/json' }, payload: `${'['.repeat(70)}${']'.repeat(70)}` });
+      expect(problem(deep, 'validation_failed').errors).toEqual([expect.objectContaining({ code: 'nesting_too_deep' })]);
+    }
+  });
+
+  it('lists at most 20 errors, in a problem and in a validation result', async () => {
+    const { create, send, headers } = await setup();
+    const lines = Array.from({ length: 30 }, () => ({ description: 'Riga', unit_price: '10.00', vat: { rate: '22.00' } }));
+    const refused = problem(await create(draft({ lines })), 'validation_failed');
+    expect(refused.errors).toHaveLength(20);
+    expect(refused.errors[0]).toMatchObject({ pointer: '/lines/0/vat/rate', code: 'regime.rf19.vat_forbidden' });
+    const result = (await send({ method: 'POST', url: '/v1/invoices/validate', headers: headers(), payload: draft({ lines }) })).json();
+    expect(result).toMatchObject({ valid: false, errors_truncated: true });
+    expect(result.errors).toHaveLength(20);
   });
 
   it('stores a 500-line draft of about 256 KB of input, its regime defaults grouped by rule', async () => {

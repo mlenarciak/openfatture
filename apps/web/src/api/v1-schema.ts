@@ -5701,7 +5701,7 @@ export type components = {
          *     }
          */
         InvoiceValidation: {
-            /** @description What blocks it: the derivation's and the renderer's errors, then the file's failed checks (with `sdi_code`). */
+            /** @description What blocks it: the derivation's and the renderer's errors, then the file's failed checks (with `sdi_code`). At most 20, the first in order; `errors_truncated` says when there were more. */
             errors: {
                 code: string;
                 detail: string;
@@ -5712,7 +5712,7 @@ export type components = {
                 /** Format: uri */
                 source_url?: string;
             }[];
-            /** @description True when the file had more failed checks than the 200 listed. */
+            /** @description True when there were more errors than the 20 listed: fix those and validate again. */
             errors_truncated?: boolean;
             livemode: boolean;
             /** @constant */

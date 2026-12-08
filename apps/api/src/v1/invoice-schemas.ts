@@ -150,9 +150,9 @@ const errorItem = z.object({
 export const invoiceValidationSchema = z.object({
   object: z.literal('invoice_validation'), livemode: z.boolean(),
   valid: z.boolean().describe('True when the invoice derives without errors and its FatturaPA file passes every schema and SdI check that needs no registry.'),
-  errors: z.array(errorItem).describe('What blocks it: the derivation\'s and the renderer\'s errors, then the file\'s failed checks (with `sdi_code`).'),
+  errors: z.array(errorItem).max(20).describe('What blocks it: the derivation\'s and the renderer\'s errors, then the file\'s failed checks (with `sdi_code`). At most 20, the first in order; `errors_truncated` says when there were more.'),
   warnings: z.array(invoiceWarningSchema),
   xml: z.string().optional().describe('In test mode only: the FatturaPA test file (its first Causale is the test marker, its Numero a placeholder).'),
-  errors_truncated: z.boolean().optional().describe('True when the file had more failed checks than the 200 listed.'),
+  errors_truncated: z.boolean().optional().describe('True when there were more errors than the 20 listed: fix those and validate again.'),
   xsd_version: z.string().optional(), rule_set: z.string().optional(),
 }).meta({ id: 'InvoiceValidation', description: 'Whether an invoice would finalize: derived, rendered and validated like `finalize`, with a placeholder number. Nothing is stored.', examples: [{ object: 'invoice_validation', livemode: false, valid: true, errors: [], warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4' }] });

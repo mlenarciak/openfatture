@@ -17,7 +17,7 @@ import { canonical, mergePatch, withRetries } from './companies.js';
 import { ulid } from './context.js';
 import { defined, deletedSchema } from './customers.js';
 import type { Locale } from './errors/catalog.js';
-import { itemDetail, ProblemError, type ProblemItem } from './errors/problem.js';
+import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
 import { absolutePath, credentialKey, FATTURAPA_RATE_LIMIT, locate, schemaSelection, type RenderContext, type Where } from './fatturapa.js';
 import {
   invoiceListSchema, invoicePatchSchema, invoicePreviewSchema, invoiceRequestSchema, invoiceSchema, invoiceValidationSchema, invoiceWarningSchema, previewRequestSchema,
@@ -86,7 +86,10 @@ export function problemItem(issue: Issue, locale: Locale, input: unknown, derive
     ...optional('sdi_code', issue.sdi_code), ...optional('fatturapa_path', absolute(issue.fatturapa_path)), ...optional('source_url', issue.source_url),
   };
 }
-export const invalid = (errors: readonly Issue[], locale: Locale, input: unknown, derived?: Invoice) => new ProblemError('validation_failed', { errors: errors.map(issue => problemItem(issue, locale, input, derived)) });
+/** A validation result's errors: the first `MAX_PROBLEM_ITEMS`, and whether there were more (or the worker cut its report). */
+const capped = <T>(errors: readonly T[], truncated = false) => ({ errors: errors.slice(0, MAX_PROBLEM_ITEMS), ...(truncated || errors.length > MAX_PROBLEM_ITEMS ? { errors_truncated: true as const } : {}) });
+/** The blocking issues as `422 validation_failed`: the first `MAX_PROBLEM_ITEMS`, in the engine's order. */
+export const invalid = (errors: readonly Issue[], locale: Locale, input: unknown, derived?: Invoice) => new ProblemError('validation_failed', { errors: errors.slice(0, MAX_PROBLEM_ITEMS).map(issue => problemItem(issue, locale, input, derived)) });
 /** An advisory as the API shows it (the warnings of `/v1/fatturapa/render`). */
 export function notice(issue: Issue, locale: Locale, input: unknown, derived?: Invoice): z.output<typeof invoiceWarningSchema> {
   const at = where(issue, input, derived);
@@ -448,7 +451,7 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
       if (!outcome.ok) {
         const nearest = (outcome.error.params?.nearest as Array<{ unit_price: string; document_total?: string }> | undefined)?.map(entry => `${entry.unit_price} → ${entry.document_total ?? '-'}`).join('; ');
         const item = problemItem(outcome.error, locale, raw);
-        throw new ProblemError('validation_failed', { errors: [{ ...item, ...(nearest ? { detail: `${item.detail} (${nearest})` } : {}) }, ...(outcome.result?.errors.slice(outcome.result.errors[0] === outcome.error ? 1 : 0).map(issue => problemItem(issue, locale, raw)) ?? [])] });
+        throw new ProblemError('validation_failed', { errors: [{ ...item, ...(nearest ? { detail: `${item.detail} (${nearest})` } : {}) }, ...(outcome.result?.errors.slice(outcome.result.errors[0] === outcome.error ? 1 : 0).map(issue => problemItem(issue, locale, raw)) ?? [])].slice(0, MAX_PROBLEM_ITEMS) });
       }
       result = outcome.result;
       solved = { target: String(target), unit_price: outcome.unit_price };
@@ -482,14 +485,14 @@ export function invoiceRoutes(app: FastifyInstance, options: InvoiceOptions) {
     reply.header('Content-Language', locale);
     const livemode = access.mode === 'live';
     const warnings = result.warnings.map(issue => notice(issue, locale, raw, result.invoice));
-    if (!result.invoice || result.errors.length > 0) return { object: 'invoice_validation' as const, livemode, valid: false, errors: result.errors.map(issue => problemItem(issue, locale, raw, result.invoice)), warnings };
+    if (!result.invoice || result.errors.length > 0) return { object: 'invoice_validation' as const, livemode, valid: false, ...capped(result.errors.map(issue => problemItem(issue, locale, raw, result.invoice))), warnings };
     const refused = await refusals(access.scope, raw, result.invoice, locale);
     if (refused.length > 0) return { object: 'invoice_validation' as const, livemode, valid: false, errors: refused, warnings };
     const check = await renderCheck(worker, { invoice: result.invoice, profile: scope.profile, number: '1', mode: access.mode, adapter: scope.adapter, locale, now });
-    const errors = [...check.errors, ...check.issues].map(issue => problemItem(issue, locale, raw, result.invoice));
+    const { errors, errors_truncated } = capped([...check.errors, ...check.issues].map(issue => problemItem(issue, locale, raw, result.invoice)), check.truncated);
     return {
       object: 'invoice_validation' as const, livemode, valid: check.valid, errors, warnings: [...warnings, ...check.warnings.map(issue => notice(issue, locale, raw, result.invoice))],
-      ...(check.truncated ? { errors_truncated: true } : {}),
+      ...(errors_truncated ? { errors_truncated } : {}),
       ...(check.xml !== undefined && access.mode === 'test' ? { xml: check.xml } : {}), xsd_version: check.selection.latest.xsd_version, rule_set: check.selection.latest.rule_set.id,
     };
   });
