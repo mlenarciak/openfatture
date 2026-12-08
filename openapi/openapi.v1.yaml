@@ -3588,6 +3588,139 @@ components:
             - office_code
             - address
       description: "The customer as the invoice names it: a business, a public administration, a private person or a foreign party."
+    SdiError:
+      type: object
+      properties:
+        code:
+          type: string
+          description: The SdI error code (`00404`, `00423`, …).
+        description:
+          type: string
+          description: SdI's own description, in Italian, as in the rejection receipt.
+        summary:
+          type: string
+          description: What the code means, in the language of `Accept-Language`.
+        hint:
+          type: string
+          description: What to do, in the language of `Accept-Language`.
+        fatturapa_path:
+          type: string
+        source_url:
+          type: string
+          format: uri
+        origin:
+          type: string
+          enum:
+            - validator
+            - registry
+            - test_scenario
+            - recipient_code
+          description: "`validator` and `registry`: SdI's checks; `test_scenario` and `recipient_code`: an outcome the sandbox was asked for, so the file itself may be valid."
+      required:
+        - code
+        - description
+        - summary
+        - hint
+        - source_url
+        - origin
+      description: One error of an SdI rejection (RicevutaScarto).
+    InvoiceSdi:
+      type: object
+      properties:
+        phase:
+          anyOf:
+            - type: string
+              enum:
+                - queued
+                - in_flight
+                - reconciling
+            - type: "null"
+          description: "While `submitting`: `queued` (waiting for the provider), `in_flight` (handed over, no SdI answer yet), `reconciling` (the provider's answer was lost: OpenFatture finds out whether the file arrived, and never sends it twice). Null in every other status."
+        scheduled_for:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+          description: "While queued: when the file is expected to go out."
+        best_attempt:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: "The attempt the status comes from (`GET …/transmissions`): delivered beats not delivered, which beats submitted, in flight, rejected and failed, in that order."
+        attempts:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        adapter:
+          type: string
+          description: "`sandbox` in test mode."
+        file_name:
+          description: The name of the file sent (`IT…_xxxxx.xml`).
+          type:
+            - string
+            - "null"
+        sdi_id:
+          description: IdentificativoSdI, once SdI has the file.
+          type:
+            - string
+            - "null"
+        delivered_at:
+          description: "RC: when SdI delivered it (DataOraConsegna)."
+          type:
+            - string
+            - "null"
+        available_at:
+          anyOf:
+            - type: string
+              pattern: ^\d{4}-\d{2}-\d{2}$
+            - type: "null"
+          description: "MC: the day SdI put it in the customer's reserved area (DataMessaADisposizione)."
+        errors:
+          maxItems: 20
+          type: array
+          items:
+            $ref: "#/components/schemas/SdiError"
+          description: "`rejected`: SdI's errors, at most 20 (`errors_truncated`); the attempt has every one."
+        errors_truncated:
+          type: boolean
+        issues:
+          maxItems: 20
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - message
+          description: "`transmission_failed`: why the file never reached SdI."
+        operator_alarm:
+          type: boolean
+          description: "The transmission waits for an OpenFatture operator: a send stopped by the last-line check (the file did not match the invoice, SEC-03), a lost answer that could not be reconciled, or a receipt that does not match the file. No new send or reopen until the operator decides."
+        sent_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          description: When the invoice was first sent.
+      required:
+        - phase
+        - scheduled_for
+        - best_attempt
+        - attempts
+        - adapter
+        - file_name
+        - sdi_id
+        - delivered_at
+        - available_at
+        - errors
+        - issues
+        - operator_alarm
+        - sent_at
+      description: Where the invoice's transmission to SdI stands, from its best attempt.
     Invoice:
       type: object
       properties:
@@ -3606,7 +3739,13 @@ components:
             - draft
             - finalized
             - voided
-          description: "`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones)."
+            - submitting
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - transmission_failed
+          description: "`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released); once sent, the status of its best transmission attempt: `submitting` (see `sdi.phase`), `submitted` (SdI has it), `delivered` (RC), `not_delivered` (MC: SdI could not deliver it and put it in the customer's reserved area; it is issued), `rejected` (NS: not issued, send it again once fixed), `transmission_failed` (it never reached SdI: send it again). Clients must tolerate statuses added later."
         number:
           description: "Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized."
           type:
@@ -3644,6 +3783,19 @@ components:
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             - type: "null"
           description: "Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode."
+        fiscal_issuance:
+          type: string
+          enum:
+            - not_issued
+            - pending
+            - issued
+            - contested
+          description: "`issued` once SdI delivered it (RC) or made it available in the customer's reserved area (MC); `pending` while it is sent and unanswered; `not_issued` before it is sent, after a rejection (NS) or a transmission failure. `contested` is for public bodies (later)."
+        sdi:
+          anyOf:
+            - $ref: "#/components/schemas/InvoiceSdi"
+            - type: "null"
+          description: Null until the invoice is sent.
         type:
           type: string
           enum:
@@ -4041,6 +4193,8 @@ components:
         - updated
         - finalized_at
         - exported_at
+        - fiscal_issuance
+        - sdi
         - type
         - document_type
         - date
@@ -4079,6 +4233,8 @@ components:
           updated: "2026-12-07T09:00:00.000Z"
           finalized_at: null
           exported_at: null
+          fiscal_issuance: not_issued
+          sdi: null
           type: invoice
           document_type: TD01
           date: "2026-12-07"
@@ -4234,7 +4390,13 @@ components:
             - draft
             - finalized
             - voided
-          description: "`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released). Clients must tolerate statuses added later (PR-35 adds the transmission ones)."
+            - submitting
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - transmission_failed
+          description: "`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released); once sent, the status of its best transmission attempt: `submitting` (see `sdi.phase`), `submitted` (SdI has it), `delivered` (RC), `not_delivered` (MC: SdI could not deliver it and put it in the customer's reserved area; it is issued), `rejected` (NS: not issued, send it again once fixed), `transmission_failed` (it never reached SdI: send it again). Clients must tolerate statuses added later."
         number:
           description: "Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized."
           type:
@@ -4272,6 +4434,60 @@ components:
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             - type: "null"
           description: "Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode."
+        fiscal_issuance:
+          type: string
+          enum:
+            - not_issued
+            - pending
+            - issued
+            - contested
+          description: "`issued` once SdI delivered it (RC) or made it available in the customer's reserved area (MC); `pending` while it is sent and unanswered; `not_issued` before it is sent, after a rejection (NS) or a transmission failure. `contested` is for public bodies (later)."
+        sdi:
+          anyOf:
+            - type: object
+              properties:
+                phase:
+                  anyOf:
+                    - type: string
+                      enum:
+                        - queued
+                        - in_flight
+                        - reconciling
+                    - type: "null"
+                  description: "While `submitting`: `queued` (waiting for the provider), `in_flight` (handed over, no SdI answer yet), `reconciling` (the provider's answer was lost: OpenFatture finds out whether the file arrived, and never sends it twice). Null in every other status."
+                best_attempt:
+                  type: integer
+                  minimum: 1
+                  maximum: 9007199254740991
+                  description: "The attempt the status comes from (`GET …/transmissions`): delivered beats not delivered, which beats submitted, in flight, rejected and failed, in that order."
+                sdi_id:
+                  description: IdentificativoSdI, once SdI has the file.
+                  type:
+                    - string
+                    - "null"
+                delivered_at:
+                  description: "RC: when SdI delivered it (DataOraConsegna)."
+                  type:
+                    - string
+                    - "null"
+                available_at:
+                  anyOf:
+                    - type: string
+                      pattern: ^\d{4}-\d{2}-\d{2}$
+                    - type: "null"
+                  description: "MC: the day SdI put it in the customer's reserved area (DataMessaADisposizione)."
+                operator_alarm:
+                  type: boolean
+                  description: "The transmission waits for an OpenFatture operator: a send stopped by the last-line check (the file did not match the invoice, SEC-03), a lost answer that could not be reconciled, or a receipt that does not match the file. No new send or reopen until the operator decides."
+              required:
+                - phase
+                - best_attempt
+                - sdi_id
+                - delivered_at
+                - available_at
+                - operator_alarm
+            - type: "null"
+          description: Null until the invoice is sent; `GET /v1/invoices/{id}` has the rest.
         type:
           type: string
           enum:
@@ -4330,6 +4546,8 @@ components:
         - updated
         - finalized_at
         - exported_at
+        - fiscal_issuance
+        - sdi
         - type
         - document_type
         - date
@@ -4376,6 +4594,8 @@ components:
               updated: "2026-12-07T09:00:00.000Z"
               finalized_at: null
               exported_at: null
+              fiscal_issuance: not_issued
+              sdi: null
               type: invoice
               document_type: TD01
               date: "2026-12-07"
@@ -5007,7 +5227,7 @@ components:
           type: integer
           minimum: 0
           maximum: 9007199254740991
-          description: The issued invoices of the year (`finalized`; PR-35 adds the sent statuses). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`.
+          description: "The numbered invoices of the year: `finalized` and every transmission status (`submitting` … `delivered`, a `rejected` or `transmission_failed` one included, as it keeps its number). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`; `by_status` also tells issued invoices (`delivered`, `not_delivered`) from the rest."
         document_total:
           type: string
           description: "Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total): a decimal string."
@@ -5025,6 +5245,12 @@ components:
                   - draft
                   - finalized
                   - voided
+                  - submitting
+                  - submitted
+                  - delivered
+                  - not_delivered
+                  - rejected
+                  - transmission_failed
               count:
                 type: integer
                 minimum: 0
@@ -5112,6 +5338,370 @@ components:
           url: https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d
           file_name: FV-2026-1.xml
           expires_at: "2026-12-07T10:05:00.000Z"
+    InvoiceSendResult:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invoice_send
+        invoice:
+          type: string
+          description: The invoice's ID.
+        livemode:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - draft
+            - finalized
+            - voided
+            - submitting
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - transmission_failed
+          description: "The invoice's status now: `submitting` (an issued invoice rehearsing a resubmission in test mode keeps its status). Read the invoice, with a role or key that reads invoices, for the rest."
+        transmission:
+          type: object
+          properties:
+            number:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+              description: "The attempt's identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`."
+            state:
+              type: string
+              enum:
+                - queued
+                - in_flight
+                - reconciling
+                - submitted
+                - delivered
+                - not_delivered
+                - rejected
+                - failed
+              description: The attempt's state now (`queued` right after a send).
+          required:
+            - number
+            - state
+          description: The new transmission attempt.
+      required:
+        - object
+        - invoice
+        - livemode
+        - status
+        - transmission
+      description: "The send, queued: the invoice and its new transmission attempt (no invoice content)."
+      examples:
+        - object: invoice_send
+          invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          livemode: false
+          status: submitting
+          transmission:
+            number: 1
+            state: queued
+    SdiNotificationResult:
+      type: object
+      properties:
+        object:
+          type: string
+          const: sdi_notification_request
+        invoice:
+          type: string
+          description: The invoice's ID.
+        livemode:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - draft
+            - finalized
+            - voided
+            - submitting
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - transmission_failed
+          description: "The invoice's status before the notification is applied: `submitted` (or `submitting` while in flight). Read the invoice, with a role or key that reads invoices, for the rest."
+        transmission:
+          type: object
+          properties:
+            number:
+              type: integer
+              minimum: 1
+              maximum: 9007199254740991
+              description: "The attempt's identifier within the invoice, from 1: `number` in `GET /v1/invoices/{id}/transmissions`."
+            state:
+              type: string
+              enum:
+                - queued
+                - in_flight
+                - reconciling
+                - submitted
+                - delivered
+                - not_delivered
+                - rejected
+                - failed
+              description: The attempt's state now (`queued` right after a send).
+          required:
+            - number
+            - state
+          description: The attempt the notification answers, before it is applied.
+      required:
+        - object
+        - invoice
+        - livemode
+        - status
+        - transmission
+      description: The notification, queued for the attempt awaiting the simulated SdI (no invoice content).
+      examples:
+        - object: sdi_notification_request
+          invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          livemode: false
+          status: submitted
+          transmission:
+            number: 1
+            state: submitted
+    Transmission:
+      type: object
+      properties:
+        object:
+          type: string
+          const: transmission
+        invoice:
+          type: string
+        number:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: The attempt's number, from 1.
+        livemode:
+          type: boolean
+        adapter:
+          type: string
+        state:
+          type: string
+          enum:
+            - queued
+            - in_flight
+            - reconciling
+            - submitted
+            - delivered
+            - not_delivered
+            - rejected
+            - failed
+        file_name:
+          type:
+            - string
+            - "null"
+        sdi_id:
+          type:
+            - string
+            - "null"
+        provider_state:
+          type:
+            - string
+            - "null"
+        prepared:
+          anyOf:
+            - type: object
+              properties:
+                sha256:
+                  type: string
+                bytes:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+              required:
+                - sha256
+                - bytes
+            - type: "null"
+          description: The file as handed to the provider.
+        test_scenario:
+          anyOf:
+            - type: object
+              properties:
+                outcome:
+                  type: string
+                errors:
+                  type: array
+                  items:
+                    type: string
+                delay:
+                  type: string
+              required:
+                - outcome
+            - type: "null"
+          description: The `test_scenario` the attempt was sent with.
+        retry_at:
+          type:
+            - string
+            - "null"
+        defer_reason:
+          type:
+            - string
+            - "null"
+        delivered_at:
+          type:
+            - string
+            - "null"
+        available_at:
+          type:
+            - string
+            - "null"
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                description: The SdI error code (`00404`, `00423`, …).
+              description:
+                type: string
+                description: SdI's own description, in Italian, as in the rejection receipt.
+              summary:
+                type: string
+                description: What the code means, in the language of `Accept-Language`.
+              hint:
+                type: string
+                description: What to do, in the language of `Accept-Language`.
+              fatturapa_path:
+                type: string
+              source_url:
+                type: string
+                format: uri
+              origin:
+                type: string
+                enum:
+                  - validator
+                  - registry
+                  - test_scenario
+                  - recipient_code
+                description: "`validator` and `registry`: SdI's checks; `test_scenario` and `recipient_code`: an outcome the sandbox was asked for, so the file itself may be valid."
+              detail:
+                description: What exactly failed, when the validator knows (never a value of the file).
+                type: string
+            required:
+              - code
+              - description
+              - summary
+              - hint
+              - source_url
+              - origin
+          description: "NS: every error of the rejection receipt."
+        issues:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+            required:
+              - code
+              - message
+          description: "`failed`: why the file never reached SdI."
+        notifications:
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+              file_name:
+                type: string
+            required:
+              - type
+              - file_name
+          description: The SdI receipts of this attempt, in order.
+        operator_alarm:
+          type: boolean
+        hash_mismatch:
+          type: boolean
+        created:
+          type: string
+        updated:
+          type: string
+      required:
+        - object
+        - invoice
+        - number
+        - livemode
+        - adapter
+        - state
+        - file_name
+        - sdi_id
+        - provider_state
+        - prepared
+        - test_scenario
+        - retry_at
+        - defer_reason
+        - delivered_at
+        - available_at
+        - errors
+        - issues
+        - notifications
+        - operator_alarm
+        - hash_mismatch
+        - created
+        - updated
+      description: "One transmission attempt of an invoice (§3.8): its file, the provider's handle and SdI's answer."
+    TransmissionList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transmission"
+        has_more:
+          type: boolean
+          const: false
+        next_cursor:
+          type: "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      description: The attempts of an invoice, in order.
+      examples:
+        - object: list
+          data:
+            - object: transmission
+              invoice: inv_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+              number: 1
+              livemode: false
+              adapter: sandbox
+              state: delivered
+              file_name: IT01234567890_a1B2c.xml
+              sdi_id: "123456789"
+              provider_state: received
+              prepared:
+                sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                bytes: 2048
+              test_scenario: null
+              retry_at: null
+              defer_reason: null
+              delivered_at: "2026-12-07T10:00:05.000Z"
+              available_at: null
+              errors: []
+              issues: []
+              notifications:
+                - type: RC
+                  file_name: IT01234567890_a1B2c_RC_001.xml
+              operator_alarm: false
+              hash_mismatch: false
+              created: "2026-12-07T10:00:00.000Z"
+              updated: "2026-12-07T10:00:05.000Z"
+          has_more: false
+          next_cursor: null
     ConsentStatus:
       type: object
       properties:
@@ -9829,6 +10419,78 @@ components:
       description: "Optional: why a finalized invoice is reopened."
       examples:
         - reason: sdi_rejected
+    InvoiceSendRequest:
+      type: object
+      properties:
+        finalize:
+          description: Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is.
+          type: boolean
+        test_scenario:
+          description: "Test mode only (`422` in live): the outcome the sandbox simulates for this send, whatever the recipient code."
+          type: object
+          properties:
+            outcome:
+              type: string
+              enum:
+                - RC
+                - MC
+                - NS
+                - TF
+              description: "The SdI outcome to simulate: RC delivered, MC not delivered, NS rejected, TF transmission failure at the provider."
+            errors:
+              description: "NS only: official SdI error codes."
+              minItems: 1
+              maxItems: 200
+              type: array
+              items:
+                type: string
+                pattern: ^\d{5}$
+            delay:
+              description: ISO 8601 duration on the sandbox clock from reception to the outcome, at most P30D; not with TF.
+              type: string
+              maxLength: 40
+          required:
+            - outcome
+          additionalProperties: false
+        expected_total:
+          description: "A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`, with the breakdown)."
+          type: string
+          pattern: ^-?\d{1,11}\.\d{2}$
+      additionalProperties: false
+      description: "Everything is optional: an empty body sends the finalized invoice."
+      examples:
+        - {}
+        - test_scenario:
+            outcome: NS
+            errors:
+              - "00423"
+    SdiNotificationRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - RC
+            - MC
+            - NS
+          description: RC delivered, MC not delivered (in the customer's reserved area, issued), NS rejected.
+        errors:
+          description: "NS only: official SdI error codes."
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            type: string
+            pattern: ^\d{5}$
+      required:
+        - type
+      additionalProperties: false
+      description: The SdI notification the sandbox fires for the invoice's attempt awaiting SdI.
+      examples:
+        - type: RC
+        - type: NS
+          errors:
+            - "00404"
     ConsentRequest:
       type: object
       properties:
@@ -11762,6 +12424,12 @@ paths:
               - draft
               - finalized
               - voided
+              - submitting
+              - submitted
+              - delivered
+              - not_delivered
+              - rejected
+              - transmission_failed
           in: query
           name: status
           required: false
@@ -12190,13 +12858,184 @@ paths:
               $ref: "#/components/headers/OpenFattureVersion"
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/send:
+    post:
+      operationId: sendInvoice
+      summary: Send an invoice to SdI
+      tags:
+        - Invoices
+      description: "Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it needs the finalize permission too). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs, with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`)."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceSendRequest"
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Invia una fattura allo SdI
+      x-openfatture-scopes:
+        - invoices:send
+      responses:
+        "200":
+          description: The send, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceSendResult"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/transmissions:
+    get:
+      operationId: listInvoiceTransmissions
+      summary: List the transmission attempts of an invoice
+      tags:
+        - Invoices
+      description: "Every attempt to send the invoice, in order (\"attempt 2 of 2\", SEC-06): the file, the provider's handle, SdI's IdentificativoSdI, the outcome with every error of a rejection, and the receipts. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`."
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca i tentativi di trasmissione di una fattura
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: The attempts, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransmissionList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/test_helpers/invoices/{id}/sdi_notifications:
+    post:
+      operationId: fireSdiNotification
+      summary: Fire an SdI notification (test mode)
+      tags:
+        - Test helpers
+      description: "Test mode only (`404` in live): the sandbox answers the invoice's attempt that reached the simulated SdI and has no outcome yet (status `submitted`, for example after a `test_scenario` with a `delay`, or the recipient code `SL00000`) with a receipt of `type` now, instead of what was scheduled: RC delivered, MC not delivered (issued: in the customer's reserved area), NS rejected with `errors` (the sandbox then forgets the file, as SdI keeps no rejected file). An RC or MC over a file the sandbox itself rejects is ignored. The receipt is applied in a moment; the answer names the invoice and the attempt, nothing of the invoice's content: read the invoice, or wait for its event. Anything else is `409 transmission_not_open`. Who may send invoices, or keys with `invoices:send`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SdiNotificationRequest"
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Simula una notifica dello SdI (modalità test)
+      x-openfatture-scopes:
+        - invoices:send
+      responses:
+        "202":
+          description: The notification, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SdiNotificationResult"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
   /v1/invoices/{id}/reopen:
     post:
       operationId: reopenInvoice
       summary: Reopen a finalized invoice
       tags:
         - Invoices
-      description: "Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. Anything but a finalized invoice is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`."
+      description: "Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. An invoice SdI rejected (`rejected`) or whose transmission failed (`transmission_failed`) reopens the same way, to be corrected and sent again under its number and date; not while it waits for an operator (`sdi.operator_alarm`). Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`."
       requestBody:
         required: false
         content:
@@ -12259,7 +13098,7 @@ paths:
       summary: Void an invoice and release its number
       tags:
         - Invoices
-      description: "Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`. A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`."
+      description: "Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`."
       parameters:
         - schema:
             type: string
@@ -12456,7 +13295,9 @@ tags:
   - name: Products
     description: "A catalogue of line defaults (name, unit price, unit, VAT), per mode. A convenience: invoices copy what they take. Company-scoped."
   - name: Invoices
-    description: "Invoices of a company, per mode: drafts derived with the company's fiscal profile, `validate` and `preview`, and the lifecycle (finalize, reopen, void) with the XML artifact. Company-scoped."
+    description: "Invoices of a company, per mode: drafts derived with the company's fiscal profile, `validate` and `preview`, and the lifecycle (finalize, reopen, void) with the XML artifact, and sending to SdI (`send`, the transmission attempts; test mode through the sandbox). Company-scoped."
+  - name: Test helpers
+    description: "Test mode only (`404` in live): drive the sandbox, for example fire the SdI notification of an invoice awaiting SdI. Company-scoped."
   - name: Lookups
     description: "Advisory checks against public registries: the EU VIES VAT check. Any credential; no company is needed."
   - name: Meta

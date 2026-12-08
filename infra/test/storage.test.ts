@@ -287,10 +287,18 @@ test('the API puts and gets canonical renders under Workspace renders/ and test/
   assert.deepEqual(api.Properties!.Environment.Variables.WORKSPACE_BUCKET, { 'Fn::ImportValue': workspaceName });
   const workspaceArn = Object.entries((templates[DATA] as CfnTemplate).Outputs!).find(([, output]) => JSON.stringify(output.Value) === JSON.stringify({ 'Fn::GetAtt': [workspace.id, 'Arn'] }))![1].Export!.Name as string;
   const statements = Object.values(app).filter(resource => resource.Type === 'AWS::IAM::Policy').flatMap(resource => (resource.Properties!.PolicyDocument.Statement as Array<Record<string, any>>).map(statement => ({ statement, roles: resource.Properties!.Roles })));
+  const apiRole = { Ref: api.Properties!.Role['Fn::GetAtt'][0] };
   const onWorkspace = statements.filter(({ statement }) => JSON.stringify(statement.Resource).includes(workspaceArn));
   const prefix = (path: string) => ({ 'Fn::Join': ['', [{ 'Fn::ImportValue': workspaceArn }, `/${path}`]] });
-  assert.deepEqual(onWorkspace.map(({ statement }) => statement), [{ Action: ['s3:PutObject', 's3:GetObject'], Effect: 'Allow', Resource: [prefix('renders/*'), prefix('test/renders/*')] }], 'no list, no delete, no other prefix');
-  assert.deepEqual(onWorkspace[0]!.roles, [{ Ref: api.Properties!.Role['Fn::GetAtt'][0] }], 'the API role only');
+  const byApi = onWorkspace.filter(({ roles }) => JSON.stringify(roles) === JSON.stringify([apiRole]));
+  assert.deepEqual(byApi.map(({ statement }) => statement), [{ Action: ['s3:PutObject', 's3:GetObject'], Effect: 'Allow', Resource: [prefix('renders/*'), prefix('test/renders/*')] }], 'no list, no delete, no other prefix');
+  // The provider worker (PR-35) is the only other role on Workspace: test-mode prefixes, read and write (infra/test/events.test.ts).
+  const others = onWorkspace.filter(entry => !byApi.includes(entry));
+  assert.deepEqual(others.map(({ statement }) => statement), [
+    { Action: 's3:GetObject', Effect: 'Allow', Resource: [prefix('test/renders/*'), prefix('test/prepared/*'), prefix('test/receipts/*')] },
+    { Action: 's3:PutObject', Effect: 'Allow', Resource: [prefix('test/prepared/*'), prefix('test/receipts/*')] },
+  ]);
+  assert.equal(new Set(others.map(({ roles }) => JSON.stringify(roles))).size, 1, 'one role: the provider worker\'s');
 });
 
 test('the API knows how long Workspace keeps a render: its 410 artifact_unavailable follows the lifecycle (PR-31b)', () => {

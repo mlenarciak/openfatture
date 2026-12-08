@@ -109,7 +109,9 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/oasdiff.tar.gz" "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
           echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP" oasdiff
-          "$RUNNER_TEMP/oasdiff" breaking .openapi-base/openapi/openapi.v1.yaml openapi/openapi.v1.yaml --fail-on ERR
+          # A new value of a response enum is additive in /v1: the contract tells clients to tolerate values added later
+          # (invoice statuses, PR-35), so it is a warning (openapi/oasdiff-severity.txt). Everything else stays an error.
+          "$RUNNER_TEMP/oasdiff" breaking .openapi-base/openapi/openapi.v1.yaml openapi/openapi.v1.yaml --fail-on ERR --severity-levels openapi/oasdiff-severity.txt
       # The legal texts (PR-24): a version already on the base keeps its text, so a change needs a new version, which
       # users accept again (legal/README.md). The same job, because it already compares with the base. A push to main
       # compares with the commit before it, so a change that reached main without a pull request is caught too.

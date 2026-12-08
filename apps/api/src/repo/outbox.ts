@@ -131,7 +131,7 @@ export class Outbox {
     const due = instant(item.next_attempt_at) ? Date.parse(item.next_attempt_at) : this.#clock();
     const delaySeconds = Math.max(0, Math.ceil((due - this.#clock()) / 1000));
     if (delaySeconds > MAX_DELAY_SECONDS) return undefined;
-    return { queue: kind === 'job' ? 'outbox' : 'deliveries', body: JSON.stringify({ kind, pk: item.pk, sk: item.sk }), delaySeconds };
+    return { queue: kind === 'job' ? 'outbox' : 'deliveries', body: messageBody(kind, item), delaySeconds };
   }
 
   /**
@@ -229,6 +229,9 @@ function auditLine({ scope, item }: OutboxRecord): string {
 }
 
 /** The key a queue message names, checked like a stream record's (for the PR-35 and PR-41 consumers). */
+/** The body of a queue message: the kind and the key of the item, nothing else (§4.4: queues hold keys only). */
+export const messageBody = (kind: 'job' | 'delivery', key: Key) => JSON.stringify({ kind, pk: key.pk, sk: key.sk });
+
 export function messageKey(body: string): { kind: 'job' | 'delivery'; key: Key } | undefined {
   let parsed: unknown;
   try { parsed = JSON.parse(body); } catch { return undefined; }

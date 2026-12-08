@@ -11,6 +11,8 @@
     "./budget": "./src/budget.ts",
     "./env-matrix": "./src/env-matrix.ts",
     "./sandbox": "./src/sandbox/index.ts",
+    "./sandbox/scenario": "./src/sandbox/scenario.ts",
+    "./sandbox/magic": "./src/sandbox/magic.ts",
     "./catalogue/sandbox.json": "./catalogue/sandbox.json"
   },
   "scripts": {

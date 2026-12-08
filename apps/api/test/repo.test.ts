@@ -213,7 +213,10 @@ describe('the unit of work keeps writes inside the scope (§5.1, §5.2)', () => 
     expect(() => uow('company', live).put({ ...keys.membership('sub-9', live), account: live.account, company: live.company, gsi1pk: 'x' })).toThrow(/no tenant stamp and no index attribute/);
     expect(() => uow('company', live).put({ ...keys.membership('sub-9', live), account: other.account, company: live.company })).toThrow(/scope's account and company/);
     expect(() => uow().put({ ...customer, tenant: stampOf(scope), gsi1pk: listPartition(other, 'INV'), gsi1sk: 'x' })).toThrow(/gsi1pk/);
-    expect(() => uow().update(customer, { set: { gsi2pk: 'DUE#0', gsi2sk: `2026#${keys.entity(other, 'INV', id('inv', 1)).pk}#INV` } })).toThrow(/gsi2sk/);
+    expect(() => uow().update(keys.job(scope, 'send', id('job', 1)), { set: { gsi2pk: 'DUE#0', gsi2sk: `2026#${keys.entity(other, 'INV', id('inv', 1)).pk}#INV` } })).toThrow(/gsi2sk/);
+    // Each work queue holds its own items only (PR-35): jobs and deliveries are due, invoices open.
+    expect(() => uow().update(customer, { set: { gsi2pk: 'DUE#0', gsi2sk: `2026#${customer.pk}#${customer.sk}` } })).toThrow(/gsi2pk/);
+    expect(() => uow().update(keys.job(scope, 'send', id('job', 1)), { set: { gsi2pk: 'OPEN#0', gsi2sk: `2026#${customer.pk}#JOB` } })).toThrow(/gsi2pk/);
     for (const gsi2pk of ['OPSQ#vat_verification', `${listPartition(other, 'INV')}`, 'DUE#4', 'DUE']) {
       expect(() => uow().update(customer, { set: { gsi2pk } }), gsi2pk).toThrow(/gsi2pk/);
     }
@@ -225,7 +228,9 @@ describe('the unit of work keeps writes inside the scope (§5.1, §5.2)', () => 
     expect(() => uow('company', live).put({ ...verification, tenant: stampOf(live) })).toThrow(/keeps its mode/);
     expect(() => uow('company', live).update(keys.companyKey(live, id('key', 4)), { set: { tenant: stampOf(live), revoked: true } })).toThrow(/keeps its mode/);
     uow('company', live).update(keys.companyKey(live, id('key', 4)), { set: { revoked: true } });
-    uow().put({ ...customer, tenant: stampOf(scope), ...gsi1(scope, 'CUS', ['Rossi'], id('cus', 3)), ...gsi2('DUE', shardOf(customer), '2026-12-07', customer) });
+    uow().put({ ...customer, tenant: stampOf(scope), ...gsi1(scope, 'CUS', ['Rossi'], id('cus', 3)) });
+    const job = keys.job(scope, 'send', id('job', 2));
+    uow().put({ ...job, tenant: stampOf(scope), ...gsi2('DUE', shardOf(job), '2026-12-07', job) });
   });
 
   it('lists an object in GSI1 only with both attributes, in its own type\'s list, its sort key ending with its ID (ADR-0006 seam, PR-28)', () => {

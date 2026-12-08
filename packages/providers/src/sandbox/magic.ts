@@ -17,7 +17,7 @@
  * - **Live mode gives none of them a meaning** (`sandboxMeaning('live', …)` is always `none`): a look-alike is a
  *   plain value there, never rejected or rewritten by OpenFatture. `looksLikeSandboxValue` lets the API warn.
  */
-import { isSdiErrorCode } from '@openfatture/fatturapa';
+import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import type { Mode, TestScenario } from '../contract.js';
 
 export const MAGIC_RECIPIENT_CODES = Object.freeze({ delivered: 'RC00000', not_delivered: 'MC00000', transmission_failed: 'TF00000', slow: 'SL00000' });
