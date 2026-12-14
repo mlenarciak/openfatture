@@ -11562,7 +11562,7 @@ paths:
       summary: Retrieve the fiscal profile
       tags:
         - Companies
-      description: The fiscal profile of one mode (`mode`, default the credential's), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`).
+      description: The fiscal profile of one mode (`mode`, default the credential's), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`). The `ETag` names this profile version for `If-Match`.
       parameters:
         - schema:
             type: string
@@ -11598,6 +11598,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             OpenFatture-Version:
               $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
@@ -11616,7 +11618,7 @@ paths:
       summary: Update the fiscal profile
       tags:
         - Companies
-      description: Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Send `application/json` or `application/merge-patch+json`.
+      description: Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Pass the ETag of this mode in `If-Match` to reject a stale edit with `412 precondition_failed`. Send `application/json` or `application/merge-patch+json`.
       requestBody:
         required: true
         content:
@@ -11638,6 +11640,7 @@ paths:
           description: "The profile to address. Default: the credential's mode. Test credentials address only the test copy."
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:
@@ -11661,6 +11664,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             OpenFatture-Version:
               $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:

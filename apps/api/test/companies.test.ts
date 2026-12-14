@@ -268,6 +268,24 @@ describe('company selection and modes (§2.2, API-08)', () => {
 });
 
 describe('fiscal profiles per mode (SEC-02)', () => {
+  it('checks a test profile edit against its ETag, even on a concurrent retry', async () => {
+    const { call, as, create } = setup();
+    const company = await create('alice');
+    const url = '/v1/company/profile';
+    const headers = as('alice', { 'openfatture-company': company.id, 'openfatture-mode': 'test' });
+    const read = await call({ url, headers });
+    expect(read.headers.etag).toBe('"1"');
+    const update = (email: string, version = '"1"') => call({ method: 'PATCH', url, headers: { ...headers, 'if-match': version }, payload: { contacts: { email } } });
+    const results = await Promise.all(['one@example.invalid', 'two@example.invalid'].map(email => update(email)));
+    const changed = results.find(response => response.statusCode === 200)!;
+    expect(changed.headers.etag).toBe('"2"');
+    problem(results.find(response => response.statusCode !== 200)!, 'precondition_failed');
+    const email = changed.json().profile.contacts.email;
+    problem(await update(email, 'W/"2"'), 'precondition_failed');
+    expect((await update(email, '"2"')).headers.etag).toBe('"2"');
+    expect((await call({ url, headers })).json().profile.contacts.email).toBe(email);
+  });
+
   it('writes the live profile only with live credentials; the test copy alone changes in test, and reset_from_live copies live over it', async () => {
     const { call, as, create, key } = setup();
     const company = await create('alice');

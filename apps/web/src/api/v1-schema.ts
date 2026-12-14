@@ -82,7 +82,7 @@ export type paths = {
         };
         /**
          * Retrieve the fiscal profile
-         * @description The fiscal profile of one mode (`mode`, default the credential's), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`).
+         * @description The fiscal profile of one mode (`mode`, default the credential's), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`). The `ETag` names this profile version for `If-Match`.
          */
         get: operations["retrieveFiscalProfile"];
         put?: never;
@@ -92,7 +92,7 @@ export type paths = {
         head?: never;
         /**
          * Update the fiscal profile
-         * @description Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Send `application/json` or `application/merge-patch+json`.
+         * @description Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Pass the ETag of this mode in `If-Match` to reject a stale edit with `412 precondition_failed`. Send `application/json` or `application/merge-patch+json`.
          */
         patch: operations["updateFiscalProfile"];
         trace?: never;
@@ -7064,6 +7064,7 @@ export interface operations {
             /** @description The profile. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
                     [name: string]: unknown;
@@ -7095,6 +7096,8 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
                 /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
                 "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
                 /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
@@ -7115,6 +7118,7 @@ export interface operations {
             /** @description The profile. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
                     "Request-Id": components["headers"]["RequestId"];
                     [name: string]: unknown;

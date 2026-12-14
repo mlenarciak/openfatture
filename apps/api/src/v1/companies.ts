@@ -18,6 +18,7 @@ import { ulid } from './context.js';
 import type { Locale } from './errors/catalog.js';
 import { ProblemError } from './errors/problem.js';
 import { validationProblem } from './index.js';
+import { matches } from './preconditions.js';
 import { json, problemResponses } from './schemas.js';
 
 /**
@@ -439,31 +440,35 @@ export function companyRoutes(app: FastifyInstance, options: CompanyOptions) {
   api.get('/company/profile', {
     schema: {
       operationId: 'retrieveFiscalProfile', summary: 'Retrieve the fiscal profile', tags: ['Companies'], 'x-i18n': { it: { summary: 'Recupera il profilo fiscale' } },
-      description: 'The fiscal profile of one mode (`mode`, default the credential\'s), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`).',
-      security, 'x-openfatture-scopes': ['company:read'], headers: companyHeaders, querystring: modeQuery,
+      description: 'The fiscal profile of one mode (`mode`, default the credential\'s), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`). The `ETag` names this profile version for `If-Match`.',
+      security, 'x-openfatture-scopes': ['company:read'], 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: companyHeaders, querystring: modeQuery,
       response: { 200: json('The profile.', profileResponseSchema), ...problemResponses },
     },
-  }, async request => {
+  }, async (request, reply) => {
     const access = await companyAccess(request, repository);
     const scope = profileScope(access, request.query.mode);
     requirePermission(access.subject, 'company.read');
-    return presentProfile(await profileOf(scope));
+    const record = await profileOf(scope);
+    reply.header('ETag', `"${record.version}"`);
+    return presentProfile(record);
   });
 
   api.patch('/company/profile', {
     schema: {
       operationId: 'updateFiscalProfile', summary: 'Update the fiscal profile', tags: ['Companies'], 'x-i18n': { it: { summary: 'Modifica il profilo fiscale' } },
-      description: 'Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Send `application/json` or `application/merge-patch+json`.',
-      security, 'x-openfatture-scopes': ['company:write'], 'x-openfatture-merge-patch': true, headers: companyHeaders, querystring: modeQuery, body: profilePatchSchema,
+      description: 'Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Pass the ETag of this mode in `If-Match` to reject a stale edit with `412 precondition_failed`. Send `application/json` or `application/merge-patch+json`.',
+      security, 'x-openfatture-scopes': ['company:write'], 'x-openfatture-merge-patch': true, 'x-openfatture-response-headers': { 200: ['ETag'] },
+      headers: companyHeaders.extend({ 'if-match': z.string().optional() }), querystring: modeQuery, body: profilePatchSchema,
       response: { 200: json('The profile.', profileResponseSchema), ...problemResponses },
     },
-  }, async request => {
+  }, async (request, reply) => {
     const access = await companyAccess(request, repository);
     const mode = request.query.mode ?? access.mode;
     const scope = profileScope(access, mode);
     const { administer } = requirePermission(access.subject, mode === 'live' ? 'profile.live.write' : 'profile.test.write');
-    return withRetries(async () => {
+    const updated = await withRetries(async () => {
       const current = await profileOf(scope);
+      matches(request, current);
       const at = now();
       const locale = request.locale!;
       // A new attestation in the patch gets the server's provenance before the merge; the stored one, sent back as
@@ -487,6 +492,8 @@ export function companyRoutes(app: FastifyInstance, options: CompanyOptions) {
         .commit({ event: { type: 'company.updated', object: presentCompany(access.company) }, audit: { action: 'company.profile.update', target: access.company.id, details: { livemode: mode === 'live', version: record.version } } });
       return presentProfile(record);
     });
+    reply.header('ETag', `"${updated.version}"`);
+    return updated;
   });
 
   api.post('/company/profile/test/reset_from_live', {

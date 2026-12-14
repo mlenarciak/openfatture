@@ -1,3 +1,4 @@
+import { matches } from './preconditions.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -317,14 +318,6 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     }
   }
   const tagged = (reply: FastifyReply, record: InvoiceRecord, locale: Locale) => reply.header('ETag', `"${record.version}"`).header('Content-Language', locale);
-  /** `If-Match` (RFC 9110): the version read must still be the one the client edited; `*` or no header accepts any. */
-  const matches = (request: FastifyRequest, record: InvoiceRecord) => {
-    const header = request.headers['if-match'];
-    if (header === undefined) return;
-    // Strong comparison (RFC 9110 §13.1.1): a weak tag never matches.
-    const tags = String(header).split(',').map(tag => tag.trim());
-    if (!tags.includes('*') && !tags.includes(`"${record.version}"`)) throw new ProblemError('precondition_failed');
-  };
   /** A draft would derive differently now (API-10a): another profile, customer, rule pack or day. */
   const staleness = async (access: CompanyAccess, record: InvoiceRecord) => {
     if (record.status !== 'draft') return false;
