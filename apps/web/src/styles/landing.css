@@ -1,0 +1,96 @@
+/* Public site. The preview uses the same labelled radio and checkbox fields as onboarding. */
+.landing { --inset: clamp(20px,4vw,48px); --section: clamp(48px,6.6vw,88px); }
+.landing .eyebrow { color: var(--text-accent); font-weight: 650; font-size: 11px; }
+.landing-hero,.landing-section,.workflow-section { max-width: 1320px; margin-inline: auto; padding-inline: var(--inset); }
+.landing-hero { padding-block: clamp(44px,5.6vw,80px); display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: clamp(35px,6vw,92px); }
+.hero-copy .eyebrow,.hero-note,.hero-actions,.principles-strip,.principles-strip>span,.sample-heading,.sample-heading h2,.sample-total,.feature-top,.feature-card a,.landing-final { display: flex; align-items: center; gap: 10px; }
+.hero-copy>h1 { font-size: clamp(48px,5.85vw,80px); font-weight: 565; letter-spacing: -.062em; line-height: 1.03; margin-top: 21px; }
+.hero-copy>h1 span,.hero-note svg,.sample-heading svg,.sample-total strong,.principles-strip svg,.feature-top,.feature-card a,.workflow-step>span { color: var(--text-accent); }
+.hero-copy>p { max-width: 465px; font-size: clamp(16px,1.3vw,18px); line-height: 1.65; color: var(--muted-foreground); margin-top: 24px; text-wrap: pretty; }
+.hero-actions { flex-wrap: wrap; margin-top: 32px; }
+.hero-actions [data-slot=button],.landing-final [data-slot=button] { min-height: 46px; padding-inline: 18px; font-size: 14px; }
+.hero-note { margin-top: 16px; font-size: 13px; color: var(--muted-foreground); line-height: 1.6; align-items: start; }
+.hero-note svg { margin-top: 2px; }
+.invoice-example {
+  --tint: color-mix(in srgb, var(--primary) 8%, var(--background));
+  padding: clamp(28px,3.8vw,56px);
+  background: radial-gradient(color-mix(in srgb,var(--primary) 23%,transparent) 1px, transparent 1px) center / 14px 14px, var(--tint);
+  isolation: isolate;
+}
+.sample-sheet {
+  position: relative; margin-inline: auto; max-width: 444px;
+  padding: clamp(22px,2.2vw,32px); background: var(--card); border: 1px solid var(--border); border-top: 4px solid var(--primary);
+  box-shadow: 0 15px 32px -15px color-mix(in srgb, var(--foreground) 25%, transparent);
+}
+.sample-sheet::before,.sample-sheet::after { content: ""; position: absolute; inset: 3px 4px -3px; z-index: -1; transform: rotate(4deg); background: var(--primary); }
+.sample-sheet::after { inset: -2px 6px 2px 0; transform: rotate(-4deg); background: var(--card); border: 1px solid color-mix(in srgb,var(--primary) 38%,var(--background)); }
+.sample-heading,.sample-total,.feature-top,.feature-card a,.landing-final { justify-content: space-between; }
+.sample-heading h2 { font-size: 18px; letter-spacing: -.03em; font-weight: 620; }
+.sample-sheet .choice-field { margin: 22px 0; min-width: 0; }
+.sample-sheet .choice-field legend { font-weight: 500; color: var(--muted-foreground); }
+.sample-sheet .choice-options { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-top: 8px; }
+.sample-sheet .choice-option { min-height: 40px; padding: 6px 3px; display: flex; justify-content: center; align-items: center; position: relative; }
+.sample-sheet .choice-option>input { position: absolute; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.sample-sheet .choice-option:hover { background: var(--muted); }
+.sample-sheet .choice-option:has(input:checked) { background: var(--primary); color: var(--primary-foreground); }
+.sample-sheet dl { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px 12px; align-items: center; font-size: 14px; }
+.sample-sheet dd,.sample-total { text-align: right; font-variant-numeric: tabular-nums; }
+.sample-sheet .check-field { font-size: 14px; align-items: center; }
+.sample-sheet .check-field input { margin-top: 0; }
+.sample-sheet .check-field label { cursor: pointer; }
+.sample-sheet .check-field:has(:disabled) label { cursor: default; color: var(--muted-foreground); }
+.sample-total { margin-top: 20px; padding-block: 14px; border-top: 1px dashed var(--muted-foreground); font-size: 14px; font-weight: 550; text-align: left; }
+.sample-total strong { font-size: clamp(24px,2.65vw,34px); font-weight: 620; letter-spacing: -.05em; white-space: nowrap; }
+.sample-sheet>p { font-size: 12px; line-height: 1.55; min-height: 3.1em; color: var(--muted-foreground); }
+.principles-strip { justify-content: center; gap: 20px 6vw; flex-wrap: wrap; padding: 23px var(--inset); border-block: 1px solid var(--border); font-size: 14px; font-weight: 500; }
+.landing-section { padding-block: var(--section); }
+.section-intro { display: flex; align-items: end; justify-content: space-between; gap: 26px; margin-bottom: 36px; }
+.section-intro h2,.workflow-section h2,.landing-final h2 { font-size: clamp(30px,3vw,42px); font-weight: 550; letter-spacing: -.048em; line-height: 1.15; text-wrap: balance; }
+.section-intro>p,.workflow-section p,.landing-final p { font-size: 15px; line-height: 1.7; color: var(--muted-foreground); text-wrap: pretty; }
+.section-intro>p { max-width: 370px; }
+.feature-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; }
+.feature-card { --card-spacing: clamp(18px,2vw,26px); }
+.feature-top { margin-bottom: 22px; }
+.feature-top>span { font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.feature-card h3,.workflow-step h3 { font-weight: 600; font-size: 18px; letter-spacing: -.025em; }
+.feature-card [data-slot=card-description] { line-height: 1.7; margin-top: 8px; }
+.feature-card [data-slot=card-footer] { margin-top: auto; }
+.feature-card a { width: 100%; font-size: 14px; font-weight: 550; }
+.feature-card a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.workflow-section { display: grid; grid-template-columns: 1fr 1.1fr; gap: 7vw; padding-bottom: var(--section); }
+.workflow-section>div>p { margin-block: 22px; max-width: 435px; }
+.workflow-step { display: flex; align-items: start; gap: 23px; padding: 22px 0; border-top: 1px solid var(--border); }
+.workflow-step>span { font-size: 13px; font-weight: 600; margin-top: 4px; }
+.workflow-step h3 { margin-bottom: 5px; }
+.workflow-step p { font-size: 14px; }
+.landing-final { max-width: 1224px; width: calc(100% - var(--inset) * 2); margin: 0 auto var(--section); padding: var(--inset); gap: 30px; background: var(--muted); border-left: 4px solid var(--primary); }
+.landing-final p { max-width: 620px; margin-top: 16px; }
+@media (max-width: 1000px) {
+  .landing-hero { grid-template-columns: 1fr 1.12fr; gap: 24px; }
+  .hero-actions [data-slot=button] { padding-inline: 12px; font-size: 13px; }
+  .section-intro>p { max-width: 300px; }
+  .principles-strip { column-gap: 22px; font-size: 13px; }
+}
+@media (max-width: 800px) {
+  .landing-hero,.feature-grid,.workflow-section { grid-template-columns: minmax(0,1fr); gap: 24px; }
+  .landing-hero { gap: 36px; max-width: 615px; }
+  .hero-copy>h1 { font-size: clamp(43px,11vw,66px); }
+  .hero-actions { margin-top: 22px; }
+  .section-intro,.landing-final { flex-direction: column; align-items: start; gap: 18px; }
+  .section-intro>p { max-width: 425px; }
+  .feature-top { margin-bottom: 12px; }
+  .principles-strip { display: grid; justify-content: start; gap: 15px; }
+}
+@media (max-width: 460px) {
+  .invoice-example { padding: 22px 14px; margin-inline: -8px; }
+  .sample-sheet { padding: 18px 14px; }
+  .sample-sheet::before { transform: rotate(2.5deg); }
+  .sample-sheet::after { transform: rotate(-2.5deg); }
+  .hero-actions,.hero-actions>*,.hero-actions [data-slot=button] { width: 100%; }
+  .hero-actions { display: grid; }
+  .sample-heading h2 { font-size: 16px; }
+  .sample-sheet .check-field,.sample-sheet dl,.sample-sheet .choice-option strong { font-size: 13px; }
+}
+@media (max-width: 370px) {
+  .sample-total strong { font-size: 21px; }
+}

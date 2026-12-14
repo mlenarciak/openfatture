@@ -20,6 +20,7 @@ test('public landing, mobile login and both themes are accessible', async ({ pag
   await expect(page.getByRole('button', { name: 'Prova la demo' }).first()).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Vai al contenuto' })).toBeFocused();
+  await page.getByRole('link', { name: 'Vai al contenuto' }).blur();
   await accessible(page);
   await page.screenshot({ path: 'test-results/public-landing-desktop.png', fullPage: true });
   await page.getByRole('button', { name: 'Attiva tema scuro' }).click();
@@ -36,6 +37,35 @@ test('public landing, mobile login and both themes are accessible', async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await accessible(page);
   await page.screenshot({ path: 'test-results/public-login-mobile.png', fullPage: true });
+});
+
+test('a visitor tries RF19 amounts locally and uses the invite link only when available', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', request => { if (/\/(?:api|v1)\//.test(new URL(request.url()).pathname)) requests.push(request.url()); });
+  await publicConfig(page);
+  await page.goto('/');
+  await expect(page.locator('a[href="/signup"]')).toHaveCount(0);
+  const total = page.locator('.sample-total');
+  await expect(total).toContainText('1.042,00');
+  await page.getByLabel('Rivalsa INPS 4%').uncheck();
+  await expect(total).toContainText('1.002,00');
+  await page.getByLabel('Bollo al cliente').uncheck();
+  await expect(total).toContainText('1.000,00');
+  await page.getByRole('radio', { name: '60 €' }).check();
+  await expect(page.getByLabel('Bollo al cliente')).toBeDisabled();
+  await page.getByLabel('Rivalsa INPS 4%').check();
+  await expect(total).toContainText('62,40');
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(total).toContainText('€62.40');
+  for (const width of [320, 375, 768, 1024]) {
+    await page.setViewportSize({ width, height: 768 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'width ' + width).toBe(true);
+  }
+  await page.route('**/config.json', route => route.fulfill({ json: { ...config, auth: { ...config.auth, signUpEndpoint: config.auth.domain } } }));
+  await page.reload();
+  await page.getByRole('link', { name: 'Create your account' }).click();
+  await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
+  expect(requests).toEqual([]);
 });
 
 test('anonymous demo works without API traffic, survives reload, isolates visitors and resets', async ({ page, browser }) => {

@@ -10,6 +10,7 @@ import { prefillOf, requestOf } from '../src/features/invoices/customers';
 import { curlOf } from '../src/features/invoices/api-snippet';
 import { timelineOf } from '../src/features/invoices/invoice-page';
 import { scenarioOf } from '../src/features/invoices/send';
+import { exampleInvoice, fees } from '../src/features/invoices/example';
 
 beforeAll(useItalian);
 const VAT = createSyntheticIdentifiers(4040).partitaIva();
@@ -70,6 +71,23 @@ function storedDraft(input: Record<string, unknown>): Invoice {
   const result = derive(input as never, { profile, rules: IT_RULE_PACKS, today: '2026-12-08' });
   return { object: 'invoice', id: 'inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false, status: 'draft', number: null, version: 3, revision: 1, created: '2026-12-08T09:00:00.000Z', updated: '2026-12-08T09:00:00.000Z', finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, derivation_stale: false, artifacts: { canonical: null }, ...result.invoice, defaults_applied: [], warnings: [] } as unknown as Invoice;
 }
+
+it('keeps every landing-page example in step with the invoice engine', () => {
+  for (const fee of Object.keys(fees) as (keyof typeof fees)[]) for (const recharge of [true, false]) for (const charge of [true, false]) {
+    const example = exampleInvoice(fee, recharge, charge);
+    const invoice = storedDraft({
+      customer: { type: 'it_business', name: 'Cliente SRL', vat_number: VAT, address: { street: 'Via Esempio', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } },
+      lines: [{ description: 'Consulenza', unit_price: (example.fee / 100).toFixed(2) }],
+      overrides: { stamp_duty: { charge_customer: charge }, social_security: { recharge } },
+    });
+    expect(invoice.lines[0]!.vat.nature).toBe('N2.2');
+    expect(invoice.stamp_duty.applies).toBe(fees[fee].duty > 0);
+    expect(invoice.totals).toMatchObject({
+      amount_payable: (example.total / 100).toFixed(2), social_security: (example.surcharge / 100).toFixed(2),
+      stamp_duty_recharge: (example.duty / 100).toFixed(2), vat: '0.00',
+    });
+  }
+});
 
 describe('the editor body (canonical input and JSON Merge Patch)', () => {
   const lineOf = (draft: EditorDraft, description: string, price: string): EditorDraft => ({ ...draft, customer: 'cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE', customerName: 'Cliente', lines: [{ ...draft.lines[0]!, description, price: typed(price, 'it', 'price') }] });

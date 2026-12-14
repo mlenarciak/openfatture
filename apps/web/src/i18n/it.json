@@ -115,10 +115,11 @@
       "product": "Il prodotto",
       "howItWorks": "Come funziona",
       "guide": "La guida",
-      "signIn": "Accedi"
+      "signIn": "Accedi",
+      "api": "API"
     },
     "footer": {
-      "tagline": "Il tuo lavoro, in prospettiva.",
+      "tagline": "Fatturazione elettronica per partite IVA.",
       "guide": "Guida per le aziende",
       "independent": "Progetto indipendente · Openfatture"
     },
@@ -127,91 +128,98 @@
       "openFailed": "Impossibile aprire la demo. Consenti l’archiviazione nel browser e riprova."
     },
     "hero": {
-      "badge": "IL TUO SPAZIO PER FARE IMPRESA",
-      "title": "Il tuo lavoro.<br/>I numeri,<br/><accent>finalmente chiari.</accent>",
-      "lead": "Clienti, documenti e incassi in un unico workspace. Meno passaggi per gestire l’attività, più spazio per farla crescere.",
-      "signIn": "Accedi al workspace",
-      "note": "Demo senza registrazione. Solo dati di esempio."
+      "badge": "Fatturazione elettronica · Italia",
+      "title": "La tua fattura<br/><accent>in chiaro.</accent>",
+      "lead": "Hai una partita IVA in regime forfettario? Parti dal compenso, controlla il bollo e i contributi e verifica il file XML prima di simulare l’invio.",
+      "signIn": "Accedi al tuo spazio",
+      "note": "Puoi provare l’esempio senza un account.",
+      "invite": "Registrazione su invito. Le prove non partono verso lo SdI."
     },
     "principles": {
-      "oneSpace": "Un solo spazio di lavoro",
-      "control": "Dati e accessi sotto controllo",
-      "explicit": "Operazioni fiscali sempre esplicite"
+      "oneSpace": "Profilo forfettario RF19",
+      "control": "Controlli FatturaPA",
+      "explicit": "Invio simulato, senza effetti fiscali"
     },
     "product": {
-      "eyebrow": "LE COSE CHE CONTANO",
-      "title": "Una buona giornata<br/>inizia da una visione chiara.",
-      "lead": "Dal primo preventivo all’ultimo incasso.<br/>Ogni dettaglio trova il proprio posto."
+      "eyebrow": "Strumenti",
+      "title": "Dalla prima bozza al file XML",
+      "lead": "Segui ogni passaggio nel tuo spazio di prova o ripetilo via API."
     },
     "features": {
       "documents": {
-        "title": "Il valore del tuo lavoro.",
-        "copy": "Prepara fatture, preventivi e note di credito. Ritrova bozze e documenti, verifica gli importi ed esporta un XML di bozza."
+        "title": "I controlli sulla fattura",
+        "copy": "Vedi come si forma il totale, controlla il file FatturaPA e prova a correggere uno scarto simulato.",
+        "link": "Segui una fattura"
       },
-      "clients": {
-        "title": "Le relazioni, in ordine.",
-        "copy": "Gestisci le anagrafiche dei clienti e i dati di fatturazione. Meno ricerche, più continuità tra una relazione e un documento."
+      "profile": {
+        "title": "Le tue impostazioni",
+        "copy": "Imposta la gestione previdenziale, scegli a chi addebitare il bollo e salva i dati dei clienti per le prossime fatture.",
+        "link": "Configura il profilo RF19"
       },
-      "payments": {
-        "title": "Ogni incasso, visibile.",
-        "copy": "Tieni d’occhio le scadenze, registra i pagamenti ricevuti e segui il saldo delle fatture, con numeri sempre leggibili."
-      },
-      "inWorkspace": "Nel tuo workspace"
-    },
-    "workflow": {
-      "eyebrow": "DALL’ESPLORAZIONE ALL’OPERATIVITÀ",
-      "title": "Inizia con calma.<br/>Configura con consapevolezza.",
-      "lead": "La demo mostra i flussi del prodotto. Il workspace aziendale collega la tua organizzazione, i tuoi dati e i tuoi accessi.",
-      "guide": "Leggi la guida aziendale",
-      "steps": {
-        "explore": {
-          "title": "Esplora la demo",
-          "description": "Crea un cliente, prepara una bozza, registra un incasso. I dati restano nel tuo browser e puoi ripartire in qualsiasi momento."
-        },
-        "signIn": {
-          "title": "Accedi al tuo spazio",
-          "description": "L’amministratore invita i membri e assegna l’azienda. L’accesso avviene tramite l’autenticazione aziendale."
-        },
-        "channels": {
-          "title": "Prepara i canali fiscali",
-          "description": "Invio SdI, servizi massivi e conservazione richiedono configurazione e verifiche dedicate. La demo non esegue operazioni fiscali."
-        }
+      "api": {
+        "title": "L’API per le tue integrazioni",
+        "copy": "Copia la richiesta dal modulo. Con l’esempio in Node puoi creare una fattura, scaricare l’XML e leggere l’esito di prova.",
+        "link": "Prova le API in locale"
       }
     },
+    "workflow": {
+      "eyebrow": "Come funziona",
+      "title": "La prima fattura di prova",
+      "lead": "Per iniziare ti servono i dati fiscali della tua attività e un cliente di prova. Tieni a portata di mano le scelte concordate con il commercialista.",
+      "guide": "Guida per il forfettario",
+      "steps": {
+        "signIn": {
+          "title": "Accedi e configura la partita IVA",
+          "description": "Conferma l’email, seleziona il profilo forfettario e indica da quale numero iniziare."
+        },
+        "prepare": {
+          "title": "Prepara la bozza",
+          "description": "Aggiungi il cliente e le prestazioni. L’anteprima mostra il totale e spiega le voci calcolate."
+        },
+        "check": {
+          "title": "Verifica e simula l’invio",
+          "description": "Controlla l’XML, conferma il totale e scegli un esito. Né lo SdI né il cliente ricevono il documento."
+        }
+      },
+      "setup": "Guida alla registrazione"
+    },
     "final": {
-      "eyebrow": "PROVALO, CON I TUOI TEMPI",
-      "title": "Fai spazio a un modo<br/>più chiaro di lavorare.",
-      "lead": "Nessuna registrazione per esplorare. Nessun invio fiscale dalla demo."
+      "eyebrow": "Demo nel browser",
+      "title": "Vuoi esplorare senza un account?",
+      "lead": "La demo usa un’azienda di esempio con clienti, documenti e incassi. I dati restano nel browser, separati dal tuo spazio di prova."
     },
     "preview": {
-      "label": "Anteprima del prodotto con dati illustrativi",
-      "title": "Anteprima workspace",
-      "badge": "DATI ILLUSTRATIVI",
-      "company": "STUDIO AURORA",
-      "heading": "La tua attività. A colpo d’occhio.",
-      "revenueDetail": "Documenti pronti · IVA esclusa",
-      "outstandingDetail": "Il saldo delle tue fatture",
-      "foot": "Una prospettiva completa. Il controllo resta tuo."
+      "title": "Fattura di prova",
+      "badge": "RF19",
+      "foot": "Esempio per la Gestione separata. Verifica le scelte con il commercialista.",
+      "choose": "Scegli un compenso",
+      "price": "{amount} €",
+      "fee": "Compenso",
+      "recharge": "Rivalsa INPS 4%",
+      "stamp": "Bollo al cliente",
+      "vat": "IVA · N2.2",
+      "total": "Totale da pagare",
+      "noStamp": "In questo esempio il bollo non si applica."
     },
     "login": {
       "failed": "Non siamo riusciti ad aprire l’accesso aziendale. Riprova tra qualche istante.",
-      "badge": "IL TUO WORKSPACE AZIENDALE",
+      "badge": "Area riservata",
       "title": "Bentornato.<br/>Ripartiamo<br/><accent>da qui.</accent>",
-      "lead": "Il tuo spazio per ritrovare documenti, clienti e prossimi incassi. Ogni giorno, con una visione più chiara.",
-      "proofTitle": "Accesso riservato alla tua organizzazione.",
-      "proofDetail": "Inviti e aziende gestiti dall’amministratore.",
+      "lead": "Ritrova le tue bozze, i clienti e lo stato delle fatture. Se è il tuo primo accesso, ti guidiamo nella configurazione.",
+      "proofTitle": "Verifica la tua email",
+      "proofDetail": "Dopo la registrazione, la pagina di accesso può chiederti un nuovo codice. Usa l’ultimo che hai ricevuto.",
       "cardTitle": "Accedi a Openfatture",
-      "cardDescription": "Continua con l’account aziendale associato al tuo invito.",
+      "cardDescription": "Usa l’indirizzo email del tuo account.",
       "continue": "Continua con il tuo account",
       "unavailable": "Accesso non disponibile",
-      "help": "Accedi con email e password, oppure con un codice monouso che ti inviamo per email. Se l’invito contiene una password temporanea, al primo accesso ne scegli una nuova. Per recuperare la password, usa l’opzione nella pagina successiva.",
+      "help": "Nella pagina successiva puoi usare un codice monouso via email o la password. Trovi anche il recupero della password.",
       "staySignedIn": "Su questo dispositivo resti connesso fino a 30 giorni, anche dopo aver chiuso il browser. Su un computer condiviso, esci quando hai finito.",
       "sessionEnded": "La sessione è terminata. Accedi di nuovo per continuare.",
       "noInviteTitle": "Non hai ancora un invito?",
-      "noInviteDetail": "Chiedi all’amministratore di assegnarti un’azienda, oppure esplora il prodotto con dati di esempio.",
+      "noInviteDetail": "Chiedi un invito a chi gestisce l’accesso. Nella guida trovi i passaggi per iniziare.",
       "setupGuide": "Come configurare il tuo spazio",
       "signUpTitle": "Hai ricevuto un codice d’invito?",
-      "signUpDetail": "Crea il tuo account: ti servono il codice, un indirizzo email e qualche minuto.",
+      "signUpDetail": "Prepara il codice e l’indirizzo email che vuoi usare.",
       "signUp": "Crea il tuo account"
     },
     "pending": {

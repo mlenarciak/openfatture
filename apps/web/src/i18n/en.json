@@ -115,10 +115,11 @@
       "product": "The product",
       "howItWorks": "How it works",
       "guide": "The guide",
-      "signIn": "Sign in"
+      "signIn": "Sign in",
+      "api": "API"
     },
     "footer": {
-      "tagline": "Your work, in perspective.",
+      "tagline": "Italian e-invoicing for VAT holders.",
       "guide": "Guide for companies",
       "independent": "Independent project · Openfatture"
     },
@@ -127,91 +128,98 @@
       "openFailed": "Couldn't open the demo. Allow browser storage and try again."
     },
     "hero": {
-      "badge": "YOUR SPACE FOR DOING BUSINESS",
-      "title": "Your work.<br/>The numbers,<br/><accent>finally clear.</accent>",
-      "lead": "Customers, documents and payments in one workspace. Fewer steps to run your business, more room to grow it.",
-      "signIn": "Sign in to the workspace",
-      "note": "Demo without sign-up. Sample data only."
+      "badge": "E-invoicing · Italy",
+      "title": "Your invoice,<br/><accent>explained.</accent>",
+      "lead": "On Italy’s flat-rate scheme? Start with your fee, check stamp duty and contributions, then validate the XML before simulating delivery.",
+      "signIn": "Open your workspace",
+      "note": "Try the example without an account.",
+      "invite": "Sign up with an invitation. Test invoices stay out of SdI."
     },
     "principles": {
-      "oneSpace": "One workspace",
-      "control": "Data and access under control",
-      "explicit": "Fiscal operations always explicit"
+      "oneSpace": "RF19 flat-rate profile",
+      "control": "FatturaPA validation",
+      "explicit": "Simulated delivery, no fiscal effect"
     },
     "product": {
-      "eyebrow": "WHAT MATTERS",
-      "title": "A good day<br/>starts with a clear view.",
-      "lead": "From the first quote to the last payment.<br/>Every detail finds its place."
+      "eyebrow": "Tools",
+      "title": "From first draft to XML",
+      "lead": "Follow each step in your test workspace or run it through the API."
     },
     "features": {
       "documents": {
-        "title": "The value of your work.",
-        "copy": "Prepare invoices, quotes and credit notes. Find drafts and documents, check the amounts and export a draft XML."
+        "title": "Invoice checks",
+        "copy": "See how the total adds up, validate the FatturaPA file and try correcting a simulated rejection.",
+        "link": "Follow an invoice"
       },
-      "clients": {
-        "title": "Relationships, in order.",
-        "copy": "Manage customer records and billing details. Less searching, more continuity between a relationship and a document."
+      "profile": {
+        "title": "Your settings",
+        "copy": "Choose your pension scheme, decide who pays stamp duty and save customer details for future invoices.",
+        "link": "Set up your RF19 profile"
       },
-      "payments": {
-        "title": "Every payment, in sight.",
-        "copy": "Keep an eye on due dates, record the payments you receive and follow invoice balances, with numbers that are always easy to read."
-      },
-      "inWorkspace": "In your workspace"
-    },
-    "workflow": {
-      "eyebrow": "FROM EXPLORING TO OPERATING",
-      "title": "Start calmly.<br/>Set up with care.",
-      "lead": "The demo shows how the product works. The company workspace connects your organisation, your data and your access.",
-      "guide": "Read the company guide",
-      "steps": {
-        "explore": {
-          "title": "Explore the demo",
-          "description": "Create a customer, prepare a draft, record a payment. The data stays in your browser and you can start over at any time."
-        },
-        "signIn": {
-          "title": "Sign in to your workspace",
-          "description": "The administrator invites members and assigns the company. You sign in with your company account."
-        },
-        "channels": {
-          "title": "Prepare the fiscal channels",
-          "description": "Sending to SdI, bulk services and legal archiving need their own setup and checks. The demo performs no fiscal operations."
-        }
+      "api": {
+        "title": "API integration",
+        "copy": "Copy the request from a form. Run the Node example to create an invoice, download XML and read the simulated outcome.",
+        "link": "Try the API locally"
       }
     },
+    "workflow": {
+      "eyebrow": "How it works",
+      "title": "Your first test invoice",
+      "lead": "Start with your business details and a sample customer. Have the settings you agreed with your accountant to hand.",
+      "guide": "Flat-rate guide",
+      "steps": {
+        "signIn": {
+          "title": "Sign in and set up your VAT profile",
+          "description": "Confirm your email, select the flat-rate profile and choose a starting invoice number."
+        },
+        "prepare": {
+          "title": "Prepare the draft",
+          "description": "Add the customer and services. The preview shows the total and explains the calculated items."
+        },
+        "check": {
+          "title": "Validate and simulate delivery",
+          "description": "Check the XML, confirm the total and choose an outcome. Neither SdI nor the customer receives the file."
+        }
+      },
+      "setup": "Sign-up guide"
+    },
     "final": {
-      "eyebrow": "TRY IT, AT YOUR OWN PACE",
-      "title": "Make room for a<br/>clearer way of working.",
-      "lead": "No sign-up to explore. Nothing fiscal is sent from the demo."
+      "eyebrow": "Browser demo",
+      "title": "Prefer to explore without an account?",
+      "lead": "The demo includes sample customers, documents and payments. Its data stays in your browser, separate from your test workspace."
     },
     "preview": {
-      "label": "Product preview with illustrative data",
-      "title": "Workspace preview",
-      "badge": "ILLUSTRATIVE DATA",
-      "company": "STUDIO AURORA",
-      "heading": "Your business. At a glance.",
-      "revenueDetail": "Ready documents · excluding VAT",
-      "outstandingDetail": "The balance of your invoices",
-      "foot": "The complete picture. You stay in control."
+      "title": "Sample invoice",
+      "badge": "RF19",
+      "foot": "Example for the INPS separate fund. Check your choices with an accountant.",
+      "choose": "Choose a fee",
+      "price": "€{amount}",
+      "fee": "Fee",
+      "recharge": "4% INPS surcharge",
+      "stamp": "Charge stamp duty",
+      "vat": "VAT · N2.2",
+      "total": "Amount due",
+      "noStamp": "Stamp duty does not apply in this example."
     },
     "login": {
       "failed": "We couldn't open the company sign-in. Try again in a moment.",
-      "badge": "YOUR COMPANY WORKSPACE",
+      "badge": "Account access",
       "title": "Welcome back.<br/>Let’s pick up<br/><accent>from here.</accent>",
-      "lead": "Your space to find documents, customers and upcoming payments. Every day, with a clearer view.",
-      "proofTitle": "Access reserved to your organisation.",
-      "proofDetail": "The administrator manages invitations and companies.",
+      "lead": "Return to your drafts, customers and invoice status. On your first visit, we’ll guide you through setup.",
+      "proofTitle": "Check your inbox",
+      "proofDetail": "After sign-up the sign-in page may ask for a new code. Use the most recent one you received.",
       "cardTitle": "Sign in to Openfatture",
-      "cardDescription": "Continue with the company account linked to your invitation.",
+      "cardDescription": "Use the email address linked to your account.",
       "continue": "Continue with your account",
       "unavailable": "Sign-in unavailable",
-      "help": "Sign in with your email and password, or with a one-time code we send you by email. If your invitation includes a temporary password, you choose a new one at your first sign-in. To recover your password, use the option on the next page.",
+      "help": "On the next screen, use an email code or your password. You can also reset your password there.",
       "staySignedIn": "On this device you stay signed in for up to 30 days, even after closing the browser. On a shared computer, sign out when you're done.",
       "sessionEnded": "Your session has ended. Sign in again to continue.",
       "noInviteTitle": "No invitation yet?",
-      "noInviteDetail": "Ask your administrator to assign you a company, or explore the product with sample data.",
+      "noInviteDetail": "Ask the person managing access for an invitation. The guide walks you through the first steps.",
       "setupGuide": "How to set up your workspace",
       "signUpTitle": "Received an invite code?",
-      "signUpDetail": "Create your account: you need the code, an email address and a few minutes.",
+      "signUpDetail": "Have your invitation code and email address ready.",
       "signUp": "Create your account"
     },
     "pending": {
