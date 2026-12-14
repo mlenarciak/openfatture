@@ -99,7 +99,7 @@ export function draftOf(invoice: Invoice, locale: Locale): EditorDraft {
   const extra = Object.fromEntries(KEPT.filter(key => stored[key] !== undefined && stored[key] !== null).map(key => [key, stored[key]]));
   // The document type only when it is not the plain invoice's, so a default stays a default.
   if (invoice.document_type && invoice.document_type !== 'TD01') extra.document_type = invoice.document_type;
-  const { method: _method, due_date: _due, iban: _iban, ...terms } = (invoice.payment ?? {}) as Record<string, unknown>;
+  const { method: _method, due_date: _due, iban: _iban, amount: _amount, ...terms } = (invoice.payment ?? {}) as Record<string, unknown>;
   if (Object.keys(terms).length) extra.payment = terms;
   return {
     customer: invoice.customer, customerName: name(invoice.customer_details), customerType: invoice.customer_details.type, extra, date: invoice.date_source === 'input' ? invoice.date : '',
@@ -125,7 +125,7 @@ export function bodyOf(draft: EditorDraft, { patch = false, iban }: { patch?: bo
   const lines = draft.lines.map(line => {
     // A rate chosen here (RF01) is explicit, and an explicit VAT sent back unchanged keeps its nature. A defaulted one
     // (regime, profile) is not sent: derive() works it out again, so it follows a change of customer or profile.
-    const { vat, vat_source, ...kept } = line.source as { vat?: { rate: string }; vat_source?: string };
+    const { vat, vat_source, quantity: _quantity, ...kept } = line.source as { vat?: { rate: string }; vat_source?: string; quantity?: unknown };
     const explicit = vat_source === 'input' && vat;
     const chosen = abroad ? (explicit ? { vat: explicit, vat_source: 'input' } : {}) : line.vat ? { vat: explicit && explicit.rate === line.vat ? explicit : { rate: line.vat }, vat_source: 'input' } : {};
     return { ...kept, ...chosen, description: line.description.trim(), unit_price: line.price.value!, ...(line.quantity.value ? { quantity: line.quantity.value } : {}) };

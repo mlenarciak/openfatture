@@ -2,7 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRootRoute, createRoute, createRouter, useLocation } from '@tanstack/react-router';
-import { getConfig, isPublicDemo, loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
+import { getConfig, isLocalPilot, isPublicDemo, loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
 import { legalDocumentAt, LEGAL_PATHS } from './features/legal/documents';
 import { initI18n, subscribeLocale, useI18n } from './i18n';
 import { AuthErrorScreen, PublicEntry, PublicPage } from './public-entry';
@@ -35,7 +35,7 @@ function EntryShell() {
   if (pathname === '/signup' && !signedIn) return <PublicPage><Suspense fallback={loading}><SignUpPage /></Suspense></PublicPage>;
   if (!signedIn) return <PublicEntry />;
   // The browser demos keep the legacy workspace; a session goes through the legal acceptance and onboarding first.
-  return <Suspense fallback={loading}>{getConfig().auth.mode === 'cognito' && !isPublicDemo() ? <SignedIn legacyWorkspace={<AppShell />} /> : <AppShell />}</Suspense>;
+  return <Suspense fallback={loading}>{isLocalPilot() || (getConfig().auth.mode === 'cognito' && !isPublicDemo()) ? <SignedIn legacyWorkspace={<AppShell />} /> : <AppShell />}</Suspense>;
 }
 function NotFound() {
   const { t } = useI18n();

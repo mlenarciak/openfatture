@@ -817,7 +817,7 @@
     },
     "confirmed": {
       "title": "Email confirmed",
-      "description": "Your account is ready. Now sign in with your email and the password you chose: then we ask about your business, to prepare correct invoices.",
+      "description": "Sign in with the address you just confirmed. If the sign-in page asks for a code, use the new email. You’ve already used the registration code.",
       "signIn": "Sign in and continue"
     },
     "errors": {
@@ -876,7 +876,7 @@
     "otherAccount": "Other account",
     "sandbox": "Test sandbox",
     "testMode": "Test mode",
-    "testLead": "You are in test mode: you can prepare test invoices, which are never sent to the Italian Revenue Agency. You switch to live mode when you are ready.",
+    "testLead": "You’re in test mode. Prepare an invoice, check the XML and try a simulated send. Live sending is currently unavailable.",
     "sandboxLead": "A test company with invented data: it can never become real or send real invoices.",
     "checklist": "Getting started",
     "done": "(done)",
@@ -943,7 +943,10 @@
         "body": "We are building the tools to follow your clients from your practice. Write to us to join the waiting list. Meanwhile your clients can invite you into their business.",
         "subject": "Waiting list: accountants"
       },
-      "waitlist": "Write to {address}"
+      "waitlist": "Write to {address}",
+      "prepare": "Before you start",
+      "ready": "Have your VAT number, tax code, registered address and next invoice number ready. You can also add an IBAN for bank transfers.",
+      "guide": "First test invoice guide"
     },
     "f": {
       "progress": "Step {index} of {total}",
@@ -1117,7 +1120,9 @@
           "u06": "The 4% surcharge is written in the part of the invoice for social security contributions, as the Revenue Agency’s free service does; it can also be written as a line.",
           "u07": "We do not count your fund’s supplementary contribution in your revenue for the flat-rate scheme’s limits.",
           "u18": "Which services the ban on sending through the Exchange System covers is not always clear: your answer applies to all your invoices to private individuals."
-        }
+        },
+        "account": "Account for this business",
+        "chooseAccount": "Choose an account"
       },
       "errors": {
         "summary": "Check the fields marked below.",
@@ -1135,6 +1140,17 @@
         "iban": "The IBAN is not correct: check the letters and digits.",
         "characters": "Use Latin letters, digits and common punctuation: some characters cannot be written in an electronic invoice.",
         "cassaRate": "Enter a percentage above zero, for example 4."
+      },
+      "resumeTitle": "Your setup is in progress",
+      "local": "This tab keeps your answers until you create the business or sign out.",
+      "resume": "Resume setup",
+      "discard": "Clear answers",
+      "discardConfirm": "Clear the answers saved in this tab and start over?",
+      "noStorage": "This tab can’t save your answers. Keep this page open without reloading.",
+      "steps": {
+        "identity": "Identity",
+        "invoicing": "Invoices",
+        "summary": "Review"
       }
     },
     "done": {
@@ -1194,7 +1210,8 @@
       "banner": "You are testing: invoices have no tax value and sends go to a simulated SdI (SdI is the Revenue Agency’s Exchange System, which delivers e-invoices). Nothing reaches the Revenue Agency or your customers.",
       "sandbox": "A test company with made-up data: sends go to a simulated SdI and nothing ever reaches the Italian Revenue Agency.",
       "tab": "(test)"
-    }
+    },
+    "local": "Shared local workspace. Use fictional data only. Restarting the API server clears your test data."
   },
   "customers": {
     "title": "Customers",
@@ -1534,7 +1551,9 @@
         "other": "The file has {count} errors:"
       },
       "show": "Show the XML file",
-      "testFile": "This is the test file: the number is a placeholder and the first description (causale) says the document has no tax value."
+      "testFile": "This is the test file: the number is a placeholder and the first description (causale) says the document has no tax value.",
+      "checking": "Checking file…",
+      "wait": "Generating and validating the XML. The first check can take a few seconds."
     },
     "finalize": {
       "title": "Finalize the invoice?",
@@ -1657,7 +1676,11 @@
     },
     "api": {
       "summary": "See it as an API call",
-      "lead": "The same request with the OpenFatture API. Replace $OPENFATTURE_API_KEY with a test key of yours: the session’s key is never shown."
+      "lead": "The command includes your form data. Locally set OPENFATTURE_TOKEN to demo. For an authenticated session you need a valid access token. Keep it private.",
+      "copy": "Copy command",
+      "copied": "Command copied.",
+      "select": "Select the command and copy it manually.",
+      "guide": "API guide"
     },
     "explainTest": {
       "submitting": "Test: the invoice is queued or on its way to the simulated SdI. Nothing goes to the Revenue Agency or the customer.",

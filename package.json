@@ -14,6 +14,8 @@
   ],
   "scripts": {
     "dev": "concurrently -k -n api,web,docs -c green,cyan,magenta \"npm run dev -w @openfatture/api\" \"npm run dev -w @openfatture/web\" \"npm run dev -w @openfatture/docs\"",
+    "pilot:verify": "node apps/docs/public/examples/forfettario.mjs",
+    "dev:pilot": "concurrently -k -n api,web,docs -c green,cyan,magenta \"npm run start -w @openfatture/api -- --pilot\" \"npm run dev:pilot -w @openfatture/web\" \"npm run dev -w @openfatture/docs\"",
     "build": "npm run build -w @openfatture/api && npm run build -w @openfatture/web && npm run build -w @openfatture/docs && npm run build -w @openfatture/sdi-gateway",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts/tsconfig.json",
     "test": "npm run test --workspaces --if-present && npm run test:scripts",

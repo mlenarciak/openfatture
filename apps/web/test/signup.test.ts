@@ -66,6 +66,7 @@ describe('sign-up through the pool\'s API (PR-30)', () => {
     expect(failureKey('ConfirmSignUp', 'ExpiredCodeException', '', 400)).toBe('signup.errors.codeExpired');
     // Confirmed already: ConfirmSignUp says NotAuthorized, ResendConfirmationCode InvalidParameter; SignUp's NotAuthorized is not that.
     expect(failureKey('ConfirmSignUp', 'NotAuthorizedException', 'User cannot be confirmed. Current status is CONFIRMED', 400)).toBe('signup.errors.alreadyConfirmed');
+    expect(failureKey('ConfirmSignUp', 'NotAuthorizedException', 'Operation not permitted', 400)).toBe('signup.errors.generic');
     expect(failureKey('ResendConfirmationCode', 'InvalidParameterException', 'User is already confirmed.', 400)).toBe('signup.errors.alreadyConfirmed');
     expect(failureKey('SignUp', 'NotAuthorizedException', 'SignUp is not permitted for this user pool', 400)).toBe('signup.errors.generic');
     expect(failureKey('SignUp', 'LimitExceededException', '', 400)).toBe('signup.errors.tooMany');

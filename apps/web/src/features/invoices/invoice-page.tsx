@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleDashed, Download, FlaskConical, LoaderCircle, PencilLine, X } from 'lucide-react';
 import { unwrap, v1 } from '@/api/v1-client';
+import { saveBlob } from '@/lib/download';
 import { errorMessage, INTL_LOCALE, useI18n, type MessageKey } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -92,7 +93,7 @@ function Attempts({ attempts, livemode }: { attempts: Transmission[]; livemode: 
   </section>;
 }
 
-/** The finalized file: a short-lived link the browser opens (the API cannot hand it over through `fetch`, PR-31b). */
+/** Hosted storage returns a temporary URL. Local storage returns the original XML bytes even with redirect=false. */
 function XmlDownload({ invoice }: { invoice: Invoice }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -101,9 +102,17 @@ function XmlDownload({ invoice }: { invoice: Invoice }) {
   async function download() {
     setBusy(true); setFailure('');
     try {
-      const link = await unwrap(v1().GET('/v1/invoices/{id}/xml', { params: { path: { id: invoice.id }, query: { redirect: 'false' } } }));
+      const request = v1().GET('/v1/invoices/{id}/xml', { params: { path: { id: invoice.id }, query: { redirect: 'false' } }, parseAs: 'blob' });
+      const file = await unwrap(request);
+      const { response } = await request;
+      if (file.type.split(';')[0] === 'application/xml') {
+        const name = response.headers.get('Content-Disposition')?.match(/filename="([\w.-]+\.xml)"/i)?.[1];
+        saveBlob(file, name ?? `${invoice.id}.xml`);
+        return;
+      }
+      const link = file.type.split(';')[0] === 'application/json' ? JSON.parse(await file.text()) as { url?: unknown } : undefined;
       // Only the storage's https link (or this origin, in local runs) is opened: never another host or scheme.
-      const url = typeof link === 'object' ? downloadable(link.url, window.location.href) : undefined;
+      const url = typeof link?.url === 'string' ? downloadable(link.url, window.location.href) : undefined;
       if (url) window.location.assign(url.href);
       else setFailure(t('invoices.download.failed'));
     }

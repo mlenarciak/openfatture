@@ -95,7 +95,7 @@ export function Editor({ company, invoice, onCreated }: { company: string; invoi
   const [busy, setBusy] = useState<'save' | 'finalize'>();
   const [notice, setNotice] = useState('');
   const [finalizing, setFinalizing] = useState<Invoice>();
-  const [validation, setValidation] = useState<Validation>();
+  const [checked, setChecked] = useState<{ key: string; result: Validation }>();
   // Not a <form>: the customer form opens inside it, and forms do not nest.
   const { form, focusFirstError } = useFocusFirstError<HTMLElement>();
   const previewTitle = useRef<HTMLHeadingElement>(null);
@@ -120,19 +120,26 @@ export function Editor({ company, invoice, onCreated }: { company: string; invoi
   const shown = (id: FieldId) => server[id] ?? ((submitted || touched.has(id)) && errors[id] ? t(errors[id]!) : undefined);
   const leave = (id: FieldId) => () => setTouched(current => new Set(current).add(id));
   const clear = (id: FieldId) => setServer(current => { if (!(id in current)) return current; const next = { ...current }; delete next[id]; return next; });
-  // Every change starts the file check again (its result is for the form as it was, and for the customer as saved).
+  // A saved customer can change without changing its ID. Other edits invalidate the file by request content.
   const [revision, setRevision] = useState(0);
-  const change = (update: (draft: EditorDraft) => EditorDraft, id?: FieldId) => { setDraft(update); setNotice(''); setValidation(undefined); setRevision(value => value + 1); if (id) clear(id); };
+  const change = (update: (draft: EditorDraft) => EditorDraft, id?: FieldId) => {
+    setDraft(update); setNotice('');
+    if (id === 'customer') setRevision(value => value + 1);
+    if (id) clear(id);
+  };
   const setLine = (key: string, update: Partial<LineDraft>, id: FieldId) => change(current => ({ ...current, lines: current.lines.map(line => (line.key === key ? { ...line, ...update } : line)) }), id);
-  const ready = !incomplete(draft) && Object.keys(errors).length === 0;
+  const ready = !!profile.data && !incomplete(draft) && Object.keys(errors).length === 0;
   const body = bodyOf(draft, { iban });
+  // Formatting the amount on blur must not replace the file-check button between pointerdown and click.
+  const checkKey = JSON.stringify([revision, body, locale]);
+  const validation = checked?.key === checkKey ? checked.result : undefined;
   const account = draft.iban || iban;
 
   function reload() {
     if (!invoice) return;
     const fresh = draftOf(invoice, locale);
     setDraft(fresh); setBase(invoice.version); setClean(JSON.stringify(bodyOf(fresh))); setServer({}); setFailure(undefined);
-    setValidation(undefined); setRevision(value => value + 1);
+    setChecked(undefined); setRevision(value => value + 1);
     requestAnimationFrame(() => editTitle.current?.focus());
   }
   function refused(error: unknown) {
@@ -188,7 +195,7 @@ export function Editor({ company, invoice, onCreated }: { company: string; invoi
     <p role="status" className="form-status-text">{notice}</p>
     {failure && <div className="form-failure" role="alert"><p>{failure.text}</p>{failure.items.length > 0 && <ul>{failure.items.map((item, index) => <li key={index}>{item}</li>)}</ul>}</div>}
     <div className="editor-panes">
-      <section ref={form} className="editor-form" aria-labelledby="editor-form-title">
+      <section ref={form} className="editor-form" aria-labelledby="editor-form-title" inert={busy !== undefined}>
         <h2 id="editor-form-title" ref={editTitle} tabIndex={-1}>{t('invoices.editor.formTitle')}</h2>
         {submitted && Object.keys(errors).length > 0 && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
         <CustomerPicker company={company} chosen={draft.customer ? { id: typeof draft.customer === 'string' ? draft.customer : undefined, name: draft.customerName } : undefined} error={shown('customer')} onDirty={setCustomerDirty}
@@ -238,7 +245,7 @@ export function Editor({ company, invoice, onCreated }: { company: string; invoi
         {invoice ? <ApiSnippet method="PATCH" path={`/v1/invoices/${invoice.id}`} headers={ifMatch(base ?? invoice.version)} body={bodyOf(draft, { patch: true, iban })} company={company} />
           : <ApiSnippet method="POST" path="/v1/invoices" body={body} company={company} />}
         <div className="onboarding-actions">
-          <Button type="button" variant="outline" onClick={() => void save()} disabled={busy !== undefined || !profile.data}>{busy === 'save' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Save data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.save')}</Button>
+          <Button type="button" variant="outline" onClick={() => void save()} disabled={busy !== undefined || !profile.data || customerDirty}>{busy === 'save' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Save data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.save')}</Button>
           <Button type="button" className="only-narrow" onClick={toPreview}>{t('invoices.editor.toPreview')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button>
         </div>
       </section>
@@ -246,10 +253,10 @@ export function Editor({ company, invoice, onCreated }: { company: string; invoi
         <h2 id="preview-title" ref={previewTitle} tabIndex={-1}>{t('invoices.preview.title')}</h2>
         <p className="field-hint">{t('invoices.preview.lead')}</p>
         <LivePreview company={company} body={body} ready={ready} validation={validation} onPreview={setShownPreview} />
-        {ready && !blocked && <FileCheck key={revision} body={body} onChecked={setValidation} />}
+        {ready && !blocked && <FileCheck key={checkKey} body={body} onChecked={result => setChecked({ key: checkKey, result })} />}
         <div className="onboarding-actions">
           <Button type="button" variant="outline" className="only-narrow" onClick={() => { setStep('edit'); requestAnimationFrame(() => editTitle.current?.focus()); }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.backToEdit')}</Button>
-          <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing(saved); })} disabled={busy !== undefined || !profile.data || blocked}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>
+          <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing(saved); })} disabled={busy !== undefined || !profile.data || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>
         </div>
       </section>
     </div>

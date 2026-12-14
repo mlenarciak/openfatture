@@ -132,6 +132,7 @@ test('the M1 path on a phone, by keyboard alone: a customer from a pasted partit
   await description.press('End');
   await description.pressSequentially(' 2026');
   await toPreview.press('Enter');
+  await expect(page.locator('.document-lines')).toContainText('2026');
   await page.getByRole('button', { name: 'Finalizza…' }).press('Enter');
   const again = page.getByRole('dialog', { name: 'Finalizzare la fattura di prova corretta?' });
   await expect(again).toContainText('La fattura tiene il numero 1');
@@ -246,7 +247,7 @@ for (const locale of ['it', 'en'] as const) {
       await inLanguage(page, locale, 'editor with the live preview');
       // The reasons are the API's text (localised by Accept-Language; the English one names the "Gestione separata").
       for (const summary of await page.locator('.why > summary').all()) await summary.click();
-      await expect(page.locator('.editor-form .api-snippet')).toContainText('$OPENFATTURE_API_KEY');
+      await expect(page.locator('.editor-form .api-snippet')).toContainText('$OPENFATTURE_TOKEN');
       await expect(page.locator('.editor-form .api-snippet')).not.toContainText('synthetic-browser-token');
       await accessible(page, 'editor with the live preview and every reason open');
       const open = page.locator('.why[open] > summary');

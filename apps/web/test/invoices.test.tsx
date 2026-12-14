@@ -101,6 +101,11 @@ describe('the editor body (canonical input and JSON Merge Patch)', () => {
     // A defaulted VAT (the regime's) is not sent back: derive() works it out again, so it follows a change of customer.
     expect(body.lines[0]).not.toHaveProperty('vat');
     expect(body.lines[0]).not.toHaveProperty('vat_source');
+    // Blanking a saved quantity removes it, so the API can default it to one.
+    draft.lines[0]!.quantity = { text: '' };
+    expect(bodyOf(draft, { patch: true }).lines[0]).not.toHaveProperty('quantity');
+    const withPayment = draftOf({ ...invoice, payment: { amount: '2082.00', terms: 'TP02', method: 'MP05' } }, 'it');
+    expect(bodyOf(withPayment).payment).toEqual({ method: 'MP05', terms: 'TP02' });
   });
   it('keeps what a draft written through the API holds and the form does not show, so the preview is the stored invoice', () => {
     const invoice = storedDraft({ customer: { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: VAT, address: { street: 'Via degli Esempi', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } }, lines: [{ description: 'Consulenza', unit_price: '1000.00' }], overrides: { stamp_duty: { charge_customer: false } } });
@@ -152,8 +157,9 @@ describe('"Vedi come API"', () => {
     setConfig({ apiBaseUrl: '', apiV1BaseUrl: 'https://api.openfatture.com/v1', auth: { mode: 'cognito', domain: '', clientId: '', redirectUri: '', logoutUri: '' } });
     const command = curlOf({ method: 'POST', path: '/v1/invoices', body: { notes: ["L'ultima"] }, company: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD' });
     expect(command).toContain(`curl -X POST 'https://api.openfatture.com/v1/invoices'`);
-    expect(command).toContain('-H "Authorization: Bearer $OPENFATTURE_API_KEY"');
+    expect(command).toContain('-H "Authorization: Bearer $OPENFATTURE_TOKEN"');
     expect(command).toContain(`L'\\''ultima`);
+    expect(command).toContain(`-H 'OpenFatture-Mode: test'`);
     expect(command).not.toMatch(/eyJ|Bearer [A-Za-z0-9-_]{20,}/);
     expect(curlOf({ method: 'PATCH', path: '/v1/invoices/inv_1', company: 'cmp_1', headers: { 'If-Match': '"3"' } })).toContain(`-H 'If-Match: "3"'`);
   });

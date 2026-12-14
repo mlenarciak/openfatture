@@ -46,6 +46,8 @@ const SIGN_OUT_WAIT_MS = 5_000;
 
 const publicDemoEnabled = () => readFlag(getConfig()?.features, 'publicDemo');
 export const isPublicDemo = () => publicDemoEnabled() && sessionStorage.getItem(demoKey) === 'true';
+/** Explicit local Vite mode for the real /v1 server. Demo auth is already restricted to loopback in loadConfig. */
+export const isLocalPilot = () => import.meta.env.DEV && import.meta.env.MODE === 'pilot' && getConfig().auth.mode === 'demo' && !isPublicDemo();
 export const authenticated = () => isPublicDemo() || getConfig().auth.mode === 'demo' || tokens !== undefined;
 export const getToken = () => !isPublicDemo() && tokens && tokens.expiresAt > Date.now() ? tokens.access : undefined;
 /** Re-renders on sign-in and sign-out, including a session that ended in another tab or on the server. */
@@ -63,6 +65,7 @@ export function sessionEmail(): string | undefined {
 
 /** The access token, refreshed first when it is about to expire (a tab that slept, a laptop that woke up). */
 export async function freshToken(): Promise<string | undefined> {
+  if (isLocalPilot()) return 'demo';
   if (isPublicDemo() || !tokens) return undefined;
   if (tokens.expiresAt - Date.now() < MARGIN_MS) await refresh();
   return getToken();
@@ -186,6 +189,7 @@ export function startDemo() {
 }
 
 export function exitDemo() {
+  if (isLocalPilot()) forgetPersonalData();
   sessionStorage.removeItem(demoKey);
   setTokens(undefined);
   location.assign('/');
@@ -212,7 +216,7 @@ export async function loadConfig() {
     sessionStorage.setItem(demoKey, 'true');
     history.replaceState(null, '', '/');
   }
-  if (location.pathname === '/login' || location.pathname === '/auth/callback') sessionStorage.removeItem(demoKey);
+  if (['/login', '/signup', '/auth/callback'].includes(location.pathname)) sessionStorage.removeItem(demoKey);
   if (config.auth.mode === 'cognito' && !isPublicDemo()) {
     if (location.pathname === '/auth/callback') await finishSignIn();
     // A session cookie signs the visitor in silently, on the sign-in page too (a bookmark), which then opens the workspace.

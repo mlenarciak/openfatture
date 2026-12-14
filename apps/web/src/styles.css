@@ -486,7 +486,7 @@
 @media(max-width:430px){.legal-page{padding:28px 20px 40px}}
 
 /* Sign-up, legal acceptance, onboarding and the company home (PR-30). */
-.text-field { display: grid; gap: 6px; min-width: 0; }
+.text-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .text-field>label,.choice-field>legend,.address-fields>legend { font-size: 13px; font-weight: 600; }
 .field-hint { font-size: 12px; line-height: 1.7; color: var(--muted-foreground); }
 .field-error { font-size: 12px; line-height: 1.6; color: var(--destructive); font-weight: 550; }
@@ -530,8 +530,17 @@
 .signed-in-main h1 { font-size: 30px; letter-spacing: -1px; font-weight: 600; line-height: 1.25; outline: none; }
 .signed-in-main h2 { font-size: 17px; font-weight: 600; }
 .signed-in-status { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.onboarding form,.onboarding>div>div,.consent-update,.company-home { display: grid; gap: 22px; }
-.onboarding-progress { font-size: 11px; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted-foreground); }
+.onboarding form,.onboarding>div,.consent-update,.company-home { display: grid; gap: 22px; min-width: 0; }
+.pilot-strip { padding: 8px 18px; text-align: center; background: var(--muted); font-size: 13px; }
+.setup-tip { display: grid; justify-items: start; gap: 5px; background: var(--muted); padding: 16px 18px; border-inline-start: 3px solid var(--primary); font-size: 13px; line-height: 1.65; }
+.setup-tip a { font-weight: 600; }
+.setup-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.onboarding-progress ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; list-style: none; padding: 0; }
+.onboarding-progress li { color: var(--muted-foreground); border-bottom: 3px solid var(--border); display: flex; align-items: center; gap: 8px; padding-block: 4px 10px; font-size: 13px; font-weight: 500; }
+.onboarding-progress li>span { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; border: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.onboarding-progress li:is([aria-current],[data-complete]) { color: var(--foreground); border-color: var(--primary); font-weight: 600; }
+.onboarding-progress li:is([aria-current],[data-complete])>span { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+@media(max-width:480px){.onboarding-progress li{flex-direction:column;align-items:start;gap:4px;font-size:12px}}
 .onboarding-lead { font-size: 14px; line-height: 1.85; color: var(--muted-foreground); }
 .onboarding-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
 .onboarding-actions>[type=submit] { margin-left: auto; }

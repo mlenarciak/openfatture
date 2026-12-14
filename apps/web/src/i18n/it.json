@@ -817,7 +817,7 @@
     },
     "confirmed": {
       "title": "Email confermata",
-      "description": "Il tuo account è pronto. Ora accedi con la tua email e la password che hai scelto: poi ti chiediamo i dati della tua attività, per preparare fatture corrette.",
+      "description": "Accedi con l’indirizzo appena confermato. Se la pagina di accesso ti chiede un codice, usa quello della nuova email. Il codice di registrazione è già stato usato.",
       "signIn": "Accedi e continua"
     },
     "errors": {
@@ -876,7 +876,7 @@
     "otherAccount": "Altro account",
     "sandbox": "Sandbox di prova",
     "testMode": "Modalità test",
-    "testLead": "Sei in modalità test: puoi preparare fatture di prova, che non vengono mai inviate all’Agenzia delle Entrate. Passerai alla modalità reale quando sarai pronto.",
+    "testLead": "Sei in modalità test. Prepara una fattura, controlla il file XML e prova l’invio simulato. L’invio reale non è ancora disponibile.",
     "sandboxLead": "Un’azienda di prova con dati inventati: non può mai diventare reale né inviare fatture vere.",
     "checklist": "Per iniziare",
     "done": "(completato)",
@@ -943,7 +943,10 @@
         "body": "Stiamo preparando gli strumenti per seguire i clienti dal tuo studio. Scrivici per entrare nella lista d’attesa. Intanto i tuoi clienti possono invitarti nella loro attività.",
         "subject": "Lista d’attesa: commercialisti"
       },
-      "waitlist": "Scrivi a {address}"
+      "waitlist": "Scrivi a {address}",
+      "prepare": "Prima di iniziare",
+      "ready": "Tieni a portata di mano partita IVA, codice fiscale, indirizzo della sede e numero della prossima fattura. Puoi aggiungere l’IBAN per i bonifici.",
+      "guide": "Guida alla prima fattura di prova"
     },
     "f": {
       "progress": "Passo {index} di {total}",
@@ -1117,7 +1120,9 @@
           "u06": "La rivalsa del 4% è scritta nella parte della fattura dedicata ai contributi previdenziali, come fa il servizio gratuito dell’Agenzia delle Entrate; si può anche scrivere come riga.",
           "u07": "Il contributo integrativo della cassa non lo contiamo nei tuoi ricavi per i limiti del regime forfettario.",
           "u18": "Quali prestazioni rientrino nel divieto di invio al Sistema di Interscambio non è sempre chiaro: la tua risposta vale per tutte le fatture a persone private."
-        }
+        },
+        "account": "Account a cui aggiungere l’attività",
+        "chooseAccount": "Scegli un account"
       },
       "errors": {
         "summary": "Controlla i campi indicati qui sotto.",
@@ -1135,6 +1140,17 @@
         "iban": "L’IBAN non è corretto: ricontrolla lettere e cifre.",
         "characters": "Usa lettere dell’alfabeto latino, numeri e la punteggiatura comune: alcuni caratteri non si possono scrivere in una fattura elettronica.",
         "cassaRate": "Scrivi una percentuale maggiore di zero, per esempio 4."
+      },
+      "resumeTitle": "Hai una configurazione in corso",
+      "local": "Le risposte restano in questa scheda fino alla creazione dell’attività o all’uscita dall’account.",
+      "resume": "Riprendi la configurazione",
+      "discard": "Cancella le risposte",
+      "discardConfirm": "Cancellare le risposte salvate in questa scheda e ricominciare?",
+      "noStorage": "Questa scheda non riesce a salvare le risposte. Evita di ricaricare la pagina.",
+      "steps": {
+        "identity": "Identità",
+        "invoicing": "Fatture",
+        "summary": "Riepilogo"
       }
     },
     "done": {
@@ -1194,7 +1210,8 @@
       "banner": "Stai facendo delle prove: le fatture non hanno valore fiscale e gli invii vanno a un SdI simulato (lo SdI è il Sistema di Interscambio dell’Agenzia delle Entrate, che consegna le fatture elettroniche). Niente arriva all’Agenzia delle Entrate né ai tuoi clienti.",
       "sandbox": "Azienda di prova con dati inventati: gli invii vanno a un SdI simulato e niente arriva mai all’Agenzia delle Entrate.",
       "tab": "(prova)"
-    }
+    },
+    "local": "Ambiente locale condiviso. Usa solo dati inventati. Riavviando il server API perdi le prove."
   },
   "customers": {
     "title": "Clienti",
@@ -1534,7 +1551,9 @@
         "other": "Il file ha {count} errori:"
       },
       "show": "Mostra il file XML",
-      "testFile": "È il file di prova: il numero è provvisorio e la prima causale dice che il documento non ha valore fiscale."
+      "testFile": "È il file di prova: il numero è provvisorio e la prima causale dice che il documento non ha valore fiscale.",
+      "checking": "Controllo in corso…",
+      "wait": "Stiamo generando e verificando l’XML. Il primo controllo può richiedere qualche secondo."
     },
     "finalize": {
       "title": "Finalizzare la fattura?",
@@ -1657,7 +1676,11 @@
     },
     "api": {
       "summary": "Vedi come API",
-      "lead": "La stessa richiesta con l’API di OpenFatture. Al posto di $OPENFATTURE_API_KEY metti una tua chiave di test: la chiave della sessione non viene mai mostrata."
+      "lead": "Il comando contiene i dati del modulo. In locale imposta OPENFATTURE_TOKEN su demo. Con una sessione serve un token di accesso valido. Tienilo privato.",
+      "copy": "Copia il comando",
+      "copied": "Comando copiato.",
+      "select": "Seleziona il comando e copialo manualmente.",
+      "guide": "Guida API"
     },
     "explainTest": {
       "submitting": "Prova: la fattura è in coda o in viaggio verso lo SdI simulato. Niente va all’Agenzia delle Entrate né al cliente.",

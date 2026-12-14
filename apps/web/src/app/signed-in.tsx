@@ -14,7 +14,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type React
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Building2, Check, FlaskConical, LoaderCircle, LogOut, Plus } from 'lucide-react';
-import { signOut } from '@/auth';
+import { isLocalPilot, signOut } from '@/auth';
 import { hasUnsaved, request, selectCompany, selectedCompany, selectedMode, selectMode } from '@/api';
 import { unwrap, v1, V1ProblemError, type Problem } from '@/api/v1-client';
 import type { components } from '@/api/v1-schema';
@@ -47,6 +47,7 @@ function Frame({ children, company, wide = false }: { children: ReactNode; compa
   return <div className="public-page signed-in">
     <a className="skip-link" href="#signed-in-content">{t('common.skipToContent')}</a>
     <header className="public-header"><Brand /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => { if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void signOut(); }}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
+    {isLocalPilot() && <p className="pilot-strip">{t('workspace.local')}</p>}
     {company && <>
       <section className="test-banner" aria-label={t('workspace.test.title')}><FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong> <span>{t(company.sandbox_only ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span></section>
       {flag('invoices.editor') && <nav className="workspace-nav" aria-label={t('workspace.nav')}>{links.map(link => {
@@ -78,7 +79,7 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   const me = useQuery({ queryKey: ['v1', 'me'], queryFn: () => unwrap(v1().GET('/v1/me')), enabled: ready });
   // The legacy store's companies (operator-provisioned before PR-30): such a user keeps the legacy workspace until
   // PR-57, whatever /v1 holds. Only a successful empty answer counts as "none": an outage never starts onboarding.
-  const legacy = useQuery({ queryKey: ['companies'], queryFn: () => request<unknown[]>('/api/companies'), enabled: ready });
+  const legacy = useQuery({ queryKey: ['companies'], queryFn: () => isLocalPilot() ? [] : request<unknown[]>('/api/companies'), enabled: ready });
   const companies = me.data?.memberships?.companies ?? [];
   const legacyUser = (legacy.data?.length ?? 0) > 0;
   const onboarding = location.pathname.startsWith('/onboarding');

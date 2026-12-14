@@ -39,6 +39,8 @@ export interface Draft {
   /** The user the answers belong to (`GET /v1/me` `user.subject`). */
   subject: string;
   f: PathFAnswers;
+  /** An explicit choice when the person owns more than one account. */
+  account?: string;
   d: { account_name: string; presets: Preset[]; created: Partial<Record<Preset, { id: string; account: string; display_name: string }>> };
   /** The `Idempotency-Key` of the company request and the body it was made for: a retry of the same body replays. */
   idempotency?: { key: string; body: string };
@@ -56,15 +58,24 @@ const emptyDraft = (subject: string, email?: string): Draft => ({ subject, f: em
 export function loadDraft(subject: string, email?: string): Draft {
   try {
     const stored = JSON.parse(sessionStorage.getItem(ONBOARDING_DRAFT_KEY) ?? 'null') as Draft | null;
-    if (stored && stored.subject === subject && stored.f && stored.d) {
+    if (stored && subject && stored.subject === subject && stored.f && stored.d) {
       const fresh = emptyDraft(subject, email);
-      return { ...stored, f: { ...fresh.f, ...stored.f }, d: { ...fresh.d, ...stored.d } };
+      const f = { ...fresh.f, ...stored.f };
+      // Ignore damaged drafts (including a stale option no longer available on the form).
+      if (!Object.values(f).every(value => typeof value === 'string') ||
+        !['', 'professional', 'business'].includes(f.activity_kind) ||
+        !['', 'gestione_separata', 'cassa', 'artigiani_commercianti', 'unknown'].includes(f.scheme) ||
+        !['charge_customer', 'absorb'].includes(f.stamp_duty_policy) ||
+        !['yes', 'no'].includes(f.inps_recharge) || !['', 'yes', 'no'].includes(f.health_professional) ||
+        !Array.isArray(stored.d.presets) || !stored.d.presets.every(id => PRESETS.includes(id)) ||
+        typeof stored.d.account_name !== 'string' || !stored.d.created) return fresh;
+      return { ...stored, f, d: { ...fresh.d, ...stored.d } };
     }
   } catch { /* unreadable or blocked: start again */ }
   return emptyDraft(subject, email);
 }
 export function saveDraft(draft: Draft) {
-  try { sessionStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft)); } catch { /* storage blocked: answers live until reload */ }
+  try { sessionStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft)); return true; } catch { return false; }
 }
 export function clearDraft() {
   try { sessionStorage.removeItem(ONBOARDING_DRAFT_KEY); } catch { /* nothing to remove */ }
@@ -77,6 +88,22 @@ export const healthCassa = (answers: PathFAnswers) => answers.scheme === 'cassa'
 export const rechargeApplies = (answers: PathFAnswers) => answers.scheme === 'gestione_separata' && answers.activity_kind === 'professional';
 /** A professional in a cassa charges its contributo integrativo on the invoice (`forfettario.cassa`, rate "da verificare"). */
 export const cassaRateApplies = (answers: PathFAnswers) => answers.scheme === 'cassa' && answers.activity_kind === 'professional' && answers.cassa !== '';
+/** A different profession or fund must not silently inherit a rate or a health declaration. */
+export function withAnswer(current: PathFAnswers, field: PathFField, value: string): PathFAnswers {
+  if (current[field] === value) return current;
+  const next = { ...current, [field]: value };
+  if (field === 'activity_kind' || field === 'scheme' || field === 'cassa') {
+    if (field !== 'cassa') next.cassa = '';
+    if (field === 'activity_kind') next.scheme = '';
+    next.cassa_rate = '';
+    next.health_professional = '';
+    next.inps_recharge = 'no';
+  }
+  return next;
+}
+
+/** Accept a pasted Italian VAT number with the EU country prefix. */
+export const italianVat = (value: string) => value.replace(/\s+/g, '').replace(/^IT(?=\d{11}$)/i, '');
 /** "4", "4,5" or "4.00" as the API's percentage ("4.00"); undefined when it is not a rate above zero. */
 export function cassaRate(value: string): string | undefined {
   const match = /^(\d{1,2})(?:[.,](\d{1,2}))?$/.exec(value.trim());
@@ -118,7 +145,7 @@ function textError(value: string, spec: TextFieldSpec): MessageKey | undefined {
 /** Screen 1's problems, by field: what the API would refuse, so the user fixes it here. */
 export function identityErrors(answers: PathFAnswers): Errors {
   const errors: Errors = {};
-  if (!validatePartitaIva(answers.vat_number).valid) errors.vat_number = answers.vat_number.trim() ? 'onboarding.f.errors.vatNumber' : 'onboarding.f.errors.required';
+  if (!validatePartitaIva(italianVat(answers.vat_number)).valid) errors.vat_number = answers.vat_number.trim() ? 'onboarding.f.errors.vatNumber' : 'onboarding.f.errors.required';
   const taxCode = validateCodiceFiscale(answers.tax_code);
   if (!taxCode.valid) errors.tax_code = answers.tax_code.trim() ? 'onboarding.f.errors.taxCode' : 'onboarding.f.errors.required';
   else if (taxCode.kind !== 'person') errors.tax_code = 'onboarding.f.errors.taxCodePerson';
@@ -172,10 +199,10 @@ export function pathFRequest(answers: PathFAnswers, account?: string): CompanyCr
   return {
     profile: {
       segment: 'forfettario', legal_form: 'individual', tax_regime: 'RF19', activity_kind: professional ? 'professional' : 'business',
-      identity: { vat_number: text(answers.vat_number), tax_code: text(answers.tax_code).toUpperCase(), name: { first_name: text(answers.first_name), last_name: text(answers.last_name) } },
+      identity: { vat_number: italianVat(answers.vat_number), tax_code: validateCodiceFiscale(answers.tax_code).normalized, name: { first_name: text(answers.first_name), last_name: text(answers.last_name) } },
       seat: { street: text(answers.street), ...(text(answers.street_number) ? { street_number: text(answers.street_number) } : {}), postal_code: text(answers.postal_code), city: text(answers.city), province: text(answers.province).toUpperCase() },
       contacts: { email: text(answers.email) },
-      bank_accounts: text(answers.iban) ? [{ iban: text(answers.iban), default: true }] : [],
+      bank_accounts: text(answers.iban) ? [{ iban: validateIban(answers.iban).normalized, default: true }] : [],
       social_security: answers.scheme === 'cassa' ? { scheme: 'cassa', cassa: answers.cassa as never } : { scheme: answers.scheme || 'unknown' },
       forfettario: {
         inps_recharge: { enabled: rechargeApplies(answers) && answers.inps_recharge === 'yes' }, stamp_duty_policy: answers.stamp_duty_policy,
@@ -209,3 +236,9 @@ export const POINTERS: Readonly<Record<string, PathFField>> = {
 /** The field a problem item's JSON pointer names, if it is one the user typed. */
 export const fieldOf = (pointer: string | undefined): PathFField | undefined => (pointer ? POINTERS[pointer] : undefined);
 export const screenOf = (field: PathFField): 'identity' | 'invoicing' => (IDENTITY_FIELDS as readonly string[]).includes(field) ? 'identity' : 'invoicing';
+
+/** The next useful screen, independent of the last URL (a bookmark can outlive the draft). */
+export function resumeAt(answers: PathFAnswers): 'identity' | 'invoicing' | 'summary' {
+  if (Object.keys(identityErrors(answers)).length) return 'identity';
+  return Object.keys(invoicingErrors(answers)).length ? 'invoicing' : 'summary';
+}
