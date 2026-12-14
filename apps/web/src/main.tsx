@@ -57,11 +57,12 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/fatture', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/fatture/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/clienti', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/profilo', component: () => null }),
   // Rendered by EntryShell around the router's outlet; registered so that they are not unknown routes.
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];
 const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
-declare module '@tanstack/react-router' { interface Register { router: typeof router } }
+declare module '@tanstack/react-router' { interface Register { router: typeof router } interface HistoryState { workspaceCompany?: string } }
 
 // The browser demo writes its copy (activity labels, channel descriptions, bulk-request details) when it answers, in
 // the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the

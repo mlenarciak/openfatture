@@ -60,7 +60,7 @@ function useSend(company: string, invoice: Invoice, expected?: string) {
         cache.setQueryData<Invoice>(key, current => (current ? { ...current, status: queued.status } : current));
         void cache.invalidateQueries({ queryKey: key, exact: true });
       }
-      void cache.invalidateQueries({ queryKey: keys.invoices(company), exact: true });
+      void cache.invalidateQueries({ queryKey: keys.lists(company) });
       // The view changes under the button: the page's title takes the focus.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.invoice-workspace h1')?.focus());
     } catch (error) {

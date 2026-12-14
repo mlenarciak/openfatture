@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
+import { accessible, inLanguage } from './support/language';
 
 const origin = 'http://localhost:' + (process.env.E2E_PILOT_PORT || Number(process.env.E2E_WEB_PORT || 5173) + 1);
 const apiPort = process.env.E2E_PILOT_API_PORT || String(Number(process.env.E2E_API_PORT || 3001) + 1);
@@ -25,12 +26,45 @@ test('the published Node example creates a test invoice visible in the offline l
     for (const box of await page.getByRole('checkbox').all()) await box.check();
     await page.getByRole('button', { name: 'Conferma e continua' }).click();
   }
-  await expect(page.locator('.company-heading')).toContainText('Mario');
+  await expect(page.locator('.company-heading')).toBeVisible();
   // A retry can create another company in this same in-memory server.
   if (await page.locator('#company-switcher').count()) await page.locator('#company-switcher').selectOption(result.company);
+  await expect(page.locator('.company-heading')).toContainText('Mario');
   await page.locator('.workspace-nav a[href="/fatture"]').click();
   await page.locator('a[href="/fatture/' + result.invoice + '"]').first().click();
   await expect(page.locator('.status-summary')).toContainText('Consegna simulata');
   await expect(page.locator('.document-totals')).toContainText('1.042,00');
+  // The invoice stays frozen while its company's test defaults change. Reject a concurrent edit without losing it.
+  await page.getByRole('link', { name: 'Profilo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Profilo fiscale di prova' })).toBeVisible();
+  await expect(page.getByText('24729231993')).toBeVisible();
+  await page.getByRole('button', { name: 'Modifica il profilo' }).click();
+  await page.getByRole('radio', { name: 'La pago io' }).check();
+  const headers = { Authorization: 'Bearer demo', 'OpenFatture-Company': result.company, 'OpenFatture-Mode': 'test', 'OpenFatture-Version': '2026-12-01' };
+  const other = await request.patch(origin + '/v1/company/profile', { headers, data: { seat: { street_number: '15' } } });
+  expect(other.status()).toBe(200);
+  const save = page.getByRole('button', { name: 'Salva le modifiche' });
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('Il profilo è cambiato');
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Ricarica il profilo' }).click();
+  await expect(page.getByText(/Via di Prova 15/)).toBeVisible();
+  await page.getByRole('button', { name: 'Modifica il profilo' }).click();
+  await page.getByRole('radio', { name: 'La pago io' }).check();
+  await page.locator('[name=inps_recharge][value=no]').check();
+  const saved = page.waitForRequest(r => r.method() === 'PATCH' && r.url().includes('/v1/company/profile'));
+  await save.click();
+  expect((await saved).postDataJSON()).toEqual({ forfettario: { stamp_duty_policy: 'absorb', inps_recharge: { enabled: false } } });
+  expect(await (await saved).headerValue('if-match')).toBe('"2"');
+  await expect(page.getByText('Profilo di prova aggiornato.')).toBeVisible();
+  const invoice = await request.get(origin + '/v1/invoices/' + result.invoice, { headers });
+  expect((await invoice.json()).totals.document_total).toBe('1042.00');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('heading', { name: 'Test fiscal profile' })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit profile' }).click();
+  await inLanguage(page, 'en', 'test profile');
+  await accessible(page, 'test profile');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

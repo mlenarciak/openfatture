@@ -3,7 +3,7 @@
  * `/fatture` (the list), `/fatture/nuova` and `/fatture/:id` (the editor for a draft, else the invoice with its
  * status timeline), `/clienti`. Every call goes through the `/v1` client, in test mode.
  */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, type Query } from '@tanstack/react-query';
 import { selectedMode } from '@/api';
@@ -12,9 +12,13 @@ import { unwrap, v1 } from '@/api/v1-client';
 import { errorMessage, getI18n, useI18n } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { CustomersPage } from './customers';
+import { ProfilePage } from './profile-page';
 import { Editor } from './editor';
 import { InvoiceDetail, StatusBadge, TestBadge } from './invoice-page';
-import { IN_FLIGHT, keys, type Invoice, type InvoiceListItem } from './model';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { TextField } from '@/components/form-fields';
+import { Pager, usePages } from './pagination';
+import { IN_FLIGHT, keys, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
 import { euro } from './money';
 
 /** A page's title: the page names the tab after it (WCAG 2.4.2), marked as a test in test mode; InvoiceRoutes moves focus to it on a new page. */
@@ -40,10 +44,10 @@ export function Pending() {
  * not from `/fatture/nuova` to the draft it just saved (the same editor), and not on the first load unless the link
  * that led here is gone.
  */
-export function InvoiceRoutes({ company, path }: { company: string; path: string }) {
+export function InvoiceRoutes({ company, path, profileWrite, writable }: { company: string; path: string; profileWrite: boolean; writable: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [area, id] = path.split('/').filter(Boolean);
-  const page = area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
+  const page = area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
   const shown = useRef<string>(undefined);
   const current = page === 'invoice' ? `invoice:${id}` : page;
   useEffect(() => {
@@ -54,7 +58,7 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
     root.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
-    {page === 'customers' ? <CustomersPage company={company} /> : page === 'invoice' ? <InvoiceRoute company={company} id={id === 'nuova' ? undefined : id!} /> : <InvoiceList company={company} />}
+    {page === 'profile' ? <ProfilePage company={company} writable={profileWrite} /> : page === 'customers' ? <CustomersPage company={company} writable={writable} /> : page === 'invoice' ? <InvoiceRoute company={company} writable={writable} id={id === 'nuova' ? undefined : id!} /> : <InvoiceList company={company} writable={writable} />}
   </div>;
 }
 
@@ -72,7 +76,13 @@ export function pollEvery(query: Query<Invoice, Error, Invoice, readonly unknown
 }
 
 /** One position for the editor of a new invoice and of the draft it becomes once saved, so the form is not reset. */
-function InvoiceRoute({ company, id }: { company: string; id?: string }) {
+function InvoiceRoute({ company, id, writable }: { company: string; id?: string; writable: boolean }) {
+  const { t } = useI18n();
+  if (!id && !writable) return <PageTitle text={t('invoices.readOnly')}>{t('invoices.readOnly')}</PageTitle>;
+  return <InvoiceScreen company={company} id={id} writable={writable} />;
+}
+
+function InvoiceScreen({ company, id, writable }: { company: string; id?: string; writable: boolean }) {
   const { t } = useI18n();
   // A draft being edited is not read again behind the form (a window focus or a reconnect): the editor holds it.
   const invoice = useQuery({
@@ -113,12 +123,24 @@ function InvoiceRoute({ company, id }: { company: string; id?: string }) {
   // A failed first read hides nothing; a failed (or paused, offline) re-read keeps the page and says so.
   if (invoice.error && !invoice.data) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Failure error={invoice.error} retry={() => void invoice.refetch()} /></div>;
   const refresh = invoice.fetchStatus === 'paused' ? t('invoices.explain.offline') : invoice.error ? t('invoices.explain.retrying') : undefined;
-  return <div ref={root}>{invoice.data && invoice.data.status !== 'draft' ? <InvoiceDetail company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} invoice={invoice.data} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
+  return <div ref={root}>{invoice.data && (!writable || invoice.data.status !== 'draft') ? <InvoiceDetail key={invoice.data.id} writable={writable} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} invoice={invoice.data} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 
-function InvoiceList({ company }: { company: string }) {
+function InvoiceList({ company, writable }: { company: string; writable: boolean }) {
   const { t, locale, date } = useI18n();
-  const list = useQuery({ queryKey: keys.invoices(company), queryFn: () => unwrap(v1().GET('/v1/invoices', { params: { query: { limit: 100 } } })) });
+  const [status, setStatus] = useState<Status | ''>('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const invalid = !!from && !!to && from > to;
+  const pages = usePages(JSON.stringify([company, status, from, to]));
+  const query = { limit: 25, cursor: pages.cursor, status: status || undefined, date_from: from || undefined, date_to: to || undefined };
+  const list = useQuery({
+    queryKey: [...keys.lists(company), query], enabled: !invalid,
+    queryFn: () => unwrap(v1().GET('/v1/invoices', { params: { query } })),
+    refetchOnMount: 'always',
+  });
+  const filtered = !!(status || from || to);
+  const next = list.data?.next_cursor;
   const title = t('invoices.list.title');
   // The status is inside the link, so the link's name says it; a voided invoice has no number and is not a draft.
   const row = (item: InvoiceListItem) => <li key={item.id}>
@@ -131,10 +153,26 @@ function InvoiceList({ company }: { company: string }) {
     </Link>
   </li>;
   return <div className="invoice-page">
-    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><Button asChild><Link to="/fatture/$id" params={{ id: 'nuova' }}><FilePlus2 data-icon="inline-start" aria-hidden="true" />{t('invoices.list.new')}</Link></Button></div>
+    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>{writable && <Button asChild><Link to="/fatture/$id" params={{ id: 'nuova' }}><FilePlus2 data-icon="inline-start" aria-hidden="true" />{t('invoices.list.new')}</Link></Button>}</div>
     <p className="onboarding-lead">{t('invoices.list.lead')}</p>
-    {list.isPending ? <Pending /> : list.error ? <Failure error={list.error} retry={() => void list.refetch()} />
-      : list.data.data.length ? <><ul className="invoice-list">{list.data.data.map(row)}</ul>{list.data.has_more && <p className="field-hint">{t('invoices.list.more')}</p>}</>
-        : <div className="next-step"><h2>{t('invoices.list.empty')}</h2><p>{t('invoices.list.emptyLead')}</p><p><TestBadge /></p></div>}
+    <div className="invoice-filters">
+      <div className="text-field">
+        <label htmlFor="invoice-status">{t('invoices.list.status')}</label>
+        <NativeSelect id="invoice-status" value={status} onChange={event => setStatus(event.target.value as Status | '')}>
+          <NativeSelectOption value="">{t('invoices.list.all')}</NativeSelectOption>
+          {STATUSES.map(value => <NativeSelectOption key={value} value={value}>{t(statusLabel(value, false))}</NativeSelectOption>)}
+        </NativeSelect>
+      </div>
+      <TextField type="date" label={t('invoices.list.from')} value={from} onChange={event => setFrom(event.target.value)} />
+      <TextField type="date" label={t('invoices.list.to')} value={to} onChange={event => setTo(event.target.value)} error={invalid ? t('invoices.list.invalidDates') : undefined} />
+      <Button variant="outline" disabled={!filtered && pages.index === 1} onClick={() => { setStatus(''); setFrom(''); setTo(''); pages.reset(); }}>{t('invoices.list.clear')}</Button>
+    </div>
+    <div ref={pages.top} tabIndex={-1} aria-busy={list.isFetching} className="list-results">
+      {!invalid && (list.isPending ? <Pending /> : list.error ? <Failure error={list.error} retry={() => void list.refetch()} />
+        : list.data.data.length ? <ul className="invoice-list">{list.data.data.map(row)}</ul>
+          : filtered || next || pages.index > 1 ? <p role="status">{t(next ? 'invoices.list.nonePage' : 'invoices.list.none')}</p>
+            : <div className="next-step"><h2>{t('invoices.list.empty')}</h2><p>{t('invoices.list.emptyLead')}</p><p><TestBadge /></p></div>)}
+      {!invalid && <Pager pages={pages} next={next} />}
+    </div>
   </div>;
 }

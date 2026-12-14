@@ -15,18 +15,20 @@ import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Building2, Check, FlaskConical, LoaderCircle, LogOut, Plus } from 'lucide-react';
 import { isLocalPilot, signOut } from '@/auth';
-import { hasUnsaved, request, selectCompany, selectedCompany, selectedMode, selectMode } from '@/api';
+import { hasUnsaved, request, selectCompany, selectedCompany, selectMode } from '@/api';
 import { unwrap, v1, V1ProblemError, type Problem } from '@/api/v1-client';
 import type { components } from '@/api/v1-schema';
 import { flag } from '@/flags';
 import { LEGAL_PATHS } from '@/features/legal/documents';
-import { errorMessage, getI18n, useI18n, type MessageKey } from '@/i18n';
+import { errorMessage, getI18n, useI18n } from '@/i18n';
 import { Brand, LegalLinks, ThemeToggle } from '@/public-entry';
 import { LocaleSwitch } from '@/components/locale-switch';
 import { CheckField, useFocusFirstError } from '@/components/form-fields';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select';
+import { euro } from '@/features/invoices/money';
+import { keys, statusLabel } from '@/features/invoices/model';
 import { Onboarding } from '@/features/onboarding/onboarding';
 
 export type Me = components['schemas']['Me'];
@@ -34,7 +36,7 @@ type ConsentStatus = components['schemas']['ConsentStatus'];
 
 // The invoice workspace (PR-40) loads on use: the editor, customers and the invoice page are one chunk.
 const InvoiceRoutes = lazy(() => import('@/features/invoices/routes').then(module => ({ default: module.InvoiceRoutes })));
-const WORKSPACE_PATH = /^\/(?:fatture|clienti)(?:\/|$)/;
+const WORKSPACE_PATH = /^\/(?:fatture|clienti|profilo)(?:\/|$)/;
 
 /**
  * The frame of the signed-in screens: brand, language, theme, sign-out, legal links. In a company's workspace
@@ -43,14 +45,14 @@ const WORKSPACE_PATH = /^\/(?:fatture|clienti)(?:\/|$)/;
 function Frame({ children, company, wide = false }: { children: ReactNode; company?: Membership; wide?: boolean }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
-  const links = [{ to: '/', key: 'home' }, { to: '/fatture', key: 'invoices' }, { to: '/clienti', key: 'customers' }] as const;
+  const links = [{ to: '/', key: 'home' }, { to: '/fatture', key: 'invoices' }, { to: '/clienti', key: 'customers' }, { to: '/profilo', key: 'profile' }] as const;
   return <div className="public-page signed-in">
     <a className="skip-link" href="#signed-in-content">{t('common.skipToContent')}</a>
-    <header className="public-header"><Brand /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => { if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void signOut(); }}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
+    <header className="public-header"><Brand workspace={!!company} /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => { if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void signOut(); }}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
     {isLocalPilot() && <p className="pilot-strip">{t('workspace.local')}</p>}
     {company && <>
       <section className="test-banner" aria-label={t('workspace.test.title')}><FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong> <span>{t(company.sandbox_only ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span></section>
-      {flag('invoices.editor') && <nav className="workspace-nav" aria-label={t('workspace.nav')}>{links.map(link => {
+      {flag('invoices.editor') && <nav className="workspace-nav" aria-label={t('workspace.nav')}>{wide && pathname !== '/' && <strong className="current-company">{company.display_name}</strong>}{links.map(link => {
         const current = link.to === '/' ? pathname === '/' : pathname.startsWith(link.to);
         return <Link key={link.key} to={link.to} aria-current={current ? 'page' : undefined}>{t(`workspace.${link.key}`)}</Link>;
       })}</nav>}
@@ -105,12 +107,22 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
  */
 function useCompany(me: Me) {
   const companies = me.memberships?.companies ?? [];
-  const [selected, setSelected] = useState(() => selectedCompany());
-  const company = companies.find(item => item.id === selected) ?? companies[0]!;
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const company = companies.find(item => item.id === (state.workspaceCompany ?? selectedCompany())) ?? companies[0]!;
+  // Remember the active membership on this history entry only. Reload and Back keep their own company's scope.
+  const setSelected = (id: string) => {
+    void navigate({ to: '.', replace: true, resetScroll: false, state: previous => ({ ...previous, workspaceCompany: id }) });
+  };
+  useEffect(() => {
+    if (companies.length > 1 && state.workspaceCompany !== company.id) setSelected(company.id);
+  }, [company.id, companies.length, state.workspaceCompany]);
   selectCompany(company.id);
   selectMode('test');
   return [company, setSelected] as const;
 }
+
+const writer = (company: Membership) => ['owner', 'admin', 'member', 'approver'].includes(company.role);
 
 /** Set when the workspace closes ("Inizio"): the home page then takes the focus, as a new page does. */
 let leftWorkspace = false;
@@ -118,7 +130,7 @@ function Workspace({ me, path }: { me: Me; path: string }) {
   const [company] = useCompany(me);
   useEffect(() => () => { leftWorkspace = true; }, []);
   return <Frame company={company} wide><Suspense fallback={<p role="status" className="signed-in-status"><LoaderCircle className="spin" aria-hidden="true" /> {getI18n().t('common.loadingWorkspaceEllipsis')}</p>}>
-    <InvoiceRoutes key={company.id} company={company.id} path={path} />
+    <InvoiceRoutes key={company.id} company={company.id} writable={writer(company)} profileWrite={['owner', 'admin', 'member'].includes(company.role)} path={path} />
   </Suspense></Frame>;
 }
 
@@ -189,29 +201,72 @@ function Switcher({ me, company, onSelect }: { me: Me; company: Membership; onSe
 }
 
 function Home({ me }: { me: Me }) {
-  const { t } = useI18n();
+  const { t, date, locale } = useI18n();
   const [company, setSelected] = useCompany(me);
   const editor = flag('invoices.editor');
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (leftWorkspace) heading.current?.focus(); leftWorkspace = false; }, []);
-  // The first invoice is done once the company has any (test) invoice.
-  const any = useQuery({ queryKey: ['v1', company.id, selectedMode() ?? 'test', 'invoices', { limit: 1 }], queryFn: () => unwrap(v1().GET('/v1/invoices', { params: { query: { limit: 1 } } })), enabled: editor, refetchOnMount: 'always' });
-  const invoiced = (any.data?.data.length ?? 0) > 0;
-  const steps: { key: 'profile' | 'invoice'; done: boolean; action?: ReactNode }[] = [
-    { key: 'profile', done: true },
-    { key: 'invoice', done: invoiced, action: !editor ? <Badge variant="outline">{t('onboarding.fork.soon')}</Badge> : invoiced
-      ? <Button asChild variant="outline"><Link to="/fatture">{t('home.steps.invoice.list')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Link></Button>
-      : <Button asChild><Link to="/fatture/$id" params={{ id: 'nuova' }}>{t('onboarding.done.firstInvoice')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Link></Button> },
-  ];
-  const stepText = (key: 'profile' | 'invoice', part: 'title' | 'body' | 'bodySoon' | 'bodyDone'): MessageKey => `home.steps.${key}.${part}` as MessageKey;
-  return <Frame company={company}><div className="company-home">
-    <Switcher me={me} company={company} onSelect={id => setSelected(id)} />
-    <div className="company-heading"><span className="workspace-icon"><Building2 size={20} aria-hidden="true" /></span><div><h1 ref={heading} tabIndex={-1}>{company.display_name}</h1><p><Badge variant="secondary">{company.sandbox_only ? t('home.sandbox') : t('home.testMode')}</Badge></p></div></div>
-    <p className="onboarding-lead">{company.sandbox_only ? t('home.sandboxLead') : t('home.testLead')}</p>
-    <section aria-labelledby="checklist-title" className="checklist">
-      <h2 id="checklist-title">{t('home.checklist')}</h2>
-      <ol>{steps.map(step => <li key={step.key} data-done={step.done || undefined}>{step.done ? <Check size={18} aria-hidden="true" /> : <span className="step-dot" aria-hidden="true" />}<div><strong>{t(stepText(step.key, 'title'))}</strong>{step.done && <span className="sr-only"> {t('home.done')}</span>}<p>{t(stepText(step.key, step.key === 'invoice' && !editor ? 'bodySoon' : step.key === 'invoice' && invoiced ? 'bodyDone' : 'body'))}</p>{step.action}</div></li>)}</ol>
-    </section>
-    <p><a href="/onboarding/start" className="add-company"><Plus size={16} aria-hidden="true" />{t('home.add')}</a></p>
+  const recent = useQuery({
+    queryKey: [...keys.lists(company.id), 'recent'], queryFn: () => unwrap(v1().GET('/v1/invoices', { params: { query: { limit: 3 } } })),
+    enabled: editor, refetchOnMount: 'always',
+  });
+  const summary = useQuery({
+    queryKey: [...keys.lists(company.id), 'summary'], queryFn: () => unwrap(v1().GET('/v1/invoices/summary')),
+    enabled: editor, refetchOnMount: 'always',
+  });
+  const year = summary.data;
+  const drafts = year?.by_status.find(item => item.status === 'draft')?.count ?? 0;
+  const attention = year?.by_status.filter(item => item.status === 'rejected' || item.status === 'transmission_failed').reduce((count, item) => count + item.count, 0) ?? 0;
+  const first = recent.isSuccess && !recent.data.data.length && !recent.data.has_more;
+  return <Frame company={company} wide><div className="company-home">
+    <Switcher me={me} company={company} onSelect={setSelected} />
+    <div className="page-heading">
+      <div className="company-heading">
+        <span className="workspace-icon"><Building2 size={22} aria-hidden="true" /></span>
+        <div><h1 ref={heading} tabIndex={-1}>{company.display_name}</h1><p><Badge variant="secondary">{company.sandbox_only ? t('home.sandbox') : t('home.testMode')}</Badge></p></div>
+      </div>
+      {editor && writer(company) && <Button asChild><Link to="/fatture/$id" params={{ id: 'nuova' }}><Plus data-icon="inline-start" aria-hidden="true" />{t(first ? 'onboarding.done.firstInvoice' : 'invoices.list.new')}</Link></Button>}
+    </div>
+    {!editor || first ? <p className="onboarding-lead">{t(company.sandbox_only ? 'home.sandboxLead' : 'home.testLead')}</p> : null}
+    {editor && <>
+      {(recent.error || summary.error) && <div role="alert" className="form-failure"><p>{t('common.loadFailed')}</p>
+        <Button size="sm" variant="outline" onClick={() => { void recent.refetch(); void summary.refetch(); }}>{t('common.retry')}</Button>
+      </div>}
+      {year && <section className="year-summary" aria-labelledby="year-title">
+        <h2 id="year-title">{t('home.year', { year: String(year.year) })}</h2>
+        {!year.complete && <p role="status" className="field-warning">{t('home.partial')}</p>}
+        <dl>
+          <div><dt>{t('home.amount')}</dt><dd className="money">{euro(year.document_total, locale)}</dd></div>
+          <div><dt>{t('home.numbered')}</dt><dd>{year.count}</dd></div>
+          <div><dt>{t('home.drafts')}</dt><dd>{drafts}</dd></div>
+          <div><dt>{t('home.attention')}</dt><dd>{attention}</dd></div>
+        </dl>
+        <p className="field-hint">{t('home.basis')}</p>
+      </section>}
+      {recent.isPending ? <p role="status">{t('invoices.loading')}</p> : first ? <section aria-labelledby="checklist-title" className="checklist">
+        <h2 id="checklist-title">{t('home.checklist')}</h2>
+        <ol>
+          <li><Check size={18} aria-hidden="true" /><div><strong><Link to="/profilo">{t('home.steps.profile.title')}</Link></strong>
+            <p>{t('home.steps.profile.body')}</p></div></li>
+          <li><span className="step-dot" aria-hidden="true" /><div><strong><Link to="/clienti">{t('home.customer')}</Link></strong>
+            <p>{t('home.customerHint')}</p></div></li>
+          <li><span className="step-dot" aria-hidden="true" /><div><strong>{t('home.steps.invoice.title')}</strong>
+            <p>{t('home.steps.invoice.body')}</p></div></li>
+        </ol>
+      </section> : !!recent.data?.data.length && <section className="recent-invoices" aria-labelledby="recent-title">
+        <div className="page-heading"><h2 id="recent-title">{t('home.recent')}</h2><Link to="/fatture">{t('home.steps.invoice.list')}<ArrowRight size={15} aria-hidden="true" /></Link></div>
+        <ul className="invoice-list">{recent.data.data.map(item => <li key={item.id}>
+          <Link className="invoice-row" to="/fatture/$id" params={{ id: item.id }}>
+            <strong>{item.customer_name}</strong><span>{item.number ? t('invoices.number', { number: item.number }) : t(statusLabel(item.status, false))}</span>
+            <span>{date(item.date, 'long')}</span><span className="money">{euro(item.totals.document_total, locale)}</span>
+            {item.number && <Badge variant="secondary">{t(statusLabel(item.status, false))}</Badge>}
+          </Link>
+        </li>)}</ul>
+      </section>}
+    </>}
+    <div className="home-links">
+      <Link to="/onboarding/$step" params={{ step: 'start' }} className="add-company"><Plus size={16} aria-hidden="true" />{t('home.add')}</Link>
+      <a href={`/docs/${locale}/guides/forfettario/`}>{t('public.workflow.guide')} <ArrowRight size={15} aria-hidden="true" /></a>
+    </div>
   </div></Frame>;
 }

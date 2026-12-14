@@ -23,6 +23,7 @@ type CreateRequest = components['schemas']['InvoiceCreateRequest'];
 const scope = (company: string) => ['v1', company, selectedMode() ?? 'test'] as const;
 export const keys = {
   invoices: (company: string) => [...scope(company), 'invoices'] as const,
+  lists: (company: string) => [...scope(company), 'invoices', 'lists'] as const,
   invoice: (company: string, id: string) => [...scope(company), 'invoices', id] as const,
   transmissions: (company: string, id: string) => [...scope(company), 'invoices', id, 'transmissions'] as const,
   customers: (company: string) => [...scope(company), 'customers'] as const,
@@ -38,9 +39,9 @@ export const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 export const IN_FLIGHT: readonly Status[] = ['submitting', 'submitted'];
 /** Statuses after a send (§3.8): the invoice page shows the timeline. */
 export const SENT: readonly Status[] = ['submitting', 'submitted', 'delivered', 'not_delivered', 'rejected', 'transmission_failed'];
-const KNOWN: readonly string[] = ['draft', 'finalized', 'voided', ...SENT];
+export const STATUSES: readonly Status[] = ['draft', 'finalized', 'voided', ...SENT];
 /** A status's message key; a status this build does not know yet (the API may add some) reads as "unknown". */
-export const statusKey = (status: string, group: 'status' | 'explain' = 'status') => (KNOWN.includes(status) ? `invoices.${group}.${status}` : `invoices.${group}.unknown`) as MessageKey;
+export const statusKey = (status: string, group: 'status' | 'explain' = 'status') => ((STATUSES as readonly string[]).includes(status) ? `invoices.${group}.${status}` : `invoices.${group}.unknown`) as MessageKey;
 /**
  * A status's label: in test mode a sent invoice's is the simulator's ("Consegna simulata"), with no claim of fiscal
  * issuance; an RC for a customer abroad is an acceptance (SdI delivers nothing under XXXXXXX).

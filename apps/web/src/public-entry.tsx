@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, ArrowUpRight, Building2, Check, Code2, FileCheck2, FileText, Layers3, LoaderCircle, LockKeyhole, Moon, Play, ShieldCheck, Sun, UsersRound } from 'lucide-react';
 import { exampleInvoice, fees } from './features/invoices/example';
@@ -35,7 +36,12 @@ export function ThemeToggle() {
   }
   return <Button variant="ghost" size="icon" aria-label={theme === 'dark' ? t('theme.light') : t('theme.dark')} onClick={toggle}>{theme === 'dark' ? <Sun data-icon="inline-start" /> : <Moon data-icon="inline-start" />}</Button>;
 }
-export function Brand() { const { t } = useI18n(); return <a className="wordmark" href="/" aria-label={t('brand.home')}><span className="brand-mark"><Layers3 size={21} /></span><span>openfatture<span className="wordmark-dot">.</span></span></a>; }
+export function Brand({ workspace = false }: { workspace?: boolean }) {
+  const { t } = useI18n();
+  const content = <><span className="brand-mark"><Layers3 size={21} aria-hidden="true" /></span><span>openfatture<span className="wordmark-dot">.</span></span></>;
+  return workspace ? <Link className="wordmark" to="/" aria-label={t('brand.home')}>{content}</Link>
+    : <a className="wordmark" href="/" aria-label={t('brand.home')}>{content}</a>;
+}
 
 /** The company guide on the docs site, in the page's language. */
 function useGuideUrl() { const { locale } = useI18n(); return `/docs/${locale}/guides/guida-rapida-aziende/`; }

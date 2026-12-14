@@ -887,7 +887,6 @@
     "testLead": "You’re in test mode. Prepare an invoice, check the XML and try a simulated send. Live sending is currently unavailable.",
     "sandboxLead": "A test company with invented data: it can never become real or send real invoices.",
     "checklist": "Getting started",
-    "done": "(done)",
     "steps": {
       "profile": {
         "title": "Tax profile",
@@ -895,13 +894,21 @@
       },
       "invoice": {
         "title": "First invoice, in test mode",
-        "body": "You prepare an invoice, see its preview and the file for the Revenue Agency, finalize it and send it to a simulated SdI: nothing really goes out.",
-        "bodySoon": "You prepare an invoice and see its preview and the file for the Revenue Agency, without sending it for real. The invoice editor arrives with the next update.",
-        "list": "Go to invoices",
-        "bodyDone": "You already have a test invoice: you find them all under Invoices."
+        "body": "Review the preview and XML, confirm the total and pick the outcome to simulate.",
+        "list": "Go to invoices"
       }
     },
-    "add": "Add another business"
+    "add": "Add another business",
+    "year": "Test overview · {year}",
+    "partial": "Partial overview. Only the most recent documents are included.",
+    "amount": "Total of numbered documents",
+    "numbered": "Numbered",
+    "drafts": "Drafts",
+    "attention": "Rejections and failed sends",
+    "basis": "Includes numbered documents even after rejection or a failed send. Drafts and voided documents are excluded. This figure does not measure payments received.",
+    "customer": "Customer details",
+    "customerHint": "Save a customer now or add one while preparing your invoice.",
+    "recent": "Recent invoices"
   },
   "onboarding": {
     "back": "Back",
@@ -999,7 +1006,7 @@
       },
       "invoicing": {
         "title": "How you invoice",
-        "lead": "The settings that decide what appears on your invoices. Where there is a recommended choice and you are unsure, keep it: you can change it later.",
+        "lead": "These choices set the calculations for test invoices. Confirm the right options for your business with your accountant.",
         "scheme": {
           "legend": "Where do you pay your pension contributions?",
           "gestione_separata": "INPS separate fund (Gestione separata)",
@@ -1036,7 +1043,7 @@
           "yesHint": "For example doctor, psychologist, nurse, biologist, pharmacist, veterinarian.",
           "no": "No",
           "noHint": "My work does not involve healthcare services.",
-          "why": "Invoices for healthcare services to private individuals cannot be sent through the Exchange System (SdI), the Revenue Agency’s system that delivers electronic invoices (Legislative Decree 81/2025, art. 2). If you answer yes, invoices to private individuals are not sent: OpenFatture prepares them as PDF and, when needed, reminds you of the paper stamp duty. Which services the ban covers is not always clear: it is a point to check with your accountant."
+          "why": "If you answer yes, OpenFatture blocks XML generation and simulated delivery for Italian private customers. It does not issue healthcare documents or report to the Sistema Tessera Sanitaria. Check your obligations with your accountant."
         },
         "recharge": {
           "legend": "Do you want to charge the 4% INPS surcharge?",
@@ -1048,9 +1055,9 @@
         },
         "stamp": {
           "legend": "Who pays the €2 stamp duty?",
-          "hint": "Invoices without VAT above €77.47 need a €2 stamp duty: OpenFatture adds it on its own when needed. The tax is then paid to the Revenue Agency every quarter, with deferrals when the amount is small.",
-          "charge_customer": "I charge it to the customer (recommended)",
-          "charge_customerHint": "The invoice shows a €2 line paid by the customer: this is the most common choice.",
+          "hint": "When stamp duty applies, the software shows it in the XML. Choose whether to add the amount to the customer’s total.",
+          "charge_customer": "Charge the customer",
+          "charge_customerHint": "When applicable, a €2 line appears on the invoice.",
           "absorb": "I pay it myself",
           "absorbHint": "The invoice total does not change: the €2 is on you.",
           "why": "The law does not say who must bear the cost of the stamp duty (Presidential Decree 642/1972): you and the customer decide. If you charge it, the stamp duty line is marked as not subject to VAT (Natura N2.2). It is the most common choice, but some accountants prefer N1, meaning excluded from VAT: it is a point to check. If you pay it yourself, by default the €2 is not part of the invoice total."
@@ -1215,11 +1222,15 @@
     "test": {
       "title": "Test mode",
       "badge": "Test",
-      "banner": "You are testing: invoices have no tax value and sends go to a simulated SdI (SdI is the Revenue Agency’s Exchange System, which delivers e-invoices). Nothing reaches the Revenue Agency or your customers.",
-      "sandbox": "A test company with made-up data: sends go to a simulated SdI and nothing ever reaches the Italian Revenue Agency.",
+      "banner": "Test invoices have no fiscal effect. Nothing reaches the Italian Revenue Agency or your customers.",
+      "sandbox": "This sandbox uses synthetic data. Only the simulator receives invoices.",
       "tab": "(test)"
     },
-    "local": "Shared local workspace. Use fictional data only. Restarting the API server clears your test data."
+    "local": "Shared local test. Use invented data only. VIES is off and data disappears when the API server restarts.",
+    "profile": "Profile",
+    "page": "Page {number}",
+    "prev": "Previous",
+    "next": "Next"
   },
   "customers": {
     "title": "Customers",
@@ -1274,7 +1285,7 @@
       "taxCodeEntity": "11 digits, as on the tax code certificate.",
       "country": "Two letters: FR for France, DE for Germany.",
       "recipientCode": "7 characters: ask the customer, it is usually on their letterhead.",
-      "email": "Optional: we use it to send the customer the courtesy copy, a PDF with no tax value (the real invoice is the XML file)."
+      "email": "Optional. Save an address for a courtesy copy. Test mode sends no email."
     },
     "short": {
       "vat": "VAT no.",
@@ -1312,8 +1323,7 @@
       "valid": "VIES: active VAT number, {name}",
       "noName": "name not disclosed",
       "unavailable": "VIES did not answer: enter the details by hand."
-    },
-    "more": "We show the first 50 customers: search by name to find the others."
+    }
   },
   "invoices": {
     "loading": "Loading…",
@@ -1336,7 +1346,7 @@
       "deliveredForeign": "Accepted (customer abroad)"
     },
     "explain": {
-      "draft": "You can still edit it: it has no number.",
+      "draft": "This draft has no number yet.",
       "finalized": "It has its number. It must now be sent to SdI: until you send it you can reopen it, but the number cannot be released once you issue later ones.",
       "voided": "Its number was released: the invoice does not exist for tax purposes.",
       "submitting": "The invoice is queued or on its way to the Exchange System (SdI) of the Revenue Agency.",
@@ -1351,16 +1361,24 @@
       "unknown": "OpenFatture has a new status for this invoice: reload the page to see it.",
       "deliveredForeign": "SdI accepted it with the XXXXXXX code for customers abroad: the invoice is issued, but the foreign customer does not receive it through SdI. Send it to them yourself, for example as a PDF.",
       "offline": "You are offline: the page updates again when you are back online.",
-      "retrying": "We could not update the page: trying again shortly."
+      "retrying": "We could not update the page: trying again shortly.",
+      "held": "This reopened draft keeps the invoice number."
     },
     "list": {
       "title": "Invoices",
       "lead": "Your invoices, newest first. A draft takes its number when you finalize it; a reopened invoice keeps its own.",
       "new": "New invoice",
       "draft": "Draft",
-      "more": "The 100 most recent invoices are shown.",
       "empty": "No invoices yet",
-      "emptyLead": "Create the first one: in test mode you can try everything, from the preview to the simulated send, with no tax effect."
+      "emptyLead": "Create the first one: in test mode you can try everything, from the preview to the simulated send, with no tax effect.",
+      "status": "Status",
+      "from": "From",
+      "to": "To",
+      "all": "All statuses",
+      "invalidDates": "The end date is before the start date.",
+      "clear": "Reset filters",
+      "nonePage": "No matches on this page. Try the next page.",
+      "none": "No invoices match these filters."
     },
     "editor": {
       "titleNew": "New invoice",
@@ -1382,7 +1400,7 @@
         "rf01": "Standard scheme: VAT on the invoice",
         "why": "What do they mean?",
         "explain": {
-          "rf19": "Flat-rate scheme (regime forfettario): the simplified scheme for VAT numbers with revenue up to €85,000: you pay one substitute tax instead of income tax and IRAP (the regional business tax), and the invoice carries no VAT.",
+          "rf19": "Your profile uses the RF19 flat-rate scheme. OpenFatture does not check whether you qualify.",
           "noVat": "No VAT: in the flat-rate scheme you charge no VAT; the invoice carries the legal wording that says why, and OpenFatture writes it for you.",
           "stamp": "Automatic stamp duty: above €77.47 an invoice without VAT pays €2 stamp duty; OpenFatture records it in the file and charges it to the customer with a reimbursement line.",
           "inps": "4% INPS surcharge: if you are enrolled in the INPS separate fund (Gestione separata), you may charge the customer 4% of your fee as a contribution; you chose it in your profile.",
@@ -1406,10 +1424,6 @@
         "pastedTaxCode": "This is a person’s tax code: create a private customer.",
         "edit": "Edit the customer",
         "pastedEntity": "This looks like the tax code of an entity without a VAT number (it starts with 8 or 9, like a condominium or an association): create the customer as an entity.",
-        "foundMore": {
-          "one": "The first customer found: type more to narrow it down.",
-          "other": "The first {count} customers found: type more to narrow it down."
-        },
         "saveFirst": "Save the new customer first (or cancel): the invoice needs it."
       },
       "lines": "What you invoice",
@@ -1467,14 +1481,15 @@
           "empty": "Write the quantity."
         }
       },
-      "leave": "This invoice has unsaved changes: leave anyway? The changes will be lost.",
+      "leave": "Leave and lose your unsaved changes?",
       "toFix": "To correct: the SdI error",
       "changedElsewhere": "This draft was changed elsewhere (another tab, a colleague or the API) after you opened it. Load it again before saving: your unsaved changes here will be lost.",
       "reload": "Load the updated version",
       "titleReopened": "Invoice no. {number}, being edited",
       "toFixTest": "To correct: the simulated error",
       "apiSettings": "This draft has settings written through the API (document type, series or overrides): the preview and finalize use them as they are; change them through the API.",
-      "dateHeldFailed": "The file had not reached SdI: the invoice keeps its number and date."
+      "dateHeldFailed": "The file had not reached SdI: the invoice keeps its number and date.",
+      "stale": "The profile, customer or rules changed since you saved. Check the updated preview and save the draft again."
     },
     "preview": {
       "title": "Preview",
@@ -1708,6 +1723,21 @@
       "not_delivered": "Simulated non-delivery",
       "rejected": "Simulated rejection",
       "transmission_failed": "Simulated send failed"
-    }
+    },
+    "readOnly": "Your role allows you to view invoices only."
+  },
+  "profile": {
+    "title": "Test fiscal profile",
+    "lead": "Changes apply only in test mode. Reopen drafts and review their new totals before finalizing. Finalized invoices stay unchanged.",
+    "edit": "Edit profile",
+    "save": "Save changes",
+    "saved": "Test profile updated.",
+    "fixed": "Your identity and initial numbering stay fixed. Check your tax settings with your accountant.",
+    "conflict": "Someone changed this profile in another session. Reload it and reapply your changes.",
+    "reload": "Reload profile",
+    "leave": "Discard your unsaved changes?",
+    "bankLocked": "Use the profile API to manage multiple accounts or bank account details.",
+    "readOnly": "Your role allows you to view this profile only.",
+    "unsupported": "This page is available for RF19 test profiles."
   }
 }

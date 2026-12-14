@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { ApiSnippet } from './api-snippet';
 import { downloadable, ifMatch, IN_FLIGHT, keys, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
 import { DocumentView } from './preview';
-import { PageTitle } from './routes';
+import { Failure, PageTitle } from './routes';
 import { SendPanel, type Outcome } from './send';
 
 /** The test-mode badge, in the banner's colours and with its flask: next to every status and title in test mode. */
@@ -44,6 +44,7 @@ type Step = { key: StepKey; state: 'done' | 'current' | 'failed' | 'todo'; title
 /** The phases of an invoice from finalize to SdI's answer, from the status of its best attempt (§3.8). */
 export function timelineOf(invoice: Invoice): Step[] {
   const { status } = invoice;
+  if (status === 'draft' || status === 'voided') return [];
   // In test mode every answer is the simulator's, and the titles say so.
   const said = (key: 'in_flight' | 'submitted' | 'delivered' | 'deliveredForeign' | 'not_delivered' | 'rejected' | 'transmission_failed'): MessageKey => (invoice.livemode ? `invoices.timeline.${key}` : `invoices.timeline.test.${key}`);
   // A rejected invoice corrected and finalized again keeps its earlier attempts: it waits to be sent again.
@@ -127,20 +128,23 @@ function XmlDownload({ invoice }: { invoice: Invoice }) {
 }
 
 /** `refresh`: a failed or paused re-read of an invoice in transmission, said without hiding the page. */
-export function InvoiceDetail({ company, invoice, refresh }: { company: string; invoice: Invoice; refresh?: string }) {
+export function InvoiceDetail({ company, invoice, refresh, writable }: { company: string; invoice: Invoice; refresh?: string; writable: boolean }) {
   const i18n = useI18n();
   const { t } = i18n;
   const cache = useQueryClient();
   const sent = SENT.includes(invoice.status);
   const attempts = useQuery({
     queryKey: [...keys.transmissions(company, invoice.id), invoice.version], enabled: sent,
-    queryFn: () => unwrap(v1().GET('/v1/invoices/{id}/transmissions', { params: { path: { id: invoice.id } } })), placeholderData: previous => previous,
+    queryFn: () => unwrap(v1().GET('/v1/invoices/{id}/transmissions', { params: { path: { id: invoice.id } } })), placeholderData: (previous, query) => query?.queryKey[4] === invoice.id ? previous : undefined,
   });
   const [reopening, setReopening] = useState(false);
   const [failure, setFailure] = useState('');
   async function reopen() {
     setReopening(true); setFailure('');
-    try { cache.setQueryData(keys.invoice(company, invoice.id), await unwrap(v1().POST('/v1/invoices/{id}/reopen', { params: { path: { id: invoice.id }, header: ifMatch(invoice.version) } }))); }
+    try {
+      cache.setQueryData(keys.invoice(company, invoice.id), await unwrap(v1().POST('/v1/invoices/{id}/reopen', { params: { path: { id: invoice.id }, header: ifMatch(invoice.version) } })));
+      void cache.invalidateQueries({ queryKey: keys.lists(company) });
+    }
     catch (error) { setFailure(errorMessage(error, i18n)); setReopening(false); }
   }
   const title = invoice.number ? t('invoices.number', { number: invoice.number }) : t('invoices.page.untitled');
@@ -149,19 +153,21 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
   const explainKey = (!invoice.livemode && (sent || invoice.status === 'finalized') ? `invoices.explainTest.${explain}` : invoice.status === 'delivered' ? `invoices.explain.${explain}` : statusKey(invoice.status, 'explain')) as MessageKey;
   // While an operator checks the send, the API refuses every action: none is offered.
   const alarm = invoice.sdi?.operator_alarm === true;
-  const fixable = !alarm && (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
+  const fixable = writable && !alarm && (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
   return <div className="invoice-page">
     <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><StatusBadge status={invoice.status} livemode={invoice.livemode} abroad={abroad(invoice)} /></div>
-    <p role="status" className="status-summary"><strong>{t(statusLabel(invoice.status, invoice.livemode, abroad(invoice)))}.</strong> {t(explainKey)}{IN_FLIGHT.includes(invoice.status) && <> {refresh ?? t('invoices.explain.polling')}</>}</p>
+    <p role="status" className="status-summary"><strong>{t(statusLabel(invoice.status, invoice.livemode, abroad(invoice)))}.</strong> {t(invoice.status === 'draft' && invoice.number ? 'invoices.explain.held' : explainKey)}{IN_FLIGHT.includes(invoice.status) && <> {refresh ?? t('invoices.explain.polling')}</>}</p>
     {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
-    {invoice.status !== 'voided' && <Timeline invoice={invoice} />}
-    {!alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') ? <SendPanel company={company} invoice={invoice} /> : null}
+    {!writable && <p className="field-hint">{t('invoices.readOnly')}</p>}
+    {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
+    {writable && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') ? <SendPanel company={company} invoice={invoice} /> : null}
     {fixable && <section className="next-step" aria-labelledby="fix-title">
       <h2 id="fix-title">{t(invoice.status === 'rejected' ? 'invoices.fix.title' : 'invoices.reopen.title')}</h2>
       <p>{t(invoice.status === 'rejected' ? (invoice.livemode ? 'invoices.fix.lead' : 'invoices.fix.leadTest') : invoice.status === 'transmission_failed' ? 'invoices.reopen.leadFailed' : 'invoices.reopen.lead')}</p>
       <div><Button variant={invoice.status === 'rejected' ? 'default' : 'outline'} onClick={() => void reopen()} disabled={reopening}>{reopening ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <PencilLine data-icon="inline-start" aria-hidden="true" />}{t(invoice.status === 'rejected' ? 'invoices.fix.button' : 'invoices.reopen.button')}</Button></div>
       {failure && <p className="form-failure" role="alert">{failure}</p>}
     </section>}
+    {sent && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
     {sent && attempts.data && attempts.data.data.length > 0 && <Attempts attempts={attempts.data.data} livemode={invoice.livemode} />}
     {invoice.artifacts.canonical && <XmlDownload invoice={invoice} />}
     <section aria-labelledby="document-title"><h2 id="document-title">{t('invoices.document.title')}</h2><DocumentView document={invoice} /></section>

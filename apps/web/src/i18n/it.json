@@ -887,7 +887,6 @@
     "testLead": "Sei in modalità test. Prepara una fattura, controlla il file XML e prova l’invio simulato. L’invio reale non è ancora disponibile.",
     "sandboxLead": "Un’azienda di prova con dati inventati: non può mai diventare reale né inviare fatture vere.",
     "checklist": "Per iniziare",
-    "done": "(completato)",
     "steps": {
       "profile": {
         "title": "Profilo fiscale",
@@ -895,13 +894,21 @@
       },
       "invoice": {
         "title": "Prima fattura, in modalità test",
-        "body": "Prepari una fattura, ne vedi l’anteprima e il file per l’Agenzia delle Entrate, la finalizzi e la invii a un SdI simulato: niente arriva davvero.",
-        "bodySoon": "Prepari una fattura, ne vedi l’anteprima e il file per l’Agenzia delle Entrate, senza inviarla davvero. L’editor delle fatture arriva con il prossimo aggiornamento.",
-        "list": "Vai alle fatture",
-        "bodyDone": "Hai già una fattura di prova: le trovi tutte in Fatture."
+        "body": "Controlla l’anteprima e l’XML, conferma il totale e scegli l’esito da simulare.",
+        "list": "Vai alle fatture"
       }
     },
-    "add": "Aggiungi un’altra attività"
+    "add": "Aggiungi un’altra attività",
+    "year": "Riepilogo di prova · {year}",
+    "partial": "Riepilogo parziale. Sono inclusi solo i documenti più recenti.",
+    "amount": "Totale documenti numerati",
+    "numbered": "Numerati",
+    "drafts": "Bozze",
+    "attention": "Scarti ed errori di invio",
+    "basis": "Il totale comprende anche i documenti numerati con invio fallito o rifiutato. Le bozze e gli annullati sono esclusi. Non indica gli incassi.",
+    "customer": "Dati del cliente",
+    "customerHint": "Salva il cliente qui o aggiungilo mentre prepari la fattura.",
+    "recent": "Ultime fatture"
   },
   "onboarding": {
     "back": "Indietro",
@@ -999,7 +1006,7 @@
       },
       "invoicing": {
         "title": "Come fatturi",
-        "lead": "Le impostazioni che decidono cosa compare nelle tue fatture. Dove c’è una scelta consigliata, se hai dubbi tienila: potrai cambiarla dopo.",
+        "lead": "Queste scelte determinano i calcoli sulle fatture di prova. Conferma con il commercialista quali opzioni usare per la tua attività.",
         "scheme": {
           "legend": "Dove versi i contributi previdenziali?",
           "gestione_separata": "Gestione separata INPS",
@@ -1036,7 +1043,7 @@
           "yesHint": "Per esempio medico, psicologo, infermiere, biologo, farmacista, veterinario.",
           "no": "No",
           "noHint": "La mia attività non riguarda prestazioni sanitarie.",
-          "why": "Le fatture per prestazioni sanitarie a persone private non si possono inviare al Sistema di Interscambio, il sistema dell’Agenzia delle Entrate che recapita le fatture elettroniche (d.lgs. 81/2025, art. 2). Se rispondi sì, le fatture a persone private non vengono inviate: OpenFatture le prepara in PDF e, quando serve, ti ricorda la marca da bollo cartacea. Quali prestazioni rientrino nel divieto non è sempre chiaro: è un punto da verificare con il tuo commercialista."
+          "why": "Se rispondi sì, OpenFatture blocca il file XML e l’invio simulato per i clienti privati italiani. La gestione dei documenti sanitari e l’invio al Sistema Tessera Sanitaria non sono disponibili. Verifica i tuoi obblighi con il commercialista."
         },
         "recharge": {
           "legend": "Vuoi addebitare la rivalsa INPS del 4%?",
@@ -1048,9 +1055,9 @@
         },
         "stamp": {
           "legend": "Chi paga la marca da bollo da 2 euro?",
-          "hint": "Le fatture senza IVA sopra 77,47 euro richiedono una marca da bollo da 2 euro: OpenFatture la indica da sola quando serve. L’imposta si versa poi all’Agenzia delle Entrate ogni trimestre, con rinvii se l’importo è basso.",
-          "charge_customer": "La addebito al cliente (consigliato)",
-          "charge_customerHint": "In fattura compare una riga di 2 euro a carico del cliente: è la scelta più diffusa.",
+          "hint": "Se il bollo è dovuto, il programma lo indica nell’XML. Scegli se aggiungere l’importo al totale del cliente.",
+          "charge_customer": "La addebito al cliente",
+          "charge_customerHint": "Quando si applica, in fattura compare una riga di 2 euro.",
           "absorb": "La pago io",
           "absorbHint": "Il totale della fattura non cambia: i 2 euro restano a tuo carico.",
           "why": "La legge non dice chi debba sostenere il costo del bollo (d.P.R. 642/1972): si decide tra te e il cliente. Se lo addebiti, la riga del bollo è indicata come operazione non soggetta a IVA (Natura N2.2). È la scelta più diffusa, ma alcuni commercialisti preferiscono N1, cioè esclusa dall’IVA: è un punto da verificare. Se lo paghi tu, come scelta predefinita i 2 euro non entrano nel totale della fattura."
@@ -1215,11 +1222,15 @@
     "test": {
       "title": "Modalità test",
       "badge": "Test",
-      "banner": "Stai facendo delle prove: le fatture non hanno valore fiscale e gli invii vanno a un SdI simulato (lo SdI è il Sistema di Interscambio dell’Agenzia delle Entrate, che consegna le fatture elettroniche). Niente arriva all’Agenzia delle Entrate né ai tuoi clienti.",
-      "sandbox": "Azienda di prova con dati inventati: gli invii vanno a un SdI simulato e niente arriva mai all’Agenzia delle Entrate.",
+      "banner": "Fatture senza valore fiscale. Niente arriva all’Agenzia delle Entrate né ai tuoi clienti.",
+      "sandbox": "Azienda di prova con dati inventati. Gli invii arrivano solo al simulatore.",
       "tab": "(prova)"
     },
-    "local": "Ambiente locale condiviso. Usa solo dati inventati. Riavviando il server API perdi le prove."
+    "local": "Prova locale condivisa. Usa solo dati inventati. VIES è disattivato e i dati si cancellano al riavvio del server API.",
+    "profile": "Profilo",
+    "page": "Pagina {number}",
+    "prev": "Indietro",
+    "next": "Avanti"
   },
   "customers": {
     "title": "Clienti",
@@ -1274,7 +1285,7 @@
       "taxCodeEntity": "11 cifre, come sul certificato di attribuzione del codice fiscale.",
       "country": "Due lettere: FR per la Francia, DE per la Germania.",
       "recipientCode": "7 caratteri: chiedilo al cliente, di solito è sulla sua carta intestata.",
-      "email": "Facoltativa: la usiamo per mandare al cliente la copia di cortesia, un PDF senza valore fiscale (la fattura vera è il file XML)."
+      "email": "Facoltativa. Puoi registrare un indirizzo per la copia di cortesia. In prova non parte nessuna email."
     },
     "short": {
       "vat": "P.IVA",
@@ -1312,8 +1323,7 @@
       "valid": "VIES: partita IVA attiva, {name}",
       "noName": "nome non comunicato",
       "unavailable": "VIES non ha risposto: inserisci i dati a mano."
-    },
-    "more": "Mostriamo i primi 50 clienti: cerca per nome per trovare gli altri."
+    }
   },
   "invoices": {
     "loading": "Caricamento…",
@@ -1336,7 +1346,7 @@
       "deliveredForeign": "Accettata (cliente estero)"
     },
     "explain": {
-      "draft": "Puoi ancora modificarla: non ha un numero.",
+      "draft": "La bozza non ha ancora un numero.",
       "finalized": "Ha il suo numero. Ora va inviata allo SdI: finché non la invii puoi riaprirla, ma il numero non si può liberare se dopo ne emetti altre.",
       "voided": "Il suo numero è stato liberato: la fattura non esiste ai fini fiscali.",
       "submitting": "La fattura è in coda o in viaggio verso lo SdI, il Sistema di Interscambio dell’Agenzia delle Entrate.",
@@ -1351,16 +1361,24 @@
       "unknown": "OpenFatture ha uno stato nuovo per questa fattura: ricarica la pagina per vederlo.",
       "deliveredForeign": "Lo SdI l’ha accettata con il codice XXXXXXX dei clienti esteri: la fattura è emessa, ma il cliente estero non la riceve dallo SdI. Mandagliela tu, ad esempio in PDF.",
       "offline": "Sei offline: la pagina si aggiorna di nuovo quando torni in linea.",
-      "retrying": "Non siamo riusciti ad aggiornare la pagina: riproviamo tra poco."
+      "retrying": "Non siamo riusciti ad aggiornare la pagina: riproviamo tra poco.",
+      "held": "La bozza riaperta conserva il numero della fattura."
     },
     "list": {
       "title": "Fatture",
       "lead": "Le tue fatture, dalla più recente. Una bozza prende il numero quando la finalizzi; una fattura riaperta tiene il suo.",
       "new": "Nuova fattura",
       "draft": "Bozza",
-      "more": "Sono mostrate le 100 fatture più recenti.",
       "empty": "Nessuna fattura, per ora",
-      "emptyLead": "Crea la prima: in modalità test puoi provare tutto, dall’anteprima all’invio simulato, senza effetti fiscali."
+      "emptyLead": "Crea la prima: in modalità test puoi provare tutto, dall’anteprima all’invio simulato, senza effetti fiscali.",
+      "status": "Stato",
+      "from": "Dal",
+      "to": "Al",
+      "all": "Tutti gli stati",
+      "invalidDates": "La data finale precede quella iniziale.",
+      "clear": "Azzera filtri",
+      "nonePage": "Nessun risultato in questa pagina. Prova la successiva.",
+      "none": "Nessuna fattura corrisponde ai filtri."
     },
     "editor": {
       "titleNew": "Nuova fattura",
@@ -1382,7 +1400,7 @@
         "rf01": "Regime ordinario: IVA in fattura",
         "why": "Cosa vogliono dire?",
         "explain": {
-          "rf19": "Regime forfettario: il regime agevolato per partite IVA con ricavi fino a 85.000 euro: paghi un’imposta sostitutiva al posto di IRPEF e IRAP, e in fattura non c’è IVA.",
+          "rf19": "Il profilo usa il regime forfettario RF19. OpenFatture non verifica i requisiti per accedere al regime.",
           "noVat": "Senza IVA: nel forfettario non addebiti l’IVA; la fattura riporta la frase di legge che lo spiega, e OpenFatture la scrive per te.",
           "stamp": "Bollo automatico: sopra 77,47 euro una fattura senza IVA paga l’imposta di bollo di 2 euro; OpenFatture la indica nel file e la addebita al cliente con una riga di rimborso.",
           "inps": "Rivalsa INPS 4%: se sei iscritto alla Gestione separata INPS, puoi addebitare al cliente il 4% del compenso come contributo; lo hai scelto nel tuo profilo.",
@@ -1406,10 +1424,6 @@
         "pastedTaxCode": "È il codice fiscale di una persona: crea un cliente privato.",
         "edit": "Modifica il cliente",
         "pastedEntity": "Sembra il codice fiscale di un ente senza partita IVA (inizia con 8 o 9, come un condominio o un’associazione): crea il cliente come ente.",
-        "foundMore": {
-          "one": "Il primo cliente trovato: scrivi di più per restringere.",
-          "other": "I primi {count} clienti trovati: scrivi di più per restringere."
-        },
         "saveFirst": "Salva prima il nuovo cliente (o annulla): la fattura ne ha bisogno."
       },
       "lines": "Cosa fatturi",
@@ -1467,14 +1481,15 @@
           "empty": "Scrivi la quantità."
         }
       },
-      "leave": "Hai modifiche non salvate in questa fattura: vuoi uscire lo stesso? Le modifiche andranno perse.",
+      "leave": "Vuoi uscire e perdere le modifiche non salvate?",
       "toFix": "Da correggere: l’errore dello SdI",
       "changedElsewhere": "Questa bozza è stata modificata altrove (un’altra scheda, un collega o l’API) dopo che l’hai aperta. Caricala di nuovo prima di salvare: le tue modifiche qui non salvate andranno perse.",
       "reload": "Carica la versione aggiornata",
       "titleReopened": "Fattura n. {number}, in modifica",
       "toFixTest": "Da correggere: l’errore simulato",
       "apiSettings": "Questa bozza ha impostazioni scritte con l’API (tipo di documento, serie o eccezioni): l’anteprima e la finalizzazione le usano così come sono; per cambiarle usa l’API.",
-      "dateHeldFailed": "Il file non era arrivato allo SdI: la fattura tiene il suo numero e la sua data."
+      "dateHeldFailed": "Il file non era arrivato allo SdI: la fattura tiene il suo numero e la sua data.",
+      "stale": "Il profilo, il cliente o le regole sono cambiati dopo il salvataggio. Controlla l’anteprima aggiornata e salva di nuovo la bozza."
     },
     "preview": {
       "title": "Anteprima",
@@ -1708,6 +1723,21 @@
       "not_delivered": "Mancata consegna simulata",
       "rejected": "Scarto simulato",
       "transmission_failed": "Invio simulato non riuscito"
-    }
+    },
+    "readOnly": "Il tuo ruolo consente solo la consultazione delle fatture."
+  },
+  "profile": {
+    "title": "Profilo fiscale di prova",
+    "lead": "Le modifiche valgono solo nelle prove. Riapri le bozze e controlla i nuovi totali prima di finalizzarle. Le fatture già finalizzate restano invariate.",
+    "edit": "Modifica il profilo",
+    "save": "Salva le modifiche",
+    "saved": "Profilo di prova aggiornato.",
+    "fixed": "I dati identificativi e la numerazione restano quelli iniziali. Verifica le scelte fiscali con il commercialista.",
+    "conflict": "Il profilo è cambiato in un’altra sessione. Ricaricalo e applica di nuovo le modifiche.",
+    "reload": "Ricarica il profilo",
+    "leave": "Vuoi scartare le modifiche non salvate?",
+    "bankLocked": "Per gestire più conti o i dettagli bancari usa l’API del profilo.",
+    "readOnly": "Il tuo ruolo consente solo la consultazione del profilo.",
+    "unsupported": "Questa pagina è disponibile per i profili di prova RF19."
   }
 }

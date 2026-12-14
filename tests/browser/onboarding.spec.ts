@@ -39,6 +39,8 @@ async function mockV1(target: BrowserContext | Page, options: { accepted: boolea
     state.companies = [MEMBERSHIP];
     return route.fulfill({ status: 201, json: COMPANY, headers });
   });
+  await target.route('**/v1/invoices?*', route => route.fulfill({ json: { object: 'list', data: [], has_more: false, next_cursor: null }, headers }));
+  await target.route('**/v1/invoices/summary', route => route.fulfill({ json: { object: 'invoice_summary', year: 2026, count: 0, document_total: '0.00', complete: true, by_status: [] }, headers }));
   await target.route('**/api/companies', route => route.fulfill({ json: [] }));
   return state;
 }

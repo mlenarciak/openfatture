@@ -38,7 +38,7 @@ const NEXT: Partial<Record<Attempt['state'], (attempt: Attempt) => Attempt['stat
   submitted: attempt => (attempt.outcome === 'RC' ? 'delivered' : attempt.outcome === 'MC' ? 'not_delivered' : 'rejected'),
 };
 
-export async function mockInvoicesApi(target: Page | BrowserContext, options: { seed?: (api: InvoicesApi) => void } = {}): Promise<InvoicesApi> {
+export async function mockInvoicesApi(target: Page | BrowserContext, options: { seed?: (api: InvoicesApi) => void; role?: 'owner' | 'viewer' } = {}): Promise<InvoicesApi> {
   const api: InvoicesApi = { customers: [], invoices: [], requests: [] };
   options.seed?.(api);
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: status >= 400 ? 'application/problem+json' : 'application/json', body: JSON.stringify(body) });
@@ -85,7 +85,7 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
     const parts = url.pathname.replace(/^\/v1\//, '').split('/');
     api.requests.push({ method, path: url.pathname + url.search, body, ifMatch: await request.headerValue('if-match') });
     if (url.pathname === '/v1/me/consents') return json(route, consentStatus(true));
-    if (url.pathname === '/v1/me') return json(route, ME);
+    if (url.pathname === '/v1/me') return json(route, options.role ? { ...ME, memberships: { accounts: [], companies: [{ ...COMPANY, role: options.role }] } } : ME);
     if (url.pathname === '/v1/company/profile') return json(route, { object: 'fiscal_profile', company: COMPANY.id, livemode: false, pending_cockpit_cards: [], profile });
     if (url.pathname === '/v1/lookups/vat') return json(route, { object: 'vat_lookup', country: 'IT', vat_number: body!.vat_number, result: 'valid', name: 'CLIENTE SINTETICO SRL', address: 'VIA DEGLI ESEMPI 3\n20100 MILANO MI', message: null, checked_at: now(), cached: false, source_url: 'https://ec.europa.eu/taxation_customs/vies/' });
     if (parts[0] === 'customers') {
@@ -97,6 +97,7 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
       return json(route, saved, parts[1] ? 200 : 201);
     }
     if (parts[0] !== 'invoices') return route.fallback();
+    if (parts[1] === 'summary') return json(route, { object: 'invoice_summary', year: Number(TODAY.slice(0, 4)), count: 0, document_total: '0.00', complete: true, by_status: [] });
     if (parts[1] === 'preview' || parts[1] === 'validate') {
       const { result, document } = derived(body!, locale);
       if (parts[1] === 'validate') return json(route, { object: 'invoice_validation', livemode: false, valid: !!document, errors: result.errors.map(error => ({ pointer: error.pointer, code: error.code, detail: error.code })), warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4', xml: `<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica versione="FPR12">\n  <Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale>\n  <ImportoTotaleDocumento>${document?.totals.document_total}</ImportoTotaleDocumento>\n</p:FatturaElettronica>` });

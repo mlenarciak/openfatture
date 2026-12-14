@@ -165,7 +165,7 @@ export function Editor({ company, invoice, onCreated }: { company: string; invoi
         : await unwrap(v1().POST('/v1/invoices', { body }));
       setBase(saved.version); setClean(sent); dirty.current = false;
       cache.setQueryData(keys.invoice(company, saved.id), saved);
-      void cache.invalidateQueries({ queryKey: keys.invoices(company), exact: true });
+      void cache.invalidateQueries({ queryKey: keys.lists(company) });
       setNotice(t('invoices.editor.saved'));
       if (!invoice) { onCreated?.(saved.id); leaving.current = true; void navigate({ to: '/fatture/$id', params: { id: saved.id }, replace: true }).finally(() => { leaving.current = false; }); }
       return saved;
@@ -191,6 +191,7 @@ export function Editor({ company, invoice, onCreated }: { company: string; invoi
     {profile.error && <Failure error={profile.error} retry={() => void profile.refetch()} />}
     {invoice?.sdi && invoice.sdi.errors.length > 0 && <section className="next-step" aria-labelledby="sdi-fix-title"><h2 id="sdi-fix-title">{t(live ? 'invoices.editor.toFix' : 'invoices.editor.toFixTest')}</h2><SdiErrors errors={invoice.sdi.errors} /></section>}
     {apiSettings && <p className="field-hint">{t('invoices.editor.apiSettings')}</p>}
+    {invoice?.derivation_stale && <p className="next-step" role="status">{t('invoices.editor.stale')}</p>}
     {elsewhere && <div className="form-failure" role="alert"><p>{t('invoices.editor.changedElsewhere')}</p><Button type="button" variant="outline" size="sm" onClick={reload}>{t('invoices.editor.reload')}</Button></div>}
     <p role="status" className="form-status-text">{notice}</p>
     {failure && <div className="form-failure" role="alert"><p>{failure.text}</p>{failure.items.length > 0 && <ul>{failure.items.map((item, index) => <li key={index}>{item}</li>)}</ul>}</div>}
