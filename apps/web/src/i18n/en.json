@@ -1491,7 +1491,8 @@
       "toFixTest": "To correct: the simulated error",
       "apiSettings": "This draft has settings written through the API (document type, series or overrides): the preview and finalize use them as they are; change them through the API.",
       "dateHeldFailed": "The file had not reached SdI: the invoice keeps its number and date.",
-      "stale": "The profile, customer or rules changed since you saved. Check the updated preview and save the draft again."
+      "stale": "The profile, customer or rules changed since you saved. Check the updated preview and save the draft again.",
+      "checkDrafts": "Check Invoices for a saved draft before trying again. A second attempt could create a duplicate."
     },
     "preview": {
       "title": "Preview",
@@ -1769,5 +1770,13 @@
     "confirm": "Delete “{name}” from the test catalogue?",
     "removed": "Item removed from the catalogue.",
     "updated": "Item updated."
+  },
+  "calculator": {
+    "title": "Calculate from total",
+    "lead": "Enter the agreed invoice total. We use the line quantity and your profile to work out the unit price, including the effect of contributions and stamp duty.",
+    "total": "Document total (euros)",
+    "invalid": "Enter a positive amount with up to two decimal places.",
+    "calculate": "Calculate price",
+    "apply": "Use this price"
   }
 }

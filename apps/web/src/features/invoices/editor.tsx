@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { TextField, useFocusFirstError, Why } from '@/components/form-fields';
 import { ApiSnippet } from './api-snippet';
+import { CalculatePrice } from './calculate-price';
 import { Catalogue, SaveLine } from './catalogue';
 import { CustomerPicker, customerName } from './customers';
 import { bodyOf, copyOf, draftOf, METHODS, emptyDraft, ifMatch, incomplete, keys, newLine, type EditorDraft, type Invoice, type LineDraft, type Preview, type Validation } from './model';
@@ -162,6 +163,12 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
     const rest: string[] = [];
     for (const item of items) { const field = fieldOf(item.pointer, draft); if (field && !byField[field]) byField[field] = item.detail; else rest.push(item.detail); }
     setServer(byField);
+    const lost = error instanceof V1ProblemError && (error.status === 0 || error.status >= 500);
+    if (lost) {
+      void cache.invalidateQueries({ queryKey: keys.lists(company) });
+      if (invoice) void cache.invalidateQueries({ queryKey: keys.invoice(company, invoice.id), exact: true });
+      else rest.push(t('invoices.editor.checkDrafts'));
+    }
     setFailure({ text: errorMessage(error, i18n), items: rest });
     if (Object.keys(byField).length) { setStep('edit'); focusFirstError(); }
   }
@@ -229,6 +236,9 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
                 {[...RATES, ...(line.vat && !(RATES as readonly string[]).includes(line.vat) ? [line.vat] : [])].map(rate => <NativeSelectOption key={rate} value={rate}>{t('invoices.editor.line.rate', { rate: Number(rate) })}</NativeSelectOption>)}
               </NativeSelect></div>}
             <div className="line-actions wide">
+              {forfettario && !live && draft.lines.length === 1 && profile.data && !customerDirty && draft.customer && line.description.trim()
+                && !errors[`${line.key}:quantity`] && (!body.type || body.type === 'invoice') &&
+                <CalculatePrice key={checkKey} body={body} apply={price => setLine(line.key, { price: fromValue(price, locale, 'price') }, `${line.key}:price`)} />}
               {forfettario && !live && <SaveLine key={catalogueVersion} company={company} line={line} label={lineLabel(index)} />}
               {draft.lines.length > 1 && <Button type="button" variant="ghost" size="sm" className="remove-line" onClick={() => { change(current => ({ ...current, lines: current.lines.filter(item => item.key !== line.key) })); addLine.current?.focus(); }}><Trash2 data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.line.remove')}<span className="sr-only"> {lineLabel(index)}</span></Button>}
             </div>

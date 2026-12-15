@@ -67,7 +67,7 @@ async function setupCompany(request: APIRequestContext, api: string, name: strin
     customer: id, lines: [{ description: 'Consulenza ' + number, unit_price: '200.00' }],
     payment: { method: 'MP01' }, notes: ['Nota riservata ' + number], client_reference_id: 'ticket-' + number,
   });
-  return { company, headers, create, customer, draft };
+  return { api, company, headers, create, customer, draft };
 }
 
 async function start(page: Page, company: string) {
@@ -290,4 +290,100 @@ test('the RF19 catalogue shares descriptions and prices, while the draft keeps a
   await expect(prices.first()).toHaveValue('75,00');
   await expect(prices.last()).toHaveValue('80,50');
   await fits(page);
+});
+
+test('calculate an RF19 price from an agreed total, handle the stamp gap and apply only on confirmation', async ({ setup, page }) => {
+  test.setTimeout(60_000);
+  const studio = await setup('Studio Totale');
+  const customer = await studio.customer(2);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await start(page, studio.company);
+  await navigation(page)('/fatture');
+  await page.getByRole('link', { name: 'Nuova fattura' }).click();
+  const open = page.getByRole('button', { name: 'Calcola dal totale' });
+  await expect(open).toHaveCount(0);
+  await page.locator('.customer-results button').first().click();
+  await page.getByLabel('Descrizione').fill('Assistenza');
+  const price = page.getByLabel('Prezzo unitario (euro)');
+  const writes: string[] = [];
+  const targets: string[] = [];
+  page.on('request', request => {
+    if (request.method() !== 'POST') return;
+    if (request.url().endsWith('/v1/invoices')) writes.push(request.url());
+    if (request.url().endsWith('/v1/invoices/preview') && request.postDataJSON().target_total) {
+      targets.push(request.postDataJSON().target_total);
+    }
+  });
+  const dialog = page.getByRole('dialog');
+  const field = dialog.getByLabel('Totale del documento (euro)');
+  const solve = dialog.getByRole('button', { name: 'Calcola il prezzo' });
+  const apply = dialog.getByRole('button', { name: 'Usa questo prezzo' });
+  await open.click();
+  await field.fill('12,345');
+  await solve.click();
+  await expect(dialog).toContainText('al massimo due decimali');
+  await field.fill('0');
+  await solve.click();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill('78,00');
+  await field.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('Nessun prezzo unitario');
+  await expect(dialog.getByRole('alert')).toContainText('77.47');
+  await expect(apply).toHaveCount(0);
+  await field.fill('1.562,00');
+  await solve.click();
+  await expect(dialog.locator('dd').first()).toHaveText('1.500,00');
+  await expect(dialog.locator('dd').last()).toContainText('1.562,00');
+  await fits(page);
+  await accessible(page, 'reverse calculator at 320px');
+  await page.screenshot({ path: 'test-results/rf19-calculator.png' });
+  await dialog.getByRole('button', { name: 'Annulla' }).click();
+  await expect(price).toHaveValue('');
+  await expect(open).toBeFocused();
+  await page.getByLabel('Quantità').fill('2');
+  await open.click();
+  await field.fill('1562');
+  await solve.click();
+  await expect(dialog.locator('dd').first()).toHaveText('750,00');
+  await field.fill('1042');
+  await expect(apply).toHaveCount(0);
+  await solve.click();
+  await apply.click();
+  await expect(price).toHaveValue('500,00');
+  expect(targets).toEqual(['78.00', '1562.00', '1562.00', '1042.00']);
+  expect(writes).toEqual([]);
+  const saving = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/v1/invoices'));
+  await page.getByRole('button', { name: 'Salva la bozza' }).click();
+  const body = (await saving).postDataJSON();
+  expect(body).toMatchObject({ customer: customer.id, lines: [{ unit_price: '500.00', quantity: '2.00' }] });
+  expect(body).not.toHaveProperty('target_total');
+  await expect(page).toHaveURL(/\/fatture\/inv_/);
+  await expect(page.locator('.document-totals dd').last()).toContainText('1.042,00');
+  await page.locator('.editor-lines > .line-actions button').first().click();
+  await expect(open).toHaveCount(0);
+});
+
+test('a disconnect after the server commits a send triggers a read and no second send', async ({ setup, page }) => {
+  test.setTimeout(60_000);
+  const studio = await setup('Studio Ripresa');
+  const customer = await studio.customer(8);
+  const draft = await studio.draft(customer.id, 8);
+  await studio.create('invoices/' + draft.id + '/finalize', {});
+  await start(page, studio.company);
+  await navigation(page)('/fatture');
+  await page.locator('.invoice-row').first().click();
+  const path = '/v1/invoices/' + draft.id;
+  const sends: number[] = [];
+  await page.route(origin + path + '/send', async route => {
+    const response = await route.fetch({ url: studio.api + path + '/send' });
+    sends.push(response.status());
+    // Drop only the acknowledgement. The real provider worker completes the accepted job.
+    await route.abort('connectionreset');
+  });
+  const read = page.waitForRequest(request => request.method() === 'GET' && request.url() === origin + path);
+  await page.getByRole('button', { name: 'Invia la prova' }).click();
+  await read;
+  await expect(page.locator('.status-summary')).toContainText('Consegna simulata', { timeout: 30_000 });
+  await expect(page.locator('.attempts')).toContainText('Tentativo 1 di 1');
+  expect(sends).toEqual([200]);
 });

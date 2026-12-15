@@ -28,6 +28,9 @@ describe('RF19 choices through the HTTP contract and the FatturaPA renderer', ()
     { fee: '75.00', profile: {}, surcharge: '3.00', duty: true, charged: true, total: '80.00' },
     { fee: '77.47', profile: { forfettario: inpsOff }, surcharge: '0.00', duty: false, charged: false, total: '77.47' },
     { fee: '77.48', profile: { forfettario: inpsOff }, surcharge: '0.00', duty: true, charged: true, total: '79.48' },
+    { fee: '1000.00', profile: { forfettario: { inps_recharge: { enabled: true }, stamp_duty_policy: 'absorb' } }, surcharge: '40.00', duty: true, charged: false, total: '1040.00' },
+    { fee: '1500.00', profile: {}, surcharge: '60.00', duty: true, charged: true, total: '1562.00' },
+    { fee: '1500.00', profile: { forfettario: inpsOff }, surcharge: '0.00', duty: true, charged: true, total: '1502.00' },
     { fee: '1000.00', profile: { forfettario: { ...inpsOff, stamp_duty_policy: 'absorb' } }, surcharge: '0.00', duty: true, charged: false, total: '1000.00' },
     { fee: '1000.00', profile: trader, surcharge: '0.00', duty: true, charged: true, total: '1002.00' },
     { fee: '1000.00', profile: { social_security: { scheme: 'cassa', cassa: 'TC04' }, forfettario: { ...inpsOff, cassa: { type: 'TC04', rate: '4.00' } } }, surcharge: '40.00', duty: true, charged: true, total: '1042.00' },
@@ -45,6 +48,12 @@ describe('RF19 choices through the HTTP contract and the FatturaPA renderer', ()
     expect(check.valid, JSON.stringify(check.errors)).toBe(true);
     expect(check.xml).toContain('<ImportoTotaleDocumento>' + total + '</ImportoTotaleDocumento>');
     expect(check.xml.includes('<BolloVirtuale>SI</BolloVirtuale>')).toBe(duty);
+    expect(check.xml).toContain('<Natura>N2.2</Natura>');
+    expect(check.xml.match(/<Causale>/g)?.length).toBeGreaterThanOrEqual(2);
+    if (fee === '1500.00') {
+      const solved = await call('/preview', { ...input, lines: [{ description: 'Prova', unit_price: '0.00' }], target_total: total });
+      expect(solved.json()).toMatchObject({ target_total: { target: total, unit_price: fee }, totals: { document_total: total } });
+    }
     if (surcharge !== '0.00') expect(check.xml).toContain('<TipoCassa>' + ('social_security' in profile ? 'TC04' : 'TC22') + '</TipoCassa>');
     expect((await call('')).json().data).toEqual([]);
   });

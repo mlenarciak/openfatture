@@ -57,6 +57,8 @@ Inserisci **Consulenza di prova**, quantità `1`, prezzo unitario `1.000,00`. La
 | IVA e ritenuta | 0,00 € |
 | **Da pagare** | **1.042,00 €** |
 
+Se conosci già il totale, scegli **Calcola dal totale** dopo aver selezionato il cliente e compilato la descrizione dell’unica riga. Prova `1.042,00`, scegli **Calcola il prezzo** e controlla la ripartizione. Con quantità `1` il prezzo unitario proposto è `1.000,00`. **Usa questo prezzo** cambia solo la riga. Se provi `78,00`, il passaggio al bollo addebitato lascia un intervallo senza soluzioni. Non viene applicato un importo approssimativo.
+
 Apri gli avvisi per leggere quali scelte hanno inciso sui calcoli. Se il totale non torna, controlla il profilo e verifica di non avere inserito una seconda riga per rivalsa o bollo. Scegli **Controlla il file**, aspetta il risultato e poi **Salva la bozza**. Ricaricando la pagina devi ritrovare le righe e il totale. La bozza originale è senza numero. Il controllo tecnico del file non attesta la correttezza fiscale né garantisce l’accettazione da parte dello SdI.
 
 ## 4. Prova la consegna o correggi uno scarto
@@ -87,6 +89,8 @@ Cambia una scelta alla volta nel profilo e crea una nuova anteprima. Questi sono
 | 77,48 € | No | Addebitato | 79,48 € |
 | 1.000,00 € | 4% | A tuo carico | 1.040,00 € |
 | 1.000,00 € | No | A tuo carico | 1.000,00 € |
+| 1.500,00 € | 4% | Addebitato | 1.562,00 € |
+| 1.500,00 € | No | Addebitato | 1.502,00 € |
 
 Nel caso da 75 €, la rivalsa porta la base considerata dal programma a 78 €. Con il bollo a tuo carico il programma continua a segnalarlo nel file se applicabile. Non aggiunge 2 € al totale cliente. Per un’impresa artigiana o commerciale il percorso cambia. Con una cassa professionale scegli la cassa e l’eventuale aliquota del contributo integrativo prevista per il tuo caso.
 

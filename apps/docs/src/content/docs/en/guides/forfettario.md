@@ -57,6 +57,8 @@ Enter **Consulting example**, quantity `1`, unit price `1,000.00`. Enter just th
 | VAT and withholding | €0.00 |
 | **Amount payable** | **€1,042.00** |
 
+If you agreed on a total, select a customer and enter a single line description, then choose **Calculate from total**. Try `1,042.00`, choose **Calculate price** and review the breakdown. At quantity `1`, the proposed unit price is `1,000.00`. **Use this price** updates only the line. Try `78.00` to see how charging stamp duty creates a gap in the possible totals. The app leaves the price unchanged when there is no exact match.
+
 Read the warnings to understand the assumptions. If the total differs, check your profile and look for duplicate lines you may have entered for the surcharge or stamp duty. Choose **Check the file**, wait for the result, then **Save the draft**. Reload to verify the lines and total. The original draft has no number. A technical check cannot establish tax compliance or guarantee acceptance by Italy’s exchange system (SdI).
 
 ## 4. Simulate delivery or fix a rejection
@@ -87,6 +89,8 @@ Change one profile setting at a time and create a fresh preview. These are expec
 | €77.48 | Off | Charged | €79.48 |
 | €1,000.00 | 4% | Absorbed | €1,040.00 |
 | €1,000.00 | Off | Absorbed | €1,000.00 |
+| €1,500.00 | 4% | Charged | €1,562.00 |
+| €1,500.00 | Off | Charged | €1,502.00 |
 
 For €75, the surcharge brings the amount the software checks to €78. When you absorb stamp duty, the software still flags it in the file where applicable and leaves the customer total unchanged. The setup differs for a craft or trading business. For a professional pension fund, select the fund and any applicable contribution rate.
 

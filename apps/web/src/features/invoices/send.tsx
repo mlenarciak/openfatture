@@ -64,8 +64,11 @@ function useSend(company: string, invoice: Invoice, expected?: string) {
       // The view changes under the button: the page's title takes the focus.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.invoice-workspace h1')?.focus());
     } catch (error) {
-      // Changed elsewhere (412) or already moving (409): read it again, so the page shows where it is.
-      if (error instanceof V1ProblemError && (error.status === 412 || error.status === 409)) void cache.invalidateQueries({ queryKey: key, exact: true });
+      // A lost response can follow a committed send. Read first, never replay the write automatically.
+      if (error instanceof V1ProblemError && ([0, 409, 412].includes(error.status) || error.status >= 500)) {
+        void cache.invalidateQueries({ queryKey: keys.lists(company) });
+        await cache.invalidateQueries({ queryKey: key, exact: true });
+      }
       setFailure(error); setBusy(undefined);
     }
   }

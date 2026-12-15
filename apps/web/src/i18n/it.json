@@ -1491,7 +1491,8 @@
       "toFixTest": "Da correggere: l’errore simulato",
       "apiSettings": "Questa bozza ha impostazioni scritte con l’API (tipo di documento, serie o eccezioni): l’anteprima e la finalizzazione le usano così come sono; per cambiarle usa l’API.",
       "dateHeldFailed": "Il file non era arrivato allo SdI: la fattura tiene il suo numero e la sua data.",
-      "stale": "Il profilo, il cliente o le regole sono cambiati dopo il salvataggio. Controlla l’anteprima aggiornata e salva di nuovo la bozza."
+      "stale": "Il profilo, il cliente o le regole sono cambiati dopo il salvataggio. Controlla l’anteprima aggiornata e salva di nuovo la bozza.",
+      "checkDrafts": "Prima di riprovare, verifica in Fatture se la bozza è già stata salvata. Potresti crearne due."
     },
     "preview": {
       "title": "Anteprima",
@@ -1769,5 +1770,13 @@
     "confirm": "Eliminare «{name}» dal listino di prova?",
     "removed": "Voce eliminata dal listino.",
     "updated": "Voce aggiornata."
+  },
+  "calculator": {
+    "title": "Calcola dal totale",
+    "lead": "Inserisci il totale concordato. Usiamo la quantità della riga e le impostazioni del profilo per calcolare il prezzo unitario, tenendo conto di contributi e bollo.",
+    "total": "Totale del documento (euro)",
+    "invalid": "Inserisci un importo positivo con al massimo due decimali.",
+    "calculate": "Calcola il prezzo",
+    "apply": "Usa questo prezzo"
   }
 }
