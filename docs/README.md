@@ -14,6 +14,6 @@ The user and developer guides live in [apps/docs](../apps/docs/README.md). Run `
 - **Administrator granting application access:** [API and company provisioning](../apps/api/README.md).
 - **Before an SdI test:** [Requirements, go/no-go gates and offline validation](../apps/docs/src/content/docs/en/guides/sdi-integration-testing.md). Separates direct invoice traffic, SMTS and provider simulation; includes executable local checks and the tests still required.
 - **Integration developer:** [Product and protocol research](product-research.md) and [official SMTS source manifest](references/sdicoop/sources.json).
-- **Reviewer:** [Validation results and remaining limits](validation.md).
+- [RF19 workflow evidence and scope limits](validation-rf19.md) and [earlier validation records](validation.md)
 
 You can read all guides without running the application. Portal actions remain with the company's authorized operator. The application never asks for the operator's SPID or Agenzia login credentials.

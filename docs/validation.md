@@ -1,5 +1,11 @@
 # Validation record
 
+## RF19 test workspace
+
+The [December RF19 validation report](validation-rf19.md) covers sign-up, profile choices, customers, the invoice lifecycle, simulated receipts, the HTTP contract, XML and both language editions of the guides. The [deployment record](deployment.md#release-status-and-verification) distinguishes local results from evidence on the live site.
+
+## November 2026 baseline
+
 Checked on 12 November 2026. Initial AWS inventory was read-only; a later explicitly authorized production deployment is recorded in [deployment.md](deployment.md). No fiscal requests were sent.
 
 | Check | Result |

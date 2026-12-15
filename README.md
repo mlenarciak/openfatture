@@ -60,14 +60,19 @@ The reviewed target is the `dlt` AWS profile in **eu-south-1 (Milan)**. The new 
 
 ```mermaid
 flowchart LR
-  Browser["TanStack web app"] --> CF["CloudFront + private S3"]
-  Browser --> Demo["Public demo: synthetic per-tab browser storage"]
+  Browser["TanStack web app"] --> CF["CloudFront + private S3 with the app and /docs"]
+  Browser --> Demo["Public demo · synthetic per-tab browser storage"]
   Browser --> Auth["Cognito login / PKCE"]
-  Browser --> API["API Gateway JWT + Fastify Lambda"]
-  API --> Membership["DynamoDB memberships and company records"]
-  Future["Future accredited transport adapter"] -.-> Queue["SQS / dead-letter queue"]
-  Future -.-> Files["Private S3 artifacts"]
-  SdITest["SdI TEST callbacks"] --> ALB["Separate ALB: mutual TLS + TEST peer pin"]
+  Browser --> API["API Gateway + Fastify Lambda"]
+  API --> XML["Isolated FatturaPA renderer and validator"]
+  API --> Ledger["DynamoDB · memberships, profiles, invoices and jobs"]
+  API --> Files["Private S3 artifacts"]
+  Ledger --> Router["Stream router and scheduler"]
+  Router --> Queue["SQS / dead-letter queue"]
+  Queue --> Worker["Provider worker · simulated receipts in test mode"]
+  Worker --> Ledger
+  Worker --> Files
+  SdITest["SdI TEST callbacks"] --> ALB["Separate ALB · mutual TLS + TEST peer pin"]
   ALB --> Receiver["Fargate SOAP receiver"]
   Receiver --> Inbox["Isolated encrypted TEST inbox"]
 ```
@@ -82,11 +87,13 @@ AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:diff -- -c stage=dev
 AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:deploy -- -c stage=dev
 ```
 
-The deployment outputs the web URL, API URL, user pool and table identifiers. Invite a Cognito user and provision an empty company linked to that user's `sub` using the [API onboarding instructions](apps/api/README.md). Do not seed production with demonstration invoice data.
+The deployment outputs the web URL, API URLs, user pool and table identifiers. For the RF19 workspace, follow [hosted sign-up and onboarding](apps/docs/src/content/docs/en/guides/registrazione-e-configurazione.md). The [operator provisioning commands](apps/api/README.md) create legacy `/api` companies and memberships. Keep demonstration invoices out of production.
 
 Enable the public browser demo with `-c publicDemo=true` on **synth, diff and deploy**. It defaults to disabled for self-hosted deployments and does not alter API authorization. The public OpenFatture instance records it, with the rest of its context, in `infra/deploy/prod.context.json` and deploys only through `npm run deploy:prod` ([infra/README.md](infra/README.md#production-deploy-profile-and-preflight)); a hand-typed `-c stage=prod` deploy is refused.
 
 ## Commands and layout
+
+The [RF19 validation record](docs/validation-rf19.md) maps the main journeys to repeatable tests, expected totals and known limits. See the [production record](docs/deployment.md#release-status-and-verification) for the separately verified deployment state.
 
 | Command | Purpose |
 | --- | --- |
@@ -94,6 +101,7 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `npm run pilot:verify` | Run the [Node.js scenario](apps/docs/public/examples/forfettario.mjs) against the running local pilot |
 | `npm run dev` | Start the original local demo, API and docs |
 | `npm run docs:site` | Check links, language parity and fiscal sources after building docs |
+| `npm run test:operations` | Exercise the API tests and verify that each OpenAPI operation returned its documented success and redirect statuses plus a client error |
 | `npm run check` | Type-check, lint the web app, run unit/API/infra tests, build, and check the web bundle budget |
 | `npm run lint` | The web app's rule against hard-coded UI text: every string is in the IT/EN catalogues ([apps/web/README.md](apps/web/README.md#text-and-languages-iten)) |
 | `npm run web:budget` | Gzip size one visitor downloads, and the first load, against `apps/web/bundle-budget.json` (each at most +15 KiB over the recorded baseline: PR-40's build since PR-40, PR-30's before it, main before PR-16 until PR-30); needs a web build |
@@ -108,8 +116,8 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `npm run fatturapa:oracle` | Python lxml checks every `packages/fatturapa` fixture against XSD 1.2.3 and 1.2.4 ([packages/fatturapa/README.md](packages/fatturapa/README.md#fixtures-and-the-ci-oracle)) |
 | `npm run infra:synth -- -c stage=dev` | Generate CloudFormation locally |
 | `npm run infra:diff -- -c stage=dev` | Review target-account changes |
-| `npm run provision -- --company-file ./company.json --subject <sub>` | Create initial production company/membership; requires `TABLE_NAME` and AWS credentials |
-| `npm run membership -- --action grant --company-id <id> --subject <sub> --role viewer` | Grant a user access to an existing company; use `--action revoke` without `--role` to revoke |
+| `npm run provision -- --company-file ./company.json --subject <sub>` | Create a legacy `/api` company and membership. Requires `TABLE_NAME` and AWS credentials |
+| `npm run membership -- --action grant --company-id <id> --subject <sub> --role viewer` | Grant access to a legacy company. Use `--action revoke` without `--role` to revoke |
 
 | Directory | Contents |
 | --- | --- |
@@ -123,7 +131,7 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `packages/providers` | Provider SPI, transmission attempts and the derived status, rate budgets and the send queue, the environment matrix, and the sandbox SdI simulator ([README](packages/providers/README.md)) |
 | `packages/storage` | The key-value storage port (DynamoDB and memory) and its contract suite; keys and tenants live in `apps/api/src/repo` |
 | `infra` | Retained data/identity stack, application stack and optional SdI TEST gateway |
-| `docs` | Company onboarding, integration research and AWS review |
+| `docs` | Roadmap, decision records, validation, deployment and integration research |
 | `docs/references/sdicoop` | Official v1.5 protocol schemas/WSDL and source checksums |
 
 ## Integration readiness
