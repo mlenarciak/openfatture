@@ -137,9 +137,12 @@
   }
   :root { font-size: 10.5pt; }
   .page > .header, main [data-api-filter], main .expressive-code .frame.is-terminal > .header { display: none; }
+  /* The paper margins replace the screen's trailing padding and empty navigation footer. */
+  .page .main-frame main { padding-bottom: 0; }
+  main .sl-container > footer:has(> .meta:empty) { display: none; }
   .page .main-frame .content-panel { padding: 0; }
   .page .main-frame .content-panel + .content-panel { margin-top: 1rem; }
-  main .sl-markdown-content { line-height: 1.48; }
+  main .sl-markdown-content { line-height: 1.44; }
   main h1 { font-size: 21pt; }
   main .sl-heading-wrapper { break-after: avoid; margin-block: 1.25rem .4rem; }
   main .sl-markdown-content p { break-inside: avoid; }

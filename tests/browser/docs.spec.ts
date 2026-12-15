@@ -317,6 +317,8 @@ for (const { locale, theme } of locales) {
     for (const [path, selector] of [['guides/forfettario', '.table-scroll'], ['api/quickstart', '.expressive-code pre']] as const) {
       await page.goto('/docs/' + locale + '/' + path + '/');
       await expect(page.locator('.page > .header')).toBeHidden();
+      await expect(page.locator('main .sl-container > footer:has(> .meta:empty)')).toBeHidden();
+      await expect(page.getByRole('main')).toHaveCSS('padding-bottom', '0px');
       await expect(page.getByRole('main')).toContainText('1042.00');
       const blocks = page.getByRole('main').locator(selector);
       await expect(blocks.first()).toBeVisible();
