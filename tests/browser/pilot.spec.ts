@@ -6,6 +6,23 @@ import { accessible, inLanguage } from './support/language';
 const origin = 'http://localhost:' + (process.env.E2E_PILOT_PORT || Number(process.env.E2E_WEB_PORT || 5173) + 1);
 const apiPort = process.env.E2E_PILOT_API_PORT || String(Number(process.env.E2E_API_PORT || 3001) + 1);
 
+test('the local pilot rejects a regular demo API before loading any account or posting examples', async ({ request, page }) => {
+  const normal = process.env.E2E_API_PORT || '3001';
+  const response = await request.get('http://127.0.0.1:' + normal + '/health');
+  const normalHealth = await response.json();
+  expect(normalHealth.mode).toBe('demo');
+  expect(normalHealth.localPilot).toBeUndefined();
+  await page.route(origin + '/health', route => route.fulfill({ json: normalHealth }));
+  const paths: string[] = [];
+  page.on('request', req => { if (req.url().includes('/v1/')) paths.push(req.url()); });
+  await page.goto(origin);
+  await expect(page.getByText(/Avvia npm run dev:pilot/)).toBeVisible();
+  expect(paths).toEqual([]);
+  const options = { env: { ...process.env, API_PORT: normal }, timeout: 10_000 };
+  await expect(promisify(execFile)(process.execPath, ['apps/docs/public/examples/forfettario.mjs'], options)).rejects.toThrow('Start npm run dev:pilot first');
+  await expect(promisify(execFile)('bash', ['apps/docs/src/examples/forfettario.sh'], options)).rejects.toThrow('Start npm run dev:pilot first');
+});
+
 test('the published Node example creates a test invoice visible in the offline local pilot', async ({ page, request }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];

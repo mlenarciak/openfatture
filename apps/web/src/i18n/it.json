@@ -107,7 +107,8 @@
     "sessionExpired": "Sessione di accesso scaduta o non valida. Ripeti l’accesso.",
     "tokenFailed": "Questo accesso non è più valido: ricomincia dalla pagina di accesso.",
     "serviceUnavailable": "Il servizio di accesso non risponde. Riprova tra qualche istante.",
-    "tokenInvalid": "Risposta di autenticazione non valida."
+    "tokenInvalid": "Risposta di autenticazione non valida.",
+    "pilotUnavailable": "Avvia npm run dev:pilot con l’API locale di prova e ricarica la pagina."
   },
   "public": {
     "nav": {
@@ -1632,7 +1633,8 @@
           "label": "Invio non riuscito",
           "description": "Il file non arriva allo SdI: serve a provare un nuovo invio."
         }
-      }
+      },
+      "help": "Guida allo scarto {code} (nuova scheda)"
     },
     "timeline": {
       "title": "Stato dell’invio",

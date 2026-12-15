@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { PROBLEM_CATALOG } from '../../apps/api/src/v1/errors/catalog';
+import { SDI_ERROR_CODES } from '@openfatture/fatturapa/sdi-codes';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -206,6 +207,7 @@ test('OpenAPI and both downloadable walkthroughs match the exact sources used by
   for (const [file, source, type] of [
     ['openapi.v1.yaml', 'openapi/openapi.v1.yaml', 'application/yaml'],
     ['examples/forfettario.mjs', 'apps/docs/public/examples/forfettario.mjs', 'text/javascript'],
+    ['examples/http.mjs', 'apps/docs/public/examples/http.mjs', 'text/javascript'],
     ['examples/forfettario.sh', 'apps/docs/src/examples/forfettario.sh', 'text/plain'],
   ] as const) {
     const response = await request.get('/docs/' + file);
@@ -228,6 +230,43 @@ test('OpenAPI and both downloadable walkthroughs match the exact sources used by
 });
 
 for (const { locale, theme } of locales) {
+  test(locale + ': the rejection guide filters by code, XML path and coverage, with a working simulation for each entry', async ({ page }) => {
+    const violations = await watchCsp(page);
+    const base = '/docs/' + locale + '/';
+    await page.goto(base + 'reference/scarti/');
+    await page.getByRole('combobox', { name: theme }).selectOption(locale === 'en' ? 'dark' : 'light');
+    const index = page.locator('.of-index');
+    const search = index.getByRole('searchbox');
+    const rows = index.locator('li[data-sdi-code]:visible');
+    await expect(search).toBeVisible();
+    expect(await rows.evaluateAll(items => items.map(el => el.getAttribute('data-sdi-code')).sort())).toEqual(SDI_ERROR_CODES.map(item => item.code).sort());
+    await index.getByRole('combobox').selectOption('none');
+    await expect(rows).toHaveCount(SDI_ERROR_CODES.filter(item => !item.checked_locally).length);
+    await index.getByRole('combobox').selectOption('partial');
+    await search.fill('00305 IdCodice');
+    await expect(rows).toHaveCount(1);
+    await accessible(page);
+    await search.fill('NS00305');
+    await page.setViewportSize({ width: 320, height: 900 });
+    await rows.locator('a').click();
+    await expect(page).toHaveURL(new RegExp(base + 'reference/scarti/00305/$'));
+    const entry = page.locator('[data-rejection="00305"]');
+    await expect(entry).toContainText('checksum_only');
+    await expect(entry).toContainText('customer.vat_number');
+    await expect(entry).toContainText('IdFiscaleIVA/IdCodice');
+    await expect(entry).toContainText('POST /v1/invoices/{id}/send');
+    expect(JSON.parse((await entry.locator('[data-scenario] code').textContent())!)).toEqual({ test_scenario: { outcome: 'NS', errors: ['00305'] } });
+    await page.screenshot({ path: 'test-results/docs-rejections-' + locale + '.png' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await accessible(page);
+    await entry.locator('a[href$="/api/sandbox/"]').click();
+    await expect(page.locator('[data-value=NS00423]')).toContainText('rejected');
+    await expect(page.locator('[data-value=SL00000]')).toContainText('PT48H');
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(violations).toEqual([]);
+  });
+
   test(locale + ': the API reference filters every operation and opens nested request and response fields', async ({ page }) => {
     const violations = await watchCsp(page);
     const base = '/docs/' + locale + '/api/';
@@ -311,5 +350,10 @@ test.describe('offline readers', () => {
     await expect(page.locator('.of-fields').first()).toContainText('If-Match');
     await page.locator('[data-response="200"] summary').first().click();
     await expect(page.locator('[data-response="200"]')).toContainText('ETag');
+    await page.goto('/docs/it/reference/scarti/');
+    await expect(page.locator('[data-api-filter]')).toBeHidden();
+    await expect(page.locator('.of-index li a:visible')).toHaveCount(SDI_ERROR_CODES.length);
+    await page.locator('li[data-sdi-code="00311"] a').click();
+    await expect(page.locator('[data-rejection="00311"]')).toContainText('NS00311');
   });
 });

@@ -1,0 +1,61 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { Code } from '@astrojs/starlight/components';
+import type { Locale } from '@openfatture/domain/codes';
+import { LOCALES } from '../../../../code-lists';
+import { coverageText, rejections, type Rejection } from '../../../../sdi-rejections';
+
+export function getStaticPaths() {
+  return LOCALES.flatMap(locale => rejections.map(entry => ({ params: { locale, code: entry.code }, props: { locale, entry } })));
+}
+interface Props { locale: Locale; entry: Rejection }
+const { locale, entry } = Astro.props;
+const { rule, code, sandbox } = entry;
+const it = locale === 'it';
+const title = (it ? 'Scarto SdI ' : 'SdI rejection ') + code;
+const base = '/docs/' + locale + '/';
+const send = base + 'api/operations/send-invoice/';
+const layers = it ? { L0: 'File e schema', L1: 'Contenuto', L2: 'Identificativi' } : { L0: 'File and schema', L1: 'Content', L2: 'Identifiers' };
+const identifier = sandbox.magic_value;
+---
+<StarlightPage frontmatter={{ title, description: entry.summary[locale], tableOfContents: false }}>
+  <div class="of-operation" data-rejection={code}>
+    <p><a href={base + 'reference/scarti/#sdi-' + code}>{it ? 'Tutti i codici di scarto' : 'All rejection codes'}</a></p>
+    <p><strong>{entry.summary[locale]}</strong></p>
+    <h2>{it ? 'Cosa controllare' : 'What to check'}</h2>
+    <p>{entry.hint[locale]}</p>
+    {rule?.tolerance && <p>{rule.tolerance[locale]}</p>}
+    <p>{coverageText(locale, entry)}</p>
+    {rule && <dl class="of-facts">
+      <div><dt>{it ? 'Livello' : 'Layer'}</dt><dd>{rule.layer} · {layers[rule.layer]}</dd></div>
+      <div><dt>{it ? 'Copertura' : 'Coverage'}</dt><dd><code>{rule.coverage}</code></dd></div>
+      <div><dt>{it ? 'Formati della regola' : 'Rule formats'}</dt><dd>{rule.formats.join(', ')}</dd></div>
+    </dl>}
+    {rule && rule.fatturapa_paths.length > 0 && <>
+      <h3>{it ? 'Campi FatturaPA' : 'FatturaPA fields'}</h3>
+      <p>{it ? 'Percorsi relativi alla radice XML. Il rapporto di validazione specifica anche gli indici delle occorrenze.' : 'Paths relative to the XML root. The validation report also identifies individual occurrences by index.'}</p>
+      <ul class="of-xml-paths">{rule.fatturapa_paths.map(path => <li><code>{path}</code></li>)}</ul>
+    </>}
+    <p><a href={entry.source_url}>{it ? 'Specifica di riferimento del catalogo' : 'Specification used by the catalogue'}</a>
+      {' · '}<a href={base + 'api/operations/list-rule-packs/'}>{it ? 'Versioni delle regole' : 'Rule versions'}</a></p>
+
+    <h2>{it ? 'Riproduci lo scarto in prova' : 'Simulate this rejection'}</h2>
+    <p>{it ? 'Usa una fattura di prova finalizzata e valida. Invia questo corpo JSON a ' : 'Use a valid, finalized test invoice. Send this JSON body to '}
+      <a href={send}><code>POST /v1/invoices/&#123;id&#125;/send</code></a> {it ? 'con' : 'with'} <code>OpenFatture-Mode: test</code>.
+    </p>
+    <div data-scenario><Code code={JSON.stringify(entry.scenario, null, 2)} lang="json" /></div>
+    <p>{it ? 'Per un cliente di prova che ammette il codice destinatario puoi anche impostare' : 'For a test customer that accepts a recipient code, you can also set'}
+      {' '}<code>customer.delivery.recipient_code</code> {it ? 'a' : 'to'} <code>{sandbox.recipient_code}</code>
+      {it ? ' prima della finalizzazione e inviare senza ' : ' before finalizing and send without '}<code>test_scenario</code>.
+    </p>
+    {identifier && <p>{it ? 'Il simulatore dispone anche di un identificativo riservato. Consulta' : 'The simulator also provides a reserved identifier. See'}
+      {' '}<a href={base + 'api/sandbox/'}>{it ? 'i tipi di cliente ammessi' : 'eligible customer types'}</a>
+      {' '}(<code>{identifier.field}</code> = <code>{identifier.value}</code>).
+    </p>}
+    <p>{it ? 'Attendi lo stato' : 'Wait for the'} <code>rejected</code> {it ? 'e controlla' : 'status and check'} <code>sdi.errors</code>.
+      {' '}{it ? 'Uno scarto richiesto esplicitamente può comparire anche per un file corretto.' : 'An explicitly requested rejection can occur even for a correct file.'}
+    </p>
+    <p><a href={base + 'guides/invoice-lifecycle/'}>{it ? 'Come correggere la fattura' : 'How to correct the invoice'}</a>
+      {' · '}<a href={base + 'api/operations/list-invoice-transmissions/'}>{it ? 'Controlla i tentativi' : 'Inspect attempts'}</a></p>
+  </div>
+</StarlightPage>

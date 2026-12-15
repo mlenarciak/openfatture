@@ -191,7 +191,10 @@ function Switcher({ me, company, onSelect }: { me: Me; company: Membership; onSe
   const accounts = [...new Set(companies.map(item => item.account))];
   const name = (account: string) => me.memberships?.accounts.find(item => item.id === account)?.name ?? t('home.otherAccount');
   if (companies.length < 2) return null;
-  const option = (item: Membership) => <NativeSelectOption key={item.id} value={item.id}>{item.display_name}{item.sandbox_only ? ` · ${t('home.sandbox')}` : ''}</NativeSelectOption>;
+  const option = (item: Membership) => {
+    const duplicate = companies.some(other => other.id !== item.id && other.display_name === item.display_name);
+    return <NativeSelectOption key={item.id} value={item.id}>{item.display_name}{item.sandbox_only ? ` · ${t('home.sandbox')}` : ''}{duplicate ? ' · …' + item.id.slice(-6) : ''}</NativeSelectOption>;
+  };
   return <div className="text-field switcher">
     <label htmlFor="company-switcher">{t('home.switch')}</label>
     <NativeSelect id="company-switcher" value={company.id} onChange={event => onSelect(event.target.value)}>

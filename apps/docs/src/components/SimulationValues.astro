@@ -1,0 +1,23 @@
+---
+import type { Locale } from '@openfatture/domain/codes';
+import reference from '@openfatture/providers/catalogue/sandbox.json' with { type: 'json' };
+import { rejectionHref } from '../sdi-rejections';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const it = locale === 'it';
+---
+<dl class="of-values">
+  {reference.magic_values.map(entry => <div data-value={entry.value}>
+    <dt><code>{entry.value}</code> · {entry.outcome} · <code>{entry.status}</code></dt>
+    <dd><code>{entry.field}</code> · {entry.applies_to.join(', ')}
+      {entry.delay && <> · {it ? 'Ritardo' : 'Delay'} <code>{entry.delay}</code></>}
+      {entry.sdi_codes.map(code => <> · <a href={rejectionHref(locale, code)}>{code}</a></>)}
+    </dd>
+  </div>)}
+</dl>
+<style>
+  .of-values > div { margin-block: 0; padding-block: .875rem; border-bottom: 1px solid var(--sl-color-hairline); overflow-wrap: anywhere; }
+  .of-values dt { color: var(--sl-color-white); font-weight: 600; }
+  .of-values dd { margin: .25rem 0 0; }
+  .of-values code { overflow-wrap: anywhere; white-space: normal; }
+</style>

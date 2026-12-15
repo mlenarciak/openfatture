@@ -34,8 +34,12 @@ export function StatusBadge({ status, livemode, abroad }: { status: Status; live
 
 /** SdI's errors on a file: the code, its official description (Italian), what it means and how to fix it, and where. */
 export function SdiErrors({ errors }: { errors: NonNullable<Invoice['sdi']>['errors'] }) {
+  const { t, locale } = useI18n();
   return <ul className="sdi-errors">{errors.map((error, index) => <li key={index}><strong>{error.code}</strong> <span lang="it">{error.description}</span>
-    <p>{error.summary} {error.hint}</p>{error.fatturapa_path && <p><code>{error.fatturapa_path}</code></p>}</li>)}</ul>;
+    <p>{error.summary} {error.hint}</p>{error.fatturapa_path && <p><code>{error.fatturapa_path}</code></p>}
+    <a className="underline" target="_blank" rel="noopener noreferrer" href={`/docs/${locale}/reference/scarti/${/^\d{5}$/.test(error.code) ? error.code + '/' : ''}`}>
+      {t('invoices.send.help', { code: error.code })}
+    </a></li>)}</ul>;
 }
 
 /** A customer abroad: SdI accepts the file under XXXXXXX but delivers it to nobody (the issuer sends it by other means). */

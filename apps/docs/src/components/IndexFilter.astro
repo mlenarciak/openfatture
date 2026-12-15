@@ -1,0 +1,50 @@
+---
+interface Props {
+  id: string;
+  label: string;
+  placeholder: string;
+  choose: string;
+  options: { value: string; label: string }[];
+  total: number;
+  noun: string;
+}
+const { id, label, placeholder, choose, options, total, noun } = Astro.props;
+---
+<div hidden data-api-filter>
+  <label for={id}>{label}</label>
+  <div>
+    <input type="search" autocomplete="off" id={id} placeholder={placeholder} />
+    <select aria-label={choose}>{options.map(option => <option value={option.value}>{option.label}</option>)}</select>
+  </div>
+  <p role="status"><span data-matches>{total}</span> / {total} {noun}</p>
+</div>
+<script>
+  // The unfiltered HTML is the full reference. Javascript only narrows it in place.
+  for (const controls of document.querySelectorAll<HTMLElement>('[data-api-filter]')) {
+    const container = controls.closest('.of-index')!;
+    const input = controls.querySelector('input')!;
+    const select = controls.querySelector('select')!;
+    const count = controls.querySelector('[data-matches]')!;
+    const normalize = (value: string) => value.toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+    const filter = () => {
+      const words = normalize(input.value).trim().split(/\s+/);
+      let result = 0;
+      for (const section of container.querySelectorAll('section')) {
+        let found = false;
+        const heading = section.querySelector('h2')?.textContent;
+        for (const row of section.querySelectorAll('li')) {
+          const content = normalize([row.dataset.operation, row.dataset.search, row.textContent, heading].join(' '));
+          row.hidden = (!!select.value && (row.dataset.method ?? row.dataset.coverage) !== select.value) ||
+            !words.every(word => content.includes(word));
+          if (!row.hidden) { found = true; result++; }
+        }
+        section.hidden = !found;
+      }
+      count.textContent = String(result);
+    };
+    input.addEventListener('input', filter);
+    select.addEventListener('change', filter);
+    controls.hidden = false;
+    filter();
+  }
+</script>

@@ -1,0 +1,12 @@
+---
+title: Scarti SdI
+description: Trova per codice o campo XML il significato di uno scarto, come correggerlo e come riprodurlo nel simulatore.
+tableOfContents: false
+---
+import RejectionIndex from '../../../../components/RejectionIndex.astro';
+
+Cerca le cinque cifre che leggi nella cronologia del tentativo o in `sdi.errors`. Conserva gli zeri iniziali. Per esempio [00305](/docs/it/reference/scarti/00305/) riguarda la partita IVA del cliente. Per un errore della richiesta HTTP, apri invece il [catalogo dei problemi API](/docs/it/api/errors/).
+
+Ogni scheda mostra il suggerimento del programma, gli eventuali campi FatturaPA e un esempio da usare [in prova](/docs/it/api/sandbox/). Il catalogo riunisce più versioni delle specifiche. Controlla `rules_version` sul documento e le [versioni installate](/docs/it/api/operations/list-rule-packs/). Superare i controlli locali non garantisce l’accettazione.
+
+<RejectionIndex locale="it" />

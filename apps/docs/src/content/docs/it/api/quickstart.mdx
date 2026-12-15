@@ -38,7 +38,7 @@ Puoi anche [scaricare forfettario.mjs](/docs/examples/forfettario.mjs), leggerlo
 
 L’ultima riga contiene `"number":"7"`, `"total":"1042.00"`, `"status":"delivered"` e `"livemode":false`. L’esempio parte da 1.000 € di compenso, aggiunge 40 € di rivalsa e 2 € di rimborso del bollo. Trovi le impostazioni nella [guida per il regime forfettario](/docs/it/guides/forfettario/).
 
-Ricarica l’app. Se compaiono i testi legali, completa il passaggio. Se hai più attività, seleziona quella restituita dallo script in **Inizio**. Apri **Fatture** e la fattura n. 7. I dati restano disponibili fino al riavvio dell’API. Una nuova esecuzione crea un’altra attività con lo stesso nome di esempio.
+Ricarica l’app. Se compaiono i testi legali, completa il passaggio. Se hai più attività, seleziona quella restituita dallo script in **Inizio**. Apri **Fatture** e la fattura n. 7. I dati restano disponibili fino al riavvio dell’API. Una nuova esecuzione crea un’altra attività con lo stesso nome di esempio. Per distinguerle, verifica gli ultimi sei caratteri dell’ID attività.
 
 ## Percorso B · una richiesta HTTP alla volta
 
@@ -46,7 +46,7 @@ Servono Bash, curl 7.76 o successivo, jq e Node.js. Esegui i blocchi nell’ordi
 
 ### 1. Verifica l’identità locale
 
-La funzione verifica che il servizio locale sia in modalità demo. La credenziale `demo` vale solo in locale. Per il servizio ospitato serve una [sessione autenticata](/docs/it/api/requests/).
+La funzione controlla la modalità demo e la presenza di `localPilot: true`. La credenziale `demo` vale solo in locale. Per il servizio ospitato serve una [sessione autenticata](/docs/it/api/requests/).
 
 <ScenarioStep step="session" />
 

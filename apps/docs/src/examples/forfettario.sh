@@ -7,7 +7,8 @@ port="${API_PORT:-3001}"
 base="http://127.0.0.1:$port"
 http=(curl --disable --noproxy '*' --silent --show-error --fail-with-body --max-time 30)
 "${http[@]}" "$base/health" |
-  jq -e '.service == "openfatture-api" and .mode == "demo"' >/dev/null
+  jq -e '.service == "openfatture-api" and .mode == "demo" and .localPilot == true' >/dev/null ||
+  { echo 'Start npm run dev:pilot first' >&2; exit 1; }
 
 headers=(
   -H 'Authorization: Bearer demo'

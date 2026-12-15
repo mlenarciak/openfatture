@@ -2,7 +2,7 @@
 title: Errors and retries
 description: Handle HTTP problems, prevent duplicates and look up every problem code returned by the API.
 sidebar:
-  order: 5
+  order: 6
 ---
 import ProblemIndex from '../../../../components/ProblemIndex.astro';
 
@@ -30,6 +30,8 @@ Branch on `code` and `status`. Show `detail` in the user’s language. The gatew
 - For `422 validation_failed` inspect `errors[]`. The `pointer` field identifies a location in the JSON such as `/lines/0/unit_price`. Its item code, for example `total_mismatch`, is separate from the top-level code.
 - A validation can return `200` with `valid: false`. Fix the items in `errors` before finalizing. Review `warnings` as well, including fiscal assumptions to confirm.
 - A send can return `200` and be rejected later. Find the five-digit SdI code in `sdi.errors`, then inspect the [attempts](/docs/en/api/operations/list-invoice-transmissions/). A rejection is a document outcome that requires a decision about the invoice.
+
+Use the [SdI rejection reference](/docs/en/reference/scarti/) to identify fields to check. You can [reproduce the outcome](/docs/en/api/sandbox/) with a fictional invoice.
 
 ## Avoid duplicate creation
 

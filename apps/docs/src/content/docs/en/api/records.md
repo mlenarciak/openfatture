@@ -38,6 +38,12 @@ Content-Type: application/merge-patch+json
 
 JSON Merge Patch applies. An omitted member stays unchanged, `null` removes a member and an array replaces **the entire array**. Preserve all accounts and metadata before editing `bank_accounts`. The result must be a valid profile. Recheck drafts showing `derivation_stale: true`. Finalized documents retain their original snapshots.
 
+To match the next invoice example, restore the stamp recharge in a second update. Use the new `ETag` and the same path.
+
+```json
+{"forfettario":{"stamp_duty_policy":"charge_customer"}}
+```
+
 [Company settings](/docs/en/api/operations/update-current-company/) are separate from the fiscal profile. In test mode you can edit those settings only on a test-only sandbox. [reset_from_live](/docs/en/api/operations/reset-test-profile-from-live/) replaces the test profile with the operational one and requires live credentials. Leave it out of this exercise.
 
 ## Choose a customer type

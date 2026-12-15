@@ -43,6 +43,8 @@ The API field `fiscal_issuance` shows `pending` while waiting, `issued` after RC
 3. Fix the indicated field, check the new total and file and confirm the simulated send. Each send creates a distinct attempt. The earlier attempt stays in the timeline.
 4. If you close the page while waiting, reopen it from **Invoices** and check its status before trying again. Avoid creating a second invoice to recover a missing response.
 
+Use the [SdI rejection guide](/docs/en/reference/scarti/) to locate the field and see which checks are available before sending.
+
 ## Delete, reopen or void
 
 | Situation | Action and result |

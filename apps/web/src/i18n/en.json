@@ -107,7 +107,8 @@
     "sessionExpired": "Sign-in session expired or invalid. Sign in again.",
     "tokenFailed": "This sign-in is no longer valid: start again from the sign-in page.",
     "serviceUnavailable": "The sign-in service isn't answering. Try again in a moment.",
-    "tokenInvalid": "Invalid authentication response."
+    "tokenInvalid": "Invalid authentication response.",
+    "pilotUnavailable": "Start npm run dev:pilot with the local test API and reload the page."
   },
   "public": {
     "nav": {
@@ -1632,7 +1633,8 @@
           "label": "Send failed",
           "description": "The file does not reach SdI: to try a new send."
         }
-      }
+      },
+      "help": "Rejection {code} guide (new tab)"
     },
     "timeline": {
       "title": "Sending status",

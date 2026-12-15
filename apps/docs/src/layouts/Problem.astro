@@ -1,6 +1,6 @@
 ---
-import { problems, type Problem } from '../../problems';
-import { LOCALES } from '../../code-lists';
+import { problems, type Problem } from '../problems';
+import { LOCALES } from '../code-lists';
 
 export function getStaticPaths() {
   return problems.map(problem => ({ params: { code: problem.code }, props: { problem } }));

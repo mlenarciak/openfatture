@@ -9,7 +9,7 @@ assert(Number.isInteger(port) && port > 0 && port < 65536, 'Invalid API_PORT');
 const origin = 'http://127.0.0.1:' + port;
 const options = () => ({ redirect: 'error', signal: AbortSignal.timeout(30_000) });
 const health = await fetch(origin + '/health', options()).then(r => r.json());
-assert(health.service === 'openfatture-api' && health.mode === 'demo', 'Start the local pilot first');
+assert(health.service === 'openfatture-api' && health.mode === 'demo' && health.localPilot === true, 'Start npm run dev:pilot first');
 
 const headers = {
   Authorization: 'Bearer demo',

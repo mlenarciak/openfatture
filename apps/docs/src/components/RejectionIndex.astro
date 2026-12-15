@@ -1,0 +1,32 @@
+---
+import type { Locale } from '@openfatture/domain/codes';
+import { coverageKey, rejections, rejectionHref } from '../sdi-rejections';
+import IndexFilter from './IndexFilter.astro';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const it = locale === 'it';
+const labels = {
+  full: it ? 'Controllo locale' : 'Local check',
+  partial: it ? 'Controllo parziale' : 'Partial check',
+  none: it ? 'Solo esterno' : 'External only',
+};
+---
+<div class="of-index">
+  <IndexFilter id="of-sdi-search" label={it ? 'Cerca codice, causa o elemento XML' : 'Find a code, cause or XML element'}
+    placeholder={it ? '00305 o partita IVA' : '00305 or VAT number'} choose={it ? 'Copertura locale' : 'Local coverage'}
+    options={[{ value: '', label: it ? 'Tutti i controlli' : 'All checks' },
+      ...Object.entries(labels).map(([value, label]) => ({ value, label }))]}
+    total={rejections.length} noun={it ? 'codici' : 'codes'} />
+  <section>
+    <h2>{it ? 'Codici di scarto' : 'Rejection codes'}</h2>
+    <ul>
+      {rejections.map(entry => <li data-sdi-code={entry.code} id={'sdi-' + entry.code} data-coverage={coverageKey(entry)}
+        data-search={[entry.hint[locale], entry.sandbox.recipient_code, ...entry.rule?.fatturapa_paths ?? []].join(' ')}>
+        <a href={rejectionHref(locale, entry.code)}>
+          <span><code>{entry.code}</code></span>
+          <span>{entry.summary[locale]}<span class="of-coverage">{labels[coverageKey(entry)]}</span></span>
+        </a>
+      </li>)}
+    </ul>
+  </section>
+</div>

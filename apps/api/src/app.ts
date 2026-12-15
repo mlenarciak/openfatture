@@ -27,6 +27,8 @@ import type { Key } from '@openfatture/storage';
 declare module 'fastify' { interface FastifyRequest { subject: string; membership: Membership | null; } }
 export type AppOptions = {
   env?: NodeJS.ProcessEnv; store?: Store; authenticate?: Authenticate; logger?: boolean; now?: () => Date;
+  /** Only server.ts --pilot opts into the example scripts. Demo auth alone does not imply disposable storage. */
+  localPilot?: boolean;
   /** `/v1` session tokens (default: the current Cognito pool, or the literal `demo` token in local demo mode). */
   verifySession?: VerifySession;
   /** `/v1` API key lookup; no key is issued yet, so the default knows none. */
@@ -144,7 +146,7 @@ export function buildApp(options: AppOptions = {}) {
     if (!document) throw new HttpError(404, 'DOCUMENT_NOT_FOUND', 'Document not found');
     return document;
   }
-  app.get('/health', async () => ({ status: 'ok', service: 'openfatture-api', version: '0.1.0', mode: env.AUTH_MODE ?? (env.NODE_ENV === 'production' ? 'cognito' : 'demo'), deploymentMode: multiTenant ? 'multi_tenant' : 'self_hosted' }));
+  app.get('/health', async () => ({ status: 'ok', service: 'openfatture-api', version: '0.1.0', mode: env.AUTH_MODE ?? (env.NODE_ENV === 'production' ? 'cognito' : 'demo'), deploymentMode: multiTenant ? 'multi_tenant' : 'self_hosted', ...(options.localPilot ? { localPilot: true } : {}) }));
   app.get('/api/companies', async request => {
     const members = (await store.memberships(request.subject)).filter(member => !pinnedCompanyId || member.tenantId === pinnedCompanyId);
     const states = await Promise.all(members.map(member => store.get(member.tenantId)));

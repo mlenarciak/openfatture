@@ -65,16 +65,20 @@ The default limit is 25 items. Choose 1 to 100. Keep the same filters and header
 
 This helper expects a `get` function that preserves headers, checks the HTTP status and returns the parsed JSON. Use it with `pages(get, "/v1/invoices", { status: "draft" })` for example.
 
+[Download the JavaScript helpers](/docs/examples/http.mjs) to reuse this example and the XML reader.
+
 ```js
 async function* pages(get, path, filters = {}) {
   const params = new URLSearchParams(filters);
+  const seen = new Set([params.get('cursor')]);
   for (;;) {
     const page = await get(path + '?' + params);
     yield* page.data;
     if (!page.has_more) break;
-    if (!page.next_cursor || page.next_cursor === params.get('cursor')) {
+    if (!page.next_cursor || seen.has(page.next_cursor)) {
       throw new Error('Invalid continuation');
     }
+    seen.add(page.next_cursor);
     params.set('cursor', page.next_cursor);
   }
 }

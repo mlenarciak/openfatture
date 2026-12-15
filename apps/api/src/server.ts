@@ -26,7 +26,7 @@ const run = (key: Parameters<ProviderWorker['run']>[0]) => { worker.run(key).cat
 const app = buildApp({
   env, logger: !pilot, fatturapaWorker: handle, storage: storageFromEnv(env, undefined, kv), artifacts,
   dispatchJob: key => setImmediate(() => run(key)),
-  ...(pilot ? { store: new MemoryStore(), vies: viesClient({ fetch: async () => { throw new Error('VIES offline in the local pilot'); } }) } : {}),
+  ...(pilot ? { localPilot: true, store: new MemoryStore(), vies: viesClient({ fetch: async () => { throw new Error('VIES offline in the local pilot'); } }) } : {}),
 });
 const address = await app.listen({ port: Number(process.env.API_PORT || env.PORT || 3001), host: env.HOST ?? '127.0.0.1' });
 if (pilot) console.info('OpenFatture local pilot (memory only, offline VIES)', address);

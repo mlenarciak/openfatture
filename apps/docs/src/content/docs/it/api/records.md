@@ -38,6 +38,12 @@ Content-Type: application/merge-patch+json
 
 Si applica JSON Merge Patch. Un campo assente resta invariato, `null` elimina un membro e un array sostituisce **l’intero array**. Prima di cambiare `bank_accounts` conserva tutti i conti e i dati associati. Il risultato deve formare un profilo valido. Ricontrolla le bozze con `derivation_stale: true`. Un documento finalizzato mantiene la copia dei dati usati allora.
 
+Per ottenere il totale dell’esempio successivo, ripristina l’addebito del bollo con una seconda modifica. Usa il nuovo `ETag` e lo stesso percorso.
+
+```json
+{"forfettario":{"stamp_duty_policy":"charge_customer"}}
+```
+
 Le [impostazioni dell’attività](/docs/it/api/operations/update-current-company/) sono distinte dal profilo fiscale. In modalità test puoi modificarle solo su una sandbox dedicata. [reset_from_live](/docs/it/api/operations/reset-test-profile-from-live/) sovrascrive il profilo di prova con quello operativo e richiede credenziali live. Non fa parte dell’esercizio.
 
 ## Scegli il tipo di cliente

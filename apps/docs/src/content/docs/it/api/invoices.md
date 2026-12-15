@@ -53,24 +53,29 @@ La risposta `200` indica l’accodamento con `status: "submitting"` e `transmiss
 | --- | --- | --- |
 | `RC` | `delivered` | Destinatario `RC00000` |
 | `MC` | `not_delivered` | Destinatario `MC00000` |
-| `NS` con `errors`, per esempio `["00305"]` | `rejected` | Imposta lo scenario per uno scarto deterministico |
+| `NS` con `errors`, per esempio `["00305"]` | `rejected` | Destinatario `NS00305` per lo stesso esito |
 | `TF` | `transmission_failed` | Destinatario `TF00000` |
 
-`delay` usa una durata ISO 8601 fino a `P30D` sull’orologio del simulatore, escluso `TF`. Anche `SL00000` permette di attendere in `submitted`. **Solo in quello stato** puoi usare [POST /v1/test_helpers/invoices/{id}/sdi_notifications](/docs/it/api/operations/fire-sdi-notification/) per anticipare l’esito. Scegli `{"type":"NS","errors":["00305"]}`, `{"type":"RC"}` o `{"type":"MC"}`. Dopo `202` rileggi la fattura. Un esito positivo non supera uno scarto interno del simulatore. Se arriva `409 transmission_not_open`, verifica lo stato corrente.
+`delay` usa una durata ISO 8601 fino a `P30D` sull’orologio del simulatore, escluso `TF`. Anche `SL00000` permette di attendere in `submitted`. Con il tentativo ancora aperto usa [POST /v1/test_helpers/invoices/{id}/sdi_notifications](/docs/it/api/operations/fire-sdi-notification/) per anticipare l’esito. Scegli `{"type":"NS","errors":["00305"]}`, `{"type":"RC"}` o `{"type":"MC"}`. Dopo `202` rileggi la fattura. Un esito positivo non supera uno scarto interno del simulatore. Se arriva `409 transmission_not_open`, verifica lo stato corrente.
 
 Leggi [GET /v1/invoices/{id}/transmissions](/docs/it/api/operations/list-invoice-transmissions/) per distinguere i singoli tentativi. Usa `sdi.errors`, `sdi.operator_alarm` e `fiscal_issuance` per decidere il passo successivo. Vedi [riapertura, correzione e annullamento](/docs/it/guides/invoice-lifecycle/). Nessuna di queste prove comunica con lo SdI di produzione.
+
+Consulta le [prove con il simulatore](/docs/it/api/sandbox/) e la [guida agli scarti SdI](/docs/it/reference/scarti/) per riprodurre lo stesso codice.
 
 ## Scarica il documento
 
 Richiedi [GET /v1/invoices/{id}/xml?redirect=false](/docs/it/api/operations/retrieve-invoice-xml/) con le normali intestazioni dell’API. `OpenFatture-Artifact: canonical` indica il file generato alla finalizzazione. Leggi il tipo di contenuto prima di scegliere come trattarlo.
 
+[Scarica le funzioni JavaScript](/docs/examples/http.mjs) e passa a `readArtifact` la risposta della tua istanza di fiducia.
+
 ```js
 async function readArtifact(response) {
   if (!response.ok) throw new Error('HTTP ' + response.status);
-  const type = response.headers.get('content-type')?.split(';')[0].trim();
+  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (type === 'application/json') {
     const link = await response.json();
-    if (link.object !== 'artifact_link' || new URL(link.url).protocol !== 'https:') {
+    const url = new URL(link.url);
+    if (link.object !== 'artifact_link' || url.protocol !== 'https:' || url.username || url.password) {
       throw new Error('Unexpected artifact link');
     }
     return { url: link.url, expiresAt: link.expires_at };

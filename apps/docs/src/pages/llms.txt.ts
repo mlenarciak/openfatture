@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { problems } from '../problems';
+import { rejections, rejectionHref } from '../sdi-rejections';
 import { operations, operationHref } from '../api-contract';
 import { LOCALES, codeListHref, codeListPages } from '../code-lists';
 
@@ -17,7 +18,9 @@ export const GET: APIRoute = async () => {
       .map(entry => `- [${entry.data.title}](${SITE}/docs/${entry.id === locale ? locale : entry.id}/)${entry.data.description ? `: ${entry.data.description}` : ''}`);
     const codes = codeListPages.map(({ slug, list }) => `- [${list.title[locale]}](${SITE}${codeListHref(locale, slug)}): ${list.fatturapa_element}`);
     const api = operations.map(op => `- [${op.method} ${op.path}](${SITE}${operationHref(locale, op)}) · ${op.title[locale]}`);
-    return [`## ${heading[locale]}`, '', ...pages, ...codes, '', '### API', '', ...api].join('\n');
+    const errors = rejections.map(entry => `- [${entry.code}](${SITE}${rejectionHref(locale, entry.code)}) · ${entry.summary[locale]}`);
+    return [`## ${heading[locale]}`, '', ...pages, ...codes, '', '### API', '', ...api, '',
+      locale === 'it' ? '### Scarti SdI' : '### SdI rejections', '', ...errors].join('\n');
   });
   const body = [
     '# OpenFatture',
@@ -26,6 +29,7 @@ export const GET: APIRoute = async () => {
     '',
     `- [OpenAPI](${SITE}/docs/openapi.v1.yaml)`,
     `- [Node.js](${SITE}/docs/examples/forfettario.mjs)`,
+    `- [JavaScript](${SITE}/docs/examples/http.mjs)`,
     `- [Bash](${SITE}/docs/examples/forfettario.sh)`, '',
     ...sections.flatMap(section => [section, '']),
     '## Errori API · API problems', '',

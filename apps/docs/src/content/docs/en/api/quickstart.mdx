@@ -38,7 +38,7 @@ Or [download forfettario.mjs](/docs/examples/forfettario.mjs), inspect it and ru
 
 The last line includes `"number":"7"`, `"total":"1042.00"`, `"status":"delivered"` and `"livemode":false`. This fixture uses €1,000 in fees, a €40 surcharge and €2 recharged stamp duty. See the [RF19 walkthrough](/docs/en/guides/forfettario/) for the settings.
 
-Refresh the app. Complete the legal screen if it appears. Select the company returned by the script on **Home** if you have several, then open **Invoices** and invoice 7. The test data survives page reloads until the API restarts. A fresh run creates a new company with the same sample name.
+Refresh the app. Complete the legal screen if it appears. Select the company returned by the script on **Home** if you have several, then open **Invoices** and invoice 7. The test data survives page reloads until the API restarts. A fresh run creates a new company with the same sample name. Use the last six characters of the company ID to distinguish repeated names.
 
 ## Option B · follow each HTTP request
 
@@ -46,7 +46,7 @@ Use Bash, curl 7.76 or later, jq and Node.js. Run the blocks below in order in t
 
 ### 1. Check the local identity
 
-The helper refuses a service that is not running in demo mode. `demo` is only the local test credential. A hosted deployment requires its own [authenticated session](/docs/en/api/requests/).
+The helper checks for demo authentication and the explicit `localPilot: true` flag. `demo` is only the local test credential. A hosted deployment requires its own [authenticated session](/docs/en/api/requests/).
 
 <ScenarioStep step="session" />
 

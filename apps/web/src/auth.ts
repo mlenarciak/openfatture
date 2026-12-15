@@ -217,6 +217,12 @@ export async function loadConfig() {
     history.replaceState(null, '', '/');
   }
   if (['/login', '/signup', '/auth/callback'].includes(location.pathname)) sessionStorage.removeItem(demoKey);
+  if (import.meta.env.DEV && import.meta.env.MODE === 'pilot' && !isPublicDemo()) {
+    const health = await fetch('/health', { cache: 'no-store', redirect: 'error' })
+      .then(reply => reply.ok && reply.json()).catch(() => undefined);
+    if (health?.localPilot !== true || health.service !== 'openfatture-api' || config.auth.mode !== 'demo'
+      || config.apiBaseUrl !== '' || (config.apiV1BaseUrl ?? '/v1') !== '/v1') throw new LocalizedError('auth.pilotUnavailable');
+  }
   if (config.auth.mode === 'cognito' && !isPublicDemo()) {
     if (location.pathname === '/auth/callback') await finishSignIn();
     // A session cookie signs the visitor in silently, on the sign-in page too (a bookmark), which then opens the workspace.

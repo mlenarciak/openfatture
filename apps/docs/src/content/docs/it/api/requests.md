@@ -65,16 +65,20 @@ Il limite ordinario è 25 elementi, configurabile fra 1 e 100. Mantieni filtri e
 
 Questa funzione riceve una funzione `get` che mantiene le intestazioni, verifica lo stato HTTP e restituisce il JSON della risposta. Puoi usarla con `pages(get, "/v1/invoices", { status: "draft" })`.
 
+[Scarica le funzioni JavaScript](/docs/examples/http.mjs) per riusare l’esempio e la lettura degli XML.
+
 ```js
 async function* pages(get, path, filters = {}) {
   const params = new URLSearchParams(filters);
+  const seen = new Set([params.get('cursor')]);
   for (;;) {
     const page = await get(path + '?' + params);
     yield* page.data;
     if (!page.has_more) break;
-    if (!page.next_cursor || page.next_cursor === params.get('cursor')) {
+    if (!page.next_cursor || seen.has(page.next_cursor)) {
       throw new Error('Invalid continuation');
     }
+    seen.add(page.next_cursor);
     params.set('cursor', page.next_cursor);
   }
 }

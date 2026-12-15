@@ -43,6 +43,8 @@ Il campo API `fiscal_issuance` indica `pending` durante l’attesa, `issued` dop
 3. Correggi il dato indicato, controlla il nuovo totale e il file e conferma l’invio simulato. Ogni invio crea un tentativo distinto. Il tentativo precedente resta nella cronologia.
 4. Se chiudi la pagina durante l’attesa, riaprila da **Fatture** e controlla lo stato prima di riprovare. Non creare una seconda fattura per recuperare una risposta persa.
 
+Usa la [guida agli scarti SdI](/docs/it/reference/scarti/) per trovare il campo indicato e capire quali controlli sono disponibili prima dell’invio.
+
 ## Eliminare, riaprire o annullare
 
 | Situazione | Azione ed effetto |

@@ -2,7 +2,7 @@
 title: Errori e nuovi tentativi
 description: Interpreta i problemi HTTP, evita duplicati e trova il significato di ogni codice restituito dall’API.
 sidebar:
-  order: 5
+  order: 6
 ---
 import ProblemIndex from '../../../../components/ProblemIndex.astro';
 
@@ -30,6 +30,8 @@ Decidi il comportamento usando `code` e `status`. Mostra `detail` nella lingua d
 - In `422 validation_failed` leggi `errors[]`. Il membro `pointer` indica il campo nel JSON, per esempio `/lines/0/unit_price`. Il codice della voce, come `total_mismatch`, è distinto da quello della risposta.
 - Una validazione può rispondere `200` con `valid: false`. Correggi le voci di `errors` prima di finalizzare. Controlla anche `warnings`, incluse le ipotesi fiscali da confermare.
 - Un invio può rispondere `200` e ricevere uno scarto in seguito. Cerca il codice SdI a cinque cifre in `sdi.errors`, poi leggi i [tentativi](/docs/it/api/operations/list-invoice-transmissions/). Uno scarto è un esito del documento e richiede una decisione sulla fattura.
+
+Consulta la [guida ai codici di scarto SdI](/docs/it/reference/scarti/) per i dati da verificare. Puoi [simulare lo stesso esito](/docs/it/api/sandbox/) con una fattura fittizia.
 
 ## Evita di creare due volte
 

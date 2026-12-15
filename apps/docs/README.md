@@ -37,6 +37,8 @@ The root `npm run build` and `npm run check` build the docs too. `docs-serve` us
 
 ## Generated pages
 
+- [Rejections](src/content/docs/en/reference/scarti.mdx) and the [simulator walkthrough](src/content/docs/en/api/sandbox.mdx) use the provider catalogue. `src/sdi-rejections.ts` joins it with the XML rules to show which checks are available locally. Keep `/docs/errors/{code}` outside language-specific routing. The Astro integration registers these bilingual pages from `src/layouts/Problem.astro`.
+- The [guide test](../api/test/docs-examples.test.ts) runs both translations against the in-process API and simulator. The downloadable [JavaScript helpers](public/examples/http.mjs) must match the guides. Run `npm run test -w @openfatture/api -- test/docs-examples.test.ts` after editing the examples.
 - `src/api-contract.ts` reads the committed [OpenAPI document](../../openapi/openapi.v1.yaml) at build time. Add a localized title and a practical note in `src/api-tips.ts` with every new operation. The method filter progressively enhances ordinary links. The detail pages render nested fields, variants, constraints, examples, statuses and headers. Descriptions from the contract keep their original language.
 - `src/problems.ts` imports the API’s public problem catalogue at build time. Keep both language variants in the catalogue. The extensionless `/docs/errors/{code}` paths match the exact problem type URLs, with no redirect or locale selection.
 - `/docs/openapi.v1.yaml` and `/docs/examples/forfettario.{mjs,sh}` are tested byte for byte. The curl blocks in `api/quickstart.mdx` come from `src/examples/forfettario.sh` via `ScenarioStep.astro`. Keep the step markers intact. The browser pilot tests execute both examples with loopback-only test data.

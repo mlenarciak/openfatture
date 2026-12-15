@@ -53,24 +53,29 @@ The `200` response confirms queuing with `status: "submitting"` and `transmissio
 | --- | --- | --- |
 | `RC` | `delivered` | Recipient `RC00000` |
 | `MC` | `not_delivered` | Recipient `MC00000` |
-| `NS` with `errors` such as `["00305"]` | `rejected` | Set a scenario for a predictable rejection |
+| `NS` with `errors` such as `["00305"]` | `rejected` | Recipient `NS00305` for the same outcome |
 | `TF` | `transmission_failed` | Recipient `TF00000` |
 
-`delay` is an ISO 8601 duration up to `P30D` on the sandbox clock, unavailable with `TF`. Recipient `SL00000` also waits in `submitted`. **Only in that state** can you use [POST /v1/test_helpers/invoices/{id}/sdi_notifications](/docs/en/api/operations/fire-sdi-notification/) to trigger an early outcome. Choose `{"type":"NS","errors":["00305"]}`, `{"type":"RC"}` or `{"type":"MC"}`. After `202` reread the invoice. A positive receipt cannot override the sandbox’s own rejection. On `409 transmission_not_open` check the current status.
+`delay` is an ISO 8601 duration up to `P30D` on the sandbox clock, unavailable with `TF`. Recipient `SL00000` also waits in `submitted`. With an open attempt, use [POST /v1/test_helpers/invoices/{id}/sdi_notifications](/docs/en/api/operations/fire-sdi-notification/) to trigger an early outcome. Choose `{"type":"NS","errors":["00305"]}`, `{"type":"RC"}` or `{"type":"MC"}`. After `202` reread the invoice. A positive receipt cannot override the sandbox’s own rejection. On `409 transmission_not_open` check the current status.
 
 Read [GET /v1/invoices/{id}/transmissions](/docs/en/api/operations/list-invoice-transmissions/) to inspect individual attempts. Use `sdi.errors`, `sdi.operator_alarm` and `fiscal_issuance` to decide your next action. See [reopening, correction and voiding](/docs/en/guides/invoice-lifecycle/). These tests never contact the production SdI.
+
+See the [simulator walkthrough](/docs/en/api/sandbox/) and [SdI rejection reference](/docs/en/reference/scarti/) to reproduce a specific rejection.
 
 ## Download the document
 
 Request [GET /v1/invoices/{id}/xml?redirect=false](/docs/en/api/operations/retrieve-invoice-xml/) with normal API headers. `OpenFatture-Artifact: canonical` identifies the file rendered at finalization. Check the content type before choosing how to read it.
 
+[Download the JavaScript helpers](/docs/examples/http.mjs) and pass a response from your trusted instance to `readArtifact`.
+
 ```js
 async function readArtifact(response) {
   if (!response.ok) throw new Error('HTTP ' + response.status);
-  const type = response.headers.get('content-type')?.split(';')[0].trim();
+  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (type === 'application/json') {
     const link = await response.json();
-    if (link.object !== 'artifact_link' || new URL(link.url).protocol !== 'https:') {
+    const url = new URL(link.url);
+    if (link.object !== 'artifact_link' || url.protocol !== 'https:' || url.username || url.password) {
       throw new Error('Unexpected artifact link');
     }
     return { url: link.url, expiresAt: link.expires_at };

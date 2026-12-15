@@ -113,6 +113,7 @@ test('RF19 through the HTTP API, from invite to rejected, corrected and delivere
   await page.getByRole('radio', { name: /^Scartata/ }).check();
   await click('Finalizza e invia la prova');
   await expect(page.locator('.status-summary')).toContainText('Scarto simulato', { timeout: 30_000 });
+  await expect(page.locator('.sdi-errors a').first()).toHaveAttribute('href', '/docs/it/reference/scarti/00305/');
   const rejected = await get(path);
   expect(rejected).toMatchObject({ number: '7', fiscal_issuance: 'not_issued' });
   // Numbered documents count even without fiscal issuance or payment. A reopened draft drops out again.
