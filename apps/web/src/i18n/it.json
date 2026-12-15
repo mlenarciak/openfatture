@@ -1632,6 +1632,10 @@
         "TF": {
           "label": "Invio non riuscito",
           "description": "Il file non arriva allo SdI: serve a provare un nuovo invio."
+        },
+        "delayed": {
+          "label": "Risposta differita",
+          "description": "La consegna è prevista tra due ore. Dalla fattura puoi simulare subito una notifica diversa."
         }
       },
       "help": "Guida allo scarto {code} (nuova scheda)"
@@ -1679,7 +1683,7 @@
         "rejected": "scartato",
         "failed": "non riuscito"
       },
-      "simulated": "esito simulato {outcome}",
+      "simulated": "scenario richiesto «{outcome}»",
       "file": "File",
       "sdiId": "Identificativo SdI",
       "sandbox": "risposta del simulatore"
@@ -1743,6 +1747,12 @@
       "copy": "Usa come modello",
       "copied": "Nuova bozza da salvare. Hai copiato il cliente, le descrizioni, le quantità e i prezzi. Controlla il profilo attuale, la data e il pagamento. Righe automatiche e imposte sono ricalcolate.",
       "unsupported": "Non puoi usare questa fattura come modello."
+    },
+    "receipt": {
+      "title": "In attesa di una notifica",
+      "hint": "Puoi attendere l’esito previsto o scegliere ora una risposta del simulatore per questo tentativo.",
+      "queued": "Notifica in coda. La pagina si aggiorna quando il simulatore risponde.",
+      "action": "Simula la notifica"
     }
   },
   "profile": {

@@ -36,6 +36,14 @@ Choose **Finalize…** and review the details before confirming. **Finalize with
 
 The API field `fiscal_issuance` shows `pending` while waiting, `issued` after RC or MC and `not_issued` otherwise in the normal test flow. See [sending via the API](/docs/en/api/invoices/) for technical details.
 
+## Rehearse a delayed receipt
+
+1. Before sending the test invoice, choose **Delayed response**. The simulator schedules delivery in two hours.
+2. Once the invoice is awaiting an outcome (`submitted`), you can close and reopen it from **Invoices**. In **Awaiting a receipt**, choose delivery, non-delivery or rejection. Rejection simulates code `00305`.
+3. Select **Simulate receipt** once and wait for the screen to update. For example, non-delivery produces an MC on the same attempt. The history also shows the scenario originally requested.
+
+This control is available to senders only while the simulator is waiting for an outcome. If the scheduled result arrives first, check the history again. For other codes or delays, see the [simulator guide](/docs/en/api/sandbox/).
+
 ## Correct a rejection
 
 1. Open the timeline and read the notification code, description and any suggested fix. If the page flags an operator intervention, stop and keep the request ID.

@@ -36,6 +36,14 @@ Scegli **Finalizza…** e controlla i dati prima della conferma. Con **Finalizza
 
 Il campo API `fiscal_issuance` indica `pending` durante l’attesa, `issued` dopo RC o MC e `not_issued` negli altri casi del normale flusso di prova. Per i dettagli tecnici leggi la [guida all’invio via API](/docs/it/api/invoices/).
 
+## Prova una risposta differita
+
+1. Prima di **Invia la prova**, scegli **Risposta differita**. Il simulatore prevede una consegna tra due ore.
+2. Quando la fattura è in attesa (`submitted`), puoi chiuderla e riaprirla da **Fatture**. Nella sezione **In attesa di una notifica** scegli **Consegnata**, **Mancata consegna** o **Scartata**. La terza opzione simula lo scarto `00305`.
+3. Premi **Simula la notifica** una sola volta e attendi l’aggiornamento. Per esempio, con **Mancata consegna** la cronologia mostra l’esito MC sullo stesso tentativo. Lo scenario richiesto all’invio resta visibile per confronto.
+
+Il comando compare solo per chi può inviare e solo mentre il simulatore attende un esito. Se l’esito previsto arriva prima, rileggi la cronologia. Per scegliere altri codici o ritardi consulta la [guida al simulatore](/docs/it/api/sandbox/).
+
 ## Correggi uno scarto
 
 1. Apri la cronologia e leggi codice, descrizione ed eventuale suggerimento della notifica. Se la pagina segnala un intervento dell’operatore, fermati e conserva l’identificativo della richiesta.

@@ -80,7 +80,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const dirty = useRef(false);
   // A customer form open inside the editor counts too: leaving drops what was typed there.
   const [customerDirty, setCustomerDirty] = useState(false);
-  dirty.current = JSON.stringify(bodyOf(draft)) !== clean || customerDirty;
+  // Invalid typed amounts vanish from the canonical request. Preserve the leave warning even if
+  // the user has only typed an unfinished price into an otherwise untouched form.
+  dirty.current = customerDirty || JSON.stringify(bodyOf(draft)) !== clean ||
+    draft.lines.some(line => [line.price, line.quantity].some(amount => !amount.value && amount.text.trim() !== ''));
   const leaving = useRef(false);
   // Only a change of page asks (not the skip link's #fragment); sign-out asks through the same flag.
   useBlocker({ shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname && dirty.current && !leaving.current && !window.confirm(t('invoices.editor.leave')), enableBeforeUnload: () => dirty.current });

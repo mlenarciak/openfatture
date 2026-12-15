@@ -5,7 +5,7 @@
  * (`409 live_transmission_unavailable`) and every control says "prova".
  */
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, LoaderCircle, Send } from 'lucide-react';
 import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n } from '@/i18n';
@@ -17,13 +17,22 @@ import { TestBadge } from './invoice-page';
 import { ifMatch, keys, type Invoice } from './model';
 import { euro } from './money';
 
-export type Outcome = 'auto' | 'RC' | 'MC' | 'NS' | 'TF';
+const RECEIPTS = ['RC', 'MC', 'NS'] as const;
+type Receipt = (typeof RECEIPTS)[number];
+const OUTCOMES = ['auto', ...RECEIPTS, 'TF', 'delayed'] as const;
+export type Outcome = (typeof OUTCOMES)[number];
 /** The SdI error of a simulated rejection: the customer's partita IVA is not in the tax registry, a common real one. */
 export const SAMPLE_REJECTION = '00305';
-const OUTCOMES = ['auto', 'RC', 'MC', 'NS', 'TF'] as const;
-export const scenarioOf = (outcome: Outcome) => (outcome === 'auto' ? undefined : outcome === 'NS' ? { outcome, errors: [SAMPLE_REJECTION] } : { outcome });
+export function scenarioOf(outcome: Outcome) {
+  if (outcome === 'auto') return undefined;
+  if (outcome === 'delayed') return { outcome: 'RC' as const, delay: 'PT2H' };
+  return outcome === 'NS' ? { outcome, errors: [SAMPLE_REJECTION] } : { outcome };
+}
 /** The send: with `finalize`, the total the user saw, which the API checks before it takes a number (`expected_total`). */
-const sendBody = (outcome: Outcome, finalize: boolean, expected?: string) => ({ ...(finalize ? { finalize: true, ...(expected ? { expected_total: expected } : {}) } : {}), ...(scenarioOf(outcome) ? { test_scenario: scenarioOf(outcome) } : {}) });
+const sendBody = (outcome: Outcome, finalize: boolean, expected?: string) => {
+  const test_scenario = scenarioOf(outcome);
+  return { ...(finalize ? { finalize: true, ...(expected ? { expected_total: expected } : {}) } : {}), ...(test_scenario ? { test_scenario } : {}) };
+};
 
 /** The outcome the simulated SdI gives this send (test mode only). */
 function OutcomeChoice({ value, onChange }: { value: Outcome; onChange: (value: Outcome) => void }) {
@@ -111,6 +120,35 @@ export function FinalizeDialog({ company, invoice, expected, onClose }: { compan
       </div>
     </DialogContent>
   </Dialog>;
+}
+
+/** Answer an existing test attempt. A 202 queues a receipt. Only the next read can say what happened. */
+export function ReceiptPanel({ company, invoice }: { company: string; invoice: Invoice }) {
+  const { t } = useI18n();
+  const cache = useQueryClient();
+  const [type, setType] = useState<Receipt>('RC');
+  const body = type === 'NS' ? { type, errors: [SAMPLE_REJECTION] } : { type };
+  const notification = useMutation({
+    mutationFn: () => unwrap(v1().POST('/v1/test_helpers/invoices/{id}/sdi_notifications', { params: { path: { id: invoice.id } }, body })),
+    retry: false,
+    onSettled: async () => {
+      // The scheduled receipt may also have arrived in the meantime, even when the helper returns 409.
+      void cache.invalidateQueries({ queryKey: keys.lists(company) });
+      await cache.invalidateQueries({ queryKey: keys.invoice(company, invoice.id), exact: true });
+    },
+  });
+  return <section className="next-step send-panel" aria-labelledby="receipt-title">
+    <h2 id="receipt-title">{t('invoices.receipt.title')} <TestBadge /></h2>
+    {notification.isSuccess ? <p role="status">{t('invoices.receipt.queued')}</p> : <>
+      <fieldset disabled={notification.isPending}>
+        <ChoiceField<Receipt> name="test_receipt" legend={t('invoices.send.outcome.legend')} hint={t('invoices.receipt.hint')} value={type} onChange={setType}
+          options={RECEIPTS.map(value => ({ value, label: t(`invoices.send.outcome.${value}.label`), description: t(`invoices.send.outcome.${value}.description`, { code: SAMPLE_REJECTION }) }))} />
+      </fieldset>
+      {notification.error && <Refusal error={notification.error} />}
+      <div><Button onClick={() => notification.mutate()} disabled={notification.isPending}>{notification.isPending && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{t('invoices.receipt.action')}</Button></div>
+      <ApiSnippet method="POST" path={`/v1/test_helpers/invoices/${invoice.id}/sdi_notifications`} company={company} body={body} />
+    </>}
+  </section>;
 }
 
 /** Sending a finalized invoice, or again after a transmission failure. */

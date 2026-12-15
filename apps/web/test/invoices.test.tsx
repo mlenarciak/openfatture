@@ -247,6 +247,7 @@ describe('the status timeline', () => {
   });
   it('simulates an outcome only when one is chosen; a rejection carries an official SdI code', () => {
     expect(scenarioOf('auto')).toBeUndefined();
+    expect(scenarioOf('delayed')).toEqual({ outcome: 'RC', delay: 'PT2H' });
     expect(scenarioOf('RC')).toEqual({ outcome: 'RC' });
     expect(scenarioOf('NS')).toEqual({ outcome: 'NS', errors: ['00305'] });
   });

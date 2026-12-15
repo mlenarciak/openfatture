@@ -18,7 +18,7 @@ import { DiscardInvoice } from './discard';
 import { canCopy, downloadable, ifMatch, IN_FLIGHT, keys, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
 import { DocumentView } from './preview';
 import { Failure, PageTitle } from './routes';
-import { SendPanel, type Outcome } from './send';
+import { ReceiptPanel, SendPanel, type Outcome } from './send';
 
 /** The test-mode badge, in the banner's colours and with its flask: next to every status and title in test mode. */
 export function TestBadge() {
@@ -169,6 +169,8 @@ export function InvoiceDetail({ company, invoice, refresh, writable }: { company
         {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
         {!writable && <p className="field-hint">{t('invoices.readOnly')}</p>}
         {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
+        {writable && !invoice.livemode && !alarm && invoice.status === 'submitted' && invoice.sdi?.adapter === 'sandbox' &&
+          <ReceiptPanel key={invoice.sdi.best_attempt} company={company} invoice={invoice} />}
         {writable && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') ? <SendPanel company={company} invoice={invoice} /> : null}
         {fixable && <section className="next-step" aria-labelledby="fix-title">
           <h2 id="fix-title">{t(invoice.status === 'rejected' ? 'invoices.fix.title' : 'invoices.reopen.title')}</h2>

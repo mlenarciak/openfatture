@@ -1632,6 +1632,10 @@
         "TF": {
           "label": "Send failed",
           "description": "The file does not reach SdI: to try a new send."
+        },
+        "delayed": {
+          "label": "Delayed response",
+          "description": "Delivery is scheduled in two hours. You can simulate a different receipt from the invoice before then."
         }
       },
       "help": "Rejection {code} guide (new tab)"
@@ -1679,7 +1683,7 @@
         "rejected": "rejected",
         "failed": "failed"
       },
-      "simulated": "simulated outcome {outcome}",
+      "simulated": "requested scenario “{outcome}”",
       "file": "File",
       "sdiId": "SdI identifier",
       "sandbox": "the simulator’s answer"
@@ -1743,6 +1747,12 @@
       "copy": "Use as template",
       "copied": "Unsaved draft with the same customer, descriptions, quantities and prices. Check the current profile, date and payment. Automatic lines and taxes are recalculated.",
       "unsupported": "You cannot use this invoice as a template."
+    },
+    "receipt": {
+      "title": "Awaiting a receipt",
+      "hint": "Wait for the scheduled outcome or choose a simulator response for this attempt now.",
+      "queued": "Receipt queued. This page will update when the simulator responds.",
+      "action": "Simulate receipt"
     }
   },
   "profile": {
