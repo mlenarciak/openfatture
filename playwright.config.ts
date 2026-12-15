@@ -63,7 +63,8 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: 'npm run dev -w @openfatture/web',
+      // The test server proxies the shared demo identity. Keep both Vite instances on loopback.
+      command: 'npm exec --workspace=@openfatture/web --no -- vite --host localhost',
       url: baseURL,
       reuseExistingServer: false,
       timeout: 30_000,
