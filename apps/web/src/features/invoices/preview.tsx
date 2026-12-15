@@ -12,7 +12,7 @@ import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Why } from '@/components/form-fields';
 import { formatAmount, euro } from './money';
-import { keys, type Invoice, type Preview, type Validation } from './model';
+import { keys, METHODS, type Invoice, type Preview, type Validation } from './model';
 
 type Document = Preview | Invoice;
 /** The VAT natures of a forfettario's invoices (Italy, EU), named in words. */
@@ -32,7 +32,8 @@ function Reasons({ document, pointers, context }: { document: Document; pointers
 export function DocumentView({ document }: { document: Document }) {
   const { t, locale, date } = useI18n();
   const forfettario = document.tax_regime === 'RF19';
-  const { totals, stamp_duty: stamp } = document;
+  const { totals, stamp_duty: stamp, payment } = document;
+  const method = METHODS.find(code => code === payment?.method);
   const rate = (value: string) => formatAmount(value, locale, 'quantity');
   const total = (key: MessageKey, value: string, strong = false) => <><dt>{t(key)}</dt><dd className="money">{strong ? <strong>{euro(value, locale)}</strong> : euro(value, locale)}</dd></>;
   return <div className="invoice-document">
@@ -64,6 +65,11 @@ export function DocumentView({ document }: { document: Document }) {
       {!zero(totals.withholding) && total('invoices.totals.withholding', `-${totals.withholding}`)}
       {total('invoices.totals.payable', totals.amount_payable, true)}
     </dl>
+    {payment && <dl className="document-head payment-details">
+      {payment.method && <><dt>{t('invoices.tools.method')}</dt><dd>{method ? t(`invoices.editor.payment.methods.${method}`) : payment.method}</dd></>}
+      {payment.iban && <><dt>{t('onboarding.f.invoicing.iban.label')}</dt><dd>{payment.iban}</dd></>}
+      {payment.due_date && <><dt>{t('invoices.editor.payment.due')}</dt><dd>{date(payment.due_date, 'long')}</dd></>}
+    </dl>}
     {document.sdi_blocked && <p className="form-failure">{t('invoices.document.sdiBlocked')}</p>}
     {stamp.applies && <div className="document-note"><p>{t(!stamp.virtual ? 'invoices.document.stampPaper' : stamp.charged_to_customer ? 'invoices.document.stampCharged' : 'invoices.document.stampAbsorbed', { amount: euro(stamp.amount, locale) })}</p><Reasons document={document} pointers={['/stamp_duty']} context={t('invoices.totals.stamp')} /></div>}
     {document.notes.length > 0 && <><h3>{t('invoices.document.notes')}</h3><ul className="document-notes">{document.notes.map((note, index) => <li key={index} data-derived={note.derived || undefined}><span lang={note.derived ? 'it' : undefined}>{note.text}</span>{note.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</li>)}</ul></>}

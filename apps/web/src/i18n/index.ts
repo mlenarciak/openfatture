@@ -44,7 +44,7 @@ export function lookup(locale: Locale, key: string): string | PluralForms | unde
 export function template(locale: Locale, key: string, params?: MessageParams): string {
   const message = lookup(locale, key);
   if (message === undefined) {
-    if (import.meta.env?.DEV) console.warn(`i18n: missing message "${key}"`);
+    if (import.meta.env?.DEV && (catalogues[locale] || catalogues[DEFAULT_LOCALE])) console.warn(`i18n: missing message "${key}"`);
     return key;
   }
   if (typeof message === 'string') return message;

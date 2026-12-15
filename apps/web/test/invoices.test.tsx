@@ -4,7 +4,7 @@ import { createPresetProfile, createSyntheticIdentifiers, derive, IT_RULE_PACKS 
 import { useItalian } from './italian';
 import { setConfig } from '../src/config';
 import { AmountField, formatAmount, parsePrice, parseQuantity, readAsThousands, settled, typed } from '../src/features/invoices/money';
-import { bodyOf, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice } from '../src/features/invoices/model';
+import { bodyOf, canCopy, copyOf, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice } from '../src/features/invoices/model';
 import { pollEvery } from '../src/features/invoices/routes';
 import { prefillOf, requestOf } from '../src/features/invoices/customers';
 import { curlOf } from '../src/features/invoices/api-snippet';
@@ -124,6 +124,24 @@ describe('the editor body (canonical input and JSON Merge Patch)', () => {
     expect(bodyOf(draft, { patch: true }).lines[0]).not.toHaveProperty('quantity');
     const withPayment = draftOf({ ...invoice, payment: { amount: '2082.00', terms: 'TP02', method: 'MP05' } }, 'it');
     expect(bodyOf(withPayment).payment).toEqual({ method: 'MP05', terms: 'TP02' });
+  });
+  it('copies visible line inputs only and rebuilds payment and taxes from current settings', () => {
+    const source = storedDraft({
+      customer: { type: 'it_business', name: 'Cliente SRL', vat_number: VAT, address: { street: 'Via Esempio', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } },
+      lines: [{ description: 'Consulenza', quantity: '2', unit_price: '1000.00' }],
+      payment: { method: 'MP01', due_date: '2027-01-31' }, notes: ['Segreta'], date: '2026-12-01',
+      overrides: { stamp_duty: { charge_customer: true } }, metadata: { crm: '123' },
+    });
+    expect(canCopy(source)).toBe(false); // The API also supports inline customers.
+    const copyable = { ...source, customer: 'cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE' };
+    expect(canCopy(copyable)).toBe(true);
+    expect(canCopy({ ...copyable, livemode: true })).toBe(false);
+    expect(canCopy({ ...copyable, document_type: 'TD04' })).toBe(false);
+    const copy = copyOf(copyable, 'it');
+    expect(copy.lines[0]!.price.text).toBe('1.000,00');
+    expect(bodyOf(copy)).toEqual({ customer: copyable.customer, lines: [{ description: 'Consulenza', quantity: '2.00', unit_price: '1000.00' }], payment: { method: 'MP05' } });
+    expect(timelineOf(source)).toEqual([]);
+    expect(timelineOf({ ...source, status: 'voided' })).toEqual([]);
   });
   it('keeps what a draft written through the API holds and the form does not show, so the preview is the stored invoice', () => {
     const invoice = storedDraft({ customer: { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: VAT, address: { street: 'Via degli Esempi', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } }, lines: [{ description: 'Consulenza', unit_price: '1000.00' }], overrides: { stamp_duty: { charge_customer: false } } });

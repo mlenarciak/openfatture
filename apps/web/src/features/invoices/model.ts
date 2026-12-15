@@ -15,6 +15,7 @@ export type Customer = components['schemas']['Customer'];
 export type CustomerRequest = components['schemas']['CustomerCreateRequest'];
 export type Transmission = components['schemas']['Transmission'];
 export type Profile = components['schemas']['FiscalProfile'];
+export const METHODS = ['MP05', 'MP01', 'MP02', 'MP08'] as const;
 export type Status = Invoice['status'];
 export type Party = Invoice['customer_details'];
 type CreateRequest = components['schemas']['InvoiceCreateRequest'];
@@ -26,6 +27,7 @@ export const keys = {
   lists: (company: string) => [...scope(company), 'invoices', 'lists'] as const,
   invoice: (company: string, id: string) => [...scope(company), 'invoices', id] as const,
   transmissions: (company: string, id: string) => [...scope(company), 'invoices', id, 'transmissions'] as const,
+  products: (company: string) => [...scope(company), 'products'] as const,
   customers: (company: string) => [...scope(company), 'customers'] as const,
   customer: (company: string, id: string) => [...scope(company), 'customers', 'one', id] as const,
   profile: (company: string) => [...scope(company), 'profile'] as const,
@@ -106,6 +108,20 @@ export function draftOf(invoice: Invoice, locale: Locale): EditorDraft {
     customer: invoice.customer, customerName: name(invoice.customer_details), customerType: invoice.customer_details.type, extra, date: invoice.date_source === 'input' ? invoice.date : '',
     dueDate: invoice.payment?.due_date ?? '', method: invoice.payment?.method ?? '', iban: invoice.payment?.iban ?? '',
     notes: invoice.notes.filter(note => !note.derived).map(note => note.text).join('\n'), lines: lines.length ? lines : [newLine(locale)],
+  };
+}
+
+/** A new ordinary invoice can start with visible values from another, never its accounting or payment choices. */
+export function canCopy(invoice: Invoice) {
+  return invoice.type === 'invoice' && invoice.document_type === 'TD01' && typeof invoice.customer === 'string'
+    && !invoice.livemode && invoice.lines.every(line => line.derived || !line.unit_price.startsWith('-'));
+}
+export function copyOf(invoice: Invoice, locale: Locale): EditorDraft {
+  if (!canCopy(invoice)) return emptyDraft(locale);
+  const { customer, customerName, customerType, lines } = draftOf(invoice, locale);
+  return {
+    ...emptyDraft(locale), customer, customerName, customerType,
+    lines: lines.map(({ description, price, quantity }) => ({ ...newLine(locale), description, price, quantity })),
   };
 }
 

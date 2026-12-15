@@ -276,11 +276,13 @@
     },
     "demoBanner": {
       "title": "Stai esplorando la demo.",
-      "description": "Dati di esempio salvati solo nel tuo browser. Nessuna operazione fiscale o connessione ai dati aziendali.",
+      "description": "Dati di esempio in questo browser. Per creare una fattura di prova RF19, segui la guida.",
       "reset": "Ripristina demo",
       "exit": "Esci dalla demo",
       "resetDone": "Demo ripristinata. Puoi ricominciare con i dati di esempio.",
-      "resetFailed": "Impossibile ripristinare la demo. Riprova."
+      "resetFailed": "Impossibile ripristinare la demo. Riprova.",
+      "resetTitle": "Ripristinare la demo?",
+      "resetDetail": "Perderai i clienti, i documenti e gli incassi aggiunti nella demo. Torneranno i dati di esempio."
     }
   },
   "overview": {
@@ -1442,7 +1444,7 @@
         "priceRead": "Letto come {amount}. Se intendevi un prezzo con tre decimali, scrivilo con la virgola (ad esempio 1,125).",
         "vatAbroad": "Per un’azienda estera in regime ordinario l’IVA dipende dall’operazione (ad esempio N2.1, servizio non soggetto in Italia, o N3.2, cessione intracomunitaria): l’editor web non la imposta ancora, usa l’API; una natura già impostata lì resta com’è. L’anteprima dice cosa manca."
       },
-      "noVatHint": "Nel regime forfettario le fatture non hanno IVA: OpenFatture scrive la frase obbligatoria e, sopra 77,47 euro, aggiunge il bollo da 2 euro. Le vedi nell’anteprima.",
+      "noVatHint": "Per il regime forfettario, controlla nell’anteprima le diciture automatiche e l’eventuale imposta di bollo.",
       "date": "Data della fattura",
       "dateHint": "Facoltativa: se la lasci vuota, la fattura avrà la data del giorno in cui la finalizzi.",
       "dateHeld": "OpenFatture la reinvia con lo stesso numero e la stessa data: è la via che l’Agenzia delle Entrate indica per correggere uno scarto (Circolare 13/E/2018).",
@@ -1457,7 +1459,7 @@
         "none": "Non indicarlo",
         "hint": "Facoltativo: la fattura lo riporta nei dati di pagamento.",
         "iban": "La fattura riporta l’IBAN del tuo profilo: {iban}.",
-        "noIban": "Il tuo profilo non ha un IBAN: il cliente lo troverà solo se lo scrivi nelle note.",
+        "noIban": "Puoi aggiungere un IBAN nel profilo e poi riaprire la bozza.",
         "due": "Scadenza del pagamento",
         "dueNeedsMethod": "Scegli prima come ti pagano: senza un modo di pagamento la fattura non riporta la scadenza.",
         "ibanDraft": "La fattura riporta l’IBAN già indicato in questa bozza: {iban}."
@@ -1531,8 +1533,8 @@
       "inps": "Rivalsa INPS {rate}%",
       "cassa": "Contributo cassa previdenziale {rate}%",
       "base": "base: {base}",
-      "stampCharged": "Imposta di bollo di {amount} (bollo virtuale): la fattura supera 77,47 euro senza IVA, quindi il bollo è dovuto. Non serve una marca: l’Agenzia delle Entrate lo calcola per trimestre e lo paghi con F24; se il bollo del 1° trimestre non supera 5.000 euro puoi pagarlo entro il 30 settembre, e se quello del 1° e del 2° insieme non supera 5.000 euro, entro il 30 novembre. Qui è addebitato al cliente con la riga di rimborso.",
-      "stampAbsorbed": "Imposta di bollo di {amount} (bollo virtuale): la fattura supera 77,47 euro senza IVA, quindi il bollo è dovuto. Non serve una marca: l’Agenzia delle Entrate lo calcola per trimestre e lo paghi con F24; se il bollo del 1° trimestre non supera 5.000 euro puoi pagarlo entro il 30 settembre, e se quello del 1° e del 2° insieme non supera 5.000 euro, entro il 30 novembre. Qui resta a tuo carico.",
+      "stampCharged": "Imposta di bollo di {amount} (bollo virtuale). Il file XML la indica e una riga di rimborso la aggiunge al totale del cliente.",
+      "stampAbsorbed": "Imposta di bollo di {amount} (bollo virtuale). Il file XML la indica. Resta a tuo carico e il totale del cliente non cambia.",
       "notes": "Diciture e note",
       "warnings": "Da sapere",
       "technical": "Dettagli tecnici",
@@ -1693,7 +1695,7 @@
     },
     "download": {
       "button": "Scarica il file XML",
-      "test": "È il file di prova, senza valore fiscale: la prima causale lo dice. Non caricarlo sul sito dell’Agenzia delle Entrate e non mandarlo al cliente: lo SdI lo tratterebbe come una fattura vera.",
+      "test": "File XML di prova senza valore fiscale. Non caricarlo sul portale dell’Agenzia delle Entrate e non inviarlo al cliente.",
       "live": "Attenzione: dopo il primo download la fattura non si può più annullare né riaprire, salvo uno scarto dello SdI.",
       "failed": "Il link del file non è valido: riprova tra poco."
     },
@@ -1724,7 +1726,21 @@
       "rejected": "Scarto simulato",
       "transmission_failed": "Invio simulato non riuscito"
     },
-    "readOnly": "Il tuo ruolo consente solo la consultazione delle fatture."
+    "readOnly": "Il tuo ruolo consente solo la consultazione delle fatture.",
+    "tools": {
+      "method": "Metodo di pagamento",
+      "delete": "Elimina la bozza",
+      "deleteDescription": "La bozza di prova verrà eliminata definitivamente. Non ha un numero.",
+      "void": "Annulla la fattura",
+      "voidDescription": "Libera il numero di prova {number} se è l’ultimo della serie per l’anno. La fattura resterà visibile come annullata. Non potrai più modificarla o inviarla.",
+      "notLast": "Hai già usato un numero successivo. Non puoi liberare questo numero. Puoi correggere e finalizzare di nuovo la fattura.",
+      "saveFirst": "Prima salva le modifiche o ricarica la bozza.",
+      "print": "Stampa riepilogo",
+      "watermark": "Prova senza valore fiscale · OpenFatture",
+      "copy": "Usa come modello",
+      "copied": "Nuova bozza da salvare. Hai copiato il cliente, le descrizioni, le quantità e i prezzi. Controlla il profilo attuale, la data e il pagamento. Righe automatiche e imposte sono ricalcolate.",
+      "unsupported": "Non puoi usare questa fattura come modello."
+    }
   },
   "profile": {
     "title": "Profilo fiscale di prova",
@@ -1739,5 +1755,19 @@
     "bankLocked": "Per gestire più conti o i dettagli bancari usa l’API del profilo.",
     "readOnly": "Il tuo ruolo consente solo la consultazione del profilo.",
     "unsupported": "Questa pagina è disponibile per i profili di prova RF19."
+  },
+  "catalogue": {
+    "open": "Dal listino",
+    "save": "Salva nel listino",
+    "saved": "Salvata nel listino",
+    "title": "Listino di prova",
+    "lead": "Riusa descrizione e prezzo unitario. Il profilo della fattura determina le imposte. Le modifiche al listino non cambiano le righe già inserite.",
+    "edit": "Modifica la voce",
+    "insert": "Inserisci",
+    "empty": "Il listino è vuoto. Compila la descrizione e il prezzo di una riga e scegli «Salva nel listino».",
+    "remove": "Elimina la voce",
+    "confirm": "Eliminare «{name}» dal listino di prova?",
+    "removed": "Voce eliminata dal listino.",
+    "updated": "Voce aggiornata."
   }
 }

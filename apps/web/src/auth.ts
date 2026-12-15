@@ -196,11 +196,11 @@ export function exitDemo() {
 }
 
 export async function loadConfig() {
-  const response = await fetch('/config.json', { cache: 'no-store' });
-  if (!response.ok) throw new LocalizedError('auth.configUnavailable');
-  const config = await response.json() as RuntimeConfig;
+  const response = await fetch('/config.json', { cache: 'no-store' }).catch(() => undefined);
+  if (!response?.ok) throw new LocalizedError('auth.configUnavailable');
+  const config = await response.json().catch(() => undefined) as RuntimeConfig | undefined;
+  if (!config || !['demo', 'cognito'].includes(config.auth?.mode) || typeof config.apiBaseUrl !== 'string') throw new LocalizedError('auth.configInvalid');
   setConfig(config);
-  if (!['demo', 'cognito'].includes(config.auth?.mode) || typeof config.apiBaseUrl !== 'string') throw new LocalizedError('auth.configInvalid');
   if (config.auth.mode === 'demo' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
     throw new LocalizedError('auth.demoLocalhostOnly');
   }

@@ -5,15 +5,17 @@
  * and the date. The page reads the invoice again every 1.5 s while SdI has not answered.
  */
 import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, CircleDashed, Download, FlaskConical, LoaderCircle, PencilLine, X } from 'lucide-react';
+import { Check, CircleDashed, CopyPlus, Download, Printer, FlaskConical, LoaderCircle, PencilLine, X } from 'lucide-react';
 import { unwrap, v1 } from '@/api/v1-client';
 import { saveBlob } from '@/lib/download';
 import { errorMessage, INTL_LOCALE, useI18n, type MessageKey } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ApiSnippet } from './api-snippet';
-import { downloadable, ifMatch, IN_FLIGHT, keys, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
+import { DiscardInvoice } from './discard';
+import { canCopy, downloadable, ifMatch, IN_FLIGHT, keys, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
 import { DocumentView } from './preview';
 import { Failure, PageTitle } from './routes';
 import { SendPanel, type Outcome } from './send';
@@ -154,23 +156,40 @@ export function InvoiceDetail({ company, invoice, refresh, writable }: { company
   // While an operator checks the send, the API refuses every action: none is offered.
   const alarm = invoice.sdi?.operator_alarm === true;
   const fixable = writable && !alarm && (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
-  return <div className="invoice-page">
+  return <div className="invoice-page invoice-detail">
+    {!invoice.livemode && <strong className="print-note">{t('invoices.tools.watermark')}</strong>}
     <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><StatusBadge status={invoice.status} livemode={invoice.livemode} abroad={abroad(invoice)} /></div>
     <p role="status" className="status-summary"><strong>{t(statusLabel(invoice.status, invoice.livemode, abroad(invoice)))}.</strong> {t(invoice.status === 'draft' && invoice.number ? 'invoices.explain.held' : explainKey)}{IN_FLIGHT.includes(invoice.status) && <> {refresh ?? t('invoices.explain.polling')}</>}</p>
-    {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
-    {!writable && <p className="field-hint">{t('invoices.readOnly')}</p>}
-    {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
-    {writable && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') ? <SendPanel company={company} invoice={invoice} /> : null}
-    {fixable && <section className="next-step" aria-labelledby="fix-title">
-      <h2 id="fix-title">{t(invoice.status === 'rejected' ? 'invoices.fix.title' : 'invoices.reopen.title')}</h2>
-      <p>{t(invoice.status === 'rejected' ? (invoice.livemode ? 'invoices.fix.lead' : 'invoices.fix.leadTest') : invoice.status === 'transmission_failed' ? 'invoices.reopen.leadFailed' : 'invoices.reopen.lead')}</p>
-      <div><Button variant={invoice.status === 'rejected' ? 'default' : 'outline'} onClick={() => void reopen()} disabled={reopening}>{reopening ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <PencilLine data-icon="inline-start" aria-hidden="true" />}{t(invoice.status === 'rejected' ? 'invoices.fix.button' : 'invoices.reopen.button')}</Button></div>
-      {failure && <p className="form-failure" role="alert">{failure}</p>}
-    </section>}
-    {sent && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
-    {sent && attempts.data && attempts.data.data.length > 0 && <Attempts attempts={attempts.data.data} livemode={invoice.livemode} />}
-    {invoice.artifacts.canonical && <XmlDownload invoice={invoice} />}
-    <section aria-labelledby="document-title"><h2 id="document-title">{t('invoices.document.title')}</h2><DocumentView document={invoice} /></section>
-    <ApiSnippet method="GET" path={`/v1/invoices/${invoice.id}`} company={company} />
+    <div className="invoice-columns">
+      <div className="invoice-history">
+        {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
+        {!writable && <p className="field-hint">{t('invoices.readOnly')}</p>}
+        {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
+        {writable && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') ? <SendPanel company={company} invoice={invoice} /> : null}
+        {fixable && <section className="next-step" aria-labelledby="fix-title">
+          <h2 id="fix-title">{t(invoice.status === 'rejected' ? 'invoices.fix.title' : 'invoices.reopen.title')}</h2>
+          <p>{t(invoice.status === 'rejected' ? (invoice.livemode ? 'invoices.fix.lead' : 'invoices.fix.leadTest') : invoice.status === 'transmission_failed' ? 'invoices.reopen.leadFailed' : 'invoices.reopen.lead')}</p>
+          <div><Button variant={invoice.status === 'rejected' ? 'default' : 'outline'} onClick={() => void reopen()} disabled={reopening}>{reopening ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <PencilLine data-icon="inline-start" aria-hidden="true" />}{t(invoice.status === 'rejected' ? 'invoices.fix.button' : 'invoices.reopen.button')}</Button></div>
+          {failure && <p className="form-failure" role="alert">{failure}</p>}
+        </section>}
+        <div className="document-actions">
+          {invoice.artifacts.canonical && <XmlDownload invoice={invoice} />}
+          {!invoice.livemode && <Button variant="outline" onClick={() => window.print()}><Printer data-icon="inline-start" aria-hidden="true" />{t('invoices.tools.print')}</Button>}
+          {writable && !alarm && canCopy(invoice) && <Button asChild variant="outline">
+            <Link to="/fatture/$id" params={{ id: 'nuova' }} state={{ copyInvoice: invoice.id }}>
+              <CopyPlus data-icon="inline-start" aria-hidden="true" />{t('invoices.tools.copy')}
+            </Link>
+          </Button>}
+        </div>
+        {sent && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
+        {sent && attempts.data && attempts.data.data.length > 0 && <Attempts attempts={attempts.data.data} livemode={invoice.livemode} />}
+        <ApiSnippet method="GET" path={`/v1/invoices/${invoice.id}`} company={company} />
+        {writable && <DiscardInvoice company={company} invoice={invoice} disabled={reopening} />}
+      </div>
+      <section className="invoice-content" aria-labelledby="document-title">
+        <h2 id="document-title">{t('invoices.document.title')}</h2>
+        <DocumentView document={invoice} />
+      </section>
+    </div>
   </div>;
 }

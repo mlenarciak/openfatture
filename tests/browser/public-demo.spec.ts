@@ -132,8 +132,11 @@ test('anonymous demo works without API traffic, survives reload, isolates visito
   await expect(dialog).not.toBeVisible();
   await expect(page.getByRole('cell', { name: 'Visitore Demo Test', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Ripristina demo' }).click();
-  // Reset may require a confirmation dialog; it only removes this tab's sample edits.
-  if (await page.getByRole('dialog').isVisible()) await page.getByRole('dialog').getByRole('button', { name: 'Ripristina demo' }).click();
+  await dialog.getByRole('button', { name: 'Annulla' }).click();
+  await expect(page.getByRole('cell', { name: 'Visitore Demo Test', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Ripristina demo' }).click();
+  await dialog.getByRole('button', { name: 'Ripristina demo' }).click();
+  await expect(dialog).toBeHidden();
   await page.getByRole('link', { name: 'Clienti', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Visitore Demo Test' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Esci dalla demo' }).click();

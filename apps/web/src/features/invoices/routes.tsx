@@ -4,7 +4,7 @@
  * status timeline), `/clienti`. Every call goes through the `/v1` client, in test mode.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useLocation } from '@tanstack/react-router';
 import { useQuery, type Query } from '@tanstack/react-query';
 import { selectedMode } from '@/api';
 import { FilePlus2, LoaderCircle } from 'lucide-react';
@@ -18,7 +18,7 @@ import { InvoiceDetail, StatusBadge, TestBadge } from './invoice-page';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { TextField } from '@/components/form-fields';
 import { Pager, usePages } from './pagination';
-import { IN_FLIGHT, keys, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
+import { canCopy, IN_FLIGHT, keys, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
 import { euro } from './money';
 
 /** A page's title: the page names the tab after it (WCAG 2.4.2), marked as a test in test mode; InvoiceRoutes moves focus to it on a new page. */
@@ -84,24 +84,28 @@ function InvoiceRoute({ company, id, writable }: { company: string; id?: string;
 
 function InvoiceScreen({ company, id, writable }: { company: string; id?: string; writable: boolean }) {
   const { t } = useI18n();
+  // Only an ID is stored in history. Read it again in the selected company's test partition.
+  const source = useLocation({ select: value => value.state.copyInvoice });
+  const readId = id ?? source;
+  const formId = id ?? (source ? 'copy-' + source : 'new');
   // A draft being edited is not read again behind the form (a window focus or a reconnect): the editor holds it.
   const invoice = useQuery({
-    queryKey: keys.invoice(company, id ?? 'new'), queryFn: () => unwrap(v1().GET('/v1/invoices/{id}', { params: { path: { id: id! } } })), enabled: id !== undefined,
-    refetchInterval: pollEvery, refetchOnWindowFocus: query => query.state.data?.status !== 'draft', refetchOnReconnect: query => query.state.data?.status !== 'draft',
+    queryKey: keys.invoice(company, readId ?? 'new'), queryFn: () => unwrap(v1().GET('/v1/invoices/{id}', { params: { path: { id: readId! } } })), enabled: readId !== undefined,
+    refetchInterval: id ? pollEvery : false, refetchOnWindowFocus: query => query.state.data?.status !== 'draft', refetchOnReconnect: query => query.state.data?.status !== 'draft',
   });
   const root = useRef<HTMLDivElement>(null);
-  const editing = invoice.data === undefined || invoice.data.status === 'draft';
+  const editing = !id || invoice.data === undefined || invoice.data.status === 'draft';
   // One editor per invoice: another ID (a history jump, "Nuova fattura") is a new form, except the new draft the
   // editor itself just saved, which carries on in the same form.
   // The adoption is one-shot and only from the editor that created it (a slow save of an editor since replaced is not).
-  const identity = useRef(id ?? 'new');
+  const identity = useRef(formId);
   const adopted = useRef<string>(undefined);
   const generation = useRef(0);
-  if (identity.current !== (id ?? 'new')) {
-    const carry = identity.current === 'new' && adopted.current === id;
+  if (identity.current !== formId) {
+    const carry = id !== undefined && adopted.current === id;
     adopted.current = undefined;
     if (!carry) generation.current += 1;
-    identity.current = id ?? 'new';
+    identity.current = formId;
   }
   const mine = generation.current;
   // A new form (another invoice reached by a history jump) takes the focus, as a new page does.
@@ -112,18 +116,19 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   }, [mine]);
   // Finalized from the editor, reopened from the invoice page, or loaded after its placeholder: the view is replaced,
   // and its title takes the focus.
-  const loaded = id === undefined || !invoice.isPending;
+  const loaded = readId === undefined || !invoice.isPending;
   const shown = useRef(`${editing}:${loaded}`);
   useEffect(() => {
     const now = `${editing}:${loaded}`;
     if (shown.current !== now && loaded) root.current?.querySelector<HTMLElement>('h1')?.focus();
     shown.current = now;
   }, [editing, loaded]);
-  if (id !== undefined && invoice.isPending) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Pending /></div>;
+  if (readId !== undefined && invoice.isPending) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Pending /></div>;
   // A failed first read hides nothing; a failed (or paused, offline) re-read keeps the page and says so.
   if (invoice.error && !invoice.data) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Failure error={invoice.error} retry={() => void invoice.refetch()} /></div>;
+  if (!id && invoice.data && !canCopy(invoice.data)) return <PageTitle text={t('invoices.tools.unsupported')}>{t('invoices.tools.unsupported')}</PageTitle>;
   const refresh = invoice.fetchStatus === 'paused' ? t('invoices.explain.offline') : invoice.error ? t('invoices.explain.retrying') : undefined;
-  return <div ref={root}>{invoice.data && (!writable || invoice.data.status !== 'draft') ? <InvoiceDetail key={invoice.data.id} writable={writable} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} invoice={invoice.data} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
+  return <div ref={root}>{id && invoice.data && (!writable || invoice.data.status !== 'draft') ? <InvoiceDetail key={invoice.data.id} writable={writable} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 
 function InvoiceList({ company, writable }: { company: string; writable: boolean }) {

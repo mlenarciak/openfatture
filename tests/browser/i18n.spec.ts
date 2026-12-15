@@ -75,6 +75,9 @@ for (const locale of ['it', 'en'] as const) {
       await dialog(page, locale, () => page.getByRole('button', { name: copy.newBulk }).click(), 'bulk request dialog');
       // A notification: the toast region and its close button are labelled in the page's language.
       await page.getByRole('button', { name: copy.reset }).click();
+      await inLanguage(page, locale, 'demo reset confirmation');
+      await accessible(page, 'demo reset confirmation');
+      await page.getByRole('dialog').getByRole('button', { name: copy.reset }).click();
       await expect(page.getByRole('button', { name: copy.closeNotification })).toBeVisible();
       await expect(page.getByRole('region', { name: new RegExp(`^${locale === 'it' ? 'Notifiche' : 'Notifications'}`) })).toBeAttached();
       // axe reads colours, so it waits for the toast's fade-in to end.

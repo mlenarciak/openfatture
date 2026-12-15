@@ -276,11 +276,13 @@
     },
     "demoBanner": {
       "title": "You're exploring the demo.",
-      "description": "Sample data saved only in your browser. No fiscal operations and no connection to company data.",
+      "description": "Sample data in this browser. To create an RF19 test invoice, follow the guide.",
       "reset": "Reset demo",
       "exit": "Leave the demo",
       "resetDone": "Demo reset. You can start again with the sample data.",
-      "resetFailed": "Couldn't reset the demo. Try again."
+      "resetFailed": "Couldn't reset the demo. Try again.",
+      "resetTitle": "Reset the demo?",
+      "resetDetail": "This removes the customers, documents and payments you added to this demo and restores the sample data."
     }
   },
   "overview": {
@@ -1442,7 +1444,7 @@
         "priceRead": "Read as {amount}. If you meant a price with three decimals, write it with a dot (for example 1.125).",
         "vatAbroad": "For a business abroad in the standard scheme, the VAT depends on the transaction (for example N2.1, a service out of scope in Italy, or N3.2, an intra-EU supply of goods): the web editor does not set it yet, so use the API; a nature already set there stays as it is. The preview says what is missing."
       },
-      "noVatHint": "In the flat-rate scheme invoices carry no VAT: OpenFatture writes the required wording and, above €77.47, adds the €2 stamp duty. You see them in the preview.",
+      "noVatHint": "For the flat-rate scheme, check the automatic wording and any stamp duty in the preview.",
       "date": "Invoice date",
       "dateHint": "Optional: left empty, the invoice takes the date of the day you finalize it.",
       "dateHeld": "OpenFatture sends it again with the same number and date: the way the Revenue Agency sets out to correct a rejection (circular 13/E/2018).",
@@ -1457,7 +1459,7 @@
         "none": "Not specified",
         "hint": "Optional: the invoice shows it in the payment details.",
         "iban": "The invoice shows your profile’s IBAN: {iban}.",
-        "noIban": "Your profile has no IBAN: the customer will only find it if you write it in the notes.",
+        "noIban": "You can add an IBAN in your profile and then reopen the draft.",
         "due": "Payment due date",
         "dueNeedsMethod": "Choose how you are paid first: without a payment method the invoice carries no due date.",
         "ibanDraft": "The invoice carries the IBAN already set in this draft: {iban}."
@@ -1531,8 +1533,8 @@
       "inps": "INPS surcharge {rate}%",
       "cassa": "Professional pension fund contribution {rate}%",
       "base": "base: {base}",
-      "stampCharged": "Stamp duty of {amount} (paid virtually): the invoice is above €77.47 without VAT, so the stamp duty is due. No stamp is needed: the Revenue Agency works it out per quarter and you pay it with an F24 (the tax payment form); if the first quarter’s duty is at most €5,000 you may pay it by 30 September, and if the first and second quarters’ together are at most €5,000, by 30 November. Here it is charged to the customer with the reimbursement line.",
-      "stampAbsorbed": "Stamp duty of {amount} (paid virtually): the invoice is above €77.47 without VAT, so the stamp duty is due. No stamp is needed: the Revenue Agency works it out per quarter and you pay it with an F24 (the tax payment form); if the first quarter’s duty is at most €5,000 you may pay it by 30 September, and if the first and second quarters’ together are at most €5,000, by 30 November. Here you bear it.",
+      "stampCharged": "Stamp duty of {amount} (virtual stamp duty). The XML records it and the reimbursement line adds it to the customer’s total.",
+      "stampAbsorbed": "Stamp duty of {amount} (virtual stamp duty). The XML records it. You bear the cost and the customer’s total stays the same.",
       "notes": "Wording and notes",
       "warnings": "Good to know",
       "technical": "Technical details",
@@ -1693,7 +1695,7 @@
     },
     "download": {
       "button": "Download the XML file",
-      "test": "This is the test file, with no tax value: its first description (causale) says so. Do not upload it to the Revenue Agency’s website or send it to the customer: SdI would treat it as a real invoice.",
+      "test": "Test XML with no fiscal value. Do not upload it to the Revenue Agency portal or send it to the customer.",
       "live": "Careful: after the first download the invoice can no longer be voided or reopened, except after an SdI rejection.",
       "failed": "The file link is not valid: try again shortly."
     },
@@ -1724,7 +1726,21 @@
       "rejected": "Simulated rejection",
       "transmission_failed": "Simulated send failed"
     },
-    "readOnly": "Your role allows you to view invoices only."
+    "readOnly": "Your role allows you to view invoices only.",
+    "tools": {
+      "method": "Payment method",
+      "delete": "Delete draft",
+      "deleteDescription": "This will permanently delete the test draft. It has no number.",
+      "void": "Void invoice",
+      "voidDescription": "Release test number {number} if it is the last in the series for this year. The invoice will remain visible as voided. You will no longer be able to edit or send it.",
+      "notLast": "A higher number is already in use. You can still correct and finalize this invoice again.",
+      "saveFirst": "Save your changes or reload the draft first.",
+      "print": "Print summary",
+      "watermark": "Test only · No fiscal value · OpenFatture",
+      "copy": "Use as template",
+      "copied": "Unsaved draft with the same customer, descriptions, quantities and prices. Check the current profile, date and payment. Automatic lines and taxes are recalculated.",
+      "unsupported": "You cannot use this invoice as a template."
+    }
   },
   "profile": {
     "title": "Test fiscal profile",
@@ -1739,5 +1755,19 @@
     "bankLocked": "Use the profile API to manage multiple accounts or bank account details.",
     "readOnly": "Your role allows you to view this profile only.",
     "unsupported": "This page is available for RF19 test profiles."
+  },
+  "catalogue": {
+    "open": "From catalogue",
+    "save": "Save to catalogue",
+    "saved": "Saved to catalogue",
+    "title": "Test catalogue",
+    "lead": "Reuse the description and unit price. The invoice profile sets the taxes. Changes to the catalogue leave existing lines intact.",
+    "edit": "Edit item",
+    "insert": "Insert",
+    "empty": "Your catalogue is empty. Fill in a line description and price, then choose “Save to catalogue”.",
+    "remove": "Delete item",
+    "confirm": "Delete “{name}” from the test catalogue?",
+    "removed": "Item removed from the catalogue.",
+    "updated": "Item updated."
   }
 }
