@@ -309,6 +309,29 @@ for (const { locale, theme } of locales) {
     expect(violations).toEqual([]);
   });
 
+  test(locale + ': printable walkthroughs keep example totals, tables and shell lines inside the page', async ({ page }) => {
+    const violations = await watchCsp(page);
+    // A4 with the two 16 mm margins from docs.css, at 96 CSS pixels per inch.
+    await page.setViewportSize({ width: 672, height: 980 });
+    await page.emulateMedia({ media: 'print' });
+    for (const [path, selector] of [['guides/forfettario', '.table-scroll'], ['api/quickstart', '.expressive-code pre']] as const) {
+      await page.goto('/docs/' + locale + '/' + path + '/');
+      await expect(page.locator('.page > .header')).toBeHidden();
+      await expect(page.getByRole('main')).toContainText('1042.00');
+      const blocks = page.getByRole('main').locator(selector);
+      await expect(blocks.first()).toBeVisible();
+      expect(await blocks.evaluateAll(items => items.filter(item => item.scrollWidth > item.clientWidth + 1)
+        .map(item => item.textContent?.slice(0, 60)))).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (path === 'api/quickstart') {
+        const script = page.locator('.expressive-code').filter({ hasText: 'of_api()' }).first();
+        await expect(script).toHaveCSS('break-inside', 'auto');
+        await expect(script.locator('.ec-line').first()).toHaveCSS('break-inside', 'avoid');
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   test(locale + ': the RF19 guide, curl tutorial and bilingual error types work on a phone', async ({ page }) => {
     const violations = await watchCsp(page);
     await page.setViewportSize({ width: 360, height: 820 });

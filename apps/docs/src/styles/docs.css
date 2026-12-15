@@ -126,3 +126,40 @@
 .of-index li:target { background: var(--sl-color-accent-low); }
 .of-index .of-coverage { color: var(--sl-color-gray-2); }
 .sl-markdown-content .of-xml-paths code { white-space: normal; overflow-wrap: anywhere; }
+
+/* Paper has no horizontal scrolling. Keep rows and individual shell lines together, while allowing
+ * a long request to continue on the next page. The visible browser controls have no print action. */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+    @top-left { content: "OpenFatture"; color: #5711be; font: bold 10pt sans-serif; }
+    @bottom-right { content: counter(page) " / " counter(pages); color: #57545f; font: 9pt sans-serif; }
+  }
+  :root { font-size: 10.5pt; }
+  .page > .header, main [data-api-filter], main .expressive-code .frame.is-terminal > .header { display: none; }
+  .page .main-frame .content-panel { padding: 0; }
+  .page .main-frame .content-panel + .content-panel { margin-top: 1rem; }
+  main .sl-markdown-content { line-height: 1.48; }
+  main h1 { font-size: 21pt; }
+  main .sl-heading-wrapper { break-after: avoid; margin-block: 1.25rem .4rem; }
+  main .sl-markdown-content p { break-inside: avoid; }
+  main .sl-markdown-content p:has(+ .expressive-code) { break-after: avoid; }
+  main .sl-heading-wrapper:has(+ ul) + ul { break-inside: avoid; }
+  main h2 { font-size: 15pt; }
+  main h3 { font-size: 12pt; }
+  main .sl-markdown-content :is(.table-scroll,.code-table) { overflow: visible; }
+  main .sl-markdown-content :is(.table-scroll,.code-table) :is(td,th) {
+    padding-block: .32rem; min-width: 0; white-space: normal; font-size: 9.5pt;
+  }
+  main .sl-markdown-content :is(.table-scroll,.code-table) :is(td,th) code {
+    white-space: normal; overflow-wrap: anywhere;
+  }
+  main :is(tr,.starlight-aside,.of-index li,.ec-line) { break-inside: avoid; }
+  main .sl-markdown-content .expressive-code:has(.ec-line:nth-child(12)),
+  main .sl-markdown-content .expressive-code:has(.ec-line:nth-child(12)) :is(figure,pre) {
+    break-inside: auto;
+  }
+  main .sl-markdown-content .expressive-code pre { overflow: visible; padding-block: .6rem; }
+  main .expressive-code pre > code,
+  main .expressive-code pre .ec-line .code { font-size: 8.5pt; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
