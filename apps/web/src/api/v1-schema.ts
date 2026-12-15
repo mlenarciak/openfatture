@@ -410,7 +410,7 @@ export type paths = {
         };
         /**
          * Summarize the invoices of a year
-         * @description The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and the totals of the issued ones (`finalized`; a reopened draft is counted as a draft until it is finalized again): `document_total` (ImportoTotaleDocumento, as printed: a credit note adds its own positive total) and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. The summary reads at most 100 pages of the index (up to 100 invoices each, fewer when they are large) for at most 10 seconds; `complete` is false when it stopped before the end of the year, and the totals then cover the latest invoices by date.
+         * @description The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and totals for numbered documents. These include `finalized` and every transmission status, even `rejected` and `transmission_failed`. A reopened draft is excluded until finalized again. The totals do not track payments received. The two measures are `document_total` (ImportoTotaleDocumento, as printed: a credit note adds its own positive total) and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. The summary reads at most 100 pages of the index (up to 100 invoices each, fewer when they are large) for at most 10 seconds; `complete` is false when it stopped before the end of the year, and the totals then cover the latest invoices by date.
          */
         get: operations["summarizeInvoices"];
         put?: never;
@@ -6042,7 +6042,7 @@ export type components = {
             };
         };
         /**
-         * @description The invoices of one year and mode: counts by status and the totals of the issued ones (API-03).
+         * @description Counts by status and totals for numbered documents in one year and mode. Includes rejected and failed transmissions. This is not a payments report.
          * @example {
          *       "object": "invoice_summary",
          *       "livemode": false,
@@ -6091,12 +6091,12 @@ export type components = {
             count: number;
             /** @constant */
             currency: "EUR";
-            /** @description Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total): a decimal string. */
+            /** @description Σ ImportoTotaleDocumento of the numbered invoices, as printed (a credit note adds its own positive total): a decimal string. */
             document_total: string;
             livemode: boolean;
             /** @constant */
             object: "invoice_summary";
-            /** @description Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
+            /** @description Σ the revenue effect of the numbered invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string. */
             revenue_effect: string;
             /** @description The calendar year of the document dates. */
             year: number;

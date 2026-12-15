@@ -68,6 +68,7 @@ test('RF19 through the HTTP API, from invite to rejected, corrected and delivere
   await page.getByRole('radio', { name: /^Sì, aggiungo il 4%/ }).check();
   await fill('Numero della prossima fattura', '7');
   await page.locator('[name=iban]').fill('IT60 X054 2811 1010 0000 0123 456');
+  await page.screenshot({ path: 'test-results/rf19-onboarding.png', fullPage: true });
   await click('Continua');
   const created = page.waitForResponse(r => r.url().endsWith('/v1/companies') && r.status() === 201);
   await click('Crea la mia attività');
@@ -96,6 +97,7 @@ test('RF19 through the HTTP API, from invite to rejected, corrected and delivere
   await fill('Descrizione', 'Consulenza di prova');
   await fill('Prezzo unitario (euro)', '1.000,00');
   await expect(page.locator('.document-totals')).toContainText(/1\.042,00/);
+  await page.screenshot({ path: 'test-results/rf19-editor.png', fullPage: true });
   await click('Controlla il file');
   await expect(page.locator('.file-ok')).toBeVisible({ timeout: 30_000 });
   await click('Salva la bozza');
@@ -113,8 +115,12 @@ test('RF19 through the HTTP API, from invite to rejected, corrected and delivere
   await expect(page.locator('.status-summary')).toContainText('Scarto simulato', { timeout: 30_000 });
   const rejected = await get(path);
   expect(rejected).toMatchObject({ number: '7', fiscal_issuance: 'not_issued' });
+  // Numbered documents count even without fiscal issuance or payment. A reopened draft drops out again.
+  const summaryPath = 'invoices/summary?year=' + rejected.date.slice(0, 4);
+  expect(await get(summaryPath)).toMatchObject({ complete: true, count: 1, document_total: '1042.00' });
   await click('Correggi e reinvia');
   await fill('Descrizione', 'Consulenza corretta');
+  expect(await get(summaryPath)).toMatchObject({ complete: true, count: 0, document_total: '0.00' });
   await expect(page.locator('.document-lines')).toContainText('Consulenza corretta');
   await click('Finalizza…');
   await click('Finalizza e invia di nuovo la prova');
@@ -133,5 +139,6 @@ test('RF19 through the HTTP API, from invite to rejected, corrected and delivere
   expect(calls).toContain('PATCH /v1/' + path);
   expect(calls).not.toContain('POST /v1/lookups/vat');
   await accessible(page, 'real sandbox delivery');
+  await page.screenshot({ path: 'test-results/rf19-delivery.png', fullPage: true });
   expect(errors).toEqual([]);
 });

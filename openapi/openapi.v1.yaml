@@ -5230,10 +5230,10 @@ components:
           description: "The numbered invoices of the year: `finalized` and every transmission status (`submitting` … `delivered`, a `rejected` or `transmission_failed` one included, as it keeps its number). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`; `by_status` also tells issued invoices (`delivered`, `not_delivered`) from the rest."
         document_total:
           type: string
-          description: "Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total): a decimal string."
+          description: "Σ ImportoTotaleDocumento of the numbered invoices, as printed (a credit note adds its own positive total): a decimal string."
         revenue_effect:
           type: string
-          description: "Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string."
+          description: "Σ the revenue effect of the numbered invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string."
         by_status:
           type: array
           items:
@@ -5280,7 +5280,7 @@ components:
         - revenue_effect
         - by_status
         - complete
-      description: "The invoices of one year and mode: counts by status and the totals of the issued ones (API-03)."
+      description: Counts by status and totals for numbered documents in one year and mode. Includes rejected and failed transmissions. This is not a payments report.
       examples:
         - object: invoice_summary
           livemode: false
@@ -13256,7 +13256,7 @@ paths:
       summary: Summarize the invoices of a year
       tags:
         - Invoices
-      description: "The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and the totals of the issued ones (`finalized`; a reopened draft is counted as a draft until it is finalized again): `document_total` (ImportoTotaleDocumento, as printed: a credit note adds its own positive total) and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. The summary reads at most 100 pages of the index (up to 100 invoices each, fewer when they are large) for at most 10 seconds; `complete` is false when it stopped before the end of the year, and the totals then cover the latest invoices by date."
+      description: "The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and totals for numbered documents. These include `finalized` and every transmission status, even `rejected` and `transmission_failed`. A reopened draft is excluded until finalized again. The totals do not track payments received. The two measures are `document_total` (ImportoTotaleDocumento, as printed: a credit note adds its own positive total) and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. The summary reads at most 100 pages of the index (up to 100 invoices each, fewer when they are large) for at most 10 seconds; `complete` is false when it stopped before the end of the year, and the totals then cover the latest invoices by date."
       parameters:
         - schema:
             type: integer
