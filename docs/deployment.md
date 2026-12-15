@@ -1,11 +1,28 @@
 # Production deployment
 
-Deployed on **12 November 2026**, in the DLT AWS account through profile `dlt`, Region `eu-south-1` (Milan). Record last reviewed on **30 November 2026**; the plan for the next releases is the [roadmap](roadmap.md) (sintesi in [italiano](roadmap.it.md)).
+## Release status and verification
 
-> [!WARNING]
-> **The SdI TEST peer pin expires on 5 December 2026 at 10:24:02 UTC.** From that moment the TEST listener, which rejects expired client certificates, and the receiver's exact pin refuse every SdI TEST call, so interoperability testing stops until the pin is rotated. Rotation needs the replacement SdI TEST certificate from the official accreditation material, a review of its chain and SHA-256, and an owner-approved `Openfatture-prod-SdiTest` deploy that pins the old and the new leaf during the overlap (roadmap PR-06; [rotation steps](../infra/SDI-TEST-GATEWAY.md#verification-and-rotation)). If no replacement arrives in time, accept the TEST downtime. Until PR-06 is deployed, leave the receiver task running: after expiry it fails closed and accepts nothing. Once PR-06 is deployed, scale it down by setting `sdiReceiverDesiredCount=0` in an owner-approved `Openfatture-prod-SdiTest` deploy ([ADR-0009](adr/0009-sdi-test-stack-and-desired-count.md)). Never change the ECS service by hand (for example with `aws ecs update-service`): that drifts from CloudFormation and bypasses the [deploy boundary](#deploy-boundary). Production data and the application are not affected.
+The application runs in the DLT AWS account in Milan (`eu-south-1`). The [release procedure](#production-release-steps) separates a Git push, a merge to `main` and a production rollout. A branch, a green local test or an offline synthesis alone establishes no deployed revision.
 
-| Component | Current value |
+**Read-only check on 15 December 2026.** GitHub `main` pointed to [PR #42 at `b72a248`](https://github.com/mlenarciak/openfatture/commit/b72a24874bc6d9c613e5653221d5dc81c301ff5c). The release log associates that change with the 8 December App rollout. CloudFormation had no Git revision tag on the App stack, so the timestamp alone cannot establish the exact commit.
+
+| Evidence | Observed result |
+| --- | --- |
+| `Openfatture-prod-App` | `UPDATE_COMPLETE`, last updated 8 December 2026 at 08:31:46 UTC |
+| Public site | `GET /` returned 200, last modified 8 December at 08:31:58 UTC |
+| Public API | `GET /v1/meta/rules` returned 200. `GET /v1/meta/sandbox` returned 404. |
+| New guides | `GET /docs/it/guides/forfettario/` and `GET /docs/en/api/quickstart/` both returned 404. |
+| Separate `Openfatture-prod-SdiTest` stack | `UPDATE_COMPLETE`, last updated 8 December 2026 at 01:11:22 UTC |
+
+At this check the new RF19 changes were local. The [validation record](validation.md) describes the scope of the tests. No production writes, sign-ins, deployments or SdI transmissions were part of the check. For later releases, recheck the deployed content and stack timestamps.
+
+The original SdI TEST peer certificate expired on 5 December 2026. The [gateway runbook](../infra/SDI-TEST-GATEWAY.md#the-peer-pin-list) records the replacement in the production profile and its December 2029 expiry. A stack status cannot confirm a successful exchange with the accredited channel.
+
+## Initial deployment record
+
+The original deployment took place on **12 November 2026** using profile `dlt`. The following inventory and rollout notes capture the November configuration. See the [roadmap](roadmap.md) ([sintesi in italiano](roadmap.it.md)) for the release plan.
+
+| Component | November 2026 snapshot |
 | --- | --- |
 | Application | https://openfatture.com/ |
 | Public demo | https://openfatture.com/demo — no account required |
@@ -32,9 +49,9 @@ The demo stores synthetic examples in each tab's session storage. Client/documen
 
 Live Chromium smoke checks passed after rollout: public entry, anonymous demo, XML download, reset/exit, mobile sign-in layout and the real hosted Cognito login page. Demo activity generated **zero API requests** and there were no browser JavaScript errors. Protected API access still returned 401, health and the public testing guide returned 200. No production user login or fiscal transmission was performed.
 
-Local validation passed the unit, API, domain and infrastructure tests, the Chromium workflows and accessibility checks, and seven offline SdI contract tests with pinned lxml; the current counts are under [Validation and CI status](#validation-and-ci-status). The full scope and remaining limits are recorded in [validation.md](validation.md). SdI/provider transmission, receipt handling, qualified signing and compliant preservation remain outside this release; see the public testing checklist.
+Local validation passed the unit, API, domain and infrastructure tests, the Chromium workflows and accessibility checks, and seven offline SdI contract tests with pinned lxml; the historical counts are under [November validation and CI status](#november-validation-and-ci-status). The full scope and remaining limits are recorded in [validation.md](validation.md). SdI/provider transmission, receipt handling, qualified signing and compliant preservation remain outside this release; see the public testing checklist.
 
-## Validation and CI status
+## November validation and CI status
 
 Checked on **30 November 2026** at `origin/main` `39c5ae6`, without deploying:
 
@@ -52,7 +69,7 @@ GitHub Actions CI had failed on `main` since 12 November because of two test-fix
 
 Every production change follows these rules ([roadmap §8.0](roadmap.md#80-process-rules-apply-to-every-pr), [ADR-0011](adr/0011-procedural-merge-gating.md)):
 
-1. **One path to production.** Deploy only with `npm run deploy:prod`, from a frozen `cdk synth`, after a `cdk diff` saved and attached to the PR. Never use `--hotswap` or `--express`. The script and its preflight arrive with roadmap PR-02; until then, follow [the interim path](#until-pr-02-merges).
+1. **One path to production.** Deploy only with `npm run deploy:prod`, from a frozen `cdk synth`, after a `cdk diff` saved and attached to the PR. Never use `--hotswap` or `--express`. Use the [production profile and preflight](../infra/README.md#production-deploy-profile-and-preflight).
 2. **The preflight refuses** a diff that:
    - replaces or deletes a protected logical ID: `Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox` or the SES identity, and in `Openfatture-prod-SdiTest` the retained `InboxKey`, `Inbox` and `IngressLogs`;
    - changes the frozen `Artifacts` bucket (the SdI TEST trust store) or its policy once it is deployed, tags aside (roadmap PR-11, [ADR-0021](adr/0021-storage-classes-and-retention.md)); a stack that was never deployed creates it;
@@ -77,15 +94,12 @@ Rule 2's SdiTest identifiers and the fiscal-credential and live-transport items 
 
 No fiscal transmission is part of any deploy. Live transports stay disabled by default and need explicit per-company configuration.
 
-### Until PR-02 merges
+### Production release steps
 
-`npm run deploy:prod` does not exist yet. Until it does:
-
-- **Never run `npm run infra:deploy`, `npm run deploy` or `cdk deploy '*'` against production.** They re-synthesize the app and deploy `Openfatture-prod-Data` and `Openfatture-prod-App` together, which skips the owner gate on the Data stack. If the `sdiOperatorTenantId` and `sdiReadinessFile` context pair is missing, they also silently remove the operator readiness values from the live API Lambda.
-- Use the frozen-assembly path of the [SdI TEST gateway runbook](../infra/SDI-TEST-GATEWAY.md):
-  1. synthesize the **complete** production context (`stage=prod`, `publicDemo=true`, `multiTenant=true`, the three domain values, the `sdiOperatorTenantId`/`sdiReadinessFile` pair and, when the SdiTest stack is in scope, its `sdi*` context) into a new directory: `npx cdk synth '*' --strict <context> --output <frozen-dir>`;
-  2. run `npx cdk diff '*' --app <frozen-dir> --no-change-set`, save the output and attach it to the PR;
-  3. for an App-only diff (rule 3), deploy that stack alone from the same directory: `npx cdk deploy Openfatture-prod-App --app <frozen-dir> --exclusively`. Any other stack waits for owner approval of the saved diff (rule 4), then deploys from the same directory, one stack at a time and with `--exclusively`.
+1. Use the [production runbook](../infra/README.md#production-deploy-profile-and-preflight) to plan from the complete profile in a clean checkout. Attach the saved diff to the PR. Check the stack list and the preflight classification.
+2. Follow the review and owner boundaries above. After merge, check out the updated `origin/main` and plan again. Compare the saved diff hash. A changed diff needs its own review.
+3. Deploy the reviewed frozen assembly using `npm run deploy:prod` and the approval appropriate to that plan. Direct CDK deployment and the development commands skip these checks.
+4. Record the commit, diff hash, stacks and UTC times. Verify the public home page, sign-in entry, API metadata, new guide and reference pages. Compare the published `/docs/openapi.v1.yaml` against the reviewed file. Use synthetic data for any separately authorized authenticated smoke test.
 
 ## First administrator
 
@@ -134,7 +148,7 @@ Live checks verified the server's chain and hostname using its supplied issuer, 
 
 A separate, short-lived ECS diagnostic used the same deployed image and task IAM role to write one tiny synthetic JSON marker under `test/dlt-viaggi/diagnostics/`. The SSE-KMS conditional PUT returned 200; repeating it returned 412 `PreconditionFailed`. This confirms actual storage permissions and duplicate protection. It did not exercise the SOAP receiver or use an SdI identity, and the marker is not a received invoice.
 
-The incoming SdI TEST peer certificate expires **5 December 2026 at 10:24:02 UTC**. Obtain its replacement through the official accreditation material, verify it and deliberately rotate the pin before expiry. The server/client identities expire in November 2029; imported ACM certificates do not renew automatically. The unused remote production-server certificate in the supplied kit was expired and excluded from this TEST deployment.
+The original incoming SdI TEST peer certificate expired on **5 December 2026 at 10:24:02 UTC**. Refer to the [current pin and rotation procedure](../infra/SDI-TEST-GATEWAY.md#the-peer-pin-list) for its replacement. The server/client identities expire in November 2029; imported ACM certificates do not renew automatically. The unused remote production-server certificate in the supplied kit was expired and excluded from this TEST deployment.
 
 The gateway's immutable deployed image digest is `sha256:67cb36a76d4f0a57a33b416cee6323d90648a34af443dcea777f66223f274c28`. Its baseline estimate is approximately **USD 45.41/month**, plus usage, KMS, logs and storage. See the [gateway runbook](../infra/SDI-TEST-GATEWAY.md) for trust rotation, retained resources, deployment context and cost sources. The receiver stores quarantined test material; it does not update company invoices, transmit documents, complete accreditation or provide compliant preservation.
 
