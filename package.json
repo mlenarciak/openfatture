@@ -19,6 +19,7 @@
     "build": "npm run build -w @openfatture/api && npm run build -w @openfatture/web && npm run build -w @openfatture/docs && npm run build -w @openfatture/sdi-gateway",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts/tsconfig.json",
     "test": "npm run test --workspaces --if-present && npm run test:scripts",
+    "test:operations": "npm run test -w @openfatture/api -- --config scripts/operation-coverage.config.ts",
     "test:scripts": "tsx --test scripts/test/*.test.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run web:budget",
     "lint": "npm run lint --workspaces --if-present",

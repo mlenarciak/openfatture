@@ -11,6 +11,8 @@ Fastify + TypeScript, exposed as a local HTTP server or AWS Lambda handler. It s
 
 Use the [local quickstart](../docs/src/content/docs/en/api/quickstart.mdx), [session and role matrix](../docs/src/content/docs/en/api/requests.md) and [error and retry guide](../docs/src/content/docs/en/api/errors.mdx). The documentation build derives the searchable reference from the committed YAML and serves the API’s problem type URLs.
 
+From the repository root, `npm run test:operations` runs the API tests with a Fastify observer and compares the static routes against OpenAPI. It fails if a documented success or redirect is missing, or an operation has no client error response. It records only method, route template and status. This measures local handler coverage. The web guide and browser tests separately exercise the HTTP server.
+
 The standalone server accepts `--pilot` for a loopback-only demo with disposable storage, offline VIES and in-process workers. From the root run `npm run dev:pilot` and then `npm run pilot:verify` in another terminal. Keep real data out of this shared demo identity. Neither a real login nor a provider is needed.
 
 Both GET and PATCH on `/v1/company/profile` return a strong `ETag`. Pass it to PATCH as `If-Match` to guard the selected profile version. On `412 precondition_failed` read that mode again and reconcile before retrying. This precondition is optional for older clients.

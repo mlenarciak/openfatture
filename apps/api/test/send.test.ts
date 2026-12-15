@@ -317,13 +317,17 @@ describe('POST /v1/invoices/{id}/send in test mode (sandbox)', () => {
     const t = await setup();
     const id = await t.finalized();
     const stranger = await t.create('stranger', pathF());
+    const history = `/v1/invoices/${id}/transmissions`;
+    problem(await t.call({ method: 'GET', url: history, headers: t.as('stranger', { 'openfatture-company': stranger.id, 'openfatture-mode': 'test' }) }), 'resource_not_found');
+    problem(await t.call({ method: 'GET', url: history, headers: t.headers('live') }), 'resource_not_found');
+    const sendOnly = t.key({ account: t.company.account, company: t.company.id }, 'test', ['invoices:send']);
+    problem(await t.call({ method: 'GET', url: history, headers: { ...t.as(sendOnly), 'openfatture-company': t.company.id } }), 'permission_denied');
     problem(await t.call({ method: 'POST', url: `/v1/invoices/${id}/send`, headers: t.as('stranger', { 'openfatture-company': stranger.id, 'openfatture-mode': 'test' }), payload: {} }), 'resource_not_found');
     const reader = t.key({ account: t.company.account, company: t.company.id }, 'test', ['invoices:read']);
     problem(await t.call({ method: 'POST', url: `/v1/invoices/${id}/send`, headers: { ...t.as(reader), 'openfatture-company': t.company.id }, payload: {} }), 'permission_denied');
     const agent = t.key({ account: t.company.account, company: t.company.id }, 'test', ['invoices:send', 'invoices:read'], true);
     problem(await t.call({ method: 'POST', url: `/v1/invoices/${id}/send`, headers: { ...t.as(agent), 'openfatture-company': t.company.id }, payload: {} }), 'approval_required');
     // finalize: true is a finalize too (§5.2): a send-only key may not number a draft.
-    const sendOnly = t.key({ account: t.company.account, company: t.company.id }, 'test', ['invoices:send']);
     const draft = await t.draft();
     problem(await t.call({ method: 'POST', url: `/v1/invoices/${draft}/send`, headers: { ...t.as(sendOnly), 'openfatture-company': t.company.id }, payload: { finalize: true } }), 'permission_denied');
     // Test helpers do not exist in live, whoever asks.

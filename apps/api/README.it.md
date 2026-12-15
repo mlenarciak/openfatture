@@ -11,6 +11,8 @@ Fastify + TypeScript, eseguito come server HTTP locale o come handler AWS Lambda
 
 Consulta la [prova locale](../docs/src/content/docs/it/api/quickstart.mdx), la [tabella dei ruoli](../docs/src/content/docs/it/api/requests.md) e la [guida agli errori](../docs/src/content/docs/it/api/errors.mdx). Il sito genera il riferimento ricercabile dal contratto YAML e pubblica gli URL dei problemi dell’API.
 
+Dalla radice del progetto, `npm run test:operations` esegue i test API e confronta le rotte osservate in Fastify con OpenAPI. La verifica fallisce se manca un esito positivo o un reindirizzamento documentato, oppure se un’operazione non ha alcuna risposta di errore del client. Registra solo metodo, percorso parametrico e stato HTTP. Misura la copertura locale delle rotte. La guida e i test nel browser usano anche il server HTTP.
+
 Il server autonomo accetta `--pilot` per una prova in locale con dati temporanei, VIES disattivato e worker interni. Dalla radice esegui `npm run dev:pilot` e quindi `npm run pilot:verify` in un altro terminale. Non usare dati reali con questa identità condivisa. La prova non richiede credenziali esterne.
 
 GET e PATCH su `/v1/company/profile` restituiscono un `ETag` forte. Passalo a PATCH come `If-Match` per proteggere la versione selezionata. Con `412 precondition_failed` rileggi i dati nella stessa modalità e riconcilia le modifiche. La precondizione resta facoltativa per i client precedenti.

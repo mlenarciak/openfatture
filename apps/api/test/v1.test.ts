@@ -244,6 +244,9 @@ describe('/v1/meta', () => {
   });
   it('publishes the same sandbox a send uses, including a working scenario and recipient code for every rejection', async () => {
     const api = v1();
+    const future = await api.inject({ url: '/v1/meta/sandbox', headers: { 'openfatture-version': '2099-01-01' } });
+    expectProblem(future, 'unsupported_version');
+    expect(future.headers['openfatture-version']).toBe('2026-12-01');
     const response = await api.inject('/v1/meta/sandbox');
     expect(response.statusCode).toBe(200);
     const { $comment: _generator, ...reference } = sandboxReference();
