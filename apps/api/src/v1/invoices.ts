@@ -491,7 +491,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'previewInvoice', summary: 'Preview an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Anteprima di una fattura' } },
-      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
+      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: previewRequestSchema,
       response: { 200: json('The derived invoice.', invoicePreviewSchema), ...problemResponses },
     },

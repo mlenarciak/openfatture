@@ -7,8 +7,12 @@ const notes: Record<string, [string, string]> = {
     'Read the memberships before choosing a company. A new session can have an empty list.',
   ],
   listRulePacks: [
-    'La lista è ancora vuota in questa versione. Per sapere quali regole hanno prodotto una fattura, leggi rules_version sul documento.',
-    'This list is still empty. Read rules_version on the invoice to identify the rules used for that document.',
+    'Cerca il prefisso di rules_version tra gli id dei pacchetti e il suffisso tra le regole SdI. La data della fattura e quella di ricezione possono essere diverse.',
+    'Match the prefix of rules_version to a pack ID and its suffix to an SdI rule set. Invoice and reception dates can differ.',
+  ],
+  retrieveSandbox: [
+    'Usa sdi_error_codes per scegliere uno scarto e magic_values per controllare i campi e i tipi di cliente ammessi. Mantieni gli zeri iniziali.',
+    'Use sdi_error_codes to pick a rejection and magic_values to check eligible fields and customer types. Preserve leading zeros.',
   ],
   retrieveCodeList: [
     'Usa il nome della tabella, per esempio natura. Il codice resta stabile quando cambi la lingua delle descrizioni.',

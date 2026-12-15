@@ -42,7 +42,7 @@ Use [GET /v1/me/consents](/docs/en/api/operations/retrieve-my-consents/) to chec
 
 | Operation with a session | Context |
 | --- | --- |
-| `GET /v1/meta/rules`, `GET /v1/meta/codes/natura` | Public. No credentials required. |
+| `GET /v1/meta/rules`, `GET /v1/meta/sandbox`, `GET /v1/meta/codes/natura` | Public. No credentials required. |
 | [GET /v1/me](/docs/en/api/operations/retrieve-me/), consents, FatturaPA tools and VAT lookup | Credentials required. No company needed. |
 | [GET /v1/companies](/docs/en/api/operations/list-companies/) and creation | Account-level. If you have several accounts, supply `account` in the list query or creation body. |
 | `/v1/companies/{id}` | Company in the path. Mode defaults to the company’s home mode. Specify `test` for clarity. |

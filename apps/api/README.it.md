@@ -39,7 +39,8 @@ Il plugin `/v1` si trova in `src/v1/` ed è registrato con il prefisso `/v1`. In
 | POST | `/v1/test_helpers/invoices/{id}/sdi_notifications` | come `send`; solo in modalità test (`404` in live) | Simula una ricevuta RC, MC o NS per il tentativo in attesa dello SdI simulato (`202`, la stessa forma breve della risposta di `send`, con il tentativo in attesa dello SdI) |
 | POST | `/v1/lookups/vat` | qualsiasi chiave API o sessione; nessuna azienda | `{object: "vat_lookup", result, name, address, message, …}`: una verifica indicativa di una partita IVA in VIES |
 | GET | `/v1/meta/codes/{list}` | nessuna | Un elenco di codici FatturaPA (`tipo_documento`, `natura`, `regime_fiscale`, …) con etichette in italiano e in inglese e le sue fonti |
-| GET | `/v1/meta/rules` | nessuna | I pacchetti di regole fiscali, come elenco. È uno stub: resta vuoto finché non esce il primo pacchetto |
+| GET | `/v1/meta/rules` | nessuna | Elenco dei pacchetti installati con date coperte e versioni SdI e XSD per data prevista di ricezione |
+| GET | `/v1/meta/sandbox` | nessuna | Esiti di prova, valori riservati e codici di scarto con suggerimenti bilingui |
 | POST | `/v1/fatturapa/validate` | qualunque chiave API o sessione; nessuna azienda | `{object: "fatturapa_validation", valid, issues, …}`: i controlli equivalenti a quelli dello SdI su un file FatturaPA ([sotto](#strumenti-fatturapa-senza-stato)) |
 | POST | `/v1/fatturapa/render` | qualunque chiave API o sessione; nessuna azienda | `{object: "fatturapa_render", xml, validation, warnings, changes}`: una fattura derivata, generata come file FatturaPA di prova e validata |
 | POST | `/v1/session` | solo la web app (vedi sotto) | `{object: "session", access_token, id_token, token_type, expires_in}` da un codice di accesso PKCE; imposta il cookie di sessione |

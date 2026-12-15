@@ -392,7 +392,7 @@ export type paths = {
         put?: never;
         /**
          * Preview an invoice
-         * @description Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
+         * @description Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
          */
         post: operations["previewInvoice"];
         delete?: never;
@@ -534,9 +534,29 @@ export type paths = {
         };
         /**
          * List the fiscal rule packs
-         * @description Fiscal rule packs are versioned separately from the API (`rules_version`). This endpoint is a stub: the list stays empty until the first rule pack ships. No credential is needed.
+         * @description Returns the fiscal packs bundled with this release. The invoice date selects a pack. Its ID plus any SdI rule set selected for the expected reception date give the invoice’s `rules_version`. No credential is needed.
          */
         get: operations["listRulePacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/meta/sandbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve the sandbox reference
+         * @description Returns the test values, outcome precedence, `test_scenario` examples and supported SdI rejection codes with bilingual hints. No credential is needed. This is a read-only reference. It contains no company data and cannot change the simulator clock.
+         */
+        get: operations["retrieveSandbox"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6420,20 +6440,95 @@ export type components = {
         ProductPatchRequest: {
             [key: string]: unknown;
         };
-        /** @description A versioned fiscal rule pack. Further fields are added as rule packs ship. */
+        /** @description Metadata for a fiscal rule pack bundled with this release. */
         RulePack: {
-            /** @description Rule pack version, such as `it-2026.1+sdi-1.8.4`. */
+            country: string;
+            /** @description Inclusive range of invoice dates. */
+            covers: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            };
+            /** @description Fiscal pack ID, the prefix of an invoice’s `rules_version`. */
             id: string;
+            /** Format: date */
+            last_reviewed: string;
             /** @constant */
             object: "rule_pack";
+            /** @description The SdI rule sets available to this pack, selected by expected reception date. */
+            sdi_rule_sets: {
+                /** Format: date */
+                from: string;
+                id: string;
+                /** Format: uri */
+                source_url: string;
+                /** Format: date */
+                to?: string;
+                xsd_version: string;
+            }[];
+            year: number;
         };
         /**
-         * @description The fiscal rule packs this deployment applies, versioned separately from the API. Empty until the first rule pack ships.
+         * @description The fiscal rule packs this deployment applies, versioned separately from the API.
          * @example {
          *       "object": "list",
-         *       "data": [],
          *       "has_more": false,
-         *       "next_cursor": null
+         *       "next_cursor": null,
+         *       "data": [
+         *         {
+         *           "object": "rule_pack",
+         *           "id": "it-2026.1",
+         *           "country": "IT",
+         *           "year": 2026,
+         *           "covers": {
+         *             "from": "2026-01-01",
+         *             "to": "2026-12-31"
+         *           },
+         *           "last_reviewed": "2026-11-30",
+         *           "sdi_rule_sets": [
+         *             {
+         *               "id": "sdi-1.8.4",
+         *               "xsd_version": "1.2.3",
+         *               "from": "2026-05-15",
+         *               "to": "2027-01-10",
+         *               "source_url": "https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf"
+         *             },
+         *             {
+         *               "id": "sdi-1.8.5",
+         *               "xsd_version": "1.2.4",
+         *               "from": "2027-01-11",
+         *               "source_url": "https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf"
+         *             }
+         *           ]
+         *         },
+         *         {
+         *           "object": "rule_pack",
+         *           "id": "it-2027.1",
+         *           "country": "IT",
+         *           "year": 2027,
+         *           "covers": {
+         *             "from": "2027-01-01",
+         *             "to": "2027-12-31"
+         *           },
+         *           "last_reviewed": "2026-11-30",
+         *           "sdi_rule_sets": [
+         *             {
+         *               "id": "sdi-1.8.4",
+         *               "xsd_version": "1.2.3",
+         *               "from": "2026-05-15",
+         *               "to": "2027-01-10",
+         *               "source_url": "https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf"
+         *             },
+         *             {
+         *               "id": "sdi-1.8.5",
+         *               "xsd_version": "1.2.4",
+         *               "from": "2027-01-11",
+         *               "source_url": "https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf"
+         *             }
+         *           ]
+         *         }
+         *       ]
          *     }
          */
         RulePackList: {
@@ -6443,6 +6538,422 @@ export type components = {
             next_cursor: string | null;
             /** @constant */
             object: "list";
+        };
+        /**
+         * @description The bilingual sandbox catalogue. All scenarios and receipts are simulations. The example shows a subset of the available values and codes.
+         * @example {
+         *       "object": "sandbox",
+         *       "version": 3,
+         *       "live_mode": {
+         *         "it": "In modalità live questi valori non hanno alcun significato speciale: sono valori qualsiasi, che OpenFatture non rifiuta né modifica.",
+         *         "en": "In live mode these values mean nothing special: they are plain values, which OpenFatture neither refuses nor rewrites."
+         *       },
+         *       "precedence": [
+         *         {
+         *           "it": "Un test_scenario con esito TF, o il codice destinatario TF00000 in un invio senza test_scenario: il provider rifiuta subito e il file non arriva allo SdI.",
+         *           "en": "A test_scenario with outcome TF, or the recipient code TF00000 on a send without a test_scenario: the provider refuses at once and the file never reaches SdI."
+         *         },
+         *         {
+         *           "it": "Il validatore, come in live: ciò che lo SdI scarterebbe viene scartato con gli stessi codici, qualunque sia lo scenario.",
+         *           "en": "The validator, as in live: what SdI would reject is rejected with the same codes, whatever the scenario."
+         *         },
+         *         {
+         *           "it": "Il test_scenario dell'invio, poi un codice destinatario magico.",
+         *           "en": "The send's test_scenario, then a magic recipient code."
+         *         },
+         *         {
+         *           "it": "Altrimenti l'instradamento dello SdI: 0000000 senza PEC dà MC (la fattura è nell'area riservata del cliente, come per i consumatori), ogni altro codice dà RC.",
+         *           "en": "Otherwise SdI's routing: 0000000 without a PEC address gives MC (the invoice is in the customer's AdE area, as for consumers); any other code gives RC."
+         *         }
+         *       ],
+         *       "magic_values": [
+         *         {
+         *           "value": "00305001984",
+         *           "field": "customer.vat_number",
+         *           "fatturapa_path": "/FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/IdFiscaleIVA/IdCodice",
+         *           "outcome": "NS",
+         *           "status": "rejected",
+         *           "sdi_codes": [
+         *             "00305"
+         *           ],
+         *           "applies_to": [
+         *             "it_business"
+         *           ],
+         *           "description": {
+         *             "it": "Partita IVA del cliente formalmente corretta ma assente in Anagrafe tributaria.",
+         *             "en": "A customer VAT number that is well formed but not in the tax registry."
+         *           }
+         *         }
+         *       ],
+         *       "consumers": {
+         *         "it": "Un consumatore non ha codice destinatario: la sandbox dà MC, come lo SdI; per un altro esito usa un test_scenario.",
+         *         "en": "A consumer has no recipient code: the sandbox gives MC, as SdI does; for another outcome use a test_scenario."
+         *       },
+         *       "recipient_code_template": "NS{sdi_code}",
+         *       "look_alikes": {
+         *         "it": "Un valore che somiglia a un codice magico ma non lo è (NS99999, RC00001) è un codice destinatario qualsiasi: la sandbox consegna la fattura (RC).",
+         *         "en": "A value shaped like a magic code that is not one (NS99999, RC00001) is a plain recipient code: the sandbox delivers the invoice (RC)."
+         *       },
+         *       "test_scenario": {
+         *         "fields": {
+         *           "outcome": {
+         *             "values": [
+         *               "RC",
+         *               "MC",
+         *               "NS",
+         *               "TF"
+         *             ],
+         *             "required": true,
+         *             "description": {
+         *               "it": "L'esito da simulare: RC consegnata, MC non consegnata, NS scartata, TF trasmissione non riuscita presso il provider.",
+         *               "en": "The outcome to simulate: RC delivered, MC not delivered, NS rejected, TF transmission failure at the provider."
+         *             }
+         *           },
+         *           "errors": {
+         *             "min_items": 1,
+         *             "max_items": 200,
+         *             "example": [
+         *               "00404"
+         *             ],
+         *             "description": {
+         *               "it": "Solo con NS: codici di sdi_error_codes.",
+         *               "en": "NS only: codes from sdi_error_codes."
+         *             }
+         *           },
+         *           "delay": {
+         *             "max": "P30D",
+         *             "example": "PT2H",
+         *             "description": {
+         *               "it": "Durata ISO 8601 sull'orologio della sandbox, in settimane, giorni, ore, minuti o secondi; non ammessa con TF.",
+         *               "en": "ISO 8601 duration on the sandbox clock, in weeks, days, hours, minutes or seconds; not allowed with TF."
+         *             }
+         *           }
+         *         },
+         *         "examples": [
+         *           {
+         *             "outcome": "NS",
+         *             "errors": [
+         *               "00404"
+         *             ],
+         *             "delay": "PT2H"
+         *           },
+         *           {
+         *             "outcome": "MC"
+         *           }
+         *         ],
+         *         "issues": [
+         *           {
+         *             "code": "test_scenario.not_allowed_in_live",
+         *             "message": {
+         *               "it": "test_scenario è ammesso solo in modalità test.",
+         *               "en": "test_scenario is allowed in test mode only."
+         *             }
+         *           }
+         *         ]
+         *       },
+         *       "speeds": {
+         *         "instant": {
+         *           "it": "Predefinita: l'esito arriva subito.",
+         *           "en": "Default: the outcome arrives at once."
+         *         },
+         *         "realistic": {
+         *           "it": "Scarto (NS) da 1 a 30 minuti dopo l'invio, consegna (RC) e mancata consegna (MC) da 5 minuti a 6 ore; sempre uguale per la stessa fattura.",
+         *           "en": "Rejection (NS) 1 to 30 minutes after sending, delivery (RC) and non-delivery (MC) 5 minutes to 6 hours; always the same for the same invoice."
+         *         }
+         *       },
+         *       "clock": {
+         *         "description": {
+         *           "it": "Ogni azienda ha un orologio della sandbox che va solo avanti, al massimo di 10 anni. I ritardi e SL00000 lo seguono.",
+         *           "en": "Each company has a sandbox clock that only moves forward, at most 10 years ahead. Delays and SL00000 follow it."
+         *         },
+         *         "max_ahead": "P3653D",
+         *         "moves": {
+         *           "by": {
+         *             "it": "Una durata ISO 8601 in settimane, giorni, ore, minuti o secondi (senza anni né mesi), per esempio P15D.",
+         *             "en": "An ISO 8601 duration in weeks, days, hours, minutes or seconds (no years or months), for example P15D."
+         *           },
+         *           "to": {
+         *             "it": "Un istante RFC 3339 con fuso, per esempio 2027-01-16T09:00:00+01:00.",
+         *             "en": "An RFC 3339 instant with an offset, for example 2027-01-16T09:00:00+01:00."
+         *           }
+         *         },
+         *         "errors": [
+         *           {
+         *             "reason": "invalid_duration",
+         *             "message": {
+         *               "it": "Non è una durata ISO 8601 in settimane, giorni, ore, minuti o secondi.",
+         *               "en": "Not an ISO 8601 duration in weeks, days, hours, minutes or seconds."
+         *             }
+         *           },
+         *           {
+         *             "reason": "invalid_instant",
+         *             "message": {
+         *               "it": "Non è un istante RFC 3339 con una data reale.",
+         *               "en": "Not an RFC 3339 instant with a real date."
+         *             }
+         *           },
+         *           {
+         *             "reason": "backwards",
+         *             "message": {
+         *               "it": "L'orologio della sandbox va solo avanti.",
+         *               "en": "The sandbox clock only moves forward."
+         *             }
+         *           },
+         *           {
+         *             "reason": "too_far",
+         *             "message": {
+         *               "it": "L'orologio della sandbox va al massimo 10 anni avanti.",
+         *               "en": "The sandbox clock goes at most 10 years ahead."
+         *             }
+         *           }
+         *         ]
+         *       },
+         *       "error_origins": [
+         *         {
+         *           "origin": "validator",
+         *           "description": {
+         *             "it": "I controlli dello SdI sul file, eseguiti dallo stesso validatore della modalità live.",
+         *             "en": "SdI's checks on the file, run by the same validator as live mode."
+         *           }
+         *         },
+         *         {
+         *           "origin": "registry",
+         *           "description": {
+         *             "it": "Le verifiche dello SdI in anagrafe: qui scattano solo con gli identificativi magici.",
+         *             "en": "SdI's registry lookups: here they fire only for the magic identifiers."
+         *           }
+         *         },
+         *         {
+         *           "origin": "test_scenario",
+         *           "description": {
+         *             "it": "Un esito chiesto dal test_scenario: il file in sé potrebbe essere valido.",
+         *             "en": "An outcome the test_scenario asked for: the file itself may be valid."
+         *           }
+         *         },
+         *         {
+         *           "origin": "recipient_code",
+         *           "description": {
+         *             "it": "Un esito chiesto dal codice destinatario magico: il file in sé potrebbe essere valido.",
+         *             "en": "An outcome the magic recipient code asked for: the file itself may be valid."
+         *           }
+         *         }
+         *       ],
+         *       "provider_issues": [
+         *         {
+         *           "code": "sandbox_transmission_failure",
+         *           "description": {
+         *             "it": "Trasmissione non riuscita simulata (TF): la fattura va in transmission_failed.",
+         *             "en": "A simulated transmission failure (TF): the invoice ends in transmission_failed."
+         *           }
+         *         },
+         *         {
+         *           "code": "sandbox_batch_not_supported",
+         *           "description": {
+         *             "it": "Il file contiene più fatture: la sandbox non accetta lotti, e la fattura va in transmission_failed.",
+         *             "en": "The file holds more than one invoice: the sandbox takes no batches, and the invoice ends in transmission_failed."
+         *           }
+         *         }
+         *       ],
+         *       "receipts": {
+         *         "schema": "MessaggiFatturaTypes_v1.0",
+         *         "file_name_template": "{invoice_file_stem}_{RC|NS|MC}_001.xml",
+         *         "sdi_id": {
+         *           "it": "12 cifre ricavate da SHA-256 di invoice_id:attempt: sempre uguale per lo stesso tentativo.",
+         *           "en": "12 digits from SHA-256 of invoice_id:attempt: always the same for the same attempt."
+         *         },
+         *         "signature_method": "urn:openfatture:sandbox:unsigned",
+         *         "note": "Ricevuta simulata dalla sandbox di OpenFatture: non è firmata dallo SdI e non ha valore fiscale. / Simulated by the OpenFatture sandbox: not signed by SdI, no fiscal value."
+         *       },
+         *       "sdi_error_codes": [
+         *         {
+         *           "code": "00305",
+         *           "description": "1.4.1.1.2 <IdCodice> non valido",
+         *           "summary": {
+         *             "it": "Partita IVA italiana del cessionario/committente non valida.",
+         *             "en": "Invalid Italian VAT number of the customer."
+         *           },
+         *           "hint": {
+         *             "it": "Controlla la partita IVA del cliente.",
+         *             "en": "Check the customer's VAT number."
+         *           },
+         *           "checked_locally": true,
+         *           "source_url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf",
+         *           "sandbox": {
+         *             "recipient_code": "NS00305",
+         *             "magic_value": {
+         *               "field": "customer.vat_number",
+         *               "value": "00305001984"
+         *             }
+         *           }
+         *         }
+         *       ]
+         *     }
+         */
+        SandboxReference: {
+            /** @description Provider clock semantics. This API version has no endpoint to advance it. */
+            clock: {
+                description: {
+                    en: string;
+                    it: string;
+                };
+                errors: {
+                    message: {
+                        en: string;
+                        it: string;
+                    };
+                    reason: string;
+                }[];
+                max_ahead: string;
+                moves: {
+                    by: {
+                        en: string;
+                        it: string;
+                    };
+                    to: {
+                        en: string;
+                        it: string;
+                    };
+                };
+            };
+            consumers: {
+                en: string;
+                it: string;
+            };
+            error_origins: {
+                description: {
+                    en: string;
+                    it: string;
+                };
+                origin: string;
+            }[];
+            live_mode: {
+                en: string;
+                it: string;
+            };
+            look_alikes: {
+                en: string;
+                it: string;
+            };
+            /** @description Reserved customer values for test mode only, and the outcomes they request. */
+            magic_values: {
+                applies_to: string[];
+                delay?: string;
+                description: {
+                    en: string;
+                    it: string;
+                };
+                fatturapa_path: string;
+                field: string;
+                /** @enum {string} */
+                outcome: "RC" | "MC" | "NS" | "TF";
+                sdi_codes: string[];
+                /** @enum {string} */
+                status: "delivered" | "not_delivered" | "rejected" | "transmission_failed";
+                value: string;
+            }[];
+            /** @constant */
+            object: "sandbox";
+            precedence: {
+                en: string;
+                it: string;
+            }[];
+            provider_issues: {
+                code: string;
+                description: {
+                    en: string;
+                    it: string;
+                };
+            }[];
+            receipts: {
+                file_name_template: string;
+                note: string;
+                schema: string;
+                sdi_id: {
+                    en: string;
+                    it: string;
+                };
+                signature_method: string;
+            };
+            recipient_code_template: string;
+            /** @description Supported rejection codes. Preserve leading zeros when using a code in `test_scenario.errors`. */
+            sdi_error_codes: {
+                /** @description True if the local validator covers at least part of this check. */
+                checked_locally: boolean;
+                code: string;
+                description: string;
+                hint: {
+                    en: string;
+                    it: string;
+                };
+                sandbox: {
+                    magic_value?: {
+                        field: string;
+                        value: string;
+                    };
+                    recipient_code: string;
+                };
+                /** Format: uri */
+                source_url: string;
+                summary: {
+                    en: string;
+                    it: string;
+                };
+            }[];
+            /** @description Provider capabilities. There is no per-request speed setting. */
+            speeds: {
+                instant: {
+                    en: string;
+                    it: string;
+                };
+                realistic: {
+                    en: string;
+                    it: string;
+                };
+            };
+            test_scenario: {
+                examples: {
+                    delay?: string;
+                    errors?: string[];
+                    /** @enum {string} */
+                    outcome: "RC" | "MC" | "NS" | "TF";
+                }[];
+                fields: {
+                    delay: {
+                        description: {
+                            en: string;
+                            it: string;
+                        };
+                        example: string;
+                        max: string;
+                    };
+                    errors: {
+                        description: {
+                            en: string;
+                            it: string;
+                        };
+                        example: string[];
+                        max_items: number;
+                        min_items: number;
+                    };
+                    outcome: {
+                        description: {
+                            en: string;
+                            it: string;
+                        };
+                        required: boolean;
+                        values: ("RC" | "MC" | "NS" | "TF")[];
+                    };
+                };
+                issues: {
+                    code: string;
+                    message: {
+                        en: string;
+                        it: string;
+                    };
+                }[];
+            };
+            /** @description Version of the provider catalogue. */
+            version: number;
         };
         /** @description One error of an SdI rejection (RicevutaScarto). */
         SdiError: {
@@ -6720,7 +7231,7 @@ export type components = {
     parameters: {
         /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
         AcceptLanguage: string;
-        /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when. */
+        /** @description For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`). */
         IdempotencyKey: string;
         /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
         IfMatch: string;
@@ -6815,7 +7326,7 @@ export interface operations {
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
                 "Accept-Language"?: components["parameters"]["AcceptLanguage"];
-                /** @description Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when. */
+                /** @description For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`). */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
                 /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
                 "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
@@ -8580,6 +9091,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RulePackList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveSandbox: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider catalogue in Italian and English. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxReference"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

@@ -39,7 +39,8 @@ The `/v1` plugin lives in `src/v1/` and is registered under the `/v1` prefix. Ho
 | POST | `/v1/test_helpers/invoices/{id}/sdi_notifications` | as `send`; test mode only (`404` in live) | Fires an RC, MC or NS receipt for the attempt awaiting the simulated SdI (`202`, the same short shape as `send`'s answer, naming the attempt awaiting SdI) |
 | POST | `/v1/lookups/vat` | any API key or session; no company | `{object: "vat_lookup", result, name, address, message, …}`: an advisory EU VIES check of a VAT number |
 | GET | `/v1/meta/codes/{list}` | none | A FatturaPA code list (`tipo_documento`, `natura`, `regime_fiscale`, …) with Italian and English labels and its sources |
-| GET | `/v1/meta/rules` | none | The fiscal rule packs, as a list. A stub: empty until the first rule pack ships |
+| GET | `/v1/meta/rules` | none | Installed fiscal packs with invoice date ranges and SdI and XSD versions by expected receipt date |
+| GET | `/v1/meta/sandbox` | none | Simulated outcomes, reserved values and rejection codes with bilingual hints |
 | POST | `/v1/fatturapa/validate` | any API key or session; no company | `{object: "fatturapa_validation", valid, issues, …}`: the SdI-equivalent checks of a FatturaPA file ([below](#stateless-fatturapa-tools)) |
 | POST | `/v1/fatturapa/render` | any API key or session; no company | `{object: "fatturapa_render", xml, validation, warnings, changes}`: an invoice derived, rendered as a FatturaPA test file and validated |
 | POST | `/v1/session` | the web app only (below) | `{object: "session", access_token, id_token, token_type, expires_in}` from a PKCE sign-in code; sets the session cookie |

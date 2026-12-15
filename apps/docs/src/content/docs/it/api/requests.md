@@ -42,7 +42,7 @@ Con [GET /v1/me/consents](/docs/it/api/operations/retrieve-my-consents/) verific
 
 | Operazione con sessione | Contesto |
 | --- | --- |
-| `GET /v1/meta/rules`, `GET /v1/meta/codes/natura` | Pubbliche. Nessun identificativo richiesto. |
+| `GET /v1/meta/rules`, `GET /v1/meta/sandbox`, `GET /v1/meta/codes/natura` | Pubbliche. Nessun identificativo richiesto. |
 | [GET /v1/me](/docs/it/api/operations/retrieve-me/), consensi, strumenti FatturaPA e ricerca IVA | Credenziale. Nessuna attività richiesta. |
 | [GET /v1/companies](/docs/it/api/operations/list-companies/) e creazione | Livello account. Con più account indica `account` nella query della lista o nel corpo della creazione. |
 | `/v1/companies/{id}` | Attività nel percorso. Se manca la modalità, si usa quella di origine. Specifica `test` per chiarezza. |
