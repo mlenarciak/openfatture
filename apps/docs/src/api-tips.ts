@@ -1,0 +1,191 @@
+import type { Locale } from '@openfatture/domain/codes';
+
+/** One practical constraint per endpoint. Signatures, schemas, statuses and examples come from OpenAPI. */
+const notes: Record<string, [string, string]> = {
+  retrieveMe: [
+    'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
+    'Read the memberships before choosing a company. A new session can have an empty list.',
+  ],
+  listRulePacks: [
+    'La lista è ancora vuota in questa versione. Per sapere quali regole hanno prodotto una fattura, leggi rules_version sul documento.',
+    'This list is still empty. Read rules_version on the invoice to identify the rules used for that document.',
+  ],
+  retrieveCodeList: [
+    'Usa il nome della tabella, per esempio natura. Il codice resta stabile quando cambi la lingua delle descrizioni.',
+    'Use the list name, for example natura. Codes stay the same when you change the language of their labels.',
+  ],
+  createSession: [
+    'Riservato al flusso di accesso del browser con PKCE. Richiede un codice appena emesso e il verificatore usato per avviare l’accesso.',
+    'For the browser sign-in flow with PKCE. Supply a fresh authorization code and the verifier from the start of sign-in.',
+  ],
+  refreshSession: [
+    'Coordina il rinnovo tra le schede del browser. Il server sostituisce il cookie della sessione e restituisce nuovi token.',
+    'Coordinate renewal across browser tabs. The server rotates the session cookie and returns fresh tokens.',
+  ],
+  deleteSession: [
+    'Al termine cancella anche i token in memoria e i dati in cache. Il successo ha corpo vuoto, anche se la sessione era già chiusa.',
+    'Also clear in-memory tokens and cached data. Success has an empty body even if the session had already ended.',
+  ],
+  validateFatturapa: [
+    'Per controllare un XML esistente. Leggi valid ed errors nella risposta. I controlli locali non verificano le anagrafi esterne.',
+    'For checking existing XML. Inspect valid and errors in the response. Local checks cannot verify external registries.',
+  ],
+  renderFatturapa: [
+    'Passa anche il profilo del cedente. Questo strumento genera un XML di prova senza salvare il documento né impegnare un numero.',
+    'Provide the issuer profile too. This tool generates a test file without storing an invoice or allocating a number.',
+  ],
+  retrieveMyConsents: [
+    'Se action_required è true, mostra alla persona le versioni correnti prima di procedere. Solo per sessioni utente.',
+    'If action_required is true, show the person the current documents before proceeding. User sessions only.',
+  ],
+  recordMyConsents: [
+    'Registra solo le scelte espresse dalla persona per le versioni lette. Mantieni separata l’approvazione delle clausole onerose.',
+    'Record only choices the person made for the versions they read. Keep approval of onerous clauses separate.',
+  ],
+  createCompany: [
+    'Conserva una Idempotency-Key per ogni richiesta logica. Per una prova senza profilo reale scegli sandbox_only e un preset.',
+    'Keep one Idempotency-Key per logical request. For a test with no real profile choose sandbox_only and a preset.',
+  ],
+  listCompanies: [
+    'L’elenco riguarda un account. Per tutti gli accessi della persona, incluse le singole attività condivise, usa GET /v1/me.',
+    'This list belongs to one account. For all memberships of a person, including individually shared companies, use GET /v1/me.',
+  ],
+  retrieveCompany: [
+    'Usa l’identificativo cmp_ ottenuto alla creazione. Verifica sandbox_only prima di selezionare la modalità.',
+    'Use the cmp_ identifier returned at creation. Check sandbox_only before choosing the mode.',
+  ],
+  updateCompany: [
+    'Modifica le impostazioni dell’attività. In modalità test puoi aggiornare qui solo una sandbox dedicata.',
+    'Updates company settings. In test mode only a sandbox-only company can be changed here.',
+  ],
+  retrieveCurrentCompany: [
+    'Verifica l’attività selezionata dalle intestazioni prima di caricare clienti o fatture.',
+    'Verify the company selected by the headers before loading customers or invoices.',
+  ],
+  updateCurrentCompany: [
+    'Usa le intestazioni dell’attività corrente. Per i dati fiscali e le opzioni di fatturazione usa invece il profilo.',
+    'Uses the active company headers. Use the profile endpoint for fiscal details and invoicing choices.',
+  ],
+  retrieveFiscalProfile: [
+    'Controlla livemode e salva ETag insieme al profilo. La copia di prova può differire dal profilo reale.',
+    'Check livemode and keep the ETag with the profile. Test and live settings can differ.',
+  ],
+  updateFiscalProfile: [
+    'Invia i soli campi cambiati e l’ETag in If-Match. Dopo un 412 rileggi il profilo e verifica le differenze.',
+    'Send only changed fields and put the ETag in If-Match. After a 412 read the profile again and reconcile differences.',
+  ],
+  resetTestProfileFromLive: [
+    'Sostituisce le impostazioni di prova con quelle reali. Richiede accesso live e non è disponibile nelle sandbox dedicate.',
+    'Replaces test settings with live settings. Requires live credentials and is unavailable for sandbox-only companies.',
+  ],
+  createCustomer: [
+    'Conserva l’ID cus_. Una partita IVA ripetuta può generare un avviso, mentre un client_reference_id duplicato blocca la creazione.',
+    'Keep the cus_ ID. A repeated VAT number may produce a warning, while a duplicate client_reference_id prevents creation.',
+  ],
+  listCustomers: [
+    'q cerca l’inizio del nome o cognome. Per recuperare una scheda dal tuo gestionale usa client_reference_id.',
+    'q matches a name or surname prefix. Use client_reference_id to look up a customer from your own system.',
+  ],
+  retrieveCustomer: [
+    'Leggi la scheda corrente prima di modificarla. Una fattura finalizzata conserva i dati usati alla finalizzazione.',
+    'Read the current customer before editing. A finalized invoice keeps the snapshot used at finalization.',
+  ],
+  updateCustomer: [
+    'Per rimuovere un campo facoltativo invia null. Se cambi tipo di cliente elimina i campi incompatibili nella stessa richiesta.',
+    'Use null to clear an optional field. When changing customer type remove incompatible fields in the same request.',
+  ],
+  deleteCustomer: [
+    'Libera il riferimento esterno. Le fatture mantengono i dati storici, ma le bozze che richiamano la scheda vanno ricontrollate.',
+    'Releases the external reference. Invoices keep their snapshots, but review drafts that still point to the deleted record.',
+  ],
+  createProduct: [
+    'Salva descrizione e prezzo come stringa decimale. Puoi omettere vat per lasciare il calcolo alla fattura.',
+    'Save a description and a price as a decimal string. You can omit vat to leave tax calculation to the invoice.',
+  ],
+  listProducts: [
+    'Le voci più vecchie vengono prima. Segui next_cursor per le altre pagine.',
+    'The oldest entries appear first. Follow next_cursor for subsequent pages.',
+  ],
+  retrieveProduct: [
+    'Copia name in description e unit_price nella riga. Il listino non modifica automaticamente le fatture.',
+    'Copy name to description and unit_price to the line. The catalogue never reprices invoices automatically.',
+  ],
+  updateProduct: [
+    'Per cambiare la tariffa invia soltanto unit_price. Le righe già inserite restano invariate.',
+    'To change a rate send only unit_price. Lines already inserted stay unchanged.',
+  ],
+  deleteProduct: [
+    'Rimuove la voce dal listino dell’attività e della modalità selezionate. Le fatture conservano le proprie righe.',
+    'Removes the entry in the selected company and mode. Invoices keep their own lines.',
+  ],
+  lookupVatNumber: [
+    'VIES può essere indisponibile. Consenti sempre la compilazione manuale. Nel pilot locale il servizio esterno è disattivato.',
+    'VIES may be unavailable. Always allow manual input. The local pilot disables the external service.',
+  ],
+  createInvoice: [
+    'Salva una bozza senza numero. Assegna un client_reference_id stabile per ritrovarla se perdi la risposta.',
+    'Saves an unnumbered draft. Assign a stable client_reference_id to find it again after a lost response.',
+  ],
+  listInvoices: [
+    'Le righe sono escluse. Applica gli stessi filtri a ogni pagina e continua finché next_cursor diventa null.',
+    'Line items are omitted. Keep filters unchanged across pages and continue until next_cursor is null.',
+  ],
+  retrieveInvoice: [
+    'Leggi status e derivation_stale. Conserva ETag per la scrittura successiva. Dopo un invio controlla qui l’esito.',
+    'Check status and derivation_stale. Keep the ETag for the next write. After sending, poll here for the outcome.',
+  ],
+  updateInvoice: [
+    'Solo bozze. Invia l’intero array lines quando lo modifichi. Una risposta 412 richiede una nuova lettura.',
+    'Drafts only. When editing lines send the entire array. A 412 response requires a fresh read.',
+  ],
+  deleteInvoice: [
+    'Disponibile solo prima della numerazione. Una bozza riaperta con numero deve essere finalizzata di nuovo o annullata se possibile.',
+    'Available only before numbering. A reopened draft holding a number must be finalized again or voided when eligible.',
+  ],
+  previewInvoice: [
+    'Calcola senza salvare. Mostra al cliente dell’API gli avvisi e conserva totals.document_total per il controllo in finalizzazione.',
+    'Computes without saving. Surface warnings and keep totals.document_total for the check at finalization.',
+  ],
+  validateInvoice: [
+    'Controlla il documento e l’XML senza assegnare un numero. HTTP 200 può contenere valid uguale a false.',
+    'Checks the document and XML without assigning a number. HTTP 200 can contain valid set to false.',
+  ],
+  finalizeInvoice: [
+    'Usa If-Match e expected_total per confermare la versione e l’importo. Il risultato ha un numero, senza avviare un invio.',
+    'Use If-Match and expected_total to confirm the version and total. This allocates a number without starting a transmission.',
+  ],
+  sendInvoice: [
+    'L’invio è asincrono. Una risposta submitting richiede una lettura successiva. Questa versione supporta solo il simulatore.',
+    'Sending is asynchronous. Follow a submitting response with a later read. This release supports only the simulator.',
+  ],
+  listInvoiceTransmissions: [
+    'Leggi i tentativi in ordine. Un errore del primo tentativo resta nello storico anche dopo la correzione.',
+    'Read attempts in order. An error on the first attempt remains in the history after a successful correction.',
+  ],
+  fireSdiNotification: [
+    'Solo per tentativi di prova in stato submitted e ancora privi di esito. Dopo il 202 rileggi la fattura.',
+    'Only for submitted test attempts still awaiting an outcome. Read the invoice again after the 202 response.',
+  ],
+  reopenInvoice: [
+    'Riporta in bozza conservando il numero. Dopo uno scarto correggi questa stessa fattura e finalizzala di nuovo.',
+    'Returns the invoice to draft and keeps its number. After rejection correct this same invoice and finalize again.',
+  ],
+  voidInvoice: [
+    'Libera solo l’ultimo numero della serie per l’anno, senza invii precedenti né esportazione live. Il documento annullato resta consultabile.',
+    'Releases only the highest number in the series for the year, with no prior transmission or live export. The voided document remains readable.',
+  ],
+  retrieveInvoiceXml: [
+    'Con redirect=false leggi il Content-Type. In locale puoi ricevere direttamente XML, sul servizio ospitato un URL temporaneo in JSON.',
+    'With redirect=false check Content-Type. Locally you may receive XML directly. Hosted storage returns a temporary URL in JSON.',
+  ],
+  summarizeInvoices: [
+    'Verifica complete. Il totale dei documenti numerati include scarti ed errori di invio, non misura gli incassi.',
+    'Check complete. The numbered total includes rejections and transmission failures. It does not measure payments received.',
+  ],
+};
+
+export function tip(id: string, locale: Locale): string {
+  const pair = notes[id];
+  if (!pair) throw new Error('Missing API guide for ' + id);
+  return pair[locale === 'it' ? 0 : 1];
+}

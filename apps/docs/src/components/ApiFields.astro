@@ -1,0 +1,58 @@
+---
+import type { Locale } from '@openfatture/domain/codes';
+import { schemaOf, typeOf, variants, type Schema } from '../api-contract';
+import ApiConstraints from './ApiConstraints.astro';
+import ContractText from './ContractText.astro';
+
+interface Props { locale: Locale; schema: Schema; ancestors?: Schema[] }
+const { schema, locale, ancestors = [] } = Astro.props;
+const it = locale === 'it';
+const members = Object.entries(schema.properties ?? {});
+const branches = variants(schema) ?? [];
+const parents = [...ancestors, schema];
+function nested(value: Schema) {
+  const resolved = schemaOf(value.items ?? value);
+  return !parents.includes(resolved) && (resolved.properties || variants(resolved)) ? resolved : undefined;
+}
+function variantTitle(value: Schema, index: number) {
+  const props = schemaOf(value).properties ?? {};
+  const name = props.type?.const ?? props.sandbox_only?.const;
+  if (typeof name === 'boolean') return name ? 'sandbox_only = true' : 'sandbox_only = false';
+  if (name) return String(name);
+  if (!value.properties && value.required?.length) return value.required.join(' + ');
+  return (it ? 'Variante ' : 'Variant ') + (index + 1) + ' · ' + typeOf(value);
+}
+---
+{members.length > 0 && <dl class="of-fields">
+  {members.map(([field, value]) => {
+    const child = nested(value);
+    return <div>
+      <dt>
+        <code>{field}</code>
+        {schema.required?.includes(field) && <span class="of-required">{it ? 'obbligatorio' : 'required'}</span>}
+      </dt>
+      <dd>
+        <code>{typeOf(value)}</code>
+        <ApiConstraints schema={value} locale={locale} />
+        {value.description && <p><ContractText text={value.description} /></p>}
+        {child && <details><summary>{it ? 'Campi di' : 'Fields of'} <code>{field}</code></summary>
+          <Astro.self schema={child} locale={locale} ancestors={parents} />
+        </details>}
+      </dd>
+    </div>;
+  })}
+</dl>}
+{branches.length > 0 && <p>{schema.oneOf ? (it ? 'Scegli una sola variante' : 'Choose exactly one variant')
+  : schema.allOf ? (it ? 'Valgono tutti i vincoli' : 'All constraints apply')
+  : (it ? 'Almeno una variante' : 'At least one variant')}</p>}
+{branches.map((branch, index) => {
+  const resolved = schemaOf(branch);
+  return <details>
+    <summary>{variantTitle(branch, index)}</summary>
+    {resolved.description && <p><ContractText text={resolved.description} /></p>}
+    {parents.includes(resolved) ? <code>{typeOf(branch)}</code> : <Astro.self schema={resolved} locale={locale} ancestors={parents} />}
+  </details>;
+})}
+{!members.length && !branches.length && (schema.required?.length
+  ? <p>{it ? 'Richiede' : 'Requires'} {schema.required.map(key => <code>{key}</code>)}</p>
+  : <><code>{typeOf(schema)}</code><ApiConstraints schema={schema} locale={locale} /></>)}

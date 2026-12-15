@@ -1,0 +1,97 @@
+---
+title: From preview to XML
+description: Calculate, validate and number an invoice, simulate a notification, inspect attempts and retrieve the file.
+sidebar:
+  order: 4
+---
+Use a [test profile and customer](/docs/en/api/records/) and the [session headers](/docs/en/api/requests/). For a runnable sequence from start to finish, open the [Node.js and curl guide](/docs/en/api/quickstart/). In these paths `{id}` is the invoice ID. The printed number is a separate field.
+
+## One input for three checks
+
+Replace `cus_…` with your customer ID and choose an unused external reference. An inline customer stays on the document without requiring a saved address book entry. Use decimal amounts and let the profile supply calculated items.
+
+```json
+{
+  "customer": "cus_…",
+  "lines": [
+    {"description":"Consulenza","quantity":"1","unit_price":"1000.00"}
+  ],
+  "payment": {"method":"MP05"},
+  "client_reference_id": "order-2"
+}
+```
+
+1. [POST /v1/invoices/preview](/docs/en/api/operations/preview-invoice/) calculates without saving. Inspect `totals.document_total`, `totals.amount_payable`, `defaults_applied`, `warnings`, `delivery` and `sdi_blocked`. Stop on a block. Keep `rules_version` to identify the rules used.
+2. [POST /v1/invoices/validate](/docs/en/api/operations/validate-invoice/) renders XML with a placeholder number and runs local checks. Read `valid` even on HTTP `200`. If false, inspect `errors`. With `errors_truncated` correct the first problems and run again. Also handle [HTTP errors](/docs/en/api/errors/). Neither step allocates a number.
+3. [POST /v1/invoices](/docs/en/api/operations/create-invoice/) stores a draft and returns `201`. Save `id`, `version` and `ETag`. Expect `status: "draft"` and `number: null`. If the response is lost, look up `?client_reference_id=order-2` before retrying creation.
+
+**Work backwards from a total.** Add `"target_total":"1042.00"` only to the preview of a single-line invoice. Keep `unit_price` in the input. Read the solved price from `target_total.unit_price`, copy it into the line and remove `target_total` before validation and creation. If no price yields that exact total, check the detail of `target_total_unreachable`.
+
+## Edit and finalize
+
+Read [GET /v1/invoices/{id}](/docs/en/api/operations/retrieve-invoice/) and send the latest `ETag` in `If-Match` for changes, including state transitions. [PATCH](/docs/en/api/operations/update-invoice/) applies only to drafts. Supplying `lines` replaces every line. If the customer or profile changes, preview again and reconfirm the total. Avoid manually duplicating automatic lines.
+
+For [POST /v1/invoices/{id}/finalize](/docs/en/api/operations/finalize-invoice/) send, for example, `{"expected_total":"1042.00"}` only if that is the document total you have reviewed. The server recalculates, fixes the date, allocates a number and stores the canonical XML. A `422` with `total_mismatch` leaves the draft without a new number. `expected_total` guards the amount and `If-Match` guards the version. An unchanged total cannot tell you whether an address changed.
+
+The initial series is `FV`. If the date is floating, finalization takes the current date in Italy. Review `numbering.date_order` warnings and handle `date.in_future`, `numbering.date_other_year` and `numbering.year_not_open` before continuing.
+
+## Simulate and observe
+
+Call [POST /v1/invoices/{id}/send](/docs/en/api/operations/send-invoice/) with the latest version. For a finalized document use `{"test_scenario":{"outcome":"RC"}}`. To start from a draft and leave time for a manual notification use the following body with the verified total instead.
+
+```json
+{
+  "finalize": true,
+  "expected_total": "1042.00",
+  "test_scenario": {"outcome":"RC","delay":"PT2H"}
+}
+```
+
+The `200` response confirms queuing with `status: "submitting"` and `transmission.number`. Poll **GET** on the invoice with increasing intervals and a deadline. At timeout keep the ID and resume reading later. Never repeat the send to poll for status. After losing a combined finalize-and-send response, check whether numbering already occurred.
+
+| Scenario | Expected sandbox status | Without `test_scenario` |
+| --- | --- | --- |
+| `RC` | `delivered` | Recipient `RC00000` |
+| `MC` | `not_delivered` | Recipient `MC00000` |
+| `NS` with `errors` such as `["00305"]` | `rejected` | Set a scenario for a predictable rejection |
+| `TF` | `transmission_failed` | Recipient `TF00000` |
+
+`delay` is an ISO 8601 duration up to `P30D` on the sandbox clock, unavailable with `TF`. Recipient `SL00000` also waits in `submitted`. **Only in that state** can you use [POST /v1/test_helpers/invoices/{id}/sdi_notifications](/docs/en/api/operations/fire-sdi-notification/) to trigger an early outcome. Choose `{"type":"NS","errors":["00305"]}`, `{"type":"RC"}` or `{"type":"MC"}`. After `202` reread the invoice. A positive receipt cannot override the sandbox’s own rejection. On `409 transmission_not_open` check the current status.
+
+Read [GET /v1/invoices/{id}/transmissions](/docs/en/api/operations/list-invoice-transmissions/) to inspect individual attempts. Use `sdi.errors`, `sdi.operator_alarm` and `fiscal_issuance` to decide your next action. See [reopening, correction and voiding](/docs/en/guides/invoice-lifecycle/). These tests never contact the production SdI.
+
+## Download the document
+
+Request [GET /v1/invoices/{id}/xml?redirect=false](/docs/en/api/operations/retrieve-invoice-xml/) with normal API headers. `OpenFatture-Artifact: canonical` identifies the file rendered at finalization. Check the content type before choosing how to read it.
+
+```js
+async function readArtifact(response) {
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  const type = response.headers.get('content-type')?.split(';')[0].trim();
+  if (type === 'application/json') {
+    const link = await response.json();
+    if (link.object !== 'artifact_link' || new URL(link.url).protocol !== 'https:') {
+      throw new Error('Unexpected artifact link');
+    }
+    return { url: link.url, expiresAt: link.expires_at };
+  }
+  if (type === 'application/xml' || type === 'text/xml') {
+    return { file: await response.blob() };
+  }
+  throw new Error('Unexpected content type');
+}
+```
+
+- **Locally** the response contains the XML file directly, even with `redirect=false`. Save the blob. Look for `DOCUMENTO DI PROVA` in the file.
+- **With object storage** the response is a JSON `ArtifactLink`. Open the temporary URL returned by the trusted API in a separate navigation without forwarding tokens or headers. The link expires in five minutes. Keep it out of logs. Omitting `redirect=false` gives a `302` redirect on the hosted setup.
+- A draft or voided invoice has no downloadable file. An expired copy may return `410 artifact_unavailable`. The service does not provide legal archiving. The first download of a live document binds the number. Keep this exercise in test mode.
+
+## Check a standalone file
+
+[POST /v1/fatturapa/validate](/docs/en/api/operations/validate-fatturapa/) accepts JSON with `xml` for UTF-8 text or `xml_base64` for the original bytes. Include `file_name` to check naming. The file limit is 5 MiB and the body limit is 5,767,168 bytes. Base64 takes extra space. ZIP and P7M containers are unsupported. [POST /v1/fatturapa/render](/docs/en/api/operations/render-fatturapa/) needs `issuer` and `invoice` and produces a test file. Both operations require credentials without a company selection. Neither stores an invoice or allocates a number.
+
+## Compare the list and summary
+
+[GET /v1/invoices](/docs/en/api/operations/list-invoices/) lists documents without lines. Use `status`, `type`, `series`, `customer` and inclusive dates `date_from` and `date_to`. Looking up `client_reference_id` excludes `customer` and `cursor`.
+
+[GET /v1/invoices/summary?year=2026](/docs/en/api/operations/summarize-invoices/) shows `by_status`, `document_total` and `revenue_effect`. The latter accounts for the sign of credit notes. Totals include numbered invoices even after rejection or a failed attempt and exclude drafts and voided documents. They do not measure receipts. When `complete` is false, the time or page limit was reached and totals cover only the most recent records. For full reconciliation follow every page and allow for index lag.

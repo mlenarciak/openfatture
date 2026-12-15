@@ -1,0 +1,58 @@
+---
+title: Errors and retries
+description: Handle HTTP problems, prevent duplicates and look up every problem code returned by the API.
+sidebar:
+  order: 5
+---
+import ProblemIndex from '../../../../components/ProblemIndex.astro';
+
+## Read the response
+
+Check the HTTP status and `Content-Type` before parsing a response. A `/v1` error usually uses `application/problem+json`. For example, a session calling `GET /v1/customers` with a mode but no company can receive this response.
+
+```json
+{
+  "type": "https://openfatture.com/docs/errors/company_required",
+  "title": "Company required",
+  "status": 400,
+  "code": "company_required",
+  "detail": "Send the OpenFatture-Company header with the ID (cmp_…) of the company this request is for. There is no default company.",
+  "instance": "/v1/customers",
+  "request_id": "req_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+  "retryable": false
+}
+```
+
+Branch on `code` and `status`. Show `detail` in the user’s language. The gateway may respond in English. The `type` URL opens a page in both languages. For an unknown code show a generic message and keep the `request_id`. Support needs only the method, route without personal data, time, status, code and request ID. Leave out tokens, IBANs, XML, signed URLs and full payloads.
+
+### Field errors and simulated outcomes
+
+- For `422 validation_failed` inspect `errors[]`. The `pointer` field identifies a location in the JSON such as `/lines/0/unit_price`. Its item code, for example `total_mismatch`, is separate from the top-level code.
+- A validation can return `200` with `valid: false`. Fix the items in `errors` before finalizing. Review `warnings` as well, including fiscal assumptions to confirm.
+- A send can return `200` and be rejected later. Find the five-digit SdI code in `sdi.errors`, then inspect the [attempts](/docs/en/api/operations/list-invoice-transmissions/). A rejection is a document outcome that requires a decision about the invoice.
+
+## Avoid duplicate creation
+
+| Operation | Protection to use |
+| --- | --- |
+| `POST /v1/companies` | Keep an `Idempotency-Key` of 1 to 255 characters such as a UUID together with the body. The same key and body within 72 hours return the company with `201` and `Idempotent-Replayed: true`. A changed body gives `422 idempotency_key_reused`. |
+| Create a customer or invoice | Use a stable `client_reference_id` in the body. On `409 duplicate_client_reference` or a lost response, look up the reference in the same company, mode and collection. Compare the record before reusing its ID. |
+| Create a product | Neither creation safeguard applies. Check saved items before repeating an uncertain request. |
+| Edit a profile or invoice | Send the latest quoted `ETag` in `If-Match`. On `412 precondition_failed` reread, compare and reapply the change against the new version. |
+| Finalize, reopen, void or send | Keep the version, ID and confirmed total. If the response is lost, reread the document and attempts before deciding whether another action is needed. |
+
+Do not assume `Idempotency-Key` protects every POST. Check the parameters of the individual [operation](/docs/en/api/reference/). If an expected record is missing from a list, allow for brief index lag. Avoid changing the external reference just to get past a conflict.
+
+## When to retry
+
+1. For `400`, `401`, `403` or `404` check the request, credential, permissions, company and mode. For `409` check current state. On `transmission_awaiting_operator` stop retrying and keep the request ID.
+2. On `429` or a busy service respect `Retry-After` in seconds. If absent use increasing delays with jitter and a limit. `retryable: true` means a retry may work. It cannot tell you whether an earlier write already succeeded.
+3. After a network timeout or `5xx` check the outcome first. You can retry an ordinary read. For a write apply the protections in the table. Stop at your deadline and keep the identifiers to resume.
+
+XML checks and invoice validation allow up to 30 requests per minute per credential per route on a single instance. VIES lookup has a separate limit of 10 calls per minute per credential on the instance. Other shared limits can apply. Run heavy checks on demand and stop polling once the outcome is final.
+
+## HTTP problem catalogue
+
+Open a code to read details in both languages. This list uses the server’s own catalogue.
+
+<ProblemIndex locale="en" />

@@ -1,0 +1,59 @@
+---
+import { downloadUrl, groups, groupName, openapi, operations, operationHref, version } from '../api-contract';
+import type { Locale } from '@openfatture/domain/codes';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const it = locale === 'it';
+---
+<div class="of-index">
+  <p>OpenAPI {openapi} · {it ? 'Versione' : 'Version'} <code>{version}</code> · <a href={downloadUrl} download="openapi.v1.yaml">{it ? 'Scarica YAML' : 'Download YAML'}</a></p>
+  <div hidden data-api-filter>
+    <label for="of-endpoint-search">{it ? 'Filtra per percorso, titolo o ID' : 'Filter by path, title or ID'}</label>
+    <div>
+      <input type="search" autocomplete="off" id="of-endpoint-search" placeholder="/v1/invoices" />
+      <select aria-label={it ? 'Metodo HTTP' : 'HTTP method'}>
+        <option value="">{it ? 'Tutti i metodi' : 'All methods'}</option>
+        {[...new Set(operations.map(value => value.method))].map(verb => <option>{verb}</option>)}
+      </select>
+    </div>
+    <p role="status"><span data-matches>{operations.length}</span> / {operations.length} {it ? 'operazioni' : 'operations'}</p>
+  </div>
+  {Object.keys(groups).map(tag => <section>
+    <h2>{groupName(locale, tag)}</h2>
+    <ul>
+      {operations.filter(op => op.group === tag).map(entry => <li data-method={entry.method} data-operation={entry.id}>
+        <a href={operationHref(locale, entry)}>
+          <span class="of-method" data-method={entry.method}>{entry.method}</span>
+          <span><code>{entry.path}</code><span>{entry.title[locale]}</span></span>
+        </a>
+      </li>)}
+    </ul>
+  </section>)}
+</div>
+<script>
+  const container = document.querySelector<HTMLElement>('.of-index');
+  const controls = container?.querySelector<HTMLElement>('[data-api-filter]');
+  if (container && controls) {
+    const input = controls.querySelector('input')!;
+    const method = controls.querySelector('select')!;
+    const count = controls.querySelector('[data-matches]')!;
+    const filter = () => {
+      const words = input.value.toLocaleLowerCase().trim().split(/\s+/);
+      let result = 0;
+      for (const section of container.querySelectorAll('section')) {
+        let found = false;
+        for (const row of section.querySelectorAll('li')) {
+          const content = [row.dataset.operation, row.textContent, section.querySelector('h2')?.textContent].join(' ').toLocaleLowerCase();
+          row.hidden = (!!method.value && row.dataset.method !== method.value) || !words.every(word => content.includes(word));
+          if (!row.hidden) { found = true; result++; }
+        }
+        section.hidden = !found;
+      }
+      count.textContent = String(result);
+    };
+    input.addEventListener('input', filter);
+    method.addEventListener('change', filter);
+    controls.hidden = false;
+    filter();
+  }
+</script>

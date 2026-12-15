@@ -5,6 +5,12 @@
 La single-page app di OpenFatture: TanStack Router e Query, React 19, shadcn/ui su Tailwind 4, compilata da Vite e
 servita da S3 e CloudFront (`WebDeployment` nello stack App). `npm run dev` nella radice la avvia insieme all'API.
 
+## Prova il percorso RF19
+
+Esegui `npm run dev:pilot` dalla radice e segui [la guida](../docs/src/content/docs/it/guides/forfettario.md). Parti con un server vuoto per vedere la configurazione. In un secondo terminale `npm run pilot:verify` crea una nuova attività tramite HTTP. Il pilota di sviluppo usa un’identità locale e dati temporanei. La demo `/demo` resta isolata nel browser.
+
+Nell’area autenticata i dati dipendono dall’attività selezionata e dalla modalità test. Inizio mostra i totali dei documenti numerati, gli stati da controllare e le fatture recenti. `/profilo` modifica la versione di prova del profilo. L’editor include listino, ricerca dei clienti, verifica XML, invio simulato e correzione degli scarti. Dal dettaglio puoi stampare il riepilogo e riusare i dati come modello. Vedi il [ciclo della fattura](../docs/src/content/docs/it/guides/invoice-lifecycle.md).
+
 ## Struttura
 
 | Percorso | Contenuto |

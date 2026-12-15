@@ -1,11 +1,13 @@
 # Documentation
 
-Choose the guide for the work you need to do:
+The user and developer guides live in [apps/docs](../apps/docs/README.md). Run `npm run dev:pilot` and open [Italian](http://localhost:5173/docs/it/) or [English](http://localhost:5173/docs/en/) to read them with working site navigation.
 
-- **Docs site:** the user and developer guides live in [`apps/docs`](../apps/docs/README.md), published at `https://openfatture.com/docs/` in Italian and English. The three guides below moved there in PR-12.
-- **Guida in italiano:** [La guida rapida per la tua azienda](../apps/docs/src/content/docs/it/guides/guida-rapida-aziende.md).
-- **Company administrator:** [Self-hosting and your own SdI code](../apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md). Explains the current Agenzia portal steps, what your company must prepare, and the difference between your own channel and a provider's code.
-- **Developer running the application:** [Local setup and commands](../README.md).
+- [First RF19 invoice in Italian](../apps/docs/src/content/docs/it/guides/forfettario.md) and [English](../apps/docs/src/content/docs/en/guides/forfettario.md)
+- [Sign-up and first setup](../apps/docs/src/content/docs/en/guides/registrazione-e-configurazione.md) and [invoice states and corrections](../apps/docs/src/content/docs/en/guides/invoice-lifecycle.md)
+- [API quickstart](../apps/docs/src/content/docs/en/api/quickstart.mdx), [sessions and roles](../apps/docs/src/content/docs/en/api/requests.md), [business data](../apps/docs/src/content/docs/en/api/records.md), [invoices and XML](../apps/docs/src/content/docs/en/api/invoices.md), [errors](../apps/docs/src/content/docs/en/api/errors.mdx) and [downloadable OpenAPI](../openapi/openapi.v1.yaml)
+- [Run the local example](../apps/docs/public/examples/forfettario.mjs) with `npm run pilot:verify` in a second terminal or use [the Bash script](../apps/docs/src/examples/forfettario.sh)
+- [Self-hosting and your own SdI code](../apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md) and [technical appendix for authorized TEST operators](sdi-interoperability.md)
+- [Local setup and commands](../README.md)
 - **Cloud administrator:** [AWS deployment runbook](../infra/README.md) and [review of the DLT configuration](aws-review.md).
 - **Current service:** [Live deployment and domain status](deployment.md).
 - **Product plan and decisions:** [Roadmap](roadmap.md) ([sintesi in italiano](roadmap.it.md)), [architecture decision records](adr/README.md) and the [review response](roadmap-review-response.md). The [deployment record](deployment.md#deploy-boundary) states the deploy boundary.

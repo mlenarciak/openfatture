@@ -12,6 +12,7 @@ import {
   githubSlug,
   headingAnchors,
   missingFindings,
+  listMarkdown,
   reviewFindingIds,
   runChecks,
   runSensitiveChecks,
@@ -130,6 +131,14 @@ describe('runChecks', () => {
     mkdirSync(path.dirname(path.join(root, relative)), { recursive: true });
     writeFileSync(path.join(root, relative), content);
   };
+
+  test('an export without Git checks Markdown and MDX sources, skipping build copies', () => {
+    write('export/apps/docs/src/content/docs/it/api/reference.mdx', '# API');
+    write('export/README.md', '# OpenFatture');
+    write('export/infra/cdk.out/asset/legal/terms.md', '[link](/privacy)');
+    write('export/apps/web/dist/legal/terms.md', '[link](/privacy)');
+    assert.deepEqual(listMarkdown(path.join(root, 'export')), ['README.md', 'apps/docs/src/content/docs/it/api/reference.mdx']);
+  });
 
   test('reports broken links, missing anchors, leaks and uncovered findings', () => {
     write('README.md', '[ok](docs/roadmap.md#goals) [dir](docs) [web](https://example.com/x) [mail](mailto:a@example.com) [self](#top)\n# Top\n');

@@ -4,6 +4,8 @@
 
 Il sito della documentazione di OpenFatture: [Astro Starlight](https://starlight.astro.build/), in italiano e in inglese, pubblicato su `https://openfatture.com/docs/` (piano §6, [ADR-0010](../../docs/adr/0010-docs-path-and-regional-rest-api.md)). Ogni PR che cambia qualcosa di visibile agli utenti scrive qui le sue pagine IT ed EN.
 
+Inizia dalla [guida RF19](src/content/docs/it/guides/forfettario.md) o dalla [prima fattura via API](src/content/docs/it/api/quickstart.mdx). Con `npm run dev:pilot` dalla radice avvii anche l’API temporanea e l’app corrispondente.
+
 ## Avvio e controlli
 
 ```sh
@@ -34,6 +36,11 @@ Anche `npm run build` e `npm run check` dalla radice costruiscono la documentazi
 - A Starlight mancano alcuni testi dell'interfaccia in italiano, come quelli della finestra di ricerca. Sono in `src/content/i18n/it.json`.
 
 ## Pagine generate
+
+- `src/api-contract.ts` legge il [documento OpenAPI](../../openapi/openapi.v1.yaml) durante la build. Per ogni nuova operazione aggiungi il titolo tradotto e una nota pratica in `src/api-tips.ts`. Il filtro dei metodi migliora un elenco di link che funziona anche senza script. Le pagine mostrano campi annidati, varianti, vincoli, esempi, stati e intestazioni. Le descrizioni del contratto mantengono la lingua originale.
+- `src/problems.ts` importa durante la build il catalogo dei problemi pubblici dell’API. Mantieni entrambe le lingue nel catalogo. I percorsi senza estensione `/docs/errors/{code}` coincidono con gli URL dei problemi e funzionano senza reindirizzamento o scelta della lingua.
+- I test confrontano byte per byte `/docs/openapi.v1.yaml` e `/docs/examples/forfettario.{mjs,sh}`. I blocchi curl di `api/quickstart.mdx` provengono da `src/examples/forfettario.sh` tramite `ScenarioStep.astro`. Mantieni i marcatori dei passaggi. Le prove del pilota nel browser eseguono entrambi gli esempi con dati di prova locali.
+- Dopo una modifica del contratto esegui `npm run openapi:gen` e `npm run openapi:web`, ricostruisci la documentazione e verifica con `npm run docs:site`. Se esiste già `dist` ricostruisci prima di Playwright. Le prove dell’app richiedono Bash, curl 7.76+ e jq.
 
 - **Liste di codici:** `src/pages/[locale]/reference/codes/[list].astro` genera una pagina per ogni lista di `packages/domain` (`codeLists`), nelle due lingue, con descrizioni, testo ufficiale della XSD, stato, note e fonti. Lo stato viene dagli stessi campi di `isCodeIssuable`: un codice è «In uso» solo se nessuna condizione lo limita, altrimenti lo stato indica le condizioni, come «Accettato dallo SdI dall'11 gennaio 2027» per RF21. Le liste con descrizioni non verificate (`label_confidence` S o U) mostrano un avviso. La barra laterale elenca tutte le tabelle dei codici (`astro.config.mjs`).
 - **404:** `src/pages/404.astro` è una pagina semplice, bilingue e senza script. La distribuzione la serve per ogni file assente.

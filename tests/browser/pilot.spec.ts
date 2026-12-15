@@ -68,3 +68,14 @@ test('the published Node example creates a test invoice visible in the offline l
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('the curl guide can be followed as one script against the real test API', async ({ request }) => {
+  test.setTimeout(75_000);
+  const { stdout } = await promisify(execFile)('bash', ['apps/docs/src/examples/forfettario.sh'], {
+    env: { ...process.env, API_PORT: apiPort }, timeout: 60_000,
+  });
+  expect(stdout).toContain('"status": "delivered"');
+  expect(stdout).toContain('"livemode": false');
+  const response = await request.get(origin + '/v1/me', { headers: { Authorization: 'Bearer demo' } });
+  expect((await response.json()).memberships.companies).toContainEqual(expect.objectContaining({ display_name: 'Studio API', sandbox_only: true }));
+});

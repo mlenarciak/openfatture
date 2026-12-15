@@ -1,0 +1,85 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import type { Locale } from '@openfatture/domain/codes';
+import { LOCALES } from '../../../../code-lists';
+import { downloadUrl, groupName, mediaTypes, operationHref, operations, typeOf, version, type Operation } from '../../../../api-contract';
+import { tip } from '../../../../api-tips';
+import ApiConstraints from '../../../../components/ApiConstraints.astro';
+import ApiBody from '../../../../components/ApiBody.astro';
+import ContractText from '../../../../components/ContractText.astro';
+
+export function getStaticPaths() {
+  return LOCALES.flatMap(locale => operations.map(op => ({ params: { locale, id: op.slug }, props: { locale, op } })));
+}
+interface Props { locale: Locale; op: Operation }
+const { locale, op } = Astro.props;
+const it = locale === 'it';
+const base = '/docs/' + locale + '/api/';
+const note = tip(op.id, locale);
+const related = operations.filter(entry => entry.group === op.group && entry.id !== op.id);
+const condition = ['OpenFatture-Company', 'OpenFatture-Mode', 'Idempotency-Key'];
+const inputs = { path: it ? 'percorso' : 'path', query: 'query', header: it ? 'intestazione' : 'header' };
+const auth = op.auth.length ? op.auth.join(' / ') : op.group === 'Session'
+  ? (it ? 'Accesso PKCE' : 'PKCE sign-in')
+  : (it ? 'Pubblica' : 'Public');
+---
+<StarlightPage frontmatter={{ title: op.title[locale], description: note, tableOfContents: false }}>
+  <div class="of-operation" data-operation-id={op.id}>
+    <p><a href={base + 'reference/'}>{it ? 'Tutte le operazioni' : 'All operations'}</a> / {groupName(locale, op.group)}</p>
+    <div class="of-path">
+      <span class="of-method" data-method={op.method}>{op.method}</span>
+      <code>{op.path}</code>
+    </div>
+    <p>{note}</p>
+    <dl class="of-facts">
+      <div><dt>{it ? 'Operazione' : 'Operation'}</dt><dd><code>{op.id}</code></dd></div>
+      <div><dt>{it ? 'Versione' : 'Version'}</dt><dd><code>{version}</code></dd></div>
+      <div><dt>{it ? 'Autenticazione' : 'Authentication'}</dt><dd>{auth}</dd></div>
+      {!!op['x-openfatture-scopes']?.length && <div>
+        <dt>{it ? 'Ambiti nel contratto' : 'Contract scopes'}</dt>
+        <dd>{op['x-openfatture-scopes']!.map(scope => <code>{scope}</code>)}</dd>
+      </div>}
+    </dl>
+    <p><a href={base + 'requests/'}>{it ? 'Sessione, modalità e permessi' : 'Session, mode and permissions'}</a>
+      {' · '}<a href={downloadUrl} download="openapi.v1.yaml">{it ? 'Scarica OpenAPI' : 'Download OpenAPI'}</a></p>
+    {op.description && <details>
+      <summary>{it ? 'Note originali del contratto in inglese' : 'Original contract notes'}</summary>
+      <p><ContractText text={op.description} /></p>
+    </details>}
+    {op.parameters.length > 0 && <>
+      <h2 id="parameters">{it ? 'Parametri' : 'Parameters'}</h2>
+      <dl class="of-fields">
+        {op.parameters.map(param => <div>
+          <dt><code>{param.name}</code> · {inputs[param.in]}
+            {param.required ? <span class="of-required">{it ? 'obbligatorio' : 'required'}</span>
+              : condition.includes(param.name) && <span class="of-required">{it ? 'secondo il contesto' : 'conditional'}</span>}
+          </dt>
+          <dd><code>{typeOf(param.schema)}</code>
+            <ApiConstraints schema={param.schema} locale={locale} />
+            {(param.description ?? param.schema.description) && <p><ContractText text={(param.description ?? param.schema.description)!} /></p>}
+          </dd>
+        </div>)}
+      </dl>
+    </>}
+    {op.requestBody && <>
+      <h2 id="request">{it ? 'Corpo della richiesta' : 'Request body'}</h2>
+      <p>{op.requestBody.required ? (it ? 'Obbligatorio' : 'Required') : (it ? 'Facoltativo' : 'Optional')}</p>
+      {mediaTypes(op.requestBody.content).map(media => <ApiBody media={media} locale={locale} request />)}
+    </>}
+    <h2 id="responses">{it ? 'Risposte' : 'Responses'}</h2>
+    {Object.entries(op.responses).map(([code, response]) => <section class="of-response" data-response={code}>
+      <h3>{code === 'default' ? (it ? 'Altri esiti' : 'Other outcomes') : 'HTTP ' + code}</h3>
+      <p><ContractText text={response.description} /></p>
+      {response.headers && <details>
+        <summary>{it ? 'Intestazioni' : 'Response headers'}</summary>
+        <p>{Object.keys(response.headers).map(name => <code>{name}</code>)}</p>
+      </details>}
+      {mediaTypes(response.content).map(media => <ApiBody media={media} locale={locale} />)}
+    </section>)}
+    <p><a href={base + 'errors/'}>{it ? 'Errori, conflitti e nuovi tentativi' : 'Errors, conflicts and retries'}</a></p>
+    {related.length > 0 && <>
+      <h2>{groupName(locale, op.group)}</h2>
+      <ul>{related.map(entry => <li><a href={operationHref(locale, entry)}>{entry.title[locale]}</a></li>)}</ul>
+    </>}
+  </div>
+</StarlightPage>

@@ -22,6 +22,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'apps/docs/dist');
 
 const TYPES: Record<string, string> = {
+  '.yaml': 'application/yaml', '.sh': 'text/plain; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
   '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.woff2': 'font/woff2', '.png': 'image/png', '.wasm': 'application/wasm',
 };

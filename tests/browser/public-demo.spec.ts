@@ -161,7 +161,9 @@ test('SdI testing checklist moved to the docs site, public and accessible on mob
   await expect(page).toHaveURL(/\/docs\/en\/guides\/sdi-integration-testing\/$/);
   await page.waitForLoadState('load'); // the meta refresh's target, styles included
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Before testing the SdI integration');
-  await expect(page.getByText(/GO for offline checks; NO-GO/)).toBeVisible();
+  await expect(page.getByText('Offline checks are available. Production sending is disabled.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Running the SdICoop interoperability tests' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('npm run fatturapa:oracle');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: /Skip to content/ })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

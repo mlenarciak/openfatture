@@ -49,6 +49,7 @@ export default defineConfig({
       ...(REPOSITORY_PUBLIC ? { editLink: { baseUrl: `${REPOSITORY_URL}/edit/main/apps/docs/` } } : {}),
       sidebar: [
         { label: 'Guide', translations: { en: 'Guides' }, items: [{ autogenerate: { directory: 'guides' } }] },
+        { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
         {
           label: 'Riferimento',
           translations: { en: 'Reference' },
