@@ -65,7 +65,7 @@ The default limit is 25 items. Choose 1 to 100. Keep the same filters and header
 
 This helper expects a `get` function that preserves headers, checks the HTTP status and returns the parsed JSON. Use it with `pages(get, "/v1/invoices", { status: "draft" })` for example.
 
-[Download the JavaScript helpers](/docs/examples/http.mjs) to reuse this example and the XML reader.
+<a href="/docs/examples/http.mjs" download="http.mjs">Download the JavaScript helpers</a> to reuse this example and the XML reader.
 
 ```js
 async function* pages(get, path, filters = {}) {

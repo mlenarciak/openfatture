@@ -66,7 +66,7 @@ See the [simulator walkthrough](/docs/en/api/sandbox/) and [SdI rejection refere
 
 Request [GET /v1/invoices/{id}/xml?redirect=false](/docs/en/api/operations/retrieve-invoice-xml/) with normal API headers. `OpenFatture-Artifact: canonical` identifies the file rendered at finalization. Check the content type before choosing how to read it.
 
-[Download the JavaScript helpers](/docs/examples/http.mjs) and pass a response from your trusted instance to `readArtifact`.
+<a href="/docs/examples/http.mjs" download="http.mjs">Download the JavaScript helpers</a> and pass a response from your trusted instance to `readArtifact`.
 
 ```js
 async function readArtifact(response) {

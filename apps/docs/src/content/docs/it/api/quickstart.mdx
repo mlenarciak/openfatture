@@ -34,7 +34,7 @@ Apri un secondo terminale nella cartella del progetto ed esegui il comando.
 npm run pilot:verify
 ```
 
-Puoi anche [scaricare forfettario.mjs](/docs/examples/forfettario.mjs), leggerlo ed eseguire `node forfettario.mjs`. Usa solo funzioni incluse in Node. Lo script imposta un profilo di esempio, ripete la creazione con la stessa chiave di idempotenza e controlla la dicitura di prova nel file, i tentativi e il riepilogo annuale.
+Puoi anche <a href="/docs/examples/forfettario.mjs" download="forfettario.mjs">scaricare forfettario.mjs</a>, leggerlo ed eseguire `node forfettario.mjs`. Usa solo funzioni incluse in Node. Lo script imposta un profilo di esempio, ripete la creazione con la stessa chiave di idempotenza e controlla la dicitura di prova nel file, i tentativi e il riepilogo annuale.
 
 L’ultima riga contiene `"number":"7"`, `"total":"1042.00"`, `"status":"delivered"` e `"livemode":false`. L’esempio parte da 1.000 € di compenso, aggiunge 40 € di rivalsa e 2 € di rimborso del bollo. Trovi le impostazioni nella [guida per il regime forfettario](/docs/it/guides/forfettario/).
 
@@ -42,7 +42,7 @@ Ricarica l’app. Se compaiono i testi legali, completa il passaggio. Se hai pi�
 
 ## Percorso B · una richiesta HTTP alla volta
 
-Servono Bash, curl 7.76 o successivo, jq e Node.js. Esegui i blocchi nell’ordine, nella **stessa shell di prova**, oppure [scarica lo script Bash completo](/docs/examples/forfettario.sh), leggilo ed esegui `bash forfettario.sh`. Lo script si interrompe al primo errore. I comandi della guida provengono dallo stesso file.
+Servono Bash, curl 7.76 o successivo, jq e Node.js. Esegui i blocchi nell’ordine, nella **stessa shell di prova**, oppure <a href="/docs/examples/forfettario.sh" download="forfettario.sh">scarica lo script Bash completo</a>, leggilo ed esegui `bash forfettario.sh`. Lo script si interrompe al primo errore. I comandi della guida provengono dallo stesso file.
 
 ### 1. Verifica l’identità locale
 
@@ -80,4 +80,4 @@ Lo scenario `RC` richiede una ricevuta di consegna al simulatore. Leggi lo stato
 - [Gestisci profilo, clienti e listino](/docs/it/api/records/) mantenendo lo storico.
 - [Prova uno scarto e correggilo](/docs/it/api/invoices/), verifica l’XML e simula gli altri esiti.
 - [Interpreta una risposta di errore](/docs/it/api/errors/) o consulta il [riferimento API](/docs/it/api/reference/).
-- [Scarica il contratto OpenAPI](/docs/openapi.v1.yaml) per un generatore o un client HTTP. L’indirizzo ospitato indicato nel file richiede autenticazione. Per la prova imposta il server su `http://127.0.0.1:3001`.
+- <a href="/docs/openapi.v1.yaml" download="openapi.v1.yaml">Scarica il contratto OpenAPI</a> per un generatore o un client HTTP. L’indirizzo ospitato indicato nel file richiede autenticazione. Per la prova imposta il server su `http://127.0.0.1:3001`.

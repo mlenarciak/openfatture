@@ -4,6 +4,19 @@
 
 The application runs in the DLT AWS account in Milan (`eu-south-1`). The [release procedure](#production-release-steps) separates a Git push, a merge to `main` and a production rollout. A branch, a green local test or an offline synthesis alone establishes no deployed revision.
 
+### RF19 release on 16 December 2026
+
+[PR #43](https://github.com/mlenarciak/openfatture/pull/43) merged as [`fa10fd8`](https://github.com/mlenarciak/openfatture/commit/fa10fd8a885e954aaa61bb4d18db458f7ce8d1d7) at 00:19:11 UTC. CloudFormation updated `Openfatture-prod-App` from 00:21:26 to 00:22:11 UTC and reported `UPDATE_COMPLETE`. The branch, the merged commit and the final preflight had the same diff SHA-256 `c05d7b5150740a3c7749ce669f5ed5781fbcf8203f640aafa6002c5d6002dc1f`. Data, Identity and SdI Test retained their prior update times.
+
+- The API and provider worker package hashes matched the deployed functions. The gateway now explains how to check the outcome of an interrupted write. The [sandbox catalogue](https://api.openfatture.com/v1/meta/sandbox) returned 200 with 69 rejection codes. Anonymous `GET /v1/me` returned 401.
+- All 38 web files and 691 docs files checked through CloudFront matched the frozen build, including the [RF19 guide](https://openfatture.com/docs/it/guides/forfettario/), [API quickstart](https://openfatture.com/docs/en/api/quickstart/) and [OpenAPI document](https://openfatture.com/docs/openapi.v1.yaml). The app configuration and redirects were checked separately.
+- Live browser checks exercised the calculator, login and invitation screens, public demo, search and API filters. Opening and reloading the demo triggered a blocked Zod code-generation probe. The [browser regression](../tests/browser/web-csp.spec.ts) checks both workspaces under the production script policy. The [download tests](../tests/browser/docs.spec.ts) check the saved filenames and bytes.
+- The [RF19 workflow checks](validation-rf19.md) used synthetic data. No production signup, signed-in company change or fiscal transmission was performed.
+
+For later releases, check the merged PR's deployment record and verify the current endpoints. Each observation here refers to its stated revision.
+
+### Previous baseline
+
 **Read-only check on 15 December 2026.** GitHub `main` pointed to [PR #42 at `b72a248`](https://github.com/mlenarciak/openfatture/commit/b72a24874bc6d9c613e5653221d5dc81c301ff5c). The release log associates that change with the 8 December App rollout. CloudFormation had no Git revision tag on the App stack, so the timestamp alone cannot establish the exact commit.
 
 | Evidence | Observed result |
@@ -95,6 +108,8 @@ Rule 2's SdiTest identifiers and the fiscal-credential and live-transport items 
 No fiscal transmission is part of any deploy. Live transports stay disabled by default and need explicit per-company configuration.
 
 ### Production release steps
+
+Keep the deploy checkout and assembly directory in the same relative layout as the last successful release. esbuild records relative source paths in Lambda source maps. Changing the layout can change a dependency's asset hash even when its JavaScript is identical. If the plan flags `dependency-pending`, compare both templates and assets and resolve the difference before proceeding. When using a custom `--out`, pass the merged plan's directory explicitly to the deploy command too.
 
 1. Use the [production runbook](../infra/README.md#production-deploy-profile-and-preflight) to plan from the complete profile in a clean checkout. Attach the saved diff to the PR. Check the stack list and the preflight classification.
 2. Follow the review and owner boundaries above. After merge, check out the updated `origin/main` and plan again. Compare the saved diff hash. A changed diff needs its own review.

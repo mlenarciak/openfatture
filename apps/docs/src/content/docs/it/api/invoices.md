@@ -66,7 +66,7 @@ Consulta le [prove con il simulatore](/docs/it/api/sandbox/) e la [guida agli sc
 
 Richiedi [GET /v1/invoices/{id}/xml?redirect=false](/docs/it/api/operations/retrieve-invoice-xml/) con le normali intestazioni dell’API. `OpenFatture-Artifact: canonical` indica il file generato alla finalizzazione. Leggi il tipo di contenuto prima di scegliere come trattarlo.
 
-[Scarica le funzioni JavaScript](/docs/examples/http.mjs) e passa a `readArtifact` la risposta della tua istanza di fiducia.
+<a href="/docs/examples/http.mjs" download="http.mjs">Scarica le funzioni JavaScript</a> e passa a `readArtifact` la risposta della tua istanza di fiducia.
 
 ```js
 async function readArtifact(response) {

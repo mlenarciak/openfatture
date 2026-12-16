@@ -3,23 +3,11 @@ import { parse } from 'yaml';
 import { PROBLEM_CATALOG } from '../../apps/api/src/v1/errors/catalog';
 import { SDI_ERROR_CODES } from '@openfatture/fatturapa/sdi-codes';
 import { test, expect, type Page } from '@playwright/test';
+import { watchCsp } from './support/csp';
 import AxeBuilder from '@axe-core/playwright';
 
 // The docs site under its generated DocsHeaders CSP (ARCH-07), served by scripts/docs-serve.ts with the deployed
 // CloudFront router. Every test fails on any Content-Security-Policy violation the browser reports.
-
-async function watchCsp(page: Page) {
-  const violations: string[] = [];
-  // A binding and an init script survive navigations and run before any page script, outside the page's CSP.
-  await page.exposeBinding('reportCspViolation', (_source, violation: string) => { violations.push(violation); });
-  await page.addInitScript(() => {
-    document.addEventListener('securitypolicyviolation', event => {
-      (window as unknown as { reportCspViolation(violation: string): void }).reportCspViolation(`${event.violatedDirective} blocked ${event.blockedURI || 'inline'} at ${event.sourceFile}:${event.lineNumber}`);
-    });
-  });
-  page.on('console', message => { if (/Content.Security.Policy/i.test(message.text())) violations.push(message.text()); });
-  return violations;
-}
 
 async function accessible(page: Page) {
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
@@ -306,6 +294,28 @@ for (const { locale, theme } of locales) {
     await page.screenshot({ path: 'test-results/docs-operation-' + locale + '.png' });
     await accessible(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(violations).toEqual([]);
+  });
+
+  test(locale + ': API downloads save the tested files and leave the guide open', async ({ page }) => {
+    const violations = await watchCsp(page);
+    for (const [guide, href, source] of [
+      ['quickstart', '/docs/examples/forfettario.mjs', 'apps/docs/public/examples/forfettario.mjs'],
+      ['quickstart', '/docs/examples/forfettario.sh', 'apps/docs/src/examples/forfettario.sh'],
+      ['quickstart', '/docs/openapi.v1.yaml', 'openapi/openapi.v1.yaml'],
+      ['requests', '/docs/examples/http.mjs', 'apps/docs/public/examples/http.mjs'],
+      ['invoices', '/docs/examples/http.mjs', 'apps/docs/public/examples/http.mjs'],
+    ] as const) {
+      const path = '/docs/' + locale + '/api/' + guide + '/';
+      if (!page.url().endsWith(path)) await page.goto(path);
+      const link = page.locator('main a[href="' + href + '"]');
+      const filename = href.split('/').at(-1)!;
+      await expect(link).toHaveAttribute('download', filename);
+      const [file] = await Promise.all([page.waitForEvent('download'), link.click()]);
+      expect(file.suggestedFilename()).toBe(filename);
+      expect(readFileSync(await file.path()).equals(readFileSync(source)), href).toBe(true);
+      expect(new URL(page.url()).pathname).toBe(path);
+    }
     expect(violations).toEqual([]);
   });
 
