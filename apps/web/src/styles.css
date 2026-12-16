@@ -20,6 +20,9 @@
   a { color: inherit; text-decoration: none; }
   a:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 }
+/* Switch foreground and surface together. Interpolating them independently loses contrast between themes.
+   Preserve focus rings and press feedback on shared controls, including those inside collapsed details. */
+[data-slot]:is(.transition-all, .transition-colors) { transition-property: box-shadow, opacity, transform, translate, scale; }
 /* A tinted destructive background loses text contrast. The solid pair is tested in both themes. */
 [data-slot=button][data-variant=destructive],[data-slot=badge][data-variant=destructive] { background: var(--destructive); color: var(--background); }
 [data-slot=button][data-variant=destructive]:hover { text-decoration: underline; text-underline-offset: 3px; }

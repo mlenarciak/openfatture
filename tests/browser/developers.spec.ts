@@ -253,8 +253,18 @@ test('Italian account keys require explicit consent, isolate modes, expire on a 
   await inLanguage(page, 'it', 'Italian developer console');
   await accessible(page, 'live credential');
   await page.screenshot({ path: 'test-results/developers-it.png', fullPage: true });
-  await click(page, 'Attiva tema scuro');
   await page.setViewportSize({ width: 320, height: 740 });
+  // Inspect the same frame as the click. An audit after the transition can miss unreadable intermediate colours.
+  for (const name of ['Attiva tema scuro', 'Attiva tema chiaro', 'Attiva tema scuro']) {
+    const transitions = await page.getByRole('button', { name, exact: true }).evaluate(button => {
+      (button as HTMLButtonElement).click();
+      return document.querySelector('.dev-registry')!.getAnimations({ subtree: true }).flatMap(animation =>
+        animation instanceof CSSTransition && ['color', 'background-color'].includes(animation.transitionProperty)
+          ? [animation.transitionProperty] : []);
+    });
+    expect(transitions).toEqual([]);
+  }
+  await expect(page.locator('html')).toHaveClass('dark');
   await fits(page);
   await accessible(page, 'dark live credential on mobile');
   await page.screenshot({ path: 'test-results/developers-dark.png', fullPage: true });

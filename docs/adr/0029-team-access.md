@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-16
-- **Roadmap items:** [`5.2 and the team portion of PR-33](../roadmap.md)
+- **Roadmap items:** [Section 5.2 and the team portion of PR-33](../roadmap.md)
 - **Related decisions:** [Account model](0017-account-layer-and-platform-model.md), [pilot registration](0019-invite-only-sign-up.md), [audit outbox](0028-events-outbox-stream-router-and-audit-archive.md)
 
 ## Context

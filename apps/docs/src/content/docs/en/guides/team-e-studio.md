@@ -15,6 +15,14 @@ Use one sign-in for your own business and for each client that invites you. You 
 
 Studio shows up to eight businesses per page. Each row has its own test figures for the current year, including drafts, issues to review and the value of numbered documents. Rejected and failed transmissions need attention. Totals include numbered documents with these outcomes. They exclude voids and drafts and do not measure cash received. Check any partial-result warning. Restricted figures and unavailable figures are never counted as zero.
 
+### When a client is missing
+
+- **No notification arrived.** Use **Refresh** in **Your invitations** or reload the page if the panel is hidden. Check that the client invited the verified address you use to sign in. Email is optional. Ask the client to withdraw a mistyped invitation and issue a new one.
+- **The invitation is visible but you cannot join.** An expired or withdrawn invitation no longer works. The person or management key that invited you must still have permission. If the company already appears in Studio, ask the owner to edit your existing access.
+- **The company is visible but figures are missing.** Clear any role filter, open the correct company and check your role. For a custom employee role, the owner can add invoice read access. You can refresh Studio after the change. The workspace also checks for new permissions on focus and every minute while active.
+
+For large practices, the inbox shows up to 100 pending invitations. Studio includes up to 1,000 account and company memberships per person and up to 1,000 businesses per administered account.
+
 ## Invite and assign work
 
 In the chosen business, open **Team → Invite a person**. Enter the colleague’s email, choose a role and review the permissions. Send the optional notification or ask them to sign in directly. If mail submission fails, the invitation is still in the app. A company can create up to 20 invitations per UTC day. To change one, withdraw it in **Pending invitations** and send a new one.

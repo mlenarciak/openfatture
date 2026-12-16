@@ -4,6 +4,15 @@
 
 The application runs in the DLT AWS account in Milan (`eu-south-1`). The [release procedure](#production-release-steps) separates a Git push, a merge to `main` and a production rollout. A branch, a green local test or an offline synthesis alone establishes no deployed revision.
 
+### Teams and developer access on 16 December 2026
+
+[Company membership](https://github.com/mlenarciak/openfatture/pull/45), [scoped keys](https://github.com/mlenarciak/openfatture/pull/46), [Studio](https://github.com/mlenarciak/openfatture/pull/47) and [Developers](https://github.com/mlenarciak/openfatture/pull/48) shipped together at [`dfe84ad`](https://github.com/mlenarciak/openfatture/commit/dfe84ad3075a1707613e413a84cf21a791e2ad3a). CloudFormation updated `Openfatture-prod-App` from 03:24:26 to 03:25:14 UTC. The reviewed diff, merged plan and final recheck had SHA-256 `7343e81842976b540e8ce039fe568f6b262844a9bf33bed543eefc804c4b4f19`.
+
+- All four changed Lambda packages matched their deployed hashes. The App update covered those functions, two site assets and the API's restricted permission to submit team email. Data, Identity and SdI Test retained their prior update times.
+- All 51 public web files and 767 docs files checked through CloudFront matched the build. Anonymous calls to `/v1/me`, `/v1/me/invitations` and `/v1/api_keys` returned 401. The [team guide](https://openfatture.com/docs/en/guides/team-e-studio/) and [key guide](https://openfatture.com/docs/en/api/keys/) explain the access boundaries.
+- The [team](../tests/browser/teams.spec.ts) and [key](../tests/browser/developers.spec.ts) workflows use local identities and test data. Release checks used the deployed UI with local account requests, plus the packaged API against DynamoDB Local and simulated UserInfo and SESv2 endpoints. They created no production accounts or credentials and sent no email or fiscal documents.
+- The existing OpsErrors alarm and the CostForecast alarm with insufficient data kept their prior states. See the [release record](https://github.com/mlenarciak/openfatture/pull/48) for details.
+
 ### RF19 release on 16 December 2026
 
 [PR #43](https://github.com/mlenarciak/openfatture/pull/43) merged as [`fa10fd8`](https://github.com/mlenarciak/openfatture/commit/fa10fd8a885e954aaa61bb4d18db458f7ce8d1d7) at 00:19:11 UTC. CloudFormation updated `Openfatture-prod-App` from 00:21:26 to 00:22:11 UTC and reported `UPDATE_COMPLETE`. The branch, the merged commit and the final preflight had the same diff SHA-256 `c05d7b5150740a3c7749ce669f5ed5781fbcf8203f640aafa6002c5d6002dc1f`. Data, Identity and SdI Test retained their prior update times.
