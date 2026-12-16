@@ -20,7 +20,31 @@ test('the local pilot rejects a regular demo API before loading any account or p
   expect(paths).toEqual([]);
   const options = { env: { ...process.env, API_PORT: normal }, timeout: 10_000 };
   await expect(promisify(execFile)(process.execPath, ['apps/docs/public/examples/forfettario.mjs'], options)).rejects.toThrow('Start npm run dev:pilot first');
+  await expect(promisify(execFile)(process.execPath, ['apps/docs/public/examples/team-keys.mjs'], options)).rejects.toThrow('Start npm run dev:pilot first');
   await expect(promisify(execFile)('bash', ['apps/docs/src/examples/forfettario.sh'], options)).rejects.toThrow('Start npm run dev:pilot first');
+});
+
+test('the scoped key download hands off a sandbox invoice and leaves no active credentials or invitations', async ({ request }) => {
+  test.setTimeout(75_000);
+  const { stdout, stderr } = await promisify(execFile)(process.execPath, ['apps/docs/public/examples/team-keys.mjs'], {
+    env: { ...process.env, API_PORT: apiPort, OPENFATTURE_API_KEY: 'must-be-ignored' }, timeout: 60_000,
+  });
+  expect(stdout + stderr).not.toMatch(/of_(test|live|manage)_|must-be-ignored/);
+  const result = JSON.parse(stdout.trim().split('\n').pop()!);
+  expect(result).toMatchObject({ status: 'delivered', livemode: false, total: '1042.00' });
+  const headers = { Authorization: 'Bearer demo', 'OpenFatture-Company': result.company };
+  const keys = await request.get(origin + '/v1/api_keys', { headers });
+  expect(keys.status()).toBe(200);
+  const { data } = await keys.json();
+  expect(data).toHaveLength(6);
+  expect(data).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'management', status: 'revoked' }),
+    expect.objectContaining({ name: 'Archive', status: 'revoked', version: 3 }),
+  ]));
+  expect(data.filter((key: { status: string }) => key.status === 'disabled')).toHaveLength(4);
+  const pending = await request.get(origin + '/v1/companies/' + result.company + '/invitations', { headers });
+  expect(pending.status()).toBe(200);
+  expect(await pending.json()).toMatchObject({ data: [], has_more: false });
 });
 
 test('the published Node example creates a test invoice visible in the offline local pilot', async ({ page, request }) => {

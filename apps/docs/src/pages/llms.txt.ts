@@ -29,6 +29,7 @@ export const GET: APIRoute = async () => {
     '',
     `- [OpenAPI](${SITE}/docs/openapi.v1.yaml)`,
     `- [Node.js](${SITE}/docs/examples/forfettario.mjs)`,
+    `- [Scoped keys and invoice workflow (Node.js)](${SITE}/docs/examples/team-keys.mjs)`,
     `- [JavaScript](${SITE}/docs/examples/http.mjs)`,
     `- [Bash](${SITE}/docs/examples/forfettario.sh)`, '',
     ...sections.flatMap(section => [section, '']),

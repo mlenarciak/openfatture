@@ -21,6 +21,22 @@ Inizia con una sola attività, un’applicazione e una chiave di **test**. Dai a
 
 Nel [riferimento API](/docs/it/api/reference/) cerca un permesso come `invoices:issue`. La scrittura di una risorsa ne comprende la lettura. Anche l’emissione include la lettura. Una chiave di solo invio non può scaricare fatture o usare `finalize: true` su una bozza. Chi legge una fattura vede anche il destinatario riportato nel documento. Per risolvere un ID cliente fornito nella richiesta serve anche la lettura della rubrica.
 
+## Prova cinque servizi sulla stessa fattura
+
+[Avvia il progetto pilota in locale](/docs/it/api/quickstart/#avvia-la-prova-locale). Apri un secondo terminale nella cartella del progetto ed esegui l’esempio con Node.js 22.12 o successivo.
+
+```sh
+npm run pilot:keys
+```
+
+Puoi anche <a href="/docs/examples/team-keys.mjs" download="team-keys.mjs">scaricare team-keys.mjs</a>, leggerlo ed eseguire `node team-keys.mjs`. Lo script usa solo funzioni incluse in Node e l’API temporanea su `127.0.0.1`. Ignora eventuali chiavi reali. Se hai cambiato porta, usa lo stesso valore di `API_PORT` del progetto pilota.
+
+1. Il titolare locale crea una sandbox RF19 e una chiave di gestione. Con questa chiave genera cinque credenziali temporanee, crea un invito senza inviare email e lo ritira.
+2. Il CRM salva il cliente. Il gestionale ordini prepara la bozza. La fatturazione conferma il totale e assegna il numero. Il servizio di invio riceve solo ID, totale e versione. Il servizio di gestione rigenera il segreto dell’archivio. L’archivio usa la nuova chiave per leggere lo stato della fattura fino alla consegna simulata.
+3. Quattro risposte `403` previste confermano i limiti. La chiave di gestione e il CRM non possono elencare le fatture. Il gestionale ordini non può emetterle. Il servizio di invio non può leggere il documento.
+
+Cerca `"status":"delivered"`, `"total":"1042.00"` e `"livemode":false`. In **Studio** apri l’attività con l’ID restituito. In **Sviluppatori** la chiave dell’archivio e quella di gestione risultano revocate. Le altre quattro sono disabilitate perché la chiave che le ha generate è stata revocata. In **Persone → Attività recenti** trovi le modifiche fino al riavvio dell’API locale.
+
 ## Genera una chiave dalla dashboard
 
 1. Apri un’attività in **Studio** e scegli **Sviluppatori**. Serve il ruolo di titolare o amministratore. Per usare dati inventati, [crea prima una sandbox](/docs/it/guides/registrazione-e-configurazione/).

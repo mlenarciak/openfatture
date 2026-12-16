@@ -21,6 +21,22 @@ Start with one company, one application and one **test** key. Name the key after
 
 Use [the reference](/docs/en/api/reference/) to search by permission, such as `invoices:issue`. A write permission includes reading that resource. Issuance also includes reading. A send-only key cannot fetch invoices or use `finalize: true` on a draft. An invoice reader sees party data on the invoice. Resolving a supplied customer ID against the address book also needs customer read access.
 
+## Try five services on one invoice
+
+[Start the local pilot](/docs/en/api/quickstart/#start-the-pilot). In a second terminal at the project root, run the example with Node.js 22.12 or later.
+
+```sh
+npm run pilot:keys
+```
+
+You can also <a href="/docs/examples/team-keys.mjs" download="team-keys.mjs">download team-keys.mjs</a>, inspect it and run `node team-keys.mjs`. The script uses Node built-ins and the disposable API on `127.0.0.1`. It ignores any real API key. Use the same `API_PORT` as your pilot if you changed the port.
+
+1. The local owner creates a test-only RF19 sandbox and a management key. The provisioning service uses that key to issue five temporary credentials and to create and withdraw an invitation with email disabled.
+2. The CRM saves the customer. The order system drafts the invoice. Billing confirms the total and assigns a number. Dispatch receives only the ID, total and version. Provisioning rotates the archive key. The archive polls the invoice with its new key until it sees simulated delivery.
+3. Four expected `403` responses confirm the boundaries. Provisioning and the CRM cannot list invoices. The order system cannot issue. Dispatch cannot read the document.
+
+Look for `"status":"delivered"`, `"total":"1042.00"` and `"livemode":false`. Open the returned company in **Studio**. In **Developers**, the archive and management keys show as revoked. The other four keys are disabled because their parent was revoked. **Team → Activity** shows the changes until the local API restarts.
+
 ## Generate a key in the dashboard
 
 1. Open a business in **Studio** and choose **Developers**. You need owner or admin access. For synthetic data, [create a sandbox](/docs/en/guides/registrazione-e-configurazione/) first.
