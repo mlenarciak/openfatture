@@ -4,8 +4,27 @@ import { acknowledgement, decodeSoap } from './soap.js';
 import { GatewayError, MAX_WIRE_BYTES, SOAP_NS, type GatewayConfig, type GatewayRequest, type GatewayResponse, type InboxStore, type Service, type TrustedPeer } from './types.js';
 const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 const responseHeaders = { 'content-type': 'text/xml; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+// In the TEST receiver both a refused SOAP envelope and an unavailable inbox produce HTTP 500.
+// Only report fixed categories. Never log the exception, trace value, headers, body, filenames or taxpayer data.
+function faultCategory(error: GatewayError): string {
+  if (error.fault === 'Server') return error.reason.startsWith('Durable receipt') ? 'receipt_storage' : 'request_stream';
+  const reason = error.reason;
+  if (reason.includes('HTTP header')) return 'http_header';
+  if (reason.includes('SOAPAction')) return 'soap_action';
+  if (/correlation header|SOAP header/.test(reason)) return 'soap_header';
+  if (/content type|MIME|MTOM/.test(reason)) return 'mime';
+  if (/base64|attachment|XOP|content ID/.test(reason)) return 'attachment';
+  if (/XML|UTF-8/.test(reason)) return 'xml';
+  if (reason.includes('attribute')) return 'soap_attribute';
+  if (/namespace|WSDL|operation/.test(reason)) return 'soap_operation';
+  if (/XSD|NomeFile|IdentificativoSdI|scalar/.test(reason)) return 'soap_field';
+  return 'soap_envelope';
+}
 const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[character]!);
 export function faultResponse(error: GatewayError): GatewayResponse {
+  if ((error.status === 400 || error.status === 500) && process.env.SDI_PROXY_MODE === 'alb') {
+    console.warn(JSON.stringify({ event: 'sdi.test_fault', category: faultCategory(error) }));
+  }
   return { statusCode: error.status === 400 ? 500 : error.status, headers: responseHeaders, body: `<?xml version="1.0" encoding="UTF-8"?><soap:Envelope xmlns:soap="${SOAP_NS}"><soap:Body><soap:Fault><faultcode>soap:${error.fault}</faultcode><faultstring>${escape(error.reason)}</faultstring></soap:Fault></soap:Body></soap:Envelope>` };
 }
 export function configFromEnvironment(env: NodeJS.ProcessEnv): GatewayConfig {

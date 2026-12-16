@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createGateway } from '../src/gateway.js';
 import { OPERATIONS } from '../src/soap.js';
 import { SOAP_NS, type Service } from '../src/types.js';
-import { MemoryInbox, peer, peerPin } from './fixtures.js';
+import { MemoryInbox, peer, peerPin, request, soap } from './fixtures.js';
 
 /**
  * The calls SdI TEST makes for the mandatory interoperability tests (WSR01, WST01, WST02, WST04), framed the way SdI's
@@ -52,5 +52,81 @@ describe('SdI TEST deliveries for the mandatory interoperability tests', () => {
     const store = new MemoryInbox(); const handle = createGateway(store, config);
     expect((await handle(axis2('TrasmissioneFatture', 0, '\r\n').request)).statusCode).toBe(202);
     for (const preamble of ['x\r\n', '\r\n\r\n\r\n', ' ']) expect((await handle(axis2('TrasmissioneFatture', 0, preamble).request)).statusCode).toBe(500);
+  });
+});
+
+// Synthetic trace data only. The optional block has been seen on SdI NotificaScarto messages.
+const trace = (id: string) => `<WSCorIDSOAPHeader xmlns="http://www.wilytech.com/" CorID="${id}"/>`;
+function scarto(header: string) {
+  const xml = soap('TrasmissioneFatture', 2).replace('<s:Body>', `<s:Header>${header}</s:Header><s:Body>`);
+  return request('TrasmissioneFatture', 2, xml);
+}
+
+describe('SdI TEST tracing header', () => {
+  it('acknowledges the same MTOM rejection once per delivery, independent of the correlation value', async () => {
+    const store = new MemoryInbox();
+    const handle = createGateway(store, config);
+    const original = axis2('TrasmissioneFatture', 2).request;
+    for (const id of ['', 'synthetic+trace/002==', 'a'.repeat(8192)]) {
+      const body = Buffer.from(original.body.toString().replace('<soapenv:Header/>', `<soapenv:Header>${trace(id)}</soapenv:Header>`));
+      const response = await handle({ ...original, body });
+      expect(response.statusCode).toBe(202);
+      expect(response.body).toBe('');
+    }
+    const manifests = [...store.objects].filter(([key]) => key.endsWith('/manifest.json'));
+    expect(manifests).toHaveLength(1);
+    expect(manifests[0]![1].toString()).not.toContain('synthetic+trace');
+    expect([...store.objects.keys()].filter(key => key.includes('/raw/'))).toHaveLength(3);
+  });
+  it('accepts a prefix and an explicitly closed element on an inline notification', async () => {
+    const header = '<w:WSCorIDSOAPHeader xmlns:w="http://www.wilytech.com/" CorID="A&amp;B"></w:WSCorIDSOAPHeader>';
+    expect((await createGateway(new MemoryInbox(), config)(scarto(header))).statusCode).toBe(202);
+  });
+  it.each([
+    ['unrecognized namespace', trace('test').replace('wilytech.com', 'example.invalid')],
+    ['unrecognized block', trace('test').replace('WSCorIDSOAPHeader', 'Other')],
+    ['multiple blocks', trace('test') + trace('second')],
+    ['mandatory processing', trace('test').replace('/>', ' s:mustUnderstand="1"/>')],
+    ['actor', trace('test').replace('/>', ' s:actor="urn:other"/>')],
+    ['missing CorID', trace('test').replace(' CorID="test"', '')],
+    ['nested content', trace('test').replace('/>', '><extra/></WSCorIDSOAPHeader>')],
+    ['text content', trace('test').replace('/>', '>value</WSCorIDSOAPHeader>')],
+    ['header text', 'value' + trace('test')],
+    ['oversized CorID', trace('x'.repeat(8193))],
+  ])('refuses %s without acknowledging or storing the notification', async (_, header) => {
+    const store = new MemoryInbox();
+    const result = await createGateway(store, config)(scarto(header));
+    expect(result.statusCode).toBe(500);
+    expect(result.body).toContain('soap:Client');
+    expect(store.calls).toBe(0);
+  });
+  it('still requires the pinned peer and the normal operation and body checks', async () => {
+    const store = new MemoryInbox();
+    const handle = createGateway(store, config);
+    const incoming = scarto(trace('test'));
+    expect((await handle({ ...incoming, peer: undefined })).statusCode).toBe(403);
+    expect((await handle({ ...incoming, headers: { ...incoming.headers, soapaction: 'wrong' } })).statusCode).toBe(500);
+    const body = Buffer.from(incoming.body.toString().replace('notificaScarto', 'wrong'));
+    expect((await handle({ ...incoming, body })).statusCode).toBe(500);
+    expect(store.calls).toBe(0);
+  });
+  it('distinguishes format failures and storage failures without including trace, payload or exception data', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubEnv('SDI_PROXY_MODE', 'alb');
+    try {
+      const store = new MemoryInbox();
+      const handle = createGateway(store, config);
+      const valid = scarto(trace('sensitive'));
+      expect((await handle(scarto(trace('sensitive') + trace('extra')))).statusCode).toBe(500);
+      expect((await handle({ ...valid, headers: { ...valid.headers, soapaction: 'sensitive' } })).statusCode).toBe(500);
+      store.failOnCall = 1;
+      expect((await handle(valid)).statusCode).toBe(500);
+      expect((await handle(valid)).statusCode).toBe(202);
+      expect(warn.mock.calls).toEqual(['soap_header', 'soap_action', 'receipt_storage'].map(category =>
+        [JSON.stringify({ event: 'sdi.test_fault', category })]));
+    } finally {
+      warn.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 });
