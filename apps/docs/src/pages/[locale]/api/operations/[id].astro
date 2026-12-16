@@ -36,11 +36,12 @@ const auth = op.auth.length ? op.auth.join(' / ') : op.group === 'Session'
       <div><dt>{it ? 'Versione' : 'Version'}</dt><dd><code>{version}</code></dd></div>
       <div><dt>{it ? 'Autenticazione' : 'Authentication'}</dt><dd>{auth}</dd></div>
       {!!op['x-openfatture-scopes']?.length && <div>
-        <dt>{it ? 'Ambiti nel contratto' : 'Contract scopes'}</dt>
+        <dt>{it ? 'Permessi API' : 'API scopes'}</dt>
         <dd>{op['x-openfatture-scopes']!.map(scope => <code>{scope}</code>)}</dd>
       </div>}
     </dl>
     <p><a href={base + 'requests/'}>{it ? 'Sessione, modalità e permessi' : 'Session, mode and permissions'}</a>
+      {' · '}<a href={base + 'keys/'}>{it ? 'Chiavi e deleghe' : 'Keys and delegation'}</a>
       {' · '}<a href={downloadUrl} download="openapi.v1.yaml">{it ? 'Scarica OpenAPI' : 'Download OpenAPI'}</a></p>
     {op.description && <details>
       <summary>{it ? 'Note originali del contratto in inglese' : 'Original contract notes'}</summary>

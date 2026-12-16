@@ -109,13 +109,12 @@ export function partitionSeed(scope: TenantScope, input: { series: string; year:
 }
 
 /**
- * The `APIKEY#<sha256>` / `KEY` lookup item of an API key (§4.5 AP14), read before any scope exists. PR-29 issues keys
- * and writes these items; a company key names its company, an account key only its account.
+ * The `APIKEY#<sha256>` / `KEY` lookup item of an API key (§4.5 AP14), read before any scope exists. Access always
+ * loads the current policy from the owner as well. A digest alone is never authority.
  */
 export const apiKeyLookupSchema = z.strictObject({
   object: z.literal('api_key_lookup'), key: z.string().regex(OBJECT_ID), account: z.string().regex(ACCOUNT_ID), company: z.string().regex(COMPANY_ID).optional(),
-  mode: z.enum(['test', 'live']), scopes: z.array(z.string().regex(/^[a-z_]+:(read|write|issue|send)$/)).max(50).nullable(), agent: z.boolean(),
-  expires_at: timestamp.optional(), revoked_at: timestamp.optional(), created: timestamp,
+  prefix: z.enum(['test', 'live', 'manage']),
 });
 export type ApiKeyLookup = z.output<typeof apiKeyLookupSchema>;
 

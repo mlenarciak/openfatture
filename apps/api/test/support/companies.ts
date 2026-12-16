@@ -7,7 +7,7 @@ import { buildApp } from '../../src/app.js';
 import { MemoryStore } from '../../src/store.js';
 import { CursorCodec, membershipItems, Repository, tenantScope, type CompanyRole, type Mode } from '../../src/repo/index.js';
 import { generateApiKey } from '../../src/v1/api-key-format.js';
-import type { Principal } from '../../src/v1/auth.js';
+import { storedApiKeys, type Principal } from '../../src/v1/auth.js';
 import { ulid } from '../../src/v1/context.js';
 import { viesClient, type ViesClient } from '../../src/vies.js';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
@@ -48,6 +48,7 @@ export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: 
   const kv = store ?? new MemoryKV({ clock: () => clock().getTime() });
   const repository = new Repository(kv, { clock: () => clock().getTime() });
   const resolved = new Map<string, KeyPrincipal>();
+  const stored = storedApiKeys(repository, clock);
   const app: FastifyInstance = buildApp({
     ...(options.sendInvitation ? { sendInvitation: options.sendInvitation } : {}), ...(options.session ? { session: options.session } : {}),
     store: new MemoryStore(), env: { AUTH_MODE: 'demo' }, now: clock, ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}),
@@ -55,7 +56,7 @@ export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: 
     vies: options.vies ?? offlineVies(),
     ...(options.worker ? { fatturapaWorker: options.worker } : {}), ...(options.artifacts ? { artifacts: options.artifacts } : {}),
     verifySession: async token => { const match = /^user:([\w-]+)$/.exec(token); if (!match) throw new Error('invalid'); return { subject: match[1]!, ...(match[1] === 'unverified' ? {} : { verifiedEmail: `${match[1]}@example.invalid` }) }; },
-    resolveApiKey: async key => resolved.get(key.secret),
+    resolveApiKey: async key => resolved.get(key.secret) ?? stored(key),
   });
   let keys = 0;
   /** Registers an API key (as PR-29 will issue them) and returns its secret. */

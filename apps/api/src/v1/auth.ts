@@ -1,40 +1,58 @@
+import type { ManagementScope } from '@openfatture/domain/access';
 import { createHash } from 'node:crypto';
 import type { FastifyRequest } from 'fastify';
 import {
-  accountScope, ACCOUNT_ID, COMPANY_ID, tenantScope,
+  accountScope, ACCOUNT_ID, activeKey, API_KEY_ID, COMPANY_ID, keyPrefix, managementAllows, managementOf, tenantScope, type Grantor, type ManagementGrant,
   type AccountRole, type AccountScope, type Actor, type Company, type CompanyRole, type Mode, type Repository, type TenantScope,
 } from '../repo/index.js';
-import { API_KEY_PREFIX, parseApiKey, type KeyMode, type ParsedApiKey } from './api-key-format.js';
+import { keyInUrl } from './key-url.js';
+import { API_KEY_PREFIX, parseApiKey, type KeyPrefix, type ParsedApiKey } from './api-key-format.js';
 import type { AuthzSubject } from './authz.js';
 import { ulid } from './context.js';
 import { ProblemError } from './errors/problem.js';
 
 /**
  * Who a `/v1` request acts as. An API key belongs to its account and, for a company key, to one company (§2.2 "Auth");
- * `scopes` is null for an unrestricted key.
+ * stored credentials always have an explicit list of scopes. Test resolvers also model unrestricted legacy credentials.
  */
 export type Principal =
   | { type: 'session'; subject: string; verifiedEmail?: string }
-  | { type: 'api_key'; mode: KeyMode; keyId: string; account: string; company?: string; scopes: readonly string[] | null; agent: boolean };
+  | { type: 'api_key'; mode: KeyPrefix; keyId: string; account: string; company?: string; scopes: readonly string[] | null; agent: boolean;
+      expiresAt?: string; management?: ManagementGrant; presentedDigest?: string };
 
 /** Verifies a session access token of the current user pool; throws when it is invalid or expired. */
 export type VerifySession = (token: string) => Promise<{ subject: string; verifiedEmail?: string }>;
-/**
- * Looks a well-formed key up (sha256, then storage, behind a negative cache). Only called after the offline shape and
- * checksum check passed. No key is issued yet (PR-29), so the default resolver knows none and reads nothing.
- */
+/** Only called after the offline shape and checksum checks pass. */
 export type ResolveApiKey = (key: ParsedApiKey) => Promise<Principal | undefined>;
-export const noApiKeys: ResolveApiKey = async () => undefined;
 
-/**
- * The resolver over the `APIKEY#` lookup items (AP14) that PR-29 writes: unknown, revoked, expired or other-mode keys
- * are unknown. PR-29 puts its negative cache in front of it and makes it the default.
+/** Cache only misses for 60 seconds. Each success reads a current key and, where applicable, the
+ * issuing management credential. A dangling lookup, expired overlap or changed owner confers no rights.
  */
-export const storedApiKeys = (repository: Repository, now: () => Date = () => new Date()): ResolveApiKey => async key => {
-  const found = await repository.apiKeyLookup(createHash('sha256').update(key.secret, 'utf8').digest('hex'));
-  if (!found || found.mode !== key.mode || found.revoked_at !== undefined || (found.expires_at !== undefined && Date.parse(found.expires_at) <= now().getTime())) return undefined;
-  return { type: 'api_key', mode: found.mode, keyId: found.key, account: found.account, ...(found.company ? { company: found.company } : {}), scopes: found.scopes, agent: found.agent };
-};
+export function storedApiKeys(repository: Repository, now: () => Date = () => new Date()): ResolveApiKey {
+  const misses = new Map<string, number>();
+  return async key => {
+    const ms = now().getTime();
+    const digest = createHash('sha256').update(key.secret, 'utf8').digest('hex');
+    if ((misses.get(digest) ?? 0) > ms) return;
+    const link = await repository.apiKeyLookup(digest);
+    if (!link || link.prefix !== key.mode || !API_KEY_ID.test(link.key)) {
+      if (misses.size >= 1000) misses.delete(misses.keys().next().value!);
+      misses.set(digest, ms + 60_000);
+      return;
+    }
+    const scope = link.company
+      ? tenantScope({ company: link.company, account: link.account, mode: link.prefix === 'live' ? 'live' : 'test' })
+      : accountScope(link.account);
+    const record = await repository.credentials.get(scope, link.key);
+    if (!record || keyPrefix(record) !== key.mode || !activeKey(record, ms)) return;
+    if (record.digest !== digest && !(record.previous_digest === digest && record.previous_expires_at && Date.parse(record.previous_expires_at) > ms)) return;
+    if (!await repository.credentials.parentActive(scope, record, ms)) return;
+    await repository.credentials.recordUse(scope, record, ms);
+    return { type: 'api_key', mode: key.mode, keyId: record.id, account: record.account, ...(record.company ? { company: record.company } : {}),
+      scopes: record.scopes, agent: record.agent, ...(record.expires_at ? { expiresAt: record.expires_at } : {}),
+      ...(record.kind === 'management' ? { management: managementOf(record), presentedDigest: digest } : {}) };
+  };
+}
 
 type Credential = { kind: 'none' } | { kind: 'api_key'; value: string } | { kind: 'token'; value: string } | { kind: 'unsupported' };
 
@@ -48,26 +66,6 @@ export function readCredential(header: string | undefined): Credential {
     if (username.startsWith(API_KEY_PREFIX)) return { kind: 'api_key', value: username };
   }
   return { kind: 'unsupported' };
-}
-
-/** A key anywhere in the query string, or as a whole path segment word (`/v1/x/of_live_…`). */
-const KEY_IN_QUERY = /of_(?:test|live)_[0-9a-z]/i;
-const KEY_IN_PATH = /(?:^|[^0-9a-z])of_(?:test|live)_[0-9a-z]/i;
-/** Percent-decodes up to three times (double encoding included) and never fails on a malformed escape. */
-function decoded(text: string): string {
-  let current = text;
-  for (let pass = 0; pass < 3; pass++) {
-    const next = current.replace(/\+/g, ' ').replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
-    if (next === current) break;
-    current = next;
-  }
-  return current;
-}
-/** True when the URL carries an `of_test_`/`of_live_` key: URLs end up in logs, proxies and browser history. */
-export function keyInUrl(url: string): boolean {
-  const queryStart = url.indexOf('?');
-  const path = queryStart < 0 ? url : url.slice(0, queryStart);
-  return KEY_IN_PATH.test(decoded(path)) || (queryStart >= 0 && KEY_IN_QUERY.test(decoded(url.slice(queryStart + 1))));
 }
 
 /**
@@ -134,7 +132,8 @@ export async function authenticate(request: FastifyRequest, verifySession: Verif
 const notFound = () => new ProblemError('resource_not_found');
 const actorOf = (principal: Principal): Actor => principal.type === 'session' ? { type: 'user', subject: principal.subject } : { type: 'api_key', key: principal.keyId, agent: principal.agent };
 const keySubject = (principal: Extract<Principal, { type: 'api_key' }>): AuthzSubject =>
-  ({ kind: 'key', mode: principal.mode, owner: principal.company ? 'company' : 'account', scopes: principal.scopes, agent: principal.agent });
+  ({ kind: 'key', mode: principal.mode === 'manage' ? 'test' : principal.mode, owner: principal.company ? 'company' : 'account',
+    scopes: principal.mode === 'manage' ? [] : principal.scopes, agent: principal.agent });
 
 /** A company-scoped request, resolved: the company, the scopes the credential may act in, and who acts. */
 export interface CompanyAccess {
@@ -166,7 +165,7 @@ export async function companyAccess(request: FastifyRequest, repository: Reposit
   if (principal.type === 'api_key') {
     id = path ?? principal.company ?? companyHeader(request);
     if (!id) throw new ProblemError('company_required');
-    mode = principal.mode;
+    mode = principal.mode === 'manage' ? undefined : principal.mode;
   } else if (path === undefined) {
     id = companyHeader(request);
     if (!id) throw new ProblemError('company_required');
@@ -203,9 +202,40 @@ export async function companyAccess(request: FastifyRequest, repository: Reposit
 /** Shared administration belongs to the home partition. These helpers mint scopes only after checking
  * a verified mailbox pointer or company membership. The caller cannot supply an account ID.
  */
+export function administrationCompany(request: FastifyRequest) {
+  const principal = request.principal!;
+  if (principal.type === 'api_key' && principal.mode !== 'manage') throw new ProblemError('permission_denied');
+  const company = principal.type === 'api_key' ? principal.company : companyHeader(request);
+  if (!company) throw new ProblemError('company_required');
+  return company;
+}
+
 export function administrationScopes(access: CompanyAccess) {
   const { company } = access;
   return { scope: tenantScope({ account: company.account, company: company.id, mode: company.sandbox_only ? 'test' : 'live' }), account: accountScope(company.account) };
+}
+
+/** Management endpoints all bind to one explicitly chosen company. Only account administrators
+ * can ask to manage the account's own keys, and a management key never crosses this boundary.
+ */
+export async function accessManager(request: FastifyRequest, repository: Repository, permission: ManagementScope,
+  company: string, owner: 'company' | 'account' = 'company') {
+  const access = await companyAccess(request, repository, { company });
+  const principal = access.principal;
+  let grantor: Grantor;
+  if (principal.type === 'api_key') {
+    if (owner !== 'company' || principal.mode !== 'manage' || !principal.management || !principal.presentedDigest
+      || !managementAllows(principal.management, permission)) throw new ProblemError('permission_denied');
+    grantor = principal.management;
+  } else {
+    if (access.subject.kind !== 'person') throw new ProblemError('permission_denied');
+    const { role, account_role } = access.subject;
+    const authority = owner === 'company' && (role === 'owner' || role === 'admin') ? role : account_role;
+    if (!authority) throw new ProblemError('permission_denied');
+    grantor = { role: authority, subject: principal.subject };
+  }
+  return { ...access, ...administrationScopes(access), grantor,
+    ...(principal.type === 'api_key' ? { presentedDigest: principal.presentedDigest } : {}) };
 }
 
 export async function mailboxInvitations(repository: Repository, email: string, id?: string) {
@@ -242,6 +272,7 @@ export interface AccountAccess {
 export async function accountAccess(request: FastifyRequest, repository: Repository, requested?: string, purpose: 'read' | 'create' = 'read'): Promise<AccountAccess> {
   const principal = request.principal!;
   if (principal.type === 'api_key') {
+    if (principal.mode === 'manage') throw new ProblemError('permission_denied');
     if (requested !== undefined && requested !== principal.account) throw notFound();
     return { principal, actor: actorOf(principal), account: principal.account, subject: keySubject(principal) };
   }

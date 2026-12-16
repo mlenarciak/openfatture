@@ -8,7 +8,7 @@ const it = locale === 'it';
 ---
 <div class="of-index">
   <p>OpenAPI {openapi} · {it ? 'Versione' : 'Version'} <code>{version}</code> · <a href={downloadUrl} download="openapi.v1.yaml">{it ? 'Scarica YAML' : 'Download YAML'}</a></p>
-  <IndexFilter id="of-endpoint-search" label={it ? 'Filtra per percorso, titolo o ID' : 'Filter by path, title or ID'}
+  <IndexFilter id="of-endpoint-search" label={it ? 'Filtra per percorso, titolo, ID o permesso' : 'Filter by path, title, ID or scope'}
     placeholder="/v1/invoices" choose={it ? 'Metodo HTTP' : 'HTTP method'}
     options={[{ value: '', label: it ? 'Tutti i metodi' : 'All methods' },
       ...[...new Set(operations.map(value => value.method))].map(verb => ({ value: verb, label: verb }))]}
@@ -16,7 +16,7 @@ const it = locale === 'it';
   {Object.keys(groups).map(tag => <section>
     <h2>{groupName(locale, tag)}</h2>
     <ul>
-      {operations.filter(op => op.group === tag).map(entry => <li data-method={entry.method} data-operation={entry.id}>
+      {operations.filter(op => op.group === tag).map(entry => <li data-method={entry.method} data-operation={entry.id} data-search={entry['x-openfatture-scopes']?.join(' ')}>
         <a href={operationHref(locale, entry)}>
           <span class="of-method" data-method={entry.method}>{entry.method}</span>
           <span><code>{entry.path}</code><span>{entry.title[locale]}</span></span>

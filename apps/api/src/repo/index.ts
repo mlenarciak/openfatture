@@ -16,6 +16,7 @@ import { ACCOUNT_COMPANY_PREFIX, accountCreationGuardKey, accountPartition, crea
 import { keys, readable, type PartitionType } from './keys.js';
 import { ACCOUNT_ID, assertIssued, COMPANY_ID, OBJECT_ID, owns, type AccountScope, type TenantScope } from './scope.js';
 import { readAttempts, transmissionOf, type StoredAttempt } from './transmissions.js';
+import { CredentialReader } from './credentials.js';
 import { TeamReader } from './team.js';
 import { UnitOfWork, type Actor, type Administration, type UnitOfWorkOptions } from './unit-of-work.js';
 
@@ -30,6 +31,8 @@ export * from './outbox.js';
 export * from './scope.js';
 export * from './transmissions.js';
 export * from './team.js';
+export * from './credentials.js';
+export * from './credential-policy.js';
 export * from './ttl.js';
 export * from './unit-of-work.js';
 
@@ -40,11 +43,13 @@ export * from './unit-of-work.js';
 export class Repository {
   readonly #kv: KeyValueStore;
   readonly team: TeamReader;
+  readonly credentials: CredentialReader;
   readonly #options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'>;
   /** Options for every unit of work (clock, IDs); a capability or the sandbox flag is never one of them, only per unit. */
   constructor(kv: KeyValueStore, options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'> = {}) {
     this.#kv = kv;
     this.team = new TeamReader(kv);
+    this.credentials = new CredentialReader(kv);
     const { administer: _ignored, sandbox: _sandbox, ...rest } = options as UnitOfWorkOptions;
     this.#options = rest;
   }
@@ -125,7 +130,7 @@ export class Repository {
     return company.id === companyId ? company : undefined;
   }
 
-  /** The lookup item of an API key by the sha256 of its secret (AP14), before any scope exists; PR-29 writes them. */
+  /** The lookup item of an API key by the sha256 of its secret (AP14), before any scope exists. */
   async apiKeyLookup(secretSha256: string): Promise<ApiKeyLookup | undefined> {
     const item = await this.#kv.get(keys.apiKeyLookup(secretSha256));
     return item && entityOf(apiKeyLookupSchema, item);

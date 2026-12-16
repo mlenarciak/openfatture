@@ -33,7 +33,7 @@ interface Rule {
   /** Account-level actions: the account roles act, company roles do not. */
   readonly accountLevel?: true;
   /** The API keys that may act: a scope among `scopes` (an unrestricted key has every scope); `never`: people only. */
-  readonly keys: 'never' | { readonly scopes: readonly string[]; readonly account?: true; readonly unrestricted?: true; readonly approval?: true };
+  readonly keys: 'never' | { readonly scopes: readonly string[]; readonly account?: true; readonly approval?: true };
   /** Writes what live reads: live credentials only (a live key, or a session in `OpenFatture-Mode: live`). */
   readonly live?: true;
   /** What the unit of work is granted once allowed. */
@@ -76,7 +76,7 @@ export const AUTHZ_RULES = Object.freeze({
   /** Company settings (`PATCH /v1/companies/{id}`). */
   'company.settings.write': { roles: ADMINS, keys: { scopes: ['company:write'] }, administer: 'company' },
   'members.manage': { roles: { owner: true, admin: 'non_privileged_target' }, keys: 'never', administer: 'company' },
-  'api_keys.manage': { roles: ADMINS, keys: { scopes: [], unrestricted: true }, administer: 'company' },
+  'api_keys.manage': { roles: ADMINS, keys: 'never', administer: 'company' },
   'webhooks.manage': { roles: ADMINS, keys: { scopes: ['webhooks:write'] }, administer: 'company' },
   /** An account's companies: account roles, account keys. */
   'companies.read': { roles: {}, accountLevel: true, keys: { scopes: ['companies:read'], account: true } },
@@ -127,7 +127,7 @@ export function authorize(subject: AuthzSubject, action: Action, context: AuthzC
     if (!allowed) return { allowed: false, code: 'permission_denied' };
   } else {
     const keys = rule.keys;
-    if (keys === 'never' || (keys.account && subject.owner !== 'account') || (keys.unrestricted && subject.scopes !== null)) return { allowed: false, code: 'permission_denied' };
+    if (keys === 'never' || (keys.account && subject.owner !== 'account')) return { allowed: false, code: 'permission_denied' };
     if (subject.scopes !== null && !keys.scopes.some(scope => subject.scopes!.includes(scope))) return { allowed: false, code: 'permission_denied' };
     approval = keys.approval === true && subject.agent;
   }

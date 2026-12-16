@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { IT_RULE_PACKS } from '@openfatture/domain';
 import sandboxCatalogue from '@openfatture/providers/catalogue/sandbox.json' with { type: 'json' };
 import { ACCOUNT_ROLES, COMPANY_ROLES, employeeScopes } from '../repo/entities.js';
+import { API_KEY_ID } from '../repo/credential-policy.js';
 import { ACCOUNT_ID, COMPANY_ID } from '../repo/ids.js';
 import { PROBLEM_CONTENT_TYPE, problemSchema } from './errors/problem.js';
 
@@ -122,6 +123,9 @@ export const sandbox = sandboxSchema.parse({ object: 'sandbox', ...catalogue });
 export const meSchema = z.object({
   object: z.literal('me'),
   credential: z.object({
+    id: z.string().regex(API_KEY_ID).optional(), kind: z.enum(['management', 'operational']).optional(), scopes: z.array(z.string()).nullable().optional(),
+    expires_at: z.iso.datetime().nullable().optional(), agent: z.boolean().optional(),
+    grantable_scopes: z.array(z.string()).optional(), grantable_modes: z.array(z.enum(['test', 'live'])).optional(),
     type: z.enum(['session', 'api_key']).describe('How the request authenticated.'),
     livemode: z.boolean().optional().describe('For API keys: true for an `of_live_` key, false for an `of_test_` key. A session has no mode of its own.'),
     account: z.string().regex(ACCOUNT_ID).optional().describe('For API keys: the account the key belongs to.'),

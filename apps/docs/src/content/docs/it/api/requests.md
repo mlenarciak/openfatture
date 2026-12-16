@@ -26,7 +26,7 @@ Accept-Language: it
 - Nel servizio ospitato usa un **access token** della sessione nell’intestazione `Authorization: Bearer …`. Non usare l’ID token. Tieni i token fuori da URL, log, repository e schermate condivise. Gli esempi copiati dall’app contengono un segnaposto al posto della credenziale ma possono contenere dati della fattura.
 
 :::note[Chiavi API]
-Il contratto descrive anche chiavi e ambiti di accesso per le integrazioni. Questa versione non rilascia chiavi API. Le pagine delle operazioni riportano gli ambiti previsti. Per eseguire le prove usa il pilota locale oppure l’app con una sessione autorizzata.
+Per le integrazioni [scegli una chiave con permessi specifici](/docs/it/api/keys/). Le chiavi operative definiscono la modalità. Le chiavi di gestione amministrano solo gli accessi. Le pagine di ogni operazione indicano il permesso minimo e le eventuali condizioni aggiuntive.
 :::
 
 ## Accesso dell’app ospitata
@@ -45,6 +45,7 @@ Con [GET /v1/me/consents](/docs/it/api/operations/retrieve-my-consents/) verific
 | `GET /v1/meta/rules`, `GET /v1/meta/sandbox`, `GET /v1/meta/codes/natura` | Pubbliche. Nessun identificativo richiesto. |
 | [GET /v1/me](/docs/it/api/operations/retrieve-me/), consensi, strumenti FatturaPA e ricerca IVA | Credenziale. Nessuna attività richiesta. |
 | [GET /v1/companies](/docs/it/api/operations/list-companies/) e creazione | Livello account. Con più account indica `account` nella query della lista o nel corpo della creazione. |
+| `/v1/api_keys` e azioni sulle chiavi | Sessione con `OpenFatture-Company` o una chiave di gestione autorizzata. Ometti la modalità. |
 | `/v1/companies/{id}` | Attività nel percorso. Se manca la modalità, si usa quella di origine. Specifica `test` per chiarezza. |
 | `/v1/company`, profilo, clienti, listino, fatture e simulatore | Sessione con `OpenFatture-Company` e `OpenFatture-Mode`. Nessuna selezione implicita. |
 

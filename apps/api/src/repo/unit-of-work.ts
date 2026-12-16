@@ -51,7 +51,8 @@ export function monotonicUlid(now: number): string {
 import { creationZone, OPERATOR_SK } from './creation-keys.js';
 import { InvalidKeyError, keys, LIST_TYPES, undispatched, WORK_SHARDS, writeZone as keyZone, type WriteZone as KeyZone } from './keys.js';
 import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
-import { teamMutation, type TeamCommand } from './team.js';
+import { credentialMutation, type CredentialCommand } from './credentials.js';
+import { teamMutation, type TeamCommand, type AccessMutation } from './team.js';
 import { ttlFor } from './ttl.js';
 
 /**
@@ -478,7 +479,18 @@ export class UnitOfWork {
     if (this.#ops.length || this.#administer !== 'company' || (this.#scope.mode === 'test') !== this.#sandbox) {
       throw new InvalidKeyError('Team changes take their own company unit in the home mode');
     }
-    const { entries, event, audit } = teamMutation(this.#scope, this.#actor, structuredClone(command), this.#clock());
+    return this.#commitAccess(teamMutation(this.#scope, this.#actor, structuredClone(command), this.#clock()));
+  }
+
+  commitCredential(command: CredentialCommand) {
+    if (this.#state !== 'open') throw this.#closed();
+    if (this.#ops.length || this.#administer !== (command.record.company ? 'company' : 'account') || (this.#scope.mode === 'test') !== this.#sandbox) {
+      throw new InvalidKeyError('Key changes take their own administration unit in the home mode');
+    }
+    return this.#commitAccess(credentialMutation(this.#scope, this.#actor, structuredClone(command), this.#clock()));
+  }
+
+  #commitAccess({ entries, event, audit }: AccessMutation) {
     for (const entry of entries) checkOp(entry.op);
     this.#ops.push(...entries);
     return this.commit({ event, audit });

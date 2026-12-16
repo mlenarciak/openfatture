@@ -140,9 +140,9 @@ describe('/v1 API key shape pre-check', () => {
     expectProblem(await v1().inject({ url: '/v1/me', headers: { authorization: `Bearer ${key}` } }), 'api_key_invalid');
   });
   it('accepts a key the resolver knows', async () => {
-    const api = v1({ resolveApiKey: async key => ({ type: 'api_key', mode: key.mode, keyId: 'key_01', account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', scopes: null, agent: false }) });
+    const api = v1({ resolveApiKey: async key => ({ type: 'api_key', mode: key.mode, keyId: 'key_01JF9B6Z3V8Q4W2N7R5T0YXKCB', account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', scopes: null, agent: false }) });
     const response = await api.inject({ url: '/v1/me', headers: { authorization: `Bearer ${generateApiKey('live')}` } });
-    expect(response.json()).toEqual({ object: 'me', credential: { type: 'api_key', livemode: true, account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', company: null }, user: null, locale: 'en', memberships: null });
+    expect(response.json()).toEqual({ object: 'me', credential: { type: 'api_key', livemode: true, account: 'acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA', company: null, id: 'key_01JF9B6Z3V8Q4W2N7R5T0YXKCB', scopes: null, kind: 'operational', agent: false, expires_at: null }, user: null, locale: 'en', memberships: null });
   });
   it('refuses a key in the URL before reading any credential, on every /v1 path', async () => {
     const resolveApiKey = vi.fn(async () => undefined);
