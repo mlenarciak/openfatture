@@ -1,0 +1,27 @@
+---
+import { downloadUrl, groups, groupName, openapi, operations, operationHref, version } from '../api-contract';
+import type { Locale } from '@openfatture/domain/codes';
+import IndexFilter from './IndexFilter.astro';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const it = locale === 'it';
+---
+<div class="of-index">
+  <p>OpenAPI {openapi} · {it ? 'Versione' : 'Version'} <code>{version}</code> · <a href={downloadUrl} download="openapi.v1.yaml">{it ? 'Scarica YAML' : 'Download YAML'}</a></p>
+  <IndexFilter id="of-endpoint-search" label={it ? 'Filtra per percorso, titolo o ID' : 'Filter by path, title or ID'}
+    placeholder="/v1/invoices" choose={it ? 'Metodo HTTP' : 'HTTP method'}
+    options={[{ value: '', label: it ? 'Tutti i metodi' : 'All methods' },
+      ...[...new Set(operations.map(value => value.method))].map(verb => ({ value: verb, label: verb }))]}
+    total={operations.length} noun={it ? 'operazioni' : 'operations'} />
+  {Object.keys(groups).map(tag => <section>
+    <h2>{groupName(locale, tag)}</h2>
+    <ul>
+      {operations.filter(op => op.group === tag).map(entry => <li data-method={entry.method} data-operation={entry.id}>
+        <a href={operationHref(locale, entry)}>
+          <span class="of-method" data-method={entry.method}>{entry.method}</span>
+          <span><code>{entry.path}</code><span>{entry.title[locale]}</span></span>
+        </a>
+      </li>)}
+    </ul>
+  </section>)}
+</div>

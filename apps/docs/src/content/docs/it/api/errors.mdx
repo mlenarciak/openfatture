@@ -1,0 +1,60 @@
+---
+title: Errori e nuovi tentativi
+description: Interpreta i problemi HTTP, evita duplicati e trova il significato di ogni codice restituito dall’API.
+sidebar:
+  order: 6
+---
+import ProblemIndex from '../../../../components/ProblemIndex.astro';
+
+## Leggi la risposta
+
+Controlla lo stato HTTP e `Content-Type` prima di interpretare il corpo. Un errore di `/v1` usa di norma `application/problem+json`. Per esempio, una sessione che chiama `GET /v1/customers` con la modalità ma senza attività può ricevere questa risposta.
+
+```json
+{
+  "type": "https://openfatture.com/docs/errors/company_required",
+  "title": "Azienda obbligatoria",
+  "status": 400,
+  "code": "company_required",
+  "detail": "Invia l’intestazione OpenFatture-Company con l’ID (cmp_…) dell’azienda a cui si riferisce la richiesta. Non esiste un’azienda predefinita.",
+  "instance": "/v1/customers",
+  "request_id": "req_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+  "retryable": false
+}
+```
+
+Decidi il comportamento usando `code` e `status`. Mostra `detail` nella lingua dell’utente. Il gateway può rispondere in inglese. `type` apre una scheda con entrambe le lingue. Se il codice non è noto, mostra un messaggio generico e conserva `request_id`. Per l’assistenza bastano metodo, rotta senza dati personali, ora, stato, codice e ID richiesta. Evita token, IBAN, XML, URL firmati e corpi completi.
+
+### Errori per campo ed esiti simulati
+
+- In `422 validation_failed` leggi `errors[]`. Il membro `pointer` indica il campo nel JSON, per esempio `/lines/0/unit_price`. Il codice della voce, come `total_mismatch`, è distinto da quello della risposta.
+- Una validazione può rispondere `200` con `valid: false`. Correggi le voci di `errors` prima di finalizzare. Controlla anche `warnings`, incluse le ipotesi fiscali da confermare.
+- Un invio può rispondere `200` e ricevere uno scarto in seguito. Cerca il codice SdI a cinque cifre in `sdi.errors`, poi leggi i [tentativi](/docs/it/api/operations/list-invoice-transmissions/). Uno scarto è un esito del documento e richiede una decisione sulla fattura.
+
+Consulta la [guida ai codici di scarto SdI](/docs/it/reference/scarti/) per i dati da verificare. Puoi [simulare lo stesso esito](/docs/it/api/sandbox/) con una fattura fittizia.
+
+## Evita di creare due volte
+
+| Operazione | Protezione da usare |
+| --- | --- |
+| `POST /v1/companies` | Conserva una `Idempotency-Key` da 1 a 255 caratteri, per esempio un UUID, insieme al corpo. Stessa chiave e stesso corpo entro 72 ore restituiscono l’attività con `201` e `Idempotent-Replayed: true`. Un corpo diverso dà `422 idempotency_key_reused`. |
+| Creazione di cliente o fattura | Usa un `client_reference_id` stabile nel corpo. Con `409 duplicate_client_reference` o risposta persa, cerca quel riferimento nella stessa attività, modalità e raccolta. Confronta i dati prima di riutilizzare l’ID. |
+| Creazione di prodotto | Non dispone di queste due garanzie di creazione. Verifica le voci già salvate prima di ripetere una richiesta incerta. |
+| Modifica del profilo o della fattura | Invia l’ultimo `ETag` tra virgolette in `If-Match`. Con `412 precondition_failed` rileggi, confronta e riapplica la modifica con la nuova versione. |
+| Finalizzazione, riapertura, annullamento, invio | Conserva versione, ID e totale confermato. Se perdi la risposta, rileggi il documento e i tentativi prima di decidere se serve un’altra azione. |
+
+Non presumere che `Idempotency-Key` protegga ogni POST. Controlla i parametri della singola [operazione](/docs/it/api/reference/). Quando una lista non mostra subito il dato atteso, attendi il breve ritardo dell’indice. Evita di cambiare il riferimento esterno per superare un conflitto.
+
+## Quando riprovare
+
+1. Per `400`, `401`, `403` o `404` verifica nell’ordine richiesta, credenziale, permessi, attività e modalità. Per `409` controlla lo stato attuale. Se trovi `transmission_awaiting_operator` interrompi i tentativi e conserva l’ID richiesta.
+2. Con `429` o servizio occupato rispetta `Retry-After` in secondi. Se manca, distanzia i tentativi con attese crescenti, una piccola variazione casuale e un limite massimo. `retryable: true` indica che riprovare può servire. Non garantisce che una scrittura precedente non sia avvenuta.
+3. Per un timeout di rete o un errore `5xx` verifica prima l’effetto dell’operazione. Puoi ritentare una lettura ordinaria. Per una scrittura applica le protezioni della tabella. Interrompi al termine del tempo disponibile e conserva gli identificativi per riprendere.
+
+I controlli XML e la validazione della fattura ammettono fino a 30 richieste al minuto per credenziale e rotta sulla singola istanza. La ricerca VIES ha un limite separato di 10 chiamate al minuto per credenziale sull’istanza. Possono applicarsi altri limiti condivisi. Esegui i controlli pesanti su richiesta e interrompi le interrogazioni quando l’esito è definitivo.
+
+## Catalogo dei problemi HTTP
+
+Apri un codice per leggere il dettaglio nelle due lingue. La lista proviene dallo stesso catalogo del server.
+
+<ProblemIndex locale="it" />

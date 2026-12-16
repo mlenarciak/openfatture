@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Toaster } from '@/components/ui/sonner';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { DocumentModal, InvoiceModal } from '@/features/documents/document-modals';
 import { WorkspaceContext } from './workspace';
@@ -42,16 +43,41 @@ function Sidebar({ companies, company, onSelect }: { companies: Company[]; compa
 }
 
 function DemoBanner() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [confirm, setConfirm] = useState(false);
   const cache = useQueryClient();
   const [pending, setPending] = useState(false);
   async function reset() {
     setPending(true);
     try { await (await import('@/demo')).resetDemoWorkspace(); await cache.invalidateQueries(); notifyToast.success(t('shell.demoBanner.resetDone')); }
     catch { notifyToast.error(t('shell.demoBanner.resetFailed')); }
-    finally { setPending(false); }
+    finally { setPending(false); setConfirm(false); }
   }
-  return <Alert className="demo-banner"><FileText /><AlertTitle>{t('shell.demoBanner.title')}</AlertTitle><AlertDescription>{t('shell.demoBanner.description')}</AlertDescription><div className="demo-banner-actions"><Button variant="outline" size="sm" onClick={() => void reset()} disabled={pending}>{pending && <LoaderCircle className="spin" data-icon="inline-start" />}{t('shell.demoBanner.reset')}</Button><Button variant="ghost" size="sm" onClick={exitDemo}>{t('shell.demoBanner.exit')}<ArrowRight data-icon="inline-end" /></Button></div></Alert>;
+  return <Alert className="demo-banner" role="note">
+    <FileText aria-hidden="true" />
+    <AlertTitle>{t('shell.demoBanner.title')}</AlertTitle>
+    <AlertDescription>
+      <p>{t('shell.demoBanner.description')} <a href={`/docs/${locale}/guides/forfettario/`}>{t('public.workflow.guide')}</a></p>
+    </AlertDescription>
+    <div className="demo-banner-actions">
+      <Dialog open={confirm} onOpenChange={value => { if (!pending) setConfirm(value); }}>
+        <DialogTrigger asChild><Button variant="outline" size="sm">{t('shell.demoBanner.reset')}</Button></DialogTrigger>
+        <DialogContent showCloseButton={!pending}>
+          <DialogHeader>
+            <DialogTitle>{t('shell.demoBanner.resetTitle')}</DialogTitle>
+            <DialogDescription>{t('shell.demoBanner.resetDetail')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirm(false)} disabled={pending}>{t('common.cancel')}</Button>
+            <Button variant="destructive" onClick={() => void reset()} disabled={pending}>
+              {pending && <LoaderCircle className="spin" aria-hidden="true" data-icon="inline-start" />}{t('shell.demoBanner.reset')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Button variant="ghost" size="sm" onClick={exitDemo}>{t('shell.demoBanner.exit')}<ArrowRight data-icon="inline-end" /></Button>
+    </div>
+  </Alert>;
 }
 
 export function AppShell() {

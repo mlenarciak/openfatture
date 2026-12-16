@@ -4,6 +4,7 @@
  * for the name; a pasted 16-character codice fiscale switches to a private customer.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useBlocker } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, LoaderCircle, PencilLine, Plus, Search, UserRound } from 'lucide-react';
 import { validateCodiceFiscale, validatePartitaIva } from '@openfatture/domain/identifiers';
@@ -13,6 +14,9 @@ import { Button } from '@/components/ui/button';
 import { ChoiceField, TextField, useFocusFirstError, Why } from '@/components/form-fields';
 import { ApiSnippet } from './api-snippet';
 import { keys, type Customer, type CustomerRequest } from './model';
+import { markUnsaved } from '@/api';
+import { italianVat } from '../onboarding/draft';
+import { Pager, usePages } from './pagination';
 import { Failure, PageTitle, Pending } from './routes';
 
 const TYPES = ['it_business', 'it_individual', 'it_entity', 'foreign_business', 'foreign_individual'] as const;
@@ -38,12 +42,12 @@ function fieldsOf(form: Form): { field: Field; optional?: boolean }[] {
 }
 
 /** What the browser can tell before the API does: required fields, identifier checksums, formats (the API decides). */
-function localErrors(form: Form): Partial<Record<Field | 'type' | 'delivery', MessageKey>> {
+export function localErrors(form: Form): Partial<Record<Field | 'type' | 'delivery', MessageKey>> {
   const errors: Partial<Record<Field | 'type' | 'delivery', MessageKey>> = {};
   if (!form.type) return { type: 'customers.errors.type' };
   for (const { field, optional } of fieldsOf(form)) if (!optional && !form[field].trim()) errors[field] = 'onboarding.f.errors.required';
   const value = (field: Field) => form[field].replace(/\s+/g, '').toUpperCase();
-  if (form.type === 'it_business' && value('vat_number') && !validatePartitaIva(value('vat_number')).valid) errors.vat_number = 'customers.errors.vatNumber';
+  if (form.type === 'it_business' && value('vat_number') && !validatePartitaIva(italianVat(form.vat_number)).valid) errors.vat_number = 'customers.errors.vatNumber';
   const cf = value('tax_code');
   if (cf && italian(form.type)) {
     const check = validateCodiceFiscale(cf);
@@ -53,7 +57,7 @@ function localErrors(form: Form): Partial<Record<Field | 'type' | 'delivery', Me
   if (italian(form.type) && form.province.trim() && !/^[A-Za-z]{2}$/.test(form.province.trim())) errors.province = 'customers.errors.province';
   if (!italian(form.type) && form.country.trim() && (!/^[A-Za-z]{2}$/.test(form.country.trim()) || value('country') === 'IT')) errors.country = 'customers.errors.country';
   if ((form.type === 'it_business' || form.type === 'it_entity') && !form.delivery) errors.delivery = 'customers.errors.delivery';
-  if (form.delivery === 'recipient_code' && value('recipient_code') && !/^[A-Z0-9]{7}$/.test(value('recipient_code'))) errors.recipient_code = 'customers.errors.recipientCode';
+  if ((form.type === 'it_business' || form.type === 'it_entity') && form.delivery === 'recipient_code' && value('recipient_code') && !/^[A-Z0-9]{7}$/.test(value('recipient_code'))) errors.recipient_code = 'customers.errors.recipientCode';
   return errors;
 }
 
@@ -70,7 +74,7 @@ export function requestOf(form: Form, patch = false): CustomerRequest {
     ? { street: text('street'), street_number: text('street_number'), postal_code: text('postal_code'), city: text('city'), province: code('province') }
     : { street: text('street'), street_number: text('street_number'), postal_code: text('postal_code'), city: text('city'), country: code('country') };
   const names = person(type) ? { first_name: text('first_name'), last_name: text('last_name') } : { name: text('name') };
-  const ids = type === 'it_business' ? { vat_number: code('vat_number'), tax_code: code('tax_code') } : italian(type) ? { tax_code: code('tax_code') } : { country: code('country'), tax_id: code('tax_id') };
+  const ids = type === 'it_business' ? { vat_number: italianVat(form.vat_number) || unset, tax_code: code('tax_code') } : italian(type) ? { tax_code: code('tax_code') } : { country: code('country'), tax_id: code('tax_id') };
   const channel = (name: Delivery, value: unknown) => (form.delivery === name ? value : unset);
   const delivery = type === 'it_business' || type === 'it_entity' ? { delivery: { recipient_code: channel('recipient_code', code('recipient_code')), pec: channel('pec', text('pec')), none: channel('none', true) } } : {};
   return JSON.parse(JSON.stringify({ type, ...names, ...ids, address, ...delivery, email: text('email') })) as CustomerRequest;
@@ -143,30 +147,44 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
   const changed = JSON.stringify(form) !== initial;
   useEffect(() => { onDirty?.(changed); }, [changed, onDirty]);
   useEffect(() => () => onDirty?.(false), [onDirty]);
+  const lookupVersion = useRef(0);
+  const automaticName = useRef<string>(undefined);
   const [vies, setVies] = useState<{ busy?: boolean; text?: string }>({});
   const { form: ref, focusFirstError } = useFocusFirstError();
   const id = useId();
   const local = localErrors(form);
   const shown = (field: Field | 'type' | 'delivery') => server[field as Field] ?? (submitted && local[field] ? t(local[field]!) : undefined);
   const set = (field: Field | 'type' | 'delivery', value: string) => {
-    setForm(current => ({ ...current, [field]: value }));
+    const resetLookup = field === 'vat_number' || field === 'type';
+    if (resetLookup) { lookupVersion.current++; setVies({}); }
+    const clearName = resetLookup && automaticName.current === form.name;
+    if (resetLookup || field === 'name') automaticName.current = undefined;
+    setForm(current => ({ ...current, ...(clearName ? { name: '' } : {}), [field]: value }));
     setServer(current => { const next = { ...current }; delete next[field as Field]; return next; });
   };
   async function lookup(number = form.vat_number) {
+    const version = ++lookupVersion.current;
     setVies({ busy: true });
     try {
-      const answer = await unwrap(v1().POST('/v1/lookups/vat', { body: { vat_number: number } }));
-      if (answer.result === 'valid' && answer.name) setForm(current => (current.name.trim() ? current : { ...current, name: answer.name! }));
+      const answer = await unwrap(v1().POST('/v1/lookups/vat', { body: { vat_number: italianVat(number) } }));
+      if (version !== lookupVersion.current) return;
+      if (answer.result === 'valid' && answer.name && !form.name.trim()) {
+        automaticName.current = answer.name;
+        setForm(current => (current.name.trim() ? current : { ...current, name: answer.name! }));
+      }
       setVies({ text: answer.result === 'valid' ? t('customers.vies.valid', { name: answer.name ?? t('customers.vies.noName') }) + (answer.address ? ` · ${answer.address.replace(/\n/g, ', ')}` : '') : answer.message ?? t('customers.vies.unavailable') });
-    } catch (error) { setVies({ text: errorMessage(error, i18n) }); }
+    } catch (error) { if (version === lookupVersion.current) setVies({ text: errorMessage(error, i18n) }); }
   }
   // A pasted partita IVA: VIES is asked once, when the form opens with it.
-  useEffect(() => { if (prefill?.vat_number && validatePartitaIva(prefill.vat_number).valid) void lookup(prefill.vat_number); }, []);
+  useEffect(() => { if (lookupVersion.current === 0 && prefill?.vat_number && validatePartitaIva(prefill.vat_number).valid) void lookup(prefill.vat_number); }, []);
   async function save(event: FormEvent) {
     event.preventDefault();
     event.stopPropagation();
+    if (busy) return;
     setSubmitted(true); setFailure(''); setOthers([]);
     if (Object.keys(local).length) { focusFirstError(); return; }
+    lookupVersion.current++;
+    setVies(current => ({ ...current, busy: false }));
     setBusy(true);
     try {
       const saved = customer
@@ -198,7 +216,7 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
   };
   const visible = fieldsOf(form);
   const Heading = inline ? 'h3' : 'h2';
-  return <form ref={ref} noValidate className="customer-form" aria-labelledby={`${id}-title`} onSubmit={event => void save(event)}>
+  return <form ref={ref} noValidate className="customer-form" inert={busy || undefined} aria-busy={busy} aria-labelledby={`${id}-title`} onSubmit={event => void save(event)}>
     <Heading id={`${id}-title`} ref={heading} tabIndex={-1}>{customer ? t('customers.form.editTitle', { name: customerName(customer) }) : t('customers.form.newTitle')}</Heading>
     {submitted && (Object.keys(local).length > 0 || failure) && <div className="form-summary" role="alert"><p>{failure || t('onboarding.f.errors.summary')}</p>{others.length > 0 && <ul>{others.map((item, index) => <li key={index}>{item}</li>)}</ul>}</div>}
     {!customer && <ChoiceField name="customer_type" legend={t('customers.form.typeLegend')} value={form.type} options={types} onChange={value => set('type', value)} error={shown('type')} />}
@@ -207,7 +225,7 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
         {visible.filter(item => !['street', 'street_number', 'postal_code', 'city', 'province', 'recipient_code', 'pec', 'email'].includes(item.field)).map(item => input(item.field, item.optional))}
       </div>
       {form.type === 'it_business' && <div className="vies">
-        <Button type="button" variant="outline" size="sm" disabled={vies.busy || !validatePartitaIva(form.vat_number.replace(/\s+/g, '')).valid} onClick={() => void lookup()}>{vies.busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Search data-icon="inline-start" aria-hidden="true" />}{t('customers.vies.button')}</Button>
+        <Button type="button" variant="outline" size="sm" disabled={vies.busy || !validatePartitaIva(italianVat(form.vat_number)).valid} onClick={() => void lookup()}>{vies.busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Search data-icon="inline-start" aria-hidden="true" />}{t('customers.vies.button')}</Button>
         <p className="field-hint" role="status">{vies.text}</p>
       </div>}
       <fieldset className="address-fields">
@@ -242,33 +260,51 @@ function CustomerLine({ customer }: { customer: Customer }) {
   return <span className="customer-line">{[type, id, channel].filter(Boolean).join(' · ')}</span>;
 }
 
-function useCustomers(company: string, q: string) {
-  const [query, setQuery] = useState(q);
-  useEffect(() => { const timer = setTimeout(() => setQuery(q), 250); return () => clearTimeout(timer); }, [q]);
-  return useQuery({ queryKey: [...keys.customers(company), query], queryFn: () => unwrap(v1().GET('/v1/customers', { params: { query: { limit: 50, ...(query.trim() ? { q: query.trim() } : {}) } } })), placeholderData: previous => previous });
+function useCustomers(company: string, q: string, limit: number, enabled: boolean) {
+  const name = q.trim();
+  const [query, setQuery] = useState(name);
+  useEffect(() => { const timer = setTimeout(() => setQuery(name), 250); return () => clearTimeout(timer); }, [name]);
+  const pages = usePages(name);
+  const waiting = name !== query;
+  const params = { limit, cursor: pages.cursor, q: query || undefined };
+  const list = useQuery({
+    queryKey: [...keys.customers(company), params], enabled: enabled && !waiting,
+    queryFn: () => unwrap(v1().GET('/v1/customers', { params: { query: params } })),
+  });
+  return { list, pages, waiting };
 }
 
-export function CustomersPage({ company }: { company: string }) {
+export function CustomersPage({ company, writable }: { company: string; writable: boolean }) {
   const { t } = useI18n();
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Customer | 'new'>();
   const [saved, setSaved] = useState('');
-  const list = useCustomers(company, q);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => { markUnsaved(dirty); return () => markUnsaved(false); }, [dirty]);
+  useBlocker({ shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname && dirty && !window.confirm(t('invoices.editor.leave')), enableBeforeUnload: () => dirty });
+  const { list, pages, waiting } = useCustomers(company, q, 25, !editing);
   const title = t('customers.title');
   // The form closed: the focus goes back to "Nuovo cliente", where the next action starts.
   const create = useRef<HTMLButtonElement>(null);
   const closed = useRef(false);
   useEffect(() => { if (!editing && closed.current) create.current?.focus(); closed.current = editing !== undefined; }, [editing]);
   return <div className="invoice-page">
-    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>{!editing && <Button ref={create} onClick={() => { setEditing('new'); setSaved(''); }}><Plus data-icon="inline-start" aria-hidden="true" />{t('customers.new')}</Button>}</div>
+    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>{writable && !editing && <Button ref={create} onClick={() => { setEditing('new'); setSaved(''); }}><Plus data-icon="inline-start" aria-hidden="true" />{t('customers.new')}</Button>}</div>
     <p className="onboarding-lead">{t('customers.lead')}</p>
     <p role="status" className="form-status-text">{saved}</p>
-    {editing && <CustomerForm key={editing === 'new' ? 'new' : editing.id} company={company} customer={editing === 'new' ? undefined : editing} onCancel={() => setEditing(undefined)} onSaved={(customer, notes) => { setEditing(undefined); setSaved([t('customers.saved', { name: customerName(customer) }), ...notes].join(' ')); }} />}
-    <TextField label={t('customers.search')} type="search" value={q} onChange={event => setQ(event.target.value)} autoComplete="off" />
-    {list.isPending ? <Pending /> : list.error ? <Failure error={list.error} retry={() => void list.refetch()} />
-      : list.data.data.length ? <><ul className="customer-list">{list.data.data.map(customer => <li key={customer.id}><UserRound size={18} aria-hidden="true" /><div><strong>{customerName(customer)}</strong><CustomerLine customer={customer} /></div>
-        <Button variant="outline" size="sm" onClick={() => { setEditing(customer); setSaved(''); }}>{t('customers.edit')}<span className="sr-only"> {customerName(customer)}</span></Button></li>)}</ul>{list.data.has_more && <p className="field-hint">{t('customers.more')}</p>}</>
-        : <p className="field-hint">{q.trim() ? t('customers.none', { q: q.trim() }) : t('customers.empty')}</p>}
+    {editing && <CustomerForm onDirty={setDirty} key={editing === 'new' ? 'new' : editing.id} company={company} customer={editing === 'new' ? undefined : editing} onCancel={() => setEditing(undefined)} onSaved={(customer, notes) => { setEditing(undefined); setQ(''); pages.reset(); setSaved([t('customers.saved', { name: customerName(customer) }), ...notes].join(' ')); }} />}
+    {!editing && <>
+      <TextField label={t('customers.search')} type="search" value={q} onChange={event => setQ(event.target.value)} autoComplete="off" />
+      <div ref={pages.top} tabIndex={-1} aria-busy={waiting || list.isFetching} className="list-results">
+        {waiting || list.isPending ? <Pending /> : list.error ? <Failure error={list.error} retry={() => void list.refetch()} />
+          : list.data.data.length ? <ul className="customer-list">{list.data.data.map(customer =>
+            <li key={customer.id}><UserRound size={18} aria-hidden="true" /><div><strong>{customerName(customer)}</strong><CustomerLine customer={customer} /></div>
+              {writable && (TYPES as readonly string[]).includes(customer.type) && <Button variant="outline" size="sm" onClick={() => { setEditing(customer); setSaved(''); }}>{t('customers.edit')}<span className="sr-only"> {customerName(customer)}</span></Button>}
+            </li>)}</ul>
+            : <p className="field-hint" role="status">{q.trim() ? t('customers.none', { q: q.trim() }) : t('customers.empty')}</p>}
+        {!waiting && <Pager pages={pages} next={list.data?.next_cursor} />}
+      </div>
+    </>}
   </div>;
 }
 
@@ -282,7 +318,8 @@ export function CustomerPicker({ company, chosen, onChoose, error, onDirty }: { 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
-  const list = useCustomers(company, prefillOf(q).name ?? '');
+  const pasted = prefillOf(q).type;
+  const { list, pages, waiting } = useCustomers(company, pasted ? '' : q, 8, !chosen && !creating && !pasted);
   const saved = useQuery({ queryKey: keys.customer(company, chosen?.id ?? ''), queryFn: () => unwrap(v1().GET('/v1/customers/{id}', { params: { path: { id: chosen!.id! } } })), enabled: editing && chosen?.id !== undefined });
   // The view changes (chosen, searching, creating, editing): the focus moves to the control that continues from it.
   const root = useRef<HTMLDivElement>(null);
@@ -309,16 +346,17 @@ export function CustomerPicker({ company, chosen, onChoose, error, onDirty }: { 
     {notes.length > 0 && <p className="field-hint">{notes.join(' ')}</p>}
   </div></div>;
   if (creating) return <div ref={root} data-invalid={error ? true : undefined}>{pending(t('invoices.editor.customer.saveFirst'))}<CustomerForm inline company={company} prefill={prefillOf(q)} onCancel={() => setCreating(false)} onSaved={done} describedBy={describedBy} onDirty={onDirty} /></div>;
-  const results = list.data?.data ?? [];
-  const shown = results.slice(0, 8);
-  const pasted = prefillOf(q).type;
+  const shown = waiting ? [] : list.data?.data ?? [];
   return <div className="customer-picker" ref={root}>
     <TextField name="customer" type="search" label={t('invoices.editor.customer.label')} hint={t('invoices.editor.customer.hint')} value={q} onChange={event => setQ(event.target.value)} error={error} autoComplete="off" />
-    <p role="status" className="field-hint">{list.isFetching ? t('invoices.editor.customer.searching') : pasted ? t(pasted === 'it_business' ? 'invoices.editor.customer.pastedVat' : pasted === 'it_entity' ? 'invoices.editor.customer.pastedEntity' : 'invoices.editor.customer.pastedTaxCode') : t(results.length > shown.length ? 'invoices.editor.customer.foundMore' : 'invoices.editor.customer.found', { count: shown.length })}</p>
-    {list.error && <Failure error={list.error} retry={() => void list.refetch()} />}
+    <p role="status" className="field-hint">{!pasted && (waiting || list.isFetching) ? t('invoices.editor.customer.searching') : pasted ? t(pasted === 'it_business' ? 'invoices.editor.customer.pastedVat' : pasted === 'it_entity' ? 'invoices.editor.customer.pastedEntity' : 'invoices.editor.customer.pastedTaxCode') : t('invoices.editor.customer.found', { count: shown.length })}</p>
+    <div ref={pages.top} tabIndex={-1} className="list-results">
+    {!pasted && list.error && <Failure error={list.error} retry={() => void list.refetch()} />}
     {!pasted && shown.length > 0 && <ul className="customer-results" aria-label={t('invoices.editor.customer.results')}>{shown.map(customer => <li key={customer.id}>
       <Button type="button" variant="ghost" onClick={() => onChoose(customer)}><span><strong>{customerName(customer)}</strong><CustomerLine customer={customer} /></span><span className="sr-only">{t('invoices.editor.customer.choose')}</span></Button>
     </li>)}</ul>}
+    {!pasted && !waiting && <Pager pages={pages} next={list.data?.next_cursor} />}
+    </div>
     <p><Button type="button" variant="outline" onClick={() => setCreating(true)}><Plus data-icon="inline-start" aria-hidden="true" />{q.trim() ? t('invoices.editor.customer.createFrom', { text: q.trim() }) : t('customers.new')}</Button></p>
   </div>;
 }

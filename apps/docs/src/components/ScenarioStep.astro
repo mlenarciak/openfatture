@@ -1,0 +1,10 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import script from '../examples/forfettario.sh?raw';
+
+interface Props { step: string }
+const chunk = script.split(/^# --- /m).find(text => text.startsWith(Astro.props.step + '\n'));
+if (!chunk) throw new Error('Missing curl step ' + Astro.props.step);
+const code = chunk.slice(chunk.indexOf('\n') + 1).trimEnd();
+---
+<Code code={code} lang="bash" />

@@ -35,7 +35,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(document.paths).sort()).toEqual([
       '/v1/companies', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live', '/v1/customers', '/v1/customers/{id}',
       '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
-      '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/products', '/v1/products/{id}',
+      '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox', '/v1/products', '/v1/products/{id}',
       '/v1/session', '/v1/session/logout', '/v1/session/refresh', '/v1/test_helpers/invoices/{id}/sdi_notifications',
     ]);
     // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
@@ -72,6 +72,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(document.components.securitySchemes).sort()).toEqual(['api_key', 'api_key_basic', 'session', 'session_cookie']);
     expect(document.components.securitySchemes.session_cookie).toMatchObject({ type: 'apiKey', in: 'cookie', name: '__Host-of_rt' });
     expect(document.paths['/v1/meta/rules'].get.security).toEqual([]);
+    expect(document.paths['/v1/meta/sandbox'].get.security).toEqual([]);
     expect(document.paths['/v1/session'].post.security).toEqual([]);
     expect(document.paths['/v1/session/refresh'].post.security).toEqual([{ session_cookie: [] }]);
     expect(document.paths['/v1/session/logout'].post.security).toEqual([{ session_cookie: [] }, {}]);
@@ -88,7 +89,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
       'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
-      'ProductPatchRequest', 'RulePack', 'RulePackList', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'Transmission', 'TransmissionList', 'VatLookup', 'VatLookupRequest',
+      'ProductPatchRequest', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'Transmission', 'TransmissionList', 'VatLookup', 'VatLookupRequest',
     ]);
     // Invoice writes: If-Match in, ETag out (PR-31).
     expect(document.paths['/v1/invoices/{id}'].patch.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });

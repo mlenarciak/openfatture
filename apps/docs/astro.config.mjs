@@ -29,6 +29,16 @@ export default defineConfig({
     server: { strictPort: true },
   },
   integrations: [
+    // Problem type URLs belong to the HTTP contract. They are bilingual, without the locale
+    // prefix Starlight requires for content pages. Register this namespace independently.
+    {
+      name: 'openfatture-problem-types',
+      hooks: {
+        'astro:config:setup'({ injectRoute }) {
+          injectRoute({ pattern: '/errors/[code]', entrypoint: new URL('./src/layouts/Problem.astro', import.meta.url), prerender: true });
+        },
+      },
+    },
     starlight({
       title: 'OpenFatture',
       description: 'Fatturazione elettronica italiana open source e API-first / Open-source, API-first Italian e-invoicing',
@@ -49,6 +59,7 @@ export default defineConfig({
       ...(REPOSITORY_PUBLIC ? { editLink: { baseUrl: `${REPOSITORY_URL}/edit/main/apps/docs/` } } : {}),
       sidebar: [
         { label: 'Guide', translations: { en: 'Guides' }, items: [{ autogenerate: { directory: 'guides' } }] },
+        { label: 'API', items: [{ autogenerate: { directory: 'api' } }] },
         {
           label: 'Riferimento',
           translations: { en: 'Reference' },

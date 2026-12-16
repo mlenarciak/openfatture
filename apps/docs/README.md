@@ -4,6 +4,8 @@
 
 The OpenFatture documentation site: [Astro Starlight](https://starlight.astro.build/), in Italian and English, served at `https://openfatture.com/docs/` (plan §6, [ADR-0010](../../docs/adr/0010-docs-path-and-regional-rest-api.md)). Every PR that changes something users see writes its IT and EN pages here.
 
+Start at the [RF19 guide](src/content/docs/en/guides/forfettario.md) or [API quickstart](src/content/docs/en/api/quickstart.mdx). Run `npm run dev:pilot` from the repository root to use the disposable API and the corresponding web app alongside this site.
+
 ## Run and check
 
 ```sh
@@ -34,6 +36,13 @@ The root `npm run build` and `npm run check` build the docs too. `docs-serve` us
 - Starlight lacks some Italian interface strings, such as those of the search dialog. They are in `src/content/i18n/it.json`.
 
 ## Generated pages
+
+- [Rejections](src/content/docs/en/reference/scarti.mdx) and the [simulator walkthrough](src/content/docs/en/api/sandbox.mdx) use the provider catalogue. `src/sdi-rejections.ts` joins it with the XML rules to show which checks are available locally. Keep `/docs/errors/{code}` outside language-specific routing. The Astro integration registers these bilingual pages from `src/layouts/Problem.astro`.
+- The [guide test](../api/test/docs-examples.test.ts) runs both translations against the in-process API and simulator. The downloadable [JavaScript helpers](public/examples/http.mjs) must match the guides. Run `npm run test -w @openfatture/api -- test/docs-examples.test.ts` after editing the examples.
+- `src/api-contract.ts` reads the committed [OpenAPI document](../../openapi/openapi.v1.yaml) at build time. Add a localized title and a practical note in `src/api-tips.ts` with every new operation. The method filter progressively enhances ordinary links. The detail pages render nested fields, variants, constraints, examples, statuses and headers. Descriptions from the contract keep their original language.
+- `src/problems.ts` imports the API’s public problem catalogue at build time. Keep both language variants in the catalogue. The extensionless `/docs/errors/{code}` paths match the exact problem type URLs, with no redirect or locale selection.
+- `/docs/openapi.v1.yaml` and `/docs/examples/forfettario.{mjs,sh}` are tested byte for byte. The curl blocks in `api/quickstart.mdx` come from `src/examples/forfettario.sh` via `ScenarioStep.astro`. Keep the step markers intact. The browser pilot tests execute both examples with loopback-only test data.
+- After contract changes run `npm run openapi:gen`, `npm run openapi:web`, rebuild the docs and check `npm run docs:site`. Rebuild before Playwright when a previous `dist` exists. The app tests require Bash, curl 7.76+ and jq.
 
 - **Code lists:** `src/pages/[locale]/reference/codes/[list].astro` renders one page per list of `packages/domain` (`codeLists`), in both locales, with the labels, the official XSD text, status, notes and sources. The status comes from the same fields as `isCodeIssuable`: a code is "In use" only when nothing gates it, otherwise the status states the conditions, such as "Accepted by SdI from 11 January 2027" for RF21. Lists whose labels are not verified (`label_confidence` S or U) show a caution. The sidebar lists every code table (`astro.config.mjs`).
 - **404:** `src/pages/404.astro` is a plain bilingual page with no script. The distribution serves it for every missing key.

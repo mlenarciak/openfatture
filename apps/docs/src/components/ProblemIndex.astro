@@ -1,0 +1,21 @@
+---
+import type { Locale } from '@openfatture/domain/codes';
+import { problems } from '../problems';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const it = locale === 'it';
+---
+<dl class="of-problems">
+  {problems.map(problem => <div data-problem={problem.code} id={'problem-' + problem.code}>
+    <dt><span>HTTP {problem.status}</span> <a href={problem.path}><code>{problem.code}</code></a></dt>
+    <dd>{problem.title[locale]}{problem.retryable && <strong> · {it ? 'Riprovabile' : 'Retryable'}</strong>}</dd>
+  </div>)}
+</dl>
+<style>
+  .of-problems > div { margin-block: 0; padding-block: .875rem; border-bottom: 1px solid var(--sl-color-hairline); }
+  .of-problems > div:target { background: var(--sl-color-accent-low); }
+  .of-problems dt span { font-family: var(--sl-font-mono); font-size: .875rem; }
+  .of-problems code { padding: 0; background: none; color: var(--sl-color-text-accent); font-weight: 650; }
+  .of-problems dd { margin: .25rem 0 0; font-size: .9375rem; }
+</style>

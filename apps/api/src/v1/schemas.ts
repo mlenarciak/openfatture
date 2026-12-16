@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { IT_RULE_PACKS } from '@openfatture/domain';
+import sandboxCatalogue from '@openfatture/providers/catalogue/sandbox.json' with { type: 'json' };
 import { ACCOUNT_ROLES, COMPANY_ROLES } from '../repo/entities.js';
 import { ACCOUNT_ID, COMPANY_ID } from '../repo/ids.js';
 import { PROBLEM_CONTENT_TYPE, problemSchema } from './errors/problem.js';
@@ -40,9 +42,23 @@ export const codeListSchema = z.object({
 
 export const rulePackSchema = z.object({
   object: z.literal('rule_pack'),
-  id: z.string().regex(/^[a-z0-9.+-]{1,64}$/).describe('Rule pack version, such as `it-2026.1+sdi-1.8.4`.'),
-}).meta({ id: 'RulePack', description: 'A versioned fiscal rule pack. Further fields are added as rule packs ship.' });
+  id: z.string().regex(/^[a-z0-9.+-]{1,64}$/).describe('Fiscal pack ID, the prefix of an invoice’s `rules_version`.'),
+  country: z.string().length(2),
+  year: z.number().int(),
+  covers: z.object({ from: z.iso.date(), to: z.iso.date() }).describe('Inclusive range of invoice dates.'),
+  last_reviewed: z.iso.date(),
+  sdi_rule_sets: z.array(z.object({
+    id: z.string().regex(/^[a-z0-9][a-z0-9.+-]{0,63}$/), xsd_version: z.string(), from: z.iso.date(), to: z.iso.date().optional(), source_url: z.url(),
+  })).describe('The SdI rule sets available to this pack, selected by expected reception date.'),
+}).meta({ id: 'RulePack', description: 'Metadata for a fiscal rule pack bundled with this release.' });
 
+export const rulePackList = {
+  object: 'list' as const, has_more: false, next_cursor: null,
+  data: IT_RULE_PACKS.map(({ version, country, year, covers, last_reviewed, sdi }) => ({
+    object: 'rule_pack' as const, id: version, country, year, covers, last_reviewed,
+    sdi_rule_sets: sdi.value.map(({ id, xsd_version, from, to, source_url }) => ({ id, xsd_version, from, ...(to ? { to } : {}), source_url })),
+  })),
+};
 export const rulePackListSchema = z.object({
   object: z.literal('list'),
   data: z.array(rulePackSchema),
@@ -50,9 +66,58 @@ export const rulePackListSchema = z.object({
   next_cursor: z.string().nullable().describe('The cursor of the next page; null on the last page.'),
 }).meta({
   id: 'RulePackList',
-  description: 'The fiscal rule packs this deployment applies, versioned separately from the API. Empty until the first rule pack ships.',
-  examples: [{ object: 'list', data: [], has_more: false, next_cursor: null }],
+  description: 'The fiscal rule packs this deployment applies, versioned separately from the API.',
+  examples: [rulePackList],
 });
+
+// Use the published snapshot so the API does not import the sandbox adapter or the XML worker.
+const { $comment: _generator, ...catalogue } = sandboxCatalogue;
+const sdiCode = z.string().regex(/^\d{5}$/);
+const outcome = z.enum(['RC', 'MC', 'NS', 'TF']);
+const fieldValue = z.object({ field: z.string(), value: z.string() });
+export const sandboxSchema = z.object({
+  object: z.literal('sandbox'),
+  version: z.number().int().describe('Version of the provider catalogue.'),
+  live_mode: bilingual, precedence: z.array(bilingual), consumers: bilingual, look_alikes: bilingual,
+  recipient_code_template: z.string(),
+  magic_values: z.array(fieldValue.extend({
+    fatturapa_path: z.string(), outcome, status: z.enum(['delivered', 'not_delivered', 'rejected', 'transmission_failed']),
+    sdi_codes: z.array(sdiCode), delay: z.string().optional(), applies_to: z.array(z.string()), description: bilingual,
+  })).describe('Reserved customer values for test mode only, and the outcomes they request.'),
+  test_scenario: z.object({
+    fields: z.object({
+      outcome: z.object({ values: z.array(outcome), required: z.boolean(), description: bilingual }),
+      errors: z.object({ min_items: z.number().int(), max_items: z.number().int(), example: z.array(sdiCode), description: bilingual }),
+      delay: z.object({ max: z.string(), example: z.string(), description: bilingual }),
+    }),
+    examples: z.array(z.object({ outcome, errors: z.array(sdiCode).optional(), delay: z.string().optional() })),
+    issues: z.array(z.object({ code: z.string(), message: bilingual })),
+  }),
+  speeds: z.object({ instant: bilingual, realistic: bilingual }).describe('Provider capabilities. There is no per-request speed setting.'),
+  clock: z.object({
+    description: bilingual, max_ahead: z.string(), moves: z.object({ by: bilingual, to: bilingual }),
+    errors: z.array(z.object({ reason: z.string(), message: bilingual })),
+  }).describe('Provider clock semantics. This API version has no endpoint to advance it.'),
+  error_origins: z.array(z.object({ origin: z.string(), description: bilingual })),
+  provider_issues: z.array(z.object({ code: z.string(), description: bilingual })),
+  receipts: z.object({ schema: z.string(), file_name_template: z.string(), sdi_id: bilingual, signature_method: z.string(), note: z.string() }),
+  sdi_error_codes: z.array(z.object({
+    code: sdiCode, description: z.string(), summary: bilingual, hint: bilingual,
+    checked_locally: z.boolean().describe('True if the local validator covers at least part of this check.'),
+    source_url: z.url(),
+    sandbox: z.object({ recipient_code: z.string(), magic_value: fieldValue.optional() }),
+  })).describe('Supported rejection codes. Preserve leading zeros when using a code in `test_scenario.errors`.'),
+}).meta({
+  id: 'SandboxReference',
+  description: 'The bilingual sandbox catalogue. All scenarios and receipts are simulations. The example shows a subset of the available values and codes.',
+  examples: [{
+    object: 'sandbox', ...catalogue,
+    magic_values: catalogue.magic_values.filter(value => value.sdi_codes.some(code => code === '00305')),
+    sdi_error_codes: catalogue.sdi_error_codes.filter(value => value.code === '00305'),
+    test_scenario: { ...catalogue.test_scenario, issues: catalogue.test_scenario.issues.slice(0, 1) },
+  }],
+});
+export const sandbox = sandboxSchema.parse({ object: 'sandbox', ...catalogue });
 
 export const meSchema = z.object({
   object: z.literal('me'),

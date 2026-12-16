@@ -199,12 +199,12 @@ const statusTotals = z.object({
 export const invoiceSummarySchema = z.object({
   object: z.literal('invoice_summary'), livemode: z.boolean(), year: z.int().describe('The calendar year of the document dates.'), currency: z.literal('EUR'),
   count: z.int().min(0).describe('The numbered invoices of the year: `finalized` and every transmission status (`submitting` … `delivered`, a `rejected` or `transmission_failed` one included, as it keeps its number). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`; `by_status` also tells issued invoices (`delivered`, `not_delivered`) from the rest.'),
-  document_total: decimal('Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total)'),
-  revenue_effect: decimal('Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03)'),
+  document_total: decimal('Σ ImportoTotaleDocumento of the numbered invoices, as printed (a credit note adds its own positive total)'),
+  revenue_effect: decimal('Σ the revenue effect of the numbered invoices: + for an invoice or a debit note, − for a credit note (API-03)'),
   by_status: z.array(statusTotals).describe('Every status, with its count and totals (drafts and voided invoices included).'),
   complete: z.boolean().describe('False when the summary stopped before the end of the year (100 pages of the index or 10 seconds): the totals cover the latest invoices by date.'),
 }).meta({
-  id: 'InvoiceSummary', description: 'The invoices of one year and mode: counts by status and the totals of the issued ones (API-03).',
+  id: 'InvoiceSummary', description: 'Counts by status and totals for numbered documents in one year and mode. Includes rejected and failed transmissions. This is not a payments report.',
   examples: [{
     object: 'invoice_summary', livemode: false, year: 2026, currency: 'EUR', count: 1, document_total: '1042.00', revenue_effect: '1042.00',
     by_status: [{ status: 'draft', count: 2, document_total: '2084.00', revenue_effect: '2084.00' }, { status: 'finalized', count: 1, document_total: '1042.00', revenue_effect: '1042.00' }, { status: 'voided', count: 0, document_total: '0.00', revenue_effect: '0.00' }],

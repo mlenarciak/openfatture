@@ -1,0 +1,58 @@
+---
+title: Il simulatore SdI
+description: Riproduci consegne, scarti, notifiche in ritardo ed errori del provider con dati sintetici e verifica ogni tentativo.
+sidebar:
+  order: 5
+---
+import SimulationValues from '../../../../components/SimulationValues.astro';
+
+La [prova locale](/docs/it/api/quickstart/) usa il simulatore integrato. Per le operazioni sulla fattura imposta `OpenFatture-Mode: test` e controlla che `livemode` sia `false`. I file e le ricevute simulati non hanno valore fiscale. Non usare dati reali né valori riservati in produzione.
+
+## Scegli come simulare
+
+- **Una sola volta**. Passa `test_scenario` a [POST /v1/invoices/\{id\}/send](/docs/it/api/operations/send-invoice/). Mantieni invariata l’anagrafica del cliente. È il modo più semplice per provare uno scarto e poi una consegna.
+- **Su più fatture**. Usa uno dei valori riservati nell’anagrafica di un cliente fittizio prima della finalizzazione. Senza `test_scenario`, il codice destinatario determina l’esito di ogni invio che supera i controlli.
+- **Su richiesta**. Aggiungi un ritardo e genera una notifica mentre il tentativo attende l’esito.
+
+Per generare casi di prova leggi [GET /v1/meta/sandbox](/docs/it/api/operations/retrieve-sandbox/) senza credenziali. Il campo `version` identifica il catalogo. Confronta `sdi_error_codes` con il [riferimento degli scarti](/docs/it/reference/scarti/). Per le versioni di calcolo e degli schemi XML consulta [GET /v1/meta/rules](/docs/it/api/operations/list-rule-packs/).
+
+## Prova una correzione
+
+Su una fattura di prova finalizzata con destinatario `RC00000` prova questo corpo di invio. Conserva l’ID e usa l’ultimo `ETag` in `If-Match`.
+
+```json
+{"test_scenario":{"outcome":"NS","errors":["00305"]}}
+```
+
+1. Attendi lo stato `rejected`. In `sdi.errors` cerca [00305](/docs/it/reference/scarti/00305/). Uno scarto forzato non dimostra che la partita IVA di esempio sia errata.
+2. Leggi i [tentativi](/docs/it/api/operations/list-invoice-transmissions/), controlla `sdi.operator_alarm` e, se possibile, [riapri la fattura](/docs/it/api/operations/reopen-invoice/). Conserva il numero e la data. Modifica la descrizione della riga di prova e ricontrolla il totale.
+3. Finalizza di nuovo e invia con `{"test_scenario":{"outcome":"RC"}}`. Controlla che l’elenco contenga due tentativi e che l’ultimo sia `delivered`.
+
+## Anticipa un esito
+
+Usa un nuovo documento di prova. Per lasciare il tempo di agire, invialo dopo la finalizzazione con questo corpo.
+
+```json
+{"test_scenario":{"outcome":"RC","delay":"PT2H"}}
+```
+
+Attendi `submitted`. Invia il corpo seguente a [POST /v1/test_helpers/invoices/\{id\}/sdi_notifications](/docs/it/api/operations/fire-sdi-notification/).
+
+```json
+{"type":"MC"}
+```
+
+`202` conferma la richiesta di notifica. Rileggi la fattura fino a `not_delivered`. Se il tentativo si è già chiuso, il server può rispondere `409 transmission_not_open`. Controlla l’esito prima di agire. Il catalogo descrive l’orologio del provider. In questa versione dell’API non c’è un comando per farlo avanzare.
+
+## Valori riservati al test
+
+<SimulationValues locale="it" />
+
+Puoi sostituire le cinque cifre in `NS00423` con qualsiasi [codice di scarto supportato](/docs/it/reference/scarti/). Il codice fiscale riservato da solo dà `00306`, insieme a una partita IVA italiana dà `00324`. Per un privato senza codice destinatario il simulatore restituisce `MC` in assenza di uno scenario e di altri errori.
+
+## Quando il risultato è diverso
+
+- `TF` simula un problema del provider prima della consegna allo SdI simulato. Non ammette `delay`. Dopo `transmission_failed` prova a inviare il documento con uno scenario diverso.
+- La validazione e i controlli sugli identificativi riservati precedono un esito positivo. Un file errato può essere scartato anche se chiedi `RC`.
+- `NS` richiede da 1 a 200 stringhe di cinque cifre. Le altre risposte non ammettono `errors`. `delay` usa una durata ISO 8601 fino a `P30D`.
+- Dopo una risposta incerta controlla la [cronologia](/docs/it/guides/invoice-lifecycle/). Non ripetere l’invio per leggere lo stato.

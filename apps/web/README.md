@@ -5,6 +5,12 @@
 The OpenFatture single-page app: TanStack Router and Query, React 19, shadcn/ui on Tailwind 4, built by Vite and
 served from S3 and CloudFront (`WebDeployment` in the App stack). `npm run dev` at the root starts it with the API.
 
+## Try the RF19 workspace
+
+Run `npm run dev:pilot` at the root and follow [the walkthrough](../docs/src/content/docs/en/guides/forfettario.md). Start with an empty server to see setup. Run `npm run pilot:verify` separately to populate a new company through HTTP. The development-only pilot uses a local demo identity and no live storage. The browser-only `/demo` remains isolated.
+
+The signed-in workspace scopes data by the selected company and test mode. Home shows numbered document totals, attention states and recent invoices. `/profilo` edits a versioned test profile. The editor supports reusable catalogue lines, customer search, XML checks, delivery simulation and rejection correction. The invoice detail offers a print summary and template reuse. For state transitions see [the lifecycle guide](../docs/src/content/docs/en/guides/invoice-lifecycle.md).
+
 ## Layout
 
 | Path | What lives there |
@@ -14,7 +20,7 @@ served from S3 and CloudFront (`WebDeployment` in the App stack). `npm run dev` 
 | `src/app/` | The workspace frame: `shell.tsx` (one sidebar for desktop and the mobile sheet), `workspace.ts` (selected company, shell actions) |
 | `src/features/{overview,documents,clients,payments,connections}/` | One folder per screen, with its dialogs |
 | `src/app/signed-in.tsx`, `src/features/{signup,onboarding}/` | A Cognito session's entry (PR-30): the legal acceptance, onboarding, the company home, and the frame of the `/v1` workspace with its test-mode banner and navigation |
-| `src/features/invoices/` | The `/v1` invoice workspace (PR-40), its own chunk: `/fatture` (list), `/fatture/nuova` and `/fatture/:id` (the editor for a draft, else the invoice with its status timeline, send and "Correggi e reinvia"), `/clienti`. `model.ts` maps the form to the canonical input (a JSON Merge Patch on `PATCH`), `money.tsx` reads `1.500,00` and `1500.00`, `api-snippet.tsx` is "Vedi come API" with a placeholder key |
+| `src/features/invoices/` | The `/v1` invoice workspace (PR-40), its own chunk: `/fatture` (list), `/fatture/nuova` and `/fatture/:id` (the editor for a draft, else the invoice with its status timeline, send and "Correggi e reinvia"), `/clienti`. `model.ts` maps the form to the canonical input (a JSON Merge Patch on `PATCH`), `money.tsx` reads `1.500,00` and `1500.00`, `api-snippet.tsx` is "Vedi come API" with a token placeholder |
 | `src/features/legal/` | The legal pages `/privacy`, `/termini`, `/dpa` and `/cookie` (PR-24): a small Markdown reader for the texts in the repository's [`legal/`](../../legal/README.md), which a Vite plugin serves and emits as plain files at `/legal/<version>/<document>.<locale>.md`, outside the JavaScript bundle. `public/status.html` (`/status`) and `public/.well-known/security.txt` are static |
 | `src/components/app-ui.tsx` | Shared workspace pieces: page header, metric card, dialog, form field, empty, loading and error states |
 | `src/components/locale-switch.tsx` | The IT/EN switch on every screen |

@@ -1,30 +1,37 @@
 ---
 title: Documentazione OpenFatture
-description: Fatturazione elettronica italiana (FatturaPA e SdI), open source e API-first. Guide per chi emette fatture, per chi sviluppa e per chi installa il servizio.
+description: Guide per la fatturazione elettronica italiana, prove per il regime forfettario, documentazione API e tabelle FatturaPA.
 template: splash
 hero:
-  tagline: Fatturazione elettronica italiana, open source e API-first. Qui trovi le guide per chi emette fatture, per chi sviluppa e per chi installa OpenFatture.
+  tagline: Prepara una fattura di prova, verifica l’XML e segui la consegna simulata. Puoi usare l’app o chiamare direttamente l’API.
   actions:
-    - text: Guida rapida per le aziende
-      link: /docs/it/guides/guida-rapida-aziende/
+    - text: Crea una fattura forfettaria
+      link: /docs/it/guides/forfettario/
       icon: right-arrow
-    - text: Codici FatturaPA
-      link: /docs/it/reference/codes/
-      variant: minimal
+    - text: Prova l’API
+      link: /docs/it/api/quickstart/
+      variant: secondary
 ---
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-## Da dove iniziare
+## Uso dell’app
 
 <CardGrid>
-  <LinkCard title="La guida rapida per la tua azienda" href="/docs/it/guides/guida-rapida-aziende/" description="Usare il codice di un fornitore o preparare un proprio canale SdI." />
-  <LinkCard title="Self-hosting e codice destinatario SdI" href="/docs/it/guides/self-hosting-and-sdi/" description="La guida completa, per ora in inglese, con una sintesi in italiano." />
-  <LinkCard title="Prima di provare l’integrazione SdI" href="/docs/it/guides/sdi-integration-testing/" description="La checklist go/no-go e i controlli offline, per ora in inglese." />
-  <LinkCard title="Codici FatturaPA" href="/docs/it/reference/codes/" description="Tipo documento, natura, regime fiscale e le altre tabelle, generate dai dati del prodotto." />
+  <LinkCard title="Da dove cominciare" href="/docs/it/guides/guida-rapida-aziende/" description="Scegli fra demo pubblica, accesso su invito e prova locale." />
+  <LinkCard title="Configura l’attività" href="/docs/it/guides/registrazione-e-configurazione/" description="Conferma l’email, riprendi le risposte e verifica le scelte prima di salvare." />
+  <LinkCard title="Dalla bozza alla consegna" href="/docs/it/guides/invoice-lifecycle/" description="Controlla lo stato, correggi uno scarto e scopri quando puoi liberare un numero." />
+  <LinkCard title="Codici FatturaPA" href="/docs/it/reference/codes/" description="Cerca natura, tipo documento, regime fiscale e modalità di pagamento." />
 </CardGrid>
 
-## Stato della documentazione
+## Sviluppo e gestione del servizio
 
-Questo sito è in costruzione. Le guide attuali sono state migrate dal repository così com'erano e portano l'avviso «Da aggiornare»: le nuove guide per i forfettari, le aziende, gli sviluppatori e il self-hosting arriveranno con le prossime versioni. Ogni pagina esiste in italiano e in inglese, oppure indica la traduzione ancora da fare.
+<CardGrid>
+  <LinkCard title="Riferimento API" href="/docs/it/api/reference/" description="Filtra le operazioni, apri gli schemi delle risposte e scarica OpenAPI." />
+  <LinkCard title="Errori e nuovi tentativi" href="/docs/it/api/errors/" description="Interpreta un errore, risolvi un conflitto ed evita invii duplicati." />
+  <LinkCard title="Simulatore SdI" href="/docs/it/api/sandbox/" description="Prova le notifiche su richiesta e i valori riservati in modalità test." />
+  <LinkCard title="Scarti SdI" href="/docs/it/reference/scarti/" description="Trova il codice, i campi XML e la prova per riprodurre lo scarto." />
+  <LinkCard title="Gestire un’installazione" href="/docs/it/guides/self-hosting-and-sdi/" description="Distingui il codice destinatario dal canale di un fornitore o da quello diretto." />
+  <LinkCard title="Preparare i test SdI" href="/docs/it/guides/sdi-integration-testing/" description="Distingui i controlli locali dal collaudo con un sistema esterno." />
+</CardGrid>
 
-OpenFatture non invia fatture allo SdI di produzione in questa versione.
+Le prove descritte qui si svolgono in modalità test. Questa versione non invia fatture allo SdI di produzione.

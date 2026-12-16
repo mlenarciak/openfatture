@@ -35,6 +35,25 @@ async function setup(owner = 'owner') {
 }
 
 describe('drafts: derived with the company profile of the mode', () => {
+  it('names each RF19 decision in the chosen language on preview, validation and stored invoices', async () => {
+    const { send, headers, create } = await setup();
+    const saved = (await create(draft())).json();
+    for (const language of ['it', 'en']) {
+      const request = { headers: headers('test', 'owner', { 'accept-language': language }) };
+      const read = await send({ ...request, url: `/v1/invoices/${saved.id}` });
+      const warnings = read.json().warnings as { message: string; uncertainty: string }[];
+      expect(new Set(warnings.map(w => w.message)).size).toBe(3);
+      for (const warning of warnings) {
+        expect(warning.message).toContain(warning.uncertainty);
+        expect(warning.message).toContain(language === 'it' ? 'commercialista' : 'accountant');
+      }
+      for (const operation of ['preview', 'validate']) {
+        const result = await send({ ...request, method: 'POST', url: `/v1/invoices/${operation}`, payload: draft() });
+        expect(result.json().warnings).toEqual(expect.arrayContaining(warnings));
+      }
+    }
+  });
+
   it('creates a Path F draft: N2.2 lines, the 4% INPS recharge, the stamp-duty line and the wording', async () => {
     const { create, get } = await setup();
     const created = await create(draft({ client_reference_id: 'ord-1', metadata: { order: '42' } }));

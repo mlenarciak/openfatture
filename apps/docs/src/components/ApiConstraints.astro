@@ -1,0 +1,15 @@
+---
+import type { Locale } from '@openfatture/domain/codes';
+import type { Schema } from '../api-contract';
+
+interface Props { locale: Locale; schema: Schema }
+const { schema, locale } = Astro.props;
+const it = locale === 'it';
+const labels = {
+  minimum: 'min', maximum: 'max', minLength: it ? 'lunghezza min' : 'min length', maxLength: it ? 'lunghezza max' : 'max length',
+  minItems: it ? 'elementi min' : 'min items', maxItems: it ? 'elementi max' : 'max items', default: 'default',
+} as const;
+const constraints = (Object.keys(labels) as (keyof typeof labels)[]).filter(key => schema[key] !== undefined);
+---
+{constraints.map(key => <span class="of-constraint"> · {labels[key]} {JSON.stringify(schema[key])}</span>)}
+{schema.pattern && <details><summary>{it ? 'Formato accettato' : 'Accepted pattern'}</summary><code>{schema.pattern}</code></details>}

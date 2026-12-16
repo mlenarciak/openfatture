@@ -1,41 +1,43 @@
 # OpenFatture
 
-A TypeScript workspace for Italian invoicing: a TanStack React application, a Fastify API, shared validated contracts and AWS CDK infrastructure. Supports a shared multi-company deployment or one self-hosted company through a server-enforced feature flag.
+OpenFatture is an Italian invoicing workspace with a React app, a Fastify API, shared TypeScript contracts and AWS CDK infrastructure. The RF19 workspace supports a complete **test** invoice from setup through simulated SdI delivery and correction.
 
-Application: **https://openfatture.com/**. The public demo needs no account; company workspaces use invited Cognito users. See the [deployment record](docs/deployment.md) for deployment status and domain setup. The product plan is the [roadmap](docs/roadmap.md) ([sintesi in italiano](docs/roadmap.it.md)); decisions are recorded as [ADRs](docs/adr/README.md).
+[Guida in italiano](apps/docs/src/content/docs/it/guides/forfettario.md) · [English walkthrough](apps/docs/src/content/docs/en/guides/forfettario.md) · [API quickstart](apps/docs/src/content/docs/en/api/quickstart.mdx) · [OpenAPI](openapi/openapi.v1.yaml) · [Deployment record](docs/deployment.md)
 
 ## Try the product
 
-Choose **Prova la demo** on the home page, or open **[/demo](https://openfatture.com/demo)**. Create a sample client, prepare a document, download draft XML and record an incasso. Each browser tab has its own synthetic workspace, stored in `sessionStorage`; it survives reloads until the browser clears that session. **Ripristina demo** restores the examples and **Esci dalla demo** returns to the public page. Browser tabs duplicated by the browser can initially copy session storage, then evolve separately. Use fictional data only.
+| Route | Best for | Data |
+| --- | --- | --- |
+| [Public demo](https://openfatture.com/demo) | Explore the sample dashboard, customers, draft XML and payments without an account | Synthetic records in the browser tab. Reset from the demo menu. No business API calls. |
+| [Hosted sign-in](https://openfatture.com/login) | Invited users and existing members | Cognito and service storage. [Sign-up and first setup](apps/docs/src/content/docs/en/guides/registrazione-e-configurazione.md) depend on the enabled deployment features. |
+| `npm run dev:pilot` | Exercise the RF19 app and real local `/v1` routes together | Shared in-memory test identity. API restart clears all pilot records. External VIES lookup is disabled. |
+| `npm run dev` | Maintain the original `/api` demo and existing screens | Fictional records persisted in `apps/api/.data/openfatture.json` by default. |
 
-The public demo runs entirely in the browser. Its data operations never call the production API or fiscal providers. It is separate from both a real company account and an SdI test environment. Open **[/login](https://openfatture.com/login)** for company access, first-login instructions and password recovery guidance. A successful login without assigned company membership shows onboarding instructions.
-
-The interface uses shadcn/ui, the supplied neutral/purple theme, square corners and a persistent light/dark preference. Documents and tables retain keyboard navigation and forms use accessible labels and modal focus management.
-
-**Start with the [self-hosting and SdI guide](apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md)** for plain-language instructions on the Agenzia portals, requesting your own recipient code, using an existing provider and enabling mass services.
-
-**In italiano:** [Guida rapida per le aziende](apps/docs/src/content/docs/it/guides/guida-rapida-aziende.md).
-
-The guides are published on the docs site at `https://openfatture.com/docs/` (Italian and English, [source and conventions](apps/docs/README.md)); `npm run dev` serves it at `http://localhost:5173/docs/it/` and `/docs/en/`.
+Use fictional data for demonstrations. All pilot receipts are simulated. The examples never send a fiscal invoice.
 
 ## Run locally
 
-Use Node.js 22.12+ and npm 10+. No AWS credentials or external invoicing account is needed for the local demo.
+Use Node.js 22.12+ and npm 10+. From a fresh checkout run the same dependency setup as CI and start the pilot.
 
 ```sh
-npm ci
-npm run dev
+npm ci --ignore-scripts
+npm run deps:install-scripts -- --rebuild
+npm run dev:pilot
 ```
 
-Open **http://localhost:5173**. The API listens on **http://127.0.0.1:3001**. Set `WEB_PORT` and `API_PORT` to run several checkouts side by side; Playwright uses `E2E_WEB_PORT` and `E2E_API_PORT` and fails fast if either port is taken. The explicitly labeled demo has fictional company data and persists changes in `apps/api/.data/openfatture.json`. Stop the server and remove that local file to reset the demo.
+Open [the local app](http://localhost:5173) and choose a route.
 
-Create customers and draft documents, search/filter invoices, prepare them locally, download draft XML, record payments and save mass-service request drafts. The dashboard updates from API records. API errors are displayed; the browser does not substitute sample data for a failed request.
+- **App walkthrough** — Start with no companies. Follow [La prima fattura in regime forfettario](http://localhost:5173/docs/it/guides/forfettario/) or [Your first flat-rate invoice](http://localhost:5173/docs/en/guides/forfettario/). Check the €1,042.00 total, save a draft, simulate a rejection, correct it and download the XML.
+- **API walkthrough** — In a second terminal run `npm run pilot:verify`. This creates a separate company each time, validates and numbers invoice 7 and checks the XML, attempts and annual summary. Expect `"status":"delivered"` and `"livemode":false`. Reload the app to inspect it. The [curl walkthrough](http://localhost:5173/docs/en/api/quickstart/) uses Bash, curl 7.76+, jq and Node.js.
+- **Reference** — Search the [operation index](http://localhost:5173/docs/en/api/reference/), [error catalogue](http://localhost:5173/docs/en/api/errors/) and [FatturaPA code lists](http://localhost:5173/docs/it/reference/codes/). The [documentation workspace](apps/docs/README.md) explains how to build and check them.
 
-The local API demo binds to loopback and is limited to localhost. The separate browser-only demo is available at `/demo` when `features.publicDemo` is enabled. Production always uses Cognito for API access; it never falls back to anonymous API authentication.
+The API listens on `http://127.0.0.1:3001`. The app proxies `/docs` to the docs server on port 4321. Set `WEB_PORT`, `API_PORT` and `DOCS_PORT` for parallel checkouts and use the same `API_PORT` in the sample terminal. Keep local demo servers on loopback. Stop them with Ctrl+C. A browser tab can retain unfinished setup answers until you clear them or finish setup.
+
+The [product roadmap](docs/roadmap.md) ([sintesi in italiano](docs/roadmap.it.md)) and [architecture decisions](docs/adr/README.md) describe the long-term plan. For operating a channel see the [self-hosting guide](apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md).
 
 ## Choose one company or a shared application
 
-Multi-tenant mode defaults to `true`. The API checks the verified user's stored membership for every company selection. Merely sending a company header does not grant access.
+These flags apply to the legacy `/api` workspace. Access to `/v1` follows [account and company roles](apps/docs/src/content/docs/en/api/requests.md) independently. Multi-tenant mode defaults to `true`. The API checks the verified user's stored membership for every company selection. Merely sending a company header does not grant access.
 
 For one local demo company, run:
 
@@ -58,14 +60,19 @@ The reviewed target is the `dlt` AWS profile in **eu-south-1 (Milan)**. The new 
 
 ```mermaid
 flowchart LR
-  Browser["TanStack web app"] --> CF["CloudFront + private S3"]
-  Browser --> Demo["Public demo: synthetic per-tab browser storage"]
+  Browser["TanStack web app"] --> CF["CloudFront + private S3 with the app and /docs"]
+  Browser --> Demo["Public demo · synthetic per-tab browser storage"]
   Browser --> Auth["Cognito login / PKCE"]
-  Browser --> API["API Gateway JWT + Fastify Lambda"]
-  API --> Membership["DynamoDB memberships and company records"]
-  Future["Future accredited transport adapter"] -.-> Queue["SQS / dead-letter queue"]
-  Future -.-> Files["Private S3 artifacts"]
-  SdITest["SdI TEST callbacks"] --> ALB["Separate ALB: mutual TLS + TEST peer pin"]
+  Browser --> API["API Gateway + Fastify Lambda"]
+  API --> XML["Isolated FatturaPA renderer and validator"]
+  API --> Ledger["DynamoDB · memberships, profiles, invoices and jobs"]
+  API --> Files["Private S3 artifacts"]
+  Ledger --> Router["Stream router and scheduler"]
+  Router --> Queue["SQS / dead-letter queue"]
+  Queue --> Worker["Provider worker · simulated receipts in test mode"]
+  Worker --> Ledger
+  Worker --> Files
+  SdITest["SdI TEST callbacks"] --> ALB["Separate ALB · mutual TLS + TEST peer pin"]
   ALB --> Receiver["Fargate SOAP receiver"]
   Receiver --> Inbox["Isolated encrypted TEST inbox"]
 ```
@@ -80,35 +87,42 @@ AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:diff -- -c stage=dev
 AWS_PROFILE=dlt AWS_REGION=eu-south-1 npm run infra:deploy -- -c stage=dev
 ```
 
-The deployment outputs the web URL, API URL, user pool and table identifiers. Invite a Cognito user and provision an empty company linked to that user's `sub` using the [API onboarding instructions](apps/api/README.md). Do not seed production with demonstration invoice data.
+The deployment outputs the web URL, API URLs, user pool and table identifiers. For the RF19 workspace, follow [hosted sign-up and onboarding](apps/docs/src/content/docs/en/guides/registrazione-e-configurazione.md). The [operator provisioning commands](apps/api/README.md) create legacy `/api` companies and memberships. Keep demonstration invoices out of production.
 
 Enable the public browser demo with `-c publicDemo=true` on **synth, diff and deploy**. It defaults to disabled for self-hosted deployments and does not alter API authorization. The public OpenFatture instance records it, with the rest of its context, in `infra/deploy/prod.context.json` and deploys only through `npm run deploy:prod` ([infra/README.md](infra/README.md#production-deploy-profile-and-preflight)); a hand-typed `-c stage=prod` deploy is refused.
 
 ## Commands and layout
 
+The [RF19 validation record](docs/validation-rf19.md) maps the main journeys to repeatable tests, expected totals and known limits. See the [production record](docs/deployment.md#release-status-and-verification) for the separately verified deployment state.
+
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start API and web app together |
+| `npm run dev:pilot` | Start the disposable RF19 workspace, API and docs |
+| `npm run pilot:verify` | Run the [Node.js scenario](apps/docs/public/examples/forfettario.mjs) against the running local pilot |
+| `npm run dev` | Start the original local demo, API and docs |
+| `npm run docs:site` | Check links, language parity and fiscal sources after building docs |
+| `npm run test:operations` | Exercise the API tests and verify that each OpenAPI operation returned its documented success and redirect statuses plus a client error |
 | `npm run check` | Type-check, lint the web app, run unit/API/infra tests, build, and check the web bundle budget |
 | `npm run lint` | The web app's rule against hard-coded UI text: every string is in the IT/EN catalogues ([apps/web/README.md](apps/web/README.md#text-and-languages-iten)) |
 | `npm run web:budget` | Gzip size one visitor downloads, and the first load, against `apps/web/bundle-budget.json` (each at most +15 KiB over the recorded baseline: PR-40's build since PR-40, PR-30's before it, main before PR-16 until PR-30); needs a web build |
 | `npm run openapi:web` | Regenerate the web app's typed `/v1` client types from `openapi/openapi.v1.yaml`; `openapi:web:check` runs in CI |
 | `npm run openapi:gen` | Regenerate the committed `/v1` contract, `openapi/openapi.v1.yaml`, from the route schemas; `openapi:check` and `openapi:lint` (Spectral house rules) run in CI ([apps/api/README.md](apps/api/README.md#v1-the-public-contract)) |
-| `npm run test:e2e` | Browser workflow tests; install Chromium with `npx playwright install chromium` first |
+| `npm run test:e2e` | Browser tests including the docs and the executed Bash example. Install Chromium with `npx playwright install chromium`. Requires Bash, curl 7.76+ and jq. |
 | `npm run sdi:check` | Offline official-source checks and integration readiness report; never sends fiscal data |
 | `npm run sdi:certificates -- --help` | Read-only certificate, key-match, CA-chain and TEST-peer verification; no network requests |
-| `npm run sdi:test-send -- --help` | Operator tool for the SdICoop interoperability tests: builds a WST01, WST02 or WST04 file and sends it to SdI **TEST** only with `--send` (dry run otherwise) ([guide](apps/docs/src/content/docs/en/guides/sdi-integration-testing.md#running-the-sdicoop-interoperability-tests)) |
+| `npm run sdi:test-send -- --help` | Operator tool for the SdICoop interoperability tests: builds a WST01, WST02 or WST04 file and sends it to SdI **TEST** only with `--send` (dry run otherwise) ([guide](docs/sdi-interoperability.md#running-the-sdicoop-interoperability-tests)) |
 | `npm run sdi:test-inbox` | Read-only list of what the SdI TEST receiver stored (AWS CLI, caller's credentials) |
 | `npm run test:integration` | Offline XML/SMTS tests; Python 3.10+, `scripts/sdi-requirements.txt` and npm dependencies required for full coverage |
 | `npm run fatturapa:oracle` | Python lxml checks every `packages/fatturapa` fixture against XSD 1.2.3 and 1.2.4 ([packages/fatturapa/README.md](packages/fatturapa/README.md#fixtures-and-the-ci-oracle)) |
 | `npm run infra:synth -- -c stage=dev` | Generate CloudFormation locally |
 | `npm run infra:diff -- -c stage=dev` | Review target-account changes |
-| `npm run provision -- --company-file ./company.json --subject <sub>` | Create initial production company/membership; requires `TABLE_NAME` and AWS credentials |
-| `npm run membership -- --action grant --company-id <id> --subject <sub> --role viewer` | Grant a user access to an existing company; use `--action revoke` without `--role` to revoke |
+| `npm run provision -- --company-file ./company.json --subject <sub>` | Create a legacy `/api` company and membership. Requires `TABLE_NAME` and AWS credentials |
+| `npm run membership -- --action grant --company-id <id> --subject <sub> --role viewer` | Grant access to a legacy company. Use `--action revoke` without `--role` to revoke |
 
 | Directory | Contents |
 | --- | --- |
-| `apps/web` | Vite, React, TanStack Router, Query and Table; Italian UI |
+| `apps/web` | Italian and English app with Vite, React, TanStack Router, Query and Table |
+| `apps/docs` | Italian and English guides and generated API reference at `/docs/{it,en}/` |
 | `apps/api` | Fastify service, Lambda adapter, local/DynamoDB persistence, authorization |
 | `apps/sdi-gateway` | TEST-only SOAP callback receiver, pinned official WSDL/XSD and isolated durable inbox |
 | `apps/fatturapa-worker` | The Lambda with no data access that validates and renders FatturaPA for the API (`/v1/fatturapa/*`) |
@@ -117,15 +131,15 @@ Enable the public browser demo with `-c publicDemo=true` on **synth, diff and de
 | `packages/providers` | Provider SPI, transmission attempts and the derived status, rate budgets and the send queue, the environment matrix, and the sandbox SdI simulator ([README](packages/providers/README.md)) |
 | `packages/storage` | The key-value storage port (DynamoDB and memory) and its contract suite; keys and tenants live in `apps/api/src/repo` |
 | `infra` | Retained data/identity stack, application stack and optional SdI TEST gateway |
-| `docs` | Company onboarding, integration research and AWS review |
+| `docs` | Roadmap, decision records, validation, deployment and integration research |
 | `docs/references/sdicoop` | Official v1.5 protocol schemas/WSDL and source checksums |
 
 ## Integration readiness
 
-This release provides a working preparation and management application. **It does not submit or receive fiscal invoices, sign SMTS requests or provide compliant conservation.** “Ready” means prepared locally. Exported invoice XML is a draft and is not certified against the current FatturaPA rules. Mass jobs remain `awaiting_configuration`.
+The RF19 workspace creates test documents, validates their XML and processes asynchronous sandbox receipts. Its canonical XML is marked as a test document. The original workspace’s “Ready” state refers to local preparation and its exported XML is a draft. **Production fiscal submission, inbox import, signed SMTS requests and compliant conservation remain unavailable.** Mass jobs remain `awaiting_configuration`.
 
 The [SdI integration testing checklist](apps/docs/src/content/docs/en/guides/sdi-integration-testing.md) separates offline tests, provider simulations and accredited-channel tests, and lists the exact blockers for each. The [product research](docs/product-research.md) maps delivered features to the Agenzia documentation and uses Fatture in Cloud as a feature reference only. OpenFatture never calls the Fatture in Cloud API ([ADR-0012](docs/adr/0012-no-fatture-in-cloud-api.md)): the former read-only company-list adapter was removed, and migration from Fatture in Cloud is file-based only. Provider connectors, provider writes and webhook synchronization are not implemented.
 
 The separate [SdI TEST receiver](apps/sdi-gateway/README.md) supports the eight receiving/notification SOAP operations, persists quarantined attachments before acknowledging, and checks the incoming TEST peer through mutual TLS and an exact certificate pin. It does not send invoices or import received files into company records. Its optional AWS stack has separate certificate/trust prerequisites and recurring costs; follow the [gateway runbook](infra/SDI-TEST-GATEWAY.md). The application's certificate and endpoint status is visible only to administrators of the configured operator tenant. The public demo never receives that metadata.
 
-Production storage currently keeps each company's records in a versioned aggregate with a 350 KB application ceiling. Conditional writes prevent lost updates. Split storage into per-record items before higher-volume operation. Local JSON storage supports one API process. VAT handling is limited to the supported domestic rates; see the API documentation for fiscal scope.
+The original `/api` workspace uses versioned per-company aggregates with a 350 KB application ceiling and a single-process local JSON store. The `/v1` workspace uses the [per-record repository](apps/api/README.md#storage-the-repository-layer) and separate test and live partitions. Check [fiscal scope and unsupported cases](apps/docs/src/content/docs/en/guides/forfettario.md) before relying on an example.

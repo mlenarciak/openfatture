@@ -12,7 +12,7 @@ import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Why } from '@/components/form-fields';
 import { formatAmount, euro } from './money';
-import { keys, type Invoice, type Preview, type Validation } from './model';
+import { keys, METHODS, type Invoice, type Preview, type Validation } from './model';
 
 type Document = Preview | Invoice;
 /** The VAT natures of a forfettario's invoices (Italy, EU), named in words. */
@@ -32,7 +32,8 @@ function Reasons({ document, pointers, context }: { document: Document; pointers
 export function DocumentView({ document }: { document: Document }) {
   const { t, locale, date } = useI18n();
   const forfettario = document.tax_regime === 'RF19';
-  const { totals, stamp_duty: stamp } = document;
+  const { totals, stamp_duty: stamp, payment } = document;
+  const method = METHODS.find(code => code === payment?.method);
   const rate = (value: string) => formatAmount(value, locale, 'quantity');
   const total = (key: MessageKey, value: string, strong = false) => <><dt>{t(key)}</dt><dd className="money">{strong ? <strong>{euro(value, locale)}</strong> : euro(value, locale)}</dd></>;
   return <div className="invoice-document">
@@ -64,6 +65,11 @@ export function DocumentView({ document }: { document: Document }) {
       {!zero(totals.withholding) && total('invoices.totals.withholding', `-${totals.withholding}`)}
       {total('invoices.totals.payable', totals.amount_payable, true)}
     </dl>
+    {payment && <dl className="document-head payment-details">
+      {payment.method && <><dt>{t('invoices.tools.method')}</dt><dd>{method ? t(`invoices.editor.payment.methods.${method}`) : payment.method}</dd></>}
+      {payment.iban && <><dt>{t('onboarding.f.invoicing.iban.label')}</dt><dd>{payment.iban}</dd></>}
+      {payment.due_date && <><dt>{t('invoices.editor.payment.due')}</dt><dd>{date(payment.due_date, 'long')}</dd></>}
+    </dl>}
     {document.sdi_blocked && <p className="form-failure">{t('invoices.document.sdiBlocked')}</p>}
     {stamp.applies && <div className="document-note"><p>{t(!stamp.virtual ? 'invoices.document.stampPaper' : stamp.charged_to_customer ? 'invoices.document.stampCharged' : 'invoices.document.stampAbsorbed', { amount: euro(stamp.amount, locale) })}</p><Reasons document={document} pointers={['/stamp_duty']} context={t('invoices.totals.stamp')} /></div>}
     {document.notes.length > 0 && <><h3>{t('invoices.document.notes')}</h3><ul className="document-notes">{document.notes.map((note, index) => <li key={index} data-derived={note.derived || undefined}><span lang={note.derived ? 'it' : undefined}>{note.text}</span>{note.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</li>)}</ul></>}
@@ -92,28 +98,33 @@ function useSettled<T>(value: T, delay = 400): T {
 export function LivePreview({ company, body, ready, validation, onPreview }: { company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview) => void }) {
   const i18n = useI18n();
   const { t, locale } = i18n;
-  const settled = useSettled(body);
+  const input = JSON.stringify(body);
+  const settled = useSettled(input);
+  // The form may just have become valid. Never send its previous (possibly incomplete) value.
+  const current = ready && settled === input;
   const preview = useQuery({
-    queryKey: keys.preview(company, JSON.stringify(settled)), enabled: ready, retry: false, placeholderData: previous => previous,
-    queryFn: () => unwrap(v1().POST('/v1/invoices/preview', { body: settled as never })),
+    queryKey: [...keys.preview(company, settled), locale], enabled: current, retry: false,
+    queryFn: () => unwrap(v1().POST('/v1/invoices/preview', { body: JSON.parse(settled) })),
   });
-  const shown = ready && !preview.error ? preview.data : undefined;
+  const loading = ready && (!current || preview.isFetching);
+  const shown = current && !loading && !preview.error ? preview.data : undefined;
   useEffect(() => { onPreview(shown); }, [shown, onPreview]);
   // Said once per change of the amount due (or of its failure), not at every pause in typing.
   const said = useRef('');
-  const settledText = preview.isFetching || !ready ? undefined : shown ? t('invoices.preview.announce', { total: euro(shown.totals.amount_payable, locale) }) : preview.error ? t('invoices.preview.failed') : undefined;
+  const settledText = loading || !ready ? undefined : shown ? t('invoices.preview.announce', { total: euro(shown.totals.amount_payable, locale) }) : preview.error ? t('invoices.preview.failed') : undefined;
   if (settledText !== undefined && settledText !== said.current) said.current = settledText;
   const check = (ok: boolean | undefined, label: MessageKey, text: string) => <li data-ok={ok === undefined ? undefined : ok}>{ok === undefined ? <CircleDashed size={16} aria-hidden="true" /> : ok ? <CheckCircle2 size={16} aria-hidden="true" /> : <XCircle size={16} aria-hidden="true" />}<span><strong>{t(label)}</strong> {text}</span></li>;
-  return <div className="live-preview" aria-busy={preview.isFetching || undefined}>
+  return <div className="live-preview" aria-busy={loading || undefined}>
     <ul className="checks" aria-label={t('invoices.checks.title')}>
       {check(ready ? true : false, 'invoices.checks.data', t(ready ? 'invoices.checks.dataOk' : 'invoices.checks.dataMissing'))}
-      {check(preview.data ? true : preview.error ? false : undefined, 'invoices.checks.totals', t(preview.data ? 'invoices.checks.totalsOk' : preview.error ? 'invoices.checks.totalsError' : 'invoices.checks.pending'))}
+      {check(shown ? true : current && preview.error ? false : undefined, 'invoices.checks.totals', t(shown ? 'invoices.checks.totalsOk' : current && preview.error ? 'invoices.checks.totalsError' : 'invoices.checks.pending'))}
       {check(undefined, 'invoices.checks.numbering', t('invoices.checks.numberingAtFinalize'))}
       {check(validation ? validation.valid : undefined, 'invoices.checks.format', validation ? validation.valid ? t('invoices.checks.formatOk', { version: validation.xsd_version ?? '' }) : t('invoices.checks.formatErrors', { count: validation.errors.length }) : t('invoices.checks.formatPending'))}
     </ul>
     {!ready ? <p className="field-hint">{t('invoices.preview.incomplete')}</p>
-      : preview.error ? <div className="form-failure"><p>{t(preview.error instanceof V1ProblemError && preview.error.status === 422 ? 'invoices.preview.failed' : 'invoices.preview.unavailable')}</p><ul>{((preview.error instanceof V1ProblemError ? preview.error.problem.errors : undefined) ?? [{ detail: errorMessage(preview.error, i18n) }]).map((item, index) => <li key={index}>{item.detail}</li>)}</ul></div>
-        : preview.data ? <DocumentView document={preview.data} /> : <p className="signed-in-status"><LoaderCircle className="spin" aria-hidden="true" /> {t('invoices.preview.loading')}</p>}
+      : current && preview.error ? <div className="form-failure"><p>{t(preview.error instanceof V1ProblemError && preview.error.status === 422 ? 'invoices.preview.failed' : 'invoices.preview.unavailable')}</p><ul>{((preview.error instanceof V1ProblemError ? preview.error.problem.errors : undefined) ?? [{ detail: errorMessage(preview.error, i18n) }]).map((item, index) => <li key={index}>{item.detail}</li>)}</ul>
+        <Button type="button" variant="outline" size="sm" onClick={() => void preview.refetch()} disabled={loading}>{t('common.retry')}</Button></div>
+        : shown ? <DocumentView document={shown} /> : <p className="signed-in-status"><LoaderCircle className="spin" aria-hidden="true" /> {t('invoices.preview.loading')}</p>}
     {/* One polite announcement once the preview settles: the amount due, or that it cannot be computed. */}
     <p role="status" className="sr-only">{said.current}</p>
   </div>;
@@ -126,13 +137,14 @@ export function LivePreview({ company, body, ready, validation, onPreview }: { c
 export function FileCheck({ body, onChecked }: { body: unknown; onChecked: (validation: Validation) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const validate = useMutation({ mutationFn: () => unwrap(v1().POST('/v1/invoices/validate', { body: body as never })), onSuccess: onChecked });
+  const validate = useMutation({ mutationFn: () => unwrap(v1().POST('/v1/invoices/validate', { body: body as never })) });
   const result = validate.data;
   return <section className="file-check" aria-labelledby="file-check-title">
     <h3 id="file-check-title"><FileCode2 size={16} aria-hidden="true" /> {t('invoices.file.title')}</h3>
     <p className="field-hint">{t('invoices.file.lead')}</p>
-    <Button type="button" variant="outline" onClick={() => validate.mutate()} disabled={validate.isPending}>{validate.isPending && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{t(result ? 'invoices.file.again' : 'invoices.file.check')}</Button>
+    <Button type="button" variant="outline" onClick={() => validate.mutate(undefined, { onSuccess: onChecked })} disabled={validate.isPending}>{validate.isPending && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{t(validate.isPending ? 'invoices.file.checking' : result ? 'invoices.file.again' : 'invoices.file.check')}</Button>
     <div role="status">
+      {validate.isPending && <p className="field-hint">{t('invoices.file.wait')}</p>}
       {validate.error && <p className="form-failure">{errorMessage(validate.error, i18n)}</p>}
       {result && (result.valid ? <p className="file-ok"><CheckCircle2 size={16} aria-hidden="true" /> {t('invoices.file.valid', { version: result.xsd_version ?? '', rules: result.rule_set ?? '' })}</p>
         : <div className="form-failure"><p>{t('invoices.file.invalid', { count: result.errors.length })}</p><ul>{result.errors.map((error, index) => <li key={index}>{error.sdi_code ? `${error.sdi_code}: ` : ''}{error.detail}</li>)}</ul></div>)}

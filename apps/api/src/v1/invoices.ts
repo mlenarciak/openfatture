@@ -1,8 +1,9 @@
+import { matches } from './preconditions.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
-  civilDateSchema, defaultApplied, DERIVATION_RULES, derive, INVOICE_LIMITS, invoiceToInput, invoiceTypes, isDerivationStale, IT_RULE_PACKS, solveTargetTotal, todayInRome,
+  civilDateSchema, defaultApplied, DERIVATION_RULES, derive, INVOICE_LIMITS, invoiceToInput, invoiceTypes, isDerivationStale, IT_RULE_PACKS, solveTargetTotal, todayInRome, UNCERTAINTY_REGISTER,
   type AdapterId, type CivilDate, type CompanyFiscalProfile, type DeriveResult, type DerivationRuleId, type Invoice, type Party, type SeriesContext,
 } from '@openfatture/domain';
 import { isSdiErrorCode, sdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
@@ -113,11 +114,21 @@ export function problemItem(issue: Issue, locale: Locale, input: unknown, derive
 const capped = <T>(errors: readonly T[], truncated = false) => ({ errors: errors.slice(0, MAX_PROBLEM_ITEMS), ...(truncated || errors.length > MAX_PROBLEM_ITEMS ? { errors_truncated: true as const } : {}) });
 /** The blocking issues as `422 validation_failed`: the first `MAX_PROBLEM_ITEMS`, in the engine's order. */
 export const invalid = (errors: readonly Issue[], locale: Locale, input: unknown, derived?: Invoice) => new ProblemError('validation_failed', { errors: errors.slice(0, MAX_PROBLEM_ITEMS).map(issue => problemItem(issue, locale, input, derived)) });
-/** An advisory as the API shows it (the warnings of `/v1/fatturapa/render`). */
+/** The same human-readable question on preview, validation, write and read, including older stored invoices.
+ * A line-specific warning already explains the choice (e.g. U-05), so keep that more precise wording. */
+function warningMessage(issue: Issue, locale: Locale) {
+  const item = issue.code === 'fiscal.uncertain_default' && !issue.params?.reason
+    ? UNCERTAINTY_REGISTER.find(entry => entry.id === issue.uncertainty) : undefined;
+  if (!item) return issue.message[locale];
+  const ask = locale === 'it' ? 'Da verificare con il commercialista' : 'Check with your accountant';
+  return `${item.title[locale]} · ${ask} (${item.id})`;
+}
+
+/** An advisory as the API shows it. */
 export function notice(issue: Issue, locale: Locale, input: unknown, derived?: Invoice): z.output<typeof invoiceWarningSchema> {
   const at = where(issue, input, derived);
   return {
-    code: issue.code, pointer: at.pointer, ...optional('invoice_pointer', at.invoice_pointer), ...optional('uncertainty', issue.uncertainty), message: issue.message[locale],
+    code: issue.code, pointer: at.pointer, ...optional('invoice_pointer', at.invoice_pointer), ...optional('uncertainty', issue.uncertainty), message: warningMessage(issue, locale),
     ...optional('sdi_code', issue.sdi_code), ...optional('fatturapa_path', absolute(issue.fatturapa_path)), ...optional('source_url', issue.source_url),
   };
 }
@@ -133,7 +144,7 @@ export const storedWarnings = (issues: readonly Issue[], input: unknown, derived
 ) as InvoiceRecord['warnings'];
 const presentWarnings = (warnings: InvoiceRecord['warnings'], locale: Locale) => ungroup(warnings).map(({ group, occurrence }) => defined({
   code: group.code, pointer: occurrence.pointer, invoice_pointer: occurrence.invoice_pointer,
-  uncertainty: group.uncertainty, message: group.message[locale], sdi_code: group.sdi_code, fatturapa_path: absolute(occurrence.fatturapa_path), source_url: group.source_url,
+  uncertainty: group.uncertainty, message: warningMessage(group, locale), sdi_code: group.sdi_code, fatturapa_path: absolute(occurrence.fatturapa_path), source_url: group.source_url,
 }) as z.output<typeof invoiceWarningSchema>);
 function presentDefault(entry: Omit<InvoiceRecord['defaults'][number], 'occurrences'> & { pointer: string }, locale: Locale) {
   // Rebuilt from the rule's definition, so a stored invoice carries no copy of the texts.
@@ -307,14 +318,6 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     }
   }
   const tagged = (reply: FastifyReply, record: InvoiceRecord, locale: Locale) => reply.header('ETag', `"${record.version}"`).header('Content-Language', locale);
-  /** `If-Match` (RFC 9110): the version read must still be the one the client edited; `*` or no header accepts any. */
-  const matches = (request: FastifyRequest, record: InvoiceRecord) => {
-    const header = request.headers['if-match'];
-    if (header === undefined) return;
-    // Strong comparison (RFC 9110 §13.1.1): a weak tag never matches.
-    const tags = String(header).split(',').map(tag => tag.trim());
-    if (!tags.includes('*') && !tags.includes(`"${record.version}"`)) throw new ProblemError('precondition_failed');
-  };
   /** A draft would derive differently now (API-10a): another profile, customer, rule pack or day. */
   const staleness = async (access: CompanyAccess, record: InvoiceRecord) => {
     if (record.status !== 'draft') return false;
@@ -488,7 +491,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'previewInvoice', summary: 'Preview an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Anteprima di una fattura' } },
-      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
+      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: previewRequestSchema,
       response: { 200: json('The derived invoice.', invoicePreviewSchema), ...problemResponses },
     },

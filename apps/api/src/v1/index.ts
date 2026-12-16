@@ -18,7 +18,7 @@ import { productRoutes } from './products.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { invoiceRoutes } from './invoices.js';
-import { codeListSchema, json, meSchema, problemResponses, rulePackListSchema } from './schemas.js';
+import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
 import { sessionRoutes, type SessionOptions } from './session.js';
 import { consentRoutes, type ConsentOptions } from './consents.js';
 
@@ -316,11 +316,22 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
     config: { public: true },
     schema: {
       operationId: 'listRulePacks', summary: 'List the fiscal rule packs', tags: ['Meta'],
-      description: 'Fiscal rule packs are versioned separately from the API (`rules_version`). This endpoint is a stub: the list stays empty until the first rule pack ships. No credential is needed.',
+      description: 'Returns the fiscal packs bundled with this release. The invoice date selects a pack. Its ID plus any SdI rule set selected for the expected reception date give the invoice’s `rules_version`. No credential is needed.',
       security: [], 'x-openfatture-scopes': [],
       response: { 200: json('The rule packs.', rulePackListSchema), ...problemResponses },
     },
-  }, async () => ({ object: 'list' as const, data: [], has_more: false, next_cursor: null }));
+  }, async () => rulePackList);
+
+  api.get('/meta/sandbox', {
+    config: { public: true },
+    schema: {
+      operationId: 'retrieveSandbox', summary: 'Retrieve the sandbox reference', tags: ['Meta'],
+      'x-i18n': { it: { summary: 'Consulta il catalogo del simulatore' } },
+      description: 'Returns the test values, outcome precedence, `test_scenario` examples and supported SdI rejection codes with bilingual hints. No credential is needed. This is a read-only reference. It contains no company data and cannot change the simulator clock.',
+      security: [], 'x-openfatture-scopes': [],
+      response: { 200: json('The provider catalogue in Italian and English.', sandboxSchema), ...problemResponses },
+    },
+  }, async () => sandbox);
 
   if (options.session) sessionRoutes(app, options.session);
 

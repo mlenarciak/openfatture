@@ -1,10 +1,12 @@
+import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, ArrowUpRight, Building2, Check, CheckCheck, FileText, Layers3, LoaderCircle, LockKeyhole, Moon, Play, ShieldCheck, Sun, UsersRound, Wallet } from 'lucide-react';
-import type { DocumentStatus } from '@openfatture/domain';
+import { ArrowRight, ArrowUpRight, Building2, Check, Code2, FileCheck2, FileText, Layers3, LoaderCircle, LockKeyhole, Moon, Play, ShieldCheck, Sun, UsersRound } from 'lucide-react';
+import { exampleInvoice, fees } from './features/invoices/example';
+import { CheckField, ChoiceField } from '@/components/form-fields';
 import { getConfig, sessionEndedNotice, signIn, signOut, startDemo, useAuthenticated } from './auth';
 import { flag } from './flags';
 import { LEGAL_PATHS } from './features/legal/documents';
-import { errorMessage, useI18n, type MessageKey } from './i18n';
+import { errorMessage, useI18n } from './i18n';
 import { Trans } from './i18n/trans';
 import { LocaleSwitch } from '@/components/locale-switch';
 import { Button } from '@/components/ui/button';
@@ -34,7 +36,12 @@ export function ThemeToggle() {
   }
   return <Button variant="ghost" size="icon" aria-label={theme === 'dark' ? t('theme.light') : t('theme.dark')} onClick={toggle}>{theme === 'dark' ? <Sun data-icon="inline-start" /> : <Moon data-icon="inline-start" />}</Button>;
 }
-export function Brand() { const { t } = useI18n(); return <a className="wordmark" href="/" aria-label={t('brand.home')}><span className="brand-mark"><Layers3 size={21} /></span><span>openfatture<span className="wordmark-dot">.</span></span></a>; }
+export function Brand({ workspace = false }: { workspace?: boolean }) {
+  const { t } = useI18n();
+  const content = <><span className="brand-mark"><Layers3 size={21} aria-hidden="true" /></span><span>openfatture<span className="wordmark-dot">.</span></span></>;
+  return workspace ? <Link className="wordmark" to="/" aria-label={t('brand.home')}>{content}</Link>
+    : <a className="wordmark" href="/" aria-label={t('brand.home')}>{content}</a>;
+}
 
 /** The company guide on the docs site, in the page's language. */
 function useGuideUrl() { const { locale } = useI18n(); return `/docs/${locale}/guides/guida-rapida-aziende/`; }
@@ -49,9 +56,9 @@ function DemoButton({ outline = false }: { outline?: boolean }) {
 
 /** `signedIn`: a page that a signed-in user also reads (the legal pages): back to the app instead of the landing. */
 function PublicHeader({ signedIn = false }: { signedIn?: boolean }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const guide = useGuideUrl();
-  return <header className="public-header"><Brand /><nav aria-label={t('public.nav.label')}>{!signedIn && <><a href="/#prodotto">{t('public.nav.product')}</a><a href="/#come-funziona">{t('public.nav.howItWorks')}</a></>}<a href={guide}>{t('public.nav.guide')} <ArrowUpRight size={13} /></a></nav><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" asChild>{signedIn ? <a href="/">{t('legal.backToApp')} <ArrowRight data-icon="inline-end" /></a> : <a href="/login">{t('public.nav.signIn')} <ArrowRight data-icon="inline-end" /></a>}</Button></div></header>;
+  return <header className="public-header"><Brand /><nav aria-label={t('public.nav.label')}>{!signedIn && <><a href="/#prodotto">{t('public.nav.product')}</a><a href="/#come-funziona">{t('public.nav.howItWorks')}</a></>}<a href={guide}>{t('public.nav.guide')}</a><a href={`/docs/${locale}/api/quickstart/`}>{t('public.nav.api')} <ArrowUpRight size={13} /></a></nav><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" asChild>{signedIn ? <a href="/">{t('legal.backToApp')} <ArrowRight data-icon="inline-end" /></a> : <a href="/login">{t('public.nav.signIn')} <ArrowRight data-icon="inline-end" /></a>}</Button></div></header>;
 }
 function PublicFooter() {
   const { t } = useI18n();
@@ -77,30 +84,98 @@ export function PublicEntry() {
   return <div className="public-page"><a className="skip-link" href="#public-content">{t('common.skipToContent')}</a><PublicHeader />{login ? <LoginEntry /> : <Landing />}<PublicFooter /></div>;
 }
 
-const features: { icon: typeof FileText; number: string; key: 'documents' | 'clients' | 'payments' }[] = [{ icon: FileText, number: '01', key: 'documents' }, { icon: UsersRound, number: '02', key: 'clients' }, { icon: Wallet, number: '03', key: 'payments' }];
-const steps = [{ n: '01', key: 'explore' }, { n: '02', key: 'signIn' }, { n: '03', key: 'channels' }] as const;
+const features = [
+  { icon: UsersRound, number: '01', key: 'profile', path: 'guides/forfettario' },
+  { icon: FileCheck2, number: '02', key: 'documents', path: 'guides/invoice-lifecycle' },
+  { icon: Code2, number: '03', key: 'api', path: 'api/quickstart' },
+] as const;
+const steps = [{ n: '01', key: 'signIn' }, { n: '02', key: 'prepare' }, { n: '03', key: 'check' }] as const;
 
 function Landing() {
-  const { t } = useI18n();
-  const guide = useGuideUrl();
-  const accent = <span />;
-  return <main id="public-content"><section className="landing-hero"><div className="hero-copy"><Badge variant="outline"><span className="badge-dot" />{t('public.hero.badge')}</Badge><h1><Trans k="public.hero.title" components={{ br: <br />, accent }} /></h1><p>{t('public.hero.lead')}</p><div className="hero-actions"><DemoButton /><Button variant="outline" size="lg" asChild><a href="/login">{t('public.hero.signIn')} <ArrowUpRight data-icon="inline-end" /></a></Button></div><div className="hero-note"><Check size={14} /><span>{t('public.hero.note')}</span></div></div><WorkspacePreview /></section><div className="principles-strip"><span><Layers3 size={17} />{t('public.principles.oneSpace')}</span><span><ShieldCheck size={17} />{t('public.principles.control')}</span><span><CheckCheck size={17} />{t('public.principles.explicit')}</span></div><section className="landing-section" id="prodotto"><div className="section-intro"><div><span className="eyebrow">{t('public.product.eyebrow')}</span><h2><Trans k="public.product.title" components={{ br: <br /> }} /></h2></div><p><Trans k="public.product.lead" components={{ br: <br /> }} /></p></div><div className="feature-grid">{features.map(feature => <Card key={feature.number} className="feature-card"><CardHeader><div className="feature-top"><feature.icon size={24} /><span>{feature.number}</span></div><CardTitle>{t(`public.features.${feature.key}.title`)}</CardTitle><CardDescription>{t(`public.features.${feature.key}.copy`)}</CardDescription></CardHeader><CardFooter><span>{t('public.features.inWorkspace')} <ArrowUpRight size={15} /></span></CardFooter></Card>)}</div></section><section className="workflow-section" id="come-funziona"><div><span className="eyebrow">{t('public.workflow.eyebrow')}</span><h2><Trans k="public.workflow.title" components={{ br: <br /> }} /></h2><p>{t('public.workflow.lead')}</p><Button variant="outline" asChild><a href={guide}>{t('public.workflow.guide')} <ArrowUpRight data-icon="inline-end" /></a></Button></div><div className="workflow-steps">{steps.map(step => <div className="workflow-step" key={step.n}><span>{step.n}</span><div><h3>{t(`public.workflow.steps.${step.key}.title`)}</h3><p>{t(`public.workflow.steps.${step.key}.description`)}</p></div></div>)}</div></section><section className="landing-final"><div><span className="eyebrow">{t('public.final.eyebrow')}</span><h2><Trans k="public.final.title" components={{ br: <br /> }} /></h2><p>{t('public.final.lead')}</p></div><DemoButton /></section></main>;
+  const { t, locale } = useI18n();
+  const invited = Boolean(getConfig().auth.signUpEndpoint);
+  const demo = flag('publicDemo');
+  const guide = `/docs/${locale}/guides/forfettario/`;
+  return <main id="public-content" className="landing">
+    <section className="landing-hero">
+      <div className="hero-copy">
+        <span className="eyebrow"><span className="badge-dot" />{t('public.hero.badge')}</span>
+        <h1><Trans k="public.hero.title" components={{ br: <br />, accent: <span /> }} /></h1>
+        <p>{t('public.hero.lead')}</p>
+        <div className="hero-actions">
+          {invited ? <Button size="lg" asChild><a href="/signup">{t('public.login.signUp')} <ArrowRight data-icon="inline-end" /></a></Button>
+            : <Button size="lg" asChild><a href={guide}>{t('public.workflow.guide')} <ArrowRight data-icon="inline-end" /></a></Button>}
+          {demo ? <DemoButton outline /> : <Button variant="outline" size="lg" asChild><a href="/login">{t('public.hero.signIn')} <ArrowUpRight data-icon="inline-end" /></a></Button>}
+        </div>
+        <div className="hero-note"><Check size={16} aria-hidden="true" /><span>{t(invited ? 'public.hero.invite' : 'public.hero.note')}</span></div>
+      </div>
+      <InvoiceExample />
+    </section>
+    <div className="principles-strip">
+      <span><Layers3 size={18} aria-hidden="true" />{t('public.principles.oneSpace')}</span>
+      <span><FileCheck2 size={18} aria-hidden="true" />{t('public.principles.control')}</span>
+      <span><ShieldCheck size={18} aria-hidden="true" />{t('public.principles.explicit')}</span>
+    </div>
+    <section className="landing-section" id="prodotto">
+      <div className="section-intro">
+        <div><span className="eyebrow">{t('public.product.eyebrow')}</span><h2>{t('public.product.title')}</h2></div>
+        <p>{t('public.product.lead')}</p>
+      </div>
+      <div className="feature-grid">{features.map(feature =>
+        <Card key={feature.key} className="feature-card">
+          <CardHeader>
+            <div className="feature-top"><feature.icon size={24} aria-hidden="true" /><span>{feature.number}</span></div>
+            <CardTitle><h3>{t(`public.features.${feature.key}.title`)}</h3></CardTitle>
+            <CardDescription>{t(`public.features.${feature.key}.copy`)}</CardDescription>
+          </CardHeader>
+          <CardFooter><a href={`/docs/${locale}/${feature.path}/`}>{t(`public.features.${feature.key}.link`)} <ArrowUpRight size={16} aria-hidden="true" /></a></CardFooter>
+        </Card>
+      )}</div>
+    </section>
+    <section className="workflow-section" id="come-funziona">
+      <div>
+        <span className="eyebrow">{t('public.workflow.eyebrow')}</span><h2>{t('public.workflow.title')}</h2>
+        <p>{t('public.workflow.lead')}</p>
+        <Button variant="outline" asChild><a href={`/docs/${locale}/guides/registrazione-e-configurazione/`}>{t('public.workflow.setup')} <ArrowUpRight data-icon="inline-end" /></a></Button>
+      </div>
+      <ol className="workflow-steps">{steps.map(step => <li className="workflow-step" key={step.n}>
+        <span>{step.n}</span><div><h3>{t(`public.workflow.steps.${step.key}.title`)}</h3><p>{t(`public.workflow.steps.${step.key}.description`)}</p></div>
+      </li>)}</ol>
+    </section>
+    {demo && <section className="landing-final">
+      <div><span className="eyebrow">{t('public.final.eyebrow')}</span><h2>{t('public.final.title')}</h2><p>{t('public.final.lead')}</p></div>
+      <DemoButton />
+    </section>}
+  </main>;
 }
 
-// Illustrative figures for the landing page preview; not data.
-const previewBars = [35, 52, 43, 70, 59, 88];
-const previewMonths = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
-const previewRows: { number: string; client: string; status: DocumentStatus; cents: number; variant: 'secondary' | 'outline' }[] = [
-  { number: '024/2026', client: 'Studio Bianchi', status: 'ready', cents: 146_400, variant: 'secondary' },
-  { number: '023/2026', client: 'Forma S.r.l.', status: 'draft', cents: 305_000, variant: 'outline' },
-];
-
-function WorkspacePreview() {
-  const { t, date, money } = useI18n();
-  const statusKey = (status: DocumentStatus): MessageKey => `documentStatus.${status}`;
-  return <div className="product-preview" aria-label={t('public.preview.label')}><div className="preview-top"><span><span className="preview-dot" />{t('public.preview.title')}</span><Badge variant="secondary">{t('public.preview.badge')}</Badge></div><div className="preview-body"><div className="preview-sidebar"><Layers3 size={20} /><span className="preview-active"><Layers3 size={16} /></span><FileText size={16} /><UsersRound size={16} /><Wallet size={16} /></div><div className="preview-content"><div className="preview-heading"><div><span>{t('public.preview.company')}</span><h2>{t('public.preview.heading')}</h2></div><span className="preview-new"><PlusMark />{t('documents.new')}</span></div><div className="preview-metrics"><div><span>{t('overview.metrics.revenue')}</span><strong>{money(2_485_000)}</strong><small>{t('public.preview.revenueDetail')}</small></div><div><span>{t('overview.metrics.outstanding')}</span><strong>{money(834_000)}</strong><small>{t('public.preview.outstandingDetail')}</small></div></div><div className="preview-chart"><div><strong>{t('overview.chart.title')}</strong><span>{t('overview.chart.lastMonths', { count: 6 })}</span></div><div className="preview-bars">{previewBars.map((height, index) => <div key={index}><span style={{ height: `${height}%` }} /><i style={{ height: `${height * .63}%` }} /><small>{date(previewMonths[index]!, 'month')}</small></div>)}</div></div><div className="preview-table"><span>{t('overview.recent.title')}</span>{previewRows.map(row => <div key={row.number}><FileText size={15} /><strong>{row.number}</strong><span>{row.client}</span><Badge variant={row.variant}>{t(statusKey(row.status))}</Badge><strong>{money(row.cents)}</strong></div>)}</div></div></div><div className="preview-foot"><ShieldCheck size={14} /><span>{t('public.preview.foot')}</span></div></div>;
+/** A local illustration. The browser does not submit form data or call the API. */
+function InvoiceExample() {
+  const { t, money, number } = useI18n();
+  const [selected, setSelected] = useState<keyof typeof fees>('standard');
+  const [recharge, setRecharge] = useState(true);
+  const [chargeDuty, setChargeDuty] = useState(true);
+  const { fee, surcharge, duty, total } = exampleInvoice(selected, recharge, chargeDuty);
+  const hasDuty = fees[selected].duty > 0;
+  return <section className="invoice-example" aria-labelledby="sample-title">
+    <div className="sample-sheet">
+      <div className="sample-heading">
+        <h2 id="sample-title"><FileText size={20} aria-hidden="true" />{t('public.preview.title')}</h2>
+        <Badge variant="outline">{t('public.preview.badge')}</Badge>
+      </div>
+      <ChoiceField name="fee" legend={t('public.preview.choose')} value={selected} onChange={setSelected}
+        options={(Object.keys(fees) as (keyof typeof fees)[]).map(value => ({ value, label: t('public.preview.price', { amount: number(fees[value].fee / 100) }) }))} />
+      <dl>
+        <dt>{t('public.preview.fee')}</dt><dd>{money(fee)}</dd>
+        <dt><CheckField checked={recharge} onChange={event => setRecharge(event.target.checked)}>{t('public.preview.recharge')}</CheckField></dt><dd>{money(surcharge)}</dd>
+        <dt><CheckField checked={hasDuty && chargeDuty} disabled={!hasDuty} onChange={event => setChargeDuty(event.target.checked)}>{t('public.preview.stamp')}</CheckField></dt><dd>{money(duty)}</dd>
+        <dt>{t('public.preview.vat')}</dt><dd>{money(0)}</dd>
+      </dl>
+      <div className="sample-total" role="status" aria-atomic="true"><span>{t('public.preview.total')}</span><strong>{money(total)}</strong></div>
+      <p>{t(hasDuty ? 'public.preview.foot' : 'public.preview.noStamp')}</p>
+    </div>
+  </section>;
 }
-function PlusMark() { return <span aria-hidden="true">＋</span>; }
 
 function LoginEntry() {
   const { t } = useI18n();

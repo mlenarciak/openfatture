@@ -132,6 +132,7 @@ test('the M1 path on a phone, by keyboard alone: a customer from a pasted partit
   await description.press('End');
   await description.pressSequentially(' 2026');
   await toPreview.press('Enter');
+  await expect(page.locator('.document-lines')).toContainText('2026');
   await page.getByRole('button', { name: 'Finalizza…' }).press('Enter');
   const again = page.getByRole('dialog', { name: 'Finalizzare la fattura di prova corretta?' });
   await expect(again).toContainText('La fattura tiene il numero 1');
@@ -221,6 +222,8 @@ for (const locale of ['it', 'en'] as const) {
       for (const summary of await page.locator('.why > summary').all()) await summary.click();
       await inLanguage(page, locale, 'customer form with errors');
       await accessible(page, 'customer form with errors');
+      // Leaving an unfinished customer asks before discarding the answers.
+      page.once('dialog', dialog => dialog.accept());
       // The editor on a wide screen: the form and the live preview side by side, the same validation as on a phone.
       await page.getByRole('navigation').getByRole('link', { name: words.invoices }).click();
       await page.getByRole('link', { name: words.newInvoice }).click();
@@ -246,7 +249,7 @@ for (const locale of ['it', 'en'] as const) {
       await inLanguage(page, locale, 'editor with the live preview');
       // The reasons are the API's text (localised by Accept-Language; the English one names the "Gestione separata").
       for (const summary of await page.locator('.why > summary').all()) await summary.click();
-      await expect(page.locator('.editor-form .api-snippet')).toContainText('$OPENFATTURE_API_KEY');
+      await expect(page.locator('.editor-form .api-snippet')).toContainText('$OPENFATTURE_TOKEN');
       await expect(page.locator('.editor-form .api-snippet')).not.toContainText('synthetic-browser-token');
       await accessible(page, 'editor with the live preview and every reason open');
       const open = page.locator('.why[open] > summary');
@@ -277,3 +280,25 @@ for (const locale of ['it', 'en'] as const) {
     });
   });
 }
+
+test('a viewer can review a draft without a fictitious timeline or a write action', async ({ page }) => {
+  await page.route('**/config.json', route => route.fulfill({ json: config }));
+  await mockSession(page, 'synthetic-browser-token', origin);
+  const api = await mockInvoicesApi(page, { role: 'viewer', seed: data => { seedInvoice(data, 'draft'); seedInvoice(data, 'finalized'); } });
+  await page.goto('/fatture/' + api.invoices[0]!.id);
+  await expect(page.getByText('Il tuo ruolo consente solo la consultazione delle fatture.')).toBeVisible();
+  await expect(page.locator('.document-totals')).toBeVisible();
+  await expect(page.locator('.timeline, .editor, .send-panel')).toHaveCount(0);
+  await page.goto('/fatture/' + api.invoices[1]!.id);
+  await expect(page.locator('.timeline')).toBeVisible();
+  await expect(page.locator('.send-panel, .next-step')).toHaveCount(0);
+  await page.goto('/fatture/nuova');
+  await expect(page.getByRole('heading', { name: /solo la consultazione/ })).toBeVisible();
+  await page.locator('.workspace-nav a[href="/clienti"]').click();
+  await expect(page.locator('.customer-list')).toBeVisible();
+  await expect(page.locator('.invoice-page button')).toHaveCount(0);
+  await page.locator('.workspace-nav a[href="/profilo"]').click();
+  await expect(page.locator('.profile-page .profile-details, .profile-page dl').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Modifica il profilo' })).toHaveCount(0);
+  expect(api.requests.some(call => call.method !== 'GET')).toBe(false);
+});

@@ -174,7 +174,7 @@ describe('inline markup', () => {
     expect(html).toContain('<code>/prod/RicezioneFatture</code>');
     expect(html).not.toContain('&lt;code&gt;');
     const title = renderToStaticMarkup(createElement(Trans, { k: 'public.hero.title', components: { br: createElement('br') } }));
-    expect(title).toBe('Il tuo lavoro.<br/>I numeri,<br/>finalmente chiari.');
+    expect(title).toBe('La tua fattura<br/>in chiaro.');
     await setLocale('en', { persist: false });
     const english = renderToStaticMarkup(createElement(Trans, { k: 'public.login.title', components: { br: createElement('br'), accent: createElement('span', { className: 'accent' }) } }));
     expect(english).toBe('Welcome back.<br/>Let’s pick up<br/><span class="accent">from here.</span>');

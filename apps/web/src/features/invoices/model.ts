@@ -15,6 +15,7 @@ export type Customer = components['schemas']['Customer'];
 export type CustomerRequest = components['schemas']['CustomerCreateRequest'];
 export type Transmission = components['schemas']['Transmission'];
 export type Profile = components['schemas']['FiscalProfile'];
+export const METHODS = ['MP05', 'MP01', 'MP02', 'MP08'] as const;
 export type Status = Invoice['status'];
 export type Party = Invoice['customer_details'];
 type CreateRequest = components['schemas']['InvoiceCreateRequest'];
@@ -23,8 +24,10 @@ type CreateRequest = components['schemas']['InvoiceCreateRequest'];
 const scope = (company: string) => ['v1', company, selectedMode() ?? 'test'] as const;
 export const keys = {
   invoices: (company: string) => [...scope(company), 'invoices'] as const,
+  lists: (company: string) => [...scope(company), 'invoices', 'lists'] as const,
   invoice: (company: string, id: string) => [...scope(company), 'invoices', id] as const,
   transmissions: (company: string, id: string) => [...scope(company), 'invoices', id, 'transmissions'] as const,
+  products: (company: string) => [...scope(company), 'products'] as const,
   customers: (company: string) => [...scope(company), 'customers'] as const,
   customer: (company: string, id: string) => [...scope(company), 'customers', 'one', id] as const,
   profile: (company: string) => [...scope(company), 'profile'] as const,
@@ -38,9 +41,9 @@ export const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 export const IN_FLIGHT: readonly Status[] = ['submitting', 'submitted'];
 /** Statuses after a send (§3.8): the invoice page shows the timeline. */
 export const SENT: readonly Status[] = ['submitting', 'submitted', 'delivered', 'not_delivered', 'rejected', 'transmission_failed'];
-const KNOWN: readonly string[] = ['draft', 'finalized', 'voided', ...SENT];
+export const STATUSES: readonly Status[] = ['draft', 'finalized', 'voided', ...SENT];
 /** A status's message key; a status this build does not know yet (the API may add some) reads as "unknown". */
-export const statusKey = (status: string, group: 'status' | 'explain' = 'status') => (KNOWN.includes(status) ? `invoices.${group}.${status}` : `invoices.${group}.unknown`) as MessageKey;
+export const statusKey = (status: string, group: 'status' | 'explain' = 'status') => ((STATUSES as readonly string[]).includes(status) ? `invoices.${group}.${status}` : `invoices.${group}.unknown`) as MessageKey;
 /**
  * A status's label: in test mode a sent invoice's is the simulator's ("Consegna simulata"), with no claim of fiscal
  * issuance; an RC for a customer abroad is an acceptance (SdI delivers nothing under XXXXXXX).
@@ -99,12 +102,26 @@ export function draftOf(invoice: Invoice, locale: Locale): EditorDraft {
   const extra = Object.fromEntries(KEPT.filter(key => stored[key] !== undefined && stored[key] !== null).map(key => [key, stored[key]]));
   // The document type only when it is not the plain invoice's, so a default stays a default.
   if (invoice.document_type && invoice.document_type !== 'TD01') extra.document_type = invoice.document_type;
-  const { method: _method, due_date: _due, iban: _iban, ...terms } = (invoice.payment ?? {}) as Record<string, unknown>;
+  const { method: _method, due_date: _due, iban: _iban, amount: _amount, ...terms } = (invoice.payment ?? {}) as Record<string, unknown>;
   if (Object.keys(terms).length) extra.payment = terms;
   return {
     customer: invoice.customer, customerName: name(invoice.customer_details), customerType: invoice.customer_details.type, extra, date: invoice.date_source === 'input' ? invoice.date : '',
     dueDate: invoice.payment?.due_date ?? '', method: invoice.payment?.method ?? '', iban: invoice.payment?.iban ?? '',
     notes: invoice.notes.filter(note => !note.derived).map(note => note.text).join('\n'), lines: lines.length ? lines : [newLine(locale)],
+  };
+}
+
+/** A new ordinary invoice can start with visible values from another, never its accounting or payment choices. */
+export function canCopy(invoice: Invoice) {
+  return invoice.type === 'invoice' && invoice.document_type === 'TD01' && typeof invoice.customer === 'string'
+    && !invoice.livemode && invoice.lines.every(line => line.derived || !line.unit_price.startsWith('-'));
+}
+export function copyOf(invoice: Invoice, locale: Locale): EditorDraft {
+  if (!canCopy(invoice)) return emptyDraft(locale);
+  const { customer, customerName, customerType, lines } = draftOf(invoice, locale);
+  return {
+    ...emptyDraft(locale), customer, customerName, customerType,
+    lines: lines.map(({ description, price, quantity }) => ({ ...newLine(locale), description, price, quantity })),
   };
 }
 
@@ -125,7 +142,7 @@ export function bodyOf(draft: EditorDraft, { patch = false, iban }: { patch?: bo
   const lines = draft.lines.map(line => {
     // A rate chosen here (RF01) is explicit, and an explicit VAT sent back unchanged keeps its nature. A defaulted one
     // (regime, profile) is not sent: derive() works it out again, so it follows a change of customer or profile.
-    const { vat, vat_source, ...kept } = line.source as { vat?: { rate: string }; vat_source?: string };
+    const { vat, vat_source, quantity: _quantity, ...kept } = line.source as { vat?: { rate: string }; vat_source?: string; quantity?: unknown };
     const explicit = vat_source === 'input' && vat;
     const chosen = abroad ? (explicit ? { vat: explicit, vat_source: 'input' } : {}) : line.vat ? { vat: explicit && explicit.rate === line.vat ? explicit : { rate: line.vat }, vat_source: 'input' } : {};
     return { ...kept, ...chosen, description: line.description.trim(), unit_price: line.price.value!, ...(line.quantity.value ? { quantity: line.quantity.value } : {}) };

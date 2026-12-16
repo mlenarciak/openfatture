@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { ArrowRight, Eye, EyeOff, LoaderCircle, MailCheck, ShieldCheck } from 'lucide-react';
-import { SIGN_UP_PENDING_KEY, signIn } from '@/auth';
+import { getConfig, SIGN_UP_PENDING_KEY, signIn } from '@/auth';
 import { LEGAL_PATHS } from '@/features/legal/documents';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Trans } from '@/i18n/trans';
@@ -61,8 +61,11 @@ export function SignUpPage() {
       <ol className="signup-steps">{(['account', 'email', 'company'] as const).map(key => <li key={key} aria-current={(step === 'form' && key === 'account') || (step === 'verify' && key === 'email') || (step === 'confirmed' && key === 'company') ? 'step' : undefined}>{t(`signup.intro.steps.${key}`)}</li>)}</ol>
     </div>
     <Card className="login-card signup-card">
-      {step === 'form' && <SignUpForm title={title} onCreated={email => go('verify', { email })} onHaveCode={() => go('verify', pending)} />}
-      {step === 'verify' && <VerifyStep title={title} email={pending?.email} onConfirmed={email => go('confirmed', { email, confirmed: true })} onRestart={() => go('form')} />}
+      {!getConfig().auth.signUpEndpoint && step !== 'confirmed' && <CardContent><p role="status">{t('signup.errors.notConfigured')}</p><a className="link-button" href="/login">{t('signup.form.signIn')}</a></CardContent>}
+      {getConfig().auth.signUpEndpoint && step === 'form' && <SignUpForm title={title}
+        onCreated={(email, confirmed) => go(confirmed ? 'confirmed' : 'verify', { email, confirmed })}
+        onHaveCode={email => go('verify', email ? { email } : undefined)} />}
+      {getConfig().auth.signUpEndpoint && step === 'verify' && <VerifyStep title={title} email={pending?.email} onConfirmed={email => go('confirmed', { email, confirmed: true })} onRestart={() => go('form')} />}
       {step === 'confirmed' && <ConfirmedStep title={title} />}
     </Card>
   </main>;
@@ -70,7 +73,7 @@ export function SignUpPage() {
 
 type StepProps = { title: RefObject<HTMLHeadingElement | null> };
 
-function SignUpForm({ title, onCreated, onHaveCode }: StepProps & { onCreated: (email: string) => void; onHaveCode: () => void }) {
+function SignUpForm({ title, onCreated, onHaveCode }: StepProps & { onCreated: (email: string, confirmed?: boolean) => void; onHaveCode: (email?: string) => void }) {
   const { t } = useI18n();
   const [values, setValues] = useState({ invite: '', email: '', password: '' });
   const [accepted, setAccepted] = useState({ terms: false, onerous: false });
@@ -96,7 +99,7 @@ function SignUpForm({ title, onCreated, onHaveCode }: StepProps & { onCreated: (
     setSubmitted(true); setFailure(null);
     if (Object.keys(errors).length) { focusFirstError(); return; }
     setBusy(true);
-    try { await signUp({ email, password: values.password, inviteCode: values.invite.trim() }); onCreated(email); }
+    try { const result = await signUp({ email, password: values.password, inviteCode: values.invite.trim() }); onCreated(email, result.UserConfirmed); }
     catch (error) { setFailure(error instanceof SignUpError ? error : new SignUpError('unknown', 'signup.errors.generic')); setBusy(false); }
   }
   return <>
@@ -113,11 +116,11 @@ function SignUpForm({ title, onCreated, onHaveCode }: StepProps & { onCreated: (
         <CheckField checked={accepted.terms} onChange={event => setAccepted(current => ({ ...current, terms: event.target.checked }))} error={shownError('terms')} required><Trans k="signup.form.terms" components={legalLinks} /></CheckField>
         <CheckField checked={accepted.onerous} onChange={event => setAccepted(current => ({ ...current, onerous: event.target.checked }))} error={shownError('onerous')} required><Trans k="signup.form.onerous" components={legalLinks} /></CheckField>
         <p className="field-hint">{t('signup.form.onerousWhy')}</p>
-        {failure && <SignUpFailure error={failure} onHaveCode={() => { writePending({ email }); onHaveCode(); }} />}
+        {failure && <SignUpFailure error={failure} onHaveCode={() => onHaveCode(validEmail(email) ? email : undefined)} />}
         <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : null}{busy ? t('signup.form.submitting') : t('signup.form.submit')}{!busy && <ArrowRight data-icon="inline-end" aria-hidden="true" />}</Button>
       </form>
       <p className="signup-aside">{t('signup.form.haveAccount')} <a href="/login">{t('signup.form.signIn')}</a></p>
-      <p className="signup-aside">{t('signup.form.haveCode')} <button type="button" className="link-button" onClick={onHaveCode}>{t('signup.form.enterCode')}</button></p>
+      {failure?.type !== 'UsernameExistsException' && <p className="signup-aside">{t('signup.form.haveCode')} <button type="button" className="link-button" disabled={busy} onClick={() => onHaveCode(validEmail(email) ? email : undefined)}>{t('signup.form.enterCode')}</button></p>}
     </CardContent>
   </>;
 }
@@ -153,7 +156,7 @@ function VerifyStep({ title, email: known, onConfirmed, onRestart }: StepProps &
   }
   async function resend() {
     setFailure(null); setResent(false);
-    if (errors.email) { setSubmitted(true); return; }
+    if (errors.email) { setSubmitted(true); focusFirstError(); return; }
     setBusy('resend');
     try { await resendCode(address); setResent(true); }
     catch (error) {
@@ -166,13 +169,13 @@ function VerifyStep({ title, email: known, onConfirmed, onRestart }: StepProps &
     <CardContent>
       <form ref={form} className="signup-form" noValidate onSubmit={event => void confirm(event)}>
         {!known && <TextField label={t('signup.form.email.label')} error={submitted ? errors.email : undefined} value={email} onChange={event => setEmail(event.target.value)} type="email" autoComplete="email" required />}
-        <TextField label={t('signup.verify.code.label')} hint={t('signup.verify.code.hint')} error={submitted ? errors.code : undefined} value={code} onChange={event => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={7} className="code-field" required />
+        <TextField label={t('signup.verify.code.label')} hint={t('signup.verify.code.hint')} error={submitted ? errors.code : undefined} value={code} onChange={event => setCode(event.target.value.replace(/\s+/g, ''))} inputMode="numeric" autoComplete="one-time-code" className="code-field" required />
         {failure && <div className="form-failure" role="alert"><p>{errorMessage(failure)}</p></div>}
         {resent && <p className="form-status" role="status">{t('signup.verify.resent')}</p>}
         <Button type="submit" size="lg" className="w-full" disabled={busy !== null}>{busy === 'confirm' && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{busy === 'confirm' ? t('signup.verify.submitting') : t('signup.verify.submit')}</Button>
       </form>
       <p className="signup-aside">{t('signup.verify.resendIntro')} <button type="button" className="link-button" onClick={() => void resend()} disabled={busy !== null}>{t('signup.verify.resend')}</button></p>
-      <p className="signup-aside"><button type="button" className="link-button" onClick={onRestart}>{t('signup.verify.restart')}</button></p>
+      <p className="signup-aside"><button type="button" className="link-button" disabled={busy !== null} onClick={onRestart}>{t('signup.verify.restart')}</button></p>
     </CardContent>
   </>;
 }
@@ -183,7 +186,8 @@ function ConfirmedStep({ title }: StepProps) {
   const [failed, setFailed] = useState(false);
   async function enter() {
     setBusy(true); setFailed(false);
-    try { writePending(undefined); await signIn(); }
+    // Keep the address until a session actually starts. Cancelling managed login must not lose this step.
+    try { await signIn(); }
     catch { setFailed(true); setBusy(false); }
   }
   return <>

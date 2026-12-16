@@ -1,0 +1,12 @@
+---
+title: SdI rejections
+description: Look up a rejection by code or XML field, see what to check and reproduce it in the simulator.
+tableOfContents: false
+---
+import RejectionIndex from '../../../../components/RejectionIndex.astro';
+
+Search the five digits in the attempt history or in `sdi.errors`. Keep leading zeros. For example, [00305](/docs/en/reference/scarti/00305/) concerns the customer’s VAT number. For a failed HTTP request, use the [API problem catalogue](/docs/en/api/errors/).
+
+Each page includes a suggested fix, affected FatturaPA fields where known and an example for [test mode](/docs/en/api/sandbox/). The catalogue spans several specification versions. Check `rules_version` on the invoice and the [installed versions](/docs/en/api/operations/list-rule-packs/). Passing local checks does not guarantee acceptance.
+
+<RejectionIndex locale="en" />

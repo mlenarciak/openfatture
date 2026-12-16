@@ -1,5 +1,8 @@
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
+import { problems } from '../problems';
+import { rejections, rejectionHref } from '../sdi-rejections';
+import { operations, operationHref } from '../api-contract';
 import { LOCALES, codeListHref, codeListPages } from '../code-lists';
 
 const SITE = 'https://openfatture.com';
@@ -14,14 +17,23 @@ export const GET: APIRoute = async () => {
       .sort((a, b) => a.id.localeCompare(b.id))
       .map(entry => `- [${entry.data.title}](${SITE}/docs/${entry.id === locale ? locale : entry.id}/)${entry.data.description ? `: ${entry.data.description}` : ''}`);
     const codes = codeListPages.map(({ slug, list }) => `- [${list.title[locale]}](${SITE}${codeListHref(locale, slug)}): ${list.fatturapa_element}`);
-    return [`## ${heading[locale]}`, '', ...pages, ...codes].join('\n');
+    const api = operations.map(op => `- [${op.method} ${op.path}](${SITE}${operationHref(locale, op)}) · ${op.title[locale]}`);
+    const errors = rejections.map(entry => `- [${entry.code}](${SITE}${rejectionHref(locale, entry.code)}) · ${entry.summary[locale]}`);
+    return [`## ${heading[locale]}`, '', ...pages, ...codes, '', '### API', '', ...api, '',
+      locale === 'it' ? '### Scarti SdI' : '### SdI rejections', '', ...errors].join('\n');
   });
   const body = [
     '# OpenFatture',
     '',
     '> Open-source, API-first Italian e-invoicing (FatturaPA and SdI). Documentation in Italian (/docs/it/) and English (/docs/en/).',
     '',
+    `- [OpenAPI](${SITE}/docs/openapi.v1.yaml)`,
+    `- [Node.js](${SITE}/docs/examples/forfettario.mjs)`,
+    `- [JavaScript](${SITE}/docs/examples/http.mjs)`,
+    `- [Bash](${SITE}/docs/examples/forfettario.sh)`, '',
     ...sections.flatMap(section => [section, '']),
+    '## Errori API · API problems', '',
+    ...problems.map(problem => `- [HTTP ${problem.status} ${problem.code}](${SITE}${problem.path})`), '',
   ].join('\n');
   return new Response(body, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 };

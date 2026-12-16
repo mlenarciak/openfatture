@@ -31,3 +31,138 @@
 .sl-markdown-content .code-table code {
   white-space: nowrap;
 }
+
+/* Mirror the workspace's purple accents and square edges and use Starlight's contrast pairs in both themes. */
+:root {
+  --sl-color-accent-low: #2b1753;
+  --sl-color-accent: #925bff;
+  --sl-color-accent-high: #dac6ff;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #f0e9ff;
+  --sl-color-accent: #5b19ce;
+  --sl-color-accent-high: #391485;
+}
+.hero .actions a, .sl-link-card { border-radius: 0.25rem; }
+.hero .tagline { max-width: 46rem; }
+.sl-markdown-content :is(.of-index,.of-operation,.of-problems) { overflow-wrap: anywhere; }
+.sl-markdown-content :is(.of-index,.of-operation) [hidden] { display: none; }
+.sl-markdown-content [data-api-filter] {
+  margin-block: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-inline-start: 3px solid var(--sl-color-text-accent);
+}
+[data-api-filter] label { color: var(--sl-color-white); font-weight: 600; }
+[data-api-filter] > div { display: flex; flex-wrap: wrap; gap: .75rem; align-items: stretch; }
+[data-api-filter] :is(input, select) {
+  font: inherit;
+  font-size: .9375rem;
+  border: 1px solid var(--sl-color-gray-3);
+  padding: .5rem .75rem;
+  background: var(--sl-color-bg);
+  color: var(--sl-color-white);
+  margin: 0;
+  min-width: 0;
+  min-height: 2.75rem;
+}
+[data-api-filter] input { flex: 1 1 15rem; }
+[data-api-filter] input::placeholder { color: var(--sl-color-gray-2); }
+[data-api-filter] p { font-size: .875rem; }
+.of-index section { margin-block: 2.5rem; }
+.of-index section ul { list-style: none; padding: 0; border-top: 1px solid var(--sl-color-hairline); }
+.of-index section li { margin-block: 0; }
+.of-index li a,.of-path {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0,1fr);
+  gap: 1rem;
+  text-decoration: none;
+  border-bottom: 1px solid var(--sl-color-hairline);
+  align-items: baseline;
+  padding-block: 1rem;
+  color: var(--sl-color-text);
+}
+.of-index li a:hover, .of-index li a:focus-visible { background: var(--sl-color-bg-nav); }
+.of-index li a:is(:hover,:focus-visible) code { text-decoration: underline; }
+.sl-markdown-content .of-method {
+  display: inline-block;
+  text-align: center;
+  font-family: var(--sl-font-mono);
+  font-size: .8125rem;
+  padding: .125rem .375rem;
+  background: var(--sl-color-accent-low);
+  color: var(--sl-color-accent-high);
+  font-weight: 700;
+}
+.sl-markdown-content .of-method[data-method=GET] { background: var(--sl-color-green-low); color: var(--sl-color-green-high); }
+.sl-markdown-content .of-method[data-method=DELETE] { background: var(--sl-color-red-low); color: var(--sl-color-red-high); }
+.of-index li a > span + span,.of-index li a > span span { display: block; font-size: .9375rem; margin-block: 0; }
+.sl-markdown-content :is(.of-index li a,.of-path) code { padding: 0; margin: 0; font-weight: 650; color: var(--sl-color-white); background: transparent; font-size: 1rem; }
+.of-path { padding-inline: 1rem; background: var(--sl-color-bg-nav); border-left: 3px solid var(--sl-color-text-accent); }
+.of-operation .of-facts { font-size: .9375rem; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap: .875rem; }
+.of-operation .of-facts > div,.of-operation dd { margin: 0; }
+.of-facts dt { font-weight: 600; }
+.of-response { margin-top: 1rem; padding: 1rem; border: 1px solid var(--sl-color-hairline); }
+.of-operation :is(.of-response,.of-fields,.of-body) { font-size: .9375rem; }
+.of-response h3 { font-size: 1.125rem; }
+.of-operation code + code { display: inline-block; margin: .25rem .25rem 0 0; }
+.of-operation .of-fields > div { padding-block: .875rem; border-bottom: 1px solid var(--sl-color-hairline); margin: 0; }
+.of-fields dt { margin-bottom: .375rem; }
+.of-fields dt code { font-weight: 650; color: var(--sl-color-white); }
+.of-fields dd p { margin-top: .375rem; }
+.of-required { display: inline-block; margin-left: .5rem; color: var(--sl-color-text-accent); font-size: .8125rem; font-weight: 600; }
+.of-constraint { font-size: .875rem; }
+.of-operation details { margin-top: .5rem; }
+.of-operation .of-example, .of-operation .of-example code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
+@media(max-width:32rem) {
+  .of-index li a,.of-path { grid-template-columns: 1fr; justify-items: start; gap: .375rem; }
+  [data-api-filter] select { flex-grow: 1; }
+  .of-response { padding: .75rem; }
+  .of-operation details { padding-inline: .5rem; }
+  .of-operation details details { padding-inline: .375rem 0; }
+  .of-operation dd { margin-inline-start: 0; }
+}
+
+.of-index li:target { background: var(--sl-color-accent-low); }
+.of-index .of-coverage { color: var(--sl-color-gray-2); }
+.sl-markdown-content .of-xml-paths code { white-space: normal; overflow-wrap: anywhere; }
+
+/* Paper has no horizontal scrolling. Keep rows and individual shell lines together, while allowing
+ * a long request to continue on the next page. The visible browser controls have no print action. */
+@media print {
+  @page {
+    margin: 18mm 16mm;
+    @top-left { content: "OpenFatture"; color: #5711be; font: bold 10pt sans-serif; }
+    @bottom-right { content: counter(page) " / " counter(pages); color: #57545f; font: 9pt sans-serif; }
+  }
+  :root { font-size: 10.5pt; }
+  .page > .header, main [data-api-filter], main .expressive-code .frame.is-terminal > .header { display: none; }
+  /* The paper margins replace the screen's trailing padding and empty navigation footer. */
+  .page .main-frame main { padding-bottom: 0; }
+  main .sl-container > footer:has(> .meta:empty) { display: none; }
+  .page .main-frame .content-panel { padding: 0; }
+  .page .main-frame .content-panel + .content-panel { margin-top: 1rem; }
+  main .sl-markdown-content { line-height: 1.44; }
+  main h1 { font-size: 21pt; }
+  main .sl-heading-wrapper { break-after: avoid; margin-block: 1.25rem .4rem; }
+  main .sl-markdown-content p { break-inside: avoid; }
+  main .sl-markdown-content p:has(+ .expressive-code) { break-after: avoid; }
+  main .sl-heading-wrapper:has(+ ul) + ul { break-inside: avoid; }
+  main h2 { font-size: 15pt; }
+  main h3 { font-size: 12pt; }
+  main .sl-markdown-content :is(.table-scroll,.code-table) { overflow: visible; }
+  main .sl-markdown-content :is(.table-scroll,.code-table) :is(td,th) {
+    padding-block: .32rem; min-width: 0; white-space: normal; font-size: 9.5pt;
+  }
+  main .sl-markdown-content :is(.table-scroll,.code-table) :is(td,th) code {
+    white-space: normal; overflow-wrap: anywhere;
+  }
+  main :is(tr,.starlight-aside,.of-index li,.ec-line) { break-inside: avoid; }
+  main .sl-markdown-content .expressive-code:has(.ec-line:nth-child(12)),
+  main .sl-markdown-content .expressive-code:has(.ec-line:nth-child(12)) :is(figure,pre) {
+    break-inside: auto;
+  }
+  main .sl-markdown-content .expressive-code pre { overflow: visible; padding-block: .6rem; }
+  main .expressive-code pre > code,
+  main .expressive-code pre .ec-line .code { font-size: 8.5pt; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+}

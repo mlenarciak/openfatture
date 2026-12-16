@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { IT_RULE_PACKS } from '@openfatture/domain';
+import { sandboxReference, sandboxMeaning, parseTestScenario } from '@openfatture/providers/sandbox';
 import { buildApp, loggedUrl, type AppOptions } from '../src/app.js';
 import { DynamoStore, MemoryStore } from '../src/store.js';
 import { apiKeyChecksum, generateApiKey, parseApiKey } from '../src/v1/api-key-format.js';
@@ -225,14 +227,37 @@ describe('/v1 CORS', () => {
 });
 
 describe('/v1/meta', () => {
-  it('serves code lists and the rule-pack stub without a credential', async () => {
+  it('serves code lists and the installed fiscal and SdI rule sets without a credential', async () => {
     const api = v1();
     const list = await api.inject('/v1/meta/codes/natura');
     expect(list.statusCode).toBe(200);
     expect(list.json()).toMatchObject({ object: 'code_list', id: 'natura', fatturapa_element: expect.any(String) });
     expect(list.json().entries.some((entry: { code: string }) => entry.code === 'N2.2')).toBe(true);
-    expect((await api.inject('/v1/meta/rules')).json()).toEqual({ object: 'list', data: [], has_more: false, next_cursor: null });
+    expect((await api.inject('/v1/meta/rules')).json()).toEqual({
+      object: 'list', has_more: false, next_cursor: null,
+      data: IT_RULE_PACKS.map(pack => ({
+        object: 'rule_pack', id: pack.version, country: pack.country, year: pack.year,
+        covers: pack.covers, last_reviewed: pack.last_reviewed, sdi_rule_sets: pack.sdi.value,
+      })),
+    });
     expect(verifySession).not.toHaveBeenCalled();
+  });
+  it('publishes the same sandbox a send uses, including a working scenario and recipient code for every rejection', async () => {
+    const api = v1();
+    const future = await api.inject({ url: '/v1/meta/sandbox', headers: { 'openfatture-version': '2099-01-01' } });
+    expectProblem(future, 'unsupported_version');
+    expect(future.headers['openfatture-version']).toBe('2026-12-01');
+    const response = await api.inject('/v1/meta/sandbox');
+    expect(response.statusCode).toBe(200);
+    const { $comment: _generator, ...reference } = sandboxReference();
+    expect(response.json()).toEqual({ object: 'sandbox', ...reference });
+    expect(verifySession).not.toHaveBeenCalled();
+    for (const { code, sandbox } of reference.sdi_error_codes) {
+      const request = { outcome: 'NS', errors: [code] };
+      expect(sandboxMeaning('test', sandbox.recipient_code)).toEqual({ kind: 'recipient_code', scenario: request });
+      expect(sandboxMeaning('live', sandbox.recipient_code)).toEqual({ kind: 'none' });
+      expect(parseTestScenario('test', request)).toEqual(request);
+    }
   });
   it('answers an unknown list with 404 and an invalid list ID with 400, both with errors[] in the caller’s language', async () => {
     const api = v1();

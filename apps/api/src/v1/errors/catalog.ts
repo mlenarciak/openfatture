@@ -284,7 +284,7 @@ export const PROBLEM_CATALOG = {
   gateway_timeout: {
     status: 504, retryable: true,
     title: { en: 'Gateway timeout', it: 'Timeout del gateway' },
-    detail: { en: 'The service did not answer in time. Retry later; a retried write needs an Idempotency-Key.', it: 'Il servizio non ha risposto in tempo. Riprova più tardi; una scrittura ripetuta richiede un Idempotency-Key.' },
+    detail: { en: 'The service did not answer in time. Check whether a write took effect before retrying. For company creation, reuse the original Idempotency-Key and body.', it: 'Il servizio non ha risposto in tempo. Prima di ripetere una scrittura verifica se ha avuto effetto. Per creare un’attività riusa l’Idempotency-Key e il corpo originali.' },
   },
 } as const satisfies Record<string, CatalogEntry>;
 

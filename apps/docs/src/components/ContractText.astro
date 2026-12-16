@@ -1,0 +1,5 @@
+---
+interface Props { text: string }
+const tokens = Astro.props.text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+---
+<span lang="en">{tokens.map(token => token.startsWith('`') ? <code>{token.slice(1, -1)}</code> : token.startsWith('**') ? <strong>{token.slice(2, -2)}</strong> : token)}</span>

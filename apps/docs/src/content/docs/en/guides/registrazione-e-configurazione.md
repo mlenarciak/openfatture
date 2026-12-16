@@ -1,67 +1,48 @@
 ---
-title: 'Sign-up and first setup'
-description: "How to sign up with the invite code, confirm your email, and what the setup of a flat-rate (forfettario) VAT number asks."
-fiscal: true
-last_reviewed: 2026-12-07
-sources:
-  - https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2014-12-23;190
-  - https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1996-12-23;662~art1
-  - https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;642
-  - https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art21
-  - https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-06-12;81~art2
+title: Sign-up and first setup
+description: Tell the invite and verification codes apart, set up your business, resume answers and resolve common sign-in problems.
+sidebar:
+  order: 2
 ---
-During the pilot, sign-up is by invitation only. You need the **invite code** from your invitation email, an email address and a password of at least 12 characters.
+The hosted pilot uses invitations. To try the app without an invitation, choose a [test environment](/docs/en/guides/guida-rapida-aziende/). With the local `npm run dev:pilot` command, skip straight to setup.
 
-## 1. Create the account
+## Sign up and sign in
 
-Open **Create your account** from the sign-in page (address `/signup`) and enter:
+1. Open **Create your account** (`/signup`) and enter the complete invite code, your email and a password of at least 12 characters with no leading or trailing spaces. A missing link may mean sign-up is disabled in this environment.
+2. Read the terms of service, data processing agreement and privacy notice. If you agree, complete both checkboxes, including separate approval of the clauses in section 15, and create the account.
+3. On **Check your email**, enter the six digits in your confirmation email. Pasting with spaces works. Choose **Confirm the email**. If the message is missing, check spam and request a new code. Use the latest one for this step.
+4. Choose **Sign in and continue** and use the same address on the sign-in page. If it asks for a code, open the **new sign-in email**. The registration code has already been used.
+5. If the app asks you to accept legal documents, open them and review their versions. You can confirm and continue or sign out.
 
-- the invite code, copied in full;
-- the email you will sign in with;
-- a password of at least 12 characters: a long phrase is fine, no symbols required.
+| Message | What to do |
+| --- | --- |
+| Invalid or expired invitation | Check you copied the whole code. Already created your account? Complete verification or sign in. |
+| Email already registered | Use the option to enter the code you received, or sign in at `/login` if the address is confirmed. |
+| Incorrect or expired code | Check the address, current step and latest message. Request a fresh code on the screen you are using. |
+| Too many attempts | Wait before retrying. Avoid requesting more codes in succession. |
 
-Before the account is created you accept the terms of service (with the data processing agreement) and confirm you have read the privacy notice. The clauses in section 15 of the terms are approved with a second checkbox, as articles 1341 and 1342 of the Italian Civil Code require.
+Keep passwords, invites, temporary codes and sign-in links private.
 
-If the code is invalid, expired or already used, the page says so and keeps what you typed.
+## Choose who invoices
 
-## 2. Confirm your email
+Select **Flat-rate VAT number (forfettario)** for an individual under the Italian RF19 regime. Unavailable options do not start a setup. If your regime differs or you are unsure, check your registration details with your accountant before proceeding.
 
-We send you a 6-digit code. Enter it on the **Check your email** page. If it does not arrive, look in your spam folder or ask for a new one: the latest one counts. Then choose **Sign in and continue** and sign in with your email and password.
+### Tax identity
 
-## 3. Updated legal texts
+Enter the 11-digit Italian VAT number, optionally prefixed with `IT`, personal tax code, first and last names and tax address. Preserve leading zeros in the postal code. Use a two-letter province. Choose professional or business and review the business email, which can differ from your sign-in address.
 
-If we have published a new version of the terms or the privacy notice since you signed up, we show it at your first sign-in and ask you to accept it. You can also sign out without accepting.
+Format checks cannot verify ownership. If a name appears inconsistent with the tax code, check your records before changing any letters.
 
-## 4. Who issues the invoices?
+### How you invoice
 
-Choose the situation that describes you. **Flat-rate VAT number (forfettario)** is available today; sole traders and professionals in the standard regime, and companies, follow soon. If you are in another regime (for example the *minimi*), do not have a VAT number yet, or are an accountant, the page tells you what to do.
+- Choose a pension scheme. A professional in the INPS separate fund can choose whether to add the surcharge. For a professional fund choose its code and any applicable rate, for example `4` or `4.50`. For a healthcare fund also answer the question about services.
+- Decide whether to pass stamp duty to the customer when it applies. Open **Why?** for the effect on the preview. If you change activity or scheme, recheck dependent settings.
+- Give the **next available number**, 1 through 999999999, for the initial series this year. You can add a default IBAN. The format check cannot verify the account.
 
-## 5. Flat-rate VAT number: two screens
+## Resume or correct setup
 
-**Tax identity.** VAT number, tax code, first and last name, tax address (street, street number, postcode, municipality, province), whether you are a professional or run a business, and the business email (proposed: the one you sign in with). VAT number and tax code are checked as soon as you leave the field.
+Temporary answers belong to this browser tab and user. Return to the start to **Resume setup** or choose **Clear answers** and confirm. If the browser blocks storage, the app warns you. Complete setup without reloading. Another tab or device may have no copy.
 
-**How you invoice.** Where you pay your pension contributions (INPS *Gestione separata*, a professional fund, the INPS scheme for craftspeople and traders, or "I don't know"), whether you add the 4% INPS surcharge, who pays the stamp duty, the number of your next invoice and, optionally, your IBAN. With a professional fund you say which one and, optionally, the supplementary contribution (*contributo integrativo*) to charge; with a healthcare fund we also ask whether you provide healthcare services.
+On the summary, select the account that will own this business if you own several. Use the correction link to return to a field. Check identity, pension settings, stamp duty, IBAN and numbering before selecting **Create my business**. If the connection drops, look on **Home** for the new business before starting over.
 
-Every choice has a **Why?** that explains what it changes on the invoice. Your answers stay in this browser tab until the business is created, so a reload does not lose them.
-
-## 6. Check and confirm
-
-The summary shows your answers and what we set up for you:
-
-| Setting | What it means | Source |
-| --- | --- | --- |
-| Regime RF19 | The invoice tells the Revenue Agency you are *forfettario*. | [Law 190/2014, art. 1, para. 54-89](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2014-12-23;190) |
-| No VAT (Natura N2.2) | Services are "not subject to VAT", with the regime's mandatory sentence. | Law 190/2014, art. 1, para. 54-89 |
-| No withholding tax | The invoice states it with the prescribed sentence. | Law 190/2014, art. 1, para. 67 |
-| 4% INPS surcharge, if you choose it | Only for professionals in *Gestione separata*; worked out on the fee without the stamp duty (the cautious choice, to be confirmed). | [Law 662/1996, art. 1, para. 212](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1996-12-23;662~art1) |
-| €2 stamp duty | On invoices over €77.47; you charge it to the customer (recommended) or pay it yourself. | [Presidential Decree 642/1972](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;642) |
-| Numbering | Sequential with no gaps or duplicates, from the number you give; as an OpenFatture default it starts again from 1 every year. | [Presidential Decree 633/1972, art. 21](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.del.presidente.della.repubblica:1972-10-26;633~art21) |
-| Healthcare services, with a healthcare fund and a yes | Invoices to private individuals do not go to the SdI: we prepare them as PDF, with a paper stamp duty when needed. | [Legislative Decree 81/2025, art. 2](https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2025-06-12;81~art2) |
-
-Where the law is not entirely clear we use the more cautious choice, and the summary lists it under **Choices to confirm with your accountant**: for example Natura N2.2 on services to EU customers with a VAT number, the "Inversione contabile" note on the same invoices and, from 2027, the new legal references on invoices.
-
-**Create my business** creates it in **test mode**: test invoices are never sent to the Revenue Agency. The first invoice is the next step.
-
-## For developers
-
-**I'm integrating OpenFatture** creates test companies with made-up data (flat-rate professional or trader, SRL, professional in the standard regime), always in test mode. It is switched on together with the test API keys.
+Creation clears the temporary answers. The workspace opens in test mode. Select **Create the first invoice** and follow the [RF19 exercise](/docs/en/guides/forfettario/). You can review settings in **Profile**. Identity and numbering stay protected. If you cannot edit, check the selected business and your role. If someone else has saved changes, load the latest version and reapply only what you still need.

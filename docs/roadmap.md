@@ -1662,7 +1662,7 @@ The journey is run by a pilot forfettario. No real personal data goes into the r
   - While the repo is private on the current GitHub plan, **these gates are procedural and mandatory** (D-11). Branch protection is enabled the day the repo goes public.
 - **Lockfile conflicts** are resolved by rebasing and rerunning `npm install`, never by hand-merging `package-lock.json`. CI uses `npm ci --ignore-scripts` (SEC-12).
 - **Deploys and the deploy boundary** (ROAD-04):
-  - Only via `npm run deploy:prod`, from a frozen `cdk synth`, after a saved `cdk diff` attached to the PR. No `--hotswap` or `--express`. Until PR-02 merges, the interim path in [the deployment record](deployment.md#until-pr-02-merges) applies, and `cdk deploy '*'` is never run against production.
+  - Only via `npm run deploy:prod`, from a frozen `cdk synth`, after a saved `cdk diff` attached to the PR. No `--hotswap` or `--express`. Use the [reviewed production release steps](deployment.md#production-release-steps). Never run `cdk deploy '*'` against production.
   - The preflight (PR-02) classifies the diff and fails on any of these:
     - replacement or deletion of a protected logical ID: `Ledger`, `DataKey`, `Artifacts`, `Outbox`, `OutboxDeadLetters`, `Users`, `UsersV2`, `Workspace`, `FiscalArchive`, `Backups`, `ProviderInbox`, the SES identity, and in the SdiTest stack the retained `InboxKey`, `Inbox` and `IngressLogs` (added in the PR-01 review);
     - removal of an export in use;

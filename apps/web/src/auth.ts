@@ -46,6 +46,8 @@ const SIGN_OUT_WAIT_MS = 5_000;
 
 const publicDemoEnabled = () => readFlag(getConfig()?.features, 'publicDemo');
 export const isPublicDemo = () => publicDemoEnabled() && sessionStorage.getItem(demoKey) === 'true';
+/** Explicit local Vite mode for the real /v1 server. Demo auth is already restricted to loopback in loadConfig. */
+export const isLocalPilot = () => import.meta.env.DEV && import.meta.env.MODE === 'pilot' && getConfig().auth.mode === 'demo' && !isPublicDemo();
 export const authenticated = () => isPublicDemo() || getConfig().auth.mode === 'demo' || tokens !== undefined;
 export const getToken = () => !isPublicDemo() && tokens && tokens.expiresAt > Date.now() ? tokens.access : undefined;
 /** Re-renders on sign-in and sign-out, including a session that ended in another tab or on the server. */
@@ -63,6 +65,7 @@ export function sessionEmail(): string | undefined {
 
 /** The access token, refreshed first when it is about to expire (a tab that slept, a laptop that woke up). */
 export async function freshToken(): Promise<string | undefined> {
+  if (isLocalPilot()) return 'demo';
   if (isPublicDemo() || !tokens) return undefined;
   if (tokens.expiresAt - Date.now() < MARGIN_MS) await refresh();
   return getToken();
@@ -186,17 +189,18 @@ export function startDemo() {
 }
 
 export function exitDemo() {
+  if (isLocalPilot()) forgetPersonalData();
   sessionStorage.removeItem(demoKey);
   setTokens(undefined);
   location.assign('/');
 }
 
 export async function loadConfig() {
-  const response = await fetch('/config.json', { cache: 'no-store' });
-  if (!response.ok) throw new LocalizedError('auth.configUnavailable');
-  const config = await response.json() as RuntimeConfig;
+  const response = await fetch('/config.json', { cache: 'no-store' }).catch(() => undefined);
+  if (!response?.ok) throw new LocalizedError('auth.configUnavailable');
+  const config = await response.json().catch(() => undefined) as RuntimeConfig | undefined;
+  if (!config || !['demo', 'cognito'].includes(config.auth?.mode) || typeof config.apiBaseUrl !== 'string') throw new LocalizedError('auth.configInvalid');
   setConfig(config);
-  if (!['demo', 'cognito'].includes(config.auth?.mode) || typeof config.apiBaseUrl !== 'string') throw new LocalizedError('auth.configInvalid');
   if (config.auth.mode === 'demo' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
     throw new LocalizedError('auth.demoLocalhostOnly');
   }
@@ -212,7 +216,13 @@ export async function loadConfig() {
     sessionStorage.setItem(demoKey, 'true');
     history.replaceState(null, '', '/');
   }
-  if (location.pathname === '/login' || location.pathname === '/auth/callback') sessionStorage.removeItem(demoKey);
+  if (['/login', '/signup', '/auth/callback'].includes(location.pathname)) sessionStorage.removeItem(demoKey);
+  if (import.meta.env.DEV && import.meta.env.MODE === 'pilot' && !isPublicDemo()) {
+    const health = await fetch('/health', { cache: 'no-store', redirect: 'error' })
+      .then(reply => reply.ok && reply.json()).catch(() => undefined);
+    if (health?.localPilot !== true || health.service !== 'openfatture-api' || config.auth.mode !== 'demo'
+      || config.apiBaseUrl !== '' || (config.apiV1BaseUrl ?? '/v1') !== '/v1') throw new LocalizedError('auth.pilotUnavailable');
+  }
   if (config.auth.mode === 'cognito' && !isPublicDemo()) {
     if (location.pathname === '/auth/callback') await finishSignIn();
     // A session cookie signs the visitor in silently, on the sign-in page too (a bookmark), which then opens the workspace.

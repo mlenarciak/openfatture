@@ -1,0 +1,58 @@
+---
+title: The SdI simulator
+description: Reproduce deliveries, rejections, delayed notifications and provider failures with synthetic records, then verify every attempt.
+sidebar:
+  order: 5
+---
+import SimulationValues from '../../../../components/SimulationValues.astro';
+
+The [local quickstart](/docs/en/api/quickstart/) uses the built-in simulator. Send `OpenFatture-Mode: test` on invoice requests and check for `livemode: false`. Simulated files and receipts have no fiscal value. Use fictional data in these exercises and keep reserved values out of production.
+
+## Choose a simulation
+
+- **For one send**. Pass `test_scenario` to [POST /v1/invoices/\{id\}/send](/docs/en/api/operations/send-invoice/). This leaves the customer record unchanged. Use it to rehearse a rejection followed by delivery.
+- **For several invoices**. Set a reserved value on a fictional customer before finalizing. When you omit `test_scenario`, the recipient code determines the outcome of each send that passes checks.
+- **On demand**. Add a delay and request a notification while an attempt is awaiting its outcome.
+
+To generate test cases, read [GET /v1/meta/sandbox](/docs/en/api/operations/retrieve-sandbox/) without credentials. The `version` field identifies the catalogue. Compare `sdi_error_codes` with the [rejection reference](/docs/en/reference/scarti/). See [GET /v1/meta/rules](/docs/en/api/operations/list-rule-packs/) for calculation and XML schema versions.
+
+## Rehearse a correction
+
+Use this send body on a finalized test invoice with recipient code `RC00000`. Keep the invoice ID and use the latest `ETag` in `If-Match`.
+
+```json
+{"test_scenario":{"outcome":"NS","errors":["00305"]}}
+```
+
+1. Wait for `rejected`. Look for [00305](/docs/en/reference/scarti/00305/) in `sdi.errors`. A forced rejection does not establish that the sample VAT number is incorrect.
+2. Read the [attempts](/docs/en/api/operations/list-invoice-transmissions/), check `sdi.operator_alarm` and [reopen the invoice](/docs/en/api/operations/reopen-invoice/) if permitted. Keep the original number and date. Edit the test line description and recheck the total.
+3. Finalize again and send with `{"test_scenario":{"outcome":"RC"}}`. Check that the list contains two attempts and that the last one is `delivered`.
+
+## Trigger an early notification
+
+Use another test document. To leave time to act, send it after finalization with this body.
+
+```json
+{"test_scenario":{"outcome":"RC","delay":"PT2H"}}
+```
+
+Wait for `submitted`. Send the following body to [POST /v1/test_helpers/invoices/\{id\}/sdi_notifications](/docs/en/api/operations/fire-sdi-notification/).
+
+```json
+{"type":"MC"}
+```
+
+`202` acknowledges the notification request. Read the invoice again until it reaches `not_delivered`. If the attempt has already closed, the server may respond with `409 transmission_not_open`. Check the outcome before acting. The catalogue describes the provider clock. This API version has no endpoint for advancing it.
+
+## Reserved test values
+
+<SimulationValues locale="en" />
+
+Replace the digits of `NS00423` with any [supported rejection code](/docs/en/reference/scarti/). The reserved tax code on its own produces `00306`, or `00324` alongside an Italian VAT number. For an individual without a recipient code, the default is `MC` in the absence of a scenario or other errors.
+
+## When the result differs
+
+- `TF` simulates a provider failure before the file reaches the simulated SdI. It cannot include `delay`. After `transmission_failed` try sending the same document with a different scenario.
+- Validation and reserved identifier checks take precedence over a requested positive outcome. Invalid files can be rejected even when you request `RC`.
+- `NS` requires 1 to 200 five-digit strings. Other outcomes cannot include `errors`. Use an ISO 8601 duration up to `P30D` for `delay`.
+- If a response goes missing, check the [timeline](/docs/en/guides/invoice-lifecycle/). Never repeat a send to check status.

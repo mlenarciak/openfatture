@@ -1,0 +1,83 @@
+---
+title: La prima fattura via API
+description: Avvia la prova locale, valida e numera una fattura, poi simula la consegna con Node.js o curl.
+sidebar:
+  order: 1
+---
+import ScenarioStep from '../../../../components/ScenarioStep.astro';
+
+Crea una fattura di prova RF19 e controlla il suo XML dal browser. Usi l’API locale e un simulatore del Sistema di Interscambio (SdI). Non servono account esterni né credenziali AWS.
+
+:::caution[Usa solo dati inventati]
+Chi usa la stessa API locale vede le stesse attività. Il server ascolta solo in locale, mantiene i dati in memoria e disattiva le ricerche esterne in VIES. Non esporlo in rete. Il riavvio del server API cancella i dati. Non trasmettere il file di esempio allo SdI e non inviarlo a un cliente.
+:::
+
+## Avvia la prova locale
+
+Nella cartella del progetto OpenFatture, con Node.js 22.12 o successivo e npm 10 o successivo, esegui questi comandi in un terminale.
+
+```sh
+npm ci --ignore-scripts
+npm run deps:install-scripts -- --rebuild
+npm run dev:pilot
+```
+
+Lascia aperto il terminale. Trovi l’app su `http://localhost:5173`, l’API su `http://127.0.0.1:3001` e le guide su `/docs/it/` all’indirizzo dell’app. Se cambi porta, imposta lo stesso `API_PORT` nei due terminali. Premi Ctrl+C per fermare i server.
+
+La demo pubblica `/demo` conserva i dati nel browser e non chiama questa API. Se hai un invito e vuoi lavorare nell’ambiente di test ospitato, segui la [guida alla registrazione](/docs/it/guides/registrazione-e-configurazione/).
+
+## Percorso A · verifica completa con Node.js
+
+Apri un secondo terminale nella cartella del progetto ed esegui il comando.
+
+```sh
+npm run pilot:verify
+```
+
+Puoi anche [scaricare forfettario.mjs](/docs/examples/forfettario.mjs), leggerlo ed eseguire `node forfettario.mjs`. Usa solo funzioni incluse in Node. Lo script imposta un profilo di esempio, ripete la creazione con la stessa chiave di idempotenza e controlla la dicitura di prova nel file, i tentativi e il riepilogo annuale.
+
+L’ultima riga contiene `"number":"7"`, `"total":"1042.00"`, `"status":"delivered"` e `"livemode":false`. L’esempio parte da 1.000 € di compenso, aggiunge 40 € di rivalsa e 2 € di rimborso del bollo. Trovi le impostazioni nella [guida per il regime forfettario](/docs/it/guides/forfettario/).
+
+Ricarica l’app. Se compaiono i testi legali, completa il passaggio. Se hai più attività, seleziona quella restituita dallo script in **Inizio**. Apri **Fatture** e la fattura n. 7. I dati restano disponibili fino al riavvio dell’API. Una nuova esecuzione crea un’altra attività con lo stesso nome di esempio. Per distinguerle, verifica gli ultimi sei caratteri dell’ID attività.
+
+## Percorso B · una richiesta HTTP alla volta
+
+Servono Bash, curl 7.76 o successivo, jq e Node.js. Esegui i blocchi nell’ordine, nella **stessa shell di prova**, oppure [scarica lo script Bash completo](/docs/examples/forfettario.sh), leggilo ed esegui `bash forfettario.sh`. Lo script si interrompe al primo errore. I comandi della guida provengono dallo stesso file.
+
+### 1. Verifica l’identità locale
+
+La funzione controlla la modalità demo e la presenza di `localPilot: true`. La credenziale `demo` vale solo in locale. Per il servizio ospitato serve una [sessione autenticata](/docs/it/api/requests/).
+
+<ScenarioStep step="session" />
+
+### 2. Crea e seleziona una sandbox
+
+Il profilo predefinito per sviluppatori crea un’attività solo di prova. Conserva insieme corpo e chiave per eventuali nuovi tentativi. Le due nuove intestazioni valgono per le successive richieste dell’attività. Se il profilo è corretto vedrai `true`.
+
+<ScenarioStep step="company" />
+
+### 3. Calcola e valida un compenso
+
+Qui usi le **impostazioni predefinite della sandbox**, che possono differire dal percorso A. Leggi importi e avvisi. Lo script verifica il file. In un’integrazione mostra gli importi alla persona che deve confermarli prima di proseguire.
+
+<ScenarioStep step="customer" />
+
+### 4. Salva e assegna il numero
+
+La creazione produce una bozza senza numero. La finalizzazione controlla versione e importo esatto dell’anteprima. Nell’esempio la versione tra virgolette corrisponde all’ETag della risorsa. In un’applicazione conserva l’intera intestazione `ETag` e inviala in `If-Match`.
+
+<ScenarioStep step="draft" />
+
+### 5. Accoda una volta e leggi l’esito
+
+Lo scenario `RC` richiede una ricevuta di consegna al simulatore. Leggi lo stato della fattura e poi lo storico dei tentativi. Se l’attesa termina senza esito, rileggi lo stesso ID prima di decidere come procedere.
+
+<ScenarioStep step="send" />
+
+## Prossimi passi
+
+- [Prepara le richieste](/docs/it/api/requests/) con attività, versione, permessi e gestione dei tentativi.
+- [Gestisci profilo, clienti e listino](/docs/it/api/records/) mantenendo lo storico.
+- [Prova uno scarto e correggilo](/docs/it/api/invoices/), verifica l’XML e simula gli altri esiti.
+- [Interpreta una risposta di errore](/docs/it/api/errors/) o consulta il [riferimento API](/docs/it/api/reference/).
+- [Scarica il contratto OpenAPI](/docs/openapi.v1.yaml) per un generatore o un client HTTP. L’indirizzo ospitato indicato nel file richiede autenticazione. Per la prova imposta il server su `http://127.0.0.1:3001`.

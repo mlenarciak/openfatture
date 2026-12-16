@@ -10,6 +10,8 @@ const webPort = port(process.env.E2E_WEB_PORT, 5173);
 const apiPort = port(process.env.E2E_API_PORT, 3001);
 const docsPort = port(process.env.E2E_DOCS_PORT, webPort + 2000);
 const cognitoPort = port(process.env.E2E_COGNITO_PORT, apiPort + 5);
+const pilotPort = port(process.env.E2E_PILOT_PORT, webPort + 1);
+const pilotApi = port(process.env.E2E_PILOT_API_PORT, apiPort + 1);
 const baseURL = `http://localhost:${webPort}`;
 const docsURL = `http://127.0.0.1:${docsPort}`;
 
@@ -28,6 +30,18 @@ export default defineConfig({
     { name: 'docs', testMatch: /docs\.spec\.ts$/, use: { ...devices['Desktop Chrome'], baseURL: docsURL } },
   ],
   webServer: [
+    // A separate in-memory /v1 store for the downloadable localhost example and the unauthenticated pilot.
+    {
+      command: 'npm run start -w @openfatture/api -- --pilot',
+      url: `http://127.0.0.1:${pilotApi}/health`,
+      reuseExistingServer: false, timeout: 30_000, env: { API_PORT: String(pilotApi) },
+    },
+    {
+      command: 'npm run dev:pilot -w @openfatture/web',
+      url: `http://localhost:${pilotPort}`,
+      reuseExistingServer: false, timeout: 30_000,
+      env: { WEB_PORT: String(pilotPort), API_PORT: String(pilotApi), DOCS_PORT: String(docsPort) },
+    },
     {
       command: 'npm run start -w @openfatture/api',
       url: `http://127.0.0.1:${apiPort}/health`,
@@ -49,7 +63,8 @@ export default defineConfig({
       timeout: 30_000,
     },
     {
-      command: 'npm run dev -w @openfatture/web',
+      // The test server proxies the shared demo identity. Keep both Vite instances on loopback.
+      command: 'npm exec --workspace=@openfatture/web --no -- vite --host localhost',
       url: baseURL,
       reuseExistingServer: false,
       timeout: 30_000,

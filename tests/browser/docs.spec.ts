@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { PROBLEM_CATALOG } from '../../apps/api/src/v1/errors/catalog';
+import { SDI_ERROR_CODES } from '@openfatture/fatturapa/sdi-codes';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -84,18 +88,20 @@ for (const { locale, title, theme, search, query, result, count, clear, app } of
   });
 }
 
-test('a migrated guide shows its banner, switches language and has no CSP or accessibility violations', async ({ page }) => {
+test('the self-hosting guide explains both company scopes, switches language and passes CSP and accessibility', async ({ page }) => {
   const violations = await watchCsp(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/docs/en/guides/self-hosting-and-sdi/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Self-hosting and your own SdI recipient code');
-  await expect(page.getByText('Da aggiornare (to be updated).')).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Do not rely on the legacy flag to restrict /v1');
   await expect(page.getByRole('heading', { name: 'Configure OpenFatture for one company or many' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await accessible(page);
   await page.goto('/docs/it/guides/self-hosting-and-sdi/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'it');
-  await expect(page.getByText('Traduzione in corso')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Configura OpenFatture per una o più attività' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Verifica separatamente le autorizzazioni');
+  await accessible(page);
   // The English guide's title is marked as English, and the link as leading to an English page (WCAG 3.1.2).
   const english = page.getByRole('main').getByRole('link', { name: 'Self-hosting and your own SdI recipient code' });
   await expect(english).toHaveAttribute('lang', 'en');
@@ -191,4 +197,188 @@ test('/docs redirects by Accept-Language, the old guides redirect permanently, a
   const text = await llms.text();
   expect(text).toContain('https://openfatture.com/docs/it/guides/guida-rapida-aziende/');
   expect(text).toContain('https://openfatture.com/docs/en/reference/codes/natura/');
+});
+
+const contract = readFileSync('openapi/openapi.v1.yaml', 'utf8');
+const paths = parse(contract).paths as Record<string, Record<string, { operationId: string }>>;
+const operationIds = Object.values(paths).flatMap(path => Object.values(path).map(op => op.operationId)).sort();
+
+test('OpenAPI and both downloadable walkthroughs match the exact sources used by the app checks', async ({ request }) => {
+  for (const [file, source, type] of [
+    ['openapi.v1.yaml', 'openapi/openapi.v1.yaml', 'application/yaml'],
+    ['examples/forfettario.mjs', 'apps/docs/public/examples/forfettario.mjs', 'text/javascript'],
+    ['examples/http.mjs', 'apps/docs/public/examples/http.mjs', 'text/javascript'],
+    ['examples/forfettario.sh', 'apps/docs/src/examples/forfettario.sh', 'text/plain'],
+  ] as const) {
+    const response = await request.get('/docs/' + file);
+    expect(response.status(), file).toBe(200);
+    expect(response.headers()['content-type'], file).toContain(type);
+    expect(await response.text(), file).toBe(readFileSync(source, 'utf8'));
+  }
+  const llms = await (await request.get('/docs/llms.txt')).text();
+  for (const [code, problem] of Object.entries(PROBLEM_CATALOG)) {
+    const path = '/docs/errors/' + code;
+    expect(llms).toContain(path + ')');
+    const page = await request.get(path);
+    expect(page.status(), code).toBe(200);
+    const html = await page.text();
+    expect(html, code).toContain('data-problem-code="' + code + '"');
+    expect(html, code).toContain('HTTP ' + problem.status);
+    expect(html, code).toContain('retryable = ' + String(problem.retryable));
+    expect(html, code).not.toContain('{supported}');
+  }
+});
+
+for (const { locale, theme } of locales) {
+  test(locale + ': the rejection guide filters by code, XML path and coverage, with a working simulation for each entry', async ({ page }) => {
+    const violations = await watchCsp(page);
+    const base = '/docs/' + locale + '/';
+    await page.goto(base + 'reference/scarti/');
+    await page.getByRole('combobox', { name: theme }).selectOption(locale === 'en' ? 'dark' : 'light');
+    const index = page.locator('.of-index');
+    const search = index.getByRole('searchbox');
+    const rows = index.locator('li[data-sdi-code]:visible');
+    await expect(search).toBeVisible();
+    expect(await rows.evaluateAll(items => items.map(el => el.getAttribute('data-sdi-code')).sort())).toEqual(SDI_ERROR_CODES.map(item => item.code).sort());
+    await index.getByRole('combobox').selectOption('none');
+    await expect(rows).toHaveCount(SDI_ERROR_CODES.filter(item => !item.checked_locally).length);
+    await index.getByRole('combobox').selectOption('partial');
+    await search.fill('00305 IdCodice');
+    await expect(rows).toHaveCount(1);
+    await accessible(page);
+    await search.fill('NS00305');
+    await page.setViewportSize({ width: 320, height: 900 });
+    await rows.locator('a').click();
+    await expect(page).toHaveURL(new RegExp(base + 'reference/scarti/00305/$'));
+    const entry = page.locator('[data-rejection="00305"]');
+    await expect(entry).toContainText('checksum_only');
+    await expect(entry).toContainText('customer.vat_number');
+    await expect(entry).toContainText('IdFiscaleIVA/IdCodice');
+    await expect(entry).toContainText('POST /v1/invoices/{id}/send');
+    expect(JSON.parse((await entry.locator('[data-scenario] code').textContent())!)).toEqual({ test_scenario: { outcome: 'NS', errors: ['00305'] } });
+    await page.screenshot({ path: 'test-results/docs-rejections-' + locale + '.png' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await accessible(page);
+    await entry.locator('a[href$="/api/sandbox/"]').click();
+    await expect(page.locator('[data-value=NS00423]')).toContainText('rejected');
+    await expect(page.locator('[data-value=SL00000]')).toContainText('PT48H');
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(violations).toEqual([]);
+  });
+
+  test(locale + ': the API reference filters every operation and opens nested request and response fields', async ({ page }) => {
+    const violations = await watchCsp(page);
+    const base = '/docs/' + locale + '/api/';
+    await page.goto(base + 'reference/');
+    await page.getByRole('combobox', { name: theme }).selectOption(locale === 'en' ? 'dark' : 'light');
+    const index = page.locator('.of-index');
+    const search = index.getByRole('searchbox');
+    const matches = index.locator('[data-matches]');
+    await expect(search).toBeVisible();
+    expect(await index.locator('li[data-operation]').evaluateAll(items => items.map(el => el.getAttribute('data-operation')).sort())).toEqual(operationIds);
+    await expect(matches).toHaveText(String(operationIds.length));
+    await accessible(page);
+    await search.fill('/v1/invoices');
+    await index.getByRole('combobox').selectOption('POST');
+    await expect(index.locator('li[data-operation=sendInvoice]')).toBeVisible();
+    await expect(index.locator('li[data-operation=listInvoices]')).toBeHidden();
+    await page.screenshot({ path: 'test-results/docs-reference-' + locale + '.png' });
+    await search.fill('not-an-operation');
+    await expect(matches).toHaveText('0');
+    await search.fill('createInvoice');
+    await expect(matches).toHaveText('1');
+    await search.press('Tab');
+    await page.keyboard.press('Tab');
+    const create = index.locator('li[data-operation=createInvoice] a');
+    await expect(create).toBeFocused();
+    await create.press('Enter');
+    await expect(page).toHaveURL(new RegExp(base + 'operations/create-invoice/$'));
+    const operation = page.locator('[data-operation-id=createInvoice]');
+    await expect(operation.locator('.of-path')).toHaveText(/POST\s*\/v1\/invoices/);
+    await expect(operation.locator('[data-response="201"]')).toBeVisible();
+    await expect(operation.locator('[data-response="default"]')).toContainText('application/problem+json');
+    await page.setViewportSize({ width: 320, height: 800 });
+    const schema = operation.locator('.of-schema').first();
+    await schema.locator(':scope > summary').click();
+    await schema.locator('summary').filter({ hasText: /^(Fields of|Campi di) lines$/ }).click();
+    await expect(schema.locator('dt').filter({ hasText: 'unit_price' }).first()).toBeVisible();
+    await page.screenshot({ path: 'test-results/docs-operation-' + locale + '.png' });
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(violations).toEqual([]);
+  });
+
+  test(locale + ': printable walkthroughs keep example totals, tables and shell lines inside the page', async ({ page }) => {
+    const violations = await watchCsp(page);
+    // A4 with the two 16 mm margins from docs.css, at 96 CSS pixels per inch.
+    await page.setViewportSize({ width: 672, height: 980 });
+    await page.emulateMedia({ media: 'print' });
+    for (const [path, selector] of [['guides/forfettario', '.table-scroll'], ['api/quickstart', '.expressive-code pre']] as const) {
+      await page.goto('/docs/' + locale + '/' + path + '/');
+      await expect(page.locator('.page > .header')).toBeHidden();
+      await expect(page.locator('main .sl-container > footer:has(> .meta:empty)')).toBeHidden();
+      await expect(page.getByRole('main')).toHaveCSS('padding-bottom', '0px');
+      await expect(page.getByRole('main')).toContainText('1042.00');
+      const blocks = page.getByRole('main').locator(selector);
+      await expect(blocks.first()).toBeVisible();
+      expect(await blocks.evaluateAll(items => items.filter(item => item.scrollWidth > item.clientWidth + 1)
+        .map(item => item.textContent?.slice(0, 60)))).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (path === 'api/quickstart') {
+        const script = page.locator('.expressive-code').filter({ hasText: 'of_api()' }).first();
+        await expect(script).toHaveCSS('break-inside', 'auto');
+        await expect(script.locator('.ec-line').first()).toHaveCSS('break-inside', 'avoid');
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test(locale + ': the RF19 guide, curl tutorial and bilingual error types work on a phone', async ({ page }) => {
+    const violations = await watchCsp(page);
+    await page.setViewportSize({ width: 360, height: 820 });
+    const base = '/docs/' + locale + '/';
+    await page.goto(base);
+    await page.locator('.hero a[href$="/guides/forfettario/"]').click();
+    await expect(page.getByRole('main')).toContainText('1042.00');
+    await expect(page.getByRole('main')).toContainText('RC00000');
+    await page.screenshot({ path: 'test-results/docs-guide-' + locale + '.png' });
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.goto(base + 'api/quickstart/');
+    await expect(page.locator('.expressive-code').filter({ hasText: 'of_post' }).first()).toBeVisible();
+    await expect(page.locator('main a[href="/docs/examples/forfettario.sh"]')).toBeVisible();
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.goto(base + 'api/errors/');
+    await expect(page.locator('[data-problem]')).toHaveCount(Object.keys(PROBLEM_CATALOG).length);
+    await page.locator('[data-problem=precondition_failed] a').click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/HTTP 412\s*precondition_failed/);
+    await expect(page.locator('section[lang=it]')).toContainText('If-Match');
+    await expect(page.locator('section[lang=en]')).toContainText('If-Match');
+    await accessible(page);
+    await page.locator('section[lang=' + locale + '] a').first().click();
+    await expect(page).toHaveURL(new RegExp(base + 'api/errors/#problem-precondition_failed$'));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(violations).toEqual([]);
+  });
+}
+
+test.describe('offline readers', () => {
+  test.use({ javaScriptEnabled: false });
+  test('API reference links and schema disclosures work without script', async ({ page }) => {
+    await page.goto('/docs/it/api/reference/');
+    await expect(page.locator('[data-api-filter]')).toBeHidden();
+    await expect(page.locator('.of-index li a:visible')).toHaveCount(operationIds.length);
+    await page.locator('li[data-operation=updateFiscalProfile] a').click();
+    await expect(page.locator('.of-path')).toHaveText(/PATCH\s*\/v1\/company\/profile/);
+    await expect(page.locator('.of-fields').first()).toContainText('If-Match');
+    await page.locator('[data-response="200"] summary').first().click();
+    await expect(page.locator('[data-response="200"]')).toContainText('ETag');
+    await page.goto('/docs/it/reference/scarti/');
+    await expect(page.locator('[data-api-filter]')).toBeHidden();
+    await expect(page.locator('.of-index li a:visible')).toHaveCount(SDI_ERROR_CODES.length);
+    await page.locator('li[data-sdi-code="00311"] a').click();
+    await expect(page.locator('[data-rejection="00311"]')).toContainText('NS00311');
+  });
 });

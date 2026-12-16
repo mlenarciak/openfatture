@@ -295,11 +295,70 @@ components:
         id:
           type: string
           pattern: ^[a-z0-9.+-]{1,64}$
-          description: Rule pack version, such as `it-2026.1+sdi-1.8.4`.
+          description: Fiscal pack ID, the prefix of an invoice’s `rules_version`.
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+        year:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        covers:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+            to:
+              type: string
+              format: date
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+          required:
+            - from
+            - to
+          description: Inclusive range of invoice dates.
+        last_reviewed:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        sdi_rule_sets:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9.+-]{0,63}$
+              xsd_version:
+                type: string
+              from:
+                type: string
+                format: date
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+              to:
+                type: string
+                format: date
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+              source_url:
+                type: string
+                format: uri
+            required:
+              - id
+              - xsd_version
+              - from
+              - source_url
+          description: The SdI rule sets available to this pack, selected by expected reception date.
       required:
         - object
         - id
-      description: A versioned fiscal rule pack. Further fields are added as rule packs ship.
+        - country
+        - year
+        - covers
+        - last_reviewed
+        - sdi_rule_sets
+      description: Metadata for a fiscal rule pack bundled with this release.
     RulePackList:
       type: object
       properties:
@@ -322,12 +381,692 @@ components:
         - data
         - has_more
         - next_cursor
-      description: The fiscal rule packs this deployment applies, versioned separately from the API. Empty until the first rule pack ships.
+      description: The fiscal rule packs this deployment applies, versioned separately from the API.
       examples:
         - object: list
-          data: []
           has_more: false
           next_cursor: null
+          data:
+            - object: rule_pack
+              id: it-2026.1
+              country: IT
+              year: 2026
+              covers:
+                from: "2026-01-01"
+                to: "2026-12-31"
+              last_reviewed: "2026-11-30"
+              sdi_rule_sets:
+                - id: sdi-1.8.4
+                  xsd_version: 1.2.3
+                  from: "2026-05-15"
+                  to: "2027-01-10"
+                  source_url: https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+                - id: sdi-1.8.5
+                  xsd_version: 1.2.4
+                  from: "2027-01-11"
+                  source_url: https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf
+            - object: rule_pack
+              id: it-2027.1
+              country: IT
+              year: 2027
+              covers:
+                from: "2027-01-01"
+                to: "2027-12-31"
+              last_reviewed: "2026-11-30"
+              sdi_rule_sets:
+                - id: sdi-1.8.4
+                  xsd_version: 1.2.3
+                  from: "2026-05-15"
+                  to: "2027-01-10"
+                  source_url: https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+                - id: sdi-1.8.5
+                  xsd_version: 1.2.4
+                  from: "2027-01-11"
+                  source_url: https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf
+    SandboxReference:
+      type: object
+      properties:
+        object:
+          type: string
+          const: sandbox
+        version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Version of the provider catalogue.
+        live_mode:
+          type: object
+          properties:
+            it:
+              type: string
+            en:
+              type: string
+          required:
+            - it
+            - en
+        precedence:
+          type: array
+          items:
+            type: object
+            properties:
+              it:
+                type: string
+              en:
+                type: string
+            required:
+              - it
+              - en
+        consumers:
+          type: object
+          properties:
+            it:
+              type: string
+            en:
+              type: string
+          required:
+            - it
+            - en
+        look_alikes:
+          type: object
+          properties:
+            it:
+              type: string
+            en:
+              type: string
+          required:
+            - it
+            - en
+        recipient_code_template:
+          type: string
+        magic_values:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              value:
+                type: string
+              fatturapa_path:
+                type: string
+              outcome:
+                type: string
+                enum:
+                  - RC
+                  - MC
+                  - NS
+                  - TF
+              status:
+                type: string
+                enum:
+                  - delivered
+                  - not_delivered
+                  - rejected
+                  - transmission_failed
+              sdi_codes:
+                type: array
+                items:
+                  type: string
+                  pattern: ^\d{5}$
+              delay:
+                type: string
+              applies_to:
+                type: array
+                items:
+                  type: string
+              description:
+                type: object
+                properties:
+                  it:
+                    type: string
+                  en:
+                    type: string
+                required:
+                  - it
+                  - en
+            required:
+              - field
+              - value
+              - fatturapa_path
+              - outcome
+              - status
+              - sdi_codes
+              - applies_to
+              - description
+          description: Reserved customer values for test mode only, and the outcomes they request.
+        test_scenario:
+          type: object
+          properties:
+            fields:
+              type: object
+              properties:
+                outcome:
+                  type: object
+                  properties:
+                    values:
+                      type: array
+                      items:
+                        type: string
+                        enum:
+                          - RC
+                          - MC
+                          - NS
+                          - TF
+                    required:
+                      type: boolean
+                    description:
+                      type: object
+                      properties:
+                        it:
+                          type: string
+                        en:
+                          type: string
+                      required:
+                        - it
+                        - en
+                  required:
+                    - values
+                    - required
+                    - description
+                errors:
+                  type: object
+                  properties:
+                    min_items:
+                      type: integer
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                    max_items:
+                      type: integer
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                    example:
+                      type: array
+                      items:
+                        type: string
+                        pattern: ^\d{5}$
+                    description:
+                      type: object
+                      properties:
+                        it:
+                          type: string
+                        en:
+                          type: string
+                      required:
+                        - it
+                        - en
+                  required:
+                    - min_items
+                    - max_items
+                    - example
+                    - description
+                delay:
+                  type: object
+                  properties:
+                    max:
+                      type: string
+                    example:
+                      type: string
+                    description:
+                      type: object
+                      properties:
+                        it:
+                          type: string
+                        en:
+                          type: string
+                      required:
+                        - it
+                        - en
+                  required:
+                    - max
+                    - example
+                    - description
+              required:
+                - outcome
+                - errors
+                - delay
+            examples:
+              type: array
+              items:
+                type: object
+                properties:
+                  outcome:
+                    type: string
+                    enum:
+                      - RC
+                      - MC
+                      - NS
+                      - TF
+                  errors:
+                    type: array
+                    items:
+                      type: string
+                      pattern: ^\d{5}$
+                  delay:
+                    type: string
+                required:
+                  - outcome
+            issues:
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: object
+                    properties:
+                      it:
+                        type: string
+                      en:
+                        type: string
+                    required:
+                      - it
+                      - en
+                required:
+                  - code
+                  - message
+          required:
+            - fields
+            - examples
+            - issues
+        speeds:
+          type: object
+          properties:
+            instant:
+              type: object
+              properties:
+                it:
+                  type: string
+                en:
+                  type: string
+              required:
+                - it
+                - en
+            realistic:
+              type: object
+              properties:
+                it:
+                  type: string
+                en:
+                  type: string
+              required:
+                - it
+                - en
+          required:
+            - instant
+            - realistic
+          description: Provider capabilities. There is no per-request speed setting.
+        clock:
+          type: object
+          properties:
+            description:
+              type: object
+              properties:
+                it:
+                  type: string
+                en:
+                  type: string
+              required:
+                - it
+                - en
+            max_ahead:
+              type: string
+            moves:
+              type: object
+              properties:
+                by:
+                  type: object
+                  properties:
+                    it:
+                      type: string
+                    en:
+                      type: string
+                  required:
+                    - it
+                    - en
+                to:
+                  type: object
+                  properties:
+                    it:
+                      type: string
+                    en:
+                      type: string
+                  required:
+                    - it
+                    - en
+              required:
+                - by
+                - to
+            errors:
+              type: array
+              items:
+                type: object
+                properties:
+                  reason:
+                    type: string
+                  message:
+                    type: object
+                    properties:
+                      it:
+                        type: string
+                      en:
+                        type: string
+                    required:
+                      - it
+                      - en
+                required:
+                  - reason
+                  - message
+          required:
+            - description
+            - max_ahead
+            - moves
+            - errors
+          description: Provider clock semantics. This API version has no endpoint to advance it.
+        error_origins:
+          type: array
+          items:
+            type: object
+            properties:
+              origin:
+                type: string
+              description:
+                type: object
+                properties:
+                  it:
+                    type: string
+                  en:
+                    type: string
+                required:
+                  - it
+                  - en
+            required:
+              - origin
+              - description
+        provider_issues:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+              description:
+                type: object
+                properties:
+                  it:
+                    type: string
+                  en:
+                    type: string
+                required:
+                  - it
+                  - en
+            required:
+              - code
+              - description
+        receipts:
+          type: object
+          properties:
+            schema:
+              type: string
+            file_name_template:
+              type: string
+            sdi_id:
+              type: object
+              properties:
+                it:
+                  type: string
+                en:
+                  type: string
+              required:
+                - it
+                - en
+            signature_method:
+              type: string
+            note:
+              type: string
+          required:
+            - schema
+            - file_name_template
+            - sdi_id
+            - signature_method
+            - note
+        sdi_error_codes:
+          type: array
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                pattern: ^\d{5}$
+              description:
+                type: string
+              summary:
+                type: object
+                properties:
+                  it:
+                    type: string
+                  en:
+                    type: string
+                required:
+                  - it
+                  - en
+              hint:
+                type: object
+                properties:
+                  it:
+                    type: string
+                  en:
+                    type: string
+                required:
+                  - it
+                  - en
+              checked_locally:
+                type: boolean
+                description: True if the local validator covers at least part of this check.
+              source_url:
+                type: string
+                format: uri
+              sandbox:
+                type: object
+                properties:
+                  recipient_code:
+                    type: string
+                  magic_value:
+                    type: object
+                    properties:
+                      field:
+                        type: string
+                      value:
+                        type: string
+                    required:
+                      - field
+                      - value
+                required:
+                  - recipient_code
+            required:
+              - code
+              - description
+              - summary
+              - hint
+              - checked_locally
+              - source_url
+              - sandbox
+          description: Supported rejection codes. Preserve leading zeros when using a code in `test_scenario.errors`.
+      required:
+        - object
+        - version
+        - live_mode
+        - precedence
+        - consumers
+        - look_alikes
+        - recipient_code_template
+        - magic_values
+        - test_scenario
+        - speeds
+        - clock
+        - error_origins
+        - provider_issues
+        - receipts
+        - sdi_error_codes
+      description: The bilingual sandbox catalogue. All scenarios and receipts are simulations. The example shows a subset of the available values and codes.
+      examples:
+        - object: sandbox
+          version: 3
+          live_mode:
+            it: "In modalità live questi valori non hanno alcun significato speciale: sono valori qualsiasi, che OpenFatture non rifiuta né modifica."
+            en: "In live mode these values mean nothing special: they are plain values, which OpenFatture neither refuses nor rewrites."
+          precedence:
+            - it: "Un test_scenario con esito TF, o il codice destinatario TF00000 in un invio senza test_scenario: il provider rifiuta subito e il file non arriva allo SdI."
+              en: "A test_scenario with outcome TF, or the recipient code TF00000 on a send without a test_scenario: the provider refuses at once and the file never reaches SdI."
+            - it: "Il validatore, come in live: ciò che lo SdI scarterebbe viene scartato con gli stessi codici, qualunque sia lo scenario."
+              en: "The validator, as in live: what SdI would reject is rejected with the same codes, whatever the scenario."
+            - it: Il test_scenario dell'invio, poi un codice destinatario magico.
+              en: The send's test_scenario, then a magic recipient code.
+            - it: "Altrimenti l'instradamento dello SdI: 0000000 senza PEC dà MC (la fattura è nell'area riservata del cliente, come per i consumatori), ogni altro codice dà RC."
+              en: "Otherwise SdI's routing: 0000000 without a PEC address gives MC (the invoice is in the customer's AdE area, as for consumers); any other code gives RC."
+          magic_values:
+            - value: "00305001984"
+              field: customer.vat_number
+              fatturapa_path: /FatturaElettronica/FatturaElettronicaHeader/CessionarioCommittente/DatiAnagrafici/IdFiscaleIVA/IdCodice
+              outcome: NS
+              status: rejected
+              sdi_codes:
+                - "00305"
+              applies_to:
+                - it_business
+              description:
+                it: Partita IVA del cliente formalmente corretta ma assente in Anagrafe tributaria.
+                en: A customer VAT number that is well formed but not in the tax registry.
+          consumers:
+            it: "Un consumatore non ha codice destinatario: la sandbox dà MC, come lo SdI; per un altro esito usa un test_scenario."
+            en: "A consumer has no recipient code: the sandbox gives MC, as SdI does; for another outcome use a test_scenario."
+          recipient_code_template: NS{sdi_code}
+          look_alikes:
+            it: "Un valore che somiglia a un codice magico ma non lo è (NS99999, RC00001) è un codice destinatario qualsiasi: la sandbox consegna la fattura (RC)."
+            en: "A value shaped like a magic code that is not one (NS99999, RC00001) is a plain recipient code: the sandbox delivers the invoice (RC)."
+          test_scenario:
+            fields:
+              outcome:
+                values:
+                  - RC
+                  - MC
+                  - NS
+                  - TF
+                required: true
+                description:
+                  it: "L'esito da simulare: RC consegnata, MC non consegnata, NS scartata, TF trasmissione non riuscita presso il provider."
+                  en: "The outcome to simulate: RC delivered, MC not delivered, NS rejected, TF transmission failure at the provider."
+              errors:
+                min_items: 1
+                max_items: 200
+                example:
+                  - "00404"
+                description:
+                  it: "Solo con NS: codici di sdi_error_codes."
+                  en: "NS only: codes from sdi_error_codes."
+              delay:
+                max: P30D
+                example: PT2H
+                description:
+                  it: Durata ISO 8601 sull'orologio della sandbox, in settimane, giorni, ore, minuti o secondi; non ammessa con TF.
+                  en: ISO 8601 duration on the sandbox clock, in weeks, days, hours, minutes or seconds; not allowed with TF.
+            examples:
+              - outcome: NS
+                errors:
+                  - "00404"
+                delay: PT2H
+              - outcome: MC
+            issues:
+              - code: test_scenario.not_allowed_in_live
+                message:
+                  it: test_scenario è ammesso solo in modalità test.
+                  en: test_scenario is allowed in test mode only.
+          speeds:
+            instant:
+              it: "Predefinita: l'esito arriva subito."
+              en: "Default: the outcome arrives at once."
+            realistic:
+              it: Scarto (NS) da 1 a 30 minuti dopo l'invio, consegna (RC) e mancata consegna (MC) da 5 minuti a 6 ore; sempre uguale per la stessa fattura.
+              en: Rejection (NS) 1 to 30 minutes after sending, delivery (RC) and non-delivery (MC) 5 minutes to 6 hours; always the same for the same invoice.
+          clock:
+            description:
+              it: Ogni azienda ha un orologio della sandbox che va solo avanti, al massimo di 10 anni. I ritardi e SL00000 lo seguono.
+              en: Each company has a sandbox clock that only moves forward, at most 10 years ahead. Delays and SL00000 follow it.
+            max_ahead: P3653D
+            moves:
+              by:
+                it: Una durata ISO 8601 in settimane, giorni, ore, minuti o secondi (senza anni né mesi), per esempio P15D.
+                en: An ISO 8601 duration in weeks, days, hours, minutes or seconds (no years or months), for example P15D.
+              to:
+                it: Un istante RFC 3339 con fuso, per esempio 2027-01-16T09:00:00+01:00.
+                en: An RFC 3339 instant with an offset, for example 2027-01-16T09:00:00+01:00.
+            errors:
+              - reason: invalid_duration
+                message:
+                  it: Non è una durata ISO 8601 in settimane, giorni, ore, minuti o secondi.
+                  en: Not an ISO 8601 duration in weeks, days, hours, minutes or seconds.
+              - reason: invalid_instant
+                message:
+                  it: Non è un istante RFC 3339 con una data reale.
+                  en: Not an RFC 3339 instant with a real date.
+              - reason: backwards
+                message:
+                  it: L'orologio della sandbox va solo avanti.
+                  en: The sandbox clock only moves forward.
+              - reason: too_far
+                message:
+                  it: L'orologio della sandbox va al massimo 10 anni avanti.
+                  en: The sandbox clock goes at most 10 years ahead.
+          error_origins:
+            - origin: validator
+              description:
+                it: I controlli dello SdI sul file, eseguiti dallo stesso validatore della modalità live.
+                en: SdI's checks on the file, run by the same validator as live mode.
+            - origin: registry
+              description:
+                it: "Le verifiche dello SdI in anagrafe: qui scattano solo con gli identificativi magici."
+                en: "SdI's registry lookups: here they fire only for the magic identifiers."
+            - origin: test_scenario
+              description:
+                it: "Un esito chiesto dal test_scenario: il file in sé potrebbe essere valido."
+                en: "An outcome the test_scenario asked for: the file itself may be valid."
+            - origin: recipient_code
+              description:
+                it: "Un esito chiesto dal codice destinatario magico: il file in sé potrebbe essere valido."
+                en: "An outcome the magic recipient code asked for: the file itself may be valid."
+          provider_issues:
+            - code: sandbox_transmission_failure
+              description:
+                it: "Trasmissione non riuscita simulata (TF): la fattura va in transmission_failed."
+                en: "A simulated transmission failure (TF): the invoice ends in transmission_failed."
+            - code: sandbox_batch_not_supported
+              description:
+                it: "Il file contiene più fatture: la sandbox non accetta lotti, e la fattura va in transmission_failed."
+                en: "The file holds more than one invoice: the sandbox takes no batches, and the invoice ends in transmission_failed."
+          receipts:
+            schema: MessaggiFatturaTypes_v1.0
+            file_name_template: "{invoice_file_stem}_{RC|NS|MC}_001.xml"
+            sdi_id:
+              it: "12 cifre ricavate da SHA-256 di invoice_id:attempt: sempre uguale per lo stesso tentativo."
+              en: "12 digits from SHA-256 of invoice_id:attempt: always the same for the same attempt."
+            signature_method: urn:openfatture:sandbox:unsigned
+            note: "Ricevuta simulata dalla sandbox di OpenFatture: non è firmata dallo SdI e non ha valore fiscale. / Simulated by the OpenFatture sandbox: not signed by SdI, no fiscal value."
+          sdi_error_codes:
+            - code: "00305"
+              description: 1.4.1.1.2 <IdCodice> non valido
+              summary:
+                it: Partita IVA italiana del cessionario/committente non valida.
+                en: Invalid Italian VAT number of the customer.
+              hint:
+                it: Controlla la partita IVA del cliente.
+                en: Check the customer's VAT number.
+              checked_locally: true
+              source_url: https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf
+              sandbox:
+                recipient_code: NS00305
+                magic_value:
+                  field: customer.vat_number
+                  value: "00305001984"
     Me:
       type: object
       properties:
@@ -5230,10 +5969,10 @@ components:
           description: "The numbered invoices of the year: `finalized` and every transmission status (`submitting` … `delivered`, a `rejected` or `transmission_failed` one included, as it keeps its number). Drafts, reopened drafts included, and voided invoices are counted only in `by_status`; `by_status` also tells issued invoices (`delivered`, `not_delivered`) from the rest."
         document_total:
           type: string
-          description: "Σ ImportoTotaleDocumento of the issued invoices, as printed (a credit note adds its own positive total): a decimal string."
+          description: "Σ ImportoTotaleDocumento of the numbered invoices, as printed (a credit note adds its own positive total): a decimal string."
         revenue_effect:
           type: string
-          description: "Σ the revenue effect of the issued invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string."
+          description: "Σ the revenue effect of the numbered invoices: + for an invoice or a debit note, − for a credit note (API-03): a decimal string."
         by_status:
           type: array
           items:
@@ -5280,7 +6019,7 @@ components:
         - revenue_effect
         - by_status
         - complete
-      description: "The invoices of one year and mode: counts by status and the totals of the issued ones (API-03)."
+      description: Counts by status and totals for numbered documents in one year and mode. Includes rejected and failed transmissions. This is not a payments report.
       examples:
         - object: invoice_summary
           livemode: false
@@ -10570,7 +11309,7 @@ components:
       name: Idempotency-Key
       in: header
       required: false
-      description: 'Makes a create safe to retry (§2.2 "Idempotency"): 1 to 255 characters, unique per request you mean (a UUID). A retry with the same key and body answers the first status with `Idempotent-Replayed: true`; another body is `422 idempotency_key_reused`. Records last 72 hours. Required on creates and fiscal actions in live mode (`400 idempotency_key_required`); each operation states when.'
+      description: "For `POST /v1/companies` only. Choose a unique key of 1 to 255 characters for each new company, for example a UUID. The same key and body replay the creation with `Idempotent-Replayed: true` for 72 hours. A different body returns `422 idempotency_key_reused`. Required with a live account key (`400 idempotency_key_required`)."
       schema:
         type: string
         minLength: 1
@@ -10700,7 +11439,7 @@ paths:
       summary: List the fiscal rule packs
       tags:
         - Meta
-      description: "Fiscal rule packs are versioned separately from the API (`rules_version`). This endpoint is a stub: the list stays empty until the first rule pack ships. No credential is needed."
+      description: Returns the fiscal packs bundled with this release. The invoice date selects a pack. Its ID plus any SdI rule set selected for the expected reception date give the invoice’s `rules_version`. No credential is needed.
       security: []
       x-openfatture-scopes: []
       responses:
@@ -10710,6 +11449,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RulePackList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+  /v1/meta/sandbox:
+    get:
+      operationId: retrieveSandbox
+      summary: Retrieve the sandbox reference
+      tags:
+        - Meta
+      description: Returns the test values, outcome precedence, `test_scenario` examples and supported SdI rejection codes with bilingual hints. No credential is needed. This is a read-only reference. It contains no company data and cannot change the simulator clock.
+      security: []
+      x-i18n:
+        it:
+          summary: Consulta il catalogo del simulatore
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: The provider catalogue in Italian and English.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SandboxReference"
           headers:
             Request-Id:
               $ref: "#/components/headers/RequestId"
@@ -11562,7 +12341,7 @@ paths:
       summary: Retrieve the fiscal profile
       tags:
         - Companies
-      description: The fiscal profile of one mode (`mode`, default the credential's), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`).
+      description: The fiscal profile of one mode (`mode`, default the credential's), with its uncertain settings (plan §3.9) and the cockpit cards still to complete. The live profile is authoritative; the test profile is a copy. Test credentials never read the live profile (`403 live_credentials_required`). The `ETag` names this profile version for `If-Match`.
       parameters:
         - schema:
             type: string
@@ -11598,6 +12377,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             OpenFatture-Version:
               $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
@@ -11616,7 +12397,7 @@ paths:
       summary: Update the fiscal profile
       tags:
         - Companies
-      description: Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Send `application/json` or `application/merge-patch+json`.
+      description: Changes the profile of one mode with a JSON Merge Patch (RFC 7396). The live profile is written only with live credentials, by owners and admins; the test copy also by members, and `reset_from_live` copies live over it again. Pass the ETag of this mode in `If-Match` to reject a stale edit with `412 precondition_failed`. Send `application/json` or `application/merge-patch+json`.
       requestBody:
         required: true
         content:
@@ -11638,6 +12419,7 @@ paths:
           description: "The profile to address. Default: the credential's mode. Test credentials address only the test copy."
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
       security:
@@ -11661,6 +12443,8 @@ paths:
               $ref: "#/components/headers/RequestId"
             OpenFatture-Version:
               $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:
@@ -12710,7 +13494,7 @@ paths:
       summary: Preview an invoice
       tags:
         - Invoices
-      description: Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). Free and unlimited. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
+      description: Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
       requestBody:
         required: true
         content:
@@ -13251,7 +14035,7 @@ paths:
       summary: Summarize the invoices of a year
       tags:
         - Invoices
-      description: "The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and the totals of the issued ones (`finalized`; a reopened draft is counted as a draft until it is finalized again): `document_total` (ImportoTotaleDocumento, as printed: a credit note adds its own positive total) and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. The summary reads at most 100 pages of the index (up to 100 invoices each, fewer when they are large) for at most 10 seconds; `complete` is false when it stopped before the end of the year, and the totals then cover the latest invoices by date."
+      description: "The invoices of the mode dated in `year` (default: this year, Europe/Rome), counted by status, and totals for numbered documents. These include `finalized` and every transmission status, even `rejected` and `transmission_failed`. A reopened draft is excluded until finalized again. The totals do not track payments received. The two measures are `document_total` (ImportoTotaleDocumento, as printed: a credit note adds its own positive total) and `revenue_effect`, signed (API-03: a credit note counts negative). Read from the list index, so an invoice written a moment ago may be missing for a second. The summary reads at most 100 pages of the index (up to 100 invoices each, fewer when they are large) for at most 10 seconds; `complete` is false when it stopped before the end of the year, and the totals then cover the latest invoices by date."
       parameters:
         - schema:
             type: integer

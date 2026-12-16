@@ -1,30 +1,37 @@
 ---
 title: OpenFatture documentation
-description: Open-source, API-first Italian e-invoicing (FatturaPA and SdI). Guides for people who issue invoices, for developers and for people who run the service.
+description: Italian e-invoicing guides, flat-rate invoice walkthrough, API documentation and FatturaPA code lists.
 template: splash
 hero:
-  tagline: Open-source, API-first Italian e-invoicing. Here you find the guides for people who issue invoices, for developers and for people who run OpenFatture.
+  tagline: Prepare a test invoice, check the XML and follow simulated delivery. Use the app or call the API directly.
   actions:
-    - text: Self-hosting and SdI guide
-      link: /docs/en/guides/self-hosting-and-sdi/
+    - text: Create a flat-rate invoice
+      link: /docs/en/guides/forfettario/
       icon: right-arrow
-    - text: FatturaPA codes
-      link: /docs/en/reference/codes/
-      variant: minimal
+    - text: Try the API
+      link: /docs/en/api/quickstart/
+      variant: secondary
 ---
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-## Where to start
+## Use the app
 
 <CardGrid>
-  <LinkCard title="Self-hosting and your own SdI recipient code" href="/docs/en/guides/self-hosting-and-sdi/" description="The Agenzia delle Entrate portal steps, a provider's code or your own channel, one company or many." />
-  <LinkCard title="Before testing the SdI integration" href="/docs/en/guides/sdi-integration-testing/" description="The go/no-go decision, the open blockers and the offline checks you can run today." />
-  <LinkCard title="Company quick guide" href="/docs/en/guides/guida-rapida-aziende/" description="A summary of the Italian quick guide for companies." />
-  <LinkCard title="FatturaPA codes" href="/docs/en/reference/codes/" description="Document type, nature, tax regime and the other tables, generated from the product's data." />
+  <LinkCard title="Where to start" href="/docs/en/guides/guida-rapida-aziende/" description="Choose the public demo, an invitation or the local pilot." />
+  <LinkCard title="Set up your business" href="/docs/en/guides/registrazione-e-configurazione/" description="Confirm your email, resume setup and review settings before saving." />
+  <LinkCard title="From draft to delivery" href="/docs/en/guides/invoice-lifecycle/" description="Check status, fix a rejection and learn when a number can be released." />
+  <LinkCard title="FatturaPA codes" href="/docs/en/reference/codes/" description="Look up Natura, document types, tax regimes and payment methods." />
 </CardGrid>
 
-## Status of these docs
+## Develop and operate
 
-This site is under construction. The current guides were migrated from the repository as they were and carry a "Da aggiornare (to be updated)" banner: the new guides for forfettari, companies, developers and self-hosters arrive with the next releases. Every page exists in Italian and in English, or states that its translation is still to be done.
+<CardGrid>
+  <LinkCard title="API reference" href="/docs/en/api/reference/" description="Filter operations, inspect response schemas and download OpenAPI." />
+  <LinkCard title="Errors and retries" href="/docs/en/api/errors/" description="Read a problem, resolve a conflict and avoid duplicate submissions." />
+  <LinkCard title="SdI simulator" href="/docs/en/api/sandbox/" description="Try on-demand notifications and reserved customer values in test mode." />
+  <LinkCard title="SdI rejections" href="/docs/en/reference/scarti/" description="Find a code, related XML fields and a scenario to reproduce the rejection." />
+  <LinkCard title="Run an installation" href="/docs/en/guides/self-hosting-and-sdi/" description="Understand recipient codes, providers and direct channels." />
+  <LinkCard title="Prepare for SdI testing" href="/docs/en/guides/sdi-integration-testing/" description="Separate offline checks from external interoperability tests." />
+</CardGrid>
 
-OpenFatture does not send invoices to the production SdI in this release.
+These exercises use test mode. This release does not send invoices to the production SdI.

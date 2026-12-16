@@ -47,7 +47,7 @@ export function failureKey(operation: Operation, type: string, message: string, 
     return code && (REJECTIONS as readonly string[]).includes(code) ? `signup.rejection.${code as Rejection}` : 'signup.errors.generic';
   }
   // An account confirmed already (another tab, a second click): ConfirmSignUp refuses it, ResendConfirmationCode too.
-  if ((operation === 'ConfirmSignUp' && type === 'NotAuthorizedException') || (operation === 'ResendConfirmationCode' && type === 'InvalidParameterException' && /already confirmed/i.test(message))) return 'signup.errors.alreadyConfirmed';
+  if ((operation === 'ConfirmSignUp' && type === 'NotAuthorizedException' && /current status is confirmed|already confirmed/i.test(message)) || (operation === 'ResendConfirmationCode' && type === 'InvalidParameterException' && /already confirmed/i.test(message))) return 'signup.errors.alreadyConfirmed';
   if (FAILURES[type]) return FAILURES[type];
   // The pool's edge ACL (per-IP limit, IP reputation) answers 403 ForbiddenException; 5xx is an outage.
   if (status === 403 || type === 'ForbiddenException') return 'signup.errors.blocked';

@@ -4,12 +4,13 @@ import { createPresetProfile, createSyntheticIdentifiers, derive, IT_RULE_PACKS 
 import { useItalian } from './italian';
 import { setConfig } from '../src/config';
 import { AmountField, formatAmount, parsePrice, parseQuantity, readAsThousands, settled, typed } from '../src/features/invoices/money';
-import { bodyOf, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice } from '../src/features/invoices/model';
+import { bodyOf, canCopy, copyOf, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice } from '../src/features/invoices/model';
 import { pollEvery } from '../src/features/invoices/routes';
 import { prefillOf, requestOf } from '../src/features/invoices/customers';
 import { curlOf } from '../src/features/invoices/api-snippet';
 import { timelineOf } from '../src/features/invoices/invoice-page';
 import { scenarioOf } from '../src/features/invoices/send';
+import { exampleInvoice, fees } from '../src/features/invoices/example';
 
 beforeAll(useItalian);
 const VAT = createSyntheticIdentifiers(4040).partitaIva();
@@ -71,6 +72,23 @@ function storedDraft(input: Record<string, unknown>): Invoice {
   return { object: 'invoice', id: 'inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false, status: 'draft', number: null, version: 3, revision: 1, created: '2026-12-08T09:00:00.000Z', updated: '2026-12-08T09:00:00.000Z', finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, derivation_stale: false, artifacts: { canonical: null }, ...result.invoice, defaults_applied: [], warnings: [] } as unknown as Invoice;
 }
 
+it('keeps every landing-page example in step with the invoice engine', () => {
+  for (const fee of Object.keys(fees) as (keyof typeof fees)[]) for (const recharge of [true, false]) for (const charge of [true, false]) {
+    const example = exampleInvoice(fee, recharge, charge);
+    const invoice = storedDraft({
+      customer: { type: 'it_business', name: 'Cliente SRL', vat_number: VAT, address: { street: 'Via Esempio', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } },
+      lines: [{ description: 'Consulenza', unit_price: (example.fee / 100).toFixed(2) }],
+      overrides: { stamp_duty: { charge_customer: charge }, social_security: { recharge } },
+    });
+    expect(invoice.lines[0]!.vat.nature).toBe('N2.2');
+    expect(invoice.stamp_duty.applies).toBe(fees[fee].duty > 0);
+    expect(invoice.totals).toMatchObject({
+      amount_payable: (example.total / 100).toFixed(2), social_security: (example.surcharge / 100).toFixed(2),
+      stamp_duty_recharge: (example.duty / 100).toFixed(2), vat: '0.00',
+    });
+  }
+});
+
 describe('the editor body (canonical input and JSON Merge Patch)', () => {
   const lineOf = (draft: EditorDraft, description: string, price: string): EditorDraft => ({ ...draft, customer: 'cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE', customerName: 'Cliente', lines: [{ ...draft.lines[0]!, description, price: typed(price, 'it', 'price') }] });
   it('creates with a saved customer, decimal strings and the profile IBAN on a bank transfer, never a VAT for a forfettario', () => {
@@ -101,6 +119,29 @@ describe('the editor body (canonical input and JSON Merge Patch)', () => {
     // A defaulted VAT (the regime's) is not sent back: derive() works it out again, so it follows a change of customer.
     expect(body.lines[0]).not.toHaveProperty('vat');
     expect(body.lines[0]).not.toHaveProperty('vat_source');
+    // Blanking a saved quantity removes it, so the API can default it to one.
+    draft.lines[0]!.quantity = { text: '' };
+    expect(bodyOf(draft, { patch: true }).lines[0]).not.toHaveProperty('quantity');
+    const withPayment = draftOf({ ...invoice, payment: { amount: '2082.00', terms: 'TP02', method: 'MP05' } }, 'it');
+    expect(bodyOf(withPayment).payment).toEqual({ method: 'MP05', terms: 'TP02' });
+  });
+  it('copies visible line inputs only and rebuilds payment and taxes from current settings', () => {
+    const source = storedDraft({
+      customer: { type: 'it_business', name: 'Cliente SRL', vat_number: VAT, address: { street: 'Via Esempio', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } },
+      lines: [{ description: 'Consulenza', quantity: '2', unit_price: '1000.00' }],
+      payment: { method: 'MP01', due_date: '2027-01-31' }, notes: ['Segreta'], date: '2026-12-01',
+      overrides: { stamp_duty: { charge_customer: true } }, metadata: { crm: '123' },
+    });
+    expect(canCopy(source)).toBe(false); // The API also supports inline customers.
+    const copyable = { ...source, customer: 'cus_01JF9B6Z3V8Q4W2N7R5T0YXKCE' };
+    expect(canCopy(copyable)).toBe(true);
+    expect(canCopy({ ...copyable, livemode: true })).toBe(false);
+    expect(canCopy({ ...copyable, document_type: 'TD04' })).toBe(false);
+    const copy = copyOf(copyable, 'it');
+    expect(copy.lines[0]!.price.text).toBe('1.000,00');
+    expect(bodyOf(copy)).toEqual({ customer: copyable.customer, lines: [{ description: 'Consulenza', quantity: '2.00', unit_price: '1000.00' }], payment: { method: 'MP05' } });
+    expect(timelineOf(source)).toEqual([]);
+    expect(timelineOf({ ...source, status: 'voided' })).toEqual([]);
   });
   it('keeps what a draft written through the API holds and the form does not show, so the preview is the stored invoice', () => {
     const invoice = storedDraft({ customer: { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: VAT, address: { street: 'Via degli Esempi', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } }, lines: [{ description: 'Consulenza', unit_price: '1000.00' }], overrides: { stamp_duty: { charge_customer: false } } });
@@ -152,8 +193,9 @@ describe('"Vedi come API"', () => {
     setConfig({ apiBaseUrl: '', apiV1BaseUrl: 'https://api.openfatture.com/v1', auth: { mode: 'cognito', domain: '', clientId: '', redirectUri: '', logoutUri: '' } });
     const command = curlOf({ method: 'POST', path: '/v1/invoices', body: { notes: ["L'ultima"] }, company: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD' });
     expect(command).toContain(`curl -X POST 'https://api.openfatture.com/v1/invoices'`);
-    expect(command).toContain('-H "Authorization: Bearer $OPENFATTURE_API_KEY"');
+    expect(command).toContain('-H "Authorization: Bearer $OPENFATTURE_TOKEN"');
     expect(command).toContain(`L'\\''ultima`);
+    expect(command).toContain(`-H 'OpenFatture-Mode: test'`);
     expect(command).not.toMatch(/eyJ|Bearer [A-Za-z0-9-_]{20,}/);
     expect(curlOf({ method: 'PATCH', path: '/v1/invoices/inv_1', company: 'cmp_1', headers: { 'If-Match': '"3"' } })).toContain(`-H 'If-Match: "3"'`);
   });
@@ -205,6 +247,7 @@ describe('the status timeline', () => {
   });
   it('simulates an outcome only when one is chosen; a rejection carries an official SdI code', () => {
     expect(scenarioOf('auto')).toBeUndefined();
+    expect(scenarioOf('delayed')).toEqual({ outcome: 'RC', delay: 'PT2H' });
     expect(scenarioOf('RC')).toEqual({ outcome: 'RC' });
     expect(scenarioOf('NS')).toEqual({ outcome: 'NS', errors: ['00305'] });
   });

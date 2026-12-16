@@ -19,7 +19,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { CheckField, ChoiceField, TextField, useFocusFirstError, Why } from '@/components/form-fields';
 import {
   cassaRate, cassaRateApplies, clearDraft, uncertain, fieldOf, healthCassa, idempotencyKey, identityErrors, IDENTITY_FIELDS, invoicingErrors, INVOICING_FIELDS, loadDraft,
-  nameMismatch, pathFRequest, PRESETS, rechargeApplies, saveDraft, screenOf, type Draft, type PathFAnswers, type PathFField, type Preset,
+  emptyAnswers, italianVat, nameMismatch, pathFRequest, PRESETS, rechargeApplies, resumeAt, saveDraft, screenOf, withAnswer, type Draft, type PathFAnswers, type PathFField, type Preset,
 } from './draft';
 import type { Me } from '@/app/signed-in';
 
@@ -31,10 +31,21 @@ export const WAITLIST = 'pilota@openfatture.com';
 function useDraft(me: Me) {
   const subject = me.user?.subject ?? '';
   const [draft, setDraft] = useState(() => loadDraft(subject, sessionEmail()));
-  const update = (change: (draft: Draft) => Draft) => setDraft(current => { const next = change(current); saveDraft(next); return next; });
+  const [stored, setStored] = useState(true);
+  const latest = useRef(draft);
+  const update = (change: (draft: Draft) => Draft) => {
+    latest.current = change(latest.current);
+    setStored(saveDraft(latest.current));
+    setDraft(latest.current);
+  };
   /** Once the company exists, the answers (personal data) leave the tab. */
-  const reset = useCallback(() => { clearDraft(); setDraft(loadDraft(subject, sessionEmail())); }, [subject]);
-  return [draft, update, reset] as const;
+  const reset = useCallback(() => {
+    clearDraft();
+    latest.current = loadDraft(subject, sessionEmail());
+    setDraft(latest.current);
+    setStored(true);
+  }, [subject]);
+  return [draft, update, reset, stored] as const;
 }
 
 /** A step's title; Onboarding moves focus to it when the step changes, so a screen reader starts there (UX-11). */
@@ -42,13 +53,23 @@ const StepTitle = ({ children }: { children: ReactNode }) => <h1 tabIndex={-1}>{
 
 export function Onboarding({ me, step: requested, onCreated }: { me: Me; step: string; onCreated: () => Promise<unknown> }) {
   const navigate = useNavigate();
-  const { locale } = useI18n();
-  const [draft, update, reset] = useDraft(me);
+  const { locale, t } = useI18n();
+  const [draft, update, reset, stored] = useDraft(me);
   const [sandboxes, setSandboxes] = useState<Created[]>([]);
   const [company, setCompany] = useState<string>();
   // The API's refusals by field: shown on the field until its answer changes ("Correggi" opens its screen).
   const [serverIssues, setServerIssues] = useState<Partial<Record<PathFField, string>>>({});
   const step: Step = (STEPS as readonly string[]).includes(requested) ? requested as Step : 'start';
+  const resume = resumeAt(draft.f);
+  const defaults = emptyAnswers(sessionEmail());
+  const started = [...IDENTITY_FIELDS, ...INVOICING_FIELDS].some(field => draft.f[field] !== defaults[field]);
+  const finished = step === 'done' && company === undefined;
+  const outOfOrder = (step === 'summary' && resume !== 'summary') || (step === 'invoicing' && resume === 'identity');
+  // A copied completion URL must never announce success or start an invoice in a different business.
+  useEffect(() => {
+    if (finished && me.memberships?.companies.length) void navigate({ to: '/', replace: true });
+    else if (finished || (!company && outOfOrder)) void navigate({ to: '/onboarding/$step', params: { step: finished ? 'start' : resume }, replace: true });
+  }, [finished, me, company, outOfOrder, navigate, resume]);
   // Onboarding stays mounted while the steps change (each step is a new component), so it moves the focus: to the
   // field "Correggi" names, else to the step's title, where a screen reader starts (UX-11).
   const root = useRef<HTMLDivElement>(null);
@@ -71,41 +92,52 @@ export function Onboarding({ me, step: requested, onCreated }: { me: Me; step: s
   useEffect(() => { if (created) { reset(); setServerIssues({}); } }, [created, reset]);
   const go = (next: Step) => void navigate({ to: '/onboarding/$step', params: { step: next } });
   const set = (field: PathFField, value: string) => {
-    update(current => ({ ...current, f: { ...current.f, [field]: value } }));
-    setServerIssues(current => { if (!(field in current)) return current; const next = { ...current }; delete next[field]; return next; });
+    const changed = withAnswer(draft.f, field, value);
+    update(current => ({ ...current, f: changed }));
+    setServerIssues(current => Object.fromEntries(Object.entries(current).filter(([key]) => changed[key as PathFField] === draft.f[key as PathFField])));
   };
   const screen = { answers: draft.f, set, serverIssues };
   // After the creation, Back lands on Done, never on an emptied summary that could create a second company.
   const current: Step = company !== undefined && (step === 'identity' || step === 'invoicing' || step === 'summary') ? 'done' : step;
   const screens: Record<Step, ReactNode> = {
-    start: <Fork onChoose={path => go(path === 'F' ? 'identity' : 'developer')} />,
+    start: <Fork onChoose={path => go(path === 'F' ? 'identity' : 'developer')} resume={started ? () => go(resume) : undefined}
+      discard={() => { if (window.confirm(t('onboarding.f.discardConfirm'))) { reset(); setServerIssues({}); } }} />,
     identity: <IdentityScreen {...screen} onBack={() => go('start')} onNext={() => go('invoicing')} />,
     invoicing: <InvoicingScreen {...screen} onBack={() => go('identity')} onNext={() => go('summary')} />,
-    summary: <Summary me={me} draft={draft} update={update} go={go} onFix={field => { fix.current = field; go(screenOf(field)); }} onRefused={setServerIssues} onCreated={async created => { setCompany(created); await onCreated(); go('done'); }} />,
+    summary: <Summary me={me} draft={draft} update={update} go={go} onFix={field => { fix.current = field; go(screenOf(field)); }} onRefused={setServerIssues} onCreated={async created => { selectCompany(created); setCompany(created); reset(); await onCreated(); go('done'); }} />,
     done: <Done company={company} />,
     developer: flag('onboarding.pathD') ? <Developer me={me} draft={draft} update={update} onBack={() => go('start')} onDone={async created => { setSandboxes(created); await onCreated(); go('sandboxes'); }} /> : <Fork onChoose={() => go('identity')} />,
     sandboxes: flag('onboarding.pathD') && sandboxes.length > 0 ? <Sandboxes created={sandboxes} /> : <Fork onChoose={path => go(path === 'F' ? 'identity' : 'developer')} />,
   };
-  return <div ref={root} className="onboarding" data-step={current}>{screens[current]}</div>;
+  return <div ref={root} className="onboarding" data-step={current}>
+    {!stored && <p className="form-failure" role="alert">{t('onboarding.f.noStorage')}</p>}
+    {finished || (!company && outOfOrder) ? <p role="status">{t('common.loadingWorkspaceEllipsis')}</p> : screens[current]}
+  </div>;
 }
 
 function Actions({ onBack, next, busy = false, nextLabel }: { onBack?: () => void; next: string; busy?: boolean; nextLabel?: ReactNode }) {
   const { t } = useI18n();
   return <div className="onboarding-actions">
-    {onBack && <Button type="button" variant="outline" onClick={onBack}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('onboarding.back')}</Button>}
+    {onBack && <Button type="button" variant="outline" disabled={busy} onClick={onBack}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('onboarding.back')}</Button>}
     <Button type="submit" disabled={busy}>{busy && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{nextLabel ?? next}{!busy && <ArrowRight data-icon="inline-end" aria-hidden="true" />}</Button>
   </div>;
 }
 
 function Progress({ index }: { index: 1 | 2 | 3 }) {
   const { t } = useI18n();
-  return <p className="onboarding-progress">{t('onboarding.f.progress', { index, total: 3 })}</p>;
+  return <div className="onboarding-progress">
+    <span className="sr-only">{t('onboarding.f.progress', { index, total: 3 })}</span>
+    <ol>{(['identity', 'invoicing', 'summary'] as const).map((part, i) =>
+      <li key={part} aria-current={index === i + 1 ? 'step' : undefined} data-complete={i + 1 < index || undefined}>
+        <span aria-hidden="true">{i + 1 < index ? <Check size={14} /> : i + 1}</span>{t(`onboarding.f.steps.${part}`)}
+      </li>)}</ol>
+  </div>;
 }
 
 // --- The fork -------------------------------------------------------------------------------------------------------
 
-function Fork({ onChoose }: { onChoose: (path: 'F' | 'D') => void }) {
-  const { t } = useI18n();
+function Fork({ onChoose, resume, discard }: { onChoose: (path: 'F' | 'D') => void; resume?: () => void; discard?: () => void }) {
+  const { t, locale } = useI18n();
   const [path, setPath] = useState<'F' | 'O' | 'S' | 'D' | ''>('');
   const [error, setError] = useState(false);
   const { form, focusFirstError } = useFocusFirstError();
@@ -124,6 +156,18 @@ function Fork({ onChoose }: { onChoose: (path: 'F' | 'D') => void }) {
   return <form ref={form} noValidate onSubmit={submit}>
     <StepTitle>{t('onboarding.fork.title')}</StepTitle>
     <p className="onboarding-lead">{t('onboarding.fork.lead')}</p>
+    {resume ? <section className="next-step" aria-labelledby="resume-title">
+      <h2 id="resume-title">{t('onboarding.f.resumeTitle')}</h2>
+      <p>{t('onboarding.f.local')}</p>
+      <div className="setup-links">
+        <Button type="button" onClick={resume}>{t('onboarding.f.resume')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button>
+        <Button type="button" variant="outline" onClick={discard}>{t('onboarding.f.discard')}</Button>
+      </div>
+    </section> : <section className="setup-tip" aria-labelledby="prep-title">
+      <h2 id="prep-title">{t('onboarding.fork.prepare')}</h2>
+      <p>{t('onboarding.fork.ready')}</p>
+      <a href={`/docs/${locale}/guides/forfettario/`} target="_blank" rel="noopener">{t('onboarding.fork.guide')} <span className="sr-only">{t('signup.newTab')}</span></a>
+    </section>}
     {error && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
     <ChoiceField name="path" legend={t('onboarding.fork.legend')} value={path} options={options} onChange={value => { setPath(value); setError(false); }} error={error ? t('onboarding.f.errors.choose') : undefined} className="fork-cards" />
     <Actions next={t('onboarding.continue')} />
@@ -150,7 +194,7 @@ type ScreenProps = { answers: PathFAnswers; set: (field: PathFField, value: stri
  * Errors show once a field was left or the screen submitted, the API's refusal of an unchanged answer at once; on
  * submit, focus goes to the first wrong field.
  */
-function useScreenErrors(errors: Partial<Record<PathFField, MessageKey>>, order: readonly PathFField[], serverIssues: Partial<Record<PathFField, string>>) {
+export function useScreenErrors(errors: Partial<Record<PathFField, MessageKey>>, order: readonly PathFField[], serverIssues: Partial<Record<PathFField, string>>) {
   const { t } = useI18n();
   const [touched, setTouched] = useState<Partial<Record<PathFField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -164,24 +208,35 @@ function useScreenErrors(errors: Partial<Record<PathFField, MessageKey>>, order:
     focusFirstError();
     return false;
   }
-  return { form, shown, leave, check, summary: submitted && order.some(field => errors[field]) };
+  return { form, shown, leave, check, focusFirstError, summary: submitted && order.some(field => errors[field]) };
 }
+
+type SharedFields = Pick<ScreenProps, 'answers' | 'set'> & Pick<ReturnType<typeof useScreenErrors>, 'shown' | 'leave'>;
 
 function IdentityScreen({ answers, set, serverIssues, onBack, onNext }: ScreenProps) {
   const { t } = useI18n();
   const errors = identityErrors(answers);
   const { form, shown, leave, check, summary } = useScreenErrors(errors, IDENTITY_FIELDS, serverIssues);
-  const field = (name: PathFField) => ({ name, value: answers[name], onChange: (event: ChangeEvent<HTMLInputElement>) => set(name, event.target.value), onBlur: leave(name), error: shown(name) });
   return <form ref={form} noValidate onSubmit={event => { if (check(event)) onNext(); }}>
     <StepTitle>{t('onboarding.f.identity.title')}</StepTitle>
     <Progress index={1} />
     <p className="onboarding-lead">{t('onboarding.f.identity.lead')}</p>
+    <p className="field-hint">{t('onboarding.f.local')}</p>
     {summary && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
+    <IdentityFields answers={answers} set={set} shown={shown} leave={leave} />
+    <Actions onBack={onBack} next={t('onboarding.continue')} />
+  </form>;
+}
+
+export function IdentityFields({ answers, set, shown, leave, fixedIdentity = false }: SharedFields & { fixedIdentity?: boolean }) {
+  const { t } = useI18n();
+  const field = (name: PathFField) => ({ name, value: answers[name], onChange: (event: ChangeEvent<HTMLInputElement>) => set(name, event.target.value), onBlur: leave(name), error: shown(name) });
+  return <>
     <div className="field-grid">
-      <TextField label={t('onboarding.f.identity.vatNumber.label')} hint={t('onboarding.f.identity.vatNumber.hint')} inputMode="numeric" autoComplete="off" {...field('vat_number')} />
-      <TextField label={t('onboarding.f.identity.taxCode.label')} hint={nameMismatch(answers) ? <span className="field-warning">{t('onboarding.f.identity.taxCode.mismatch')}</span> : t('onboarding.f.identity.taxCode.hint')} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...field('tax_code')} />
-      <TextField label={t('onboarding.f.identity.firstName')} autoComplete="given-name" {...field('first_name')} />
-      <TextField label={t('onboarding.f.identity.lastName')} autoComplete="family-name" {...field('last_name')} />
+      <TextField label={t('onboarding.f.identity.vatNumber.label')} hint={t('onboarding.f.identity.vatNumber.hint')} inputMode="numeric" autoComplete="off" readOnly={fixedIdentity} {...field('vat_number')} onBlur={() => { set('vat_number', italianVat(answers.vat_number)); leave('vat_number')(); }} />
+      <TextField label={t('onboarding.f.identity.taxCode.label')} hint={nameMismatch(answers) ? <span className="field-warning">{t('onboarding.f.identity.taxCode.mismatch')}</span> : t('onboarding.f.identity.taxCode.hint')} autoComplete="off" autoCapitalize="characters" spellCheck={false} readOnly={fixedIdentity} {...field('tax_code')} />
+      <TextField label={t('onboarding.f.identity.firstName')} autoComplete="given-name" readOnly={fixedIdentity} {...field('first_name')} />
+      <TextField label={t('onboarding.f.identity.lastName')} autoComplete="family-name" readOnly={fixedIdentity} {...field('last_name')} />
     </div>
     <p className="field-hint">{t('onboarding.f.identity.nameHint')}</p>
     <fieldset className="address-fields">
@@ -201,8 +256,7 @@ function IdentityScreen({ answers, set, serverIssues, onBack, onNext }: ScreenPr
     ]} />
     <Why summary={t('onboarding.why')} context={t('onboarding.f.identity.activity.legend')}><p>{t('onboarding.f.identity.activity.why')}</p></Why>
     <TextField label={t('onboarding.f.identity.email.label')} hint={t('onboarding.f.identity.email.hint')} type="email" autoComplete="email" {...field('email')} />
-    <Actions onBack={onBack} next={t('onboarding.continue')} />
-  </form>;
+  </>;
 }
 
 // --- Path F, Screen 2 ------------------------------------------------------------------------------------------------
@@ -242,34 +296,75 @@ function InvoicingScreen({ answers, set, serverIssues, onBack, onNext }: ScreenP
   const { t } = useI18n();
   const errors = invoicingErrors(answers);
   const { form, shown, leave, check, summary } = useScreenErrors(errors, INVOICING_FIELDS, serverIssues);
-  const field = (name: PathFField) => ({ name, value: answers[name], onChange: (event: ChangeEvent<HTMLInputElement>) => set(name, event.target.value), onBlur: leave(name), error: shown(name) });
-  const yesNo = (key: 'health' | 'recharge') => [
-    { value: 'yes' as const, label: t(`onboarding.f.invoicing.${key}.yes`), description: t(`onboarding.f.invoicing.${key}.yesHint`) },
-    { value: 'no' as const, label: t(`onboarding.f.invoicing.${key}.no`), description: t(`onboarding.f.invoicing.${key}.noHint`) },
-  ];
   return <form ref={form} noValidate onSubmit={event => { if (check(event)) onNext(); }}>
     <StepTitle>{t('onboarding.f.invoicing.title')}</StepTitle>
     <Progress index={2} />
     <p className="onboarding-lead">{t('onboarding.f.invoicing.lead')}</p>
     {summary && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
+    <InvoicingFields answers={answers} set={set} shown={shown} leave={leave} />
+    <Actions onBack={onBack} next={t('onboarding.continue')} />
+  </form>;
+}
+
+export function InvoicingFields({ answers, set, shown, leave, managing = false, bankLocked = false }: SharedFields & { managing?: boolean; bankLocked?: boolean }) {
+  const { t } = useI18n();
+  const field = (name: PathFField) => ({ name, value: answers[name], onChange: (event: ChangeEvent<HTMLInputElement>) => set(name, event.target.value), onBlur: leave(name), error: shown(name) });
+  const yesNo = (key: 'health' | 'recharge') => [
+    { value: 'yes' as const, label: t(`onboarding.f.invoicing.${key}.yes`), description: t(`onboarding.f.invoicing.${key}.yesHint`) },
+    { value: 'no' as const, label: t(`onboarding.f.invoicing.${key}.no`), description: t(`onboarding.f.invoicing.${key}.noHint`) },
+  ];
+  return <>
     <ChoiceField name="scheme" legend={t('onboarding.f.invoicing.scheme.legend')} value={answers.scheme} onChange={value => set('scheme', value)} error={shown('scheme')} options={(['gestione_separata', 'cassa', 'artigiani_commercianti', 'unknown'] as const).map(value => ({ value, label: t(`onboarding.f.invoicing.scheme.${value}`), description: t(`onboarding.f.invoicing.scheme.${value}Hint`) }))} />
     <Why summary={t('onboarding.why')} context={t('onboarding.f.invoicing.scheme.legend')}><p>{t('onboarding.f.invoicing.scheme.why')}</p></Why>
     {answers.scheme === 'cassa' && <CassaPicker value={answers.cassa} onChange={value => set('cassa', value)} error={shown('cassa')} />}
     {cassaRateApplies(answers) && <><TextField label={t('onboarding.f.invoicing.cassaRate.label')} hint={t('onboarding.f.invoicing.cassaRate.hint')} inputMode="decimal" autoComplete="off" {...field('cassa_rate')} /><Why summary={t('onboarding.why')} context={t('onboarding.f.invoicing.cassaRate.label')}><p>{t('onboarding.f.invoicing.cassaRate.why')}</p></Why></>}
-    {healthCassa(answers) && <><ChoiceField name="health_professional" legend={t('onboarding.f.invoicing.health.legend')} value={answers.health_professional} onChange={value => set('health_professional', value)} error={shown('health_professional')} options={yesNo('health')} /><Why summary={t('onboarding.why')} context={t('onboarding.f.invoicing.health.legend')}><p>{t('onboarding.f.invoicing.health.why')}</p></Why></>}
+    {(healthCassa(answers) || managing) && <><ChoiceField name="health_professional" legend={t('onboarding.f.invoicing.health.legend')} value={answers.health_professional} onChange={value => set('health_professional', value)} error={shown('health_professional')} options={yesNo('health')} /><Why summary={t('onboarding.why')} context={t('onboarding.f.invoicing.health.legend')}><p>{t('onboarding.f.invoicing.health.why')}</p></Why></>}
     {rechargeApplies(answers) && <><ChoiceField name="inps_recharge" legend={t('onboarding.f.invoicing.recharge.legend')} value={answers.inps_recharge} onChange={value => set('inps_recharge', value)} error={shown('inps_recharge')} options={yesNo('recharge')} /><Why summary={t('onboarding.why')} context={t('onboarding.f.invoicing.recharge.legend')}><p>{t('onboarding.f.invoicing.recharge.why')}</p></Why></>}
     <ChoiceField name="stamp_duty_policy" legend={t('onboarding.f.invoicing.stamp.legend')} hint={t('onboarding.f.invoicing.stamp.hint')} value={answers.stamp_duty_policy} onChange={value => set('stamp_duty_policy', value)} error={shown('stamp_duty_policy')} options={(['charge_customer', 'absorb'] as const).map(value => ({ value, label: t(`onboarding.f.invoicing.stamp.${value}`), description: t(`onboarding.f.invoicing.stamp.${value}Hint`) }))} />
     <Why summary={t('onboarding.why')} context={t('onboarding.f.invoicing.stamp.legend')}><p>{t('onboarding.f.invoicing.stamp.why')}</p></Why>
-    <TextField label={t('onboarding.f.invoicing.nextNumber.label')} hint={t('onboarding.f.invoicing.nextNumber.hint')} inputMode="numeric" autoComplete="off" {...field('next_invoice_number')} />
-    <Why summary={t('onboarding.why')} context={t('onboarding.f.invoicing.nextNumber.label')}><p>{t('onboarding.f.invoicing.nextNumber.why')}</p></Why>
-    <TextField label={t('onboarding.f.invoicing.iban.label')} hint={t('onboarding.f.invoicing.iban.hint')} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...field('iban')} />
-    <Actions onBack={onBack} next={t('onboarding.continue')} />
-  </form>;
+    {!managing && <><TextField label={t('onboarding.f.invoicing.nextNumber.label')} hint={t('onboarding.f.invoicing.nextNumber.hint')} inputMode="numeric" autoComplete="off" {...field('next_invoice_number')} />
+    <Why summary={t('onboarding.why')} context={t('onboarding.f.invoicing.nextNumber.label')}><p>{t('onboarding.f.invoicing.nextNumber.why')}</p></Why></>}
+    <TextField label={t('onboarding.f.invoicing.iban.label')} hint={t(bankLocked ? 'profile.bankLocked' : 'onboarding.f.invoicing.iban.hint')} readOnly={bankLocked} autoComplete="off" autoCapitalize="characters" spellCheck={false} {...field('iban')} />
+  </>;
 }
 
 // --- Path F, summary and creation -----------------------------------------------------------------------------------
 
 type Issue = { field?: PathFField; text: string };
+
+export function ProfileDetails({ answers, next, busy, go }: { answers: PathFAnswers; next?: string; busy?: boolean; go?: (step: Step) => void }) {
+  const { t } = useI18n();
+  const value = (text: string) => text.trim() || t('onboarding.f.summary.none');
+  const scheme = answers.scheme ? t(`onboarding.f.invoicing.scheme.${answers.scheme}`) : '';
+  const codes = useQuery({ ...tipoCassaQuery, enabled: answers.scheme === 'cassa' });
+  const name = useCassaName();
+  const cassaLabel = (code: string) => { const entry = codes.data?.entries.find(item => item.code === code); return entry ? name(entry) : code; };
+  return <>
+    <section className="summary-section" aria-labelledby="summary-identity">
+      <div className="summary-heading"><h2 id="summary-identity">{t('onboarding.f.identity.title')}</h2>{go && <button type="button" disabled={busy} className="link-button" onClick={() => go('identity')}>{t('onboarding.f.summary.edit')}<span className="sr-only"> {t('onboarding.f.identity.title')}</span></button>}</div>
+      <dl>
+        <dt>{t('onboarding.f.identity.vatNumber.label')}</dt><dd>{value(italianVat(answers.vat_number))}</dd>
+        <dt>{t('onboarding.f.identity.taxCode.label')}</dt><dd>{value(answers.tax_code.toUpperCase())}</dd>
+        <dt>{t('onboarding.f.summary.name')}</dt><dd>{value(`${answers.first_name.trim()} ${answers.last_name.trim()}`)}</dd>
+        <dt>{t('onboarding.f.identity.address.legend')}</dt><dd>{value([`${answers.street.trim()} ${answers.street_number.trim()}`.trim(), `${answers.postal_code.trim()} ${answers.city.trim()} (${answers.province.trim().toUpperCase()})`].join(', '))}</dd>
+        <dt>{t('onboarding.f.identity.activity.legend')}</dt><dd>{answers.activity_kind ? t(`onboarding.f.identity.activity.${answers.activity_kind}`) : value('')}</dd>
+        <dt>{t('onboarding.f.identity.email.label')}</dt><dd>{value(answers.email)}</dd>
+      </dl>
+    </section>
+    <section className="summary-section" aria-labelledby="summary-invoicing">
+      <div className="summary-heading"><h2 id="summary-invoicing">{t('onboarding.f.invoicing.title')}</h2>{go && <button type="button" disabled={busy} className="link-button" onClick={() => go('invoicing')}>{t('onboarding.f.summary.edit')}<span className="sr-only"> {t('onboarding.f.invoicing.title')}</span></button>}</div>
+      <dl>
+        <dt>{t('onboarding.f.invoicing.scheme.legend')}</dt><dd>{value(scheme)}{answers.scheme === 'cassa' && answers.cassa ? ` · ${cassaLabel(answers.cassa)}` : ''}</dd>
+        {cassaRateApplies(answers) && <><dt>{t('onboarding.f.summary.cassaRate')}</dt><dd>{cassaRate(answers.cassa_rate) ? `${cassaRate(answers.cassa_rate)}%` : t('onboarding.f.summary.none')}</dd></>}
+        {(answers.health_professional || healthCassa(answers)) && <><dt>{t('onboarding.f.summary.health')}</dt><dd>{answers.health_professional === 'yes' ? t('onboarding.f.summary.healthYes') : answers.health_professional === 'no' ? t('onboarding.f.invoicing.health.no') : value('')}</dd></>}
+        <dt>{t('onboarding.f.summary.recharge')}</dt><dd>{rechargeApplies(answers) && answers.inps_recharge === 'yes' ? t('onboarding.f.summary.rechargeYes') : t('onboarding.f.summary.rechargeNo')}</dd>
+        <dt>{t('onboarding.f.summary.stamp')}</dt><dd>{t(`onboarding.f.invoicing.stamp.${answers.stamp_duty_policy}`)}</dd>
+        {next && <><dt>{t('onboarding.f.invoicing.nextNumber.label')}</dt><dd>{value(next)}</dd></>}
+        <dt>{t('onboarding.f.invoicing.iban.label')}</dt><dd>{value(answers.iban.replace(/\s+/g, '').toUpperCase())}</dd>
+      </dl>
+    </section>
+  </>;
+}
 
 function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
   me: Me; draft: Draft; update: (change: (draft: Draft) => Draft) => void; go: (step: Step) => void;
@@ -281,6 +376,10 @@ function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
   const local = { ...identityErrors(answers), ...invoicingErrors(answers) };
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<Issue[]>([]);
+  const owned = me.memberships?.accounts.filter(account => account.role === 'account_owner') ?? [];
+  const account = owned.find(item => item.id === draft.account);
+  const accountField = useRef<HTMLSelectElement>(null);
+  const [missingAccount, setMissingAccount] = useState(false);
   const errorList = useRef<HTMLDivElement>(null);
   const localIssues: Issue[] = (Object.entries(local) as [PathFField, MessageKey][]).map(([field, key]) => ({ field, text: `${t(fieldLabel(field))}: ${t(key)}` }));
   const shownIssues = localIssues.length ? localIssues : issues;
@@ -288,9 +387,9 @@ function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
   async function create(event: FormEvent) {
     event.preventDefault();
     if (localIssues.length) { errorList.current?.focus(); return; }
-    // Several owned accounts need a choice (`400 account_required`): the first standard one, as the user owns it.
-    const owned = me.memberships?.accounts.filter(account => account.role === 'account_owner') ?? [];
-    const body = pathFRequest(answers, owned.length > 1 ? (owned.find(account => account.kind === 'standard') ?? owned[0])!.id : undefined);
+    if (busy) return;
+    if (owned.length > 1 && !account) { setMissingAccount(true); accountField.current?.focus(); return; }
+    const body = pathFRequest(answers, account?.id);
     const keyed = idempotencyKey(draft, body);
     update(() => keyed.draft);
     setBusy(true); setIssues([]);
@@ -305,40 +404,23 @@ function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
       setBusy(false);
     }
   }
-  const value = (text: string) => text.trim() || t('onboarding.f.summary.none');
-  const scheme = answers.scheme ? t(`onboarding.f.invoicing.scheme.${answers.scheme}`) : '';
-  const codes = useQuery({ ...tipoCassaQuery, enabled: answers.scheme === 'cassa' });
-  const name = useCassaName();
-  const cassaLabel = (code: string) => { const entry = codes.data?.entries.find(item => item.code === code); return entry ? name(entry) : code; };
   const next = /^\d{1,9}$/.test(answers.next_invoice_number.trim()) ? String(Number(answers.next_invoice_number)) : answers.next_invoice_number;
   return <form noValidate onSubmit={event => void create(event)}>
     <StepTitle>{t('onboarding.f.summary.title')}</StepTitle>
     <Progress index={3} />
     <p className="onboarding-lead">{t('onboarding.f.summary.lead')}</p>
+    {owned.length > 1 && <div className="text-field" data-invalid={missingAccount || undefined}>
+      <label htmlFor="account">{t('onboarding.f.summary.account')}</label>
+      <NativeSelect id="account" ref={accountField} value={account?.id ?? ''} disabled={busy} required
+        aria-invalid={missingAccount || undefined} aria-describedby={missingAccount ? 'account-error' : undefined}
+        onChange={event => { update(current => ({ ...current, account: event.target.value })); setMissingAccount(false); }}>
+        <NativeSelectOption value="">{t('onboarding.f.summary.chooseAccount')}</NativeSelectOption>
+        {owned.map(item => <NativeSelectOption key={item.id} value={item.id}>{item.name} · {item.id.slice(-6)}</NativeSelectOption>)}
+      </NativeSelect>
+      {missingAccount && <p className="field-error" id="account-error" role="alert">{t('onboarding.f.summary.chooseAccount')}</p>}
+    </div>}
     {shownIssues.length > 0 && <div ref={errorList} tabIndex={-1} className="form-failure" role="alert"><p>{t('onboarding.f.summary.issues')}</p><ul>{shownIssues.map((issue, index) => <li key={index}>{issue.text}{issue.field && <> <button type="button" className="link-button" onClick={() => onFix(issue.field!)}>{t('onboarding.f.summary.fix')}<span className="sr-only"> {t(fieldLabel(issue.field))}</span></button></>}</li>)}</ul></div>}
-    <section className="summary-section" aria-labelledby="summary-identity">
-      <div className="summary-heading"><h2 id="summary-identity">{t('onboarding.f.identity.title')}</h2><button type="button" className="link-button" onClick={() => go('identity')}>{t('onboarding.f.summary.edit')}<span className="sr-only"> {t('onboarding.f.identity.title')}</span></button></div>
-      <dl>
-        <dt>{t('onboarding.f.identity.vatNumber.label')}</dt><dd>{value(answers.vat_number)}</dd>
-        <dt>{t('onboarding.f.identity.taxCode.label')}</dt><dd>{value(answers.tax_code.toUpperCase())}</dd>
-        <dt>{t('onboarding.f.summary.name')}</dt><dd>{value(`${answers.first_name.trim()} ${answers.last_name.trim()}`)}</dd>
-        <dt>{t('onboarding.f.identity.address.legend')}</dt><dd>{value([`${answers.street.trim()} ${answers.street_number.trim()}`.trim(), `${answers.postal_code.trim()} ${answers.city.trim()} (${answers.province.trim().toUpperCase()})`].join(', '))}</dd>
-        <dt>{t('onboarding.f.identity.activity.legend')}</dt><dd>{answers.activity_kind ? t(`onboarding.f.identity.activity.${answers.activity_kind}`) : value('')}</dd>
-        <dt>{t('onboarding.f.identity.email.label')}</dt><dd>{value(answers.email)}</dd>
-      </dl>
-    </section>
-    <section className="summary-section" aria-labelledby="summary-invoicing">
-      <div className="summary-heading"><h2 id="summary-invoicing">{t('onboarding.f.invoicing.title')}</h2><button type="button" className="link-button" onClick={() => go('invoicing')}>{t('onboarding.f.summary.edit')}<span className="sr-only"> {t('onboarding.f.invoicing.title')}</span></button></div>
-      <dl>
-        <dt>{t('onboarding.f.invoicing.scheme.legend')}</dt><dd>{value(scheme)}{answers.scheme === 'cassa' && answers.cassa ? ` · ${cassaLabel(answers.cassa)}` : ''}</dd>
-        {cassaRateApplies(answers) && <><dt>{t('onboarding.f.summary.cassaRate')}</dt><dd>{cassaRate(answers.cassa_rate) ? `${cassaRate(answers.cassa_rate)}%` : t('onboarding.f.summary.none')}</dd></>}
-        {healthCassa(answers) && <><dt>{t('onboarding.f.summary.health')}</dt><dd>{answers.health_professional === 'yes' ? t('onboarding.f.summary.healthYes') : answers.health_professional === 'no' ? t('onboarding.f.invoicing.health.no') : value('')}</dd></>}
-        <dt>{t('onboarding.f.summary.recharge')}</dt><dd>{rechargeApplies(answers) && answers.inps_recharge === 'yes' ? t('onboarding.f.summary.rechargeYes') : t('onboarding.f.summary.rechargeNo')}</dd>
-        <dt>{t('onboarding.f.summary.stamp')}</dt><dd>{t(`onboarding.f.invoicing.stamp.${answers.stamp_duty_policy}`)}</dd>
-        <dt>{t('onboarding.f.invoicing.nextNumber.label')}</dt><dd>{value(next)}</dd>
-        <dt>{t('onboarding.f.invoicing.iban.label')}</dt><dd>{value(answers.iban.replace(/\s+/g, '').toUpperCase())}</dd>
-      </dl>
-    </section>
+    <ProfileDetails answers={answers} next={next} busy={busy} go={go} />
     <section className="summary-section defaults" aria-labelledby="summary-defaults">
       <h2 id="summary-defaults">{t('onboarding.f.summary.defaults.title')}</h2>
       <ul>{(['regime', 'vat', 'withholding', 'stamp', 'numbering', 'test'] as const).map(key => <li key={key}><Check size={16} aria-hidden="true" /><div><strong>{t(`onboarding.f.summary.defaults.${key}.title`)}</strong><p>{t(`onboarding.f.summary.defaults.${key}.body`, { number: next.trim() || '1' })}</p></div></li>)}</ul>

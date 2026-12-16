@@ -10,8 +10,8 @@
  * In the public browser demo nothing leaves the page (auth.ts): the app's client refuses to send, with a
  * `demo_offline` problem, before `fetch` runs.
  *
- * The screens still use the legacy `/api` (api.ts); they move to this client with the new flows. Nothing imports it
- * yet, so it adds nothing to the bundle until then. The session token handler (auth.ts) calls `/v1/session*` itself.
+ * The legacy workspace uses `/api` (api.ts). Onboarding and the new workspace use this client.
+ * The session token handler (auth.ts) calls `/v1/session*` itself.
  */
 import createClient from 'openapi-fetch';
 import { API_VERSION, getConfig } from '../config';

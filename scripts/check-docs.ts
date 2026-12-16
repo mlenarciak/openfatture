@@ -1,5 +1,5 @@
 // Offline documentation checks, run by the non-blocking "Docs" CI workflow (`npm run docs:check`):
-//   1. every relative Markdown link and #anchor in the tracked *.md files resolves (docs-site pages under
+//   1. every relative Markdown link and #anchor in the tracked Markdown and MDX files resolves (docs-site pages under
 //      apps/docs/src/content/ link by site path and are checked by `npm run docs:site` instead);
 //   2. tables keep their header's cell count (GitHub splits cells on every unescaped pipe,
 //      even inside code spans, and silently drops the excess);
@@ -295,16 +295,17 @@ export function runChecks(root: string, files: string[], options: CheckOptions =
 /** Tracked and untracked-but-not-ignored Markdown files, repo-relative with forward slashes. */
 export function listMarkdown(root: string): string[] {
   try {
-    const output = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md'], { cwd: root, encoding: 'utf8' });
+    const output = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md', '*.mdx'], { cwd: root, encoding: 'utf8', stdio: 'pipe' });
     return [...new Set(output.split('\0').filter(Boolean))].filter((file) => existsSync(path.join(root, file))).sort();
   } catch {
     const found: string[] = [];
     const walk = (directory: string) => {
       for (const entry of readdirSync(path.join(root, directory), { withFileTypes: true })) {
-        if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+        // Match the build outputs excluded by .gitignore even in an exported tree without Git.
+        if (entry.name.startsWith('.') || (entry.isDirectory() && ['node_modules', 'dist', 'cdk.out', 'playwright-report', 'test-results'].includes(entry.name))) continue;
         const relative = directory ? `${directory}/${entry.name}` : entry.name;
         if (entry.isDirectory()) walk(relative);
-        else if (entry.name.endsWith('.md')) found.push(relative);
+        else if (entry.isFile() && /\.mdx?$/.test(entry.name)) found.push(relative);
       }
     };
     walk('');

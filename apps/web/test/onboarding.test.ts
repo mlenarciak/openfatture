@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { codiceFiscaleCheckCharacter, companyFiscalProfileRequestSchema, createSyntheticIdentifiers, developerPresetIds, forfettarioSettings, HEALTH_CASSE as DOMAIN_HEALTH_CASSE } from '@openfatture/domain';
 import {
   cassaRate, emptyAnswers, fieldOf, HEALTH_CASSE, idempotencyKey, IDENTITY_FIELDS, identityErrors, invoicingErrors, INVOICING_FIELDS, loadDraft, nameMismatch,
-  pathFRequest, POINTERS, PRESETS, saveDraft, screenOf, uncertain, type PathFAnswers,
+  pathFRequest, POINTERS, PRESETS, resumeAt, saveDraft, screenOf, uncertain, withAnswer, type PathFAnswers,
 } from '../src/features/onboarding/draft';
+import { bankLocked, profileAnswers, profilePatch, type FiscalProfile } from '../src/features/onboarding/profile-model';
 
 class MemoryStorage {
   #items = new Map<string, string>();
@@ -33,6 +34,44 @@ function answers(change: Partial<PathFAnswers> = {}): PathFAnswers {
 }
 
 describe('Path F answers (plan §2.1.2)', () => {
+  it('only patches changed test settings, clearing removed members without overwriting bank metadata', () => {
+    const profile = pathFRequest(answers({ inps_recharge: 'yes' })).profile as FiscalProfile;
+    const initial = profileAnswers(profile);
+    expect(profilePatch(profile, initial)).toEqual({});
+    const edited = { ...initial, street_number: '', stamp_duty_policy: 'absorb' as const, iban: 'IT60 X054 2811 1010 0000 0123 456', health_professional: 'yes' as const };
+    expect(profilePatch(profile, edited)).toEqual({
+      seat: { street_number: null }, forfettario: { stamp_duty_policy: 'absorb' }, health_professional: true,
+      bank_accounts: [{ default: true, iban: 'IT60X0542811101000000123456' }],
+    });
+    const named = { ...profile, bank_accounts: [{ default: true, iban: 'IT60X0542811101000000123456', label: 'Test' }] };
+    expect(bankLocked(named)).toBe(true);
+    expect(profilePatch(named, initial)).toEqual({});
+    const cassa = pathFRequest(answers({ scheme: 'cassa', cassa: 'TC04', cassa_rate: '4' })).profile as FiscalProfile;
+    const switchScheme = withAnswer(profileAnswers(cassa), 'scheme', 'gestione_separata');
+    expect(profilePatch(cassa, switchScheme)).toEqual({
+      social_security: { scheme: 'gestione_separata', cassa: null }, forfettario: { cassa: null },
+    });
+    expect(profilePatch(profile, withAnswer(initial, 'scheme', 'unknown'))).toMatchObject({ forfettario: { inps_recharge: { enabled: false } } });
+  });
+
+  it('resumes at the first incomplete step and normalizes a pasted IT number in the actual request', () => {
+    const form = answers();
+    const pasted = { ...form, vat_number: `IT ${form.vat_number.slice(0, 5)} ${form.vat_number.slice(5)}` };
+    expect(resumeAt(emptyAnswers())).toBe('identity');
+    expect(resumeAt({ ...pasted, scheme: '' })).toBe('invoicing');
+    expect(resumeAt(pasted)).toBe('summary');
+    expect(pathFRequest(pasted)).toEqual(pathFRequest(form));
+  });
+
+  it('never applies an old rate or health declaration to a different professional fund', () => {
+    const health = answers({ scheme: 'cassa', cassa: 'TC09', cassa_rate: '4', health_professional: 'yes' });
+    expect(withAnswer(health, 'cassa', 'TC09')).toEqual(health);
+    const change = withAnswer(health, 'cassa', 'TC10');
+    expect(change).toMatchObject({ cassa_rate: '', health_professional: '' });
+    expect(resumeAt(change)).toBe('invoicing');
+    expect(withAnswer(health, 'activity_kind', 'business')).toMatchObject({ scheme: '', cassa: '', inps_recharge: 'no' });
+  });
+
   it('a complete Screen 1 and Screen 2 have no problems; empty ones name every missing answer', () => {
     expect(identityErrors(answers())).toEqual({});
     expect(invoicingErrors(answers())).toEqual({});
@@ -147,6 +186,14 @@ describe('Path F answers (plan §2.1.2)', () => {
 });
 
 describe('the onboarding draft (no answer lost on reload)', () => {
+  it('discards malformed saved values before showing the wizard', () => {
+    const draft = loadDraft('user');
+    for (const change of [{ scheme: 'other' }, { street: null }, { activity_kind: 1 }]) {
+      storage.setItem('openfatture.onboarding', JSON.stringify({ ...draft, f: { ...answers(), ...change } }));
+      expect(loadDraft('user')).toEqual(draft);
+    }
+  });
+
   it('is kept per user in this tab, pre-filled with the sign-in email, and never shown to another user', () => {
     const draft = loadDraft('user-a', 'a@example.invalid');
     expect(draft.f.email).toBe('a@example.invalid');

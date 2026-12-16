@@ -2,7 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRootRoute, createRoute, createRouter, useLocation } from '@tanstack/react-router';
-import { getConfig, isPublicDemo, loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
+import { getConfig, isLocalPilot, isPublicDemo, loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
 import { legalDocumentAt, LEGAL_PATHS } from './features/legal/documents';
 import { initI18n, subscribeLocale, useI18n } from './i18n';
 import { AuthErrorScreen, PublicEntry, PublicPage } from './public-entry';
@@ -35,7 +35,7 @@ function EntryShell() {
   if (pathname === '/signup' && !signedIn) return <PublicPage><Suspense fallback={loading}><SignUpPage /></Suspense></PublicPage>;
   if (!signedIn) return <PublicEntry />;
   // The browser demos keep the legacy workspace; a session goes through the legal acceptance and onboarding first.
-  return <Suspense fallback={loading}>{getConfig().auth.mode === 'cognito' && !isPublicDemo() ? <SignedIn legacyWorkspace={<AppShell />} /> : <AppShell />}</Suspense>;
+  return <Suspense fallback={loading}>{isLocalPilot() || (getConfig().auth.mode === 'cognito' && !isPublicDemo()) ? <SignedIn legacyWorkspace={<AppShell />} /> : <AppShell />}</Suspense>;
 }
 function NotFound() {
   const { t } = useI18n();
@@ -57,11 +57,12 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/fatture', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/fatture/$id', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/clienti', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/profilo', component: () => null }),
   // Rendered by EntryShell around the router's outlet; registered so that they are not unknown routes.
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];
 const router = createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
-declare module '@tanstack/react-router' { interface Register { router: typeof router } }
+declare module '@tanstack/react-router' { interface Register { router: typeof router } interface HistoryState { workspaceCompany?: string; copyInvoice?: string } }
 
 // The browser demo writes its copy (activity labels, channel descriptions, bulk-request details) when it answers, in
 // the current language: refetch after a switch. Legacy `/api` text needs only the re-render `useI18n()` triggers: the

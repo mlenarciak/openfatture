@@ -1,0 +1,83 @@
+---
+title: Your first API invoice
+description: Run the local pilot and create, validate, number and simulate delivery of a test invoice with Node.js or curl.
+sidebar:
+  order: 1
+---
+import ScenarioStep from '../../../../components/ScenarioStep.astro';
+
+Create an RF19 test invoice and inspect its XML in the browser. The example uses a local API and a simulated Sistema di Interscambio (SdI), the Italian invoice exchange. No external account or AWS credentials are needed.
+
+:::caution[Use synthetic data]
+The pilot is a shared local identity. Everyone using that API sees the same records. The API binds to loopback, keeps records in memory and disables external VAT lookups. Keep it local. Restarting the API discards the records. Never submit the sample XML to SdI or send it to a customer.
+:::
+
+## Start the pilot
+
+From an OpenFatture checkout with Node.js 22.12 or later and npm 10 or later, run the following in one terminal.
+
+```sh
+npm ci --ignore-scripts
+npm run deps:install-scripts -- --rebuild
+npm run dev:pilot
+```
+
+Leave that terminal running. Open `http://localhost:5173` for the app. The API listens at `http://127.0.0.1:3001` and the docs are under `/docs/en/` on the app origin. With custom ports use the same `API_PORT` in both terminals. Stop the servers with Ctrl+C.
+
+The public `/demo` keeps its own records in the browser. It never calls this API. If you have an invitation and want to work in the hosted test workspace, use the [sign-up guide](/docs/en/guides/registrazione-e-configurazione/).
+
+## Option A · verify the whole journey with Node.js
+
+In a second terminal at the repository root, run one command.
+
+```sh
+npm run pilot:verify
+```
+
+Or [download forfettario.mjs](/docs/examples/forfettario.mjs), inspect it and run `node forfettario.mjs`. The script uses Node built-ins only. It fixes a synthetic profile, retries company creation with the same idempotency key and checks the test marker, transmission attempts and yearly summary.
+
+The last line includes `"number":"7"`, `"total":"1042.00"`, `"status":"delivered"` and `"livemode":false`. This fixture uses €1,000 in fees, a €40 surcharge and €2 recharged stamp duty. See the [RF19 walkthrough](/docs/en/guides/forfettario/) for the settings.
+
+Refresh the app. Complete the legal screen if it appears. Select the company returned by the script on **Home** if you have several, then open **Invoices** and invoice 7. The test data survives page reloads until the API restarts. A fresh run creates a new company with the same sample name. Use the last six characters of the company ID to distinguish repeated names.
+
+## Option B · follow each HTTP request
+
+Use Bash, curl 7.76 or later, jq and Node.js. Run the blocks below in order in the **same disposable shell**, or [download the complete Bash script](/docs/examples/forfettario.sh), inspect it and run `bash forfettario.sh`. It enables strict error handling. The blocks and the download use the same source.
+
+### 1. Check the local identity
+
+The helper checks for demo authentication and the explicit `localPilot: true` flag. `demo` is only the local test credential. A hosted deployment requires its own [authenticated session](/docs/en/api/requests/).
+
+<ScenarioStep step="session" />
+
+### 2. Create and select a sandbox
+
+The developer preset creates a test-only company. Preserve the request body and key across retries. The two new headers apply to subsequent company requests. A successful profile check prints `true`.
+
+<ScenarioStep step="company" />
+
+### 3. Preview and validate a fee
+
+This example uses the **preset’s defaults**, which may differ from option A. Inspect the printed amounts and warnings. The script verifies that the document passes file checks. For an integration, show the user the computed values before proceeding.
+
+<ScenarioStep step="customer" />
+
+### 4. Save and assign a number
+
+Creation stores a draft with no number. Finalization checks the draft version and the exact amount shown by the preview. Here the quoted version is the resource ETag. In a client, preserve the complete `ETag` header and forward it as `If-Match`.
+
+<ScenarioStep step="draft" />
+
+### 5. Queue once and poll
+
+The simulator’s `RC` scenario requests a delivery receipt. Wait for the result on the invoice resource and read the attempt history. If the bounded wait expires, retrieve the same ID before considering any further action.
+
+<ScenarioStep step="send" />
+
+## Where to go next
+
+- [Build safe requests](/docs/en/api/requests/) with the correct company, version, permissions and retries.
+- [Manage profiles, customers and prices](/docs/en/api/records/) without changing historical documents.
+- [Test rejection and correction](/docs/en/api/invoices/), inspect the XML and reproduce other simulator outcomes.
+- [Troubleshoot a response](/docs/en/api/errors/) or [browse the API reference](/docs/en/api/reference/).
+- [Download the OpenAPI contract](/docs/openapi.v1.yaml) for a generator or HTTP client. The hosted server in the file needs authentication. Set the server to `http://127.0.0.1:3001` for this exercise.

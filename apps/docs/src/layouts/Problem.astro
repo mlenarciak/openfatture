@@ -1,0 +1,53 @@
+---
+import { problems, type Problem } from '../problems';
+import { LOCALES } from '../code-lists';
+
+export function getStaticPaths() {
+  return problems.map(problem => ({ params: { code: problem.code }, props: { problem } }));
+}
+interface Props { problem: Problem }
+const { problem } = Astro.props;
+const { code, status, retryable } = problem;
+---
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{code} · HTTP {status} | OpenFatture API</title>
+    <link rel="icon" href="/docs/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <main data-problem-code={code}>
+      <div class="brand">OpenFatture <span>API</span></div>
+      <h1><span>HTTP {status}</span> <code>{code}</code></h1>
+      {LOCALES.map(locale => <section lang={locale}>
+        <h2>{problem.title[locale]}</h2>
+        <p>{problem.detail[locale]}</p>
+        <p><code>retryable = {String(retryable)}</code>
+          {retryable && (locale === 'it'
+            ? ' · Verifica lo stato di eventuali scritture prima di riprovare e rispetta Retry-After.'
+            : ' · Check the result of any writes before retrying and respect Retry-After.')}</p>
+        <p><a href={'/docs/' + locale + '/api/errors/#problem-' + code} hreflang={locale}>{locale === 'it' ? 'Errori e nuovi tentativi' : 'Errors and retries'}</a>
+          {' · '}<a href={'/docs/' + locale + '/api/reference/'} hreflang={locale}>{locale === 'it' ? 'Riferimento API' : 'API reference'}</a></p>
+      </section>)}
+    </main>
+  </body>
+</html>
+<style>
+  :root { color-scheme: light dark; --text: #201d24; --accent: #6326b7; --bg: white; --line: #d6d3db; }
+  @media (prefers-color-scheme: dark) {
+    :root { --text: #f0edf5; --accent: #cbb0ff; --bg: #16141a; --line: #41394a; }
+  }
+  body { margin: 0; font: 1rem/1.6 system-ui, sans-serif; color: var(--text); background: var(--bg); }
+  main { max-width: 42rem; margin-inline: auto; padding: 2rem 1rem; overflow-wrap: anywhere; }
+  .brand { font-weight: 700; font-size: 1.125rem; }
+  h1 { margin: 2.5rem 0 1.5rem; line-height: 1.2; font-size: clamp(1.5rem, 5vw, 2rem); }
+  h1 span { display: block; font-size: 1rem; margin-bottom: .625rem; }
+  section { border-top: 1px solid var(--line); padding-block: 1.5rem; }
+  h2 { font-size: 1.25rem; margin: 0; }
+  a,span { color: var(--accent); }
+  a { text-underline-offset: .2em; }
+  a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+  p { margin: .75rem 0 0; }
+</style>

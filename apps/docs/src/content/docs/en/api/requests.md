@@ -1,0 +1,87 @@
+---
+title: Requests, sessions and permissions
+description: Choose an origin and version, check identity, select a company and page through lists with cursors.
+sidebar:
+  order: 2
+---
+For a complete first call use the [local quickstart](/docs/en/api/quickstart/). The [OpenAPI contract](/docs/openapi.v1.yaml) names `https://api.openfatture.com` as the hosted origin. Local examples use `http://127.0.0.1:3001`. Append the `/v1/…` path once. The older app uses separate `/api/…` routes.
+
+## A session request
+
+This example illustrates a local HTTP message. Replace `cmp_…` with the company ID returned at creation. Use `Bearer demo` only in the local pilot. Add `Content-Type: application/json` when sending JSON.
+
+```http
+GET /v1/invoices?limit=25 HTTP/1.1
+Host: 127.0.0.1:3001
+Authorization: Bearer demo
+OpenFatture-Version: 2026-12-01
+OpenFatture-Company: cmp_…
+OpenFatture-Mode: test
+Accept-Language: en
+```
+
+- Pin the contract with `OpenFatture-Version`. The available version is `2026-12-01`. An unknown version returns `400 unsupported_version`.
+- `Accept-Language` controls problem messages and localized fields. Use `it` or `en`, the default. Machine codes stay stable. Keep `Request-Id` for support.
+- Use decimal strings with a point for amounts (`"1000.00"`), `YYYY-MM-DD` dates and strings for postal codes, tax identifiers and invoice numbers. Preserve leading zeros. Treat IDs as opaque.
+- On the hosted service put a session **access token** in `Authorization: Bearer …`. The ID token serves a different purpose. Keep tokens out of URLs, logs, repositories and shared screenshots. Examples copied from the app include a credential placeholder but can contain invoice data.
+
+:::note[API keys]
+The contract also describes keys and scopes for integrations. This release does not issue API keys. The operation pages show the planned scopes. Use the local pilot or the app with an authorized session to run the exercises.
+:::
+
+## Hosted browser sign-in
+
+1. The app starts managed login with PKCE. On return it verifies `state` and exchanges `code` and `code_verifier` at [POST /v1/session](/docs/en/api/operations/create-session/). This route accepts neither a password nor a six-digit email code.
+2. All three session routes require the configured web origin, `OpenFatture-CSRF: 1` and browser credentials (`credentials: "include"`). The app keeps tokens in memory. The server sets the HttpOnly refresh cookie `__Host-of_rt`.
+3. [POST /v1/session/refresh](/docs/en/api/operations/refresh-session/) issues fresh tokens and rotates the cookie. Coordinate tabs to avoid concurrent refreshes. On `401 session_expired`, return to sign-in.
+4. [POST /v1/session/logout](/docs/en/api/operations/delete-session/) returns `204` with an empty body. Clear in-memory tokens and cached profile data. An existing access token can remain valid until expiry.
+
+Use [GET /v1/me/consents](/docs/en/api/operations/retrieve-my-consents/) to check current versions. Record only explicit user choices, including the separate approval of specific clauses. On `legal_version_outdated`, retrieve the current texts before asking for confirmation again.
+
+## Choose account, company and mode
+
+| Operation with a session | Context |
+| --- | --- |
+| `GET /v1/meta/rules`, `GET /v1/meta/sandbox`, `GET /v1/meta/codes/natura` | Public. No credentials required. |
+| [GET /v1/me](/docs/en/api/operations/retrieve-me/), consents, FatturaPA tools and VAT lookup | Credentials required. No company needed. |
+| [GET /v1/companies](/docs/en/api/operations/list-companies/) and creation | Account-level. If you have several accounts, supply `account` in the list query or creation body. |
+| `/v1/companies/{id}` | Company in the path. Mode defaults to the company’s home mode. Specify `test` for clarity. |
+| `/v1/company`, profile, customers, products, invoices and test helpers | Session with `OpenFatture-Company` and `OpenFatture-Mode`. Neither has a default here. |
+
+Read `memberships.companies` from `/v1/me` even if the account list is empty. Someone can have direct company membership only. Before writing, check [GET /v1/company](/docs/en/api/operations/retrieve-current-company/) and the test profile. Partition caches by user, company and mode. Stop the exercise if a resource returns `livemode: true`.
+
+| Company role | Actions in test mode |
+| --- | --- |
+| `viewer`, `accountant` | Read, preview and validate |
+| `member` | Also manage customers, products, test profile and drafts, and finalize invoices. Delete own drafts only. Send if approval is unnecessary. |
+| `approver` | Manage customers, products and invoices. Under dual control, cannot send own invoices. This role alone cannot edit the test profile. |
+| `admin`, `owner` | Also manage company settings and send subject to state and mode rules |
+
+An account role also grants administrative access to the account’s companies for these operations. The server checks permissions on every request. Sandboxes have test mode only. Production sending is disabled.
+
+## Follow a list
+
+The default limit is 25 items. Choose 1 to 100. Keep the same filters and headers and send `next_cursor` as `cursor` while `has_more` is true. Filtered pages may be short or empty. Encode the query once. On `invalid_cursor` restart from the first page and deduplicate by ID.
+
+This helper expects a `get` function that preserves headers, checks the HTTP status and returns the parsed JSON. Use it with `pages(get, "/v1/invoices", { status: "draft" })` for example.
+
+[Download the JavaScript helpers](/docs/examples/http.mjs) to reuse this example and the XML reader.
+
+```js
+async function* pages(get, path, filters = {}) {
+  const params = new URLSearchParams(filters);
+  const seen = new Set([params.get('cursor')]);
+  for (;;) {
+    const page = await get(path + '?' + params);
+    yield* page.data;
+    if (!page.has_more) break;
+    if (!page.next_cursor || seen.has(page.next_cursor)) {
+      throw new Error('Invalid continuation');
+    }
+    seen.add(page.next_cursor);
+    params.set('cursor', page.next_cursor);
+  }
+}
+```
+
+Lists may lag briefly. Immediately after a write prefer its response or a read by ID. See [errors and retries](/docs/en/api/errors/) for duplicate prevention and conflicts. Continue to [profiles, customers and products](/docs/en/api/records/).

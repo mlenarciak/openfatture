@@ -1,0 +1,21 @@
+---
+import type { Locale } from '@openfatture/domain/codes';
+import { mediaTypes } from '../api-contract';
+import ApiFields from './ApiFields.astro';
+import ContractText from './ContractText.astro';
+interface Props { locale: Locale; media: ReturnType<typeof mediaTypes>[number]; request?: boolean }
+const { locale, media, request = false } = Astro.props;
+const it = locale === 'it';
+---
+<div class="of-body">
+  <p><code>{media.type}</code> {media.name && <> · <strong>{media.name}</strong></>}</p>
+  {media.schema && <details class="of-schema">
+    <summary>{it ? 'Campi e vincoli' : 'Fields and constraints'}</summary>
+    {media.schema.description && <p><ContractText text={media.schema.description} /></p>}
+    <ApiFields schema={media.schema} locale={locale} />
+  </details>}
+  {media.examples.map((example, i) => <details open={request && i === 0 && JSON.stringify(example).length < 1600}>
+    <summary>{it ? 'Esempio' : 'Example'}{media.examples.length > 1 ? ' ' + (i + 1) : ''}</summary>
+    <pre class="of-example"><code>{typeof example === 'string' ? example : JSON.stringify(example, null, 2)}</code></pre>
+  </details>)}
+</div>
