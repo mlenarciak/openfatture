@@ -1,0 +1,243 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import {
+  ACCOUNT_ROLES, COMPANY_ID, COMPANY_ROLES, companyMemberSchema, employeeScopes, entityOf, grantFields,
+  invitationAddress, invitationSchema, JOIN_ID, listQuerySchema, normalizeGrant, subject, teamList, toList, ttlFor,
+  UnitOfWorkConflict, type Actor, type Company, type CompanyMember, type Grantor, type Invitation, type TeamCommand, type TenantScope,
+} from '../repo/index.js';
+import { administrationScopes, companyAccess, mailboxInvitations } from './auth.js';
+import { requirePermission } from './authz.js';
+import { ulid } from './context.js';
+import { ProblemError } from './errors/problem.js';
+import type { V1Options } from './index.js';
+import { verifiedMailbox } from './invitation-mail.js';
+import { matches } from './preconditions.js';
+import { json, problemResponses } from './schemas.js';
+
+const companyParams = z.object({ company: z.string().regex(COMPANY_ID).describe('The company whose team to administer.') });
+const memberParams = companyParams.extend({ subject: subject.describe('The identity provider subject in the member list.') });
+const invitationParams = z.object({ invitation: z.string().regex(JOIN_ID).describe('The pending invitation ID. This is not a bearer token.') });
+const versionHeader = z.object({ 'if-match': z.string().optional() });
+const exampleMember = { object: 'company_member', subject: 'giulia', email: 'giulia@example.invalid', role: 'member',
+  scopes: ['customers:write', 'invoices:write'], created: '2026-12-07T10:00:00.000Z', version: 1 };
+const exampleInvite = { object: 'invitation', id: 'join_01JF9B6Z3V8Q4W2N7R5T0YXKCA', company: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD',
+  email: exampleMember.email, role: 'member', scopes: exampleMember.scopes, created: exampleMember.created, expires_at: '2026-12-14T10:00:00.000Z' };
+const lastPage = { object: 'list', has_more: false, next_cursor: null };
+const member = z.object({ object: z.literal('company_member'), subject, ...grantFields, email: z.email().optional(),
+  created: z.iso.datetime(), version: z.number().int().positive() }).meta({ id: 'CompanyMember', examples: [exampleMember] });
+const invitation = z.object({ object: z.literal('invitation'), id: z.string().regex(JOIN_ID), company: z.string().regex(COMPANY_ID),
+  email: z.email(), role: z.enum(COMPANY_ROLES).exclude(['owner']), scopes: employeeScopes.optional(),
+  created: z.iso.datetime(), expires_at: z.iso.datetime() }).meta({ id: 'TeamInvitation', examples: [exampleInvite] });
+const page = { object: z.literal('list'), has_more: z.boolean(), next_cursor: z.string().nullable() };
+const memberList = z.object({ ...page, data: z.array(member), account_access: z.array(z.object({ subject, role: z.enum(ACCOUNT_ROLES) })) })
+  .meta({ id: 'CompanyMemberList', examples: [{ ...lastPage, data: [exampleMember], account_access: [{ subject: 'paolo', role: 'account_owner' }] }], description: 'Direct company members and, separately, inherited account access. An account role grants admin access across that account.' });
+const invitationList = z.object({ ...page, data: z.array(invitation) }).meta({ id: 'TeamInvitationList', examples: [{ ...lastPage, data: [exampleInvite] }] });
+const inbox = z.object({ object: z.literal('invitation_inbox'), data: z.array(z.object({ invitation, display_name: z.string(), sandbox_only: z.boolean() })) })
+  .meta({ id: 'InvitationInbox', examples: [{ object: 'invitation_inbox', data: [{ invitation: exampleInvite, display_name: 'Studio Sintetico', sandbox_only: false }] }] });
+const inviteBody = z.strictObject({
+  email: invitationAddress, role: z.enum(COMPANY_ROLES).exclude(['owner']), scopes: employeeScopes.optional(),
+  send_email: z.boolean().optional().describe('Request an email notification in addition to the in-app invitation. Default false.'),
+  locale: z.enum(['it', 'en']).optional().describe('Email language, default it.'),
+}).refine(value => !value.scopes || value.role === 'member', { path: ['scopes'] })
+  .meta({ id: 'InviteMemberRequest', examples: [{ email: 'giulia@example.invalid', role: 'member', scopes: ['customers:write', 'invoices:write'] }] });
+const changeBody = z.strictObject(grantFields).refine(value => !value.scopes || value.role === 'member', { path: ['scopes'] })
+  .meta({ id: 'UpdateMemberRequest', examples: [{ role: 'accountant' }] });
+const created = z.object({ invitation, delivery: z.enum(['in_app', 'submitted', 'unavailable']) })
+  .meta({ id: 'InvitationCreated', examples: [{ invitation: exampleInvite, delivery: 'in_app' }], description: 'An invitation is always in the inbox. submitted means the mail service accepted the notification. unavailable means use the inbox.' });
+const security = [{ session: [] }];
+const team = { tags: ['Team'], security, 'x-openfatture-scopes': [] };
+const linkHeader = { 'x-openfatture-response-headers': { 200: ['Link'] } };
+const noContent = (description: string) => ({ 204: z.null().describe(description), ...problemResponses });
+const presentMember = (record: CompanyMember) => ({ ...record, version: record.version ?? 1 });
+const presentInvitation = (record: Invitation) => invitation.parse(record);
+const denied = () => new ProblemError('permission_denied');
+const missing = () => new ProblemError('resource_not_found');
+
+export function nextPage(reply: FastifyReply, path: string, limit: number, cursor: string | null) {
+  if (cursor) reply.header('Link', `<${path}?${new URLSearchParams({ limit: String(limit), cursor })}>; rel="next"`);
+}
+
+export function teamRoutes(app: FastifyInstance, options: V1Options) {
+  const { storage, session, sendInvitation } = options;
+  const repo = storage.repository;
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const now = options.now ?? (() => new Date());
+
+  async function admin(request: FastifyRequest, company: string) {
+    const access = await companyAccess(request, repo, { company });
+    if (access.subject.kind !== 'person' || access.actor.type !== 'user') throw denied();
+    const role = access.subject.role === 'owner' || access.subject.role === 'admin' ? access.subject.role : access.subject.account_role;
+    if (!role) throw denied();
+    const grantor: Grantor = { subject: access.actor.subject, role };
+    return { ...access, ...administrationScopes(access), grantor };
+  }
+  async function commit(context: { scope: TenantScope; company: Company; actor: Actor }, command: TeamCommand) {
+    try {
+      await repo.unitOfWork(context.scope, context.actor, { administer: 'company', sandbox: context.company.sandbox_only }).commitTeam(command);
+    } catch (error) {
+      if (!(error instanceof UnitOfWorkConflict)) throw error;
+      if (error.labels.includes('quota')) {
+        const date = now();
+        const tomorrow = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1);
+        throw new ProblemError('rate_limited', { headers: { 'Retry-After': String(Math.ceil((tomorrow - date.getTime()) / 1000)) } });
+      }
+      if (error.labels.includes('authority') || error.labels.includes('inherited')) throw denied();
+      if (command.kind === 'invite' && error.labels.includes('pending')) throw new ProblemError('invitation_pending');
+      throw new ProblemError('access_changed');
+    }
+  }
+
+  api.get('/companies/:company/members', {
+    schema: {
+      ...team, ...linkHeader, operationId: 'listMembers', summary: 'List company members', 'x-i18n': { it: { summary: 'Elenca i membri dell’azienda' } },
+      description: 'Owners and admins see direct members, their effective grants and inherited account roles. Inherited access cannot be removed here. Email is present for members who joined by invitation.',
+      params: companyParams, querystring: listQuerySchema, 'x-openfatture-default-sort': 'subject asc',
+      response: { 200: json('The company team.', memberList), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await admin(request, request.params.company);
+    const [result, accounts] = await Promise.all([repo.list(await storage.cursors(), teamList(access.scope, 'members', request.query)), repo.team.administrators(access.account)]);
+    nextPage(reply, `/v1/companies/${access.company.id}/members`, request.query.limit, result.next_cursor);
+    return { ...toList(result, item => presentMember(entityOf(companyMemberSchema, item))),
+      account_access: Object.entries(accounts).map(([id, role]) => ({ subject: id, role })) };
+  });
+
+  async function change(request: FastifyRequest, params: z.output<typeof memberParams>, input: z.output<typeof changeBody> | null) {
+    const access = await admin(request, params.company);
+    if (access.grantor.subject === params.subject) throw denied();
+    const before = await repo.companyMember(access.scope, params.subject);
+    if (!before) throw missing();
+    const grant = input ? normalizeGrant(input) : null;
+    requirePermission(access.subject, 'members.manage', { target_role: before.role, new_role: grant?.role ?? null });
+    matches(request, presentMember(before));
+    await commit(access, { kind: 'change', member: before, grant, grantor: access.grantor });
+    const { scopes: _oldScopes, ...rest } = before;
+    return { ...rest, ...grant, version: (before.version ?? 1) + 1 };
+  }
+
+  api.patch('/companies/:company/members/:subject', {
+    schema: {
+      ...team, operationId: 'updateMember', summary: 'Change a member’s access', 'x-i18n': { it: { summary: 'Modifica i permessi di un membro' } },
+      description: 'Replace the role and grants together. Only owners can grant or edit owner and admin roles. Nobody can edit themselves or a person with inherited account access here. Only member accepts scopes. Omitting them gives a member draft access. Send the quoted version in If-Match to reject stale edits.',
+      params: memberParams, headers: versionHeader, body: changeBody, 'x-openfatture-response-headers': { 200: ['ETag'] },
+      response: { 200: json('The updated member.', member), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const updated = await change(request, request.params, request.body);
+    reply.header('ETag', `"${updated.version}"`);
+    return updated;
+  });
+
+  api.delete('/companies/:company/members/:subject', {
+    schema: {
+      ...team, operationId: 'removeMember', summary: 'Remove a company member', 'x-i18n': { it: { summary: 'Rimuovi un membro dell’azienda' } },
+      description: 'Remove this person from one company. The same protections as for changing roles apply. Company credentials belong to the company and must be revoked separately.',
+      params: memberParams, headers: versionHeader, response: noContent('Membership removed.'),
+    },
+  }, async (request, reply) => {
+    await change(request, request.params, null);
+    return reply.code(204).send(null);
+  });
+
+  api.get('/companies/:company/invitations', {
+    schema: {
+      ...team, ...linkHeader, operationId: 'listInvitations', summary: 'List pending invitations', 'x-i18n': { it: { summary: 'Elenca gli inviti in sospeso' } },
+      description: 'Owners and admins can review invitations to this company until they are accepted, declined, revoked or expired.',
+      params: companyParams, querystring: listQuerySchema, 'x-openfatture-default-sort': 'email hash asc',
+      response: { 200: json('Pending invitations.', invitationList), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await admin(request, request.params.company);
+    const result = await repo.list(await storage.cursors(), teamList(access.scope, 'invitations', request.query));
+    nextPage(reply, `/v1/companies/${access.company.id}/invitations`, request.query.limit, result.next_cursor);
+    return toList(result, row => presentInvitation(entityOf(invitationSchema, row)));
+  });
+
+  api.post('/companies/:company/invitations', {
+    schema: {
+      ...team, operationId: 'inviteMember', summary: 'Invite a person by email', 'x-i18n': { it: { summary: 'Invita una persona tramite email' } },
+      description: 'One pending invitation per address per company for seven days. The daily limit is 20 per company (UTC). Only owners may invite admins. Invite a future co-owner to a lower role and promote them after acceptance. A member without explicit grants can read company, customers and products and write drafts. No signup code is included. Check delivery before notifying the recipient again.',
+      params: companyParams, body: inviteBody,
+      response: { 201: json('The invitation and notification status.', created), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const access = await admin(request, request.params.company);
+    const { email, role, send_email, locale } = request.body;
+    requirePermission(access.subject, 'members.manage', { target_role: role, new_role: role });
+    const date = now();
+    const invite = invitationSchema.parse({
+      object: 'invitation', id: `join_${ulid(date.getTime())}`, company: access.company.id, grantor: access.grantor,
+      email, ...normalizeGrant(request.body), created: date.toISOString(), expires_at: new Date(ttlFor('invitation', date.getTime()).ttl * 1000).toISOString(),
+    });
+    await commit(access, { kind: 'invite', invitation: invite });
+    let delivery: z.output<typeof created>['delivery'] = send_email ? 'unavailable' : 'in_app';
+    if (send_email && sendInvitation) {
+      try {
+        await sendInvitation({ email, company: access.company.display_name, locale: locale ?? 'it' });
+        delivery = 'submitted';
+      } catch {
+        // SDK errors can include the destination address. Keep the durable in-app invitation and return its status.
+        request.log.warn({ invitation: invite.id }, 'Team email unavailable');
+      }
+    }
+    return reply.code(201).send({ invitation: presentInvitation(invite), delivery });
+  });
+
+  api.delete('/companies/:company/invitations/:invitation', {
+    schema: {
+      ...team, operationId: 'revokeInvitation', summary: 'Revoke an invitation', 'x-i18n': { it: { summary: 'Revoca un invito' } },
+      description: 'Withdraw an invitation from the company and the recipient’s inbox. An invitation to become an admin requires an owner.',
+      params: companyParams.extend(invitationParams.shape), response: noContent('Invitation revoked.'),
+    },
+  }, async (request, reply) => {
+    const access = await admin(request, request.params.company);
+    const invite = await repo.team.invitation(access.scope, request.params.invitation);
+    if (!invite) throw missing();
+    requirePermission(access.subject, 'members.manage', { target_role: invite.role, new_role: null });
+    await commit(access, { kind: 'cancel', invitation: invite, grantor: access.grantor });
+    return reply.code(204).send(null);
+  });
+
+  api.get('/me/invitations', {
+    schema: {
+      ...team, operationId: 'listMyInvitations', summary: 'Review invitations to my verified email', 'x-i18n': { it: { summary: 'Consulta gli inviti alla mia email verificata' } },
+      description: 'The latest 100 pending invitations for the signed-in person’s verified email, including before they set up a first company. Session only.',
+      response: { 200: json('The invitation inbox.', inbox), ...problemResponses },
+    },
+  }, async request => {
+    const { email } = await verifiedMailbox(request, session);
+    const invites = await mailboxInvitations(repo, email);
+    return { object: 'invitation_inbox' as const, data: invites.map(({ company, invite }) => ({
+      invitation: presentInvitation(invite), display_name: company.display_name, sandbox_only: company.sandbox_only,
+    })) };
+  });
+
+  async function decide(request: FastifyRequest, id: string, kind: 'accept' | 'decline') {
+    const { email, subject: sub } = await verifiedMailbox(request, session);
+    const [item] = await mailboxInvitations(repo, email, id);
+    if (!item) throw missing();
+    if (kind === 'accept' && item.invite.grantor.subject === sub) throw denied();
+    await commit({ ...item, actor: { type: 'user', subject: sub } }, { kind, invitation: item.invite, email });
+  }
+  api.post('/me/invitations/:invitation/accept', {
+    schema: {
+      ...team, operationId: 'acceptInvitation', summary: 'Accept a team invitation', 'x-i18n': { it: { summary: 'Accetta un invito al team' } },
+      description: 'Join one company using the matching verified mailbox. The inviter must still have authority. Existing memberships cannot be overwritten. Refresh GET /v1/me to see the company.',
+      params: invitationParams, response: noContent('The company membership was created.'),
+    },
+  }, async (request, reply) => {
+    await decide(request, request.params.invitation, 'accept');
+    return reply.code(204).send(null);
+  });
+  api.post('/me/invitations/:invitation/decline', {
+    schema: {
+      ...team, operationId: 'declineInvitation', summary: 'Decline a team invitation', 'x-i18n': { it: { summary: 'Rifiuta un invito al team' } },
+      description: 'Decline a pending invitation for your verified mailbox without joining the company.',
+      params: invitationParams, response: noContent('The invitation was declined.'),
+    },
+  }, async (request, reply) => {
+    await decide(request, request.params.invitation, 'decline');
+    return reply.code(204).send(null);
+  });
+}

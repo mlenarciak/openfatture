@@ -467,9 +467,9 @@ Every widget is fed by the versioned rule pack. Every number has a "Come lo calc
 
 - Roles and their permissions are in §5.2.
 - The accountant seat is **free**: read access plus export, no send.
-- **Invitations** (SEC-08) are sent by email (SES) with a signed one-time token and a fixed template. The only variable text is the inviter's name and the company's legal name, both sanitised and length-capped. They are rate-limited to 20 per company per day.
+- **Team invitations** (SEC-08, [ADR-0029](adr/0029-team-access.md)) are single-use inbox entries. An optional SES message uses a fixed template with a sanitised, length-capped company name and a link to sign in. Limit 20 per company per UTC day.
   - **The accepting account's verified email must equal the invited email.**
-  - A forwarded link shows "questo invito è per un altro indirizzo".
+  - Forwarding the message conveys no authority. A different mailbox cannot see the invitation.
 - **4-eyes:** when enabled, the creator of an invoice cannot approve its send. Owner and admin do **not** bypass the rule.
 
 #### 2.1.9 Offboarding (UX-08)
@@ -1104,6 +1104,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `company.{created, updated, readiness_changed, live_activated, vat_verification_changed}`;
   - `forfettario.threshold_{warning, exceeded}`;
   - `stamp_duty.quarter_closed`;
+  - `invitation.{created, revoked, declined}`, `member.{joined, updated, removed}`;
   - `api_key.{created, rolled, revoked}`;
   - `webhook_endpoint.disabled`;
   - `approval.{requested, decided}`.
@@ -1153,7 +1154,9 @@ Every item carries **at most one** `gsi1pk` and **at most one** `gsi2pk`. GSI1 u
 | Company metadata | `CMP#<cmp>` | `META` | account, display name, `sandbox_only`, `live_status`, `vat_verification`, `live_adapter` |
 | Fiscal profiles | `CMP#<cmp>` | `PROFILE#live`, `PROFILE#test` | Live is authoritative; test is a copy (SEC-02) |
 | Company members | `CMP#<cmp>` | `MEMBER#<sub>` | plus `USER#<sub>` / `MEMBERSHIP#CMP#<cmp>` |
-| Invitations | `CMP#<cmp>` | `INVITE#<sha256>` | invited email; TTL 7 days |
+| Invitations | `CMP#<cmp>` | `INVITE#<sha256>` | Invited address, role and grants. Seven days. |
+| Invitation pointers | `CMP#<cmp>` and `INBOX#<sha256>` | `JOIN#<id>` | Company lookup and verified inbox. Both expire with the invitation. |
+| Daily limit | `CMP#<cmp>` | `INVITES_DAY#<UTC date>` | Conditional counter, seven days. |
 | Verification requests | `CMP#<cmp>` | `VERIF#<ulid>` | method, evidence summary, checklist, decision; GSI2 `OPSQ#verification` while open |
 | Provider binding | `CMP#<cmp>` | `BINDING#<provider>#<env>` | state, actions |
 | Company / account keys | `CMP#<cmp>` or `ACC#<acct>` | `KEY#<id>` | metadata; the secret's hash lives in the lookup item |
@@ -1385,6 +1388,8 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 
 **Company roles:** owner, admin, member, approver (company option), accountant, viewer.
 
+The matrix lists the maximum access for each role. New member grants can narrow it to a subset of resources and actions. The default grant allows drafting and reading the profile and catalogues. Only owners grant or change privileged roles. See [ADR-0029](adr/0029-team-access.md).
+
 **Keys:**
 - A key **belongs to its company or account**, not to its creator (API-09).
 - Scopes are capped by the creator's role **at creation**; the cap is recorded in the audit log.
@@ -1395,14 +1400,14 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 | Read invoices / received / customers / products (products amended in PR-28) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `*:read` |
 | Create/edit customers, products, drafts | ✓ | ✓ | ✓ | ✓ | — | — | `customers:write`, `products:write`, `invoices:write` |
 | Delete drafts | ✓ | ✓ | ✓ (own) | ✓ | — | — | `invoices:write` |
-| Finalize, reopen, void; the first download of a live invoice's XML, which fixes its number as issued (amended in PR-31b) | ✓ | ✓ | ✓ | ✓ | — | — | `invoices:write` |
+| Finalize, reopen, void; the first download of a live invoice's XML, which fixes its number as issued (amended in PR-31b) | ✓ | ✓ | ✓ | ✓ | — | — | `invoices:issue` |
 | **Send to SdI** (fiscal act) | ✓ | ✓ | ✓ unless approval required | ✓ (never their own invoice when 4-eyes is on) | — | — | **`invoices:send`** (agent keys need approval) |
 | Credit/debit notes | ✓ | ✓ | as send | ✓ | — | — | `invoices:send` |
 | Record collections / payments | ✓ | ✓ | ✓ | ✓ | — | — | `collections:write` |
 | Exports (accountant pack) | ✓ | ✓ | — | — | ✓ | — | `exports:read` |
 | Fiscal profile edit (**live**) | ✓ | ✓ | — | — | — | — | `company:write`, **live keys only** |
 | Fiscal profile edit (test copy) | ✓ | ✓ | ✓ | — | — | — | `company:write` (test keys) |
-| Members and invitations | ✓ | ✓ (not owner) | — | — | — | — | never via key |
+| Members and invitations | ✓ | ✓ (non-privileged roles) | — | — | — | — | never via key |
 | API keys | ✓ | ✓ | — | — | — | — | never via restricted keys |
 | Webhook endpoints | ✓ | ✓ | — | — | — | — | `webhooks:write` (admin-grade) |
 | Create companies, activation links | account roles | account roles | — | — | — | — | account keys with `companies:write` |
@@ -1410,7 +1415,7 @@ Activation emits `company.live_activated` and an audit record. There is **no fis
 | Provider bindings, **live activation** | ✓ | — | — | — | — | — | never via key |
 | Offboarding, delete company / close account | ✓ | — | — | — | — | — | never via key |
 
-A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes Read: `customers:write` reads customers, `products:write` reads products, so a write answering with the object written and a `duplicate_vat` warning naming other customers reveal nothing the key could not read (amended in PR-28). `invoices:write` reads invoices the same way: a draft write answers with the invoice (amended in PR-31a).
+A key's write scope of customers or products includes reading them, as a Stripe restricted key's Write includes Read: `customers:write` reads customers, `products:write` reads products, so a write answering with the object written and a `duplicate_vat` warning naming other customers reveal nothing the key could not read (amended in PR-28). `invoices:write` reads invoices the same way: a draft write answers with the invoice (amended in PR-31a). `invoices:issue` includes reading. `invoices:send` grants only submission. `company:write` includes reading company details.
 
 **Operator role** (hosted): see §2.3. A Cognito group managed only by an AWS administrator, with mandatory TOTP. `/admin` only; no tenant data access by default; break-glass read access is time-boxed and audited.
 

@@ -14,11 +14,11 @@ import { ProblemError } from './errors/problem.js';
  * `scopes` is null for an unrestricted key.
  */
 export type Principal =
-  | { type: 'session'; subject: string }
+  | { type: 'session'; subject: string; verifiedEmail?: string }
   | { type: 'api_key'; mode: KeyMode; keyId: string; account: string; company?: string; scopes: readonly string[] | null; agent: boolean };
 
 /** Verifies a session access token of the current user pool; throws when it is invalid or expired. */
-export type VerifySession = (token: string) => Promise<{ subject: string }>;
+export type VerifySession = (token: string) => Promise<{ subject: string; verifiedEmail?: string }>;
 /**
  * Looks a well-formed key up (sha256, then storage, behind a negative cache). Only called after the offline shape and
  * checksum check passed. No key is issued yet (PR-29), so the default resolver knows none and reads nothing.
@@ -120,7 +120,10 @@ export async function authenticate(request: FastifyRequest, verifySession: Verif
     if (company !== undefined && principal.company !== undefined && company !== principal.company) throw new ProblemError('company_mismatch');
     return principal;
   }
-  try { return { type: 'session', subject: (await verifySession(credential.value)).subject }; }
+  try {
+    const user = await verifySession(credential.value);
+    return { type: 'session', subject: user.subject, ...(user.verifiedEmail ? { verifiedEmail: user.verifiedEmail } : {}) };
+  }
   catch { throw new ProblemError('invalid_token'); }
 }
 
@@ -183,9 +186,9 @@ export async function companyAccess(request: FastifyRequest, repository: Reposit
   if (principal.type === 'api_key') subject = keySubject(principal);
   else {
     // Account roles are admin on every company of the account (§5.2), and alone act at account level.
-    const [role, accountRole] = await Promise.all([repository.companyRole(test, principal.subject), repository.accountRole(accountScope(company.account), principal.subject)]);
-    if (!role && !accountRole) throw notFound();
-    subject = { kind: 'person', mode, ...(role ? { role } : {}), ...(accountRole ? { account_role: accountRole } : {}) };
+    const [member, accountRole] = await Promise.all([repository.companyMember(test, principal.subject), repository.accountRole(accountScope(company.account), principal.subject)]);
+    if (!member && !accountRole) throw notFound();
+    subject = { kind: 'person', mode, ...(member ? { role: member.role, ...(member.scopes ? { scopes: member.scopes } : {}) } : {}), ...(accountRole ? { account_role: accountRole } : {}) };
   }
   // After the membership check, so a sandbox's existence is told only to those who see it.
   if (mode === 'live' && company.sandbox_only) {
@@ -195,6 +198,30 @@ export async function companyAccess(request: FastifyRequest, repository: Reposit
   }
   const live = mode === 'live' ? tenantScope({ account: company.account, company: company.id, mode: 'live' }) : undefined;
   return { principal, actor: actorOf(principal), company, mode, scope: live ?? test, scopes: { test, ...(live ? { live } : {}) }, subject };
+}
+
+/** Shared administration belongs to the home partition. These helpers mint scopes only after checking
+ * a verified mailbox pointer or company membership. The caller cannot supply an account ID.
+ */
+export function administrationScopes(access: CompanyAccess) {
+  const { company } = access;
+  return { scope: tenantScope({ account: company.account, company: company.id, mode: company.sandbox_only ? 'test' : 'live' }), account: accountScope(company.account) };
+}
+
+export async function mailboxInvitations(repository: Repository, email: string, id?: string) {
+  const pointers = await repository.team.inbox(email, id);
+  const items = [];
+  while (pointers.length) {
+    const rows = await Promise.all(pointers.splice(0, 15).map(async pointer => {
+      const company = await repository.companyRecord(pointer.company);
+      if (!company) return [];
+      const scope = tenantScope({ account: company.account, company: company.id, mode: company.sandbox_only ? 'test' : 'live' });
+      const invite = await repository.team.invitation(scope, pointer.id, email);
+      return invite ? [{ company, scope, invite }] : [];
+    }));
+    items.push(...rows.flat());
+  }
+  return items;
 }
 
 /** An account-level request (`GET`/`POST /v1/companies`), resolved. `account` is absent when a user has none yet. */
@@ -254,8 +281,8 @@ export function creationScope(access: AccountAccess, sandbox: boolean, now = Dat
 export async function sees(principal: Principal, company: Company, repository: Repository): Promise<boolean> {
   if (principal.type === 'api_key') return company.account === principal.account && (principal.company === undefined || principal.company === company.id);
   const test = tenantScope({ account: company.account, company: company.id, mode: 'test' });
-  const [role, accountRole] = await Promise.all([repository.companyRole(test, principal.subject), repository.accountRole(accountScope(company.account), principal.subject)]);
-  return role !== undefined || accountRole !== undefined;
+  const [member, accountRole] = await Promise.all([repository.companyMember(test, principal.subject), repository.accountRole(accountScope(company.account), principal.subject)]);
+  return member !== undefined || accountRole !== undefined;
 }
 
 /** The person's memberships, for `GET /v1/me`: accounts and companies, each confirmed by its own member item. */
@@ -266,10 +293,23 @@ export async function membershipsOf(subject: string, repository: Repository) {
     const [account, role] = await Promise.all([repository.account(scope), repository.accountRole(scope, subject)]);
     return account && role ? [{ id: account.id, name: account.name, kind: account.kind, role }] : [];
   }));
-  const companies = await Promise.all(memberships.filter(membership => membership.company !== undefined).map(async membership => {
-    const company = await repository.companyRecord(membership.company!);
-    const role: CompanyRole | undefined = company && await repository.companyRole(tenantScope({ account: company.account, company: company.id, mode: 'test' }), subject);
-    return company && role ? [{ id: company.id, account: company.account, display_name: company.display_name, sandbox_only: company.sandbox_only, live_status: company.live_status, role }] : [];
-  }));
-  return { accounts: accounts.flat(), companies: companies.flat() };
+  const inherited = new Set(accounts.flat().map(account => account.id));
+  const links = await Promise.all([...inherited].map(id => repository.portfolio(accountScope(id))));
+  const ids = new Set([...memberships.flatMap(m => m.company ? [m.company] : []), ...links.flat()]);
+  // Keep the number of simultaneous DynamoDB calls bounded even for a large practice.
+  const companies = [];
+  const remaining = [...ids];
+  while (remaining.length) {
+    const rows = await Promise.all(remaining.splice(0, 20).map(async id => {
+      const company = await repository.companyRecord(id);
+      if (!company) return [];
+      const member = await repository.companyMember(tenantScope({ account: company.account, company: id, mode: 'test' }), subject);
+      const admin = inherited.has(company.account);
+      const role: CompanyRole | undefined = admin && member?.role !== 'owner' ? 'admin' : member?.role;
+      return role ? [{ id, account: company.account, display_name: company.display_name, sandbox_only: company.sandbox_only,
+        live_status: company.live_status, role, ...(!admin && member?.scopes ? { scopes: member.scopes } : {}) }] : [];
+    }));
+    companies.push(...rows.flat());
+  }
+  return { accounts: accounts.flat(), companies };
 }

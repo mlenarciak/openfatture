@@ -45,6 +45,7 @@ Each record captures one decision of the [roadmap](../roadmap.md#91-decisions-ra
 | [ADR-0026](0026-self-host-v1.md) | Self-host v1 is one Docker image with OIDC and the sandbox, manual and PEC adapters | Accepted |
 | [ADR-0027](0027-datakey-log-group-name-pattern.md) | Narrow the DataKey log-group condition by name pattern | Accepted |
 | [ADR-0028](0028-events-outbox-stream-router-and-audit-archive.md) | Events and jobs: a transactional outbox, a filtered stream router, a reconciliation sweep and a daily audit archive | Accepted |
+| [ADR-0029](0029-team-access.md) | Company teams, verified invitations and employee permissions | Accepted |
 
 ## Adding or changing a decision
 

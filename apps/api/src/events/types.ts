@@ -16,6 +16,7 @@ export const EVENT_TYPES = [
   'company.created', 'company.updated', 'company.readiness_changed', 'company.live_activated', 'company.vat_verification_changed',
   'forfettario.threshold_warning', 'forfettario.threshold_exceeded',
   'stamp_duty.quarter_closed',
+  'invitation.created', 'invitation.revoked', 'invitation.declined', 'member.joined', 'member.updated', 'member.removed',
   'api_key.created', 'api_key.rolled', 'api_key.revoked',
   'webhook_endpoint.disabled',
   'approval.requested', 'approval.decided',

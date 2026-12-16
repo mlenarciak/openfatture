@@ -1178,6 +1178,22 @@ components:
                           - approver
                           - accountant
                           - viewer
+                      scopes:
+                        minItems: 1
+                        maxItems: 9
+                        type: array
+                        items:
+                          type: string
+                          enum:
+                            - company:read
+                            - customers:read
+                            - customers:write
+                            - products:read
+                            - products:write
+                            - invoices:read
+                            - invoices:write
+                            - invoices:issue
+                            - invoices:send
                     required:
                       - id
                       - account
@@ -1185,7 +1201,7 @@ components:
                       - sandbox_only
                       - live_status
                       - role
-                  description: The companies the user is a member of. The companies of their accounts are listed by `GET /v1/companies`.
+                  description: Direct memberships and inherited account access, with the effective role in each company. Member scopes narrow that role.
               required:
                 - accounts
                 - companies
@@ -6441,6 +6457,295 @@ components:
               updated: "2026-12-07T10:00:05.000Z"
           has_more: false
           next_cursor: null
+    CompanyMember:
+      type: object
+      properties:
+        object:
+          type: string
+          const: company_member
+        subject:
+          type: string
+          pattern: ^[0-9A-Za-z_-]{1,128}$
+        role:
+          type: string
+          enum:
+            - owner
+            - admin
+            - member
+            - approver
+            - accountant
+            - viewer
+        scopes:
+          minItems: 1
+          maxItems: 9
+          type: array
+          items:
+            type: string
+            enum:
+              - company:read
+              - customers:read
+              - customers:write
+              - products:read
+              - products:write
+              - invoices:read
+              - invoices:write
+              - invoices:issue
+              - invoices:send
+        email:
+          type: string
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+      required:
+        - object
+        - subject
+        - role
+        - created
+        - version
+      examples:
+        - object: company_member
+          subject: giulia
+          email: giulia@example.invalid
+          role: member
+          scopes:
+            - customers:write
+            - invoices:write
+          created: "2026-12-07T10:00:00.000Z"
+          version: 1
+    TeamInvitation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invitation
+        id:
+          type: string
+          pattern: ^join_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        email:
+          type: string
+          format: email
+          pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+        role:
+          type: string
+          enum:
+            - admin
+            - member
+            - approver
+            - accountant
+            - viewer
+        scopes:
+          minItems: 1
+          maxItems: 9
+          type: array
+          items:
+            type: string
+            enum:
+              - company:read
+              - customers:read
+              - customers:write
+              - products:read
+              - products:write
+              - invoices:read
+              - invoices:write
+              - invoices:issue
+              - invoices:send
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - object
+        - id
+        - company
+        - email
+        - role
+        - created
+        - expires_at
+      examples:
+        - object: invitation
+          id: join_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+          email: giulia@example.invalid
+          role: member
+          scopes:
+            - customers:write
+            - invoices:write
+          created: "2026-12-07T10:00:00.000Z"
+          expires_at: "2026-12-14T10:00:00.000Z"
+    CompanyMemberList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompanyMember"
+        account_access:
+          type: array
+          items:
+            type: object
+            properties:
+              subject:
+                type: string
+                pattern: ^[0-9A-Za-z_-]{1,128}$
+              role:
+                type: string
+                enum:
+                  - account_owner
+                  - account_admin
+            required:
+              - subject
+              - role
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+        - account_access
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data:
+            - object: company_member
+              subject: giulia
+              email: giulia@example.invalid
+              role: member
+              scopes:
+                - customers:write
+                - invoices:write
+              created: "2026-12-07T10:00:00.000Z"
+              version: 1
+          account_access:
+            - subject: paolo
+              role: account_owner
+      description: Direct company members and, separately, inherited account access. An account role grants admin access across that account.
+    TeamInvitationList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamInvitation"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data:
+            - object: invitation
+              id: join_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+              email: giulia@example.invalid
+              role: member
+              scopes:
+                - customers:write
+                - invoices:write
+              created: "2026-12-07T10:00:00.000Z"
+              expires_at: "2026-12-14T10:00:00.000Z"
+    InvitationInbox:
+      type: object
+      properties:
+        object:
+          type: string
+          const: invitation_inbox
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              invitation:
+                $ref: "#/components/schemas/TeamInvitation"
+              display_name:
+                type: string
+              sandbox_only:
+                type: boolean
+            required:
+              - invitation
+              - display_name
+              - sandbox_only
+      required:
+        - object
+        - data
+      examples:
+        - object: invitation_inbox
+          data:
+            - invitation:
+                object: invitation
+                id: join_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+                company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+                email: giulia@example.invalid
+                role: member
+                scopes:
+                  - customers:write
+                  - invoices:write
+                created: "2026-12-07T10:00:00.000Z"
+                expires_at: "2026-12-14T10:00:00.000Z"
+              display_name: Studio Sintetico
+              sandbox_only: false
+    InvitationCreated:
+      type: object
+      properties:
+        invitation:
+          $ref: "#/components/schemas/TeamInvitation"
+        delivery:
+          type: string
+          enum:
+            - in_app
+            - submitted
+            - unavailable
+      required:
+        - invitation
+        - delivery
+      examples:
+        - invitation:
+            object: invitation
+            id: join_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+            company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+            email: giulia@example.invalid
+            role: member
+            scopes:
+              - customers:write
+              - invoices:write
+            created: "2026-12-07T10:00:00.000Z"
+            expires_at: "2026-12-14T10:00:00.000Z"
+          delivery: in_app
+      description: An invitation is always in the inbox. submitted means the mail service accepted the notification. unavailable means use the inbox.
     ConsentStatus:
       type: object
       properties:
@@ -11241,6 +11546,87 @@ components:
         - type: NS
           errors:
             - "00404"
+    InviteMemberRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        role:
+          type: string
+          enum:
+            - admin
+            - member
+            - approver
+            - accountant
+            - viewer
+        scopes:
+          minItems: 1
+          maxItems: 9
+          type: array
+          items:
+            type: string
+            enum:
+              - company:read
+              - customers:read
+              - customers:write
+              - products:read
+              - products:write
+              - invoices:read
+              - invoices:write
+              - invoices:issue
+              - invoices:send
+        send_email:
+          description: Request an email notification in addition to the in-app invitation. Default false.
+          type: boolean
+        locale:
+          description: Email language, default it.
+          type: string
+          enum:
+            - it
+            - en
+      required:
+        - email
+        - role
+      additionalProperties: false
+      examples:
+        - email: giulia@example.invalid
+          role: member
+          scopes:
+            - customers:write
+            - invoices:write
+    UpdateMemberRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+            - owner
+            - admin
+            - member
+            - approver
+            - accountant
+            - viewer
+        scopes:
+          minItems: 1
+          maxItems: 9
+          type: array
+          items:
+            type: string
+            enum:
+              - company:read
+              - customers:read
+              - customers:write
+              - products:read
+              - products:write
+              - invoices:read
+              - invoices:write
+              - invoices:issue
+              - invoices:send
+      required:
+        - role
+      additionalProperties: false
+      examples:
+        - role: accountant
     ConsentRequest:
       type: object
       properties:
@@ -12002,6 +12388,486 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+  /v1/companies/{company}/members:
+    get:
+      operationId: listMembers
+      summary: List company members
+      tags:
+        - Team
+      description: Owners and admins see direct members, their effective grants and inherited account roles. Inherited access cannot be removed here. Email is present for members who joined by invitation.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: company
+          required: true
+          description: The company whose team to administer.
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Elenca i membri dell’azienda
+      x-openfatture-default-sort: subject asc
+      responses:
+        "200":
+          description: The company team.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanyMemberList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/companies/{company}/members/{subject}:
+    patch:
+      operationId: updateMember
+      summary: Change a member’s access
+      tags:
+        - Team
+      description: Replace the role and grants together. Only owners can grant or edit owner and admin roles. Nobody can edit themselves or a person with inherited account access here. Only member accepts scopes. Omitting them gives a member draft access. Send the quoted version in If-Match to reject stale edits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMemberRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: company
+          required: true
+          description: The company whose team to administer.
+        - schema:
+            type: string
+            pattern: ^[0-9A-Za-z_-]{1,128}$
+          in: path
+          name: subject
+          required: true
+          description: The identity provider subject in the member list.
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Modifica i permessi di un membro
+      responses:
+        "200":
+          description: The updated member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanyMember"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    delete:
+      operationId: removeMember
+      summary: Remove a company member
+      tags:
+        - Team
+      description: Remove this person from one company. The same protections as for changing roles apply. Company credentials belong to the company and must be revoked separately.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: company
+          required: true
+          description: The company whose team to administer.
+        - schema:
+            type: string
+            pattern: ^[0-9A-Za-z_-]{1,128}$
+          in: path
+          name: subject
+          required: true
+          description: The identity provider subject in the member list.
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Rimuovi un membro dell’azienda
+      responses:
+        "204":
+          description: Membership removed.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/companies/{company}/invitations:
+    get:
+      operationId: listInvitations
+      summary: List pending invitations
+      tags:
+        - Team
+      description: Owners and admins can review invitations to this company until they are accepted, declined, revoked or expired.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: company
+          required: true
+          description: The company whose team to administer.
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Elenca gli inviti in sospeso
+      x-openfatture-default-sort: email hash asc
+      responses:
+        "200":
+          description: Pending invitations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamInvitationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    post:
+      operationId: inviteMember
+      summary: Invite a person by email
+      tags:
+        - Team
+      description: One pending invitation per address per company for seven days. The daily limit is 20 per company (UTC). Only owners may invite admins. Invite a future co-owner to a lower role and promote them after acceptance. A member without explicit grants can read company, customers and products and write drafts. No signup code is included. Check delivery before notifying the recipient again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteMemberRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: company
+          required: true
+          description: The company whose team to administer.
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Invita una persona tramite email
+      responses:
+        "201":
+          description: The invitation and notification status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationCreated"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/companies/{company}/invitations/{invitation}:
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke an invitation
+      tags:
+        - Team
+      description: Withdraw an invitation from the company and the recipient’s inbox. An invitation to become an admin requires an owner.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: company
+          required: true
+          description: The company whose team to administer.
+        - schema:
+            type: string
+            pattern: ^join_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: invitation
+          required: true
+          description: The pending invitation ID. This is not a bearer token.
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Revoca un invito
+      responses:
+        "204":
+          description: Invitation revoked.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/me/invitations:
+    get:
+      operationId: listMyInvitations
+      summary: Review invitations to my verified email
+      tags:
+        - Team
+      description: The latest 100 pending invitations for the signed-in person’s verified email, including before they set up a first company. Session only.
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Consulta gli inviti alla mia email verificata
+      responses:
+        "200":
+          description: The invitation inbox.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationInbox"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+  /v1/me/invitations/{invitation}/accept:
+    post:
+      operationId: acceptInvitation
+      summary: Accept a team invitation
+      tags:
+        - Team
+      description: Join one company using the matching verified mailbox. The inviter must still have authority. Existing memberships cannot be overwritten. Refresh GET /v1/me to see the company.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^join_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: invitation
+          required: true
+          description: The pending invitation ID. This is not a bearer token.
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Accetta un invito al team
+      responses:
+        "204":
+          description: The company membership was created.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/me/invitations/{invitation}/decline:
+    post:
+      operationId: declineInvitation
+      summary: Decline a team invitation
+      tags:
+        - Team
+      description: Decline a pending invitation for your verified mailbox without joining the company.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^join_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: invitation
+          required: true
+          description: The pending invitation ID. This is not a bearer token.
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Rifiuta un invito al team
+      responses:
+        "204":
+          description: The invitation was declined.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
   /v1/companies:
     post:
       operationId: createCompany
@@ -13494,7 +14360,7 @@ paths:
       summary: Preview an invoice
       tags:
         - Invoices
-      description: Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.
+      description: Derives an invoice with the company's profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`.
       requestBody:
         required: true
         content:
@@ -13548,7 +14414,7 @@ paths:
       summary: Validate an invoice
       tags:
         - Invoices
-      description: "Derives an invoice with the company's profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`."
+      description: "Derives an invoice with the company's profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`."
       requestBody:
         required: true
         content:
@@ -13602,7 +14468,7 @@ paths:
       summary: Finalize an invoice
       tags:
         - Invoices
-      description: "Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today's), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. It is derived with the company's profile as it is now: when the draft says `derivation_stale`, the finalized totals differ from the draft's. The date is fixed from then on (`date_source: input`). A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number's (`numbering.date_other_year`), in the future (`date.in_future`), or in a year before the company was created here (`numbering.year_not_open`: its numbers were given elsewhere) is `422`, like every derivation or file error; the problem lists the first 20 errors (`validate` says whether there are more). A reopened draft keeps its number. An optional `expected_total` is checked in that derivation: a different total is `422` (`total_mismatch`, with the computed total and its parts) and nothing is numbered. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:write`."
+      description: "Numbers a draft and fixes it (ARCH-05): it is derived again as of today (a draft without a fixed date takes today's), given the next number of its series and year, rendered as FatturaPA and validated in the fatturapa worker, and its canonical XML is stored. The number, the series counter and the invoice commit together: two finalizes never take one number and leave no gap. It is derived with the company's profile as it is now: when the draft says `derivation_stale`, the finalized totals differ from the draft's. The date is fixed from then on (`date_source: input`). A date earlier than the last finalized one of the series is allowed with a `numbering.date_order` warning; a date in another year than the number's (`numbering.date_other_year`), in the future (`date.in_future`), or in a year before the company was created here (`numbering.year_not_open`: its numbers were given elsewhere) is `422`, like every derivation or file error; the problem lists the first 20 errors (`validate` says whether there are more). A reopened draft keeps its number. An optional `expected_total` is checked in that derivation: a different total is `422` (`total_mismatch`, with the computed total and its parts) and nothing is numbered. In live mode the company must have activated live mode (`403 live_mode_not_activated`). When other finalizes keep taking the number, the answer after five attempts is `503 service_unavailable`: retry. Owners, admins, members and approvers, or keys with `invoices:issue`."
       requestBody:
         required: false
         content:
@@ -13629,7 +14495,7 @@ paths:
         it:
           summary: Finalizza una fattura
       x-openfatture-scopes:
-        - invoices:write
+        - invoices:issue
       responses:
         "200":
           description: The finalized invoice, with its warnings.
@@ -13665,7 +14531,7 @@ paths:
       summary: Send an invoice to SdI
       tags:
         - Invoices
-      description: "Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it needs the finalize permission too). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs (with `finalize: true`, in finalize's derivation as of today, before a number is taken), with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`)."
+      description: "Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it also needs `invoices:issue`). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs (with `finalize: true`, in finalize's derivation as of today, before a number is taken), with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`)."
       requestBody:
         required: false
         content:
@@ -13724,7 +14590,7 @@ paths:
       summary: List the transmission attempts of an invoice
       tags:
         - Invoices
-      description: "Every attempt to send the invoice, in order (\"attempt 2 of 2\", SEC-06): the file, the provider's handle, SdI's IdentificativoSdI, the outcome with every error of a rejection, and the receipts. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`."
+      description: "Every attempt to send the invoice, in order (\"attempt 2 of 2\", SEC-06): the file, the provider's handle, SdI's IdentificativoSdI, the outcome with every error of a rejection, and the receipts. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`."
       parameters:
         - schema:
             type: string
@@ -13836,7 +14702,7 @@ paths:
       summary: Reopen a finalized invoice
       tags:
         - Invoices
-      description: "Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. An invoice SdI rejected (`rejected`) or whose transmission failed (`transmission_failed`) reopens the same way, to be corrected and sent again under its number and date; not while it waits for an operator (`sdi.operator_alarm`). Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`."
+      description: "Returns a finalized invoice that was not sent to `draft`, as a new revision (`revision` + 1), keeping its number, series and date (FISC-09). Its canonical XML is dropped; finalizing it again renders it again. A reopened draft cannot be deleted: finalize it again, or void it while it holds the highest number. A live invoice whose current XML was downloaded may have been sent to SdI by hand: it reopens only with `reason: sdi_rejected`, when SdI rejected that file (a rejected file counts as never issued, and is sent again corrected, preferably under the same number and date within five days of the rejection notice; Circ. AdE 13/E/2018 §1.6), otherwise `409 invoice_exported`. Once a file was downloaded (`exported_at`), the invoice keeps its date (`PATCH` of the date is `422 numbering.date_held`) and can never be voided; a file rendered again is a new hand-out, and the invoice reopens without a reason until that file is downloaded. An invoice SdI rejected (`rejected`) or whose transmission failed (`transmission_failed`) reopens the same way, to be corrected and sent again under its number and date; not while it waits for an operator (`sdi.operator_alarm`). Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`."
       requestBody:
         required: false
         content:
@@ -13863,7 +14729,7 @@ paths:
         it:
           summary: Riapri una fattura finalizzata
       x-openfatture-scopes:
-        - invoices:write
+        - invoices:issue
       responses:
         "200":
           description: The draft, with its number.
@@ -13899,7 +14765,7 @@ paths:
       summary: Void an invoice and release its number
       tags:
         - Invoices
-      description: "Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:write`."
+      description: "Voids a finalized invoice that was not sent, or a reopened draft, and releases its number for the next finalize (FISC-09): only while it holds the highest number of its series and year, otherwise `409 void_not_highest` (a gap would remain: reopen it to correct it instead). The series counter goes back by one in the same transaction, so the next finalize takes the number again. A live invoice whose XML was downloaded may have been sent to SdI by hand, so its number counts as issued and it cannot be voided, even after a reopen: `409 invoice_exported`; one that was sent to SdI, even if rejected and reopened, is never voided either (`409 invoice_sent`). A voided invoice keeps its content, has no number and cannot change again. Anything else is `409 invoice_not_finalized`. Owners, admins, members and approvers, or keys with `invoices:issue`."
       parameters:
         - schema:
             type: string
@@ -13920,7 +14786,7 @@ paths:
         it:
           summary: Annulla una fattura e libera il numero
       x-openfatture-scopes:
-        - invoices:write
+        - invoices:issue
       responses:
         "200":
           description: The voided invoice.
@@ -13956,7 +14822,7 @@ paths:
       summary: Download the XML of an invoice
       tags:
         - Invoices
-      description: "The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment, kept out of caches); with `redirect=false`, that link as JSON (`200`, `ArtifactLink`). A browser app cannot follow the redirect with `fetch` (the storage host is another origin): read the link with `redirect=false`, then navigate to it. Local runs without object storage answer the file itself, with `redirect=false` too: branch on `Content-Type`. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A live file may be sent to SdI by hand, so its first download fixes the number as issued (`artifacts.canonical.downloaded_at`): from then on the invoice can be reopened only after SdI rejected that file, keeps its date, and never voids. A file rendered again after such a reopen is handed out the same way. That first download is for those who may finalize (owners, admins, members and approvers, or keys with `invoices:write`; others get `403 permission_denied` until then); afterwards any role that reads invoices, or keys with `invoices:read`, may download it. A draft or a voided invoice has no file: `409 invoice_not_finalized`; a file past its retention (test mode 90 days, live working copies 400 days) is `410 artifact_unavailable`. `HEAD` is not served (`404`)."
+      description: "The FatturaPA file of a finalized invoice (FISC-05). Hosted, a `302` to a download link valid for 5 minutes (an attachment, kept out of caches); with `redirect=false`, that link as JSON (`200`, `ArtifactLink`). A browser app cannot follow the redirect with `fetch` (the storage host is another origin): read the link with `redirect=false`, then navigate to it. Local runs without object storage answer the file itself, with `redirect=false` too: branch on `Content-Type`. `OpenFatture-Artifact` names the file returned: `canonical`, the render made at finalize (later releases add `prepared`, the bytes of a transmission attempt, and `fiscal_original`, the file SdI accepted). A test-mode file carries the test marker as its first Causale: never send it. A live file may be sent to SdI by hand, so its first download fixes the number as issued (`artifacts.canonical.downloaded_at`): from then on the invoice can be reopened only after SdI rejected that file, keeps its date, and never voids. A file rendered again after such a reopen is handed out the same way. That first download is for those who may finalize (owners, admins, members and approvers, or keys with `invoices:issue`; others get `403 permission_denied` until then); afterwards any role that reads invoices, or keys with `invoices:read`, may download it. A draft or a voided invoice has no file: `409 invoice_not_finalized`; a file past its retention (test mode 90 days, live working copies 400 days) is `410 artifact_unavailable`. `HEAD` is not served (`404`)."
       parameters:
         - schema:
             type: string
@@ -14089,6 +14955,8 @@ servers:
 tags:
   - name: Me
     description: The credential of a request, and the signed-in user's accounts and companies.
+  - name: Team
+    description: Company members and verified email invitations. Access applies across the company’s modes.
   - name: Companies
     description: "Accounts, companies and their fiscal profiles (one per mode: live is authoritative, test is a copy). Company-scoped routes need `OpenFatture-Company` and, for sessions, `OpenFatture-Mode`."
   - name: Customers

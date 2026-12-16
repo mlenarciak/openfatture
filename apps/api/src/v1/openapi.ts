@@ -23,6 +23,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
     servers: [{ url: 'https://api.openfatture.com', description: 'Hosted OpenFatture' }],
     tags: [
       { name: 'Me', description: 'The credential of a request, and the signed-in user\'s accounts and companies.' },
+      { name: 'Team', description: 'Company members and verified email invitations. Access applies across the company’s modes.' },
       { name: 'Companies', description: 'Accounts, companies and their fiscal profiles (one per mode: live is authoritative, test is a copy). Company-scoped routes need `OpenFatture-Company` and, for sessions, `OpenFatture-Mode`.' },
       { name: 'Customers', description: 'The customers of a company, per mode: the party types of FatturaPA (Italian business, entity, private person, foreign business or person, public administration), a unique `client_reference_id`, and a name-ordered list. Company-scoped.' },
       { name: 'Products', description: 'A catalogue of line defaults (name, unit price, unit, VAT), per mode. A convenience: invoices copy what they take. Company-scoped.' },

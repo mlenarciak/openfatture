@@ -165,7 +165,7 @@ function devApp(context: Record<string, string>) {
   return { stacks, templates: Object.fromEntries(app.synth().stacks.map(stack => [stack.stackName, stack.template])) };
 }
 
-test('the mail identity is opt-in: without mailDomain there is no Identity stack; with it Data is unchanged and App only gains the pool and signs in with it', () => {
+test('the mail identity is opt-in: without mailDomain there is no Identity stack; with it Data is unchanged and App gains sign-in and the fixed team sender', () => {
   const without = devApp({});
   assert.equal(without.stacks.identity, undefined);
   assert.deepEqual(Object.keys(without.templates).sort(), ['Openfatture-dev-App', 'Openfatture-dev-Data']);
@@ -173,7 +173,7 @@ test('the mail identity is opt-in: without mailDomain there is no Identity stack
   assert.deepEqual(withMail.templates['Openfatture-dev-Data'], without.templates['Openfatture-dev-Data'], 'Data is unchanged');
   // App: the edge ACL association with UsersV2, the two /v1 environment variables, the sign-in pool (PR-19): the
   // token handler's domain and client, the /api authorizer and config.json; and the pool's API in the CSP for the
-  // sign-up page (PR-30). Nothing else.
+  // sign-up page (PR-30) and one constrained permission to send team invitations.
   const app = structuredClone(withMail.templates['Openfatture-dev-App']) as CfnTemplate;
   const [association] = Object.keys(app.Resources!).filter(id => id.startsWith('EdgeUsersV2Association'));
   assert.ok(association);
@@ -183,6 +183,20 @@ test('the mail identity is opt-in: without mailDomain there is no Identity stack
   const [api] = Object.keys(app.Resources!).filter(id => /^Api[0-9A-F]{8}$/.test(id));
   const variables = app.Resources![api!].Properties!.Environment.Variables;
   assert.deepEqual(Object.keys(variables).filter(key => key.startsWith('COGNITO_V2_')), ['COGNITO_V2_USER_POOL_ID', 'COGNITO_V2_CLIENT_ID']);
+  assert.equal(variables.TEAM_MAIL_FROM, 'no-reply@fatture.example.it');
+  assert.equal(variables.TEAM_MAIL_CONFIGURATION_SET, 'openfatture-dev');
+  delete variables.TEAM_MAIL_FROM;
+  delete variables.TEAM_MAIL_CONFIGURATION_SET;
+  const [policy] = Object.keys(app.Resources!).filter(id => id.startsWith('ApiServiceRoleDefaultPolicy'));
+  const statements = app.Resources![policy!]!.Properties!.PolicyDocument.Statement as Array<{ Action: string | string[] }>;
+  const mailIndex = statements.findIndex(statement => statement.Action === 'ses:SendEmail');
+  assert.ok(mailIndex >= 0);
+  assert.deepEqual(statements.splice(mailIndex, 1), [{
+    Action: 'ses:SendEmail', Effect: 'Allow', Condition: { StringEquals: { 'ses:FromAddress': 'no-reply@fatture.example.it' } },
+    Resource: ['identity/fatture.example.it', 'configuration-set/openfatture-dev'].map(resource => ({
+      'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, ':ses:eu-south-1:111111111111:' + resource]],
+    })),
+  }]);
   delete variables.COGNITO_V2_USER_POOL_ID; delete variables.COGNITO_V2_CLIENT_ID;
   const legacy = without.templates['Openfatture-dev-App'] as CfnTemplate;
   const v2Client = { 'Fn::ImportValue': 'Openfatture-dev-Identity:ExportsOutputRefWebClientV28C5F4E71978853EA' };

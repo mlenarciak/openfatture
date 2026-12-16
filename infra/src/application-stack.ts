@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configurationSetName } from './mail-config.js';
 import { CfnOutput, Duration, Lazy, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_iam as iam, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment, aws_secretsmanager as secretsmanager, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack.js';
@@ -259,6 +260,19 @@ export class ApplicationStack extends Stack {
     // DataKey actions are the ones CDK's grantReadWriteData gives, unchanged.
     iam.Grant.addToPrincipal({ grantee: apiFunction, actions: [...API_TABLE_ACTIONS], resourceArns: [data.table.tableArn] });
     data.grantIndexQuery(apiFunction, API_INDEXES);
+    // Reuse the verified sender and bounce/complaint destination without changing the Identity stack.
+    if (props.identity && customDomain) {
+      const from = `no-reply@${customDomain.domainName}`;
+      const set = configurationSetName(stage);
+      apiFunction.addEnvironment('TEAM_MAIL_FROM', from);
+      apiFunction.addEnvironment('TEAM_MAIL_CONFIGURATION_SET', set);
+      apiFunction.addToRolePolicy(new iam.PolicyStatement({
+        actions: ['ses:SendEmail'],
+        resources: [this.formatArn({ service: 'ses', resource: 'identity', resourceName: customDomain.domainName }),
+          this.formatArn({ service: 'ses', resource: 'configuration-set', resourceName: set })],
+        conditions: { StringEquals: { 'ses:FromAddress': from } },
+      }));
+    }
     data.encryptionKey.grant(apiFunction, 'kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*');
     // The canonical render of a finalized invoice (PR-31b, FISC-05): written once under its content address and read
     // only to presign a download, under the two render prefixes of Workspace and nothing else (no list, no delete).

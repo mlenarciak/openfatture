@@ -6,6 +6,42 @@ const notes: Record<string, [string, string]> = {
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',
   ],
+  listMembers: [
+    'Confronta data con account_access. Un amministratore dell’account conserva i permessi su tutte le sue aziende.',
+    'Compare data with account_access. Account admins retain access to every company in their account.',
+  ],
+  updateMember: [
+    'Invia l’intero insieme di permessi e la versione tra virgolette in If-Match. Dopo un 412 ricarica i membri.',
+    'Send the whole grant and the quoted version in If-Match. Refresh the member list on a 412.',
+  ],
+  removeMember: [
+    'Controlla anche le chiavi usate dalla persona. Le credenziali dell’azienda restano attive.',
+    'Also check which keys the person used. Company credentials remain active.',
+  ],
+  listInvitations: [
+    'Gli inviti scadono dopo sette giorni. Per cambiare permessi revoca l’invito e creane uno nuovo.',
+    'Invitations expire in seven days. To change a grant, revoke the pending invitation and issue another.',
+  ],
+  inviteMember: [
+    'Per ricevere anche l’email specifica send_email. Con delivery uguale a unavailable l’invito è già nell’app.',
+    'Set send_email to request a notification. When delivery is unavailable the invitation is already in the app.',
+  ],
+  revokeInvitation: [
+    'La revoca vale per gli inviti in sospeso. Se la persona ha già accettato, verifica il suo ruolo nel team.',
+    'Revocation applies to pending invitations. If the person already joined, review their team role.',
+  ],
+  listMyInvitations: [
+    'Anche il primo accesso può mostrare inviti. La verifica usa l’indirizzo dell’account connesso.',
+    'Check the inbox even on first sign-in. It uses the verified address of the signed-in account.',
+  ],
+  acceptInvitation: [
+    'Dopo la risposta 204 rileggi GET /v1/me e seleziona l’azienda indicata nell’invito.',
+    'After the 204 response, refresh GET /v1/me and select the company named in the invitation.',
+  ],
+  declineInvitation: [
+    'Non cambia gli altri ruoli della persona. Per ripensarci occorre un nuovo invito.',
+    'Other memberships are unchanged. Joining later requires another invitation.',
+  ],
   listRulePacks: [
     'Cerca il prefisso di rules_version tra gli id dei pacchetti e il suffisso tra le regole SdI. La data della fattura e quella di ricezione possono essere diverse.',
     'Match the prefix of rules_version to a pack ID and its suffix to an SdI rule set. Invoice and reception dates can differ.',

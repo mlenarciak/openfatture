@@ -16,6 +16,7 @@ import { ACCOUNT_COMPANY_PREFIX, accountCreationGuardKey, accountPartition, crea
 import { keys, readable, type PartitionType } from './keys.js';
 import { ACCOUNT_ID, assertIssued, COMPANY_ID, OBJECT_ID, owns, type AccountScope, type TenantScope } from './scope.js';
 import { readAttempts, transmissionOf, type StoredAttempt } from './transmissions.js';
+import { TeamReader } from './team.js';
 import { UnitOfWork, type Actor, type Administration, type UnitOfWorkOptions } from './unit-of-work.js';
 
 export * from './creation-keys.js';
@@ -28,6 +29,7 @@ export * from './keys.js';
 export * from './outbox.js';
 export * from './scope.js';
 export * from './transmissions.js';
+export * from './team.js';
 export * from './ttl.js';
 export * from './unit-of-work.js';
 
@@ -37,10 +39,12 @@ export * from './unit-of-work.js';
  */
 export class Repository {
   readonly #kv: KeyValueStore;
+  readonly team: TeamReader;
   readonly #options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'>;
   /** Options for every unit of work (clock, IDs); a capability or the sandbox flag is never one of them, only per unit. */
   constructor(kv: KeyValueStore, options: Omit<UnitOfWorkOptions, 'administer' | 'sandbox'> = {}) {
     this.#kv = kv;
+    this.team = new TeamReader(kv);
     const { administer: _ignored, sandbox: _sandbox, ...rest } = options as UnitOfWorkOptions;
     this.#options = rest;
   }
@@ -140,6 +144,21 @@ export class Repository {
     return found;
   }
 
+  /** Strongly consistent account links for the company switcher and inherited administration. */
+  async portfolio(scope: AccountScope): Promise<string[]> {
+    assertIssued(scope);
+    const ids: string[] = [];
+    for (let after: Record<string, string> | undefined; ids.length < 1000;) {
+      const page = await this.#kv.query({ pk: accountPartition(scope), sk: { prefix: ACCOUNT_COMPANY_PREFIX }, limit: 100, consistent: true, ...(after ? { after } : {}) });
+      for (const row of page.items) {
+        if (owns(scope, row) && typeof row.company === 'string' && COMPANY_ID.test(row.company) && row.sk === ACCOUNT_COMPANY_PREFIX + row.company) ids.push(row.company);
+      }
+      if (!page.next) break;
+      after = page.next;
+    }
+    return ids;
+  }
+
   /** The account a user's first creation made, while its guard lasts (`USER#<sub>`/`OWNED_ACCOUNT`); for the auth layer. */
   async accountCreationGuard(subject: string): Promise<{ account?: string } | undefined> {
     const item = await this.#kv.get(accountCreationGuardKey(subject));
@@ -148,8 +167,13 @@ export class Repository {
 
   /** A person's role in the scope's company, or `undefined` when they are no member of it. */
   async companyRole(scope: TenantScope, subject: string): Promise<CompanyRole | undefined> {
+    return (await this.companyMember(scope, subject))?.role;
+  }
+
+  async companyMember(scope: TenantScope, subject: string) {
     const item = await this.read(scope, keys.companyMember(scope, subject));
-    return item && entityOf(companyMemberSchema, item).role;
+    const member = item && entityOf(companyMemberSchema, item);
+    return member?.subject === subject ? member : undefined;
   }
 
   /** A person's account role, or `undefined`. */

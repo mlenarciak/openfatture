@@ -17,6 +17,7 @@ import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
 import { sendProblem } from './v1/errors/problem.js';
 import { lambdaWorker } from './v1/worker.js';
+import { invitationMailer, type InvitationMailer } from './v1/invitation-mail.js';
 import { sessionOptions, type SessionOptions } from './v1/session.js';
 import { storageFromEnv, type Storage } from './repo/index.js';
 import type { ViesClient } from './vies.js';
@@ -31,6 +32,7 @@ export type AppOptions = {
   localPilot?: boolean;
   /** `/v1` session tokens (default: the current Cognito pool, or the literal `demo` token in local demo mode). */
   verifySession?: VerifySession;
+  sendInvitation?: InvitationMailer;
   /** `/v1` API key lookup; no key is issued yet, so the default knows none. */
   resolveApiKey?: ResolveApiKey;
   /**
@@ -223,7 +225,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', verifySession, resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
+  app.register(v1Routes, { prefix: '/v1', verifySession, sendInvitation: options.sendInvitation ?? invitationMailer(env, session), resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

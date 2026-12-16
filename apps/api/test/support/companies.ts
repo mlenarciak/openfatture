@@ -1,6 +1,8 @@
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import { MemoryKV, when, type Key, type KeyValueStore } from '@openfatture/storage';
 import { createSyntheticIdentifiers } from '@openfatture/domain';
+import type { InvitationMailer } from '../../src/v1/invitation-mail.js';
+import type { SessionOptions } from '../../src/v1/session.js';
 import { buildApp } from '../../src/app.js';
 import { MemoryStore } from '../../src/store.js';
 import { CursorCodec, membershipItems, Repository, tenantScope, type CompanyRole, type Mode } from '../../src/repo/index.js';
@@ -41,17 +43,18 @@ type KeyPrincipal = Extract<Principal, { type: 'api_key' }>;
 /** A `/v1` app on MemoryKV (or `store`), with sessions `Bearer user:<sub>` and API keys registered by `key()`. */
 /** A VIES client that never reaches the network: every lookup is `unavailable` unless a test passes its own. */
 export const offlineVies = () => viesClient({ fetch: async () => { throw new Error('no network in tests'); } });
-export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { vies?: ViesClient; worker?: FatturapaWorker; artifacts?: ArtifactStore; now?: Date | (() => Date); dispatchJob?: (key: Key) => void } = {}) {
+export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { sendInvitation?: InvitationMailer; session?: SessionOptions; vies?: ViesClient; worker?: FatturapaWorker; artifacts?: ArtifactStore; now?: Date | (() => Date); dispatchJob?: (key: Key) => void } = {}) {
   const clock = typeof options.now === 'function' ? options.now : () => (options.now as Date | undefined) ?? NOW;
   const kv = store ?? new MemoryKV({ clock: () => clock().getTime() });
   const repository = new Repository(kv, { clock: () => clock().getTime() });
   const resolved = new Map<string, KeyPrincipal>();
   const app: FastifyInstance = buildApp({
+    ...(options.sendInvitation ? { sendInvitation: options.sendInvitation } : {}), ...(options.session ? { session: options.session } : {}),
     store: new MemoryStore(), env: { AUTH_MODE: 'demo' }, now: clock, ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}),
     storage: { repository, cursors: async () => new CursorCodec(Buffer.alloc(32, 9)) },
     vies: options.vies ?? offlineVies(),
     ...(options.worker ? { fatturapaWorker: options.worker } : {}), ...(options.artifacts ? { artifacts: options.artifacts } : {}),
-    verifySession: async token => { const match = /^user:([\w-]+)$/.exec(token); if (!match) throw new Error('invalid'); return { subject: match[1]! }; },
+    verifySession: async token => { const match = /^user:([\w-]+)$/.exec(token); if (!match) throw new Error('invalid'); return { subject: match[1]!, ...(match[1] === 'unverified' ? {} : { verifiedEmail: `${match[1]}@example.invalid` }) }; },
     resolveApiKey: async key => resolved.get(key.secret),
   });
   let keys = 0;

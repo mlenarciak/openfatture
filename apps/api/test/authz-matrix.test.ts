@@ -11,7 +11,7 @@ import { harness, pathF } from './support/companies.js';
 // also driven over HTTP. A PR that adds a route for an action adds it to ROUTES (and a new action to ROWS).
 
 /** ✓ (`y`), — (`n`), or a conditional cell of §5.2. */
-type Mark = 'y' | 'n' | 'own' | 'no_approval' | 'not_own_4eyes' | 'not_owner_target';
+type Mark = 'y' | 'n' | 'own' | 'no_approval' | 'not_own_4eyes' | 'non_privileged_target';
 interface Row {
   /** owner, admin, member, approver, accountant, viewer; `account`: account roles only. */
   readonly roles: readonly Mark[] | 'account';
@@ -19,21 +19,22 @@ interface Row {
   readonly key: string | 'never' | 'unrestricted';
   /** Another scope that also allows it: a resource's write scope includes reading it (§5.2, amended in PR-28). */
   readonly alsoKey?: string;
+  readonly thirdKey?: string;
   readonly accountKey?: true;
   readonly live?: true;
   readonly approval?: true;
 }
 const ROWS: Record<Action, Row> = {
-  'invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'invoices:read', alsoKey: 'invoices:write' },
+  'invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'invoices:read', alsoKey: 'invoices:write', thirdKey: 'invoices:issue' },
   'received_invoices.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'received_invoices:read' },
   'customers.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'customers:read', alsoKey: 'customers:write' },
-  'company.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'company:read' },
+  'company.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'company:read', alsoKey: 'company:write' },
   'customers.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'customers:write' },
   'products.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'products:read', alsoKey: 'products:write' },
   'products.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'products:write' },
   'drafts.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoices:write' },
   'drafts.delete': { roles: ['y', 'y', 'own', 'y', 'n', 'n'], key: 'invoices:write' },
-  'invoices.finalize': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoices:write' },
+  'invoices.finalize': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'invoices:issue' },
   'invoices.send': { roles: ['y', 'y', 'no_approval', 'not_own_4eyes', 'n', 'n'], key: 'invoices:send', approval: true },
   'invoices.notes': { roles: ['y', 'y', 'no_approval', 'y', 'n', 'n'], key: 'invoices:send', approval: true },
   'collections.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'collections:write' },
@@ -42,7 +43,7 @@ const ROWS: Record<Action, Row> = {
   'profile.test.write': { roles: ['y', 'y', 'y', 'n', 'n', 'n'], key: 'company:write' },
   'profile.test.reset': { roles: ['y', 'y', 'y', 'n', 'n', 'n'], key: 'company:write', live: true },
   'company.settings.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'company:write' },
-  'members.manage': { roles: ['y', 'not_owner_target', 'n', 'n', 'n', 'n'], key: 'never' },
+  'members.manage': { roles: ['y', 'non_privileged_target', 'n', 'n', 'n', 'n'], key: 'never' },
   'api_keys.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'unrestricted' },
   'webhooks.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'webhooks:write' },
   'companies.read': { roles: 'account', key: 'companies:read', accountKey: true },
@@ -56,7 +57,7 @@ const ROWS: Record<Action, Row> = {
 
 // Every combination of the facts, each also unknown (absent): conditional cells fail closed.
 const CONTEXTS: AuthzContext[] = [];
-for (const own of [undefined, true, false]) for (const approval_required of [undefined, true, false]) for (const target_role of [undefined, 'owner', 'member'] as const) for (const new_role of [undefined, null, 'owner', 'admin'] as const) {
+for (const own of [undefined, true, false]) for (const approval_required of [undefined, true, false]) for (const target_role of [undefined, 'owner', 'admin', 'member'] as const) for (const new_role of [undefined, null, 'owner', 'admin', 'viewer'] as const) {
   CONTEXTS.push({ ...(own === undefined ? {} : { own }), ...(approval_required === undefined ? {} : { approval_required }), ...(target_role ? { target_role } : {}), ...(new_role !== undefined ? { new_role } : {}) });
 }
 function mark(value: Mark, context: AuthzContext): boolean {
@@ -64,7 +65,8 @@ function mark(value: Mark, context: AuthzContext): boolean {
   if (value === 'own') return context.own === true;
   if (value === 'no_approval') return context.approval_required === false;
   if (value === 'not_own_4eyes') return context.approval_required === false || (context.approval_required === true && context.own === false);
-  return context.target_role !== undefined && context.target_role !== 'owner' && context.new_role !== undefined && context.new_role !== 'owner';
+  return context.target_role !== undefined && context.target_role !== 'owner' && context.target_role !== 'admin'
+      && context.new_role !== undefined && context.new_role !== 'owner' && context.new_role !== 'admin';
 }
 type Expected = 'allowed' | 'approval' | 'permission_denied' | 'live_credentials_required';
 function expected(action: Action, subject: AuthzSubject, context: AuthzContext): Expected {
@@ -75,7 +77,7 @@ function expected(action: Action, subject: AuthzSubject, context: AuthzContext):
     if (!allowed) return 'permission_denied';
   } else {
     if (row.key === 'never' || (row.accountKey && subject.owner !== 'account')) return 'permission_denied';
-    if (row.key === 'unrestricted' ? subject.scopes !== null : subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey))) return 'permission_denied';
+    if (row.key === 'unrestricted' ? subject.scopes !== null : subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey)) && !(row.thirdKey && subject.scopes.includes(row.thirdKey))) return 'permission_denied';
   }
   if (row.live && subject.mode !== 'live') return 'live_credentials_required';
   return subject.kind === 'key' && row.approval && subject.agent ? 'approval' : 'allowed';
@@ -212,7 +214,7 @@ describe('the matrix over HTTP, for the routes that exist', () => {
     // it), another scope, or unrestricted.
     // Invoice routes also try the read scope and the send scope alone (PR-31b: neither may finalize, reopen or void).
     const invoiceScopes = /^(invoices|drafts)\./.test(action) ? [['invoices:read'], ['invoices:send']] : [];
-    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ['exports:read'], ...invoiceScopes]) {
+    for (const owner of ['company', 'account'] as const) for (const scopes of [null, [ROWS[action].key], ...(ROWS[action].alsoKey ? [[ROWS[action].alsoKey!]] : []), ...(ROWS[action].thirdKey ? [[ROWS[action].thirdKey!]] : []), ['exports:read'], ...invoiceScopes]) {
       const secret = h.key({ account: company.account, ...(owner === 'company' ? { company: company.id } : {}) }, route.mode, scopes);
       const response = await h.call(await route.request({ company, seed, finalized, headers: () => h.as(secret, owner === 'account' ? { 'openfatture-company': company.id } : {}) }));
       const want = expected(action, { kind: 'key', mode: route.mode, owner, scopes, agent: false }, {});
