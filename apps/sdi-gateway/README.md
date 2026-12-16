@@ -55,6 +55,14 @@ The optional Lambda adapter uses only API Gateway's `requestContext.authenticati
 
 The stored completion manifest explicitly records `fiscalValidation: not-performed` and `applicationProcessing: quarantined`. No automatic production tenant assignment or invoice status change is performed.
 
+## Diagnosing a TEST notification
+
+The receiver accepts one optional `WSCorIDSOAPHeader` in the exact `http://www.wilytech.com/` namespace. Its only attribute is an unqualified `CorID` of at most 8,192 UTF-8 bytes. The block must have no children or non-whitespace text. It cannot change routing or receipt identity. A raw wire copy can contain the trace inside the encrypted TEST inbox. The manifest and logs omit it. This is a compatibility case from a [published SdI notification example](https://forum.italia.it/t/notifica-scarto/3906?page=3).
+
+For HTTP 500, correlate the load balancer's connection and access times with `sdi.test_fault` in the receiver logs. The event reports a fixed category, such as `soap_header` or `receipt_storage`. Check the completed manifest, SdI ID, original filename, receipt codes and portal **Avanzamento** before counting an interoperability test as passed. A successful upload alone does not establish receipt. Do not send a duplicate while checking **Flussi**.
+
+**Italiano.** Il ricevitore accetta un solo blocco facoltativo di tracciamento `WSCorIDSOAPHeader` con il solo attributo `CorID`. Il tracciamento non determina il destinatario né l’identità della ricevuta. In caso di HTTP 500, confrontare gli orari del bilanciatore con la categoria di `sdi.test_fault` nei log. Controllare il manifest completo, l’identificativo SdI, il nome del file, i codici di scarto e l’esito in **Avanzamento**. Verificare **Flussi** prima di un nuovo invio.
+
 ## Verification
 
 ```bash

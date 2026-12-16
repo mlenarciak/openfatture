@@ -60,6 +60,21 @@ function parseEnvelope(data: Buffer): Element {
   return build(ordered[0]!, new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]), 0);
 }
 function noAttributes(node: Element) { if (node.attributes.size) clientError('Unexpected SOAP attribute'); }
+/** A tracing block seen on SdI TEST notifications. It has no part in routing, authentication or receipt identity. */
+function checkHeader(header: Element): void {
+  noAttributes(header);
+  if (header.text.trim()) clientError('SOAP header text is unsupported');
+  if (header.children.length === 0) return;
+  const [block] = header.children;
+  if (header.children.length !== 1 || block?.namespace !== 'http://www.wilytech.com/' || block.local !== 'WSCorIDSOAPHeader') {
+    clientError('Unsupported SOAP header block');
+  }
+  // Only an unqualified CorID. In particular never ignore mustUnderstand, actor, or a nested operation.
+  const correlation = block.attributes.get('CorID');
+  if (block.children.length || block.text.trim() || block.attributes.size !== 1 || correlation === undefined || Buffer.byteLength(correlation) > 8192) {
+    clientError('Invalid SOAP correlation header');
+  }
+}
 function scalar(node: Element, trim = true): string { noAttributes(node); if (node.children.length) clientError('Expected scalar SOAP field'); return trim ? node.text.trim() : node.text; }
 function binary(node: Element, attachments: Map<string, Buffer>, used: Set<string>, maximum: number): Buffer {
   noAttributes(node);
@@ -85,7 +100,7 @@ export function decodeSoap(service: Service, raw: Buffer, headers: Record<string
   const envelope = parseEnvelope(xml); noAttributes(envelope);
   if (envelope.namespace !== SOAP_NS || envelope.local !== 'Envelope' || envelope.text.trim()) clientError('SOAP 1.1 Envelope required');
   const children = envelope.children;
-  if (children.length === 2 && children[0]!.local === 'Header' && children[0]!.namespace === SOAP_NS) { const header = children.shift()!; noAttributes(header); if (header.children.length || header.text.trim()) clientError('SOAP headers are unsupported'); }
+  if (children.length === 2 && children[0]!.local === 'Header' && children[0]!.namespace === SOAP_NS) checkHeader(children.shift()!);
   if (children.length !== 1 || children[0]!.local !== 'Body' || children[0]!.namespace !== SOAP_NS) clientError('Expected one SOAP Body');
   const body = children[0]!; noAttributes(body); if (body.text.trim() || body.children.length !== 1) clientError('Expected one SOAP operation');
   const request = body.children[0]!; noAttributes(request);
