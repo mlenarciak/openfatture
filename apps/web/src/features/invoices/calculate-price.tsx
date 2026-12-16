@@ -3,17 +3,17 @@ import { useMutation } from '@tanstack/react-query';
 import { Calculator, LoaderCircle } from 'lucide-react';
 import { parseLocalizedDecimal } from '@openfatture/domain/money';
 import type { components } from '@/api/v1-schema';
-import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
+import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { TextField } from '@/components/form-fields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { errorMessage, useI18n } from '@/i18n';
 import { euro, formatAmount } from './money';
 
-type Props = { body: components['schemas']['InvoiceCreateRequest']; apply: (price: string) => void };
+type Props = { company: string; body: components['schemas']['InvoiceCreateRequest']; apply: (price: string) => void };
 
 /** A dry run of the same draft. No rounding of the agreed total, no changes until the user applies the price. */
-export function CalculatePrice({ body, apply }: Props) {
+export function CalculatePrice({ company, body, apply }: Props) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
@@ -25,12 +25,12 @@ export function CalculatePrice({ body, apply }: Props) {
         <DialogTitle>{t('calculator.title')}</DialogTitle>
         <DialogDescription>{t('calculator.lead')}</DialogDescription>
       </DialogHeader>
-      {open && <Calculation body={body} apply={value => { apply(value); setOpen(false); }} />}
+      {open && <Calculation company={company} body={body} apply={value => { apply(value); setOpen(false); }} />}
     </DialogContent>
   </Dialog>;
 }
 
-function Calculation({ body, apply }: Props) {
+function Calculation({ company, body, apply }: Props) {
   const i18n = useI18n();
   const { t, locale } = i18n;
   const [text, setText] = useState('');
@@ -38,7 +38,7 @@ function Calculation({ body, apply }: Props) {
   const target = parseLocalizedDecimal(text, 'amount', locale);
   const total = target.ok && !target.value.startsWith('-') && target.value !== '0.00' ? target.value : undefined;
   const solve = useMutation({
-    mutationFn: (target_total: string) => unwrap(v1().POST('/v1/invoices/preview', {
+    mutationFn: (target_total: string) => unwrap(boundV1(company, 'test').POST('/v1/invoices/preview', {
       // The input schema needs a price even though the solver replaces it.
       body: { ...body, target_total, lines: [{ ...body.lines[0]!, unit_price: '0.00' }] },
     })),

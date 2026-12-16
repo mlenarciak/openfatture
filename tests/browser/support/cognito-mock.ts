@@ -38,6 +38,11 @@ const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
   if (request.method === 'GET' && url.pathname === '/health') return json(response, 200, { status: 'ok' });
   if (request.method === 'GET' && url.pathname === '/__stats') return json(response, 200, stats);
+  // The HTTP pilot substitutes this access token at the API boundary. Its authenticated subject is demo.
+  if (request.method === 'GET' && url.pathname === '/oauth2/userInfo') {
+    if (request.headers.authorization !== 'Bearer demo') return json(response, 401, { error: 'invalid_token' });
+    return json(response, 200, { sub: 'demo', email: 'demo@example.invalid', email_verified: 'true' });
+  }
   if (request.method === 'GET' && url.pathname === '/oauth2/authorize') {
     const query = Object.fromEntries(url.searchParams);
     stats.authorize.push(query);

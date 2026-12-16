@@ -62,6 +62,8 @@ Un ruolo sull’account conferisce anche i poteri di amministrazione sulle sue a
 
 ## Dare accesso a una sola attività
 
+Per gestire i ruoli dalla dashboard, consulta [Persone e vista studio](/docs/it/guides/team-e-studio/).
+
 Il titolare o un amministratore può [invitare un collaboratore](/docs/it/api/operations/invite-member/). Per esempio, per una persona che aggiorna i clienti e prepara le bozze usa questi permessi.
 
 ```json

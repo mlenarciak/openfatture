@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Trash2 } from 'lucide-react';
-import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
+import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -28,11 +28,11 @@ export function DiscardInvoice({ company, invoice, disabled }: { company: string
     const key = keys.invoice(company, snapshot.id);
     try {
       if (snapshot.number) {
-        const updated = await unwrap(v1().POST('/v1/invoices/{id}/void', { params }));
+        const updated = await unwrap(boundV1(company, 'test').POST('/v1/invoices/{id}/void', { params }));
         cache.setQueryData(key, updated);
         requestAnimationFrame(() => document.querySelector<HTMLElement>('.invoice-workspace h1')?.focus());
       } else {
-        await unwrap(v1().DELETE('/v1/invoices/{id}', { params }));
+        await unwrap(boundV1(company, 'test').DELETE('/v1/invoices/{id}', { params }));
         await navigate({ to: '/fatture', replace: true });
         cache.removeQueries({ queryKey: key });
       }

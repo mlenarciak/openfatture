@@ -3,7 +3,7 @@ import { useBlocker } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Pencil, Save } from 'lucide-react';
 import { markUnsaved } from '@/api';
-import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
+import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { Button } from '@/components/ui/button';
 import { errorMessage, useI18n } from '@/i18n';
 import { fieldOf, healthCassa, identityErrors, IDENTITY_FIELDS, invoicingErrors, INVOICING_FIELDS, withAnswer, type PathFField } from '../onboarding/draft';
@@ -20,7 +20,7 @@ export function ProfilePage({ company, writable }: { company: string; writable: 
   const [saved, setSaved] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
   const profile = useQuery({
-    queryKey: keys.profile(company), queryFn: () => unwrap(v1().GET('/v1/company/profile', { params: { query: { mode: 'test' } } })),
+    queryKey: keys.profile(company), queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/company/profile', { params: { query: { mode: 'test' } } })),
     refetchOnWindowFocus: !editing,
   });
   const title = t('profile.title');
@@ -37,7 +37,7 @@ export function ProfilePage({ company, writable }: { company: string; writable: 
   return <div className="invoice-page profile-page">
     <PageTitle text={title}>{title}</PageTitle>
     <p className="onboarding-lead">{t('profile.lead')}</p>
-    {editing ? <ProfileEditor snapshot={editing} close={close} />
+    {editing ? <ProfileEditor company={company} snapshot={editing} close={close} />
       : profile.isPending ? <Pending /> : profile.error ? <Failure error={profile.error} retry={() => void profile.refetch()} />
         : profile.data.profile.tax_regime !== 'RF19' || profile.data.livemode ? <p>{t('profile.unsupported')}</p>
           : <>
@@ -52,7 +52,7 @@ export function ProfilePage({ company, writable }: { company: string; writable: 
   </div>;
 }
 
-function ProfileEditor({ snapshot, close }: { snapshot: Profile; close: (updated?: Profile) => void }) {
+function ProfileEditor({ company, snapshot, close }: { company: string; snapshot: Profile; close: (updated?: Profile) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const [answers, setAnswers] = useState(() => profileAnswers(snapshot.profile));
@@ -81,7 +81,7 @@ function ProfileEditor({ snapshot, close }: { snapshot: Profile; close: (updated
     if (!check(event) || busy || conflict || !dirty) return;
     setBusy(true); setServer({}); setFailure(undefined);
     try {
-      const updated = await unwrap(v1().PATCH('/v1/company/profile', { params: { query: { mode: 'test' }, header: ifMatch(snapshot.version) }, body: patch }));
+      const updated = await unwrap(boundV1(company, 'test').PATCH('/v1/company/profile', { params: { query: { mode: 'test' }, header: ifMatch(snapshot.version) }, body: patch }));
       close(updated);
     } catch (error) {
       const issues = error instanceof V1ProblemError ? error.problem.errors ?? [] : [];

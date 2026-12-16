@@ -23,6 +23,8 @@ The hosted pilot uses invitations. To try the app without an invitation, choose 
 
 Keep passwords, invites, temporary codes and sign-in links private.
 
+Invited to an existing business? You can join it before setting up your own. See [Your team and Studio](/docs/en/guides/team-e-studio/).
+
 ## Choose who invoices
 
 Select **Flat-rate VAT number (forfettario)** for an individual under the Italian RF19 regime. Unavailable options do not start a setup. If your regime differs or you are unsure, check your registration details with your accountant before proceeding.

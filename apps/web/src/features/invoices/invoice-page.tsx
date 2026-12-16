@@ -8,17 +8,18 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleDashed, CopyPlus, Download, Printer, FlaskConical, LoaderCircle, PencilLine, X } from 'lucide-react';
-import { unwrap, v1 } from '@/api/v1-client';
+import { boundV1, unwrap } from '@/api/v1-client';
 import { saveBlob } from '@/lib/download';
 import { errorMessage, INTL_LOCALE, useI18n, type MessageKey } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
+import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { ApiSnippet } from './api-snippet';
 import { DiscardInvoice } from './discard';
 import { canCopy, downloadable, ifMatch, IN_FLIGHT, keys, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
 import { DocumentView } from './preview';
 import { Failure, PageTitle } from './routes';
-import { ReceiptPanel, SendPanel, type Outcome } from './send';
+import { FinalizeDialog, ReceiptPanel, SendPanel, type Outcome } from './send';
 
 /** The test-mode badge, in the banner's colours and with its flask: next to every status and title in test mode. */
 export function TestBadge() {
@@ -101,7 +102,7 @@ function Attempts({ attempts, livemode }: { attempts: Transmission[]; livemode: 
 }
 
 /** Hosted storage returns a temporary URL. Local storage returns the original XML bytes even with redirect=false. */
-function XmlDownload({ invoice }: { invoice: Invoice }) {
+function XmlDownload({ company, invoice }: { company: string; invoice: Invoice }) {
   const i18n = useI18n();
   const { t } = i18n;
   const [failure, setFailure] = useState('');
@@ -109,7 +110,7 @@ function XmlDownload({ invoice }: { invoice: Invoice }) {
   async function download() {
     setBusy(true); setFailure('');
     try {
-      const request = v1().GET('/v1/invoices/{id}/xml', { params: { path: { id: invoice.id }, query: { redirect: 'false' } }, parseAs: 'blob' });
+      const request = boundV1(company, 'test').GET('/v1/invoices/{id}/xml', { params: { path: { id: invoice.id }, query: { redirect: 'false' } }, parseAs: 'blob' });
       const file = await unwrap(request);
       const { response } = await request;
       if (file.type.split(';')[0] === 'application/xml') {
@@ -134,21 +135,23 @@ function XmlDownload({ invoice }: { invoice: Invoice }) {
 }
 
 /** `refresh`: a failed or paused re-read of an invoice in transmission, said without hiding the page. */
-export function InvoiceDetail({ company, invoice, refresh, writable }: { company: string; invoice: Invoice; refresh?: string; writable: boolean }) {
+export function InvoiceDetail({ company, invoice, refresh }: { company: string; invoice: Invoice; refresh?: string }) {
+  const { issue, send, draft, customers } = useRights();
+  const [confirm, setConfirm] = useState<Invoice>();
   const i18n = useI18n();
   const { t } = i18n;
   const cache = useQueryClient();
   const sent = SENT.includes(invoice.status);
   const attempts = useQuery({
     queryKey: [...keys.transmissions(company, invoice.id), invoice.version], enabled: sent,
-    queryFn: () => unwrap(v1().GET('/v1/invoices/{id}/transmissions', { params: { path: { id: invoice.id } } })), placeholderData: (previous, query) => query?.queryKey[4] === invoice.id ? previous : undefined,
+    queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/invoices/{id}/transmissions', { params: { path: { id: invoice.id } } })), placeholderData: (previous, query) => query?.queryKey[4] === invoice.id ? previous : undefined,
   });
   const [reopening, setReopening] = useState(false);
   const [failure, setFailure] = useState('');
   async function reopen() {
     setReopening(true); setFailure('');
     try {
-      cache.setQueryData(keys.invoice(company, invoice.id), await unwrap(v1().POST('/v1/invoices/{id}/reopen', { params: { path: { id: invoice.id }, header: ifMatch(invoice.version) } })));
+      cache.setQueryData(keys.invoice(company, invoice.id), await unwrap(boundV1(company, 'test').POST('/v1/invoices/{id}/reopen', { params: { path: { id: invoice.id }, header: ifMatch(invoice.version) } })));
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
     }
     catch (error) { setFailure(errorMessage(error, i18n)); setReopening(false); }
@@ -159,7 +162,7 @@ export function InvoiceDetail({ company, invoice, refresh, writable }: { company
   const explainKey = (!invoice.livemode && (sent || invoice.status === 'finalized') ? `invoices.explainTest.${explain}` : invoice.status === 'delivered' ? `invoices.explain.${explain}` : statusKey(invoice.status, 'explain')) as MessageKey;
   // While an operator checks the send, the API refuses every action: none is offered.
   const alarm = invoice.sdi?.operator_alarm === true;
-  const fixable = writable && !alarm && (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
+  const fixable = issue && !alarm && (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
   return <div className="invoice-page invoice-detail">
     {!invoice.livemode && <strong className="print-note">{t('invoices.tools.watermark')}</strong>}
     <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><StatusBadge status={invoice.status} livemode={invoice.livemode} abroad={abroad(invoice)} /></div>
@@ -167,11 +170,13 @@ export function InvoiceDetail({ company, invoice, refresh, writable }: { company
     <div className="invoice-columns">
       <div className="invoice-history">
         {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
-        {!writable && <p className="field-hint">{t('invoices.readOnly')}</p>}
+        {!issue && !draft && !send && <p className="field-hint">{t('invoices.readOnly')}</p>}
         {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
-        {writable && !invoice.livemode && !alarm && invoice.status === 'submitted' && invoice.sdi?.adapter === 'sandbox' &&
+        {issue && !alarm && invoice.status === 'draft' && <Button onClick={() => setConfirm(invoice)}>{t('invoices.editor.finalize')}</Button>}
+        {confirm && <FinalizeDialog company={company} invoice={confirm} onClose={() => setConfirm(undefined)} />}
+        {send && !invoice.livemode && !alarm && invoice.status === 'submitted' && invoice.sdi?.adapter === 'sandbox' &&
           <ReceiptPanel key={invoice.sdi.best_attempt} company={company} invoice={invoice} />}
-        {writable && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') ? <SendPanel company={company} invoice={invoice} /> : null}
+        {send && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') ? <SendPanel company={company} invoice={invoice} /> : null}
         {fixable && <section className="next-step" aria-labelledby="fix-title">
           <h2 id="fix-title">{t(invoice.status === 'rejected' ? 'invoices.fix.title' : 'invoices.reopen.title')}</h2>
           <p>{t(invoice.status === 'rejected' ? (invoice.livemode ? 'invoices.fix.lead' : 'invoices.fix.leadTest') : invoice.status === 'transmission_failed' ? 'invoices.reopen.leadFailed' : 'invoices.reopen.lead')}</p>
@@ -179,9 +184,9 @@ export function InvoiceDetail({ company, invoice, refresh, writable }: { company
           {failure && <p className="form-failure" role="alert">{failure}</p>}
         </section>}
         <div className="document-actions">
-          {invoice.artifacts.canonical && <XmlDownload invoice={invoice} />}
+          {invoice.artifacts.canonical && (!invoice.livemode || invoice.exported_at || issue) && <XmlDownload company={company} invoice={invoice} />}
           {!invoice.livemode && <Button variant="outline" onClick={() => window.print()}><Printer data-icon="inline-start" aria-hidden="true" />{t('invoices.tools.print')}</Button>}
-          {writable && !alarm && canCopy(invoice) && <Button asChild variant="outline">
+          {draft && customers && !alarm && canCopy(invoice) && <Button asChild variant="outline">
             <Link to="/fatture/$id" params={{ id: 'nuova' }} state={{ copyInvoice: invoice.id }}>
               <CopyPlus data-icon="inline-start" aria-hidden="true" />{t('invoices.tools.copy')}
             </Link>
@@ -190,7 +195,7 @@ export function InvoiceDetail({ company, invoice, refresh, writable }: { company
         {sent && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
         {sent && attempts.data && attempts.data.data.length > 0 && <Attempts attempts={attempts.data.data} livemode={invoice.livemode} />}
         <ApiSnippet method="GET" path={`/v1/invoices/${invoice.id}`} company={company} />
-        {writable && <DiscardInvoice company={company} invoice={invoice} disabled={reopening} />}
+        {(invoice.number ? issue : draft) && <DiscardInvoice company={company} invoice={invoice} disabled={reopening} />}
       </div>
       <section className="invoice-content" aria-labelledby="document-title">
         <h2 id="document-title">{t('invoices.document.title')}</h2>

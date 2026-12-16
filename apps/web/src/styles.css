@@ -709,8 +709,8 @@
 .line-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
 .line-actions:empty { display: none; }
 .catalogue-dialog[data-slot=dialog-content] { width: min(560px,calc(100% - 32px)); max-width: none; max-height: 88dvh; overflow-y: auto; overflow-wrap: anywhere; }
-.catalogue-dialog li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 0; border-top: 1px solid var(--border); }
-.catalogue-dialog li > div { min-width: 0; }
+.catalogue-dialog li,.catalogue-page li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 0; border-top: 1px solid var(--border); }
+.catalogue-dialog li > div,.catalogue-page li > div { min-width: 0; }
 .catalogue-dialog [data-slot=dialog-title] { padding-right: 28px; }
 
 .app-layout .nav-link { font-size: 13px; }

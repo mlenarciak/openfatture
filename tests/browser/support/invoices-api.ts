@@ -85,6 +85,7 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
     const parts = url.pathname.replace(/^\/v1\//, '').split('/');
     api.requests.push({ method, path: url.pathname + url.search, body, ifMatch: await request.headerValue('if-match') });
     if (url.pathname === '/v1/me/consents') return json(route, consentStatus(true));
+    if (url.pathname === '/v1/me/invitations') return json(route, { object: 'invitation_inbox', data: [] });
     if (url.pathname === '/v1/me') return json(route, options.role ? { ...ME, memberships: { accounts: [], companies: [{ ...COMPANY, role: options.role }] } } : ME);
     if (url.pathname === '/v1/company/profile') return json(route, { object: 'fiscal_profile', company: COMPANY.id, livemode: false, pending_cockpit_cards: [], profile });
     if (url.pathname === '/v1/lookups/vat') return json(route, { object: 'vat_lookup', country: 'IT', vat_number: body!.vat_number, result: 'valid', name: 'CLIENTE SINTETICO SRL', address: 'VIA DEGLI ESEMPI 3\n20100 MILANO MI', message: null, checked_at: now(), cached: false, source_url: 'https://ec.europa.eu/taxation_customs/vies/' });

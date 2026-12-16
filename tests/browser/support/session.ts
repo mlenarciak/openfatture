@@ -39,5 +39,6 @@ export const NO_COMPANIES = { object: 'me', credential: { type: 'session' }, use
 export async function mockSignedInGate(target: Page | BrowserContext, appOrigin: string) {
   const headers = { 'Access-Control-Allow-Origin': appOrigin };
   await target.route('**/v1/me/consents', route => route.fulfill({ json: consentStatus(true), headers }));
+  await target.route('**/v1/me/invitations', route => route.fulfill({ json: { object: 'invitation_inbox', data: [] }, headers }));
   await target.route('**/v1/me', route => route.fulfill({ json: NO_COMPANIES, headers }));
 }

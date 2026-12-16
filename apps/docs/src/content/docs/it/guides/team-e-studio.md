@@ -1,0 +1,50 @@
+---
+title: Persone e vista studio
+description: Invita collaboratori e commercialista, separa le bozze dall’invio, passa dalla tua partita IVA alle attività dei clienti e controlla gli accessi.
+sidebar:
+  order: 2.5
+---
+Con lo stesso accesso puoi gestire la tua partita IVA, amministrare una società e seguire un’altra attività come commercialista. Il ruolo indicato accanto al nome vale **solo per quell’attività**.
+
+## Accetta l’invito di un cliente
+
+1. Chiedi al cliente di invitare l’indirizzo che usi per accedere. L’invito dura sette giorni. L’eventuale email contiene un collegamento alla pagina di accesso, senza codici.
+2. Accedi da `/login` con lo stesso indirizzo verificato. Se devi registrarti durante il progetto pilota serve anche un [codice di registrazione](/docs/it/guides/registrazione-e-configurazione/).
+3. Controlla attività e ruolo in **I tuoi inviti**, nella pagina **Inizio**, in **Studio** o sopra le opzioni di configurazione se è la prima attività. Scegli **Accetta e apri**. Rifiuta gli inviti che non riconosci. Puoi entrare anche prima di configurare la tua partita IVA.
+4. Apri **Studio** per passare da un cliente all’altro. Cerca per nome o ID attività oppure filtra per ruolo. Scegli **Apri** e controlla nome e ruolo prima di lavorare. Per inserire la tua partita IVA scegli **Aggiungi un’altra attività**.
+
+Studio mostra fino a otto attività per pagina. Per ciascuna trovi i dati di prova dell’anno in corso, con bozze, situazioni da verificare e totale dei documenti numerati. Tra le situazioni da verificare rientrano gli scarti e gli invii falliti. Il totale include i documenti numerati con questi esiti, esclude bozze e annullamenti e non misura gli incassi. Controlla eventuali avvisi di risultati parziali. I dati riservati o non disponibili non vengono conteggiati come zero.
+
+## Invita una persona e scegli i permessi
+
+Nell’attività interessata apri **Persone → Invita una persona**. Inserisci l’email, scegli un ruolo e controlla i permessi. Puoi richiedere la notifica via email oppure invitare la persona ad accedere direttamente. Se l’email non parte, l’invito resta disponibile nell’app. Ogni attività può creare fino a 20 inviti al giorno, secondo l’ora UTC. Per correggerne uno, ritiralo da **Inviti in attesa** e creane un altro.
+
+| Ruolo | Operazioni disponibili |
+| --- | --- |
+| Titolare | Controllo completo. Può nominare amministratori, dare la titolarità a chi ha già accettato e creare chiavi di gestione |
+| Amministratore | Gestisce dati, chiavi operative e collaboratori. Le nomine di amministratori e titolari spettano al titolare |
+| Collaboratore | Solo i permessi scelti. Il modello iniziale permette di preparare bozze e consultare profilo, clienti e catalogo |
+| Responsabile fatture | Gestisce clienti, catalogo, bozze, emissione e invio. Può consultare il profilo |
+| Commercialista | Consulta profilo, clienti, catalogo e fatture delle attività che gli hanno assegnato questo ruolo |
+| Lettore | Consulta gli stessi dati senza modificarli |
+
+L’accesso della persona vale negli **ambienti di prova e reale** dell’attività. La dashboard mostra i dati di prova. L’invio reale è disabilitato. Una sandbox per sviluppatori ha solo dati di prova. Per limitare un’integrazione a un ambiente, usa una [chiave API con permessi specifici](/docs/it/api/keys/).
+
+## Esempio di ufficio fatturazione con tre persone
+
+| Persona | Permessi da assegnare al collaboratore | Verifica |
+| --- | --- | --- |
+| Assistente | **Preparazione bozze** ed eventualmente **Clienti → Modifica** | Può preparare una bozza senza numerarla o inviarla. Se non può modificare la rubrica, può inserire il destinatario solo per quella fattura |
+| Addetto all’emissione | **Emetti, riapri e annulla** | Può esaminare e finalizzare la bozza senza modificarla. Sceglie **Finalizza senza inviare** |
+| Addetto all’invio | **Solo invio** | Inserisce l’ID di una fattura numerata in **Inizio** e conferma l’invio simulato. Aggiungi la lettura delle fatture se deve consultare anche elenco e cronologia |
+
+La modifica include la lettura della stessa risorsa. L’emissione permette di leggere le fatture. Chi legge una fattura vede anche il destinatario indicato nel documento. L’accesso alla rubrica è separato. Un collaboratore può eliminare solo le proprie bozze senza numero. Con il solo permesso **Catalogo → Modifica** può aggiornare i prezzi senza cambiare le righe già inserite nelle fatture. La divisione dei compiti è una scelta organizzativa. Il sistema non impone una seconda approvazione.
+
+## Controlla o termina un accesso
+
+- In **Persone** scegli **Modifica accesso**. Per i collaboratori con i vecchi permessi generali, il salvataggio li sostituisce con quelli selezionati. Solo un titolare può assegnare o modificare ruoli privilegiati. Le promozioni richiedono conferma.
+- L’**accesso dall’account** si estende alle attività dell’account. Dalla singola attività non puoi revocarlo né modificare il tuo ruolo. Verifica gli amministratori anche a livello di account.
+- **Rimuovi accesso** riguarda la singola attività. Controlla a parte le [chiavi API](/docs/it/api/keys/). Appartengono all’organizzazione e restano valide quando la persona che le ha create lascia il gruppo.
+- **Attività recenti** mostra le modifiche a chiavi dell’attività, persone e inviti degli ultimi 30 giorni con gli identificativi dell’autore e dell’oggetto. Se un’altra persona ha già apportato modifiche, aggiorna e ricontrolla i dati prima di salvare.
+
+Per automatizzare le operazioni, consulta [membri e inviti](/docs/it/api/requests/) e [chiavi di gestione](/docs/it/api/keys/).

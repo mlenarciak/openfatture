@@ -7,8 +7,9 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, LoaderCircle, Send } from 'lucide-react';
-import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
+import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n } from '@/i18n';
+import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ChoiceField } from '@/components/form-fields';
@@ -61,11 +62,11 @@ function useSend(company: string, invoice: Invoice, expected?: string) {
     setBusy(kind); setFailure(undefined);
     const params = { path: { id: invoice.id }, header: ifMatch(invoice.version) };
     try {
-      if (kind === 'finalize') cache.setQueryData(key, await unwrap(v1().POST('/v1/invoices/{id}/finalize', { params, ...(expected ? { body: { expected_total: expected } } : {}) })));
+      if (kind === 'finalize') cache.setQueryData(key, await unwrap(boundV1(company, 'test').POST('/v1/invoices/{id}/finalize', { params, ...(expected ? { body: { expected_total: expected } } : {}) })));
       else {
         // The send answers the status and the new attempt only (`invoices:send` reads nothing): the page shows that
         // status at once, then reads the invoice (a failed read is the page's to retry, not a failed send).
-        const queued = await unwrap(v1().POST('/v1/invoices/{id}/send', { params, body: sendBody(outcome, finalize, expected) }));
+        const queued = await unwrap(boundV1(company, 'test').POST('/v1/invoices/{id}/send', { params, body: sendBody(outcome, finalize, expected) }));
         cache.setQueryData<Invoice>(key, current => (current ? { ...current, status: queued.status } : current));
         void cache.invalidateQueries({ queryKey: key, exact: true });
       }
@@ -90,6 +91,7 @@ function useSend(company: string, invoice: Invoice, expected?: string) {
  */
 /** `expected`: the document total of the preview the user saw; the API refuses a different one before numbering. */
 export function FinalizeDialog({ company, invoice, expected, onClose }: { company: string; invoice: Invoice; expected?: string; onClose: () => void }) {
+  const { send } = useRights();
   const [outcome, setOutcome] = useState<Outcome>('auto');
   // The total is fixed when the dialog opens: what the user reads is what the API checks. Without a preview, the saved one.
   const [total] = useState(() => expected ?? invoice.totals.document_total);
@@ -111,12 +113,12 @@ export function FinalizeDialog({ company, invoice, expected, onClose }: { compan
       <DialogHeader><DialogTitle>{t(title)}</DialogTitle><DialogDescription id="finalize-lead">{t('invoices.finalize.lead')}</DialogDescription></DialogHeader>
       <p id="finalize-mode" className={invoice.livemode ? 'field-hint' : 'test-strip'}>{!invoice.livemode && <FlaskConical size={16} aria-hidden="true" />}{t(invoice.livemode ? 'invoices.finalize.live' : 'invoices.finalize.test')}</p>
       <ul id="finalize-facts" className="finalize-facts">{facts.map(fact => <li key={fact}>{fact}</li>)}</ul>
-      {!invoice.livemode && <OutcomeChoice value={outcome} onChange={setOutcome} />}
+      {send && !invoice.livemode && <OutcomeChoice value={outcome} onChange={setOutcome} />}
       {failure !== undefined && <Refusal error={failure} />}
       <div className="dialog-actions">
         <Button variant="outline" onClick={onClose} disabled={busy !== undefined}>{t('common.cancel')}</Button>
         <Button variant="outline" onClick={() => void run('finalize', outcome)} disabled={busy !== undefined}>{busy === 'finalize' && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{t('invoices.finalize.only')}</Button>
-        <Button onClick={() => void run('send', outcome, true)} disabled={busy !== undefined || invoice.livemode}>{busy === 'send' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Send data-icon="inline-start" aria-hidden="true" />}{t(again ? 'invoices.finalize.sendAgain' : 'invoices.finalize.andSend')}</Button>
+        {send && <Button onClick={() => void run('send', outcome, true)} disabled={busy !== undefined || invoice.livemode}>{busy === 'send' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Send data-icon="inline-start" aria-hidden="true" />}{t(again ? 'invoices.finalize.sendAgain' : 'invoices.finalize.andSend')}</Button>}
       </div>
     </DialogContent>
   </Dialog>;
@@ -129,7 +131,7 @@ export function ReceiptPanel({ company, invoice }: { company: string; invoice: I
   const [type, setType] = useState<Receipt>('RC');
   const body = type === 'NS' ? { type, errors: [SAMPLE_REJECTION] } : { type };
   const notification = useMutation({
-    mutationFn: () => unwrap(v1().POST('/v1/test_helpers/invoices/{id}/sdi_notifications', { params: { path: { id: invoice.id } }, body })),
+    mutationFn: () => unwrap(boundV1(company, 'test').POST('/v1/test_helpers/invoices/{id}/sdi_notifications', { params: { path: { id: invoice.id } }, body })),
     retry: false,
     onSettled: async () => {
       // The scheduled receipt may also have arrived in the meantime, even when the helper returns 409.

@@ -9,9 +9,10 @@ import { useBlocker, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, LoaderCircle, Plus, Save, Stamp, Trash2 } from 'lucide-react';
 import { markUnsaved, selectedMode } from '@/api';
-import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
+import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
+import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { TextField, useFocusFirstError, Why } from '@/components/form-fields';
@@ -64,14 +65,17 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const { t, locale } = i18n;
   const navigate = useNavigate();
   const cache = useQueryClient();
-  const profile = useQuery({ queryKey: keys.profile(company), queryFn: () => unwrap(v1().GET('/v1/company/profile')), staleTime: 60_000 });
-  const accounts = profile.data?.profile.bank_accounts ?? [];
+  const rights = useRights();
+  const profile = useQuery({ queryKey: keys.profile(company), enabled: rights.profile, queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/company/profile')), staleTime: 60_000 });
+  const fiscal = rights.profile ? profile.data?.profile : undefined;
+  const profileReady = !rights.profile || !!fiscal;
+  const accounts = fiscal?.bank_accounts ?? [];
   const iban = (accounts.find(account => account.default) ?? accounts[0])?.iban;
   // The regime decides the VAT controls: none until it is known (the profile, or the stored draft's).
-  const regime = profile.data?.profile.tax_regime ?? invoice?.tax_regime;
+  const regime = fiscal?.tax_regime ?? invoice?.tax_regime;
   const forfettario = regime === 'RF19';
-  const recharge = profile.data?.profile.forfettario?.inps_recharge?.enabled === true;
-  const absorbStamp = profile.data?.profile.forfettario?.stamp_duty_policy === 'absorb';
+  const recharge = fiscal?.forfettario?.inps_recharge?.enabled === true;
+  const absorbStamp = fiscal?.forfettario?.stamp_duty_policy === 'absorb';
   const live = invoice?.livemode ?? selectedMode() === 'live';
   const [draft, setDraft] = useState<EditorDraft>(() => (invoice ? draftOf(invoice, locale) : source ? copyOf(source, locale) : emptyDraft(locale)));
   // The version the form was read at (If-Match), and what it last saved: a newer version is someone else's change.
@@ -144,8 +148,11 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
     });
     requestAnimationFrame(() => form.current?.querySelector<HTMLElement>(`[name="${line.key}:description"]`)?.focus());
   }
-  const ready = !!profile.data && !incomplete(draft) && Object.keys(errors).length === 0;
-  const body = bodyOf(draft, { iban });
+  const ready = profileReady && !incomplete(draft) && Object.keys(errors).length === 0;
+  // A restricted drafter can use an invoice's own snapshot. Never query the address book or
+  // detach a previously linked customer when editing another field.
+  const keepLink = !rights.customers && invoice && typeof draft.customer === 'string';
+  const body = bodyOf(keepLink ? { ...draft, customer: invoice.customer_details } : draft, { iban });
   // Formatting the amount on blur must not replace the file-check button between pointerdown and click.
   const checkKey = JSON.stringify([revision, body, locale]);
   const validation = checked?.key === checkKey ? checked.result : undefined;
@@ -182,9 +189,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
     setBusy(kind);
     try {
       const sent = JSON.stringify(bodyOf(draft));
+      const patch = bodyOf(draft, { patch: true, iban });
       const saved = invoice
-        ? await unwrap(v1().PATCH('/v1/invoices/{id}', { params: { path: { id: invoice.id }, header: ifMatch(base ?? invoice.version) }, body: bodyOf(draft, { patch: true, iban }) as never }))
-        : await unwrap(v1().POST('/v1/invoices', { body }));
+        ? await unwrap(boundV1(company, 'test').PATCH('/v1/invoices/{id}', { params: { path: { id: invoice.id }, header: ifMatch(base ?? invoice.version) }, body: (keepLink ? { ...patch, customer: undefined } : patch) as never }))
+        : await unwrap(boundV1(company, 'test').POST('/v1/invoices', { body }));
       setBase(saved.version); setClean(sent); dirty.current = false;
       cache.setQueryData(keys.invoice(company, saved.id), saved);
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
@@ -211,7 +219,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
       <Why summary={t('invoices.editor.regime.why')}><ul>{chips.map(chip => <li key={chip}>{t(chip === 'stamp' && absorbStamp ? 'invoices.editor.regime.explain.stampAbsorbed' : `invoices.editor.regime.explain.${chip}`)}</li>)}</ul></Why>
     </div>}
     {source && !invoice && <p className="next-step" role="status">{t('invoices.tools.copied')}</p>}
-    {profile.error && <Failure error={profile.error} retry={() => void profile.refetch()} />}
+    {rights.profile && profile.error && <Failure error={profile.error} retry={() => void profile.refetch()} />}
     {invoice?.sdi && invoice.sdi.errors.length > 0 && <section className="next-step" aria-labelledby="sdi-fix-title"><h2 id="sdi-fix-title">{t(live ? 'invoices.editor.toFix' : 'invoices.editor.toFixTest')}</h2><SdiErrors errors={invoice.sdi.errors} /></section>}
     {apiSettings && <p className="field-hint">{t('invoices.editor.apiSettings')}</p>}
     {invoice?.derivation_stale && <p className="next-step" role="status">{t('invoices.editor.stale')}</p>}
@@ -223,7 +231,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
         <h2 id="editor-form-title" ref={editTitle} tabIndex={-1}>{t('invoices.editor.formTitle')}</h2>
         {submitted && Object.keys(errors).length > 0 && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
         <CustomerPicker company={company} chosen={draft.customer ? { id: typeof draft.customer === 'string' ? draft.customer : undefined, name: draft.customerName } : undefined} error={shown('customer')} onDirty={setCustomerDirty}
-          onChoose={customer => change(current => ({ ...current, customer: customer?.id, customerName: customer ? customerName(customer) : '', customerType: customer?.type }), 'customer')} />
+          onChoose={customer => change(current => ({ ...current, customer: customer && 'id' in customer ? customer.id : customer, customerName: customer ? customerName(customer) : '', customerType: customer?.type }), 'customer')} />
         <section className="editor-lines" aria-labelledby="lines-title">
           <h3 id="lines-title">{t('invoices.editor.lines')}</h3>
           {draft.lines.map((line, index) => <fieldset key={line.key} className="editor-line">
@@ -239,10 +247,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
                 {[...RATES, ...(line.vat && !(RATES as readonly string[]).includes(line.vat) ? [line.vat] : [])].map(rate => <NativeSelectOption key={rate} value={rate}>{t('invoices.editor.line.rate', { rate: Number(rate) })}</NativeSelectOption>)}
               </NativeSelect></div>}
             <div className="line-actions wide">
-              {forfettario && !live && draft.lines.length === 1 && profile.data && !customerDirty && draft.customer && line.description.trim()
+              {forfettario && !live && draft.lines.length === 1 && fiscal && !customerDirty && draft.customer && line.description.trim()
                 && !errors[`${line.key}:quantity`] && (!body.type || body.type === 'invoice') &&
-                <CalculatePrice key={checkKey} body={body} apply={price => setLine(line.key, { price: fromValue(price, locale, 'price') }, `${line.key}:price`)} />}
-              {forfettario && !live && <SaveLine key={catalogueVersion} company={company} line={line} label={lineLabel(index)} />}
+                <CalculatePrice company={company} key={checkKey} body={body} apply={price => setLine(line.key, { price: fromValue(price, locale, 'price') }, `${line.key}:price`)} />}
+              {rights.editProducts && forfettario && !live && <SaveLine key={catalogueVersion} company={company} line={line} label={lineLabel(index)} />}
               {draft.lines.length > 1 && <Button type="button" variant="ghost" size="sm" className="remove-line" onClick={() => { change(current => ({ ...current, lines: current.lines.filter(item => item.key !== line.key) })); addLine.current?.focus(); }}><Trash2 data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.line.remove')}<span className="sr-only"> {lineLabel(index)}</span></Button>}
             </div>
           </fieldset>)}
@@ -250,7 +258,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
             <Button ref={addLine} type="button" variant="outline" onClick={() => insertLine(newLine(locale))}>
               <Plus data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.line.add')}
             </Button>
-            {forfettario && !live && <Catalogue company={company} insert={line => insertLine(line, true)} onChange={() => setCatalogueVersion(value => value + 1)} />}
+            {rights.products && (forfettario || !rights.profile) && !live && <Catalogue company={company} insert={line => insertLine(line, true)} onChange={() => setCatalogueVersion(value => value + 1)} />}
           </div>
           {forfettario && <p className="field-hint">{t('invoices.editor.noVatHint')}</p>}
         </section>
@@ -277,20 +285,20 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
         {invoice ? <ApiSnippet method="PATCH" path={`/v1/invoices/${invoice.id}`} headers={ifMatch(base ?? invoice.version)} body={bodyOf(draft, { patch: true, iban })} company={company} />
           : <ApiSnippet method="POST" path="/v1/invoices" body={body} company={company} />}
         <div className="onboarding-actions">
-          <Button type="button" variant="outline" onClick={() => void save()} disabled={busy !== undefined || !profile.data || customerDirty}>{busy === 'save' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Save data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.save')}</Button>
+          <Button type="button" variant="outline" onClick={() => void save()} disabled={busy !== undefined || !profileReady || customerDirty}>{busy === 'save' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Save data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.save')}</Button>
           <Button type="button" className="only-narrow" onClick={toPreview}>{t('invoices.editor.toPreview')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button>
         </div>
-        {invoice && <DiscardInvoice company={company} invoice={invoice} disabled={dirty.current || !!busy || elsewhere} />}
+        {invoice && (!invoice.number || rights.issue) && <DiscardInvoice company={company} invoice={invoice} disabled={dirty.current || !!busy || elsewhere} />}
       </section>
       <section className="editor-preview" aria-labelledby="preview-title">
         <h2 id="preview-title" ref={previewTitle} tabIndex={-1}>{t('invoices.preview.title')}</h2>
         <p className="field-hint">{t('invoices.preview.lead')}</p>
         <LivePreview company={company} body={body} ready={ready} validation={validation} onPreview={setShownPreview} />
-        {ready && !blocked && <FileCheck key={checkKey} body={body} onChecked={result => setChecked({ key: checkKey, result })} />}
+        {ready && !blocked && <FileCheck company={company} key={checkKey} body={body} onChecked={result => setChecked({ key: checkKey, result })} />}
         <div className="onboarding-actions preview-actions">
           {shownPreview && <strong className="money"><span>{t('invoices.totals.payable')}</span>{euro(shownPreview.totals.amount_payable, locale)}</strong>}
           <Button type="button" variant="outline" className="only-narrow" onClick={() => { setStep('edit'); requestAnimationFrame(() => editTitle.current?.focus()); }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.backToEdit')}</Button>
-          <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing(saved); })} disabled={busy !== undefined || !profile.data || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>
+          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing(saved); })} disabled={busy !== undefined || !profileReady || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
         </div>
       </section>
     </div>

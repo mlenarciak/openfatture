@@ -34,7 +34,7 @@ export type AppOptions = {
   /** `/v1` session tokens (default: the current Cognito pool, or the literal `demo` token in local demo mode). */
   verifySession?: VerifySession;
   sendInvitation?: InvitationMailer;
-  /** `/v1` API key lookup; no key is issued yet, so the default knows none. */
+  /** Override the repository-backed credential lookup, for example in isolated tests. */
   resolveApiKey?: ResolveApiKey;
   /**
    * The fatturapa worker of `/v1/fatturapa/*`: by default the Lambda named by FATTURAPA_WORKER_FUNCTION (hosted). The

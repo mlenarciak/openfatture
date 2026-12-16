@@ -1,0 +1,50 @@
+---
+title: Your team and Studio
+description: Invite employees or an accountant, split drafting from dispatch, switch between a personal P.IVA and client companies, and review access.
+sidebar:
+  order: 2.5
+---
+Use one sign-in for your own business and for each client that invites you. You can own a P.IVA, administer one company and review another as a commercialista. The role shown beside a business applies **only to that business**.
+
+## Join a client
+
+1. Ask the client to invite your sign-in email address. A team invitation lasts seven days. The optional email points to sign-in. It contains no access code.
+2. Sign in at `/login` with the matching verified email. If you need a new account during the pilot, you also need a separate [sign-up code](/docs/en/guides/registrazione-e-configurazione/).
+3. Review the business and role in **Your invitations** on Home, in **Studio**, or above the setup choices if this is your first business. Choose **Accept and open**. Decline an unexpected invitation. You can join before registering your own business.
+4. Open **Studio** to switch between clients. Search by business name or company ID, or filter by role. Choose **Open**, then check the name and role before working. To enter a personal P.IVA, choose **Add another business**.
+
+Studio shows up to eight businesses per page. Each row has its own test figures for the current year, including drafts, issues to review and the value of numbered documents. Rejected and failed transmissions need attention. Totals include numbered documents with these outcomes. They exclude voids and drafts and do not measure cash received. Check any partial-result warning. Restricted figures and unavailable figures are never counted as zero.
+
+## Invite and assign work
+
+In the chosen business, open **Team → Invite a person**. Enter the colleague’s email, choose a role and review the permissions. Send the optional notification or ask them to sign in directly. If mail submission fails, the invitation is still in the app. A company can create up to 20 invitations per UTC day. To change one, withdraw it in **Pending invitations** and send a new one.
+
+| Role | What it allows |
+| --- | --- |
+| Owner | All company actions, including appointing admins, granting co-ownership to an existing member and managing management keys |
+| Admin | Manage company data, operational credentials and ordinary members. Cannot promote a member to admin or owner |
+| Employee | Only the permissions selected for the job. The initial preset permits drafting and reading the profile and catalogues |
+| Billing manager | Manage customers, catalogue items, drafts, issuance and dispatch. Can read the profile |
+| Accountant | Read profile, customers, catalogue and invoices across the businesses that granted this role |
+| Viewer | Read the same company data without editing |
+
+Membership covers **test and live** for that company. The dashboard operates on test data. Live dispatch is disabled. A developer sandbox has test data only. Give a service a [scoped API key](/docs/en/api/keys/) when you want access to one environment.
+
+## A three-person billing desk
+
+| Person | Grant these employee permissions | Check the result |
+| --- | --- | --- |
+| Assistant | **Draft preparation**, optionally set Customers to **Write** | Can prepare a draft. Cannot allocate a number or send. Without customer write access, enter a one-off recipient on the invoice |
+| Issuer | **Issue, reopen and void** | Can review and finalize the draft without changing it. Choose **Finalize without sending** |
+| Dispatcher | **Dispatch only** | Enter a numbered invoice ID on Home and confirm the test submission. Include invoice read access if the person also needs the invoice list and timeline |
+
+Writing includes reading the same resource. Issuance includes reading invoices. An invoice reader sees the recipient on that invoice. Address-book access is separate. An employee can delete only their own unnumbered drafts. A colleague with just **Catalogue → Write** can maintain prices independently. Existing invoice lines keep their saved prices. These permissions support a handoff, with no automatic second-person approval rule.
+
+## Review or end access
+
+- In **Team → People**, choose **Edit access**. Review any existing role before saving. For legacy employees, saving replaces the former general privileges with explicit permissions. Only an owner can grant or change a privileged role. Confirm promotion explicitly.
+- **Account access** is inherited across businesses owned by the account. Company administration cannot remove inherited access or change your own role. Review the account administrator separately.
+- **Remove access** affects that one business. Check [company keys](/docs/en/api/keys/) separately. They belong to the organization and continue to work after the creator leaves.
+- **Activity** shows the last 30 days of changes to company keys, people and invitations, with actor and target IDs. If someone else changed a record first, refresh and check the new details before saving again.
+
+For programmatic administration, see [members and invitations](/docs/en/api/requests/) and [management keys](/docs/en/api/keys/).

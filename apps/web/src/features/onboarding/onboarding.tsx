@@ -176,7 +176,7 @@ function Fork({ onChoose, resume, discard }: { onChoose: (path: 'F' | 'D') => vo
       <Why summary={t('onboarding.fork.unsure.title')}><ul>{(['forfettario', 'vat', 'company'] as const).map(key => <li key={key}>{t(`onboarding.fork.unsure.${key}`)}</li>)}</ul><p>{t('onboarding.fork.unsure.ask')}</p></Why>
       <Why summary={t('onboarding.fork.otherRegime.title')}><p>{t('onboarding.fork.otherRegime.body')}</p><Waitlist subject={t('onboarding.fork.otherRegime.subject')} /></Why>
       <Why summary={t('onboarding.fork.noVat.title')}><p>{t('onboarding.fork.noVat.body')}</p><p>{t('onboarding.fork.noVat.later')}</p></Why>
-      <Why summary={t('onboarding.fork.accountant.title')}><p>{t('onboarding.fork.accountant.body')}</p><Waitlist subject={t('onboarding.fork.accountant.subject')} /></Why>
+      <Why summary={t('onboarding.fork.accountant.title')}><p>{t('onboarding.fork.accountant.body')}</p></Why>
     </section>
   </form>;
 }

@@ -8,9 +8,11 @@ import { Link, useLocation } from '@tanstack/react-router';
 import { useQuery, type Query } from '@tanstack/react-query';
 import { selectedMode } from '@/api';
 import { FilePlus2, LoaderCircle } from 'lucide-react';
-import { unwrap, v1 } from '@/api/v1-client';
+import { boundV1, unwrap } from '@/api/v1-client';
 import { errorMessage, getI18n, useI18n } from '@/i18n';
+import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
+import { CataloguePage } from './catalogue';
 import { CustomersPage } from './customers';
 import { ProfilePage } from './profile-page';
 import { Editor } from './editor';
@@ -44,10 +46,11 @@ export function Pending() {
  * not from `/fatture/nuova` to the draft it just saved (the same editor), and not on the first load unless the link
  * that led here is gone.
  */
-export function InvoiceRoutes({ company, path, profileWrite, writable }: { company: string; path: string; profileWrite: boolean; writable: boolean }) {
+export function InvoiceRoutes({ company, path }: { company: string; path: string }) {
+  const rights = useRights();
   const root = useRef<HTMLDivElement>(null);
   const [area, id] = path.split('/').filter(Boolean);
-  const page = area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
+  const page = area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
   const shown = useRef<string>(undefined);
   const current = page === 'invoice' ? `invoice:${id}` : page;
   useEffect(() => {
@@ -58,7 +61,11 @@ export function InvoiceRoutes({ company, path, profileWrite, writable }: { compa
     root.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
-    {page === 'profile' ? <ProfilePage company={company} writable={profileWrite} /> : page === 'customers' ? <CustomersPage company={company} writable={writable} /> : page === 'invoice' ? <InvoiceRoute company={company} writable={writable} id={id === 'nuova' ? undefined : id!} /> : <InvoiceList company={company} writable={writable} />}
+    {page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} />
+      : page === 'products' ? <CataloguePage company={company} />
+        : page === 'customers' ? <CustomersPage company={company} writable={rights.editCustomers} />
+          : page === 'invoice' ? <InvoiceRoute company={company} writable={rights.draft} id={id === 'nuova' ? undefined : id!} />
+            : <InvoiceList company={company} writable={rights.draft} />}
   </div>;
 }
 
@@ -90,7 +97,7 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   const formId = id ?? (source ? 'copy-' + source : 'new');
   // A draft being edited is not read again behind the form (a window focus or a reconnect): the editor holds it.
   const invoice = useQuery({
-    queryKey: keys.invoice(company, readId ?? 'new'), queryFn: () => unwrap(v1().GET('/v1/invoices/{id}', { params: { path: { id: readId! } } })), enabled: readId !== undefined,
+    queryKey: keys.invoice(company, readId ?? 'new'), queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/invoices/{id}', { params: { path: { id: readId! } } })), enabled: readId !== undefined,
     refetchInterval: id ? pollEvery : false, refetchOnWindowFocus: query => query.state.data?.status !== 'draft', refetchOnReconnect: query => query.state.data?.status !== 'draft',
   });
   const root = useRef<HTMLDivElement>(null);
@@ -128,7 +135,7 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   if (invoice.error && !invoice.data) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Failure error={invoice.error} retry={() => void invoice.refetch()} /></div>;
   if (!id && invoice.data && !canCopy(invoice.data)) return <PageTitle text={t('invoices.tools.unsupported')}>{t('invoices.tools.unsupported')}</PageTitle>;
   const refresh = invoice.fetchStatus === 'paused' ? t('invoices.explain.offline') : invoice.error ? t('invoices.explain.retrying') : undefined;
-  return <div ref={root}>{id && invoice.data && (!writable || invoice.data.status !== 'draft') ? <InvoiceDetail key={invoice.data.id} writable={writable} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
+  return <div ref={root}>{id && invoice.data && (!writable || invoice.data.status !== 'draft') ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 
 function InvoiceList({ company, writable }: { company: string; writable: boolean }) {
@@ -141,7 +148,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   const query = { limit: 25, cursor: pages.cursor, status: status || undefined, date_from: from || undefined, date_to: to || undefined };
   const list = useQuery({
     queryKey: [...keys.lists(company), query], enabled: !invalid,
-    queryFn: () => unwrap(v1().GET('/v1/invoices', { params: { query } })),
+    queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/invoices', { params: { query } })),
     refetchOnMount: 'always',
   });
   const filtered = !!(status || from || to);

@@ -23,6 +23,8 @@ La registrazione al servizio ospitato richiede un invito durante il pilota. Se v
 
 Non comunicare a terzi password, codici d’invito, codici temporanei o link di accesso.
 
+Hai ricevuto l’invito a un’attività? Puoi accettarlo prima di configurare la tua. Consulta [Persone e vista studio](/docs/it/guides/team-e-studio/).
+
 ## Scegli chi fattura
 
 Scegli **Partita IVA forfettaria** se il profilo da configurare è quello di una persona fisica in regime RF19. Le voci contrassegnate come non disponibili non aprono la configurazione. Se il tuo regime è diverso o hai un dubbio, verifica i dati di apertura dell’attività con il commercialista prima di proseguire.
