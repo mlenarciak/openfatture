@@ -269,6 +269,11 @@ for (const { locale, theme } of locales) {
     expect(await index.locator('li[data-operation]').evaluateAll(items => items.map(el => el.getAttribute('data-operation')).sort())).toEqual(operationIds);
     await expect(matches).toHaveText(String(operationIds.length));
     await accessible(page);
+    for (const [scope, id] of [['members:invite', 'inviteMember'], ['keys:create', 'createApiKey'], ['invoices:issue', 'finalizeInvoice']]) {
+      await search.fill(scope);
+      await expect(index.locator('li[data-operation=' + id + '] a')).toBeVisible();
+      await expect(index.locator('li[data-operation=listCustomers]')).toBeHidden();
+    }
     await search.fill('/v1/invoices');
     await index.getByRole('combobox').selectOption('POST');
     await expect(index.locator('li[data-operation=sendInvoice]')).toBeVisible();

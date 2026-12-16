@@ -15,6 +15,14 @@ Con lo stesso accesso puoi gestire la tua partita IVA, amministrare una società
 
 Studio mostra fino a otto attività per pagina. Per ciascuna trovi i dati di prova dell’anno in corso, con bozze, situazioni da verificare e totale dei documenti numerati. Tra le situazioni da verificare rientrano gli scarti e gli invii falliti. Il totale include i documenti numerati con questi esiti, esclude bozze e annullamenti e non misura gli incassi. Controlla eventuali avvisi di risultati parziali. I dati riservati o non disponibili non vengono conteggiati come zero.
 
+### Se non trovi un cliente
+
+- **Non è arrivata la notifica.** Scegli **Aggiorna** in **I tuoi inviti** o ricarica la pagina se il riquadro non è visibile. Verifica che il cliente abbia invitato l’indirizzo verificato che usi per accedere. L’email è facoltativa. Se l’indirizzo è errato, chiedi al cliente di ritirare l’invito e crearne uno nuovo.
+- **Vedi l’invito ma non riesci ad accettarlo.** Un invito scaduto o ritirato non è più valido. La persona o la chiave di gestione che lo ha creato deve avere ancora i permessi necessari. Se l’attività è già presente in Studio, chiedi al titolare di modificare il tuo accesso.
+- **Vedi l’attività ma mancano gli importi.** Rimuovi eventuali filtri per ruolo, apri l’attività corretta e verifica il tuo ruolo. Per un collaboratore con permessi personalizzati il titolare può abilitare la lettura delle fatture. Aggiorna Studio dopo la modifica. L’app controlla i permessi anche quando torni sulla pagina e ogni minuto mentre la pagina è attiva.
+
+Per gli studi con molti clienti, la casella mostra fino a 100 inviti in attesa. Studio considera fino a 1.000 appartenenze ad account e attività per persona e fino a 1.000 attività per ogni account amministrato.
+
 ## Invita una persona e scegli i permessi
 
 Nell’attività interessata apri **Persone → Invita una persona**. Inserisci l’email, scegli un ruolo e controlla i permessi. Puoi richiedere la notifica via email oppure invitare la persona ad accedere direttamente. Se l’email non parte, l’invito resta disponibile nell’app. Ogni attività può creare fino a 20 inviti al giorno, secondo l’ora UTC. Per correggerne uno, ritiralo da **Inviti in attesa** e creane un altro.
