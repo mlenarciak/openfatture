@@ -493,7 +493,7 @@ Developer behaviour follows the DX spec in [R:dx-benchmark §7], with the amendm
 | **Contract** | OpenAPI **3.1** generated from Zod 4 (`fastify-type-provider-zod` + `@fastify/swagger`), **committed** as `openapi/openapi.v1.yaml`. CI regenerates it and runs `git diff --exit-code`, `oasdiff breaking` against `main`, and Spectral with house rules (snake_case, prefixed IDs, `operationId`, examples, `x-openfatture-scopes`, problem types, documented default sort per list). Webhooks are declared in the OpenAPI `webhooks` object |
 | **Versioning** | `/v1` path; additive changes only (clients must tolerate unknown enum values). `OpenFatture-Version: 2026-12-01` is reserved and echoed. **Fiscal rule packs are versioned separately** (`rules_version: "it-2026.1+sdi-1.8.4"`). The SdI rule set and XSD are chosen by **expected reception date** (send time plus the adapter allowance) and re-validated at send (ARCH-10). `GET /v1/meta/rules` lists them |
 | **Platform model** (API-01) | **Accounts** (`acct_`) own **companies** (`cmp_`), members and keys. `GET/POST /v1/companies` and `GET/PATCH /v1/companies/{id}`; `/v1/company` is the alias for the company the credential resolves to. A live company created by a platform starts `inactive`. Live transmission needs the **end-company** to open a **hosted activation link** (`POST /v1/companies/{id}/activation_links` → a URL valid 7 days). There the company's representative signs in or signs up, completes VAT-ownership verification and accepts the mandate. The docs say plainly that hosted Aruba transmission involves a per-company human step at the operator (§4.2.3); `manual` and self-host adapters do not |
-| **Auth** | `of_test_…` / `of_live_…` secret keys: 32 base62 characters plus a 6-character CRC checksum, **rejected by checksum before any database read**, with a short negative cache for unknown hashes (SEC-05). Stored as sha256 only and shown once. Two kinds: **company keys** (bound to one company) and **account keys** (reach every company of the account; require `OpenFatture-Company`). Restricted keys have scopes, `expires_at` and an optional IP allowlist. **Agent keys** (`agent: true`): fiscal actions require human approval unless the admin enables auto-approval. Keys **belong to the company or account**. The creator's role is checked at creation and recorded in the audit log; owners are notified if the creator is removed (API-09). Dashboard sessions use an access token from the token handler (§4.7). Keys in query strings are rejected. Basic auth with the key as username is accepted for `curl -u` |
+| **Auth** | Operational keys (`of_test_…`, `of_live_…`) are bound to one company or an account. Company management keys (`of_manage_…`) have separate permissions. See [ADR-0030](adr/0030-delegated-api-keys.md). Use a bearer token or HTTP Basic with the key as username and an empty password. A checksum catches typos before lookup. Keys have explicit scopes and a future expiry or explicit null. Dashboard sessions use an access token from the token handler (§4.7). |
 | **Company selection** (API-08) | **Every company-scoped session call must send `OpenFatture-Company: cmp_…`**. There is no default; a missing header → `400 company_required`. Account keys must send it too. Company keys may send it, and it must name their own company, otherwise `403 company_mismatch`. **Account-scoped routes take no company header:** `/v1/session/*`, `/v1/me` and `/v1/me/*`, `GET/POST /v1/companies` and `/v1/companies/{id}/…` (the company is in the path), and the stateless `/v1/fatturapa/*` and `/v1/lookups/*` (amended in PR-28). A company the credential cannot see is `404 resource_not_found`, never 403; a user in several accounts names one in `POST /v1/companies` (`400 account_required`); a test key creates only developer sandboxes, a real company needs a session or a live account key (amended in PR-25) |
 | **Mode** | Test and live are separate data partitions, including **separate fiscal profiles** (§4.5). A key's mode comes from its prefix; a key that also sends a different `OpenFatture-Mode` → `400 mode_mismatch`. A dashboard session sends `OpenFatture-Mode: test\|live` on every company-scoped call; there is no default (never live), and a missing header → `400 mode_required`. Objects never cross modes. Writing the live profile requires a live credential. The test profile is a copy, editable freely and reset with `POST /v1/company/profile/test/reset_from_live` (SEC-02). `?mode=` on `/v1/company/profile` defaults to the credential's mode; a test credential never addresses the live profile (`403 live_credentials_required`), a live one may also read and edit the test copy; a developer sandbox has no live mode (`403 sandbox_only`) (amended in PR-25). In live, sandbox magic values have **no special meaning** and are not rejected (API-07) |
 | **Resources** | `companies` (+ `activation_links`, `vat_verification`), `company` (alias), `company/readiness` (including the remaining provider budget and queue estimate), `customers`, `products`, `numbering_series`, `invoices` (+ actions `finalize`, `send` (with optional `finalize: true`, API-10), `reopen`, `void`, `mark_sent`, `credit_note`, `debit_note`, `duplicate`; files `xml`, `pdf`, `proforma.pdf`; `transmissions`, `sdi_events`), `self_invoices` (same actions), `invoices/validate`, `invoices/preview` (with `target_total`), `received_invoices` (+ `xml`, `original`, `attachments/{n}` as presigned redirects; `integrate`), `foreign_purchases` (form → self-invoice draft), `collections`, `payments`, `sdi_notifications`, `forfettario/{year}/summary`, `deadlines`, `stamp_duty/{year}/{quarter}`, `exports`, `webhook_endpoints` (+ `roll_secret`, `test`), `events` (+ `redeliver`), `api_keys` (+ `roll`), `members`, `invitations`, `approvals`, `provider_bindings`, `live_activation`, `offboarding`, `lookups/vat`, `meta/rules`, `meta/codes/{list}`, `meta/ateco/{code}`; stateless `fatturapa/render`, `fatturapa/parse`, `fatturapa/validate` (usable with any test key, including a developer sandbox, no company setup required); `test_helpers/*`; `session/*` (web only) |
@@ -1393,7 +1393,7 @@ The matrix lists the maximum access for each role. New member grants can narrow 
 **Keys:**
 - A key **belongs to its company or account**, not to its creator (API-09).
 - Scopes are capped by the creator's role **at creation**; the cap is recorded in the audit log.
-- Removing the creator notifies the owners and does not break the key.
+- Removing a creator leaves their organization credentials active. Review access history and rotate or revoke credentials during offboarding.
 
 | Action | owner | admin | member | approver | accountant | viewer | Key scope |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1401,14 +1401,14 @@ The matrix lists the maximum access for each role. New member grants can narrow 
 | Create/edit customers, products, drafts | ✓ | ✓ | ✓ | ✓ | — | — | `customers:write`, `products:write`, `invoices:write` |
 | Delete drafts | ✓ | ✓ | ✓ (own) | ✓ | — | — | `invoices:write` |
 | Finalize, reopen, void; the first download of a live invoice's XML, which fixes its number as issued (amended in PR-31b) | ✓ | ✓ | ✓ | ✓ | — | — | `invoices:issue` |
-| **Send to SdI** (fiscal act) | ✓ | ✓ | ✓ unless approval required | ✓ (never their own invoice when 4-eyes is on) | — | — | **`invoices:send`** (agent keys need approval) |
+| **Send to SdI** (fiscal act) | ✓ | ✓ | ✓ unless approval required | ✓ (never their own invoice when 4-eyes is on) | — | — | **`invoices:send`** (agent keys excluded) |
 | Credit/debit notes | ✓ | ✓ | as send | ✓ | — | — | `invoices:send` |
 | Record collections / payments | ✓ | ✓ | ✓ | ✓ | — | — | `collections:write` |
 | Exports (accountant pack) | ✓ | ✓ | — | — | ✓ | — | `exports:read` |
 | Fiscal profile edit (**live**) | ✓ | ✓ | — | — | — | — | `company:write`, **live keys only** |
 | Fiscal profile edit (test copy) | ✓ | ✓ | ✓ | — | — | — | `company:write` (test keys) |
-| Members and invitations | ✓ | ✓ (non-privileged roles) | — | — | — | — | never via key |
-| API keys | ✓ | ✓ | — | — | — | — | never via restricted keys |
+| Members and invitations | ✓ | ✓ (non-privileged roles) | — | — | — | — | Management only, bounded by the delegation ceiling. `members:read`, `members:invite`, `members:write` |
+| API keys | ✓ | ✓ (operational only) | — | — | — | — | Management only. `keys:read`, `keys:create`, `keys:rotate` (own children), `keys:revoke` (operational) |
 | Webhook endpoints | ✓ | ✓ | — | — | — | — | `webhooks:write` (admin-grade) |
 | Create companies, activation links | account roles | account roles | — | — | — | — | account keys with `companies:write` |
 | VAT verification request | ✓ | — | — | — | — | — | never via key (activation-link flow only) |
@@ -1424,9 +1424,9 @@ A key's write scope of customers or products includes reading them, as a Stripe 
 - **Format and checks:** prefixed and checksummed, so offline typo detection and secret scanners work. A bad checksum is rejected before any database read. Stored as sha256 only and shown once.
 - **Rotation:** roll with an overlap window of 0–168 h.
 - **Usage tracking:** `last_used_at` is written at most once a minute.
-- **Revocation:** instant in the database. The per-container LRU caches entries for at most 60 s, and this is documented.
+- **Revocation:** new authentication checks read current state, including the parent of a delegated credential. Only misses are cached for 60 s.
 - **Transport:** keys in query strings are rejected. `Authorization` is redacted in logs, and the API Gateway access-log format never includes it.
-- **Agent keys:** fiscal actions return `403 approval_required` with an `approval_url` unless the admin grants auto-approval.
+- **Agent keys:** cannot receive issuance, dispatch or company/account write permissions. A separate approval flow is future work.
 - **Secret scanning:** register the `of_` prefix with GitHub's secret-scanning partner programme once the repository is public.
 
 ### 5.4 Webhook SSRF and delivery safety (SEC-09)
@@ -2460,15 +2460,10 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
 - **M2** · **Wave** 7 · **Depends on** PR-25 · **Deploys** yes (App code; agent-deployable)
 - **Goal:** machine credentials for integrators and platforms (API-01, API-09, SEC-05).
 - **Scope:**
-  - Seam from PR-14 ([ADR-0006](adr/0006-single-table-key-design.md) "Seams left to later PRs"; amended in PR-14): `APIKEY#` lookups commit with their `KEY#` item, so this PR gives them a unit-of-work zone with its tests, and deletes a lookup in the same unit as its `KEY#`; a test key is revoked from a live scope (a live admin event), and a roll is two units: the test unit creates the new key, then a live unit expires the old one.
-  - `apps/api/src/v1/auth/keys.ts`:
-    - key format, generation and checksum; sha256 lookup with a 60 s LRU and a 60 s **negative cache**;
-    - Basic `-u key:`; mode from the prefix;
-    - company keys and **account keys** (with the `OpenFatture-Company` requirement and an account-ownership check);
-    - scopes, `expires_at`, IP allowlist;
-    - the agent flag (the approval objects come in PR-33; until then agent keys cannot call fiscal actions).
-  - Endpoints: `api_keys` (create, list, roll, revoke).
-  - **Ownership:** keys belong to the company or account; the creator's role is checked at creation and recorded; owners are notified when a creator is removed (via the members PR's hook).
+  - [ADR-0030](adr/0030-delegated-api-keys.md) records the implementation. A single transaction commits the key and its lookups, including rotation with an optional overlap.
+  - Company and account operational keys, bounded management delegation, agent restrictions, last-use tracking, explicit expiration or no expiry, and one-time secrets.
+  - API endpoints for issuance, metadata, rotation, revocation and access history. See the [key guide](../apps/docs/src/content/docs/en/api/keys.md).
+  - IP allowlists, fiscal approvals and owner notifications on creator departure remain future work.
 - **Acceptance:**
   - a test key cannot see live data;
   - an account key without the header → 400; with a company of another account → 404;

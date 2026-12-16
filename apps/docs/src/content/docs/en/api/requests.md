@@ -26,7 +26,7 @@ Accept-Language: en
 - On the hosted service put a session **access token** in `Authorization: Bearer …`. The ID token serves a different purpose. Keep tokens out of URLs, logs, repositories and shared screenshots. Examples copied from the app include a credential placeholder but can contain invoice data.
 
 :::note[API keys]
-The contract also describes keys and scopes for integrations. This release does not issue API keys. The operation pages show the planned scopes. Use the local pilot or the app with an authorized session to run the exercises.
+For automation, [choose a scoped key](/docs/en/api/keys/). Operational credentials carry their mode. Management credentials can administer access only. The operation pages list the minimum scope and any extra conditions.
 :::
 
 ## Hosted browser sign-in
@@ -43,8 +43,9 @@ Use [GET /v1/me/consents](/docs/en/api/operations/retrieve-my-consents/) to chec
 | Operation with a session | Context |
 | --- | --- |
 | `GET /v1/meta/rules`, `GET /v1/meta/sandbox`, `GET /v1/meta/codes/natura` | Public. No credentials required. |
-| [GET /v1/me](/docs/en/api/operations/retrieve-me/), consents, FatturaPA tools and VAT lookup | Credentials required. No company needed. |
+| [GET /v1/me](/docs/en/api/operations/retrieve-me/), consents, FatturaPA tools and VAT lookup | Credentials required. No company needed. Consents require a session. Management keys can identify themselves at `/v1/me`. |
 | [GET /v1/companies](/docs/en/api/operations/list-companies/) and creation | Account-level. If you have several accounts, supply `account` in the list query or creation body. |
+| `/v1/api_keys` and key actions | A session with `OpenFatture-Company` or an authorized management key. Omit the mode header. |
 | `/v1/companies/{id}` | Company in the path. Mode defaults to the company’s home mode. Specify `test` for clarity. |
 | `/v1/company`, profile, customers, products, invoices and test helpers | Session with `OpenFatture-Company` and `OpenFatture-Mode`. Neither has a default here. |
 

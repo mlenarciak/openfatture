@@ -59,7 +59,7 @@ export const PROBLEM_CATALOG = {
   mode_mismatch: {
     status: 400, retryable: false,
     title: { en: 'Mode mismatch', it: 'Modalità non corrispondente' },
-    detail: { en: 'An API key works in its own mode (of_test_… or of_live_…): send no OpenFatture-Mode header, or the key’s mode.', it: 'Una chiave API lavora nella propria modalità (of_test_… o of_live_…): non inviare l’intestazione OpenFatture-Mode, oppure invia la modalità della chiave.' },
+    detail: { en: 'An operational API key fixes the mode. Omit OpenFatture-Mode with management keys.', it: 'La modalità è definita dalla chiave operativa. Ometti OpenFatture-Mode con le chiavi di gestione.' },
   },
   account_required: {
     status: 400, retryable: false,
@@ -89,7 +89,7 @@ export const PROBLEM_CATALOG = {
   api_key_malformed: {
     status: 401, retryable: false,
     title: { en: 'Malformed API key', it: 'Chiave API malformata' },
-    detail: { en: 'The API key does not have the of_test_… or of_live_… format, or its checksum does not match. Check that it was copied in full.', it: 'La chiave API non ha il formato of_test_… o of_live_…, oppure il suo codice di controllo non corrisponde. Verifica di averla copiata per intero.' },
+    detail: { en: 'The API key does not have the of_test_…, of_live_… or of_manage_… format, or its checksum does not match. Check that it was copied in full.', it: 'La chiave API non ha il formato of_test_…, of_live_… o of_manage_…, oppure il suo codice di controllo non corrisponde. Verifica di averla copiata per intero.' },
   },
   api_key_invalid: {
     status: 401, retryable: false,
@@ -155,6 +155,16 @@ export const PROBLEM_CATALOG = {
     status: 404, retryable: false,
     title: { en: 'Resource not found', it: 'Risorsa non trovata' },
     detail: { en: 'The requested resource does not exist, or this credential cannot see it.', it: 'La risorsa richiesta non esiste oppure questa credenziale non può vederla.' },
+  },
+  secret_already_issued: {
+    status: 409, retryable: false,
+    title: { en: 'Secret already issued', it: 'Segreto già emesso' },
+    detail: { en: 'This request already issued a secret. Check the key list and rotate if you lost it. Secrets cannot be retrieved again.', it: 'Questa richiesta ha già emesso un segreto. Controlla l’elenco delle chiavi e rigenera quella interessata se lo hai perso. I segreti non si possono rileggere.' },
+  },
+  api_key_inactive: {
+    status: 409, retryable: false,
+    title: { en: 'Inactive key', it: 'Chiave inattiva' },
+    detail: { en: 'An expired, disabled or revoked key cannot be rotated. Create a replacement with an active grant.', it: 'Una chiave scaduta, disabilitata o revocata non si può rigenerare. Creane una nuova con permessi attivi.' },
   },
   invitation_pending: {
     status: 409, retryable: false,

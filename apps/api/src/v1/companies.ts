@@ -257,7 +257,12 @@ export function companyRoutes(app: FastifyInstance, options: CompanyOptions) {
     const principal = request.principal!;
     const locale = request.locale!;
     const key = idempotencyKey(request);
-    const owner: CreationOwner = principal.type === 'session' ? { subject: principal.subject } : { account: principal.account, mode: principal.mode };
+    let owner: CreationOwner;
+    if (principal.type === 'session') owner = { subject: principal.subject };
+    else {
+      if (principal.mode === 'manage') throw new ProblemError('permission_denied');
+      owner = { account: principal.account, mode: principal.mode };
+    }
     const fingerprint = createHash('sha256').update(canonical(body)).digest('hex');
     const replay = async () => {
       const record = key === undefined ? undefined : await repository.creationRecord(owner, 'POST', '/v1/companies', key);

@@ -1,0 +1,134 @@
+---
+title: API keys and delegation
+description: Choose permissions for a CRM, an invoicing service or a practice. Issue a test key, delegate staff provisioning and rotate a secret.
+sidebar:
+  order: 2.5
+---
+Start with one company, one application and one **test** key. Name the key after the process that uses it, for example `CRM Milano · staging`. A separate key per integration lets you stop or rotate one connection without interrupting the rest.
+
+## Choose who can do what
+
+| Job | Suggested access | What stays separate |
+| --- | --- | --- |
+| Commercialista reviewing several clients | Invite the person as `accountant` in each company | No shared password, issuance or team management |
+| CRM syncing clients | `customers:write` | Cannot read invoices |
+| Order system preparing drafts | `invoices:write` and `customers:read` for saved customer IDs | No numbering or submission |
+| Billing specialist issuing approved drafts | `invoices:issue` | Reads invoices and fixes numbers. No draft edits or submission |
+| Dispatch worker | `invoices:send` | Queues a finalized ID without reading the full invoice |
+| Reconciliation or archive | `invoices:read` | No changes. First live XML release needs issuance rights |
+| HR service onboarding assistants | Management key with `members:invite` and a narrow grant ceiling | Cannot grant an admin role or use invoice routes |
+| Credentials service | Management key with `keys:create`, `keys:read`, `keys:rotate` | Can rotate its own children. Revocation is a separate right |
+
+Use [the reference](/docs/en/api/reference/) to search by permission, such as `invoices:issue`. A write permission includes reading that resource. Issuance also includes reading. A send-only key cannot fetch invoices or use `finalize: true` on a draft. An invoice reader sees party data on the invoice. Resolving a supplied customer ID against the address book also needs customer read access.
+
+## First key
+
+A signed-in owner or admin can [create a company credential](/docs/en/api/operations/create-api-key/). Send `OpenFatture-Company` with the company ID. Use the session access token for this initial request. The [local pilot](/docs/en/api/quickstart/) uses `Bearer demo` on loopback. Keep tokens out of URLs, logs, client-side code and browser storage.
+
+```http
+POST /v1/api_keys HTTP/1.1
+Host: api.openfatture.com
+Authorization: Bearer <session-access-token>
+OpenFatture-Company: <company-id>
+Idempotency-Key: <unique-request-id>
+Content-Type: application/json
+
+{
+  "name": "CRM Milano · staging",
+  "mode": "test",
+  "scopes": ["customers:write", "invoices:write"],
+  "expires_at": "2030-01-01T00:00:00Z"
+}
+```
+
+Choose a future timestamp with a time zone. Set `expires_at` to `null` explicitly for no expiry. The `201` response contains `key`, the metadata, and `secret`, returned once. Store the latter in your server’s secret manager immediately. Give the app only its own credential. Use a fresh idempotency value for each issuance or rotation and keep it for retries. Repeating the same request within 72 hours returns `409 secret_already_issued`. If the first response was lost, inspect the list and rotate the key.
+
+With the secret injected as `OPENFATTURE_API_KEY`, confirm the account, company, permissions and mode before making a write. This Node.js example prints only the metadata.
+
+```js
+const token = process.env.OPENFATTURE_API_KEY
+if (!token?.startsWith("of_test_")) throw new Error("Expected a test key")
+const base = "https://api.openfatture.com/v1"
+const headers = { Authorization: `Bearer ${token}` }
+const result = await fetch(`${base}/me`, { headers, redirect: "error" })
+if (!result.ok) throw new Error(`HTTP ${result.status}`)
+const { credential } = await result.json()
+if (credential.livemode !== false || !credential.company) {
+  throw new Error("Expected a test company credential")
+}
+console.log(credential)
+```
+
+The API also accepts HTTP Basic with the key as username and an empty password. A company key supplies its company and mode. An **account key** requires `?owner=account` on all key-management calls and an account administrator session. It can reach current and future companies under the account, subject to its scopes. On data requests it needs `OpenFatture-Company`. Use a company key when one company is enough.
+
+## Operational permissions
+
+| Scope | Granted actions |
+| --- | --- |
+| `company:read` / `company:write` | Read company and fiscal profile / edit permitted settings and profile. Test and live restrictions still apply |
+| `customers:read` / `customers:write` | Read / manage customers |
+| `products:read` / `products:write` | Read / manage catalogue items |
+| `invoices:read` | List, retrieve, preview, validate, see summaries, transmissions and available XML |
+| `invoices:write` | Read, create, update and delete eligible drafts |
+| `invoices:issue` | Read, finalize, reopen, void and release the first live XML where lifecycle rules permit |
+| `invoices:send` | Submit a finalized invoice and use the test notification helper |
+| `companies:read` / `companies:write` | Account keys only. List / create companies. Select both if the integration needs both |
+
+`of_test_` uses simulated delivery. `of_live_` accesses live data. **Live transmission is disabled in this release.** A key never activates a company. Developer sandboxes have test mode only. Set `agent: true` for a constrained automated agent. This disallows issuance, sending and company or account writes at creation. Use [the invoice walkthrough](/docs/en/api/invoices/) for expected totals, state checks and retries.
+
+## Provision people and keys
+
+Only a **company owner** can create or rotate an `of_manage_` key. Management credentials have no data mode. Omit `OpenFatture-Mode`. They cannot use business, VAT or XML endpoints, create account or management keys, or accept an invitation. They can identify themselves at `/v1/me`.
+
+For example, the owner can send this body to `POST /v1/api_keys` to let an internal service invite assistants and issue test-only credentials for them.
+
+```json
+{
+  "name": "Staff provisioning",
+  "kind": "management",
+  "scopes": ["members:invite", "keys:create", "keys:read", "keys:rotate"],
+  "grantable_scopes": ["company:read", "customers:read", "products:read", "invoices:write"],
+  "grantable_modes": ["test"],
+  "expires_at": "2030-01-01T00:00:00Z"
+}
+```
+
+Use the resulting management secret in the Authorization header. An [invitation request](/docs/en/api/operations/invite-member/) looks like this.
+
+```http
+POST /v1/companies/<company-id>/invitations HTTP/1.1
+Host: api.openfatture.com
+Authorization: Bearer <management-key>
+Content-Type: application/json
+
+{
+  "email": "giulia@example.invalid",
+  "role": "member",
+  "scopes": ["company:read", "customers:read", "products:read", "invoices:write"],
+  "send_email": true,
+  "locale": "it"
+}
+```
+
+The same management key can call `POST /v1/api_keys` with an operational body such as `{"name":"Order import","mode":"test","scopes":["invoices:write"],"expires_at":"2029-01-01T00:00:00Z"}`. A child cannot outlive its parent. Choose future dates for both. The mode ceiling applies to keys. **Human memberships apply to both modes**, even when a management key can create test keys only.
+
+| Management scope | Boundary |
+| --- | --- |
+| `members:read` | View the company roster and pending invitations |
+| `members:invite` | Invite or withdraw a pending invitation within the ceiling |
+| `members:write` | Change or remove a non-privileged member. Both current and proposed permissions must fit |
+| `keys:read` | Inspect operational credentials, including last use and parent ID |
+| `keys:create` | Issue operational children within the permitted scopes, modes and lifetime |
+| `keys:rotate` | Rotate only this management key’s own children |
+| `keys:revoke` | Revoke **any operational key of this company**, including a key another service created |
+
+A management grant can cover scoped employees. Viewer and accountant roles require all four read grants. Admins, owners, approvers, legacy unscoped employees and inherited account roles are protected. Invitations expire in seven days and need the recipient’s verified mailbox. A separate pilot signup code may be required. See [people and roles](/docs/en/api/requests/).
+
+## Rotate or offboard
+
+1. [List keys](/docs/en/api/operations/list-api-keys/) and identify the correct ID by name, `last4`, company and mode. Check `parent_key`. The last-use timestamp can lag by one minute.
+2. [Rotate](/docs/en/api/operations/roll-api-key/) with the quoted version in `If-Match`, a new idempotency value and `{"overlap_hours":24}`. Install the new secret, test `/v1/me` and move traffic. Old and new secrets share the same ID. Rotation preserves permissions and expiry. A further rotation ends the oldest overlap.
+3. For suspected exposure, [revoke](/docs/en/api/operations/revoke-api-key/) immediately or use a zero-hour rotation. Revocation invalidates both secrets for new requests. An expired, disabled or revoked key cannot be rotated.
+4. Removing a person leaves company keys intact. Review the keys they could access. Revoking a management key disables its children and prevents acceptance of its pending invitations. Review already accepted memberships separately. Human admins can inspect [30 days of company access changes](/docs/en/api/operations/list-access-events/).
+
+On `401` check expiry, revocation and the prefix. On `403` compare the required permission and delegation ceiling. A different tenant’s resource can appear as `404`. Refresh metadata after `412`. See the [error guide](/docs/en/api/errors/) for request IDs and retry guidance.

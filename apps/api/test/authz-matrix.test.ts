@@ -15,8 +15,8 @@ type Mark = 'y' | 'n' | 'own' | 'no_approval' | 'not_own_4eyes' | 'non_privilege
 interface Row {
   /** owner, admin, member, approver, accountant, viewer; `account`: account roles only. */
   readonly roles: readonly Mark[] | 'account';
-  /** The key scope that allows it; `never`: people only; `unrestricted`: never via restricted keys. */
-  readonly key: string | 'never' | 'unrestricted';
+  /** The key scope that allows it; `never`: people only. */
+  readonly key: string;
   /** Another scope that also allows it: a resource's write scope includes reading it (§5.2, amended in PR-28). */
   readonly alsoKey?: string;
   readonly thirdKey?: string;
@@ -44,7 +44,7 @@ const ROWS: Record<Action, Row> = {
   'profile.test.reset': { roles: ['y', 'y', 'y', 'n', 'n', 'n'], key: 'company:write', live: true },
   'company.settings.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'company:write' },
   'members.manage': { roles: ['y', 'non_privileged_target', 'n', 'n', 'n', 'n'], key: 'never' },
-  'api_keys.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'unrestricted' },
+  'api_keys.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
   'webhooks.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'webhooks:write' },
   'companies.read': { roles: 'account', key: 'companies:read', accountKey: true },
   'companies.create': { roles: 'account', key: 'companies:write', accountKey: true },
@@ -77,7 +77,7 @@ function expected(action: Action, subject: AuthzSubject, context: AuthzContext):
     if (!allowed) return 'permission_denied';
   } else {
     if (row.key === 'never' || (row.accountKey && subject.owner !== 'account')) return 'permission_denied';
-    if (row.key === 'unrestricted' ? subject.scopes !== null : subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey)) && !(row.thirdKey && subject.scopes.includes(row.thirdKey))) return 'permission_denied';
+    if (subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey)) && !(row.thirdKey && subject.scopes.includes(row.thirdKey))) return 'permission_denied';
   }
   if (row.live && subject.mode !== 'live') return 'live_credentials_required';
   return subject.kind === 'key' && row.approval && subject.agent ? 'approval' : 'allowed';

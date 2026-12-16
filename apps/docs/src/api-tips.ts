@@ -6,6 +6,30 @@ const notes: Record<string, [string, string]> = {
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',
   ],
+  listApiKeys: [
+    'Lo stato disabled indica che la chiave di gestione da cui deriva non è più attiva. Le chiavi dell’account si consultano con owner=account.',
+    'A disabled child no longer has an active management key. Use owner=account for account-wide keys.',
+  ],
+  createApiKey: [
+    'Salva secret subito. Con expires_at uguale a null la chiave non scade. Solo il titolare può creare chiavi di gestione.',
+    'Save secret immediately. Set expires_at to null for no expiry. Only the company owner can create management keys.',
+  ],
+  retrieveApiKey: [
+    'Confronta last4, last_used_at e version prima di sostituire una chiave. Non viene restituito il segreto.',
+    'Check last4, last_used_at and version before replacing a key. This response never includes the secret.',
+  ],
+  rollApiKey: [
+    'Per una rotazione pianificata scegli fino a 168 ore di sovrapposizione. Se sospetti un’esposizione, usa 0 o revoca la chiave.',
+    'For planned rotation, choose up to 168 hours of overlap. If you suspect exposure, use zero or revoke the key.',
+  ],
+  revokeApiKey: [
+    'La revoca vale subito anche per il segreto precedente. Prima di revocare una chiave di gestione controlla parent_key nelle integrazioni.',
+    'Revocation also invalidates the previous secret immediately. Check integrations for parent_key before revoking a management key.',
+  ],
+  listAccessEvents: [
+    'Consulta gli ultimi 30 giorni come amministratore. Anche una pagina vuota può avere un cursore per la pagina successiva.',
+    'Review the last 30 days as an administrator. A filtered page can have a next cursor even when it contains no results.',
+  ],
   listMembers: [
     'Confronta data con account_access. Un amministratore dell’account conserva i permessi su tutte le sue aziende.',
     'Compare data with account_access. Account admins retain access to every company in their account.',

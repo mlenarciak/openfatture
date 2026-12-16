@@ -7,7 +7,7 @@ import { MemoryArtifacts, type ArtifactStore } from '../artifacts.js';
 import { InvalidCursorError } from '../repo/cursor.js';
 import type { Storage } from '../repo/index.js';
 import type { Key } from '@openfatture/storage';
-import { authenticate, membershipsOf, noApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
+import { authenticate, membershipsOf, storedApiKeys, preCheck, type Principal, type ResolveApiKey, type VerifySession } from './auth.js';
 import { companyRoutes } from './companies.js';
 import { API_VERSIONS, CURRENT_API_VERSION, negotiateLocale, requestedVersion } from './context.js';
 import type { Locale, ProblemCode } from './errors/catalog.js';
@@ -19,6 +19,7 @@ import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { invoiceRoutes } from './invoices.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
+import { apiKeyRoutes } from './api-keys.js';
 import { teamRoutes } from './team.js';
 import type { InvitationMailer } from './invitation-mail.js';
 import { sessionRoutes, type SessionOptions } from './session.js';
@@ -26,7 +27,7 @@ import { consentRoutes, type ConsentOptions } from './consents.js';
 
 declare module 'fastify' {
   interface FastifyRequest { locale?: Locale; principal?: Principal }
-  interface FastifyContextConfig { public?: boolean }
+  interface FastifyContextConfig { public?: boolean; management?: boolean }
 }
 
 export interface V1Options {
@@ -259,10 +260,10 @@ export function stampV1(request: FastifyRequest, reply: FastifyReply, version: s
 /**
  * The public `/v1` contract (plan §2.2, PR-10): RFC 9457 problems in English or Italian, `req_` request IDs, the
  * `OpenFatture-Version` echo, and authentication by the current pool's access token. API keys are checked for shape
- * and checksum before anything else; issuing them comes later. Registered under the `/v1` prefix.
+ * and checksum before any credential lookup. Registered under the `/v1` prefix.
  */
 export async function v1Routes(app: FastifyInstance, options: V1Options) {
-  const resolveApiKey = options.resolveApiKey ?? noApiKeys;
+  const resolveApiKey = options.resolveApiKey ?? storedApiKeys(options.storage.repository, options.now);
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   // JSON Merge Patch bodies (RFC 7396) are JSON.
@@ -276,6 +277,10 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
     if (request.method !== 'OPTIONS') preCheck(request);
     if (request.method === 'OPTIONS' || request.is404 || request.routeOptions.config?.public) return;
     request.principal = await authenticate(request, options.verifySession, resolveApiKey);
+    // Management credentials are opt-in per operation, including stateless routes with no company scope.
+    if (request.principal.type === 'api_key' && request.principal.mode === 'manage' && !request.routeOptions.config?.management) {
+      throw new ProblemError('permission_denied');
+    }
   });
   app.addHook('preValidation', checkBody);
   // The per-container counts mean nothing to a client across Lambda containers; the contract's RateLimit headers come
@@ -302,9 +307,10 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
 
   const api = app.withTypeProvider<ZodTypeProvider>();
   api.get('/me', {
+    config: { management: true },
     schema: {
       operationId: 'retrieveMe', summary: 'Retrieve the current credential', tags: ['Me'], 'x-i18n': { it: { summary: 'Recupera la credenziale corrente' } },
-      description: 'Returns who the request authenticates as, and for a session the accounts and companies the user belongs to, with their role (the account switcher). With none, the user has not created a company yet. An API key shows its account and, for a company key, its company. No company header is needed.',
+      description: 'Returns who the request authenticates as, and for a session the accounts and companies the user belongs to, with their role (the account switcher). With none, the user has not created a company yet. An API key shows its ID, account, company, permissions and expiry. Management credentials also show what they may delegate. No company header is needed.',
       security: [{ session: [] }, { api_key: [] }, { api_key_basic: [] }], 'x-openfatture-scopes': [],
       response: { 200: json('The credential of the request.', meSchema), ...problemResponses },
     },
@@ -312,7 +318,11 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
     const principal = request.principal!;
     return principal.type === 'session'
       ? { object: 'me' as const, credential: { type: 'session' as const }, user: { subject: principal.subject }, locale: request.locale!, memberships: await membershipsOf(principal.subject, options.storage.repository) }
-      : { object: 'me' as const, credential: { type: 'api_key' as const, livemode: principal.mode === 'live', account: principal.account, company: principal.company ?? null }, user: null, locale: request.locale!, memberships: null };
+      : { object: 'me' as const, credential: { type: 'api_key' as const,
+        ...(principal.mode !== 'manage' ? { livemode: principal.mode === 'live' } : {}),
+        account: principal.account, company: principal.company ?? null, id: principal.keyId, scopes: principal.scopes ? [...principal.scopes] : null,
+        agent: principal.agent, expires_at: principal.expiresAt ?? null, kind: principal.mode === 'manage' ? 'management' as const : 'operational' as const,
+        ...(principal.management ? { grantable_scopes: principal.management.grantable_scopes, grantable_modes: principal.management.grantable_modes } : {}) }, user: null, locale: request.locale!, memberships: null };
   });
 
   api.get('/meta/rules', {
@@ -360,6 +370,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
   consentRoutes(app, options.consents);
   teamRoutes(app, options);
+  apiKeyRoutes(app, options.storage, options.now ?? (() => new Date()));
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });

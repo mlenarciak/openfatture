@@ -6,6 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import { z, ZodError } from 'zod';
 import { addMonths, bulkJobInputSchema, calculateTotals, clientInputSchema, documentInputSchema, paymentInputSchema, sdiOperatorReadinessSchema, todayInRome, type CivilDate, type Dashboard, type Integration, type TenantState } from '@openfatture/domain';
 import { authenticator, sessionVerifier, type Authenticate } from './auth.js';
+import { safeRequestPath as loggedUrl } from './v1/key-url.js';
 import { HttpError } from './errors.js';
 import { DynamoStore, LocalStore, type Membership, type Store } from './store.js';
 import { consentIpHasher, type IpHasher } from './consent-ip.js';
@@ -58,13 +59,7 @@ export type AppOptions = {
   openapi?: (app: FastifyInstance) => void;
 };
 const validCompanyId = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
-/**
- * The logged request URL: the path only, with any `of_test_`/`of_live_` key masked (plan §4.9 redaction). Query
- * strings can carry personal data (a document search) or a key sent by mistake, which `/v1` refuses after logging.
- */
-export function loggedUrl(url: string): string {
-  return (url.split('?')[0] ?? '').replace(/of(?:_|%5f)(?:test|live)(?:_|%5f)[0-9a-z%]*/gi, 'of_***');
-}
+export { loggedUrl };
 export function buildApp(options: AppOptions = {}) {
   const env = options.env ?? process.env;
   if (Boolean(env.SDI_OPERATOR_TENANT_ID) !== Boolean(env.SDI_OPERATOR_READINESS_JSON)) throw new Error('Configure both SDI_OPERATOR_TENANT_ID and SDI_OPERATOR_READINESS_JSON');

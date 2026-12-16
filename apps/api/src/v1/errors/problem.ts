@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { safeRequestPath } from '../key-url.js';
 import { fill, PROBLEM_CATALOG, problemType, type Locale, type ProblemCode } from './catalog.js';
 
 /** One entry of `errors[]`: a JSON Pointer into the body, or the name of a path, query or header parameter. */
@@ -73,7 +74,7 @@ export function problemBody(code: ProblemCode, request: FastifyRequest, options:
   const locale = request.locale ?? 'en';
   return {
     type: problemType(code), title: entry.title[locale], status: entry.status, detail: fill(entry.detail[locale], options.params),
-    instance: request.url.split('?')[0], code, request_id: request.id, retryable: entry.retryable,
+    instance: safeRequestPath(request.url), code, request_id: request.id, retryable: entry.retryable,
     ...(options.errors?.length ? { errors: options.errors } : {}),
   };
 }

@@ -241,6 +241,12 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     if (!profile) throw new Error('The company has no fiscal profile in this mode');
     return { profile: profile.profile, today: todayInRome(now()), adapter: access.mode === 'test' ? 'sandbox' : access.company.live_adapter ?? 'manual' };
   };
+  /** Inline recipients are part of the invoice. Resolving a supplied address-book ID also reads a
+   * separate customer record. Reading or issuing an existing invoice remains an invoice operation.
+   */
+  const checkCustomerReference = (access: CompanyAccess, input: unknown) => {
+    if (isObject(input) && typeof input.customer === 'string') requirePermission(access.subject, 'customers.read');
+  };
   /** The saved customer an input names (`cus_…`): undefined when it names none, or none of this scope (`customer.unresolved`). */
   const customerOf = async (scope: TenantScope, input: unknown): Promise<Party | undefined> => {
     const reference = isObject(input) ? input.customer : undefined;
@@ -335,7 +341,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'createInvoice', summary: 'Create a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Crea una bozza di fattura' } },
-      description: 'Creates a draft in the mode of the credential, derived with the company\'s fiscal profile of that mode (regime defaults, stamp duty, social security, wording: `defaults_applied` says which). Nothing is numbered until `finalize`. The body is the canonical input or an `Invoice` sent back. A derivation error is `422 validation_failed`, each item at the request member; a `client_reference_id` another invoice of the mode holds is `409 duplicate_client_reference`. Credit and debit notes come from the invoice they correct, in a later release. Owners, admins, members and approvers, or keys with `invoices:write`.',
+      description: 'Supplying a saved customer ID also requires customer read access. Creates a draft in the mode of the credential, derived with the company\'s fiscal profile of that mode (regime defaults, stamp duty, social security, wording: `defaults_applied` says which). Nothing is numbered until `finalize`. The body is the canonical input or an `Invoice` sent back. A derivation error is `422 validation_failed`, each item at the request member; a `client_reference_id` another invoice of the mode holds is `409 duplicate_client_reference`. Credit and debit notes come from the invoice they correct, in a later release. Owners, admins, members and approvers, or keys with `invoices:write`.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 201: ['Location', 'ETag'] }, headers, body: invoiceRequestSchema,
       response: { 201: json('The draft, with its warnings.', invoiceSchema), ...problemResponses },
     },
@@ -343,6 +349,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const access = await authorized(request, 'drafts.write');
     const locale = request.locale!;
     const raw = writable(request.body, locale);
+    checkCustomerReference(access, raw);
     const { result } = await deriveWrite(access, raw, locale);
     const stamp = now();
     const record = invoiceRecordSchema.parse({
@@ -430,7 +437,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'updateInvoice', summary: 'Update a draft invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Modifica una bozza di fattura' } },
-      description: 'Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A patch that changes nothing derived answers the draft as it is.',
+      description: 'A supplied customer ID needs customer read access. Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A patch that changes nothing derived answers the draft as it is.',
       security, 'x-openfatture-scopes': ['invoices:write'], 'x-openfatture-merge-patch': true, 'x-openfatture-localised': true, 'x-openfatture-response-headers': { 200: ['ETag'] }, headers: ifMatchHeaders, params: idParams, body: invoicePatchSchema,
       response: { 200: json('The draft, with its warnings.', invoiceSchema), ...problemResponses },
     },
@@ -438,6 +445,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const access = await authorized(request, 'drafts.write');
     const locale = request.locale!;
     const patch = writable(request.body, locale);
+    checkCustomerReference(access, patch);
     return withRetries(async () => {
       const current = await read(access.scope, request.params.id);
       matches(request, current);
@@ -491,7 +499,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'previewInvoice', summary: 'Preview an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Anteprima di una fattura' } },
-      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`.',
+      description: 'A supplied customer ID needs customer read access. Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: previewRequestSchema,
       response: { 200: json('The derived invoice.', invoicePreviewSchema), ...problemResponses },
     },
@@ -499,6 +507,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const access = await authorized(request, 'invoices.read');
     const locale = request.locale!;
     const { target_total: target, ...raw } = writable(request.body, locale);
+    checkCustomerReference(access, raw);
     const [scope, customer] = await Promise.all([scopeOf(access), customerOf(access.scope, raw)]);
     let result: DeriveResult;
     let solved: { target: string; unit_price: string } | undefined;
@@ -529,7 +538,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT, config: { rateLimit: { ...FATTURAPA_RATE_LIMIT, keyGenerator: (request: FastifyRequest) => credentialKey(request) } },
     schema: {
       operationId: 'validateInvoice', summary: 'Validate an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Valida una fattura' } },
-      description: 'Derives an invoice with the company\'s profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`.',
+      description: 'A supplied customer ID needs customer read access. Derives an invoice with the company\'s profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: invoiceRequestSchema,
       response: { 200: json('The validation result.', invoiceValidationSchema), ...problemResponses },
     },
@@ -537,6 +546,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const access = await authorized(request, 'invoices.read');
     const locale = request.locale!;
     const raw = writable(request.body, locale);
+    checkCustomerReference(access, raw);
     const [scope, customer] = await Promise.all([scopeOf(access), customerOf(access.scope, raw)]);
     const result = deriveInput(raw, scope, customer);
     reply.header('Content-Language', locale);
