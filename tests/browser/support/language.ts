@@ -8,7 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 export type Locale = 'it' | 'en';
 // A catalogue key that reached the screen untranslated, such as "documents.title" (but not a dotted name inside a host
 // or storage key that a legal text quotes, such as openfatture.auth.eu-south-1.amazoncognito.com).
-export const RAW_KEY = /(?<![\w.-])(?:common|shell|workspace|access|invoices|customers|overview|documents|clients|payments|connections|sdi|public|demo|auth|errors|locale|theme|brand|meta|legal|signup|onboarding|consents|home|documentKind|documentStatus|paymentMethod|bulkType|integrationStatus)\.[a-z][A-Za-z]+/;
+export const RAW_KEY = /(?<![\w.-])(?:common|shell|workspace|access|developers|invoices|customers|overview|documents|clients|payments|connections|sdi|public|demo|auth|errors|locale|theme|brand|meta|legal|signup|onboarding|consents|home|documentKind|documentStatus|paymentMethod|bulkType|integrationStatus)\.[a-z][A-Za-z]+/;
 
 type Tree = { [key: string]: string | Tree };
 const texts = (tree: Tree): string[] => Object.values(tree).flatMap(value => typeof value === 'string' ? [value] : texts(value));
@@ -19,7 +19,7 @@ function foreignSentences(locale: Locale): string[] {
   return catalogue(locale === 'it' ? 'en' : 'it').filter(text => !own.has(text) && !/[{<]/.test(text) && /\s/.test(text.trim()) && text.length >= 8);
 }
 export const foreign = { it: foreignSentences('it'), en: foreignSentences('en') };
-// Libraries' default screen-reader labels that are English whatever the page (sonner, shadcn/Radix).
+// Libraries' default screen-reader labels that are English whatever the page (shadcn/Radix).
 const LIBRARY_DEFAULTS = /^(?:Notifications|Close toast|Close|Toggle|Loading)\b/;
 
 /** Saves the language choice before the page loads, as the switch does. Without it the app starts in Italian. */

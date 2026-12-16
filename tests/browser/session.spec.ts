@@ -20,6 +20,17 @@ async function cognitoConfig(context: BrowserContext) {
 const workspace = (page: Page) => expect(page.getByRole('button', { name: 'Esci', exact: true })).toBeVisible();
 const landing = (page: Page) => expect(page.getByRole('button', { name: 'Prova la demo' }).first()).toBeVisible();
 
+async function signOutThroughCognito(page: Page) {
+  // Local sign-out can render the landing page before managed login finishes its redirect.
+  // Wait for that round trip before replaying cookies, reloading or starting another sign-in.
+  const returned = page.waitForResponse(response => response.url() === origin + '/' && response.request().isNavigationRequest()
+    && response.request().redirectedFrom()?.url().startsWith(cognito + '/logout?') === true);
+  await page.getByRole('button', { name: 'Esci', exact: true }).click();
+  expect((await returned).ok()).toBe(true);
+  await expect(page).toHaveURL(origin + '/');
+  await landing(page);
+}
+
 test('PKCE sign-in through the token handler; a reload, a new tab and a two-hour idle keep the session; sign-out revokes it', async ({ page, context, request }) => {
   const stats = async () => (await (await request.get(`${cognito}/__stats`)).json()) as Stats;
   const start = await stats();
@@ -66,8 +77,7 @@ test('PKCE sign-in through the token handler; a reload, a new tab and a two-hour
 
   // Sign-out revokes the refresh token at Cognito and deletes the cookie; the old cookie no longer refreshes.
   const lastCookie = (await context.cookies()).find(item => item.name === '__Host-of_rt')!;
-  await page.getByRole('button', { name: 'Esci', exact: true }).click();
-  await landing(page);
+  await signOutThroughCognito(page);
   expect((await stats()).revocations).toBe(start.revocations + 1);
   expect((await context.cookies()).some(item => item.name === '__Host-of_rt')).toBe(false);
   const replay = await request.post('/v1/session/refresh', { headers: { ...browserHeaders, cookie: `__Host-of_rt=${lastCookie.value}` } });
@@ -85,8 +95,7 @@ test('an account without a company gets onboarding (PR-30) and signs out from th
   await page.getByRole('button', { name: 'Continua con il tuo account' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Chi emette le fatture?' })).toBeVisible();
   await expect(page).toHaveURL(`${origin}/onboarding/start`);
-  await page.getByRole('button', { name: 'Esci', exact: true }).click();
-  await landing(page);
+  await signOutThroughCognito(page);
   expect((await context.cookies()).some(item => item.name === '__Host-of_rt')).toBe(false);
 
   // Signed in to the workspace, then the session ends on the server (the cookie is gone): the next refresh is a 401.

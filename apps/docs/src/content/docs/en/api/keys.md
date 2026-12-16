@@ -21,7 +21,21 @@ Start with one company, one application and one **test** key. Name the key after
 
 Use [the reference](/docs/en/api/reference/) to search by permission, such as `invoices:issue`. A write permission includes reading that resource. Issuance also includes reading. A send-only key cannot fetch invoices or use `finalize: true` on a draft. An invoice reader sees party data on the invoice. Resolving a supplied customer ID against the address book also needs customer read access.
 
-## First key
+## Generate a key in the dashboard
+
+1. Open a business in **Studio** and choose **Developers**. You need owner or admin access. For synthetic data, [create a sandbox](/docs/en/guides/registrazione-e-configurazione/) first.
+2. Keep **This business** selected. Check the company ID. **Entire account** is available to account administrators and owners. Its keys reach current **and future** companies in that account, even if you open the tab from a sandbox.
+3. Choose **Generate key**. Give it a name and keep **Operational**, **Test** and **90 days** for a first read. The initial selection grants only `invoices:read`. **Permission preset** replaces that selection. Review each resource and check issuance and sending separately.
+4. Choose **Review access**. Verify the target ID, environment, exact permissions and expiry. Confirm broad access if prompted. Choose **Generate key** and **Copy secret**. Store it in your server’s secret manager before closing the window. A key ID or the four visible characters cannot authenticate a request.
+5. Inject the secret as `OPENFATTURE_API_KEY`. Copy the **Check key** example from **First request** into your server environment. Verify `credential.company`, `livemode` and `scopes`. With an account key, verify `credential.account` and expect a null company. The invoice example selects this business and explicitly requests test mode.
+
+You can choose 30, 90 or 365 days, enter a future date in your browser’s local time, or choose **No expiry**. The review shows Rome time. A non-expiring credential needs an explicit rotation schedule. **Restrict for an AI agent** clears incompatible permissions for issuance, sending, profile edits and company creation.
+
+**Management** is a separate choice for a company owner. Select the administrative actions first. For invitations, membership changes and delegated keys, set **Maximum permissions to delegate**. For key creation or rotation, also check the permitted environments. The test-only restriction for child keys does not limit a person’s membership to test data.
+
+To replace a secret, open **Details and permissions** to verify the ID, then **Rotate secret**. Set the overlap to zero for a suspected leak. Use **Revoke key** to stop every version. If you lose the response, refresh the list before trying again. A repeated request can return `secret_already_issued`. Rotate the listed key to recover access.
+
+## First key over HTTP
 
 A signed-in owner or admin can [create a company credential](/docs/en/api/operations/create-api-key/). Send `OpenFatture-Company` with the company ID. Use the session access token for this initial request. The [local pilot](/docs/en/api/quickstart/) uses `Bearer demo` on loopback. Keep tokens out of URLs, logs, client-side code and browser storage.
 

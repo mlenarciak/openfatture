@@ -4,7 +4,6 @@ import { Link, Outlet, useLocation } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ArrowUpRight, Building2, ChevronDown, ChevronRight, FileText, LayoutDashboard, LoaderCircle, LogOut, Menu, Settings2, ShieldCheck, UsersRound, Wallet } from 'lucide-react';
 import type { Company, Document as Invoice } from '@openfatture/domain';
-import { toast as notifyToast } from 'sonner';
 import { exitDemo, getConfig, isPublicDemo, signOut, useAuthenticated } from '@/auth';
 import { request, selectCompany, selectedCompany } from '@/api';
 import { flag } from '@/flags';
@@ -16,11 +15,11 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
-import { Toaster } from '@/components/ui/sonner';
+import { Notifications, useNotifications } from './notifications';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { DocumentModal, InvoiceModal } from '@/features/documents/document-modals';
-import { WorkspaceContext } from './workspace';
+import { WorkspaceContext, useWorkspace } from './workspace';
 
 const navItems: { to: '/' | '/documents' | '/clients' | '/payments' | '/connections'; label: MessageKey; icon: typeof LayoutDashboard }[] = [
   { to: '/', label: 'shell.nav.overview', icon: LayoutDashboard },
@@ -43,14 +42,15 @@ function Sidebar({ companies, company, onSelect }: { companies: Company[]; compa
 }
 
 function DemoBanner() {
+  const { notify } = useWorkspace();
   const { t, locale } = useI18n();
   const [confirm, setConfirm] = useState(false);
   const cache = useQueryClient();
   const [pending, setPending] = useState(false);
   async function reset() {
     setPending(true);
-    try { await (await import('@/demo')).resetDemoWorkspace(); await cache.invalidateQueries(); notifyToast.success(t('shell.demoBanner.resetDone')); }
-    catch { notifyToast.error(t('shell.demoBanner.resetFailed')); }
+    try { await (await import('@/demo')).resetDemoWorkspace(); await cache.invalidateQueries(); notify(t('shell.demoBanner.resetDone')); }
+    catch { notify(t('shell.demoBanner.resetFailed'), true); }
     finally { setPending(false); setConfirm(false); }
   }
   return <Alert className="demo-banner" role="note">
@@ -86,6 +86,7 @@ export function AppShell() {
   const signedIn = useAuthenticated();
   const companies = useQuery({ queryKey: ['companies'], queryFn: () => request<Company[]>('/api/companies'), enabled: signedIn });
   const [companyId, setCompanyId] = useState(() => selectedCompany() ?? '');
+  const notifications = useNotifications();
   const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Invoice | null>(null);
@@ -109,7 +110,7 @@ export function AppShell() {
   const activePage = navItems.find(item => item.to === location.pathname)?.label ?? 'shell.nav.overview';
   const demoData = isPublicDemo() || getConfig().auth.mode === 'demo';
   const sidebar = <Sidebar companies={companies.data} company={company} onSelect={chooseCompany} />;
-  return <WorkspaceContext.Provider value={{ company, newInvoice: () => setCreating(true), openDocument: setSelected, notify: message => notifyToast.success(message) }}>
+  return <WorkspaceContext.Provider value={{ company, newInvoice: () => setCreating(true), openDocument: setSelected, notify: notifications.notify }}>
     <div className="app-layout">
       <a className="skip-link" href="#main-content">{t('common.skipToContent')}</a>
       <aside className="sidebar desktop-sidebar">{sidebar}</aside>
@@ -118,6 +119,6 @@ export function AppShell() {
     </div>
     {creating && <InvoiceModal onClose={() => setCreating(false)} />}
     {selected && <DocumentModal invoice={selected} onClose={() => setSelected(null)} />}
-    <Toaster position="bottom-right" closeButton />
+    <Notifications {...notifications} />
   </WorkspaceContext.Provider>;
 }

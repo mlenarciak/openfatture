@@ -11,6 +11,13 @@ Run `npm run dev:pilot` at the root and follow [the walkthrough](../docs/src/con
 
 The signed-in workspace scopes data by the selected company and test mode. Home shows numbered document totals, attention states and recent invoices. `/profilo` edits a versioned test profile. The editor supports reusable catalogue lines, customer search, XML checks, delivery simulation and rejection correction. The invoice detail offers a print summary and template reuse. For state transitions see [the lifecycle guide](../docs/src/content/docs/en/guides/invoice-lifecycle.md).
 
+## Team and developer workflows
+
+- `/studio` lists the user's companies and their allowed test figures. `/team` administers [members and invitations](../docs/src/content/docs/en/guides/team-e-studio.md). `src/features/access` contains the permission editor, roles and route guards. The API checks every action independently.
+- `/sviluppatori` opens [Developers](../docs/src/content/docs/en/api/keys.md). Keys have their own scope and mode. Never put an issued secret into a query or mutation cache. The dialog owns it until dismissal. Onboarding for synthetic developer sandboxes is enabled by default.
+- Run `npm run test:e2e -- tests/browser/teams.spec.ts tests/browser/developers.spec.ts` at the root. The fixture runs a disposable local API with isolated identities. The notification region in the demo supports Alt+T, Escape and localized close buttons.
+- The Vite plugin in `vite.config.ts` generates a table of Tailwind class conflicts for the source files. `cn.mjs` uses it in development and production. Keep utilities as complete strings so the scan sees them.
+
 ## Layout
 
 | Path | What lives there |

@@ -61,6 +61,7 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/catalogo', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/studio', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/team', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/sviluppatori', component: () => null }),
   // Rendered by EntryShell around the router's outlet; registered so that they are not unknown routes.
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];

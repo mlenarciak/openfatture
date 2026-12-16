@@ -25,6 +25,12 @@ Keep passwords, invites, temporary codes and sign-in links private.
 
 Invited to an existing business? You can join it before setting up your own. See [Your team and Studio](/docs/en/guides/team-e-studio/).
 
+## Set up a developer sandbox
+
+Choose **I'm integrating OpenFatture (developer)**. Name the account if prompted and select one or more test profiles. Each checked profile creates a different sandbox with synthetic fiscal details. A sandbox stays in test mode. You cannot convert it to a real business.
+
+Choose **Create the sandboxes**, then **Open Developers** beside the profile you want. Generate a [test key](/docs/en/api/keys/) there and verify the company ID before importing any records. You can reopen a sandbox through **Studio**.
+
 ## Choose who invoices
 
 Select **Flat-rate VAT number (forfettario)** for an individual under the Italian RF19 regime. Unavailable options do not start a setup. If your regime differs or you are unsure, check your registration details with your accountant before proceeding.

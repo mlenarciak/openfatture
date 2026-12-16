@@ -21,7 +21,21 @@ Inizia con una sola attività, un’applicazione e una chiave di **test**. Dai a
 
 Nel [riferimento API](/docs/it/api/reference/) cerca un permesso come `invoices:issue`. La scrittura di una risorsa ne comprende la lettura. Anche l’emissione include la lettura. Una chiave di solo invio non può scaricare fatture o usare `finalize: true` su una bozza. Chi legge una fattura vede anche il destinatario riportato nel documento. Per risolvere un ID cliente fornito nella richiesta serve anche la lettura della rubrica.
 
-## Prima chiave
+## Genera una chiave dalla dashboard
+
+1. Apri un’attività in **Studio** e scegli **Sviluppatori**. Serve il ruolo di titolare o amministratore. Per usare dati inventati, [crea prima una sandbox](/docs/it/guides/registrazione-e-configurazione/).
+2. Lascia selezionato **Questa attività** e controlla l’ID. **Intero account** è disponibile per titolari e amministratori dell’account. Le relative chiavi valgono per le attività attuali **e future** di quell’account, anche se apri la scheda da una sandbox.
+3. Scegli **Genera chiave**. Assegna un nome e, per la prima lettura, mantieni **Operativa**, **Test** e **90 giorni**. La selezione iniziale concede solo `invoices:read`. Un **Modello di permessi** sostituisce la selezione. Controlla ogni risorsa e scegli separatamente emissione e invio.
+4. Scegli **Verifica accesso**. Controlla ID, ambiente, permessi esatti e scadenza. Se richiesto, conferma l’accesso esteso. Scegli **Genera chiave** e poi **Copia segreto**. Salvalo nel gestore dei segreti del server prima di chiudere la finestra. L’ID o i quattro caratteri visibili non bastano per autenticarsi.
+5. Imposta il segreto come `OPENFATTURE_API_KEY`. Copia l’esempio **Verifica chiave** da **Prima richiesta** ed eseguilo sul server. Controlla `credential.company`, `livemode` e `scopes`. Con una chiave di account controlla `credential.account` e aspettati `company` pari a `null`. L’esempio sulle fatture seleziona questa attività e richiede esplicitamente l’ambiente di test.
+
+Puoi scegliere 30, 90 o 365 giorni, indicare una data futura secondo l’ora locale del browser oppure scegliere **Nessuna scadenza**. La verifica mostra l’ora di Roma. Per una credenziale senza scadenza, pianifica tu la rotazione. **Limita per agente AI** rimuove i permessi incompatibili per emissione, invio, modifica del profilo e creazione di attività.
+
+Un titolare dell’attività può scegliere anche **Gestione**. Seleziona prima le operazioni amministrative. Per inviti, modifiche agli accessi e chiavi delegate, imposta i **Permessi massimi delegabili**. Per creare o ruotare chiavi verifica anche gli ambienti consentiti. Limitare al test le chiavi delegate non limita al test l’accesso delle persone.
+
+Per sostituire un segreto, apri **Dettagli e permessi** e verifica l’ID. Scegli **Ruota segreto** e imposta zero ore di sovrapposizione se sospetti una perdita. Usa **Revoca chiave** per bloccare ogni versione. Se perdi la risposta, aggiorna l’elenco prima di riprovare. Una richiesta ripetuta può restituire `secret_already_issued`. Ruota il segreto della chiave elencata per ripristinare l’accesso.
+
+## Prima chiave via HTTP
 
 Un titolare o amministratore può [creare una chiave aziendale](/docs/it/api/operations/create-api-key/). Indica l’ID dell’attività in `OpenFatture-Company` e usa il token di accesso della sessione per questa prima richiesta. Nel [pilota locale](/docs/it/api/quickstart/) usa `Bearer demo` solo su loopback. Non inserire token in URL, log, codice lato client o memoria persistente del browser.
 

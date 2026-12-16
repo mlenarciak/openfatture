@@ -8,6 +8,8 @@ import ScenarioStep from '../../../../components/ScenarioStep.astro';
 
 Create an RF19 test invoice and inspect its XML in the browser. The example uses a local API and a simulated Sistema di Interscambio (SdI), the Italian invoice exchange. No external account or AWS credentials are needed.
 
+Already signed in to the hosted app? To connect your server to a test company, [generate a key and verify its scope](/docs/en/api/keys/). The walkthrough below runs locally with a separate identity.
+
 :::caution[Use synthetic data]
 The pilot is a shared local identity. Everyone using that API sees the same records. The API binds to loopback, keeps records in memory and disables external VAT lookups. Keep it local. Restarting the API discards the records. Never submit the sample XML to SdI or send it to a customer.
 :::

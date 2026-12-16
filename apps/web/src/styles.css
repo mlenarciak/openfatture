@@ -21,7 +21,7 @@
   a:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 }
 /* A tinted destructive background loses text contrast. The solid pair is tested in both themes. */
-[data-slot=button][data-variant=destructive] { background: var(--destructive); color: var(--background); }
+[data-slot=button][data-variant=destructive],[data-slot=badge][data-variant=destructive] { background: var(--destructive); color: var(--background); }
 [data-slot=button][data-variant=destructive]:hover { text-decoration: underline; text-underline-offset: 3px; }
 .skip-link { position: fixed; top: -80px; left: 16px; padding: 12px 18px; background: var(--primary); color: var(--primary-foreground); z-index: 100; }
 .skip-link:not(:focus) { clip-path: inset(50%); }

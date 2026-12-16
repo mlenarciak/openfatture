@@ -11,6 +11,13 @@ Esegui `npm run dev:pilot` dalla radice e segui [la guida](../docs/src/content/d
 
 Nell’area autenticata i dati dipendono dall’attività selezionata e dalla modalità test. Inizio mostra i totali dei documenti numerati, gli stati da controllare e le fatture recenti. `/profilo` modifica la versione di prova del profilo. L’editor include listino, ricerca dei clienti, verifica XML, invio simulato e correzione degli scarti. Dal dettaglio puoi stampare il riepilogo e riusare i dati come modello. Vedi il [ciclo della fattura](../docs/src/content/docs/it/guides/invoice-lifecycle.md).
 
+## Team e strumenti per sviluppatori
+
+- `/studio` elenca le attività e mostra le cifre di prova consentite. `/team` gestisce [persone e inviti](../docs/src/content/docs/it/guides/team-e-studio.md). `src/features/access` contiene l’editor dei permessi, i ruoli e i controlli di navigazione. L’API verifica ogni operazione.
+- `/sviluppatori` apre [Sviluppatori](../docs/src/content/docs/it/api/keys.md). Le chiavi hanno permessi e ambiente propri. Il segreto resta nel dialogo fino alla chiusura e non va salvato nella cache di query o mutazioni. Il percorso per creare sandbox sintetiche è attivo per impostazione predefinita.
+- Dalla radice esegui `npm run test:e2e -- tests/browser/teams.spec.ts tests/browser/developers.spec.ts`. Le prove usano un’API locale temporanea con identità separate. Nella demo le notifiche supportano Alt+T, Esc e pulsanti di chiusura tradotti.
+- Il plugin Vite in `vite.config.ts` genera la tabella dei conflitti fra classi Tailwind a partire dai sorgenti. `cn.mjs` la usa in sviluppo e produzione. Scrivi le classi per intero per consentirne il rilevamento.
+
 ## Struttura
 
 | Percorso | Contenuto |
