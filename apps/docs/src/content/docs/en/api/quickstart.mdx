@@ -42,6 +42,8 @@ The last line includes `"number":"7"`, `"total":"1042.00"`, `"status":"delivered
 
 Refresh the app. Complete the legal screen if it appears. Select the company returned by the script on **Home** if you have several, then open **Invoices** and invoice 7. The test data survives page reloads until the API restarts. A fresh run creates a new company with the same sample name. Use the last six characters of the company ID to distinguish repeated names.
 
+To try the same total with separate credentials for each service, [run the scoped key example](/docs/en/api/keys/).
+
 ## Option B · follow each HTTP request
 
 Use Bash, curl 7.76 or later, jq and Node.js. Run the blocks below in order in the **same disposable shell**, or <a href="/docs/examples/forfettario.sh" download="forfettario.sh">download the complete Bash script</a>, inspect it and run `bash forfettario.sh`. It enables strict error handling. The blocks and the download use the same source.

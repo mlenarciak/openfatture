@@ -29,6 +29,7 @@ Open [the local app](http://localhost:5173) and choose a route.
 
 - **App walkthrough** — Start with no companies. Follow [La prima fattura in regime forfettario](http://localhost:5173/docs/it/guides/forfettario/) or [Your first flat-rate invoice](http://localhost:5173/docs/en/guides/forfettario/). Check the €1,042.00 total, save a draft, simulate a rejection, correct it and download the XML.
 - **API walkthrough** — In a second terminal run `npm run pilot:verify`. This creates a separate company each time, validates and numbers invoice 7 and checks the XML, attempts and annual summary. Expect `"status":"delivered"` and `"livemode":false`. Reload the app to inspect it. The [curl walkthrough](http://localhost:5173/docs/en/api/quickstart/) uses Bash, curl 7.76+, jq and Node.js.
+- **Scoped keys** — Run `npm run pilot:keys` to pass a single invoice between a CRM, order service, billing team, dispatcher and archive. Inspect the sandbox in **Developers** to see rotation and revocation. The [key guide](http://localhost:5173/docs/en/api/keys/) explains each permission.
 - **Reference** — Search the [operation index](http://localhost:5173/docs/en/api/reference/), [error catalogue](http://localhost:5173/docs/en/api/errors/) and [FatturaPA code lists](http://localhost:5173/docs/it/reference/codes/). The [documentation workspace](apps/docs/README.md) explains how to build and check them.
 
 The API listens on `http://127.0.0.1:3001`. The app proxies `/docs` to the docs server on port 4321. Set `WEB_PORT`, `API_PORT` and `DOCS_PORT` for parallel checkouts and use the same `API_PORT` in the sample terminal. Keep local demo servers on loopback. Stop them with Ctrl+C. A browser tab can retain unfinished setup answers until you clear them or finish setup.
@@ -105,6 +106,7 @@ The [RF19 validation record](docs/validation-rf19.md) maps the main journeys to 
 | --- | --- |
 | `npm run dev:pilot` | Start the disposable RF19 workspace, API and docs |
 | `npm run pilot:verify` | Run the [Node.js scenario](apps/docs/public/examples/forfettario.mjs) against the running local pilot |
+| `npm run pilot:keys` | Run the [scoped key example](apps/docs/public/examples/team-keys.mjs) in a fresh sandbox on the running local pilot |
 | `npm run dev` | Start the original local demo, API and docs |
 | `npm run docs:site` | Check links, language parity and fiscal sources after building docs |
 | `npm run test:operations` | Exercise the API tests and verify that each OpenAPI operation returned its documented success and redirect statuses plus a client error |

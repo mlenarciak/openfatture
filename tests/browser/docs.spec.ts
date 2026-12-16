@@ -191,10 +191,11 @@ const contract = readFileSync('openapi/openapi.v1.yaml', 'utf8');
 const paths = parse(contract).paths as Record<string, Record<string, { operationId: string }>>;
 const operationIds = Object.values(paths).flatMap(path => Object.values(path).map(op => op.operationId)).sort();
 
-test('OpenAPI and both downloadable walkthroughs match the exact sources used by the app checks', async ({ request }) => {
+test('OpenAPI and the downloadable walkthroughs match the exact sources used by the app checks', async ({ request }) => {
   for (const [file, source, type] of [
     ['openapi.v1.yaml', 'openapi/openapi.v1.yaml', 'application/yaml'],
     ['examples/forfettario.mjs', 'apps/docs/public/examples/forfettario.mjs', 'text/javascript'],
+    ['examples/team-keys.mjs', 'apps/docs/public/examples/team-keys.mjs', 'text/javascript'],
     ['examples/http.mjs', 'apps/docs/public/examples/http.mjs', 'text/javascript'],
     ['examples/forfettario.sh', 'apps/docs/src/examples/forfettario.sh', 'text/plain'],
   ] as const) {
@@ -204,6 +205,7 @@ test('OpenAPI and both downloadable walkthroughs match the exact sources used by
     expect(await response.text(), file).toBe(readFileSync(source, 'utf8'));
   }
   const llms = await (await request.get('/docs/llms.txt')).text();
+  expect(llms).toContain('https://openfatture.com/docs/examples/team-keys.mjs');
   for (const [code, problem] of Object.entries(PROBLEM_CATALOG)) {
     const path = '/docs/errors/' + code;
     expect(llms).toContain(path + ')');
@@ -303,6 +305,7 @@ for (const { locale, theme } of locales) {
       ['quickstart', '/docs/examples/forfettario.mjs', 'apps/docs/public/examples/forfettario.mjs'],
       ['quickstart', '/docs/examples/forfettario.sh', 'apps/docs/src/examples/forfettario.sh'],
       ['quickstart', '/docs/openapi.v1.yaml', 'openapi/openapi.v1.yaml'],
+      ['keys', '/docs/examples/team-keys.mjs', 'apps/docs/public/examples/team-keys.mjs'],
       ['requests', '/docs/examples/http.mjs', 'apps/docs/public/examples/http.mjs'],
       ['invoices', '/docs/examples/http.mjs', 'apps/docs/public/examples/http.mjs'],
     ] as const) {

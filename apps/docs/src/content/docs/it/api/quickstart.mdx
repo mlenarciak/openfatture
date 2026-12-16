@@ -42,6 +42,8 @@ L’ultima riga contiene `"number":"7"`, `"total":"1042.00"`, `"status":"deliver
 
 Ricarica l’app. Se compaiono i testi legali, completa il passaggio. Se hai più attività, seleziona quella restituita dallo script in **Inizio**. Apri **Fatture** e la fattura n. 7. I dati restano disponibili fino al riavvio dell’API. Una nuova esecuzione crea un’altra attività con lo stesso nome di esempio. Per distinguerle, verifica gli ultimi sei caratteri dell’ID attività.
 
+Per ottenere lo stesso totale con una credenziale per ogni servizio, [prova l’esempio con le chiavi API](/docs/it/api/keys/).
+
 ## Percorso B · una richiesta HTTP alla volta
 
 Servono Bash, curl 7.76 o successivo, jq e Node.js. Esegui i blocchi nell’ordine, nella **stessa shell di prova**, oppure <a href="/docs/examples/forfettario.sh" download="forfettario.sh">scarica lo script Bash completo</a>, leggilo ed esegui `bash forfettario.sh`. Lo script si interrompe al primo errore. I comandi della guida provengono dallo stesso file.
