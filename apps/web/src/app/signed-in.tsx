@@ -10,6 +10,7 @@
  * 3. the invoice workspace (PR-40, behind `invoices.editor`): `/fatture` and `/clienti`, a chunk of its own. Every
  *    workspace screen, the home included, carries the test-mode banner and the workspace navigation.
  */
+import './browser-validation';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

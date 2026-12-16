@@ -1,0 +1,51 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { test, expect } from '@playwright/test';
+import { watchCsp } from './support/csp';
+import { mockSession } from './support/session';
+
+test('the production demo and RF19 setup run with the deployed script policy', async ({ page }, info) => {
+  // The Vite dev server injects its own scripts. Exercise a fresh production build, outside the shared dist/.
+  const { appContentSecurityPolicy } = await import('../../infra/src/application-stack');
+  const site = info.outputPath('site');
+  execFileSync('npm', ['exec', '--workspace=@openfatture/web', '--no', '--', 'vite', 'build', '--outDir', site, '--emptyOutDir']);
+  const origin = 'https://app.openfatture.invalid';
+  const headers = { 'Content-Security-Policy': appContentSecurityPolicy([]) };
+  const violations = await watchCsp(page);
+  const unexpected: string[] = [];
+  await page.route('**/*', route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin === origin && request.method() === 'GET') {
+      if (request.isNavigationRequest()) return route.fulfill({ path: path.join(site, 'index.html'), headers });
+      if (url.pathname === '/config.json') return route.fulfill({ json: {
+        features: { publicDemo: true, multiTenant: true }, apiBaseUrl: '', apiV1BaseUrl: '/v1',
+        auth: { mode: 'cognito', domain: 'https://identity.openfatture.invalid', clientId: 'demo-test', redirectUri: origin + '/auth/callback', logoutUri: origin + '/' },
+      } });
+      if (/^\/(?:assets|fonts)\/[\w.-]+$/.test(url.pathname) || url.pathname === '/favicon.svg') {
+        return route.fulfill({ path: path.join(site, url.pathname), headers });
+      }
+    }
+    unexpected.push(request.method() + ' ' + url.pathname);
+    return route.abort();
+  });
+  await page.goto(origin);
+  await page.getByRole('button', { name: 'Prova la demo' }).first().click();
+  await page.getByRole('link', { name: 'Clienti', exact: true }).click();
+  const create = page.getByRole('button', { name: 'Nuovo cliente' });
+  await expect(create).toBeVisible();
+  await page.reload();
+  await expect(create).toBeVisible();
+  await create.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+
+  // A new document loads the other lazy entry with a fresh validator and a synthetic first-time session.
+  await mockSession(page, 'synthetic-access-token', origin);
+  await page.route('**/api/companies', route => route.fulfill({ json: [] }));
+  await page.goto(origin);
+  await page.getByRole('radio', { name: /^Partita IVA forfettaria/ }).check();
+  await page.getByRole('button', { name: 'Continua' }).click();
+  await expect(page.getByRole('heading', { name: 'Identità fiscale' })).toBeVisible();
+  expect(unexpected).toEqual([]);
+  expect(violations).toEqual([]);
+});

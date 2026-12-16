@@ -34,7 +34,7 @@ In a second terminal at the repository root, run one command.
 npm run pilot:verify
 ```
 
-Or [download forfettario.mjs](/docs/examples/forfettario.mjs), inspect it and run `node forfettario.mjs`. The script uses Node built-ins only. It fixes a synthetic profile, retries company creation with the same idempotency key and checks the test marker, transmission attempts and yearly summary.
+Or <a href="/docs/examples/forfettario.mjs" download="forfettario.mjs">download forfettario.mjs</a>, inspect it and run `node forfettario.mjs`. The script uses Node built-ins only. It fixes a synthetic profile, retries company creation with the same idempotency key and checks the test marker, transmission attempts and yearly summary.
 
 The last line includes `"number":"7"`, `"total":"1042.00"`, `"status":"delivered"` and `"livemode":false`. This fixture uses €1,000 in fees, a €40 surcharge and €2 recharged stamp duty. See the [RF19 walkthrough](/docs/en/guides/forfettario/) for the settings.
 
@@ -42,7 +42,7 @@ Refresh the app. Complete the legal screen if it appears. Select the company ret
 
 ## Option B · follow each HTTP request
 
-Use Bash, curl 7.76 or later, jq and Node.js. Run the blocks below in order in the **same disposable shell**, or [download the complete Bash script](/docs/examples/forfettario.sh), inspect it and run `bash forfettario.sh`. It enables strict error handling. The blocks and the download use the same source.
+Use Bash, curl 7.76 or later, jq and Node.js. Run the blocks below in order in the **same disposable shell**, or <a href="/docs/examples/forfettario.sh" download="forfettario.sh">download the complete Bash script</a>, inspect it and run `bash forfettario.sh`. It enables strict error handling. The blocks and the download use the same source.
 
 ### 1. Check the local identity
 
@@ -80,4 +80,4 @@ The simulator’s `RC` scenario requests a delivery receipt. Wait for the result
 - [Manage profiles, customers and prices](/docs/en/api/records/) without changing historical documents.
 - [Test rejection and correction](/docs/en/api/invoices/), inspect the XML and reproduce other simulator outcomes.
 - [Troubleshoot a response](/docs/en/api/errors/) or [browse the API reference](/docs/en/api/reference/).
-- [Download the OpenAPI contract](/docs/openapi.v1.yaml) for a generator or HTTP client. The hosted server in the file needs authentication. Set the server to `http://127.0.0.1:3001` for this exercise.
+- <a href="/docs/openapi.v1.yaml" download="openapi.v1.yaml">Download the OpenAPI contract</a> for a generator or HTTP client. The hosted server in the file needs authentication. Set the server to `http://127.0.0.1:3001` for this exercise.
