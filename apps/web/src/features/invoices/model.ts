@@ -70,7 +70,7 @@ export function downloadable(link: string, here: string): URL | undefined {
 export type LineDraft = { key: string; description: string; quantity: Amount; price: Amount; vat: string; source: Record<string, unknown> };
 export type EditorDraft = {
   /** A saved customer's ID, or the inline party of a draft written through the API. */
-  customer?: string | Party; customerName: string;
+  customer?: string | Party | CustomerRequest; customerName: string;
   /** Empty: the draft is dated the day it is derived, and finalize fixes it. */
   date: string; dueDate: string; method: string; notes: string; lines: LineDraft[];
   /** The bank account the draft already names (kept); none: the profile's default goes with a bank transfer. */

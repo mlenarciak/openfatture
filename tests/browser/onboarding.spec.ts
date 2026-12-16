@@ -32,6 +32,7 @@ async function mockV1(target: BrowserContext | Page, options: { accepted: boolea
     if (route.request().method() === 'POST') { state.consents.push(route.request().postDataJSON()); state.accepted = true; }
     return route.fulfill({ json: consentStatus(state.accepted), headers });
   });
+  await target.route('**/v1/me/invitations', route => route.fulfill({ json: { object: 'invitation_inbox', data: [] }, headers }));
   await target.route('**/v1/me', route => route.fulfill({ json: { ...NO_COMPANIES, memberships: { accounts: state.companies.map(company => ({ id: company.account, name: 'Mario Xx', kind: 'standard', role: 'account_owner' })), companies: state.companies } }, headers }));
   await target.route('**/v1/companies', async route => {
     state.creates.push({ key: await route.request().headerValue('idempotency-key'), body: route.request().postDataJSON() as Record<string, unknown> });

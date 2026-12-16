@@ -62,6 +62,8 @@ An account role also grants administrative access to the account’s companies f
 
 ## Give someone access to one company
 
+For the dashboard steps, see [Your team and Studio](/docs/en/guides/team-e-studio/).
+
 [Invite a teammate](/docs/en/api/operations/invite-member/) as a company owner or admin. For example, an assistant who maintains the address book and prepares drafts could receive this grant.
 
 ```json

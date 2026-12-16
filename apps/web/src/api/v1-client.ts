@@ -117,6 +117,17 @@ export async function unwrap<T>(call: Promise<{ data?: T; error?: unknown; respo
   return data as T;
 }
 
+/**
+ * An explicitly bound session client, independent of navigation. Studio can read several companies
+ * concurrently, and team and credential operations have no data mode. Never change the global selection.
+ */
+export function boundV1(company?: string, mode?: 'test' | 'live'): V1Client {
+  return createV1Client({
+    baseUrl: getConfig().apiV1BaseUrl ?? '/v1', getToken: freshToken, getLocale,
+    getCompany: () => company, getMode: () => mode, offline: isPublicDemo,
+  });
+}
+
 let shared: V1Client | undefined;
 /**
  * The app's client, built on first use from the loaded `config.json`: the session token, the page's language and the

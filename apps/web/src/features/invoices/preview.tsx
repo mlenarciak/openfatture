@@ -7,7 +7,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleDashed, FileCode2, LoaderCircle, XCircle } from 'lucide-react';
-import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
+import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Why } from '@/components/form-fields';
@@ -104,7 +104,7 @@ export function LivePreview({ company, body, ready, validation, onPreview }: { c
   const current = ready && settled === input;
   const preview = useQuery({
     queryKey: [...keys.preview(company, settled), locale], enabled: current, retry: false,
-    queryFn: () => unwrap(v1().POST('/v1/invoices/preview', { body: JSON.parse(settled) })),
+    queryFn: () => unwrap(boundV1(company, 'test').POST('/v1/invoices/preview', { body: JSON.parse(settled) })),
   });
   const loading = ready && (!current || preview.isFetching);
   const shown = current && !loading && !preview.error ? preview.data : undefined;
@@ -134,10 +134,10 @@ export function LivePreview({ company, body, ready, validation, onPreview }: { c
  * The FatturaPA file of the stored draft, rendered and checked as finalize would (with a placeholder number). In test
  * mode the API returns the test file, whose first Causale marks it as a test.
  */
-export function FileCheck({ body, onChecked }: { body: unknown; onChecked: (validation: Validation) => void }) {
+export function FileCheck({ company, body, onChecked }: { company: string; body: unknown; onChecked: (validation: Validation) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const validate = useMutation({ mutationFn: () => unwrap(v1().POST('/v1/invoices/validate', { body: body as never })) });
+  const validate = useMutation({ mutationFn: () => unwrap(boundV1(company, 'test').POST('/v1/invoices/validate', { body: body as never })) });
   const result = validate.data;
   return <section className="file-check" aria-labelledby="file-check-title">
     <h3 id="file-check-title"><FileCode2 size={16} aria-hidden="true" /> {t('invoices.file.title')}</h3>

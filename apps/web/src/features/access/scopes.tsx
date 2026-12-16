@@ -1,0 +1,67 @@
+import { useId } from 'react';
+import { DRAFT_SCOPES, ISSUE_SCOPES, READ_SCOPES, type OperationScope } from '@openfatture/domain/access';
+import { useI18n } from '@/i18n';
+import { CheckField } from '@/components/form-fields';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+
+const PRESETS = {
+  read: READ_SCOPES,
+  draft: DRAFT_SCOPES,
+  issue: ISSUE_SCOPES,
+  crm: ['customers:write'],
+  dispatch: ['invoices:send'],
+} as const satisfies Record<string, readonly OperationScope[]>;
+type Preset = keyof typeof PRESETS;
+type Resource = 'company' | 'customers' | 'products' | 'invoices';
+const resources: Resource[] = ['company', 'customers', 'products', 'invoices'];
+const matches = (current: readonly string[], preset: readonly string[]) => preset.length === current.length && preset.every(scope => current.includes(scope));
+
+/** Employee and integration permissions share a vocabulary. Sending by ID never grants a read. */
+export function ScopeEditor({ value, onChange, profileWrite = false, agent = false, codes = false }: {
+  value: readonly OperationScope[]; onChange: (value: OperationScope[]) => void; profileWrite?: boolean; agent?: boolean; codes?: boolean;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const presets = (Object.keys(PRESETS) as Preset[]).filter(key => !agent || (key !== 'dispatch' && key !== 'issue'));
+  const selected = presets.find(key => matches(value, PRESETS[key])) ?? '';
+  const issue = value.includes('invoices:issue');
+  const update = (remove: OperationScope[], add?: OperationScope) =>
+    onChange([...value.filter(scope => !remove.includes(scope)), ...(add ? [add] : [])]);
+  return <section className="scope-editor" aria-label={t('access.label')}>
+    <div className="scope-row">
+      <label htmlFor={id}>{t('access.preset')}</label>
+      <NativeSelect id={id} value={selected} onChange={event => onChange(event.target.value ? [...PRESETS[event.target.value as Preset]] : [])}>
+        <NativeSelectOption value="">{t('access.presets.custom')}</NativeSelectOption>
+        {presets.map(key => <NativeSelectOption key={key} value={key}>{t(`access.presets.${key}`)}</NativeSelectOption>)}
+      </NativeSelect>
+    </div>
+    <p className="field-hint">{t('access.scopeHint')}</p>
+    <div className="scope-grid">{resources.map(resource => {
+      const read = `${resource}:read` as const;
+      const write = `${resource}:write` as const;
+      const implied = resource === 'invoices' && issue;
+      const grant = value.includes(write) ? write : value.includes(read) || implied ? read : '';
+      const editable = resource !== 'company' || (profileWrite && !agent);
+      const input = id + resource;
+      return <div key={resource} className="scope-row">
+        <label htmlFor={input}>{t(`access.resources.${resource}`)}
+          {codes && grant && <code>{grant}</code>}
+          {implied && grant === read && <small>{t('access.implied')}</small>}
+        </label>
+        <NativeSelect id={input} value={grant} onChange={event => update([read, write], event.target.value as OperationScope || undefined)}>
+          <NativeSelectOption value="" disabled={implied}>{t('access.permissions.none')}</NativeSelectOption>
+          <NativeSelectOption value={read}>{t('access.permissions.read')}</NativeSelectOption>
+          {editable && <NativeSelectOption value={write}>{t(resource === 'invoices' ? 'access.permissions.draft' : 'access.permissions.write')}</NativeSelectOption>}
+        </NativeSelect>
+      </div>;
+    })}</div>
+    {!agent && <div className="scope-actions">{(['issue', 'send'] as const).map(action => {
+      const scope = `invoices:${action}` as const;
+      return <CheckField key={scope} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>
+        {t(`access.permissions.${action}`)}{codes && <code>{scope}</code>}
+      </CheckField>;
+    })}</div>}
+    {value.includes('invoices:send') && !value.some(scope => scope.startsWith('invoices:') && scope !== 'invoices:send') &&
+      <p className="field-hint">{t('access.sendOnly')}</p>}
+  </section>;
+}

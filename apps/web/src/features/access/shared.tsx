@@ -1,0 +1,58 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Link } from '@tanstack/react-router';
+import { ArrowRight, LoaderCircle } from 'lucide-react';
+import { errorMessage, getI18n, INTL_LOCALE, ROME_TIME_ZONE, useI18n } from '@/i18n';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import type { Grant } from './rights';
+
+export function Time({ value }: { value: string }) {
+  const { locale } = useI18n();
+  return <time dateTime={value} title={value}>{new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: ROME_TIME_ZONE,
+  }).format(new Date(value))}</time>;
+}
+
+export function Header({ title, description, children }: { title: string; description: ReactNode; children?: ReactNode }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    document.title = `${title} · OpenFatture`;
+    return () => { document.title = getI18n().t('meta.title'); };
+  }, [title]);
+  useEffect(() => { heading.current?.focus(); }, []);
+  return <div className="access-heading">
+    <div className="page-heading"><h1 tabIndex={-1} ref={heading}>{title}</h1>{children}</div>
+    <p className="onboarding-lead">{description}</p>
+  </div>;
+}
+
+export function Denied({ missing = false }: { missing?: boolean }) {
+  const { t } = useI18n();
+  return <section className="grid gap-4">
+    <Header title={t('access.noAccess')} description={t(missing ? 'access.companyGone' : 'access.restricted')} />
+    <Link className="add-company" to="/studio">{t('access.studio')} <ArrowRight size={16} aria-hidden="true" /></Link>
+  </section>;
+}
+
+export function GrantLabel({ grant }: { grant: Grant }) {
+  const { t } = useI18n();
+  return <div className="grant-label"><Badge variant={grant.role === 'owner' ? 'default' : 'secondary'}>{t(`access.roles.${grant.role}`)}</Badge>
+    {grant.scopes?.map(scope => {
+      const [resource, action] = scope.split(':') as ['company' | 'invoices' | 'customers' | 'products', 'read' | 'write' | 'issue' | 'send'];
+      return <span key={scope} title={scope}>{action === 'issue' || action === 'send' ? t(`access.permissions.${action}`)
+        : `${t(`access.resources.${resource}`)} · ${t(resource === 'invoices' && action === 'write' ? 'access.permissions.draft' : `access.permissions.${action}`)}`}</span>;
+    })}
+  </div>;
+}
+
+export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
+  const i18n = useI18n();
+  return <div role="alert" className="form-failure"><p>{errorMessage(error, i18n)}</p>
+    {retry && <Button variant="outline" type="button" size="sm" onClick={retry}>{i18n.t('common.retry')}</Button>}
+  </div>;
+}
+
+export function Loading() {
+  const { t } = useI18n();
+  return <p role="status" className="signed-in-status"><LoaderCircle className="spin" aria-hidden="true" /> {t('common.loadingWorkspaceEllipsis')}</p>;
+}
