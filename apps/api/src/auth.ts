@@ -23,7 +23,7 @@ function poolVerifier(userPoolId: string, clientId: string): VerifySession {
   const verifier = CognitoJwtVerifier.create({ userPoolId, clientId, tokenUse: 'access', scope: 'openid' });
   return async token => ({ subject: (await verifier.verify(token)).sub });
 }
-const demoSession: VerifySession = async token => { if (token !== 'demo') throw new Error('Demo mode accepts only the token "demo"'); return { subject: 'demo' }; };
+const demoSession: VerifySession = async token => { if (token !== 'demo') throw new Error('Demo mode accepts only the token "demo"'); return { subject: 'demo', verifiedEmail: 'demo@example.invalid' }; };
 
 /**
  * The session verifier of `/v1` and `/api`: one pool per stage, the one the web app signs in with (PR-19). With

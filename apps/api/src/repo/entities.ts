@@ -4,6 +4,7 @@
  * the reserved attributes, which no schema may use.
  */
 import { z } from 'zod';
+import { EMPLOYEE_SCOPES } from '@openfatture/domain/access';
 import { companyFiscalProfileSchema } from '@openfatture/domain/profile';
 import type { Item } from '@openfatture/storage';
 import { keys } from './keys.js';
@@ -58,11 +59,17 @@ export type AccountRole = typeof ACCOUNT_ROLES[number];
 export const COMPANY_ROLES = ['owner', 'admin', 'member', 'approver', 'accountant', 'viewer'] as const;
 export type CompanyRole = typeof COMPANY_ROLES[number];
 /** A Cognito `sub` (UUID) or an operator-assigned subject, as keys.ts accepts it. */
-const subject = z.string().regex(/^[0-9A-Za-z_-]{1,128}$/);
+export const subject = z.string().regex(/^[0-9A-Za-z_-]{1,128}$/);
 
 /** `ACC#<acct>` / `MEMBER#<sub>` and `CMP#<cmp>` / `MEMBER#<sub>`: a member and their role, the item authorization reads. */
 export const accountMemberSchema = z.strictObject({ object: z.literal('account_member'), subject, role: z.enum(ACCOUNT_ROLES), created: timestamp });
-export const companyMemberSchema = z.strictObject({ object: z.literal('company_member'), subject, role: z.enum(COMPANY_ROLES), created: timestamp });
+export const employeeScopes = z.array(z.enum(EMPLOYEE_SCOPES)).min(1).max(EMPLOYEE_SCOPES.length)
+  .refine(items => new Set(items).size === items.length, 'Duplicate grants');
+export const companyMemberSchema = z.strictObject({
+  object: z.literal('company_member'), subject, role: z.enum(COMPANY_ROLES), created: timestamp,
+  email: z.email().max(254).optional(), scopes: employeeScopes.optional(), version: version.optional(),
+}).refine(record => !record.scopes || record.role === 'member');
+export type CompanyMember = z.output<typeof companyMemberSchema>;
 /** `USER#<sub>` / `MEMBERSHIP#…`: the user's side of a membership, written in the same transaction (AP16), for `GET /v1/me`. */
 export const membershipSchema = z.strictObject({
   object: z.literal('membership'), account: z.string().regex(ACCOUNT_ID), company: z.string().regex(COMPANY_ID).optional(),
@@ -107,7 +114,7 @@ export function partitionSeed(scope: TenantScope, input: { series: string; year:
  */
 export const apiKeyLookupSchema = z.strictObject({
   object: z.literal('api_key_lookup'), key: z.string().regex(OBJECT_ID), account: z.string().regex(ACCOUNT_ID), company: z.string().regex(COMPANY_ID).optional(),
-  mode: z.enum(['test', 'live']), scopes: z.array(z.string().regex(/^[a-z_]+:(read|write|send)$/)).max(50).nullable(), agent: z.boolean(),
+  mode: z.enum(['test', 'live']), scopes: z.array(z.string().regex(/^[a-z_]+:(read|write|issue|send)$/)).max(50).nullable(), agent: z.boolean(),
   expires_at: timestamp.optional(), revoked_at: timestamp.optional(), created: timestamp,
 });
 export type ApiKeyLookup = z.output<typeof apiKeyLookupSchema>;

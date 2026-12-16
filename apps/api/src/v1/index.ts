@@ -19,6 +19,8 @@ import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { invoiceRoutes } from './invoices.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
+import { teamRoutes } from './team.js';
+import type { InvitationMailer } from './invitation-mail.js';
 import { sessionRoutes, type SessionOptions } from './session.js';
 import { consentRoutes, type ConsentOptions } from './consents.js';
 
@@ -29,6 +31,7 @@ declare module 'fastify' {
 
 export interface V1Options {
   verifySession: VerifySession;
+  sendInvitation?: InvitationMailer;
   resolveApiKey?: ResolveApiKey;
   /** The fatturapa worker behind `/v1/fatturapa/*`; without one those routes answer `500 internal_error` (a misconfiguration). */
   fatturapaWorker?: FatturapaWorker;
@@ -356,6 +359,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
 
   fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
   consentRoutes(app, options.consents);
+  teamRoutes(app, options);
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });

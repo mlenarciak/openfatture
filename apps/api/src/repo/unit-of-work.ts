@@ -51,6 +51,7 @@ export function monotonicUlid(now: number): string {
 import { creationZone, OPERATOR_SK } from './creation-keys.js';
 import { InvalidKeyError, keys, LIST_TYPES, undispatched, WORK_SHARDS, writeZone as keyZone, type WriteZone as KeyZone } from './keys.js';
 import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
+import { teamMutation, type TeamCommand } from './team.js';
 import { ttlFor } from './ttl.js';
 
 /**
@@ -468,6 +469,20 @@ export class UnitOfWork {
   check(key: Key, condition: Condition, label?: string) { return this.#add([{ check: key, when: condition }], label); }
   /** Guards, index moves and other prepared operations (guards.ts), added all or none. */
   include(ops: WriteOp | readonly WriteOp[], label?: string) { return this.#add([ops].flat(), label); }
+
+  /** A closed command vocabulary for operations that also own a mailbox or other global index.
+   * Keep arbitrary writes on the normal zone-checked path. The command supplies its own event and audit.
+   */
+  commitTeam(command: TeamCommand) {
+    if (this.#state !== 'open') throw this.#closed();
+    if (this.#ops.length || this.#administer !== 'company' || (this.#scope.mode === 'test') !== this.#sandbox) {
+      throw new InvalidKeyError('Team changes take their own company unit in the home mode');
+    }
+    const { entries, event, audit } = teamMutation(this.#scope, this.#actor, structuredClone(command), this.#clock());
+    for (const entry of entries) checkOp(entry.op);
+    this.#ops.push(...entries);
+    return this.commit({ event, audit });
+  }
 
   /**
    * Commits the business operations with their events, the audit record and the optional idempotency record. On a

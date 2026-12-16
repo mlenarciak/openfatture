@@ -53,11 +53,31 @@ Leggi `memberships.companies` in `/v1/me` anche se la lista degli account è vuo
 | Ruolo nell’attività | Operazioni in modalità test |
 | --- | --- |
 | `viewer`, `accountant` | Lettura, anteprima e validazione |
-| `member` | Anche clienti, listino, profilo di test, bozze e finalizzazione. Elimina solo le proprie bozze. Invia se non serve approvazione. |
-| `approver` | Gestisce clienti, listino e fatture. Con doppio controllo non può inviare le proprie. Non modifica il profilo di test con il solo ruolo di approvatore. |
+| `member` | Controlla `scopes`. Di norma un nuovo collaboratore prepara bozze e consulta attività, clienti e listino. Può eliminare solo le proprie bozze. I ruoli precedenti senza `scopes` conservano i permessi operativi e la modifica del profilo di test. |
+| `approver` | Gestisce clienti, listino e fatture, incluso l’invio. Non modifica il profilo di test. Nel progetto pilota non c’è un flusso di approvazione separato. |
 | `admin`, `owner` | Anche impostazioni dell’attività e invio, entro i vincoli di stato e modalità |
 
 Un ruolo sull’account conferisce anche i poteri di amministrazione sulle sue attività per queste operazioni. Il server decide i permessi a ogni richiesta. Una sandbox ha solo la modalità test. L’invio in produzione è disabilitato.
+
+## Dare accesso a una sola attività
+
+Il titolare o un amministratore può [invitare un collaboratore](/docs/it/api/operations/invite-member/). Per esempio, per una persona che aggiorna i clienti e prepara le bozze usa questi permessi.
+
+```json
+{
+  "email": "giulia@example.invalid",
+  "role": "member",
+  "scopes": ["company:read", "customers:write", "products:read", "invoices:write"],
+  "send_email": true,
+  "locale": "it"
+}
+```
+
+Per numerare, riaprire, annullare o scaricare per la prima volta l’XML live serve anche `invoices:issue`. L’invio richiede `invoices:send`. Un’integrazione con il solo permesso di invio può trasmettere una fattura già finalizzata usando il suo ID senza leggerne il contenuto.
+
+Il destinatario ha sette giorni per accedere, consultare [i propri inviti](/docs/it/api/operations/list-my-invitations/) e [accettare](/docs/it/api/operations/accept-invitation/) con l’indirizzo verificato a cui è stato inviato l’invito. Per registrarsi durante il progetto pilota serve un codice separato. Il limite di 20 inviti al giorno si azzera a mezzanotte UTC. Se l’email non parte, l’invito è già nell’app.
+
+Prima di modificare un ruolo controlla [i membri](/docs/it/api/operations/list-members/) e l’elenco `account_access` dei permessi ereditati. Solo il titolare può assegnare o modificare i ruoli di amministratore e titolare. Per aggiungere un altro titolare, invitalo con un ruolo inferiore e [promuovilo](/docs/it/api/operations/update-member/) dopo l’accettazione. Una rimozione vale solo per quell’attività.
 
 ## Continua una lista
 

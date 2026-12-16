@@ -298,7 +298,9 @@ describe('finalize (ARCH-05, FISC-01)', () => {
     for (const sub of ['viewer-1', 'accountant-1']) problem(await h.send({ method: 'POST', url: `/v1/invoices/${id}/finalize`, headers: h.as(sub, { 'openfatture-company': h.company.id, 'openfatture-mode': 'test' }) }), 'permission_denied');
     const reader = h.key({ account: h.company.account, company: h.company.id }, 'test', ['invoices:read']);
     problem(await h.send({ method: 'POST', url: `/v1/invoices/${id}/finalize`, headers: h.as(reader) }), 'permission_denied');
-    const writer = h.key({ account: h.company.account, company: h.company.id }, 'test', ['invoices:write']);
+    const drafts = h.key({ account: h.company.account, company: h.company.id }, 'test', ['invoices:write']);
+    problem(await h.send({ method: 'POST', url: `/v1/invoices/${id}/finalize`, headers: h.as(drafts) }), 'permission_denied');
+    const writer = h.key({ account: h.company.account, company: h.company.id }, 'test', ['invoices:issue']);
     // Another company's owner, and this company's other mode, find no such invoice.
     const created = await h.send({ method: 'POST', url: '/v1/companies', headers: h.as('stranger'), payload: pathF() });
     expect(created.statusCode, created.body).toBe(201);
@@ -445,8 +447,8 @@ describe('reopen and void (FISC-09)', () => {
     for (const credential of ['viewer-1', 'accountant-1', reader]) problem(await xml(credential), 'permission_denied');
     expect((await h.send({ method: 'HEAD', url: `/v1/invoices/${id}/xml`, headers: h.headers('live') })).statusCode).toBe(404);
     expect((await h.send({ url: `/v1/invoices/${id}`, headers: h.headers('live') })).json()).toMatchObject({ version: 2, artifacts: { canonical: { downloaded_at: null } } });
-    // A writer's key hands it out; from then on every reader downloads it.
-    expect((await xml(h.key({ account: h.company.account, company: h.company.id }, 'live', ['invoices:write']))).statusCode).toBe(200);
+    // An issuer's key hands it out; from then on every reader downloads it.
+    expect((await xml(h.key({ account: h.company.account, company: h.company.id }, 'live', ['invoices:issue']))).statusCode).toBe(200);
     for (const credential of ['viewer-1', 'accountant-1', reader]) expect((await xml(credential)).statusCode).toBe(200);
     // A test credential never sees the live invoice.
     problem(await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers('test') }), 'resource_not_found');

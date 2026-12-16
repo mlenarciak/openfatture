@@ -101,6 +101,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'No active session', it: 'Nessuna sessione attiva' },
     detail: { en: 'This browser has no session, or it expired or was ended. Sign in again.', it: 'Questo browser non ha una sessione, oppure è scaduta o è stata chiusa. Accedi di nuovo.' },
   },
+  verified_email_required: {
+    status: 403, retryable: false,
+    title: { en: 'Verified email required', it: 'Email verificata necessaria' },
+    detail: { en: 'Verify the email address of this account to review its invitations.', it: 'Verifica l’indirizzo email di questo account per consultare i suoi inviti.' },
+  },
   permission_denied: {
     status: 403, retryable: false,
     title: { en: 'Permission denied', it: 'Permesso negato' },
@@ -150,6 +155,16 @@ export const PROBLEM_CATALOG = {
     status: 404, retryable: false,
     title: { en: 'Resource not found', it: 'Risorsa non trovata' },
     detail: { en: 'The requested resource does not exist, or this credential cannot see it.', it: 'La risorsa richiesta non esiste oppure questa credenziale non può vederla.' },
+  },
+  invitation_pending: {
+    status: 409, retryable: false,
+    title: { en: 'Invitation already pending', it: 'Invito già in sospeso' },
+    detail: { en: 'This company already invited that address. Revoke the pending invitation before sending a new one.', it: 'L’azienda ha già invitato questo indirizzo. Revoca l’invito in sospeso prima di inviarne uno nuovo.' },
+  },
+  access_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Access changed', it: 'Accesso modificato' },
+    detail: { en: 'The invitation, membership or authorizing grant changed, or the person already has access. Refresh before continuing.', it: 'L’invito, il ruolo o i permessi sono cambiati, oppure la persona ha già accesso. Aggiorna la pagina prima di continuare.' },
   },
   legal_version_outdated: {
     status: 409, retryable: false,

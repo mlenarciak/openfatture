@@ -491,7 +491,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT,
     schema: {
       operationId: 'previewInvoice', summary: 'Preview an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Anteprima di una fattura' } },
-      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
+      description: 'Derives an invoice with the company\'s profile of the mode, as a draft would be stored, and stores nothing. With `target_total`, solves the unit price of a single-line invoice for that ImportoTotaleDocumento (`422`, `target_total_unreachable`, with the nearest totals in the detail). The general request rate limit still applies. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: previewRequestSchema,
       response: { 200: json('The derived invoice.', invoicePreviewSchema), ...problemResponses },
     },
@@ -529,7 +529,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     ...rawBody, bodyLimit: INVOICE_BODY_LIMIT, config: { rateLimit: { ...FATTURAPA_RATE_LIMIT, keyGenerator: (request: FastifyRequest) => credentialKey(request) } },
     schema: {
       operationId: 'validateInvoice', summary: 'Validate an invoice', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Valida una fattura' } },
-      description: 'Derives an invoice with the company\'s profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read` or `invoices:write`.',
+      description: 'Derives an invoice with the company\'s profile of the mode, renders it as FatturaPA with a placeholder number and runs the checks SdI runs that need no registry, as `finalize` does. An invalid invoice is a `200` with `valid: false` and every error. In test mode the answer carries the test file. Stores nothing; at most 30 requests a minute per credential. Any role that reads invoices, or keys with `invoices:read`, `invoices:write` or `invoices:issue`.',
       security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true, headers, body: invoiceRequestSchema,
       response: { 200: json('The validation result.', invoiceValidationSchema), ...problemResponses },
     },

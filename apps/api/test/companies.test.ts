@@ -486,7 +486,9 @@ describe('edges of creation, sandboxes and memberships', () => {
     await unit.commit({ event: { type: 'company.updated', object: { object: 'company', id: bob.id } }, audit: { action: 'account.member.add', target: 'nina' } });
     const made = await create('nina', pathF({ account: bob.account, display_name: 'Per Bob' }));
     const me = (await call({ url: '/v1/me', headers: as('nina') })).json();
-    expect(me.memberships.companies).toEqual([expect.objectContaining({ id: made.id, role: 'admin' })]);
+    expect(me.memberships.companies).toEqual([
+      expect.objectContaining({ id: made.id, role: 'admin' }), expect.objectContaining({ id: bob.id, role: 'admin' }),
+    ]);
   });
 
   it('reads /v1 memberships only, beside the legacy /api items under USER#', async () => {

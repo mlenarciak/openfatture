@@ -53,11 +53,31 @@ Read `memberships.companies` from `/v1/me` even if the account list is empty. So
 | Company role | Actions in test mode |
 | --- | --- |
 | `viewer`, `accountant` | Read, preview and validate |
-| `member` | Also manage customers, products, test profile and drafts, and finalize invoices. Delete own drafts only. Send if approval is unnecessary. |
-| `approver` | Manage customers, products and invoices. Under dual control, cannot send own invoices. This role alone cannot edit the test profile. |
+| `member` | Check `scopes`. New employees can draft and read the company and catalogues by default. They can delete only their own drafts. Older memberships with no scopes retain full operational access and test-profile editing. |
+| `approver` | Manage customers, products and invoices, including submission. This role cannot edit the test profile. The pilot has no separate approval queue. |
 | `admin`, `owner` | Also manage company settings and send subject to state and mode rules |
 
 An account role also grants administrative access to the account’s companies for these operations. The server checks permissions on every request. Sandboxes have test mode only. Production sending is disabled.
+
+## Give someone access to one company
+
+[Invite a teammate](/docs/en/api/operations/invite-member/) as a company owner or admin. For example, an assistant who maintains the address book and prepares drafts could receive this grant.
+
+```json
+{
+  "email": "giulia@example.invalid",
+  "role": "member",
+  "scopes": ["company:read", "customers:write", "products:read", "invoices:write"],
+  "send_email": true,
+  "locale": "it"
+}
+```
+
+The employee can edit drafts. Grant `invoices:issue` separately for numbering, reopening, voiding and releasing the first live XML. Submission needs `invoices:send`. A send-only integration can submit an existing finalized invoice by ID without reading the full invoice.
+
+The person has seven days to sign in, check [their inbox](/docs/en/api/operations/list-my-invitations/) and [accept](/docs/en/api/operations/accept-invitation/) with the invited, verified email. They still need a separate pilot code to register a new login. The 20-invitation daily limit resets at midnight UTC. If notification delivery is unavailable, the invitation is already in the app.
+
+Review [members](/docs/en/api/operations/list-members/) and the separate `account_access` list before making a change. Only owners can grant or edit admin and owner roles. To add a co-owner, invite them in a lower role and [promote the existing member](/docs/en/api/operations/update-member/) after acceptance. A removal applies to that company only.
 
 ## Follow a list
 

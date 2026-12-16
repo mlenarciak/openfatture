@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { IT_RULE_PACKS } from '@openfatture/domain';
 import sandboxCatalogue from '@openfatture/providers/catalogue/sandbox.json' with { type: 'json' };
-import { ACCOUNT_ROLES, COMPANY_ROLES } from '../repo/entities.js';
+import { ACCOUNT_ROLES, COMPANY_ROLES, employeeScopes } from '../repo/entities.js';
 import { ACCOUNT_ID, COMPANY_ID } from '../repo/ids.js';
 import { PROBLEM_CONTENT_TYPE, problemSchema } from './errors/problem.js';
 
@@ -136,8 +136,8 @@ export const meSchema = z.object({
     })).describe('The accounts where the user holds an account role.'),
     companies: z.array(z.object({
       id: z.string().regex(COMPANY_ID).describe('Send it as `OpenFatture-Company`.'), account: z.string().regex(ACCOUNT_ID), display_name: z.string(), sandbox_only: z.boolean(),
-      live_status: z.enum(['inactive', 'pending_provider', 'active', 'suspended']), role: z.enum(COMPANY_ROLES),
-    })).describe('The companies the user is a member of. The companies of their accounts are listed by `GET /v1/companies`.'),
+      live_status: z.enum(['inactive', 'pending_provider', 'active', 'suspended']), role: z.enum(COMPANY_ROLES), scopes: employeeScopes.optional(),
+    })).describe('Direct memberships and inherited account access, with the effective role in each company. Member scopes narrow that role.'),
   }).nullable().describe('For a session, the user\'s memberships; null for API keys.'),
 }).meta({
   id: 'Me',
