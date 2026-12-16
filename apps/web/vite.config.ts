@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { cn as mergeTables } from 'cn/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath, URL } from 'node:url';
 
@@ -44,7 +45,14 @@ function legalTexts(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), legalTexts()],
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  plugins: [
+    react(), tailwindcss(), legalTexts(),
+    // Compile the Tailwind merge rules for this workspace. The same table is used for dev and production.
+    mergeTables({ content: ['src/**/*.{ts,tsx}', 'index.html'], css: false, out: 'node_modules/.cache/openfatture/cn-tables.mjs' }),
+  ],
+  resolve: { alias: [
+    { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+    { find: /^cn$/, replacement: fileURLToPath(new URL('./cn.mjs', import.meta.url)) },
+  ] },
   server: { port: webPort, strictPort: true, proxy: { '/api': api, '/v1': api, '/health': api, '^/docs(/|$)': docs } },
 });

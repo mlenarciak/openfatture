@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowUpRight, Check, CheckCircle2, Copy, FileKey2, Globe, LockKeyhole, ShieldCheck } from 'lucide-react';
 import type { SdiOperatorReadiness } from '@openfatture/domain';
-import { toast } from 'sonner';
+import { useWorkspace } from '@/app/workspace';
 import { useI18n, type I18n } from '@/i18n';
 import { Trans } from '@/i18n/trans';
 import { Badge } from '@/components/ui/badge';
@@ -34,13 +34,14 @@ function safeEndpoint(baseUrl: string | undefined, path: string) {
 
 function Endpoint({ label, path, baseUrl, deployed }: { label: string; path: string; baseUrl?: string; deployed: boolean }) {
   const { t } = useI18n();
+  const workspace = useWorkspace();
   const [copied, setCopied] = useState(false);
   const url = deployed ? safeEndpoint(baseUrl, path) : undefined;
   useEffect(() => { if (!copied) return; const timeout = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(timeout); }, [copied]);
   async function copy() {
     if (!url) return;
-    try { await navigator.clipboard.writeText(url); setCopied(true); toast.success(t('sdi.endpoint.copiedToast', { label })); }
-    catch { toast.error(t('sdi.endpoint.copyUnavailable')); }
+    try { await navigator.clipboard.writeText(url); setCopied(true); workspace.notify(t('sdi.endpoint.copiedToast', { label })); }
+    catch { workspace.notify(t('sdi.endpoint.copyUnavailable'), true); }
   }
   return <div className="sdi-endpoint"><div><strong>{label}</strong><code>{url ?? path}</code>{!url && <span>{deployed ? t('sdi.endpoint.urlMissing') : t('sdi.endpoint.planned')}</span>}</div>{url && <Button variant="outline" size="sm" onClick={() => void copy()} aria-label={t('sdi.endpoint.copyLabel', { label })}>{copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}{copied ? t('sdi.endpoint.copied') : t('sdi.endpoint.copy')}</Button>}</div>;
 }

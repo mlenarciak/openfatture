@@ -8,7 +8,7 @@
  *    workspace until PR-57 retires it.
  *
  * 3. the invoice workspace (PR-40, behind `invoices.editor`): `/fatture` and `/clienti`, a chunk of its own. Every
- *    workspace screen, the home included, carries the test-mode banner and the workspace navigation.
+ *    business data screen carries the test-mode banner. Credentials have their own mode and warning.
  */
 import './browser-validation';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -43,7 +43,8 @@ const InvoiceRoutes = lazy(() => import('@/features/invoices/routes').then(modul
 const Studio = lazy(() => import('@/features/access/studio').then(module => ({ default: module.Studio })));
 const Team = lazy(() => import('@/features/access/team').then(module => ({ default: module.Team })));
 const Dispatch = lazy(() => import('@/features/access/dispatch').then(module => ({ default: module.Dispatch })));
-const WORKSPACE_PATH = /^\/(?:fatture|clienti|catalogo|profilo|studio|team)(?:\/|$)/;
+const Developers = lazy(() => import('@/features/developers/console').then(module => ({ default: module.Developers })));
+const WORKSPACE_PATH = /^\/(?:fatture|clienti|catalogo|profilo|studio|team|sviluppatori)(?:\/|$)/;
 
 function sections(company: Membership) {
   const rights = rightsFor(company);
@@ -54,6 +55,7 @@ function sections(company: Membership) {
     { to: '/catalogo', key: 'products', visible: rights.products },
     { to: '/profilo', key: 'profile', visible: rights.profile },
     { to: '/team', key: 'team', visible: rights.manages },
+    { to: '/sviluppatori', key: 'developers', visible: rights.manages },
     { to: '/studio', key: 'studio', visible: flag('multiTenant') },
   ] as const;
 }
@@ -70,7 +72,9 @@ function Frame({ children, company, wide = false }: { children: ReactNode; compa
     <header className="public-header"><Brand workspace={!!company} /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => { if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void signOut(); }}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
     {isLocalPilot() && <p className="pilot-strip">{t('workspace.local')}</p>}
     {company && <>
-      <section className="test-banner" aria-label={t('workspace.test.title')}><FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong> <span>{t(company.sandbox_only && pathname !== '/studio' ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span></section>
+      {pathname === '/sviluppatori' ? <section className="test-banner" aria-label={t('developers.keys')}>
+        <strong>{t('developers.keys')}</strong> <span>{t('developers.warning')}</span>
+      </section> : <section className="test-banner" aria-label={t('workspace.test.title')}><FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong> <span>{t(company.sandbox_only && pathname !== '/studio' ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span></section>}
       {flag('invoices.editor') && <nav className="workspace-nav" aria-label={t('workspace.nav')}>{wide && pathname !== '/' && <strong className="current-company">{company.display_name}</strong>}{sections(company).filter(link => link.visible).map(link => {
         const current = link.to === '/' ? pathname === '/' : pathname.startsWith(link.to);
         return <Link key={link.key} to={link.to} state={{ workspaceCompany: company.id }} aria-current={current ? 'page' : undefined}>{t(`workspace.${link.key}`)}</Link>;
@@ -157,7 +161,8 @@ function Workspace({ me, path }: { me: Me; path: string }) {
       <Suspense fallback={<Loading />}>
         {!allowed ? <Denied /> : path === '/studio' ? <Studio me={me} />
           : path === '/team' ? <Team me={me} company={company} />
-            : <InvoiceRoutes company={company.id} path={path} />}
+            : path === '/sviluppatori' ? <Developers me={me} company={company} />
+              : <InvoiceRoutes company={company.id} path={path} />}
       </Suspense>
     </Rights.Provider>
   </Frame>;

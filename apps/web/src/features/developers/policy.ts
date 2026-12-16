@@ -1,0 +1,60 @@
+import { needsCeiling, type ManagementScope, type OperationScope } from '@openfatture/domain/access';
+import type { components } from '@/api/v1-schema';
+
+export type Key = components['schemas']['ApiKey'];
+export type Issued = components['schemas']['ApiKeyIssued'];
+export type Policy = components['schemas']['ApiKeyCreateRequest'];
+export type Owner = 'company' | 'account';
+export type Target = { owner: Owner; company: string; id: string; name: string; sandbox: boolean; management: boolean };
+export type Change = { action: 'create' } | { action: 'rotate' | 'revoke'; item: Key };
+export type Mode = NonNullable<Key['mode']>;
+export type Expiry = '30' | '90' | '365' | 'custom' | 'never';
+export type Settings = {
+  name: string; kind: Key['kind']; mode: Mode; expiry: Expiry; custom: string; agent: boolean;
+  permissions: OperationScope[]; companies: ('companies:read' | 'companies:write')[];
+  actions: ManagementScope[]; ceiling: OperationScope[]; modes: Mode[];
+};
+
+export const defaults: Settings = {
+  name: '', kind: 'operational', mode: 'test', expiry: '90', custom: '', agent: false,
+  permissions: ['invoices:read'], companies: [], actions: [], ceiling: [], modes: ['test'],
+};
+
+export const delegatesKeys = (actions: readonly ManagementScope[]) => actions.includes('keys:create') || actions.includes('keys:rotate');
+export const toggle = <T>(list: T[], value: T): T[] => list.includes(value) ? list.filter(item => item !== value) : [...list, value];
+
+const allowedForAgent = (scope: string) => !['company:write', 'companies:write', 'invoices:issue', 'invoices:send'].includes(scope);
+export function restrictAgent(settings: Settings): Settings {
+  return {
+    ...settings, agent: true,
+    permissions: settings.permissions.filter(allowedForAgent),
+    companies: settings.companies.filter(allowedForAgent),
+  };
+}
+
+/** Freeze the exact bytes for review and any subsequent retries, including a relative expiry. The server
+ * rechecks all constraints. Only send fields that are visible for this kind of credential and target. */
+export function prepare(settings: Settings, target: Target, now: number): Policy | 'nameError' | 'dateError' | 'scopeError' | 'modeError' | 'ceilingError' {
+  const { expiry, custom, kind, mode, permissions, actions, ceiling, modes, agent } = settings;
+  const name = settings.name.trim();
+  if (!name || name.length > 80 || /[\p{Cc}\p{Cf}]|of_(test|live|manage)_[A-Za-z0-9]{16}/iu.test(name)) return 'nameError';
+  const date = expiry === 'custom' ? new Date(custom).getTime() : expiry === 'never' ? null : now + Number(expiry) * 86_400_000;
+  if (date !== null && (!Number.isFinite(date) || date <= now || date >= Date.UTC(10000, 0))) return 'dateError';
+  const common = { name, kind, expires_at: date === null ? null : new Date(date).toISOString() };
+  if (kind === 'management') {
+    if (!target.management || target.owner !== 'company' || !actions.length) return 'scopeError';
+    const delegate = needsCeiling(actions);
+    const children = delegatesKeys(actions);
+    if (delegate && !ceiling.length) return 'ceilingError';
+    if (children && (!modes.length || (target.sandbox && modes.includes('live')))) return 'modeError';
+    return { ...common, scopes: actions, ...(delegate && { grantable_scopes: ceiling }), ...(children && { grantable_modes: modes }) };
+  }
+  if (target.sandbox && mode === 'live') return 'modeError';
+  const scopes = [...permissions, ...(target.owner === 'account' ? settings.companies : [])];
+  if (!scopes.length || (agent && !scopes.every(allowedForAgent))) return 'scopeError';
+  return { ...common, scopes, mode, agent };
+}
+
+export const hasLive = (policy: Policy | Key) => policy.mode === 'live' || policy.grantable_modes?.includes('live') === true;
+export const needsConfirmation = (target: Target, policy: Policy) =>
+  policy.kind === 'management' || policy.expires_at === null || hasLive(policy) || target.owner === 'account';

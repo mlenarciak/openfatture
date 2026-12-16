@@ -8,6 +8,8 @@ import ScenarioStep from '../../../../components/ScenarioStep.astro';
 
 Crea una fattura di prova RF19 e controlla il suo XML dal browser. Usi l’API locale e un simulatore del Sistema di Interscambio (SdI). Non servono account esterni né credenziali AWS.
 
+Hai già effettuato l’accesso al servizio ospitato? Per collegare il server a un’attività di prova, [genera una chiave e verifica i permessi](/docs/it/api/keys/). Il percorso qui sotto si esegue in locale con un’identità separata.
+
 :::caution[Usa solo dati inventati]
 Chi usa la stessa API locale vede le stesse attività. Il server ascolta solo in locale, mantiene i dati in memoria e disattiva le ricerche esterne in VIES. Non esporlo in rete. Il riavvio del server API cancella i dati. Non trasmettere il file di esempio allo SdI e non inviarlo a un cliente.
 :::

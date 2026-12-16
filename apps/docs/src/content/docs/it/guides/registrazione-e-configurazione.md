@@ -25,6 +25,12 @@ Non comunicare a terzi password, codici d’invito, codici temporanei o link di 
 
 Hai ricevuto l’invito a un’attività? Puoi accettarlo prima di configurare la tua. Consulta [Persone e vista studio](/docs/it/guides/team-e-studio/).
 
+## Crea una sandbox per sviluppatori
+
+Scegli **Sto integrando OpenFatture (sviluppatore)**. Se richiesto, dai un nome all’account e seleziona uno o più profili di prova. Ogni profilo selezionato crea una sandbox diversa con dati fiscali inventati. Una sandbox resta in modalità test e non si può trasformare in un’attività reale.
+
+Scegli **Crea le sandbox**, poi **Apri Sviluppatori** accanto al profilo che vuoi usare. Genera una [chiave di test](/docs/it/api/keys/) e verifica l’ID dell’attività prima di importare dati. Per riaprire una sandbox usa **Studio**.
+
 ## Scegli chi fattura
 
 Scegli **Partita IVA forfettaria** se il profilo da configurare è quello di una persona fisica in regime RF19. Le voci contrassegnate come non disponibili non aprono la configurazione. Se il tuo regime è diverso o hai un dubbio, verifica i dati di apertura dell’attività con il commercialista prima di proseguire.

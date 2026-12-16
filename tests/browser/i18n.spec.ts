@@ -80,10 +80,14 @@ for (const locale of ['it', 'en'] as const) {
       await page.getByRole('dialog').getByRole('button', { name: copy.reset }).click();
       await expect(page.getByRole('button', { name: copy.closeNotification })).toBeVisible();
       await expect(page.getByRole('region', { name: new RegExp(`^${locale === 'it' ? 'Notifiche' : 'Notifications'}`) })).toBeAttached();
-      // axe reads colours, so it waits for the toast's fade-in to end.
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast]')].every(toast => getComputedStyle(toast).opacity === '1'));
+      const notice = page.getByRole('button', { name: copy.closeNotification });
+      await page.keyboard.press('Alt+t');
+      await expect(notice).toBeFocused();
+      await expect(page.locator('.notice[role="status"]')).toHaveCSS('opacity', '1');
       await inLanguage(page, locale, 'notification');
       await accessible(page, 'notification');
+      await page.keyboard.press('Escape');
+      await expect(notice).toHaveCount(0);
       // An unknown route inside the workspace.
       await page.goto('/no-such-page');
       await expect(page.getByRole('heading', { level: 1, name: copy.notFound })).toBeVisible();

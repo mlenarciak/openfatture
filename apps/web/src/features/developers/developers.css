@@ -1,0 +1,50 @@
+/* One column for credentials, the other for examples that never receive a secret. */
+.dev-layout { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(370px,1fr); align-items: start; gap: clamp(24px,4vw,60px); }
+.dev-layout > *,.dev-layout .dev-row > *,.dev-line > *,.dev-fields > *,.dev-start > *,.dev-code > * { min-width: 0; }
+.dev-registry,.dev-sidebar,.dev-start,.dev-key,.dev-metadata,.dev-grants,.dev-empty { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.dev-row,.dev-line,.dev-dates { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.dev-row { justify-content: space-between; }
+.dev-line { gap: 6px 9px; }
+.dev-page h3,.dev-dialog h3 { font-weight: 600; font-size: 15px; }
+.dev-page h3 { font-size: 16px; }
+.dev-dialog h2:focus,.dev-registry:focus { outline: none; }
+.dev-id,.dev-dates,.dev-key details,.dev-start p,.dev-grants dt { font-size: 13px; }
+.dev-id,.dev-dates dt,.dev-grants dt,.dev-start p,.dev-empty p,.dev-suffix { color: var(--muted-foreground); }
+.dev-id code,.dev-dates dd { color: var(--foreground); }
+.dev-list { list-style: none; }
+.dev-key { padding-block: 20px; border-top: 1px solid var(--border); }
+.dev-dates { gap: 10px 30px; align-items: flex-start; font-variant-numeric: tabular-nums; }
+.dev-dates dt,.dev-grants dt { margin-bottom: 4px; }
+.dev-key summary,.dev-docs a { color: var(--text-accent); font-weight: 550; cursor: pointer; }
+.dev-key summary { max-width: fit-content; }
+.dev-key summary:hover,.dev-docs a:hover { text-decoration: underline; }
+.dev-metadata,.dev-empty { padding: 16px 18px; margin-top: 10px; background: var(--muted); }
+.dev-grants code { background: var(--background); padding: 3px 6px; border: 1px solid var(--border); font-size: 12px; }
+.dev-empty { justify-items: center; padding: 44px 18px; gap: 8px; text-align: center; margin: 0; }
+.dev-empty svg,.dev-start h2 svg { color: var(--text-accent); }
+.dev-danger { color: var(--destructive); }
+.dev-start { background: var(--card); padding: 20px; border: 1px solid var(--border); }
+.dev-start select,.dev-start [data-slot=native-select-wrapper] { min-width: 0; width: 100%; }
+.dev-code { color: #ecebf2; background: #19171f; }
+.dev-code .dev-row { padding: 8px; border-bottom: 1px solid #474451; gap: 6px; }
+.dev-code button { color: #e2dce9; }
+.dev-code .dev-row button:is(:hover,[aria-pressed=true]) { background: #433c52; color: white; }
+.dev-code button:focus-visible { outline: 2px solid #c6adff; }
+.dev-code pre { padding: 16px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.dev-code .field-hint { color: inherit; }
+.dev-docs a { display: flex; justify-content: space-between; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--border); }
+.dev-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 12px; }
+.dev-dialog code { font-size: 12px; }
+.dev-dialog .choice-description { display: block; margin-top: 4px; }
+.dev-dialog .dev-reveal { display: block; user-select: all; padding: 16px; font-size: 15px; background: var(--muted); }
+@media (max-width:920px) {
+  .dev-layout { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width:480px) {
+  .dev-start { padding: 14px; }
+  .dev-code button { padding-inline: 8px; }
+  .dev-code .dev-line { gap: 4px; }
+  .dev-code pre { padding: 12px; }
+  .dev-fields { grid-template-columns: minmax(0,1fr); }
+}
+@media print { .dev-reveal { display: none !important; } }

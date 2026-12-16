@@ -1,6 +1,6 @@
 /**
  * Onboarding (plan §2.1.2, PR-30): the fork \"Chi emette le fatture?\", Path F in two screens and a summary, and Path D
- * (developer sandboxes, behind `onboarding.pathD` until PR-29's test keys). Paths O and S are \"in arrivo\" cards behind
+ * (developer sandboxes, with a handoff to Developers). Paths O and S are \"in arrivo\" cards behind
  * `onboarding.pathO/S` (PR-32). Every fiscal default is explained where it is set, in a \"Perché?\" drawer.
  */
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
@@ -12,7 +12,6 @@ import { selectCompany } from '@/api';
 import { unwrap, v1, V1ProblemError } from '@/api/v1-client';
 import { flag } from '@/flags';
 import { errorMessage, getI18n, useI18n, type MessageKey } from '@/i18n';
-import { Trans } from '@/i18n/trans';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -535,10 +534,15 @@ function Sandboxes({ created }: { created: Created[] }) {
   return <div>
     <StepTitle>{t('onboarding.d.done.title')}</StepTitle>
     <p className="onboarding-lead">{t('onboarding.d.done.lead')}</p>
-    {created.length > 0 && <ul className="sandbox-list">{created.map(item => <li key={item.id}><strong>{item.display_name}</strong> <span>{t(`onboarding.d.preset.${item.preset}.label`)}</span></li>)}</ul>}
     <section className="next-step" aria-labelledby="key-title">
-      <h2 id="key-title">{t('onboarding.d.done.key')}<Badge variant="outline" className="choice-badge">{t('onboarding.fork.soon')}</Badge></h2>
-      <p><Trans k="onboarding.d.done.keySoon" components={{ code: <code /> }} /></p>
+      <h2 id="key-title">{t('onboarding.d.done.key')}</h2>
+      <p>{t('onboarding.d.done.hint')}</p>
+      <ul className="sandbox-list">{created.map(item => <li key={item.id}>
+        <strong>{item.display_name}</strong> · {t(`onboarding.d.preset.${item.preset}.label`)}<br />
+        <Link to="/sviluppatori" state={{ workspaceCompany: item.id }}>
+          {t('onboarding.d.done.open')}<span className="sr-only"> · {item.display_name}</span>
+        </Link>
+      </li>)}</ul>
     </section>
     <p><Link to="/" onClick={() => { if (created[0]) selectCompany(created[0].id); }}>{t('onboarding.done.home')}</Link></p>
   </div>;

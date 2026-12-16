@@ -19,8 +19,8 @@ export const FLAG_DEFAULTS = {
   'onboarding.pathO': false,
   /** Onboarding Path S, companies, studi associati and entities (PR-32): an "in arrivo" card until then. */
   'onboarding.pathS': false,
-  /** Onboarding Path D, developer sandboxes (PR-30): its test key needs the API keys of PR-29, so it ships dark until then. */
-  'onboarding.pathD': false,
+  /** Developer onboarding creates synthetic sandboxes. Credentials are issued separately in Developers. */
+  'onboarding.pathD': true,
   /**
    * The invoice workspace (PR-40): `/fatture`, `/clienti` and the "Crea la prima fattura" action that ends onboarding.
    * On by default since it completes the M1 path. The App stack writes `config.json` with its own `features` only, so

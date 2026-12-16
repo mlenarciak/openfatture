@@ -5,7 +5,7 @@ export interface Workspace {
   company: Company;
   newInvoice: () => void;
   openDocument: (invoice: Invoice) => void;
-  notify: (message: string) => void;
+  notify: (message: string, error?: boolean) => void;
 }
 export const WorkspaceContext = createContext<Workspace | null>(null);
 /** The selected company and the shell's actions; only used under `AppShell`. */

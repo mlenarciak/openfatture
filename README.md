@@ -35,6 +35,12 @@ The API listens on `http://127.0.0.1:3001`. The app proxies `/docs` to the docs 
 
 The [product roadmap](docs/roadmap.md) ([sintesi in italiano](docs/roadmap.it.md)) and [architecture decisions](docs/adr/README.md) describe the long-term plan. For operating a channel see the [self-hosting guide](apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md).
 
+## Work across businesses
+
+Use **Studio** to switch between your own P.IVA and client companies. Each business keeps its own role, permissions, invoice counters and test data. From **Team**, an owner or admin can invite colleagues by verified email, choose permissions and review recent access changes. See [the collaboration guide](apps/docs/src/content/docs/en/guides/team-e-studio.md).
+
+Open **Developers** to create a test credential, copy its secret once and run the first request with curl or Node.js. Choose a separate key for each system. Only a company owner can delegate invitations or key administration. See [API keys and delegation](apps/docs/src/content/docs/en/api/keys.md) and [the operation reference](https://openfatture.com/docs/en/api/reference/).
+
 ## Choose one company or a shared application
 
 These flags apply to the legacy `/api` workspace. Access to `/v1` follows [account and company roles](apps/docs/src/content/docs/en/api/requests.md) independently. Multi-tenant mode defaults to `true`. The API checks the verified user's stored membership for every company selection. Merely sending a company header does not grant access.
