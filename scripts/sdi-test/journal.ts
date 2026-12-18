@@ -13,10 +13,11 @@ export const DEFAULT_JOURNAL = path.join(process.env.XDG_DATA_HOME || path.join(
 /** The SdI TEST daily limit of the channel (Sistema di Accreditamento, Test di interoperabilità). */
 export const DAILY_LIMIT = 2000;
 
-export interface AttemptEntry { readonly scenario: string; readonly file_name: string; readonly sha256: string; readonly bytes: number; readonly recipient_code?: string; readonly endpoint: string; readonly encoding: string }
+export interface AttemptEntry { readonly scenario: string; readonly file_name: string; readonly sha256: string; readonly bytes: number; readonly recipient_code?: string; readonly invoice_sdi?: string; readonly endpoint: string; readonly encoding: string }
 export interface ResultEntry {
   readonly outcome: 'accepted' | 'refused' | 'fault' | 'http_error' | 'not_sent' | 'unknown';
   readonly http_status?: number; readonly identificativo_sdi?: string; readonly data_ora_ricezione?: string; readonly errore?: string;
+  readonly esito?: 'ES00' | 'ES01' | 'ES02'; readonly scarto?: 'EN00' | 'EN01'; readonly scarto_sha256?: string;
   readonly fault?: string; readonly error?: string; readonly tls?: { protocol: string; cipher: string; peer: string; peer_sha256: string };
 }
 type Line = ({ type: 'attempt' } & AttemptEntry | { type: 'result' } & ResultEntry) & { v: 1; id: string; at: string };

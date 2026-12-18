@@ -1,10 +1,11 @@
 /**
  * The mutual-TLS transport to SdI TEST, and the guard that keeps it there.
  *
- * - The only endpoint is `TEST_ENDPOINT`: the host is the server certificate of the official KitDiTest
+ * - The invoice endpoint is `TEST_ENDPOINT`: the host is the server certificate of the official KitDiTest
  *   (`testservizi.fatturapa.it.cer`, "certificato SERVER esposto dai servizi di test del Sistema di Interscambio"),
  *   the path `/ricevi_file` is the official SdIRiceviFile_v1.0.wsdl address (`http://servizi.fatturapa.it/ricevi_file`,
- *   the production host). Any other URL is refused before a socket opens; `servizi.fatturapa.it` with an explicit message.
+ *   the production host). PA TEST outcomes have a separate fixed path from SdIRiceviNotifica_v1.0.wsdl.
+ *   Neither caller can redirect the other or reach the production host.
  * - The server is verified against one CA only, the kit's `caentrate.cer` (pinned by fingerprint: it issues the TEST
  *   server certificate), with the hostname check, on TLS 1.2 as the channel rules prescribe (Specifiche tecniche SdI
  *   1.8.4 §3.1.2). With 1.2 a refused client certificate fails inside the handshake, so it is never an `unknown` send.
@@ -22,9 +23,10 @@ import { url as inspectorUrl } from 'node:inspector';
 import { Socket } from 'node:net';
 import { createSecureContext, TLSSocket, type ConnectionOptions, type SecureContext } from 'node:tls';
 import type { ResultEntry } from './journal.js';
-import { ERRORI, MAX_RESPONSE_BYTES, parseRiceviFileResponse, printable, type RiceviFileRequest } from './soap.js';
+import { ERRORI, ESITO_ACTION, MAX_RESPONSE_BYTES, RICEVI_FILE_ACTION, parseRiceviFileResponse, printable, type RiceviFileRequest } from './soap.js';
 
 export const TEST_ENDPOINT = 'https://testservizi.fatturapa.it/ricevi_file';
+export const TEST_ESITO_ENDPOINT = 'https://testservizi.fatturapa.it/ricevi_notifica';
 const ALLOWED = Object.freeze([TEST_ENDPOINT]);
 /** Production SdI hosts (the official WSDL address and its www alias). */
 const PRODUCTION = /^(?:www\.)?servizi\.fatturapa\.it\.?$/i;
@@ -144,6 +146,18 @@ function checkDial(options: PostOptions): void {
 /** One POST of `call` to the validated TEST endpoint over mutual TLS. */
 export function postSoap(endpoint: URL, tls: ClientTls, call: RiceviFileRequest, options: PostOptions = {}): Promise<HttpAnswer> {
   const url = testEndpoint(endpoint.href);
+  if (call.headers.SOAPAction !== `"${RICEVI_FILE_ACTION}"`) throw new Error('Expected RiceviFile SOAPAction');
+  return post(url, tls, call, options);
+}
+
+/** No URL argument. This is the only second path the TEST operator can reach. */
+export function postNotificaEsito(tls: ClientTls, call: RiceviFileRequest, options: PostOptions = {}): Promise<HttpAnswer> {
+  assertTlsEnvironment();
+  if (call.headers.SOAPAction !== `"${ESITO_ACTION}"`) throw new Error('Expected NotificaEsito SOAPAction');
+  return post(new URL(TEST_ESITO_ENDPOINT), tls, call, options);
+}
+
+function post(url: URL, tls: ClientTls, call: RiceviFileRequest, options: PostOptions): Promise<HttpAnswer> {
   checkDial(options);
   const timeout = options.timeoutMs ?? 120_000;
   return new Promise((resolve, reject) => {

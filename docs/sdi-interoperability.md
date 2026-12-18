@@ -6,7 +6,7 @@ The repository records a replacement test peer in the December kit. Use the [gat
 
 ## Running the SdICoop interoperability tests
 
-The channel's **Avanzamento** page lists four mandatory tests for a channel that sends and receives B2B invoices. One operator command runs the outgoing side: `npm run sdi:test-send` calls SdI's `SdIRiceviFile` service (operation `RiceviFile`, SOAP 1.1 with MTOM, mutual TLS 1.2). It is an **operator tool for the TEST environment**, not part of the application: the operator's channel stays a TEST reference. PA (B2G) tests are optional and out of scope, because FPA12 invoices are not in version 1.
+The channel's **Avanzamento** page lists four mandatory tests for a channel that sends and receives B2B invoices. One operator command runs the outgoing side: `npm run sdi:test-send` calls SdI's `SdIRiceviFile` service (operation `RiceviFile`, SOAP 1.1 with MTOM, mutual TLS 1.2). It is an **operator tool for the TEST environment**, not part of the application: the operator's channel stays a TEST reference. The [optional PA cases](#optional-fatturapa-tests) use a separate operator command and signed TEST samples.
 
 Each test is one send followed by two checks: what the receiver stored (`npm run sdi:test-inbox`) and the portal's **Avanzamento** page.
 
@@ -46,6 +46,63 @@ The tool checks that the key matches the certificate before anything is sent. It
 
 **Prepared files.** `--file <invoice.xml>` sends a file you prepared instead of a scenario. It must be 1 byte to 5 MB (5,000,000 bytes, the stricter reading of the channel rules' "5 megabyte") and carry exactly one `CodiceDestinatario`: one of the channel's B2B test codes (`SOPMOOS`, `RNOLNNR`, `QMNKMMQ`), its PA test codes (`VRQQNH`, `VRSPWJ`, `ESORRU`) or `XS00001`. A `PECDestinatario` is refused, so a TEST file never reaches a third party. So is a processing instruction inside the root element, because the local reader cannot see past one ([#35](https://github.com/mlenarciak/openfatture/issues/35)); a `<?xml-stylesheet?>` before the root is fine. These refusals hold even with `--allow-invalid`, which only lets a file that fails local validation through. `--name` picks its name (`IT18689351007_<1 to 5 letters or digits>.xml`, never one already used). `--inline` sends any file as base64 inside the envelope instead of MTOM.
 
+## Optional FatturaPA tests
+
+Run these six **Ulteriori test per FatturaPA** rows only on an authorized SdICoop TEST channel. The kit’s `piano_test_interoperabilita_SDICoop.pdf`, pages 1–4, describes the corresponding WST and WSR cases. Complete them before requesting production if you want to test the PA flow. The kit says the optional tests close at that transition. The application still has no live PA invoicing path.
+
+The command `npm run sdi:test-send -- pa --help` uses three signed files. Each file has a different purpose. Check the current fictitious PA routes in the portal before preparing the set. Stop if the assignments differ from those below.
+
+| Portal row | File and action | Expected evidence |
+| --- | --- | --- |
+| Notifica di esito da PA | PA2 · valid whole-file response | SdI accepts `EC01` and returns `ES01` |
+| Notifica di Scarto esito a PA | PA2 · send the deliberately invalid outcome **first** (WSR02) | `ES00` with a synchronous `ScartoEsitoCommittente` containing `EN00` |
+| Notifica Decorrenza Termini a PA | PA3 · give no outcome (WST03) | `DT-PA` at `RicezioneFatture` |
+| Notifica esito a Operatore Economico | PA2 · after the valid outcome (WST02) | `NE` at `TrasmissioneFatture` |
+| Notifica Decorrenza Termini a Operatore Economico | PA3 · give no outcome (WST03) | `DT-OE` at `TrasmissioneFatture` |
+| Attestazione avvenuta trasmissione | PA4 · no-channel simulation (WST04) | `MC` followed by `AT` with the signed original inside a ZIP |
+
+### Prepare and sign
+
+This procedure uses the channel operator’s own identity on both sides of three synthetic TD27 examples. The operator’s code builds FPA12 XML with a visible TEST marker, no PEC and no payment instructions. PA2 uses `VRQQNH`, PA3 uses `VRSPWJ` and PA4 uses `XS0000`. The last code has six characters. The seven-character B2B route `XS00001` exercises the B2B non-delivery case.
+
+```sh
+# Use a new directory outside the repository. Keep the same private journal throughout.
+npm run sdi:test-send -- pa --prepare "$HOME/sdi-pa-test"
+```
+
+Have an authorized signer review each original and use a qualified **attached CAdES** signature with signing time. Retain the exact names with `.p7m` appended. Sign each file separately. Keep the signing device and its secrets with the signer. See the [channel rules, sections 2.1 and 2.2](https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf#page=8). A TLS channel certificate authenticates the connection. An unsigned FPA12 can receive error `00102` after an HTTP 200.
+
+The PA command accepts one attached DER `.xml.p7m` with one signer. It uses OpenSSL 3 to verify integrity and the CAdES signing-certificate binding, checks for a signed `signingTime`, then reconstructs the expected sample and compares every byte. This local check does not establish a signer’s legal authority, qualified status or revocation status. Verify those independently. The operator tool does not sign files, accept arbitrary XML, or support XAdES-signed invoices. Never submit the samples outside TEST.
+
+### Send and correlate
+
+Use the same TEST transport credentials and clean shell described above. Set `SIGNED` to one of the returned files, beginning with PA3 or PA4. Dry-run each one before adding `--send`. Run the pair once per file. Keep each returned identifier.
+
+```sh
+npm run sdi:test-send -- pa --signed "$SIGNED"
+npm run sdi:test-send -- pa --signed "$SIGNED" --send
+AWS_PROFILE=dlt npm run sdi:test-send -- pa --id "$SDI_ID"
+```
+
+The last command reads the fixed TEST inbox through the AWS CLI. It matches a successful TEST journal entry to the manifest, file names, digests and schemas. The two delivered files must each show both invoice metadata (`MT`) and a delivery receipt (`RC`). For PA2, wait for both before sending either response. The command rechecks the delivered `.p7m` against the signed sample before each response. The PA3 and PA4 cases are read-only after submission. Their final notifications can arrive later. Never use the portal’s notification simulator on PA3.
+
+```sh
+# PA2 only. Inspect each dry run and its response before continuing.
+export AWS_PROFILE=dlt
+npm run sdi:test-send -- pa --id "$PA2_ID" --outcome invalid
+npm run sdi:test-send -- pa --id "$PA2_ID" --outcome invalid --send
+# Continue only after ES00 and EN00 for this same PA2 transmission.
+npm run sdi:test-send -- pa --id "$PA2_ID" --outcome accept
+npm run sdi:test-send -- pa --id "$PA2_ID" --outcome accept --send
+npm run sdi:test-send -- pa --id "$PA2_ID"
+```
+
+The [SdICoop reception manual, section 1.4](https://www.fatturapa.gov.it/export/documenti/ws/ricezione/v3.x/Istruzioni-per-il-servizio-SDICoop-Ricezione-versione3.3.pdf#page=10) and the [pinned WSDL](../apps/sdi-gateway/references/SdIRiceviNotifica_v1.0.wsdl) define the second SOAP operation. Only the PA response command posts to `https://testservizi.fatturapa.it/ricevi_notifica`. WSR02 sends a well-formed response with the single invalid enumeration `EC00`. Its expected rejection is **synchronous**. The private file `pa-<ID>-invalid-SE.xml` next to the journal contains the response attachment. A missing file or a changed digest blocks the second response. The following `EC01` covers the single invoice in the file. The valid response and both deadline notifications are independent pieces of evidence.
+
+A call spends its file name before the network request. No operation retries. If `ES02`, a fault, an unexpected outcome or an unconfirmed response occurs, stop and inspect **Flussi** before considering a fresh sample. A pending notification alone never justifies resending. The PA4 reader uses Python 3 to check the bounded two-member archive in memory and matches both the enclosed original and `HashFileOriginale` against the signed submission.
+
+The JSON report separates `received`, `pending`, `unexpected` and `errors`. An `unconfirmed-invalid` or `unconfirmed-accept` entry requires checking **Flussi**, even if a result is also pending. Verify receipt signatures independently with the TEST authority. Inspect **Test di interoperabilità → Avanzamento** for all six results. The command always reports `portal: unverified` and never requests activation.
+
 ## Reproduce the offline certificate checks
 
 The read-only helper `scripts/sdi-verify-certificates.ts` requires the installed TypeScript runner, Node.js and **OpenSSL 3 or newer**. It reads only the explicitly named certificates and local private keys. It supports single certificates in PEM, DER or raw base64 and unencrypted PEM/DER private keys. It never imports into AWS or a trust store, makes network calls, requests passwords, prints keys or changes the supplied files. Only normalized **public** certificates are written to a private temporary directory, which is removed after verification.
@@ -71,14 +128,14 @@ The helper does not scan an entire kit directory. An unrelated expired productio
 
 ## Source versions and review limits
 
-Reviewed on **12 November 2026**. Agenzia pages that returned 403 in the research browser were retrieved directly over HTTPS. Published versions were read from document contents/current listings, not inferred from old URL labels. The requirements review was followed by receipt and local key matching of operator channel certificates. Offline chain, purpose and distinct-key checks have passed. The incoming TEST gateway is deployed with negative caller tests; actual authenticated SdI delivery, CRL configuration and prescribed interoperability remain pending as recorded above. No qualified signer, taxpayer delegation or provider sending credential has been exercised.
+Reviewed on **12 November 2026**. Agenzia pages that returned 403 in the research browser were retrieved directly over HTTPS. Published versions were read from document contents/current listings, not inferred from old URL labels. The requirements review was followed by receipt and local key matching of operator channel certificates. Offline chain, purpose and distinct-key checks have passed. At the November review, authenticated delivery and interoperability were pending. The current operator journal, quarantined receipts and Avanzamento hold the evidence for later exchanges. An offline review cannot establish the current CRL, signer, delegation or production status.
 
 | Contract | Current source reviewed | Repository evidence |
 | --- | --- | --- |
 | Ordinary invoice XML | XSD **1.2.3** until 10 January 2027 and **1.2.4** from 11 January 2027, on the [FatturaPA format page](https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/) | `packages/fatturapa/references` and checksum manifest |
 | B2B process/business rules | [Allegato A **1.9.1**](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1); from 11 January 2027 [Allegato A **1.10**](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_) and [Elenco controlli **2.1**](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf) | L1 validator in `packages/fatturapa`, local checks only |
 | SdI channel rules | **1.8.4** (listing valid from **15 May 2026**) until 10 January 2027, **1.8.5** from 11 January 2027; Elenco controlli **2.0**, then **2.1** | [Official SdI listing](https://www.fatturapa.gov.it/it/norme-e-regole/DocumentazioneSDI/); channel artifacts are not yet a complete vendored integration bundle |
-| Invoice WS interfaces | Transmission/reception manuals **3.3**; separately versioned WSDL/XSD | Receiver/notification WSDL and XSD bytes, and `SdIRiceviFile_v1.0.wsdl` with its `TrasmissioneTypes_v1.0.xsd` (7 December 2026), pinned in `apps/sdi-gateway/references/sources.json` |
+| Invoice WS interfaces | Transmission/reception manuals **3.3**; separately versioned WSDL/XSD | Receiver and notification contracts, including `SdIRiceviFile_v1.0.wsdl` (7 December 2026) and `SdIRiceviNotifica_v1.0.wsdl` (18 December 2026), pinned in `apps/sdi-gateway/references/sources.json` |
 | Accreditation | [SA guide **2.0**](https://www.fatturapa.gov.it/export/documenti/guide/Guida-SA_v2.0.pdf) and current portal process | Company/IT steps above |
 | SMTS | Technical/format documents and inner input **1.5**, published **16 March 2026**; wrapper/types/WSDL **1.0** | `docs/references/sdicoop/sources.json`; response/archive-specific schemas still need pinning for result ingestion |
 | XML signature dependency | W3C XML-signature core schema, original bytes and included license | `docs/references/fatturapa/xmldsig-core-schema.xsd`, manifest and license notice |

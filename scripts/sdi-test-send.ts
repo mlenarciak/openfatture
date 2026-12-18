@@ -16,6 +16,7 @@ import { buildRiceviFile, MAX_FILE_BYTES } from './sdi-test/soap.js';
 import { assertTlsEnvironment, loadClientTls, testEndpoint, TEST_ENDPOINT, transmit } from './sdi-test/transport.js';
 
 const USAGE = `Usage: npm run sdi:test-send -- (--scenario wst01|wst02|wst04 | --file <invoice.xml>) [options]
+  npm run sdi:test-send -- pa --help    Separate optional FPA12 TEST flow with signed samples
   --scenario <id>      WST01 (ricevuta di scarto), WST02 (+ WSR01, ricevuta di consegna), WST04 (impossibilità di recapito)
   --recipient <code>   wst02/wst01 only: SOPMOOS (default), RNOLNNR or QMNKMMQ
   --customer-vat <n>   the registered Italian P.IVA of a consenting company as cessionario: required to --send
@@ -34,6 +35,7 @@ const USAGE = `Usage: npm run sdi:test-send -- (--scenario wst01|wst02|wst04 | -
 Exit codes: 0 accepted (or a dry run), 1 any other outcome (not_sent included: see the advice printed), 2 refused before anything was sent.`;
 
 async function main(argv: string[]): Promise<number> {
+  if (argv[0] === 'pa') return (await import('./sdi-test-pa.js')).runPa(argv.slice(1));
   const { values } = parseArgs({ args: argv, strict: true, options: {
     scenario: { type: 'string' }, recipient: { type: 'string' }, 'customer-vat': { type: 'string' }, 'customer-name': { type: 'string' }, file: { type: 'string' }, name: { type: 'string' },
     'allow-invalid': { type: 'boolean' }, inline: { type: 'boolean' }, out: { type: 'string' }, journal: { type: 'string' }, send: { type: 'boolean' },

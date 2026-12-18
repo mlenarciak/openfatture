@@ -66,6 +66,57 @@ class SdiTestSenderTests(unittest.TestCase):
                 file_element.text = base64.b64encode(invoice).decode()
                 self.assertTrue(transmission.validate(request), transmission.error_log)
 
+    def test_pa_samples_and_both_outcome_messages_against_pinned_schemas(self):
+        from lxml import etree
+        receive = schema(REFERENCES / 'RicezioneTypes_v1.0.xsd')
+        pins, _ = preflight.load_pins(ROOT)
+        invoices = [preflight.compile_schema(ROOT, profile, pins) for profile in ('fatturapa-1.2.3', 'fatturapa-1.2.4')]
+        messages = preflight.compile_schema(ROOT, 'receipts-pa-1.1', pins)
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / 'journal.jsonl'
+            target = Path(directory) / 'samples'
+            run = subprocess.run([str(ROOT / 'node_modules/.bin/tsx'), 'scripts/sdi-test-send.ts', 'pa',
+                                  '--prepare', str(target), '--journal', str(journal)], cwd=ROOT, capture_output=True, timeout=90)
+            self.assertEqual(run.returncode, 0, run.stderr.decode())
+            files = sorted(target.glob('*.xml'))
+            self.assertEqual(len(files), 3)
+            for doc, route in zip(files, ['VRQQNH', 'VRSPWJ', 'XS0000']):
+                xml = etree.fromstring(doc.read_bytes())
+                for xsd in invoices:
+                    self.assertTrue(xsd.validate(xml), xsd.error_log)
+                self.assertEqual(xml.get('versione'), 'FPA12')
+                self.assertEqual(xml.findtext('.//FormatoTrasmissione'), 'FPA12')
+                self.assertEqual(xml.findtext('.//CodiceDestinatario'), route)
+                self.assertFalse(xml.xpath('//PECDestinatario|//DatiPagamento'))
+            # XOP reconstitution for both outcomes. No client certificate, journal or AWS access.
+            script = """
+import { outcomeXml } from './scripts/sdi-test/pa-esito.ts';
+import { buildNotificaEsito } from './scripts/sdi-test/soap.ts';
+for (const action of ['invalid', 'accept']) {
+  const name = process.argv[1] + (action === 'invalid' ? '_EC_001.xml' : '_EC_002.xml');
+  const xml = await outcomeXml('93456', action);
+  const call = buildNotificaEsito('93456', name, xml);
+  console.log(JSON.stringify({ envelope: call.envelope, action, content: xml.toString('base64') }));
+}"""
+            run = subprocess.run(['node', '--import', 'tsx', '--input-type=module', '-e', script, files[0].stem],
+                                 cwd=ROOT, capture_output=True, timeout=90)
+            self.assertEqual(run.returncode, 0, run.stderr.decode())
+            self.assertFalse(journal.exists())
+            rows = [json.loads(row) for row in run.stdout.splitlines()]
+            self.assertEqual([r['action'] for r in rows], ['invalid', 'accept'])
+            for row in rows:
+                payload = body_child(etree.fromstring(row['envelope'].encode()))
+                part = payload.find('File')
+                part.remove(part.find(f'{XOP}Include'))
+                part.text = row['content']
+                self.assertTrue(receive.validate(payload), receive.error_log)
+                ec = etree.fromstring(base64.b64decode(row['content']))
+                self.assertEqual(ec.findtext('IdentificativoSdI'), payload.findtext('IdentificativoSdI'))
+                self.assertEqual(messages.validate(ec), row['action'] == 'accept')
+                if row['action'] == 'invalid':
+                    self.assertEqual(len(messages.error_log), 1)
+                    self.assertIn('ENUMERATION', messages.error_log.last_error.type_name)
+
     def test_response_fixtures_are_valid_rispostaSdIRiceviFile(self):
         from lxml import etree
         transmission = schema(REFERENCES / 'TrasmissioneTypes_v1.0.xsd')
