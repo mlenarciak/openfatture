@@ -31,7 +31,7 @@ export interface RuleParameter<T> {
 }
 
 /** The transmission adapters, for the latency allowance of the deadline guardrails (FISC-10). */
-export const adapterIds = ['sandbox', 'manual', 'aruba', 'pec'] as const;
+export const adapterIds = ['sandbox', 'manual', 'aruba', 'pec', 'sdi-direct'] as const;
 export type AdapterId = (typeof adapterIds)[number];
 
 /** The SdI rule set and XSD that apply on an SdI **reception** date (ARCH-10). */

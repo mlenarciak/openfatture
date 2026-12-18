@@ -13,7 +13,9 @@ export type GatewayResponse = { statusCode: number; headers: Record<string, stri
 export type ImmutableObject = { key: string; data: Buffer; contentType: string };
 export interface InboxStore { putImmutable(object: ImmutableObject): Promise<void>; }
 /** `trustedPeerSha256` holds pin-list entries (`<sha256>[@<notAfter>]`); see peer-pins.ts for the grammar. */
-export type GatewayConfig = { providerContext: string; trustedPeerSha256: string[] };
+/** One deployment, one environment. The caller cannot select its trust roots, pins, bucket or queue. */
+export type GatewayConfig = { providerContext: string; trustedPeerSha256: string[]; environment?: 'test' | 'prod' };
+export type ScheduleReceipt = (manifestKey: string) => Promise<void>;
 export class GatewayError extends Error {
   constructor(public readonly status: number, public readonly fault: 'Client' | 'Server', public readonly reason: string) { super(reason); }
 }

@@ -21,7 +21,7 @@ const [secret] = Object.keys(app.findResources('AWS::SecretsManager::Secret', { 
 
 test('the cookie key: generated in-stack under openfatture/<stage>/session-cookie-key, AWS-managed encryption, not retained', () => {
   // The other App secrets are PR-24's consent IP key (infra/test/legal.test.ts) and PR-14's list-cursor key (ledger.test.ts).
-  assert.deepEqual(Object.values(app.findResources('AWS::SecretsManager::Secret')).map(resource => resource.Properties.Name).sort(), ['openfatture/prod/consent-ip-key', 'openfatture/prod/cursor-hmac', 'openfatture/prod/session-cookie-key']);
+  assert.deepEqual(Object.values(app.findResources('AWS::SecretsManager::Secret')).map(resource => resource.Properties.Name).sort(), ['openfatture/prod/consent-ip-key', 'openfatture/prod/cursor-hmac', 'openfatture/prod/sdicoop-client', 'openfatture/prod/session-cookie-key']);
   assert.match(secret!, /^SessionCookieKey[0-9A-F]{8}$/);
   const resource = resources[secret!]!;
   const { Tags: _tags, ...properties } = resource.Properties!;

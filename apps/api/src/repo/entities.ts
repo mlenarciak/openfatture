@@ -33,7 +33,7 @@ export const companySchema = z.strictObject({
     state: z.enum(['unverified', 'pending', 'verified', 'rejected']),
     method: z.enum(['aruba_delegation', 'pec_challenge', 'operator_kyc']).optional(), verified_at: timestamp.optional(),
   }),
-  live_adapter: z.enum(['manual', 'aruba', 'pec']).optional(),
+  live_adapter: z.enum(['manual', 'aruba', 'pec', 'sdi-direct']).optional(),
   created: timestamp, updated: timestamp, version,
 });
 export type Company = z.output<typeof companySchema>;
@@ -63,7 +63,8 @@ export const subject = z.string().regex(/^[0-9A-Za-z_-]{1,128}$/);
 
 /** `ACC#<acct>` / `MEMBER#<sub>` and `CMP#<cmp>` / `MEMBER#<sub>`: a member and their role, the item authorization reads. */
 export const accountMemberSchema = z.strictObject({ object: z.literal('account_member'), subject, role: z.enum(ACCOUNT_ROLES), created: timestamp });
-export const employeeScopes = z.array(z.enum(EMPLOYEE_SCOPES)).min(1).max(EMPLOYEE_SCOPES.length)
+// The public /v1 contract caps employee grants at nine. Omit redundant reads already granted by writes.
+export const employeeScopes = z.array(z.enum(EMPLOYEE_SCOPES)).min(1).max(9)
   .refine(items => new Set(items).size === items.length, 'Duplicate grants');
 export const companyMemberSchema = z.strictObject({
   object: z.literal('company_member'), subject, role: z.enum(COMPANY_ROLES), created: timestamp,

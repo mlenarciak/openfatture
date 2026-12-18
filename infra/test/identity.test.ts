@@ -9,7 +9,7 @@ import { buildOpenfattureApp } from '../src/build-app.js';
 import { alarmsTopicName, deploymentMail } from '../src/mail-config.js';
 import { stackDependencies } from '../src/stack-graph.js';
 import { approvalClass, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
-import { synthProfile } from './support/synth-profile.js';
+import { synthProfile, TEST_ONLY } from './support/synth-profile.js';
 import { siteFixture } from './support/site.js';
 
 const IDENTITY = 'Openfatture-prod-Identity';
@@ -143,10 +143,11 @@ test('Identity reads only Data, nothing reads Identity but App, and PR-15 is an 
   assert.deepEqual([...graph.get(IDENTITY)!], ['Openfatture-prod-Data'], 'the Ledger and the DataKey; never App');
   for (const [name, deps] of graph) assert.equal(deps.has(IDENTITY), name === 'Openfatture-prod-App', `${name} ${name === 'Openfatture-prod-App' ? 'reads' : 'does not read'} Identity`);
   // The PR-07 state: the same profile without the pool, as deployed (no gate record yet).
-  const { templates: pr07 } = synthProfile(undefined, { context: { identityPool: false } });
+  const { templates: pr07 } = synthProfile(undefined, { context: { identityPool: false, ...TEST_ONLY } });
+  const { templates: withPool } = synthProfile(undefined, { context: TEST_ONLY });
   delete (pr07[IDENTITY] as CfnTemplate).Metadata;
   assert.deepEqual(pr07['Openfatture-prod-Data'], templates['Openfatture-prod-Data'], 'Data is byte-identical: Ledger, DataKey, Artifacts and the legacy pool unchanged');
-  const stacks = Object.entries(templates).map(([name, template]) => ({ name, before: pr07[name] as CfnTemplate, after: template as CfnTemplate }));
+  const stacks = Object.entries(withPool).map(([name, template]) => ({ name, before: pr07[name] as CfnTemplate, after: template as CfnTemplate }));
   const report = runPreflight({ stacks, domainName: 'openfatture.com' });
   assert.deepEqual(report.changedStacks, [IDENTITY, 'Openfatture-prod-App']);
   assert.deepEqual([...new Set(report.findings.map(finding => `${finding.severity} ${finding.rule}`))].sort(), ['owner cognito', 'owner gated-context', 'owner identity-stack']);

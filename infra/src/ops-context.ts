@@ -60,5 +60,13 @@ export function deploymentExpiryChecks(context: ContextReader, customDomain?: Cu
   }
   const undated = pins.filter(pin => !dates.has(pin));
   if (dates.size && undated.length) throw new Error(`every pin in sdiTestPeerSha256 needs a notAfter in sdiTestPeerNotAfter (missing: ${undated.map(pin => `${pin.slice(0, 12)}…`).join(', ')})`);
-  return expiryChecksSchema.parse({ certificates, pins: pins.filter(pin => dates.has(pin)).map(sha256 => ({ sha256, notAfter: dates.get(sha256)!, label: `SdI TEST peer pin ${sha256.slice(0, 12)}` })) });
+  const checks = pins.filter(pin => dates.has(pin)).map(sha256 => ({ sha256, notAfter: dates.get(sha256)!, label: `SdI TEST peer pin ${sha256.slice(0, 12)}` }));
+  if (sdiGateway?.production) {
+    const { peerPins, clientPin } = sdiGateway.production;
+    for (const entry of [...peerPins, clientPin]) {
+      const [sha256, notAfter] = entry.split('@');
+      checks.push({ sha256, notAfter, label: 'SdI production ' + (entry === clientPin ? 'client' : 'peer') + ' ' + sha256.slice(0, 12) });
+    }
+  }
+  return expiryChecksSchema.parse({ certificates, pins: checks });
 }

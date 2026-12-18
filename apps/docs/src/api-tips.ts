@@ -219,12 +219,24 @@ const notes: Record<string, [string, string]> = {
     'Use If-Match and expected_total to confirm the version and total. This allocates a number without starting a transmission.',
   ],
   sendInvoice: [
-    'L’invio è asincrono. Una risposta submitting richiede una lettura successiva. Questa versione supporta solo il simulatore.',
-    'Sending is asynchronous. Follow a submitting response with a later read. This release supports only the simulator.',
+    'L’invio è asincrono. Una risposta submitting richiede una lettura successiva. La modalità test usa il simulatore. Per un invio live servono azienda verificata e canale SdICoop attivo.',
+    'Sending is asynchronous. Follow a submitting response with a later read. Test mode simulates delivery. A live send requires a verified company and an active SdICoop connection.',
   ],
   listInvoiceTransmissions: [
     'Leggi i tentativi in ordine. Un errore del primo tentativo resta nello storico anche dopo la correzione.',
     'Read attempts in order. An error on the first attempt remains in the history after a successful correction.',
+  ],
+  listReceivedInvoices: [
+    'Solo in modalità live con received_invoices:read. Ogni file può contenere più corpi fattura. Scorri tutte le pagine mantenendo la stessa azienda.',
+    'Use live mode with received_invoices:read. Each file may contain several invoice bodies. Keep the company fixed while following cursors.',
+  ],
+  downloadReceivedInvoice: [
+    'Usa l’ID rin_ restituito dall’elenco. Scarica il file entro cinque minuti senza inoltrare le credenziali API e confronta il digest SHA-256.',
+    'Use the rin_ ID from the list. Download within five minutes without forwarding API credentials and compare the SHA-256 digest.',
+  ],
+  downloadTransmissionFile: [
+    'Dopo la riconciliazione usa il numero del tentativo con invoice per il file inviato o receipt per la ricevuta firmata. Verifica artifact e sha256.',
+    'After reconciliation use the attempt number with invoice for the submitted file or receipt for the signed outcome. Check artifact and sha256.',
   ],
   fireSdiNotification: [
     'Solo per tentativi di prova in stato submitted e ancora privi di esito. Dopo il 202 rileggi la fattura.',

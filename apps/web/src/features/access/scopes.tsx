@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const receivedScope = 'received_invoices:read' as const;
 const PRESETS = {
   read: READ_SCOPES,
   draft: DRAFT_SCOPES,
@@ -55,6 +56,9 @@ export function ScopeEditor({ value, onChange, profileWrite = false, agent = fal
         </NativeSelect>
       </div>;
     })}</div>
+    <CheckField checked={value.includes(receivedScope)} onChange={event => update([receivedScope], event.target.checked ? receivedScope : undefined)}>
+      {t('access.resources.received')}{codes && <code>{receivedScope}</code>}
+    </CheckField>
     {!agent && <div className="scope-actions">{(['issue', 'send'] as const).map(action => {
       const scope = `invoices:${action}` as const;
       return <CheckField key={scope} checked={value.includes(scope)} onChange={event => update([scope], event.target.checked ? scope : undefined)}>

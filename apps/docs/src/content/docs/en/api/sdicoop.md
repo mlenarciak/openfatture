@@ -1,0 +1,115 @@
+---
+title: Live invoices and receipts via SdICoop
+description: Check the activation boundary, reconcile a send, retrieve signed evidence and read incoming XML by company.
+sidebar:
+  order: 6
+fiscal: true
+last_reviewed: 2026-12-18
+sources:
+  - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html
+  - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+---
+
+:::caution[Live mode can transmit a real invoice]
+For exercises use the [sandbox](/docs/en/api/sandbox/) and test keys. This guide describes the hosted API when the direct channel is deployed and the operator has activated your company. Creating a company, choosing live mode or adding a key cannot activate it. The example below only reads data.
+:::
+
+## Before the first send
+
+Have the operator verify the company, VAT number, tax code and mandate. Confirm the selected `cmp_…` and the live profile. The channel operator is the transmitter. Your company remains the supplier. Use the **customer’s** delivery details on outgoing invoices. The company’s own [receiving address](/docs/en/guides/self-hosting-and-sdi/) is separate.
+
+Use one [company key](/docs/en/api/keys/) per job. A company key supplies its company and mode. With an interactive session, set `OpenFatture-Company` and `OpenFatture-Mode: live`. The dashboard exercises use test mode.
+
+| Task | Minimum scope for a company key |
+| --- | --- |
+| Draft a document | `invoices:write` |
+| Number a draft | `invoices:issue` |
+| Dispatch an approved, finalized ID | `invoices:send` |
+| Read an attempt and download the transmitted file or receipt | `invoices:read` |
+| Read incoming files | `received_invoices:read` |
+
+A send-only key cannot read invoices. An agent key cannot independently approve a live send. Existing read presets exclude supplier invoices. Review employee and integration grants before activation.
+
+## Dispatch and follow one invoice
+
+1. [Validate and finalize](/docs/en/api/invoices/) after checking the version, amount and company. Choose direct transmission **before** downloading the live canonical XML. A manual export prevents the same file from being queued through this API.
+2. Only after explicit business approval, call [POST /v1/invoices/{id}/send](/docs/en/api/operations/send-invoice/) with `{}` for a finalized document. Supply `If-Match` when you have its version and `expected_total` for the amount check. Using `finalize: true` on a draft also needs `invoices:issue`. Never include `test_scenario` in live mode.
+3. Save the invoice ID, attempt number and `Request-Id`. A `200` response with `submitting` means the request was queued. Poll [GET /v1/invoices/{id}/transmissions](/docs/en/api/operations/list-invoice-transmissions/) with backoff. Preserve `sdi_id` as a string.
+4. After a timeout, read the existing invoice and attempts. Keep your own unique business reference. An idempotency key cannot make two independent invoices equivalent. Never submit the same file through a second channel to resolve uncertainty.
+
+| Observed state | Action |
+| --- | --- |
+| `queued`, `submitting` or `submitted` | Wait for an outcome. A synchronous SdI ID alone does not confirm delivery. |
+| `reconciling` or `sdi.operator_alarm: true` | Stop automatic retries. The request may have reached SdI. An authenticated receipt can resolve it even if the HTTP response was lost. Escalate with request, invoice and attempt IDs. |
+| `delivered` · RC | Save the original and signed delivery receipt. |
+| `not_delivered` · MC | Record the availability date, inform the customer and avoid a duplicate send. |
+| `rejected` · NS | Inspect every error. [Correct the same invoice](/docs/en/guides/invoice-lifecycle/) and review before a new attempt. |
+| `transmission_failed` | Inspect `issues`, `provider_state` and the alarm flag. Resolve the cause and confirm that a retry is safe. |
+
+See the [Revenue Agency guide to checks and delivery](https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html). OpenFatture’s downloadable files do not provide statutory digital preservation.
+
+## Download the exact sent file or receipt
+
+After a verified RC, MC or NS use [GET /v1/invoices/{id}/transmissions/{attempt}/files/{kind}](/docs/en/api/operations/download-transmission-file/). Use the numeric attempt number. Choose `invoice` for the transmitted bytes or `receipt` for the signed outcome. Check `artifact`, which marks rejected invoice bytes as `rejected`. The prepared XML can differ from the canonical export in its transmitter fields.
+
+The response contains a private, five-minute `url` and `sha256`. Download with a separate GET without credentials. Keep the link and file contents out of logs. Request a fresh link on expiry and compare the digest before importing. A file can return `404` while awaiting a verified outcome.
+
+## Read incoming invoices without writing
+
+The operator must verify the assigned seven-character B2B channel code. OpenFatture matches the delivery metadata to that code and the buyer VAT number to one verified company. Unknown buyers, mismatches and unsupported containers stay out of tenant lists for operator review. This workflow supports ordinary FPR12 XML. It excludes P7M, ZIP, simplified invoices and PA-specific outcomes.
+
+Use [GET /v1/received_invoices](/docs/en/api/operations/list-received-invoices/) and [GET /v1/received_invoices/{id}/xml](/docs/en/api/operations/download-received-invoice/). Each `rin_…` identifies one file, potentially with multiple bodies. Deduplicate by company and file ID. Follow `next_cursor` with the same company and mode. Repeat recent pages to allow for index lag.
+
+This Node.js example checks the first file on one page. Provide a server-side `OPENFATTURE_READ_KEY` scoped only to `received_invoices:read`. An empty page leaves the example silent.
+
+```js
+import { createHash } from 'node:crypto';
+
+const token = process.env.OPENFATTURE_READ_KEY;
+if (!token?.startsWith('of_live_')) throw Error('Expected a live read key');
+
+async function read(path) {
+  const response = await fetch('https://api.openfatture.com/v1/' + path, {
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'OpenFatture-Version': '2026-12-01',
+    },
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw Error('HTTP ' + response.status +
+    ' · ' + response.headers.get('request-id'));
+  return response.json();
+}
+
+const page = await read('received_invoices?limit=10');
+const file = page.data[0];
+if (file) {
+  if (file.livemode !== true) throw Error('Mode mismatch');
+  const link = await read('received_invoices/' + encodeURIComponent(file.id) + '/xml');
+  const url = new URL(link.url);
+  if (link.artifact !== 'received' || url.protocol !== 'https:' ||
+      url.username || url.password || link.sha256 !== file.sha256) {
+    throw Error('Unexpected artifact');
+  }
+  const download = await fetch(url, {
+    credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20000),
+  });
+  if (!download.ok) throw Error('Download failed');
+  const bytes = Buffer.from(await download.arrayBuffer());
+  if (createHash('sha256').update(bytes).digest('hex') !== file.sha256) {
+    throw Error('Integrity check failed');
+  }
+  console.log({ verified: true, bytes: bytes.length });
+}
+```
+
+## Troubleshooting
+
+| Response | Check |
+| --- | --- |
+| `403 live_credentials_required` or `403 live_mode_not_activated` | Check the key’s mode, selected company and activation. |
+| `409 live_transmission_unavailable` | The operator must check the verified identity and direct binding. |
+| `409 invoice_exported` | Check the manual delivery history before doing anything else. |
+| `409 transmission_in_progress` or `409 transmission_awaiting_operator` | Read the attempt and wait for reconciliation. Never create a replacement to bypass the hold. |
+| `410 artifact_unavailable` | Request operator assistance with the evidence reference. |

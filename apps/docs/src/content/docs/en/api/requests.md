@@ -58,7 +58,7 @@ Read `memberships.companies` from `/v1/me` even if the account list is empty. So
 | `approver` | Manage customers, products and invoices, including submission. This role cannot edit the test profile. The pilot has no separate approval queue. |
 | `admin`, `owner` | Also manage company settings and send subject to state and mode rules |
 
-An account role also grants administrative access to the account’s companies for these operations. The server checks permissions on every request. Sandboxes have test mode only. Production sending is disabled.
+An account role also grants administrative access to the account’s companies for these operations. The server checks permissions on every request. Sandboxes have test mode only. For [live sending via SdICoop](/docs/en/api/sdicoop/), the operator must first activate the company.
 
 ## Give someone access to one company
 

@@ -125,7 +125,8 @@ test('the App part (the API\'s Query on gsi1) is a reviewed App diff that waits 
   assert.deepEqual(changedResources(pr14[APP], pr18[APP]), [API_POLICY]);
   // App also imports UsersV2 and its client from Identity (PR-15), modelled as deployed and unchanged.
   const identity = templates[IDENTITY] as CfnTemplate;
-  const plan = (dataBefore: CfnTemplate) => runPreflight({ stacks: [{ name: APP, before: pr14[APP], after: pr18[APP] }], dependencies: [{ name: DATA, before: dataBefore, after: pr18[DATA] }, { name: IDENTITY, before: identity, after: identity }], domainName: 'openfatture.com' });
+  const ingress = templates['Openfatture-prod-SdiTest'] as CfnTemplate;
+  const plan = (dataBefore: CfnTemplate) => runPreflight({ stacks: [{ name: APP, before: pr14[APP], after: pr18[APP] }], dependencies: [{ name: DATA, before: dataBefore, after: pr18[DATA] }, { name: IDENTITY, before: identity, after: identity }, { name: 'Openfatture-prod-SdiTest', before: ingress, after: ingress }], domainName: 'openfatture.com' });
   assert.deepEqual(rules(plan(pr14[DATA])), ['blocked dependency-pending']);
   const afterData = plan(pr18[DATA]);
   assert.deepEqual([afterData.changedStacks, afterData.appOnly, afterData.findings], [[APP], true, []]);
@@ -185,7 +186,7 @@ test('the API reads the generated cursor secret; its Ledger grant is the table a
   assert.ok(!JSON.stringify(statements).includes('index/*'), 'no role in the App stack holds every index');
   assert.ok(!JSON.stringify(apiStatements).includes('dynamodb:Scan'), 'the API never scans (only the scheduler, until GSI2: infra/test/events.test.ts)');
   assert.ok(!JSON.stringify(apiStatements).includes('StreamArn'), 'the API does not read the stream (the PR-21 router does)');
-  const policies = Object.values(app.Resources!).filter(resource => resource.Type === 'AWS::SecretsManager::ResourcePolicy');
+  const policies = Object.values(app.Resources!).filter(resource => resource.Type === 'AWS::SecretsManager::ResourcePolicy' && resource.Properties?.SecretId?.Ref === secretId);
   assert.deepEqual(policies.map(policy => [policy.Properties!.SecretId, policy.Properties!.ResourcePolicy.Statement]), [[{ Ref: secretId }, [{
     Sid: 'DenyReadExceptApi', Effect: 'Deny', Principal: { AWS: '*' }, Action: 'secretsmanager:GetSecretValue', Resource: '*',
     Condition: { ArnNotEquals: { 'aws:PrincipalArn': { 'Fn::GetAtt': [api.Properties!.Role['Fn::GetAtt'][0], 'Arn'] } } },

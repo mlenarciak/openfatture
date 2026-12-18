@@ -8,7 +8,7 @@ import { Match, Template } from 'aws-cdk-lib/assertions';
 import { DataStack, WORKSPACE_EXPIRY_DAYS } from '../src/data-stack.js';
 import { RENDER_RETENTION_DAYS } from '../../apps/api/src/artifacts.js';
 import { decide, globMatches, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
-import { inlineCode, synthProfile } from './support/synth-profile.js';
+import { inlineCode, synthProfile, TEST_ONLY } from './support/synth-profile.js';
 
 // PR-11 (plan §4.9, §5.6, ADR-0021, SEC-10, SEC-11): the storage classes, checked on the production profile.
 const DATA = 'Openfatture-prod-Data';
@@ -218,7 +218,7 @@ test('a fresh environment (a rebuild or the move to a member account) deploys Ar
   // UsersV2 sends through the SES identity, which must be verified first (ARCH-01): the profile as committed waits for it.
   assert.deepEqual(findings(fresh(templates), 'blocked'), ['ses-first']);
   // identityPool=false: the first deploy creates every stack without the pool, and the owner can deploy it.
-  const { templates: first } = synthProfile(undefined, { context: { identityPool: false } });
+  const { templates: first } = synthProfile(undefined, { context: { identityPool: false, ...TEST_ONLY } });
   const report = fresh(first);
   assert.deepEqual(findings(report, 'blocked'), []);
   assert.equal(decide(report, SHA, { ownerApproved: SHA }).deploy, true, 'the owner can recreate every stack from the repo through deploy:prod');
@@ -292,8 +292,14 @@ test('the API puts and gets canonical renders under Workspace renders/ and test/
   const prefix = (path: string) => ({ 'Fn::Join': ['', [{ 'Fn::ImportValue': workspaceArn }, `/${path}`]] });
   const byApi = onWorkspace.filter(({ roles }) => JSON.stringify(roles) === JSON.stringify([apiRole]));
   assert.deepEqual(byApi.map(({ statement }) => statement), [{ Action: ['s3:PutObject', 's3:GetObject'], Effect: 'Allow', Resource: [prefix('renders/*'), prefix('test/renders/*')] }], 'no list, no delete, no other prefix');
-  // The provider worker (PR-35) is the only other role on Workspace: test-mode prefixes, read and write (infra/test/events.test.ts).
-  const others = onWorkspace.filter(entry => !byApi.includes(entry));
+  const nonApi = onWorkspace.filter(entry => !byApi.includes(entry));
+  const others = nonApi.filter(entry => JSON.stringify(entry.roles).includes('ProviderWorkerServiceRole'));
+  const production = nonApi.filter(entry => !others.includes(entry));
+  assert.deepEqual(production.map(entry => entry.roles[0].Ref.replace(/[0-9A-F]{8}$/, '')), ['SdiSenderServiceRole', 'SdiSenderServiceRole', 'SdiReceiptsServiceRole']);
+  assert.deepEqual(production[0].statement, { Action: 's3:GetObject', Effect: 'Allow', Resource: [prefix('renders/*'), prefix('prepared/*')] });
+  assert.deepEqual(production[1].statement, { Action: 's3:PutObject', Effect: 'Allow', Resource: prefix('prepared/*'), Condition: { Null: { 's3:if-none-match': 'false' } } });
+  assert.deepEqual(production[2].statement.Resource.filter((resource: unknown) => JSON.stringify(resource).includes(workspaceArn)), [prefix('prepared/*')]);
+  assert.equal(production[2].statement.Action, 's3:GetObject');
   assert.deepEqual(others.map(({ statement }) => statement), [
     { Action: 's3:GetObject', Effect: 'Allow', Resource: [prefix('test/renders/*'), prefix('test/prepared/*'), prefix('test/receipts/*')] },
     { Action: 's3:PutObject', Effect: 'Allow', Resource: [prefix('test/prepared/*'), prefix('test/receipts/*')] },

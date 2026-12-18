@@ -29,12 +29,12 @@ SCHEMAS = {
 MANIFEST_DIRECTORIES = ('docs/references/sdicoop', 'docs/references/fatturapa', 'packages/fatturapa/references')
 MAX_XML_BYTES = 2_000_000
 BLOCKERS = [
-    'Direct SdICoop SOAP sender and business-state reconciliation are not implemented; the separate incoming TEST receiver does not complete this workflow.',
+    'This offline tool cannot validate a deployed sender, a live callback, or a reconciled ledger outcome.',
     'Channel test activation, endpoint and certificate evidence has not been supplied to this offline tool.',
-    'Fiscal business-rule validation, immutable submission snapshots and submission idempotency are missing.',
-    'Tenant/provider/taxpayer/delegation mapping and qualified SMTS signing are not implemented.',
+    'Offline XSD validation cannot attest to business rules, immutable submission evidence or duplicate protection for a particular invoice.',
+    'The direct channel requires separate verification of company, mandate, active VAT claim and receiving code. Qualified SMTS signing remains unsupported.',
     'SMTS submission/polling/archive handling and FIC create/verify/dry-run/send synchronization are missing.',
-    'Receipt lifecycle, durable submission outbox and compliant conservation acceptance remain incomplete.',
+    'Confirm the production queues and receipt alarms with npm run sdi:production -- verify. Arrange statutory preservation separately.',
 ]
 
 
@@ -193,7 +193,7 @@ def build_report(root: Path = ROOT, xml: Path | None = None, profile: str | None
         'checks': checks,
         'goNoGo': {'offlineContracts': 'no-go' if failed else 'go', 'directSdiSandbox': 'no-go', 'smtsSandbox': 'no-go', 'ficSendSimulation': 'no-go', 'liveFiscalUse': 'no-go'},
         'blockers': BLOCKERS,
-        'limits': ['An XSD pass establishes XML structure only.', 'This tool does not refresh official sources, inspect deployment state, verify signatures, or certify current fiscal compliance.', 'The incoming-only TEST gateway is assessed separately through its deployment record and authenticated portal tests; directSdiSandbox describes the complete invoice workflow.', 'Application browser demonstration and in-memory API tests are not SdI interoperability tests.'],
+        'limits': ['An XSD pass establishes XML structure only.', 'This tool does not refresh official sources, inspect deployment state, verify signatures, or certify current fiscal compliance.', 'Assess TEST interoperability and direct production readiness separately. An offline run cannot authorize either service.', 'Application browser demonstration and in-memory API tests are not SdI interoperability tests.'],
     }
 
 

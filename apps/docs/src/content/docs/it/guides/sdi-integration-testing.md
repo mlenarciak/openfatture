@@ -11,7 +11,7 @@ sources:
   - https://www.fatturapa.gov.it/export/documenti/Servizi_Massivi_Specifiche_Tecniche_v1.1.pdf#page=4
   - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/index.html
 ---
-**Puoi eseguire i controlli offline. L’invio in produzione è disabilitato.**
+**I controlli di questa guida si svolgono offline o sul canale TEST autorizzato. Non attivano l’invio in produzione.**
 
 Una fattura indicata come **Consegnata** nella [prova RF19](/docs/it/guides/forfettario/) è passata dal simulatore OpenFatture. L’app non ha recapitato un XML a un sistema esterno. Il collaudo di interoperabilità SdICoop è un’attività distinta dell’operatore. I controlli locali qui sotto non richiedono credenziali esterne.
 

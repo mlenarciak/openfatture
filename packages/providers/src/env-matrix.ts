@@ -5,7 +5,7 @@
  *
  * | Stage | Test mode | Live mode |
  * | --- | --- | --- |
- * | `prod` | sandbox | `manual`; Aruba **production** when `arubaEnabled` |
+ * | `prod` | sandbox | `manual`; direct SdI with `sdi_direct`; Aruba **production** when `arubaEnabled` |
  * | `dev` | sandbox | Aruba **DEMO** when `arubaDemo` |
  * | `ci` (scheduled contract suite) | none | Aruba **DEMO** |
  * | `selfhost` (v1) | sandbox | `manual`, `pec` |
@@ -21,7 +21,10 @@
 import type { Mode } from './contract.js';
 
 export type Stage = 'prod' | 'dev' | 'ci' | 'selfhost';
-export type HostKind = 'sandbox' | 'manual' | 'pec' | 'aruba_production' | 'aruba_demo';
+export type HostKind = 'sandbox' | 'manual' | 'pec' | 'sdi_production' | 'aruba_production' | 'aruba_demo';
+
+/** Exact production target from the accredited SdICoop service agreement. No endpoint overrides. */
+export const SDI_PRODUCTION_URL = 'https://servizi.fatturapa.it/ricevi_file';
 
 export const ARUBA_HOSTS = Object.freeze({
   production: Object.freeze({ auth: 'auth.fatturazioneelettronica.aruba.it', ws: 'ws.fatturazioneelettronica.aruba.it' }),
@@ -30,6 +33,7 @@ export const ARUBA_HOSTS = Object.freeze({
 });
 
 export interface EnvironmentFlags {
+  readonly sdi_direct?: boolean;
   /** `arubaEnabled` (prod, owner-gated). */
   readonly aruba_enabled?: boolean;
   /** `arubaDemo` (dev only). */
@@ -37,7 +41,7 @@ export interface EnvironmentFlags {
 }
 
 const MATRIX: Readonly<Record<Stage, Readonly<Record<Mode, readonly HostKind[]>>>> = Object.freeze({
-  prod: Object.freeze({ test: Object.freeze(['sandbox'] as const), live: Object.freeze(['manual', 'aruba_production'] as const) }),
+  prod: Object.freeze({ test: Object.freeze(['sandbox'] as const), live: Object.freeze(['manual', 'aruba_production', 'sdi_production'] as const) }),
   dev: Object.freeze({ test: Object.freeze(['sandbox'] as const), live: Object.freeze(['aruba_demo'] as const) }),
   ci: Object.freeze({ test: Object.freeze([] as const), live: Object.freeze(['aruba_demo'] as const) }),
   selfhost: Object.freeze({ test: Object.freeze(['sandbox'] as const), live: Object.freeze(['manual', 'pec'] as const) }),
@@ -60,6 +64,7 @@ const own = <T extends object>(object: T, key: string): key is Extract<keyof T, 
 
 /** The kind of a transport target: an in-process adapter name, or an Aruba URL. Anything else is refused. */
 export function hostKind(target: string): HostKind {
+  if (target === SDI_PRODUCTION_URL) return 'sdi_production';
   if (IN_PROCESS.has(target)) return target as HostKind;
   if (typeof target !== 'string' || !PLAIN_HTTPS.test(target)) throw new EnvironmentMatrixError('unknown_host', 'unparsed target');
   let host: string;
@@ -82,7 +87,7 @@ const flagOn = (flags: EnvironmentFlags | null | undefined, name: keyof Environm
 
 /** The host kinds a (stage, mode) may reach with these flags. */
 export function allowedHosts(stage: Stage, mode: Mode, flags: EnvironmentFlags = {}): readonly HostKind[] {
-  return row(stage, mode).filter(kind => (kind !== 'aruba_production' || flagOn(flags, 'aruba_enabled')) && (kind !== 'aruba_demo' || stage !== 'dev' || flagOn(flags, 'aruba_demo')));
+  return row(stage, mode).filter(kind => (kind !== 'sdi_production' || flagOn(flags, 'sdi_direct')) && (kind !== 'aruba_production' || flagOn(flags, 'aruba_enabled')) && (kind !== 'aruba_demo' || stage !== 'dev' || flagOn(flags, 'aruba_demo')));
 }
 
 /** Throws `EnvironmentMatrixError` unless (stage, mode, host) is in the matrix; returns the host kind. */

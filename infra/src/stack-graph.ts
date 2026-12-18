@@ -36,6 +36,20 @@ export function importedExports(value: unknown, found = new Set<string>()): Set<
   return found;
 }
 
+/** Only production data and the shared listener metric may cross the ingress boundary. */
+export function ingressImportProblems(templates: Record<string, unknown>): string[] {
+  const issues: string[] = [];
+  for (const [stack, template] of Object.entries(templates)) {
+    for (const name of importedExports(template)) {
+      if (!name.startsWith('Openfatture-prod-SdiTest:')) continue;
+      if (stack !== 'Openfatture-prod-App' || !/^Openfatture-prod-SdiTest:ExportsOutput(?:Ref(?:ProductionInbox|IngressMutualTls)[A-F0-9]{16}|FnGetAtt(?:(?:ProductionInbox(?:Key)?|ProductionReceipts)[A-F0-9]{8}Arn|Production(?:DeadLetters|Receipts)[A-F0-9]{8}QueueName|IngressMutualTlsProductionSoapOnlyGroup[A-F0-9]{8}TargetGroupFullName)[A-F0-9]{8})$/.test(name)) {
+        issues.push(stack + ' cannot import an unapproved SdI ingress resource');
+      }
+    }
+  }
+  return issues;
+}
+
 /** Cycles and edges against the Data → Identity → App order (ARCH-01). An empty list means the graph is safe. */
 export function dependencyProblems(graph: Map<string, Set<string>>): string[] {
   const problems: string[] = [];
@@ -43,6 +57,8 @@ export function dependencyProblems(graph: Map<string, Set<string>>): string[] {
     for (const dep of deps) {
       const from = stackRole(stack), to = stackRole(dep);
       const fromLayer = from && STACK_LAYERS[from], toLayer = to && STACK_LAYERS[to];
+      // Production receipt processing consumes only the production ingress exports. No reverse edge or TEST access.
+      if (stack === 'Openfatture-prod-App' && dep === 'Openfatture-prod-SdiTest') continue;
       if (fromLayer === undefined || toLayer === undefined || toLayer >= fromLayer) problems.push(`${stack} must not depend on ${dep} (allowed order: Data → Identity → App; SdiTest stands alone)`);
     }
   }

@@ -51,7 +51,7 @@ export const companyResponseSchema = z.object({
   sandbox_only: z.boolean().describe('A developer sandbox: test mode only, never live (UX-02).'),
   live_status: z.enum(['inactive', 'pending_provider', 'active', 'suspended']).describe('Live mode: `inactive` until the live activation; then `finalize` and `send` work in live.'),
   vat_verification: z.object({ state: z.enum(['unverified', 'pending', 'verified', 'rejected']), method: z.enum(['aruba_delegation', 'pec_challenge', 'operator_kyc']).optional(), verified_at: timestamp.optional() }).describe('Proof that the company controls its VAT number (SEC-01).'),
-  live_adapter: z.enum(['manual', 'aruba', 'pec']).nullable().describe('How live invoices are sent, once chosen.'),
+  live_adapter: z.enum(['manual', 'aruba', 'pec', 'sdi-direct']).nullable().describe('How live invoices are sent, once chosen.'),
   created: timestamp, updated: timestamp,
 }).meta({ id: 'Company', description: 'A company of an account: its metadata, shared by test and live mode.', examples: [COMPANY_EXAMPLE] });
 
@@ -489,11 +489,17 @@ export function companyRoutes(app: FastifyInstance, options: CompanyOptions) {
       if (!parsed.success) throw validationProblem(parsed.error, locale, merged);
       // A developer sandbox never takes a real identity (UX-02).
       if (access.company.sandbox_only && !syntheticIdentity(parsed.data)) throw new ProblemError('validation_failed', { errors: [{ pointer: '/identity', code: 'sandbox_identity_synthetic', detail: SANDBOX_IDENTITY[locale] }] });
+      if (mode === 'live' && access.company.live_adapter === 'sdi-direct' &&
+          (['country', 'vat_number', 'tax_code'] as const).some(k => parsed.data.identity[k] !== current.profile.identity[k])) {
+        throw new ProblemError('validation_failed', { errors: [{ pointer: '/identity', code: 'verified_identity_locked',
+          detail: locale === 'it' ? 'Per modificare gli identificativi fiscali verificati contatta il supporto.' : 'Contact support to change verified tax identifiers.' }] });
+      }
       // Nothing changed: no new version, no event.
       if (canonical(parsed.data) === canonical(current.profile)) return presentProfile(current);
       const record = { ...current, profile: parsed.data, updated: at.toISOString(), version: current.version + 1 };
-      await repository.unitOfWork(scope, access.actor, { ...(administer ? { administer } : {}), sandbox: access.company.sandbox_only })
-        .put(profileItem(scope, record), { when: when.eq('version', current.version), label: 'version' })
+      const unit = repository.unitOfWork(scope, access.actor, { ...(administer ? { administer } : {}), sandbox: access.company.sandbox_only });
+      if (mode === 'live') unit.check(keys.company(scope), when.eq('version', access.company.version), 'version');
+      await unit.put(profileItem(scope, record), { when: when.eq('version', current.version), label: 'version' })
         .commit({ event: { type: 'company.updated', object: presentCompany(access.company) }, audit: { action: 'company.profile.update', target: access.company.id, details: { livemode: mode === 'live', version: record.version } } });
       return presentProfile(record);
     });

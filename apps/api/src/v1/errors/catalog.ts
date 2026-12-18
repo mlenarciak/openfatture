@@ -243,8 +243,8 @@ export const PROBLEM_CATALOG = {
   },
   live_transmission_unavailable: {
     status: 409, retryable: false,
-    title: { en: 'Live sending not available yet', it: 'Invio live non ancora disponibile' },
-    detail: { en: 'This release sends invoices in test mode only, through the sandbox. Live sending through SdI arrives with a later release.', it: 'Questa versione invia le fatture solo in modalità test, tramite la sandbox. L’invio live tramite lo SdI arriverà con una versione successiva.' },
+    title: { en: 'Live sending unavailable', it: 'Invio live non disponibile' },
+    detail: { en: 'Live sending needs a verified company and an active connection to the production SdI channel.', it: 'Per inviare fatture in modalità live servono un’azienda verificata e un collegamento attivo al canale SdI di produzione.' },
   },
   precondition_failed: {
     status: 412, retryable: false,

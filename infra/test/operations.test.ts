@@ -31,7 +31,7 @@ test('the production App stack has termination protection and every alarm notifi
   assert.doesNotMatch(subscriptionId, /example|invalid/i, 'the address never reaches a logical ID, which saved diffs do not redact');
   const alarms = Object.entries(templates).flatMap(([stack, template]) => ofType((template as { Resources: Resources }).Resources, 'AWS::CloudWatch::Alarm').map(([id, alarm]) => [id, alarm, stack] as const));
   assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'ApiV1ServerErrors', 'CostForecast', 'CostMonthToDate', 'FatturapaWorkerErrors', 'FatturapaWorkerThrottles', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters',
-    'ProviderWorkerErrors', 'ProviderWorkerLastLine', 'SchedulerErrors', 'SchedulerMissedRun', 'StreamFailuresDepth', 'StreamRouterIteratorAge', 'SweepDispatched', 'WebhookDeliveriesDeadLettersDepth']);
+    'ProviderWorkerErrors', 'ProviderWorkerLastLine', 'SchedulerErrors', 'SchedulerMissedRun', 'SdiHeld', 'SdiIngressFault', 'SdiIngressHealth', 'SdiQuarantine', 'SdiQueueAge', 'SdiReceiptDeadLetters', 'SdiReceiptErrors', 'SdiSenderErrors', 'SdiVerifierErrors', 'StreamFailuresDepth', 'StreamRouterIteratorAge', 'SweepDispatched', 'WebhookDeliveriesDeadLettersDepth']);
   // The App alarms reference the topic; the Identity alarms (PR-07) reach it by its fixed name, never by a cross-stack reference.
   const target = (stack: string) => (stack === APP ? { Ref: topicId } : { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:${profile.region}:${profile.account}:openfatture-prod-alarms`]] });
   for (const [id, alarm, stack] of alarms) {
@@ -132,8 +132,8 @@ test('reserved concurrency: API 60, fatturapa worker 20, ops 2, the Cognito trig
   assert.equal(byKey['Openfatture-prod-Identity/PreSignUp'], RESERVED_CONCURRENCY.preSignUp);
   assert.equal(byKey['Openfatture-prod-Identity/CustomMessage'], RESERVED_CONCURRENCY.customMessage);
   assert.equal(RESERVED_CONCURRENCY.preSignUp + RESERVED_CONCURRENCY.customMessage, 5, 'plan §4.9: triggers 5');
-  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2, providerWorker: 5 });
-  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops + 5 + RESERVED_CONCURRENCY.streamRouter + RESERVED_CONCURRENCY.scheduler + RESERVED_CONCURRENCY.providerWorker);
+  assert.deepEqual(RESERVED_CONCURRENCY, { api: 60, fatturapaWorker: 20, ops: 2, preSignUp: 3, customMessage: 2, streamRouter: 5, scheduler: 2, providerWorker: 5, sdiSender: 3, sdiReceipts: 4, sdiSignature: 4 });
+  assert.equal(total, RESERVED_CONCURRENCY.api + RESERVED_CONCURRENCY.fatturapaWorker + RESERVED_CONCURRENCY.ops + 5 + RESERVED_CONCURRENCY.streamRouter + RESERVED_CONCURRENCY.scheduler + RESERVED_CONCURRENCY.providerWorker + RESERVED_CONCURRENCY.sdiSender + RESERVED_CONCURRENCY.sdiReceipts + RESERVED_CONCURRENCY.sdiSignature);
   assert.deepEqual(unreserved, []);
   assert.deepEqual(reservedConcurrencyViolations(templates as any, RESERVED_CONCURRENCY_CEILING), []);
 });
@@ -183,6 +183,8 @@ test('the ops Lambda runs daily with a read-only role and reports the SdI TEST p
   assert.deepEqual((filters[0] as any).And.map((part: any) => part.Tags?.Values[0] ?? part.Dimensions.Values[0]), ['openfatture', 'prod', env.COST_ACCOUNT_ID]);
   assert.deepEqual(report.expiry.map(item => [item.kind, item.label]), [
     ['sdi-test-peer-pin', `SdI TEST peer pin ${PIN.slice(0, 12)}`],
+    ['sdi-production-pin', 'SdI production peer 67d92fce03fb'],
+    ['sdi-production-pin', 'SdI production client 605bbbc0cbd9'],
     ['acm-certificate', 'openfatture.com (CloudFront, us-east-1)'],
     ['acm-certificate', 'sdi.openfatture.com (SdI TEST server, imported, eu-south-1)'],
     ['acm-certificate', 'api.openfatture.com (API Gateway, eu-south-1)'],

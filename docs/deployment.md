@@ -164,7 +164,7 @@ Sources: [AWS registration behavior](https://docs.aws.amazon.com/Route53/latest/
 | Reception | `https://sdi.openfatture.com/test/RicezioneFatture` |
 | Transmission notifications | `https://sdi.openfatture.com/test/TrasmissioneFatture` |
 
-Enter the service addresses without `?wsdl`. Transmission is the callback receiver for notifications, not the remote invoice-upload service. Production paths are disabled and match the ALB's fixed 403 default. That routing configuration was verified; a live HTTP production-path probe with an authorized SdI peer has not been performed.
+Enter the service addresses without `?wsdl`. Transmission receives callbacks. The original November deployment exposed only TEST endpoints. For the shared listener, separate production routes, sender setup and receipt queue verification see the [production runbook](../infra/SDI-PRODUCTION.md).
 
 The supplied operator certificates match their distinct original keys, and identities, TLS purposes, validity and supplied CA chains passed 35 offline checks. The server identity is imported into ACM in Milan. The incoming listener trusts only the supplied TEST CA and the receiver requires the exact reviewed SdI TEST leaf fingerprint. The operator client identity is not loaded into any deployed service: only the operator's TEST sender (`npm run sdi:test-send`, a workstation command that is in no image or bundle) uses it, and no deployed stack sends invoices. Private keys and issued certificate files remain outside Git and container assets.
 

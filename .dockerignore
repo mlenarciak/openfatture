@@ -20,4 +20,7 @@ node_modules
 **/*.der
 **/*.p12
 **/*.pfx
+**/*.p7m
+**/Service Agreement*.pdf
+**/sdicoop-review*.json
 **/*.log

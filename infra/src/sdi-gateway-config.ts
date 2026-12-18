@@ -4,7 +4,14 @@ import { sdiOperatorReadinessSchema, type SdiOperatorReadiness } from '../../pac
 // The receiver's own parser: synthesis accepts exactly the pin lists the receiver accepts at boot.
 import { formatPeerPin, parsePeerPins, splitPeerPinList } from '../../apps/sdi-gateway/src/peer-pins.js';
 
+export interface SdiProductionConfig {
+  peerPins: string[];
+  clientPin: string;
+  transmitter: string;
+  recipientCode?: string;
+}
 export interface SdiGatewayConfig {
+  production?: SdiProductionConfig;
   serverCertificateArn: string;
   truststoreBucketName: string;
   truststoreKey: string;
@@ -20,7 +27,28 @@ export interface SdiGatewayConfig {
 
 type ContextReader = (name: string) => unknown;
 const gatewayContextNames = ['sdiServerCertificateArn', 'sdiTruststoreBucketName', 'sdiTruststoreKey', 'sdiTruststoreVersion', 'sdiTestPeerSha256', 'sdiProviderContext'] as const;
-const optionalGatewayContextNames = ['sdiReceiverDesiredCount'] as const;
+const productionKeys = ['sdiProdPeerSha256', 'sdiClientSha256', 'sdiTransmitter', 'sdiRecipientCode'] as const;
+const optionalGatewayContextNames = ['sdiReceiverDesiredCount', 'sdiProduction', ...productionKeys] as const;
+
+function productionConfig(context: ContextReader, testPins: string[]): SdiProductionConfig | undefined {
+  const enabled = context('sdiProduction');
+  if (enabled === undefined || enabled === 'false' || enabled === false) {
+    if (productionKeys.some(name => context(name) !== undefined)) throw new Error('Production SdI settings require sdiProduction=true');
+    return undefined;
+  }
+  if (enabled !== true && enabled !== 'true') throw new Error('sdiProduction must be true or false');
+  if (context('stage') !== 'prod') throw new Error('Production SdI requires stage=prod');
+  const transmitter = context('sdiTransmitter');
+  if (typeof transmitter !== 'string' || !/^\d{11}$/.test(transmitter)) throw new Error('sdiTransmitter must identify the accredited legal entity');
+  const recipientCode = context('sdiRecipientCode');
+  if (recipientCode !== undefined && (typeof recipientCode !== 'string' || !/^[A-Z0-9]{7}$/.test(recipientCode) || ['0000000', 'XXXXXXX'].includes(recipientCode))) throw new Error('sdiRecipientCode must be the seven-character channel assignment');
+  const peers = parsePeerPins(splitPeerPinList(String(context('sdiProdPeerSha256') ?? '')), 'sdiProdPeerSha256');
+  const clients = parsePeerPins(splitPeerPinList(String(context('sdiClientSha256') ?? '')), 'sdiClientSha256');
+  const test = new Set(testPins.map(entry => entry.split('@')[0]));
+  if (!peers.length || clients.length !== 1 || [...peers, ...clients].some(pin => !pin.notAfter || test.has(pin.sha256))
+      || peers.some(pin => pin.sha256 === clients[0]!.sha256)) throw new Error('Production peer and client pins must be dated and distinct from each other and TEST');
+  return { peerPins: peers.map(formatPeerPin), clientPin: formatPeerPin(clients[0]!), transmitter, ...(recipientCode ? { recipientCode } : {}) };
+}
 /** One receiver task per availability zone at most; 0 stops the task and leaves the ALB, trust store and inbox in place. */
 export const MAX_SDI_RECEIVER_DESIRED_COUNT = 2;
 
@@ -60,7 +88,8 @@ export function deploymentSdiGateway(context: ContextReader, region: string, acc
   const hostedZoneId = context('hostedZoneId');
   if (context('domainName') !== 'openfatture.com' || typeof hostedZoneId !== 'string' || !/^Z[A-Z0-9]{1,32}$/.test(hostedZoneId)) throw new Error('SdI TEST gateway requires the existing openfatture.com domainName and hostedZoneId');
   const receiverDesiredCount = sdiReceiverDesiredCount(context('sdiReceiverDesiredCount'));
-  return { serverCertificateArn, truststoreBucketName, truststoreKey, truststoreVersion, testPeerSha256, providerContext, receiverDesiredCount, hostedZoneId, hostname: 'sdi.openfatture.com' };
+  const production = productionConfig(context, testPeerSha256);
+  return { ...(production ? { production } : {}), serverCertificateArn, truststoreBucketName, truststoreKey, truststoreVersion, testPeerSha256, providerContext, receiverDesiredCount, hostedZoneId, hostname: 'sdi.openfatture.com' };
 }
 
 export interface SdiOperatorContext { sdiOperatorTenantId?: string; sdiOperatorReadiness?: SdiOperatorReadiness }

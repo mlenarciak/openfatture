@@ -44,7 +44,7 @@ const DAY = 86_400_000;
 
 export type ExpiryLevel = 'ok' | 'warning' | 'critical' | 'expired';
 export interface ExpiryItem {
-  kind: 'acm-certificate' | 'sdi-test-peer-pin';
+  kind: 'acm-certificate' | 'sdi-test-peer-pin' | 'sdi-production-pin';
   label: string;
   /** Certificate ARN or pin SHA-256. */
   id: string;
@@ -102,7 +102,11 @@ function item(kind: ExpiryItem['kind'], label: string, id: string, notAfter: Dat
 export async function checkExpiry(checks: ExpiryChecks, now: Date, deps: ExpiryDeps): Promise<{ items: ExpiryItem[]; errors: string[] }> {
   const items: ExpiryItem[] = [];
   const errors: string[] = [];
-  for (const pin of checks.pins) items.push(item('sdi-test-peer-pin', pin.label, pin.sha256, new Date(pin.notAfter), now, PIN_DETAIL));
+  for (const pin of checks.pins) {
+    const prod = pin.label.startsWith('SdI production ');
+    items.push(item(prod ? 'sdi-production-pin' : 'sdi-test-peer-pin', pin.label, pin.sha256, new Date(pin.notAfter), now,
+      prod ? 'IT: ruota il certificato SdI di produzione e aggiorna il profilo. EN: rotate the production SdI certificate and update the reviewed profile.' : PIN_DETAIL));
+  }
   for (const certificate of checks.certificates) {
     const region = ACM_ARN.exec(certificate.arn)![1];
     try {

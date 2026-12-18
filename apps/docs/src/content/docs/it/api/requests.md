@@ -58,7 +58,7 @@ Leggi `memberships.companies` in `/v1/me` anche se la lista degli account è vuo
 | `approver` | Gestisce clienti, listino e fatture, incluso l’invio. Non modifica il profilo di test. Nel progetto pilota non c’è un flusso di approvazione separato. |
 | `admin`, `owner` | Anche impostazioni dell’attività e invio, entro i vincoli di stato e modalità |
 
-Un ruolo sull’account conferisce anche i poteri di amministrazione sulle sue attività per queste operazioni. Il server decide i permessi a ogni richiesta. Una sandbox ha solo la modalità test. L’invio in produzione è disabilitato.
+Un ruolo sull’account conferisce anche i poteri di amministrazione sulle sue attività per queste operazioni. Il server decide i permessi a ogni richiesta. Una sandbox ha solo la modalità test. Per [inviare in produzione tramite SdICoop](/docs/it/api/sdicoop/) occorre prima che l’operatore abiliti l’attività.
 
 ## Dare accesso a una sola attività
 

@@ -1,0 +1,115 @@
+---
+title: Fatture e ricevute live via SdICoop
+description: Verifica le condizioni di attivazione, riconcilia gli invii, scarica le ricevute firmate e leggi gli XML ricevuti per azienda.
+sidebar:
+  order: 6
+fiscal: true
+last_reviewed: 2026-12-18
+sources:
+  - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html
+  - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+---
+
+:::caution[In modalità live puoi trasmettere una fattura reale]
+Per le prove usa il [simulatore](/docs/it/api/sandbox/) e le chiavi di test. Questa guida descrive l’API ospitata quando il canale diretto è operativo e il gestore ha attivato la tua azienda. Creare un’azienda, scegliere la modalità live o generare una chiave non basta per attivare il servizio. L’esempio in fondo alla pagina esegue solo letture.
+:::
+
+## Prima del primo invio
+
+Chiedi al gestore di verificare azienda, partita IVA, codice fiscale e mandato. Controlla l’ID `cmp_…` e il profilo live selezionati. Il gestore del canale figura come trasmittente. La tua azienda resta il cedente o prestatore. Sulle fatture attive usa i dati di recapito **del cliente**. L’[indirizzo per ricevere](/docs/it/guides/self-hosting-and-sdi/) le fatture della tua azienda ha una funzione distinta.
+
+Usa una [chiave aziendale](/docs/it/api/keys/) per ogni attività. La chiave indica già azienda e modalità. Per una sessione interattiva specifica `OpenFatture-Company` e `OpenFatture-Mode: live`. Gli esercizi nella dashboard si svolgono in modalità test.
+
+| Attività | Permesso minimo per la chiave aziendale |
+| --- | --- |
+| Preparare una bozza | `invoices:write` |
+| Numerare una bozza | `invoices:issue` |
+| Trasmettere una fattura già approvata e finalizzata | `invoices:send` |
+| Leggere un tentativo e scaricare il file trasmesso o la ricevuta | `invoices:read` |
+| Leggere i file ricevuti | `received_invoices:read` |
+
+Una chiave di solo invio non può leggere le fatture. Una chiave agente non può autorizzare autonomamente l’invio live. I profili di sola lettura predefiniti escludono le fatture passive. Prima dell’attivazione controlla i permessi di dipendenti e integrazioni.
+
+## Trasmettere e seguire una fattura
+
+1. [Valida e finalizza](/docs/it/api/invoices/) dopo aver verificato versione, importo e azienda. Scegli l’invio diretto **prima** di scaricare l’XML canonico live. L’esportazione manuale impedisce di accodare lo stesso file dall’API.
+2. Solo dopo l’autorizzazione dell’azienda, chiama [POST /v1/invoices/{id}/send](/docs/it/api/operations/send-invoice/) con `{}` per una fattura finalizzata. Se conosci la versione includi `If-Match`. Usa `expected_total` per controllare l’importo. Su una bozza `finalize: true` richiede anche `invoices:issue`. In modalità live ometti sempre `test_scenario`.
+3. Conserva ID della fattura, numero del tentativo e `Request-Id`. Una risposta `200` con `submitting` indica che la richiesta è in coda. Interroga [GET /v1/invoices/{id}/transmissions](/docs/it/api/operations/list-invoice-transmissions/) a intervalli crescenti. Conserva `sdi_id` come stringa.
+4. Se la risposta tarda, rileggi fattura e tentativi. Usa un riferimento gestionale univoco. La chiave di idempotenza non rende equivalenti due fatture create separatamente. Non inviare lo stesso file su un secondo canale per risolvere un dubbio.
+
+| Stato osservato | Azione |
+| --- | --- |
+| `queued`, `submitting` o `submitted` | Attendi l’esito. L’identificativo restituito subito dallo SdI non conferma la consegna. |
+| `reconciling` o `sdi.operator_alarm: true` | Sospendi i tentativi automatici. Lo SdI potrebbe avere ricevuto il file. Una ricevuta autenticata può risolvere il caso anche se la risposta HTTP si è persa. Segnala al gestore gli ID della richiesta, della fattura e del tentativo. |
+| `delivered` · RC | Salva il file originale e la ricevuta di consegna firmata. |
+| `not_delivered` · MC | Annota la data di messa a disposizione, informa il cliente ed evita un secondo invio. |
+| `rejected` · NS | Leggi tutti gli errori. [Correggi la stessa fattura](/docs/it/guides/invoice-lifecycle/) e controllala prima di un nuovo tentativo. |
+| `transmission_failed` | Controlla `issues`, `provider_state` e l’eventuale allarme. Risolvi la causa e verifica se puoi riprovare. |
+
+Consulta la [guida dell’Agenzia delle Entrate sui controlli e sul recapito](https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html). I file scaricabili da OpenFatture non sostituiscono la conservazione a norma.
+
+## Scaricare il file effettivamente inviato o la ricevuta
+
+Dopo una RC, MC o NS verificata usa [GET /v1/invoices/{id}/transmissions/{attempt}/files/{kind}](/docs/it/api/operations/download-transmission-file/). Indica il numero del tentativo. Scegli `invoice` per il file trasmesso o `receipt` per l’esito firmato. Il campo `artifact` vale `rejected` per una fattura scartata. L’XML preparato per lo SdI può differire dall’esportazione canonica nei dati del trasmittente.
+
+La risposta contiene un `url` privato valido cinque minuti e l’impronta `sha256`. Scarica con una GET separata senza credenziali. Evita di salvare nei log il link o il contenuto. A scadenza chiedi un nuovo link. Prima dell’importazione verifica l’impronta. In attesa dell’esito verificato la richiesta può restituire `404`.
+
+## Leggere le fatture passive senza modificare i dati
+
+Il gestore deve verificare il codice destinatario B2B di sette caratteri assegnato al canale. OpenFatture verifica che i metadati della consegna riportino quel codice e che la partita IVA del cessionario corrisponda a una sola azienda verificata. I file relativi ad acquirenti sconosciuti, i dati discordanti e i formati non gestiti restano in attesa di verifica senza apparire negli elenchi aziendali. Il flusso supporta XML ordinari FPR12. Sono esclusi P7M, ZIP, fatture semplificate ed esiti specifici della PA.
+
+Usa [GET /v1/received_invoices](/docs/it/api/operations/list-received-invoices/) e [GET /v1/received_invoices/{id}/xml](/docs/it/api/operations/download-received-invoice/). Ogni `rin_…` identifica un file, che può contenere più corpi fattura. Elimina i duplicati per azienda e ID file. Segui `next_cursor` mantenendo azienda e modalità. Rileggi le pagine recenti per compensare i tempi di aggiornamento dell’indice.
+
+Questo esempio Node.js verifica il primo file di una pagina. Imposta sul server `OPENFATTURE_READ_KEY` con il solo permesso `received_invoices:read`. Se la pagina è vuota il programma termina senza stampare nulla.
+
+```js
+import { createHash } from 'node:crypto';
+
+const token = process.env.OPENFATTURE_READ_KEY;
+if (!token?.startsWith('of_live_')) throw Error('Expected a live read key');
+
+async function read(path) {
+  const response = await fetch('https://api.openfatture.com/v1/' + path, {
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'OpenFatture-Version': '2026-12-01',
+    },
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw Error('HTTP ' + response.status +
+    ' · ' + response.headers.get('request-id'));
+  return response.json();
+}
+
+const page = await read('received_invoices?limit=10');
+const file = page.data[0];
+if (file) {
+  if (file.livemode !== true) throw Error('Mode mismatch');
+  const link = await read('received_invoices/' + encodeURIComponent(file.id) + '/xml');
+  const url = new URL(link.url);
+  if (link.artifact !== 'received' || url.protocol !== 'https:' ||
+      url.username || url.password || link.sha256 !== file.sha256) {
+    throw Error('Unexpected artifact');
+  }
+  const download = await fetch(url, {
+    credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(20000),
+  });
+  if (!download.ok) throw Error('Download failed');
+  const bytes = Buffer.from(await download.arrayBuffer());
+  if (createHash('sha256').update(bytes).digest('hex') !== file.sha256) {
+    throw Error('Integrity check failed');
+  }
+  console.log({ verified: true, bytes: bytes.length });
+}
+```
+
+## Risolvere gli errori
+
+| Risposta | Controllo |
+| --- | --- |
+| `403 live_credentials_required` o `403 live_mode_not_activated` | Verifica la modalità della chiave, l’azienda selezionata e l’attivazione. |
+| `409 live_transmission_unavailable` | Il gestore deve verificare l’identità e il collegamento al canale diretto. |
+| `409 invoice_exported` | Controlla lo storico dell’invio manuale prima di procedere. |
+| `409 transmission_in_progress` o `409 transmission_awaiting_operator` | Leggi il tentativo e attendi la riconciliazione. Evita di creare una fattura sostitutiva per aggirare il blocco. |
+| `410 artifact_unavailable` | Comunica al gestore il riferimento al file. |

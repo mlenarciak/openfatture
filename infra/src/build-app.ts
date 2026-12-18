@@ -19,6 +19,7 @@ export interface BuildOverrides {
   triggerCode?: lambda.Code;
   workerCode?: lambda.Code;
   eventsCode?: lambda.Code;
+  verifierCode?: lambda.Code;
   /** Tests only: a copy of legal/ for the open sign-up gate's check (infra/src/legal.ts). */
   legalDirectory?: string;
   webDirectory?: string;
@@ -59,12 +60,16 @@ export function buildOpenfattureApp(app: App, env: Environment, overrides: Build
     env, stage, mail, data, webOrigin, identity: pool, triggerCode: overrides.triggerCode, legalDirectory: overrides.legalDirectory,
     terminationProtection: stage === 'prod', description: 'Openfatture identity: SES sending identity, DKIM, MAIL FROM, SPF and DMARC; user pool UsersV2, its triggers, app client and managed login',
   }) : undefined;
+  const sdiTest = sdiGateway ? new SdiTestGatewayStack(app, `Openfatture-${stage}-SdiTest`, {
+    env, config: sdiGateway, containerImage: overrides.sdiContainerImage, terminationProtection: true,
+    description: sdiGateway.production ? 'Openfatture mTLS ingress with isolated SdI TEST and production receivers' : 'Openfatture isolated SdI TEST-only mTLS SOAP inbox',
+  }) : undefined;
   const application = new ApplicationStack(app, `Openfatture-${stage}-App`, {
     env, data, identity: identity?.usersV2 && identity.webClientV2 && pool ? { usersV2: identity.usersV2, webClientV2: identity.webClientV2, domainPrefix: pool.domainPrefix } : undefined, stage, ...features, ...sdiOperator, publicDemo, customDomain, alarmEmail, expiryChecks,
+    sdiIngress: sdiTest?.production, verifierCode: overrides.verifierCode,
     apiCode: overrides.apiCode, opsCode: overrides.opsCode, workerCode: overrides.workerCode, eventsCode: overrides.eventsCode, webDirectory: overrides.webDirectory, docsDirectory: overrides.docsDirectory, docsCspAllowlist: overrides.docsCspAllowlist,
     terminationProtection: stage === 'prod', description: 'Openfatture web application and protected API',
   });
-  const sdiTest = sdiGateway ? new SdiTestGatewayStack(app, `Openfatture-${stage}-SdiTest`, { env, config: sdiGateway, containerImage: overrides.sdiContainerImage, terminationProtection: true, description: 'Openfatture isolated SdI TEST-only mTLS SOAP inbox' }) : undefined;
   Tags.of(app).add('Application', 'openfatture');
   Tags.of(app).add('Environment', stage);
   Tags.of(app).add('ManagedBy', 'cdk');

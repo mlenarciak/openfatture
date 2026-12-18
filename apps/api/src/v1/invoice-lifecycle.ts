@@ -35,6 +35,7 @@ export interface LifecycleHelpers {
   tagged(reply: FastifyReply, record: InvoiceRecord, locale: Locale): FastifyReply;
 }
 export interface LifecycleOptions extends InvoiceOptions {
+  readonly directSdi?: boolean;
   readonly artifacts: ArtifactStore;
   /** Runs a job the API just committed (local and self-hosted runs: the provider worker in process); hosted, the stream router queues it. */
   readonly dispatchJob?: (key: Key) => void;
@@ -307,6 +308,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       // The first hand-out of a live file fixes its number as issued (FISC-09): only who may finalize does it. A file
       // rendered again after SdI rejected the previous one is a new hand-out, gated and audited the same way.
       const mark = access.mode === 'live' && artifact.downloaded_at === undefined;
+      if (mark && (current.status === 'submitting' || current.status === 'submitted')) throw new ProblemError('transmission_in_progress');
       if (mark) requirePermission(access.subject, 'invoices.finalize');
       await ensureKept(artifact);
       const name = fileName(current.numbering);

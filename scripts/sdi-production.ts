@@ -1,0 +1,123 @@
+/** Production operator checks. Never accepts an invoice or performs a fiscal transmission. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { z } from 'zod';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { LambdaClient } from '@aws-sdk/client-lambda';
+import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { DynamoKV } from '@openfatture/storage/dynamo';
+import { ACCOUNT_ID, COMPANY_ID, changeDirectBinding, eligibleIdentity, Repository, tenantScope } from '../apps/api/src/repo/index.js';
+import { checkProductionTls } from '../apps/api/src/sdi/transport.js';
+import { PROTECTED_RESOURCES } from '../infra/src/protected.js';
+import { askTerminal } from './deploy-prod.js';
+import { awsCli, awsReader } from './deploy/aws.js';
+import { custody, production, receiverHealth, REGION, workerHealth, type Profile } from './sdi-production/channel.js';
+import { checkedIdentity, ensure, initializeEmptySecret, OperatorError, privateText } from './sdi-production/identity.js';
+
+const help = [
+  'npm run sdi:production -- status',
+  'npm run sdi:production -- tls-local --certificate /path/client.pem --private-key /path/client.key',
+  'npm run sdi:production -- bootstrap --certificate /path/client.pem --private-key /path/client.key',
+  'npm run sdi:production -- verify',
+  'npm run sdi:production -- company --account acct_… --company cmp_…',
+  'npm run sdi:production -- binding --review /path/review.json',
+  'Only bootstrap (first install) and binding (reviewed, interactive) write anything. See infra/SDI-PRODUCTION.md.',
+].join('\n');
+
+export const bindingReview = z.strictObject({
+  account: z.string().regex(ACCOUNT_ID), company: z.string().regex(COMPANY_ID),
+  action: z.enum(['activate', 'suspend', 'resume']),
+  vat: z.string().regex(/^\d{11}$/), taxCode: z.string().regex(/^(?:[A-Z0-9]{16}|\d{11})$/),
+  companyVersion: z.int().positive(), profileVersion: z.int().positive(),
+  evidenceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+export function argumentsFor(argv: string[]) {
+  const { positionals, values } = parseArgs({ args: argv, strict: true, allowPositionals: true, options: {
+    certificate: { type: 'string' }, 'private-key': { type: 'string' }, account: { type: 'string' },
+    company: { type: 'string' }, review: { type: 'string' }, help: { type: 'boolean' },
+  } });
+  if (values.help) return { command: 'help' as const, values };
+  const command = positionals[0] ?? 'status';
+  const required = new Map([
+    ['status', []], ['verify', []], ['company', ['account', 'company']], ['binding', ['review']],
+    ['bootstrap', ['certificate', 'private-key']], ['tls-local', ['certificate', 'private-key']],
+  ]).get(command);
+  ensure(positionals.length <= 1 && required && required.length === Object.keys(values).length && required.every(key => Object.hasOwn(values, key)), help);
+  return { command, values };
+}
+
+async function main(args: string[]) {
+  const { command, values } = argumentsFor(args);
+  if (command === 'help') return console.log(help);
+  const profile: Profile = JSON.parse(readFileSync(new URL('../infra/deploy/prod.context.json', import.meta.url), 'utf8'));
+  const transmitter = String(profile.context.sdiTransmitter);
+  const identity = () => checkedIdentity(values.certificate!, values['private-key']!, transmitter, String(profile.context.sdiClientSha256));
+  if (command === 'tls-local') {
+    const { token, secret } = identity();
+    return console.log(JSON.stringify(await checkProductionTls({ ...process.env, SDI_TRANSMITTER: transmitter, SDI_CLIENT_SHA256: token,
+      SDI_DIRECT_ENABLED: 'true', SDI_STAGE: 'prod' }, secret)));
+  }
+  ensure(!Object.keys(process.env).some(k => k.startsWith('AWS_ENDPOINT_URL') || k === 'AWS_CA_BUNDLE')
+    && !process.env.NODE_TLS_REJECT_UNAUTHORIZED && !process.env.SSLKEYLOGFILE, 'Use an unmodified AWS endpoint and trust configuration');
+  process.env.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS = 'true';
+  const run = awsCli(REGION, 'aws');
+  const { app, ingress, status } = production(run, profile);
+  const sdk = { region: REGION, maxAttempts: 1 };
+  if (command === 'status') {
+    const credentials = status.sender && custody(run, profile, app).ready;
+    return console.log(JSON.stringify({ ...status, clientInstalled: credentials }));
+  }
+  if (command === 'bootstrap') {
+    const info = custody(run, profile, app);
+    const client = new SecretsManagerClient(sdk);
+    try { await initializeEmptySecret(client, info.arn, info.versions, identity()); }
+    finally { client.destroy(); }
+    return console.log('Initial client installed. Run verify before activating a company.');
+  }
+  const verify = async () => {
+    ensure(status.receiver && status.sender && status.receipts, 'Production stacks do not yet expose the channel');
+    ensure(custody(run, profile, app).ready, 'Production client has not been installed');
+    const receiver = receiverHealth(run, profile, ingress, app);
+    const client = new LambdaClient(sdk);
+    try { return { ...receiver, ...await workerHealth(client, app) }; }
+    finally { client.destroy(); }
+  };
+  if (command === 'verify') {
+    const result = await verify();
+    console.log(JSON.stringify(result));
+    ensure(result.deadLetters === 0, 'Inspect pending production dead letters before redrive');
+    return;
+  }
+  const review = command === 'binding' ? bindingReview.parse(JSON.parse(privateText(values.review!))) : undefined;
+  const scope = tenantScope({ account: review?.account ?? values.account!, company: review?.company ?? values.company!, mode: 'live' });
+  const logical = PROTECTED_RESOURCES.find(r => r.id === 'Ledger')!.deployedLogicalId!;
+  const table = awsReader(run).physicalId('Openfatture-prod-Data', logical);
+  ensure(/^Openfatture-prod-Data-Ledger[A-Za-z0-9_-]+$/.test(table), 'Unexpected Ledger resource');
+  const client = new DynamoDBClient(sdk);
+  const repo = new Repository(new DynamoKV({ client, table }));
+  try {
+    const [company, fiscal] = await Promise.all([repo.company(scope), repo.profile(scope)]);
+    ensure(company && fiscal, 'Company and live profile not found in the named account');
+    if (!review) return console.log(JSON.stringify({
+      liveStatus: company.live_status, verified: company.vat_verification.state === 'verified',
+      eligible: eligibleIdentity(scope, company, fiscal), activeBinding: !!await repo.directBinding(scope),
+      companyVersion: company.version, profileVersion: fiscal.version,
+    }));
+    if (review.action !== 'suspend') await verify();
+    const confirmation = review.action + ' ' + scope.company;
+    ensure(askTerminal('Confirm reviewed SdICoop mandate by typing "' + confirmation + '" > ') === confirmation, 'Binding change cancelled');
+    await changeDirectBinding(repo, scope, review);
+    console.log('Reviewed binding change committed with audit record.');
+  } finally { client.destroy(); }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch(error => {
+    // Even AWS and OpenSSL errors can contain credential material. No error object or request input goes to logs.
+    console.error(error instanceof OperatorError ? error.message : 'Production check failed. Verify the AWS session, input files, profile and permissions.');
+    process.exitCode = 1;
+  });
+}

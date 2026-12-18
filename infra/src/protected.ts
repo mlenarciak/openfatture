@@ -43,7 +43,11 @@ export const PROTECTED_RESOURCES: readonly ProtectedResource[] = [
   { id: 'Workspace', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Workspace2F8C78CC' },
   { id: 'FiscalArchive', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'FiscalArchiveF2BE8571', grantsNeedOwner: true },
   { id: 'Backups', stack: 'Data', type: 'AWS::S3::Bucket', deployedLogicalId: 'Backups9A29A52D' },
-  { id: 'ProviderInbox', stack: 'Data', type: 'AWS::S3::Bucket', plannedIn: 'PR-51' },
+  { id: 'ProductionInbox', stack: 'SdiTest', type: 'AWS::S3::Bucket', deployedLogicalId: 'ProductionInbox65060886', grantsNeedOwner: true },
+  { id: 'ProductionInboxKey', stack: 'SdiTest', type: 'AWS::KMS::Key', deployedLogicalId: 'ProductionInboxKeyF3371838', grantsNeedOwner: true },
+  { id: 'ProductionDeadLetters', stack: 'SdiTest', type: 'AWS::SQS::Queue', deployedLogicalId: 'ProductionDeadLetters39134743' },
+  { id: 'ProductionReceipts', stack: 'SdiTest', type: 'AWS::SQS::Queue', deployedLogicalId: 'ProductionReceipts63B41EDF' },
+  { id: 'SdiClient', stack: 'App', type: 'AWS::SecretsManager::Secret', deployedLogicalId: 'SdiClientD84B79A8', grantsNeedOwner: true, physicalName: 'openfatture/{stage}/sdicoop-client' },
   // The HMAC key of the IP hashes in acceptance records (PR-24): a new key would leave every stored hash unverifiable,
   // and whoever reads it can reverse an IPv4 hash, so a grant on it needs the owner.
   { id: 'ConsentIpKey', stack: 'App', type: 'AWS::SecretsManager::Secret', deployedLogicalId: 'ConsentIpKey9884D9B9', grantsNeedOwner: true, physicalName: 'openfatture/{stage}/consent-ip-key' },
@@ -58,9 +62,9 @@ export const PROTECTED_TYPES: readonly string[] = ['AWS::SES::EmailIdentity'];
  * preflight can compare the deployed value with the new one.
  */
 export const GATED_CONTEXT_METADATA = 'OpenFatture::GatedContext';
-export const OWNER_GATED_CONTEXT_KEYS: readonly string[] = ['signupGate', 'arubaEnabled'];
+export const OWNER_GATED_CONTEXT_KEYS: readonly string[] = ['signupGate', 'arubaEnabled', 'sdiProduction'];
 
-/** Allowed dependency direction: Data → Identity → App. SdiTest is independent of every other stack. */
+/** Allowed dependency direction: Data → Identity → App. The ingress in SdiTest is independent. Only production App may consume its production exports. */
 export const STACK_LAYERS: Record<StackRole, number | undefined> = { Data: 0, Identity: 1, App: 2, SdiTest: undefined };
 
 export function stackRole(stackName: string): StackRole | undefined {

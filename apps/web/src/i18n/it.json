@@ -563,7 +563,7 @@
     "integrations": {
       "sdiChannel": {
         "name": "Canale SdI · collaudo",
-        "description": "Ricezione SOAP per il collaudo del canale. Interoperabilità da completare; produzione disabilitata.",
+        "description": "Ricezione SOAP sul canale di collaudo. Nessun invio reale da questa schermata.",
         "testInvoices": "Fatture di test",
         "testNotifications": "Notifiche di test"
       },
@@ -672,14 +672,15 @@
       "warning": "La scadenza è letta dalla configurazione operatore. Verifica con l’Agenzia il certificato di test aggiornato; controlla catena, scadenza e impronta prima di aggiornare il peer autorizzato. Questa indicazione riguarda l’ambiente di test, non l’attivazione in produzione."
     },
     "production": {
-      "disabledTitle": "Produzione disabilitata e non attivata.",
+      "disabledTitle": "Questa scheda riguarda solo il collaudo.",
       "checkTitle": "Configurazione di produzione da verificare.",
-      "disabledDetail": "I percorsi <code>/prod/RicezioneFatture</code> e <code>/prod/TrasmissioneFatture</code> restano riservati e non attivati. La preparazione del test non autorizza traffico fiscale di produzione.",
+      "disabledDetail": "Il collaudo non attiva <code>/prod/RicezioneFatture</code> o <code>/prod/TrasmissioneFatture</code>. Prima di usare l’API live, verifica con il gestore che la tua azienda sia abilitata.",
       "checkDetail": "La configurazione ricevuta non corrisponde al perimetro di test previsto. Verificarla con l’operatore prima di qualsiasi operazione."
     },
     "footer": {
       "readyIsInternal": "“Pronta” è uno stato interno del documento, non un esito di emissione o accettazione fiscale.",
-      "checklist": "Checklist di integrazione (in inglese)"
+      "checklist": "Verifiche di collaudo",
+      "liveGuide": "Guida all’API live"
     }
   },
   "demo": {
@@ -1611,7 +1612,7 @@
       "title": "Invia allo SdI simulato",
       "againTitle": "Invia di nuovo",
       "lead": "È un invio di prova: la fattura va a un SdI simulato, non all’Agenzia delle Entrate né al cliente, e non ha effetti fiscali.",
-      "live": "L’invio reale arriva con l’attivazione della modalità reale.",
+      "live": "Questa schermata gestisce solo le prove. L’API live richiede un’azienda verificata e abilitata.",
       "button": "Invia la prova",
       "againButton": "Invia di nuovo la prova",
       "outcome": {
@@ -1858,6 +1859,7 @@
       "customers": "Clienti",
       "products": "Catalogo",
       "invoices": "Fatture",
+      "received": "Leggi le fatture ricevute",
       "companies": "Attività dell’account"
     },
     "permissions": {
