@@ -6,6 +6,8 @@ sidebar:
 ---
 Use a [test profile and customer](/docs/en/api/records/) and the [session headers](/docs/en/api/requests/). For a runnable sequence from start to finish, open the [Node.js and curl guide](/docs/en/api/quickstart/). In these paths `{id}` is the invoice ID. The printed number is a separate field.
 
+For activated companies, see [live invoices and receipts via SdICoop](/docs/en/api/sdicoop/) before exporting a file.
+
 ## One input for three checks
 
 Replace `cus_…` with your customer ID and choose an unused external reference. An inline customer stays on the document without requiring a saved address book entry. Use decimal amounts and let the profile supply calculated items.

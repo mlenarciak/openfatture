@@ -1213,7 +1213,7 @@ components:
                           - viewer
                       scopes:
                         minItems: 1
-                        maxItems: 10
+                        maxItems: 9
                         type: array
                         items:
                           type: string
@@ -6647,7 +6647,7 @@ components:
           pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
         scopes:
           minItems: 1
-          maxItems: 20
+          maxItems: 19
           type: array
           items:
             type: string
@@ -6673,7 +6673,7 @@ components:
               - keys:rotate
               - keys:revoke
         grantable_scopes:
-          maxItems: 11
+          maxItems: 10
           type: array
           items:
             type: string
@@ -6934,7 +6934,7 @@ components:
             - viewer
         scopes:
           minItems: 1
-          maxItems: 10
+          maxItems: 9
           type: array
           items:
             type: string
@@ -7003,7 +7003,7 @@ components:
             - viewer
         scopes:
           minItems: 1
-          maxItems: 10
+          maxItems: 9
           type: array
           items:
             type: string
@@ -7198,7 +7198,7 @@ components:
                           - management
                       scopes:
                         minItems: 1
-                        maxItems: 10
+                        maxItems: 9
                         type: array
                         items:
                           type: string
@@ -12173,7 +12173,7 @@ components:
             - live
         scopes:
           minItems: 1
-          maxItems: 20
+          maxItems: 19
           type: array
           items:
             type: string
@@ -12212,7 +12212,7 @@ components:
           type: boolean
         grantable_scopes:
           description: Management only. Maximum rights this credential may give to people or operational keys.
-          maxItems: 11
+          maxItems: 10
           type: array
           items:
             type: string
@@ -12287,7 +12287,7 @@ components:
             - viewer
         scopes:
           minItems: 1
-          maxItems: 10
+          maxItems: 9
           type: array
           items:
             type: string
@@ -12335,7 +12335,7 @@ components:
             - viewer
         scopes:
           minItems: 1
-          maxItems: 10
+          maxItems: 9
           type: array
           items:
             type: string

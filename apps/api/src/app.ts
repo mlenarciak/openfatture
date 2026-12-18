@@ -214,7 +214,7 @@ export function buildApp(options: AppOptions = {}) {
     state.bulkJobs.unshift(job); await save(request, state); return reply.code(201).send(job);
   });
   app.get('/api/integrations', async (request): Promise<Integration[]> => [
-    { id: 'sdi-channel', name: 'Canale SdI · collaudo', status: 'not_configured', description: 'Ricezione SOAP per il collaudo del canale. Interoperabilità da completare; produzione disabilitata.', capabilities: ['Fatture di test', 'Notifiche di test'],
+    { id: 'sdi-channel', name: 'Canale SdI · collaudo', status: 'not_configured', description: 'Ricezione SOAP sul canale di collaudo. Nessun invio reale da questa schermata.', capabilities: ['Fatture di test', 'Notifiche di test'],
       ...(env.AUTH_MODE === 'cognito' && request.membership?.role === 'admin' && request.membership.tenantId === sdiOperatorTenantId && sdiReadiness ? { operatorReadiness: sdiReadiness } : {}),
     },
     { id: 'sdicoop', name: 'Agenzia delle Entrate · SMTS', status: 'not_configured', description: 'Servizi massivi: richieste locali, nessun collegamento al canale accreditato.', capabilities: ['Download fatture', 'Corrispettivi', 'Elenchi bollo A/B'] },

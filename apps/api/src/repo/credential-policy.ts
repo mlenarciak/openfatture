@@ -16,8 +16,9 @@ export const keyName = z.string().trim().min(1).max(80)
   .refine(text => !/[\p{Cc}\p{Cf}]|of_(test|live|manage)_[A-Za-z0-9]{16}/iu.test(text), 'Use a name without control characters or secrets');
 const mode = z.enum(['test', 'live']);
 const unique = (values: string[]) => new Set(values).size === values.length;
-export const keyScopes = z.array(z.enum(ALL_SCOPES)).min(1).max(ALL_SCOPES.length).refine(unique);
-export const grantableScopes = z.array(z.enum(OPERATION_SCOPES)).max(OPERATION_SCOPES.length).refine(unique);
+// Published /v1 list limits survive additions to the scope vocabulary. Write grants already include read.
+export const keyScopes = z.array(z.enum(ALL_SCOPES)).min(1).max(19).refine(unique);
+export const grantableScopes = z.array(z.enum(OPERATION_SCOPES)).max(10).refine(unique);
 export const grantableModes = z.array(mode).max(2).refine(unique);
 const instant = z.iso.datetime();
 const grantFields = { grantable_scopes: grantableScopes, grantable_modes: grantableModes };

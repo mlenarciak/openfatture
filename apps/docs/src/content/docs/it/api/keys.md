@@ -105,7 +105,7 @@ L’API accetta anche HTTP Basic con la chiave come nome utente e password vuota
 | `received_invoices:read` | Elenco delle fatture passive e download dei file XML originali in modalità live. Assegna questo permesso separatamente |
 | `companies:read` / `companies:write` | Solo chiavi di account. Elenco / creazione di attività. Se servono entrambe le funzioni seleziona entrambi i permessi |
 
-`of_test_` simula la trasmissione. `of_live_` accede ai dati live. **L’invio live è riservato alle aziende verificate con un collegamento SdICoop attivo.** La chiave non attiva l’azienda. Le sandbox per sviluppatori ammettono solo test. Con `agent: true` limiti un agente automatico a operazioni che escludono emissione, invio e scrittura di azienda o account. La [guida alle fatture](/docs/it/api/invoices/) illustra totali attesi, stati e tentativi successivi.
+`of_test_` simula la trasmissione. `of_live_` accede ai dati live. **L’invio live è riservato alle aziende verificate con un collegamento SdICoop attivo.** La chiave non attiva l’azienda. Consulta prima il [flusso live](/docs/it/api/sdicoop/). Le sandbox per sviluppatori ammettono solo test. Con `agent: true` limiti un agente automatico a operazioni che escludono emissione, invio e scrittura di azienda o account. La [guida alle fatture](/docs/it/api/invoices/) illustra totali attesi, stati e tentativi successivi.
 
 ## Delegare inviti e creazione di chiavi
 

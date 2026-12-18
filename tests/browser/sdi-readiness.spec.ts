@@ -61,7 +61,7 @@ test('operator readiness stays accessible on mobile in both themes and copies on
   await expect(card.getByText('Server installato', { exact: true })).toBeVisible();
   await expect(card.getByText(/client.*non.*utilizzato/i)).toBeVisible();
   await expect(card.getByText('Non eseguita', { exact: true })).toBeVisible();
-  await expect(card.getByText('Produzione disabilitata e non attivata.', { exact: true })).toBeVisible();
+  await expect(card.getByText('Questa scheda riguarda solo il collaudo.', { exact: true })).toBeVisible();
   await expect(card.getByText('Il certificato del peer di test scade a breve.', { exact: true })).toBeVisible();
   await expect(card.getByText(/tra 23 giorni/)).toBeVisible();
   await expect(card.getByText(/Verifica con l’Agenzia il certificato di test aggiornato/)).toBeVisible();
@@ -94,7 +94,7 @@ test('an expired TEST peer overrides a previous verified state without enabling 
   await expect(card.getByText('Certificato scaduto', { exact: true })).toBeVisible();
   await expect(card.getByText('Verificata', { exact: true })).toHaveCount(0);
   await expect(card.getByText('Il certificato del peer di test risulta scaduto.', { exact: true })).toBeVisible();
-  await expect(card.getByText('Produzione disabilitata e non attivata.', { exact: true })).toBeVisible();
+  await expect(card.getByText('Questa scheda riguarda solo il collaudo.', { exact: true })).toBeVisible();
   await expect(card.getByText('Non eseguita', { exact: true })).toBeVisible();
   await accessible(page);
 });

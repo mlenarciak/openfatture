@@ -1,6 +1,6 @@
-# SdI TEST receiving gateway
+# SdICoop receiving gateway
 
-This service receives **test callbacks only**. It does not send invoices, call Agenzia services, activate a channel, assign a codice destinatario, or process production fiscal traffic.
+The default receiver accepts **TEST callbacks only**. A separate service can use production mode behind the verified ALB with its own leaf pins, bucket, key and queue. The gateway never sends invoices or chooses a tenant. See the [production runbook](../../infra/SDI-PRODUCTION.md).
 
 It implements the provider-facing SOAP 1.1 operations from the official RicezioneFatture v1.0 and TrasmissioneFatture v1.1 WSDLs referenced by the SdICoop 3.3 manuals. Exact downloaded files, official URLs, retrieval date and SHA-256 hashes are in [references/sources.json](references/sources.json). Source files remain unchanged; tests verify their hashes. The same directory pins `SdIRiceviFile_v1.0.wsdl` and its `TrasmissioneTypes_v1.0.xsd` for the operator's TEST sender (`npm run sdi:test-send`, in `scripts/`); the gateway never calls SdI and its image does not contain the sender.
 
@@ -21,7 +21,7 @@ All transmission elements use the transmission types namespace. Each operation r
 
 `ER01` means the valid test delivery has been **durably taken into custody**. It is returned only after raw wire bytes, decoded attachment bytes, and a final completion manifest have been stored successfully. It does not attest to invoice fiscal validity, signature validity, legal conservation, or processing by the application.
 
-Production URLs always fail closed. Unknown paths and methods do not receive a successful acknowledgement. `GET /health` returns only process health: `{ "status": "ok", "mode": "test-only" }`. This is not an accreditation or interoperability readiness assertion.
+Each service accepts exactly its environment's URLs. On a production task the table above uses `/prod/` in place of `/test/`. HTTP 200 on the internal `GET /health` requires at least one active production pin. The receipt consumer only reconciles the supported B2B subset. All other authenticated operations remain quarantined for review.
 
 ## Deployment
 
@@ -33,7 +33,10 @@ A direct public HTTP deployment with `SDI_PROXY_MODE=alb` would let callers forg
 | --- | --- |
 | `SDI_PROVIDER_CONTEXT` | Fixed server-side provider/channel slug, 1–80 letters, digits, `_` or `-` |
 | `SDI_TEST_PEER_SHA256` | Comma-separated approved SdI TEST leaf fingerprints, at most 4, so a rotation can overlap the old and the new leaf. Each entry is 64 hex characters (any case, optional `:` separators), optionally followed by `@YYYY-MM-DDTHH:MM:SSZ`; after that UTC instant the entry no longer authorizes its certificate. A malformed list (empty entry, fifth entry, repeated fingerprint, other format) stops the process at boot, and the Lambda adapter at init; an empty or unset value blocks all deliveries. At boot the receiver logs one `sdi.peer_pins` JSON line (entry and active counts, expired positions, never a fingerprint), at `error` level when no entry is active |
-| `SDI_ARTIFACTS_BUCKET` | Dedicated private TEST inbox S3 bucket |
+| `SDI_ENVIRONMENT` | `test` by default. `prod` requires ALB authentication and forbids TEST pins |
+| `SDI_PROD_PEER_SHA256` | Production leaf pins with their UTC deadlines, supplied only on the production task |
+| `SDI_RECEIPT_QUEUE` | Production receipt queue URL. A message contains one manifest key and must be accepted before ACK |
+| `SDI_ARTIFACTS_BUCKET` | Dedicated private S3 inbox for this environment |
 | `SDI_KMS_KEY_ID` | Required customer-managed KMS key for every object write |
 | `SDI_PROXY_MODE` | `alb` for the restricted ALB VERIFY deployment; other values cannot authenticate forwarded certificates |
 | `SDI_MAX_CONCURRENT` | Bounded simultaneous deliveries; default 4, allowed 1–16; size memory for the chosen value |
@@ -53,7 +56,7 @@ The optional Lambda adapter uses only API Gateway's `requestContext.authenticati
 - Every S3 write uses `If-None-Match: *`, a content checksum and SSE-KMS. The raw request key includes the wire digest; decoded attachment keys include their content digests. Retries with a different MIME boundary preserve an additional raw representation and reuse the same semantic completion marker.
 - The manifest is written last. An incomplete storage operation returns a SOAP server fault, never `ER01` or one-way success. Retries can complete a partial upload. The S3 role needs only `PutObject` under this server-owned test prefix and the required narrowly scoped KMS permissions; no production bucket access or object reads are needed.
 
-The stored completion manifest explicitly records `fiscalValidation: not-performed` and `applicationProcessing: quarantined`. No automatic production tenant assignment or invoice status change is performed.
+The TEST manifest explicitly records quarantine. In production the v2 manifest under `prod/<context>/` records the peer digest, timestamp and attachment identities. After storing it, the task enqueues its key. A failed enqueue returns a fault, so a replay can complete delivery. The consumer checks the immutable evidence before company routing.
 
 ## Diagnosing a TEST notification
 

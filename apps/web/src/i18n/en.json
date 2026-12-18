@@ -563,7 +563,7 @@
     "integrations": {
       "sdiChannel": {
         "name": "SdI channel · testing",
-        "description": "SOAP receiving for testing the channel. Interoperability still to be completed; production disabled.",
+        "description": "SOAP reception on the TEST channel. This panel cannot send real invoices.",
         "testInvoices": "Test invoices",
         "testNotifications": "Test notifications"
       },
@@ -672,14 +672,15 @@
       "warning": "The expiry is read from the operator configuration. Check the updated test certificate with the Agenzia; verify the chain, expiry and fingerprint before updating the authorised peer. This notice concerns the test environment, not production activation."
     },
     "production": {
-      "disabledTitle": "Production disabled and not activated.",
+      "disabledTitle": "This panel covers testing only.",
       "checkTitle": "Production configuration to be verified.",
-      "disabledDetail": "The paths <code>/prod/RicezioneFatture</code> and <code>/prod/TrasmissioneFatture</code> remain reserved and inactive. Test preparation does not authorise production fiscal traffic.",
+      "disabledDetail": "Testing cannot activate <code>/prod/RicezioneFatture</code> or <code>/prod/TrasmissioneFatture</code>. Ask the operator to confirm that your company is enabled before using the live API.",
       "checkDetail": "The configuration received does not match the expected test scope. Check it with the operator before doing anything."
     },
     "footer": {
       "readyIsInternal": "“Ready” is an internal document state, not an outcome of fiscal issuing or acceptance.",
-      "checklist": "Integration checklist"
+      "checklist": "Test checklist",
+      "liveGuide": "Live API guide"
     }
   },
   "demo": {
@@ -1611,7 +1612,7 @@
       "title": "Send to the simulated SdI",
       "againTitle": "Send again",
       "lead": "This is a test send: the invoice goes to a simulated SdI, not to the Revenue Agency or the customer, and has no tax effect.",
-      "live": "Live sending comes with the activation of live mode.",
+      "live": "This screen is for tests only. The live API requires a verified and enabled company.",
       "button": "Send the test",
       "againButton": "Send the test again",
       "outcome": {

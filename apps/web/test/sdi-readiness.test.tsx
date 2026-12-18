@@ -32,7 +32,7 @@ describe('operator-only SdI readiness presentation', () => {
     expect(html).toContain('Certificato scaduto');
     expect(html).not.toContain('>Verificata<');
     expect(html).toContain('Questa indicazione riguarda l’ambiente di test');
-    expect(html).toContain('Produzione disabilitata e non attivata.');
+    expect(html).toContain('Questa scheda riguarda solo il collaudo.');
   });
 
   it('keeps received certificates, peer trust, publication and interoperability distinct', () => {
@@ -42,8 +42,10 @@ describe('operator-only SdI readiness presentation', () => {
     expect(html).toContain('Da verificare');
     expect(html).toContain('Da pubblicare');
     expect(html).toContain('Non eseguita');
-    expect(html).toContain('Produzione disabilitata e non attivata.');
+    expect(html).toContain('Questa scheda riguarda solo il collaudo.');
     expect(html).toContain('SYNTHETIC-CLIENT');
+    expect(html).toContain('/docs/it/api/sdicoop/');
+    expect(html).toContain('/docs/it/guides/sdi-integration-testing/');
     expect(html).not.toContain('Copia URL');
     expect(html).not.toContain('Esegui test');
   });
@@ -56,7 +58,7 @@ describe('operator-only SdI readiness presentation', () => {
     expect(html).toContain('aria-label="Copia URL RicezioneFatture"');
     expect(html).toContain('aria-label="Copia URL TrasmissioneFatture"');
     expect(html).toContain('Non eseguita');
-    expect(html).toContain('Produzione disabilitata e non attivata.');
+    expect(html).toContain('Questa scheda riguarda solo il collaudo.');
   });
 
   it('does not turn unsafe endpoint configuration or markup into actions', () => {

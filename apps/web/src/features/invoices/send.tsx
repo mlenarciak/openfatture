@@ -1,8 +1,8 @@
 /**
  * Finalizing and sending (plan §2.1.4 "Numbering", §2.2 send, §3.8; PR-35's API): the "va inviata" explanation before
  * a number is taken, `POST …/finalize` or `POST …/send` with `finalize: true`, and in test mode the outcome the
- * simulated SdI gives (`test_scenario`). Nothing here can reach the real SdI: live sending is refused by the API
- * (`409 live_transmission_unavailable`) and every control says "prova".
+ * simulated SdI gives (`test_scenario`). These controls use the test client. Production dispatch is a
+ * separate, verified company workflow on the hosted API.
  */
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';

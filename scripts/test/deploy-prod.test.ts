@@ -63,7 +63,10 @@ function world(): World {
   copyFileSync(path.join(repo, 'infra/deploy/prod.context.json'), path.join(root, 'infra/deploy/prod.context.json'));
   copyFileSync(path.join(repo, '.gitignore'), path.join(root, '.gitignore'));
   git(root, 'add', '.'); git(root, 'commit', '--quiet', '-m', 'profile'); git(root, 'push', '--quiet', '-u', 'origin', 'main');
-  const synth = { [DATA]: load('data.template.json'), [IDENTITY]: identityTemplate(), [APP]: load('app.template.json'), [SDI]: { Resources: { Receiver: { Type: 'AWS::ECS::Service', Properties: { DesiredCount: 1 } } } } as CfnTemplate };
+  // Model an already-reviewed channel flag, just like the existing invite gate in the Identity fixture.
+  const app = load('app.template.json');
+  app.Metadata = { ...app.Metadata, 'OpenFatture::GatedContext': { sdiProduction: true, sdiClientSha256: 'ba'.repeat(32) + '@2099-12-01T00:00:00Z' } };
+  const synth = { [DATA]: load('data.template.json'), [IDENTITY]: identityTemplate(), [APP]: app, [SDI]: { Resources: { Receiver: { Type: 'AWS::ECS::Service', Properties: { DesiredCount: 1 } } } } as CfnTemplate };
   const protection: Record<string, boolean> = { [DATA]: true, [IDENTITY]: true, [APP]: false, [SDI]: true };
   const deployed = Object.fromEntries(Object.entries(synth).map(([name, template]) => [name, { template: structuredClone(template), status: 'UPDATE_COMPLETE', terminationProtection: protection[name] }]));
   return { root, synth, protection, environment: `aws://${ACCOUNT}/eu-south-1`, deployed, calls: [], builds: 0, account: ACCOUNT, arn: `arn:aws:sts::${ACCOUNT}:assumed-role/Agent/session`, env: { OPENFATTURE_SDI_READINESS_FILE: readiness, OPENFATTURE_ALARM_EMAIL: 'alarms@example.invalid' }, logs: [], sesIdentities: [], records: [] };

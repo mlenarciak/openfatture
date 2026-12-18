@@ -105,7 +105,7 @@ The API also accepts HTTP Basic with the key as username and an empty password. 
 | `received_invoices:read` | List incoming supplier files and retrieve the original XML in live mode. Grant this permission separately |
 | `companies:read` / `companies:write` | Account keys only. List / create companies. Select both if the integration needs both |
 
-`of_test_` uses simulated delivery. `of_live_` accesses live data. **Only verified companies with an active SdICoop connection can send live invoices.** A key never activates a company. Developer sandboxes have test mode only. Set `agent: true` for a constrained automated agent. This disallows issuance, sending and company or account writes at creation. Use [the invoice walkthrough](/docs/en/api/invoices/) for expected totals, state checks and retries.
+`of_test_` uses simulated delivery. `of_live_` accesses live data. **Only verified companies with an active SdICoop connection can send live invoices.** A key never activates a company. Review [the live workflow](/docs/en/api/sdicoop/) first. Developer sandboxes have test mode only. Set `agent: true` for a constrained automated agent. This disallows issuance, sending and company or account writes at creation. Use [the invoice walkthrough](/docs/en/api/invoices/) for expected totals, state checks and retries.
 
 ## Provision people and keys
 
