@@ -3583,8 +3583,9 @@ components:
           type: string
           enum:
             - FPR12
+            - FPA12
             - FSM10
-          description: "`FPR12` an ordinary invoice, `FSM10` a simplified one (FatturaElettronicaSemplificata, XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11), from the root element."
+          description: The parsed XML format. FPR12 and FPA12 (public administration) share the ordinary schema. FSM10 uses XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11. If the root cannot be read, this identifies the attempted schema family.
         send_date:
           type: string
           description: "The earliest reception date: the bound of the invoice date (00403)."
@@ -3610,7 +3611,7 @@ components:
           enum:
             - 1.2.3
             - 1.2.4
-          description: The ordinary FPR12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.
+          description: The ordinary FPR12/FPA12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.
         rule_set:
           type: string
           description: The SdI rule set on the expected reception date. SdI 1.8.5 and Elenco controlli 2.1 apply from 2027-01-11.

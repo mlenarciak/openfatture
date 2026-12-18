@@ -97,6 +97,8 @@ async function readArtifact(response) {
 
 [POST /v1/fatturapa/validate](/docs/it/api/operations/validate-fatturapa/) accetta JSON con `xml` per il testo UTF-8 o `xml_base64` per i byte originali. Puoi indicare `file_name` per controllare anche il nome. Il file ha un limite di 5 MiB, il corpo di 5.767.168 byte. Base64 occupa più spazio. ZIP e P7M non vengono aperti. [POST /v1/fatturapa/render](/docs/it/api/operations/render-fatturapa/) richiede `issuer` e `invoice` e produce un file di prova. Entrambe le operazioni richiedono autenticazione, senza selezione dell’attività, e non salvano fatture né assegnano numeri.
 
+Il validatore restituisce `format: "FPA12"` per gli XML destinati alla pubblica amministrazione. Verifica che il client accetti questo valore nella risposta. `FPR12` e `FPA12` usano lo stesso schema ordinario. La generazione produce file `FPR12` di prova. Il controllo dell’XML non verifica la firma e non trasmette la fattura.
+
 Per il [cambio di gennaio 2027](/docs/it/api/sdicoop/) leggi `schemas[]` per conoscere le verifiche effettive di ciascun file. Il campo `xsd_version` indica sempre lo schema ordinario. Per `FSM10` lo schema semplificato passa dalla versione 1.0.2 alla 1.0.3. Per `00200`, `source_url` rimanda allo schema che ha rilevato l’errore. I controlli di contenuto seguono le regole della prima data di ricezione possibile.
 
 In [GET /v1/meta/codes/{list}](/docs/it/api/operations/retrieve-code-list/) parti da `xsd_documentation` e applica l’ultima voce di `xsd_updates` con `effective_from` non successivo alla ricezione. Per scegliere un codice controlla a parte `available_from` e `restricted_to`.

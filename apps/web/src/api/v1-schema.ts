@@ -3898,10 +3898,10 @@ export type components = {
             /** @description The size of the file validated (UTF-8 bytes for `xml`). */
             file_bytes: number;
             /**
-             * @description `FPR12` an ordinary invoice, `FSM10` a simplified one (FatturaElettronicaSemplificata, XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11), from the root element.
+             * @description The parsed XML format. FPR12 and FPA12 (public administration) share the ordinary schema. FSM10 uses XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11. If the root cannot be read, this identifies the attempted schema family.
              * @enum {string}
              */
-            format: "FPR12" | "FSM10";
+            format: "FPR12" | "FPA12" | "FSM10";
             /** @description Every failed check: L0, then L1 and L2. SdI stops at the first failing layer; this list does not. */
             issues: components["schemas"]["FatturapaIssue"][];
             /** @description True when there were more issues than the 200 listed. */
@@ -3924,7 +3924,7 @@ export type components = {
             /** @description True when the file passes every schema and every check. SdI may still refuse it for what needs its registries: a reused file name (00002), a duplicate invoice (00404) or a recipient code that does not exist. */
             valid: boolean;
             /**
-             * @description The ordinary FPR12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.
+             * @description The ordinary FPR12/FPA12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.
              * @enum {string}
              */
             xsd_version: "1.2.3" | "1.2.4";

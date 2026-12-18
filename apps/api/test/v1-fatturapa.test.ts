@@ -84,6 +84,27 @@ describe('POST /v1/fatturapa/validate', () => {
     expect((await post(app, '/v1/fatturapa/validate', { xml: fixture('schema/rf21.xml'), send_date: '2027-01-11', adapter: 'pec' })).json()).toMatchObject({ valid: true, schemas: [{ schema: 'fatturapa-1.2.4', valid: true }] });
   });
 
+  it('reports the PA format from the parsed root while applying the shared ordinary schema on both sides of the cutover', async () => {
+    const app = api();
+    const pa = fixture('golden/srl-22.xml').replaceAll('FPR12', 'FPA12').replace('SBX0000', 'ABC123');
+    const check = async (xml: string, send_date: string) => {
+      const request = { xml_base64: Buffer.from(xml).toString('base64'), send_date };
+      return validationSchema.parse((await post(app, '/v1/fatturapa/validate', request)).json());
+    };
+    expect(await check(pa, '2027-01-10')).toMatchObject({ valid: true, format: 'FPA12', schemas: [{ schema: 'fatturapa-1.2.3', valid: true }] });
+    expect(await check(pa, '2027-01-11')).toMatchObject({ valid: true, format: 'FPA12', schemas: [{ schema: 'fatturapa-1.2.4', valid: true }] });
+    const invalid = pa.replace('<Divisa>EUR</Divisa>', '<Divisa>EURO</Divisa>');
+    for (const [day, source] of [['2027-01-10', 'Schema_VFPA12_V1.2.3.xsd'], ['2027-01-11', 'Schema_VFPA12_v1.2.4.xsd']] as const) {
+      const { issues } = await check(invalid, day);
+      expect(issues.find(issue => issue.code === '00200')?.source_url.endsWith('/' + source)).toBe(true);
+    }
+    const mismatched = await check(pa.replace('>FPA12<', '>FPR12<'), '2027-01-11');
+    expect(mismatched).toMatchObject({ valid: false, format: 'FPA12' });
+    expect(mismatched.issues.map(issue => issue.code)).toContain('00428');
+    const ordinary = fixture('golden/srl-22.xml').replace('<p:FatturaElettronica ', '<!-- versione="FPA12" --><p:FatturaElettronica ');
+    expect(await check(ordinary, '2027-01-11')).toMatchObject({ valid: true, format: 'FPR12' });
+  });
+
   it('keeps RF19 valid across the change and gates RF21 by SdI reception for simplified XML', async () => {
     const app = api();
     const check = async (xml: string, send_date: string, adapter = 'sdi-direct') => {

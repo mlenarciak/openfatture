@@ -220,10 +220,10 @@ describe('production isolation and duplicate controls', () => {
     const after = new Date('2027-01-10T23:00:00.000Z');
     const data = Buffer.from(original.data.toString().replace(/<RegimeFiscale>RF\d{2}<\/RegimeFiscale>/, '<RegimeFiscale>RF21</RegimeFiscale>'));
     expect(data.equals(original.data)).toBe(false);
-    expect(await validDirectXml(original.data, before)).toBe(true);
-    expect(await validDirectXml(original.data, after)).toBe(true);
-    expect(await validDirectXml(data, before)).toBe(false);
-    expect(await validDirectXml(data, after)).toBe(true);
+    expect(await validDirectXml(original.data, before, 'outgoing')).toBe(true);
+    expect(await validDirectXml(original.data, after, 'outgoing')).toBe(true);
+    expect(await validDirectXml(data, before, 'outgoing')).toBe(false);
+    expect(await validDirectXml(data, after, 'outgoing')).toBe(true);
     const metadata = Buffer.from('<m:FileMetadati xmlns:m="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fattura/messaggi/v1.0" versione="1.0">' +
       '<IdentificativoSdI>' + accepted.identificativoSdI + '</IdentificativoSdI><NomeFile>' + original.name + '</NomeFile><Hash>' + hash(data) +
       '</Hash><CodiceDestinatario>AB123CD</CodiceDestinatario><Formato>FPR12</Formato><TentativiInvio>1</TentativiInvio><MessageId>123456789</MessageId></m:FileMetadati>');
@@ -236,6 +236,17 @@ describe('production isolation and duplicate controls', () => {
     };
     await expect(redrive(before)).rejects.toThrow('Invalid incoming XML');
     await expect(redrive(after)).resolves.toMatchObject({ kind: 'incoming', invoice: { receivedAt: after.toISOString() } });
+  });
+
+  it('preserves the separate receive and send limits and holds files outside the reviewed calendar', async () => {
+    const t = await setup();
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const { data } = t.files[0]!;
+    const padded = Buffer.concat([data, Buffer.alloc(5 * 1024 * 1024 - data.length, 32)]);
+    expect(await validDirectXml(padded, date, 'incoming')).toBe(true);
+    expect(await validDirectXml(padded, date, 'outgoing')).toBe(false);
+    expect(await validDirectXml(Buffer.concat([padded, Buffer.from(' ')]), date, 'incoming')).toBe(false);
+    expect(await validDirectXml(data, new Date('2026-05-14T12:00:00Z'), 'outgoing')).toBe(false);
   });
 
   it('routes only by verified buyer VAT and channel, with scoped access after a replay', async () => {

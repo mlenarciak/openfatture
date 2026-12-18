@@ -92,10 +92,10 @@ const VALIDATION_EXAMPLE = {
 export const validationSchema = z.object({
   object: z.literal('fatturapa_validation'),
   valid: z.boolean().describe('True when the file passes every schema and every check. SdI may still refuse it for what needs its registries: a reused file name (00002), a duplicate invoice (00404) or a recipient code that does not exist.'),
-  format: z.enum(['FPR12', 'FSM10']).describe('`FPR12` an ordinary invoice, `FSM10` a simplified one (FatturaElettronicaSemplificata, XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11), from the root element.'),
+  format: z.enum(['FPR12', 'FPA12', 'FSM10']).describe('The parsed XML format. FPR12 and FPA12 (public administration) share the ordinary schema. FSM10 uses XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11. If the root cannot be read, this identifies the attempted schema family.'),
   send_date: civilDateSchema.describe('The earliest reception date: the bound of the invoice date (00403).'), adapter: z.enum(adapterIds),
   expected_reception_date: civilDateSchema.describe('The latest reception date: `send_date` plus the channel\'s latency allowance.'),
-  xsd_version: z.enum(['1.2.3', '1.2.4']).describe('The ordinary FPR12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.'),
+  xsd_version: z.enum(['1.2.3', '1.2.4']).describe('The ordinary FPR12/FPA12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.'),
   rule_set: z.string().describe('The SdI rule set on the expected reception date. SdI 1.8.5 and Elenco controlli 2.1 apply from 2027-01-11.'),
   schemas: z.array(z.object({ schema: z.string(), valid: z.boolean() })).describe('Each schema the file was validated against: every one in force between `send_date` and `expected_reception_date`, plus any the channel declares.'),
   issues: z.array(issueSchema).describe('Every failed check: L0, then L1 and L2. SdI stops at the first failing layer; this list does not.'),
@@ -306,7 +306,7 @@ export interface Selection { readonly format: 'FPR12' | 'FSM10'; readonly schema
 function validation(report: WorkerReport, selection: Selection, locale: Locale, context: RenderContext = NO_CONTEXT): z.output<typeof validationSchema> {
   const { latest } = selection;
   return {
-    object: 'fatturapa_validation', valid: report.valid, format: selection.format, send_date: latest.send_date, adapter: latest.adapter, expected_reception_date: latest.expected_reception_date,
+    object: 'fatturapa_validation', valid: report.valid, format: report.format ?? selection.format, send_date: latest.send_date, adapter: latest.adapter, expected_reception_date: latest.expected_reception_date,
     xsd_version: latest.xsd_version, rule_set: latest.rule_set.id, schemas: report.schemas.map(({ schema, valid }) => ({ schema, valid })),
     issues: report.issues.map(issue => {
       const { line, column, ...params } = (issue.params ?? {}) as Record<string, unknown>;

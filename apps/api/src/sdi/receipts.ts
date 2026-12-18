@@ -86,7 +86,7 @@ export async function inspectDelivery(key: string, ports: InboxPorts, now = new 
       control.name.length === stem.length + 11 && fileName === file.name && digest === file.ref.sha256 && textAt(doc, 'Formato') === 'FPR12', 'Invalid incoming delivery');
     guard(ports.recipientCode && /^[A-Z0-9]{7}$/.test(ports.recipientCode) && !['0000000', 'XXXXXXX'].includes(ports.recipientCode) &&
       textAt(doc, 'CodiceDestinatario') === ports.recipientCode, 'Unverified channel code');
-    guard(!hasLateProcessingInstruction(file.bytes) && await validDirectXml(file.bytes, new Date(receivedAt)), 'Invalid incoming XML');
+    guard(!hasLateProcessingInstruction(file.bytes) && await validDirectXml(file.bytes, new Date(receivedAt), 'incoming'), 'Invalid incoming XML');
     const invoice = await parseXml(file.bytes);
     guard(invoice.attributes?.versione === 'FPR12' && !hasTestModeMarker(invoice), 'Unsupported incoming invoice');
     const buyer = childAt(located(invoice), 'FatturaElettronicaHeader', 'CessionarioCommittente', 'DatiAnagrafici', 'IdFiscaleIVA');

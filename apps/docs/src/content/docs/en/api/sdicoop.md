@@ -37,7 +37,7 @@ A send-only key cannot read invoices. An agent key cannot independently approve 
 
 ## Which schema applies on 11 January 2027?
 
-The [20 November release](https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/) preserves compatibility with earlier XML. Keep `versione="FPR12"` and the `/fatture/v1.2` namespace. Select the validation rules by the **SdI reception day in Europe/Rome**. A December invoice sent on 11 January uses the January rules.
+The [20 November release](https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/) preserves compatibility with earlier XML. Keep `versione="FPR12"` for ordinary B2B files and `versione="FPA12"` for public administrations. Both retain the `/fatture/v1.2` namespace. Select the validation rules by the **SdI reception day in Europe/Rome**. A December invoice sent on 11 January uses the January rules.
 
 | SdI reception | Format rules | SdI | Controls | Ordinary XML | Simplified XML |
 | --- | --- | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ Individuals in the Italian flat-rate scheme continue to use **RF19**. The new **
 
 To test a file without sending it, call [POST /v1/fatturapa/validate](/docs/en/api/operations/validate-fatturapa/) with the same `xml`, `adapter: "sdi-direct"` and each of the two `send_date` values `2027-01-10` and `2027-01-11`. Inspect `rule_set`, `schemas[]` and `issues[]`. Valid RF19 XML can pass on both dates. RF21 fails the earlier schema with `00200`. If a delivery window spans the change, every applicable schema must pass.
 
-The live channel handles ordinary B2B XML. Simplified XML is available for standalone validation. For an incoming file, the receiver records the arrival instant so a later queue replay checks the same day. See the [Revenue Agency specification](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_) for the B2B process and control `00460`.
+The live channel handles ordinary B2B XML. Standalone validation also accepts PA (`FPA12`) and simplified (`FSM10`) XML. For an incoming file, the receiver records the arrival instant so a later queue replay checks the same day. See the [Revenue Agency specification](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_) for the B2B process and control `00460`.
 
 ## Dispatch and follow one invoice
 

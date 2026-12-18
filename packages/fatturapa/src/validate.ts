@@ -12,14 +12,17 @@
  * Pass the renderer's `pointers` (`renderInvoice(...).pointers`) and each issue also gets the JSON pointer of
  * the invoice or profile field (the element's own, or its nearest mapped ancestor's).
  */
-import { libxml, MAX_INVOICE_FILE_BYTES, parseDocument, toTree, XmlInputError } from './libxml.js';
 import { todayInRome, type CivilDate } from '@openfatture/domain';
+import { libxml, MAX_INVOICE_FILE_BYTES, parseDocument, toTree, XmlInputError } from './libxml.js';
 import { referenceSource, type SchemaId } from './references.js';
 import type { RenderPointers } from './render.js';
+import type { InvoiceFormat } from './rules.js';
 import { validateL1, validationIssue, type L1Context, type ValidationIssue } from './validate-l1.js';
 import { inputFailure, validateParsed, XSD_REASONS, type XsdResult } from './validate-xsd.js';
 
 export interface ValidationReport {
+  /** Recognized format on the parsed root. A PA invoice uses the same XSD as FPR12. */
+  readonly format?: InvoiceFormat;
   /** True when at least one schema ran, every schema passed and no L1/L2 rule failed. */
   readonly valid: boolean;
   readonly schemas: readonly XsdResult[];
@@ -28,7 +31,7 @@ export interface ValidationReport {
 }
 
 export interface ValidateOptions extends L1Context {
-  /** The schemas to validate against: `selectSchema(...).validate_with`. */
+  /** All schemas required for this file, from `selectInvoiceSchemas(...).schemas`. */
   readonly schemas: readonly SchemaId[];
   /** The renderer's map from FatturaPA path to JSON pointer, for an OpenFatture render. */
   readonly pointers?: RenderPointers;
@@ -39,10 +42,12 @@ export interface ValidateOptions extends L1Context {
  * (none for a file that could not be parsed). `detail` explains the reason in IT and EN; `params.detail_raw`
  * keeps libxml2's message, values removed, for developers.
  */
-function schemaIssues(results: readonly XsdResult[], reception: CivilDate, root?: string): ValidationIssue[] {
+function schemaIssues(results: readonly XsdResult[], reception: CivilDate, root?: string, format?: InvoiceFormat): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const seen = new Set<string>();
   for (const result of results) {
+    const source = referenceSource(result.schema);
+    const xsdUrl = format === 'FPA12' ? source.pa_url ?? source.url : source.url;
     for (const issue of result.issues) {
       const key = `${issue.code}|${issue.path ?? ''}|${issue.message}`;
       if (seen.has(key)) continue;
@@ -50,7 +55,7 @@ function schemaIssues(results: readonly XsdResult[], reception: CivilDate, root?
       const params = { schema: result.schema, reason: issue.reason, ...(issue.element ? { element: issue.element } : {}), detail_raw: issue.message, ...(issue.line ? { line: issue.line, column: issue.column } : {}) };
       const failure = validationIssue(issue.code, issue.path ?? root, params, XSD_REASONS[issue.reason], reception);
       // A receiver or adapter may require two schemas. Cite the one that failed.
-      issues.push(issue.code === '00200' ? { ...failure, source_url: referenceSource(result.schema).url } : failure);
+      issues.push(issue.code === '00200' ? { ...failure, source_url: xsdUrl } : failure);
     }
   }
   return issues;
@@ -84,9 +89,16 @@ export async function validateInvoiceXml(xml: string | Uint8Array, options: Vali
   }
   try {
     const schemas = await validateParsed(document, options.schemas);
-    const issues = schemaIssues(schemas, reception, `/${document.root.name}`);
-    if (!issues.some(issue => issue.code === '00201')) issues.push(...validateL1(toTree(lib, document.root), { ...options, reception_date: reception }));
-    return { valid: schemas.length > 0 && schemas.every(result => result.valid) && issues.length === 0, schemas, issues: withPointers(issues, options.pointers) };
+    const root = document.root;
+    const version = [...root.attrs].find(attr => !attr.prefix && attr.name === 'versione')?.value;
+    const format = root.name === 'FatturaElettronicaSemplificata' && version === 'FSM10' ? version :
+      root.name === 'FatturaElettronica' && (version === 'FPR12' || version === 'FPA12') ? version : undefined;
+    const issues = schemaIssues(schemas, reception, `/${root.name}`, format);
+    if (!issues.some(issue => issue.code === '00201')) issues.push(...validateL1(toTree(lib, root), { ...options, reception_date: reception }));
+    return {
+      valid: schemas.length > 0 && schemas.every(result => result.valid) && issues.length === 0,
+      ...(format ? { format } : {}), schemas, issues: withPointers(issues, options.pointers),
+    };
   } finally {
     document.dispose();
   }

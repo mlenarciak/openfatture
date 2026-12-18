@@ -13,7 +13,7 @@
  * `MAX_REPORTED_ISSUES` issues. This module is types only: the API imports it without loading the worker.
  */
 import type { CivilDate, Invoice } from '@openfatture/domain';
-import type { RenderChange, RenderIssue, RenderIssuer, SchemaId, ValidationIssue } from '@openfatture/fatturapa';
+import type { InvoiceFormat, RenderChange, RenderIssue, RenderIssuer, SchemaId, ValidationIssue } from '@openfatture/fatturapa';
 
 export const WORKER_OPERATIONS = ['validate', 'render_check', 'parse', 'unwrap', 'pdf'] as const;
 export type WorkerOperation = (typeof WORKER_OPERATIONS)[number];
@@ -34,6 +34,7 @@ export type RenderCheckRequest = Checked & { readonly op: 'render_check'; readon
 export type WorkerRequest = ValidateRequest | RenderCheckRequest | { readonly op: 'parse' | 'unwrap' | 'pdf' };
 
 export interface WorkerReport {
+  readonly format?: InvoiceFormat;
   /** True when every schema passed and no L1/L2 rule failed. */
   readonly valid: boolean;
   readonly schemas: readonly { readonly schema: SchemaId; readonly valid: boolean }[];

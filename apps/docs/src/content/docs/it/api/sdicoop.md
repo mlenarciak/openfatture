@@ -37,7 +37,7 @@ Una chiave di solo invio non può leggere le fatture. Una chiave agente non può
 
 ## Quale schema si applica dall’11 gennaio 2027?
 
-L’[aggiornamento del 20 novembre](https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/) mantiene la compatibilità con i file precedenti. Conserva `versione="FPR12"` e lo spazio dei nomi `/fatture/v1.2`. Per scegliere le regole conta il **giorno di ricezione dello SdI nel fuso Europe/Rome**. Una fattura di dicembre inviata l’11 gennaio segue i controlli di gennaio.
+L’[aggiornamento del 20 novembre](https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/) mantiene la compatibilità con i file precedenti. Conserva `versione="FPR12"` per i file ordinari B2B e `versione="FPA12"` per quelli destinati alla PA. Entrambi mantengono lo spazio dei nomi `/fatture/v1.2`. Per scegliere le regole conta il **giorno di ricezione dello SdI nel fuso Europe/Rome**. Una fattura di dicembre inviata l’11 gennaio segue i controlli di gennaio.
 
 | Ricezione SdI | Regole del formato | SdI | Controlli | XML ordinario | XML semplificato |
 | --- | --- | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ Le persone fisiche in regime forfettario continuano a usare **RF19**. Il nuovo c
 
 Per provare un file senza inviarlo, chiama [POST /v1/fatturapa/validate](/docs/it/api/operations/validate-fatturapa/) con lo stesso `xml`, `adapter: "sdi-direct"` e prima `send_date: "2027-01-10"`, poi `send_date: "2027-01-11"`. Confronta `rule_set`, `schemas[]` e `issues[]`. Un XML RF19 valido può superare entrambe le prove. RF21 non supera il primo schema e restituisce `00200`. Se la finestra di consegna comprende il cambio di versione, il file deve superare tutti gli schemi applicabili.
 
-Il canale live tratta XML ordinari B2B. Per gli XML semplificati è disponibile la validazione del file. Il sistema registra l’istante di arrivo delle fatture passive e mantiene la stessa data di verifica anche se le rielabora più avanti. Per il processo B2B e il controllo `00460` consulta le [specifiche dell’Agenzia delle Entrate](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_).
+Il canale live tratta XML ordinari B2B. Per gli XML destinati alla PA (`FPA12`) e quelli semplificati (`FSM10`) è disponibile la validazione del file. Il sistema registra l’istante di arrivo delle fatture passive e mantiene la stessa data di verifica anche se le rielabora più avanti. Per il processo B2B e il controllo `00460` consulta le [specifiche dell’Agenzia delle Entrate](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_).
 
 ## Trasmettere e seguire una fattura
 

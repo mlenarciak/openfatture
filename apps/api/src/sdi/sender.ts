@@ -63,7 +63,7 @@ export async function dispatch(ledger: SdiLedger, key: Key, ports: SendPorts) {
     const bytes = Buffer.from(await prepareXml(original, { kind: 'self', transmitter_tax_code: ports.transmitter, progressivo_invio }));
     const sha256 = digest(bytes);
     if (bytes.length > MAX_FILE_BYTES || (await lastLineFailures(bytes, { ...expected, sha256 })).length ||
-        !await validDirectXml(bytes, now())) return failClosed();
+        !(await validDirectXml(bytes, now(), 'outgoing'))) return failClosed();
     const root = await parseXml(bytes);
     const transmission = childAt(located(root), 'FatturaElettronicaHeader', 'DatiTrasmissione');
     if (root.attributes?.versione !== 'FPR12' || textAt(transmission, 'FormatoTrasmissione') !== 'FPR12' ||

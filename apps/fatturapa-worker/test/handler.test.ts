@@ -50,7 +50,9 @@ describe('render_check', () => {
 
   it('returns the renderer errors when the invoice cannot be rendered, and renders nothing', async () => {
     const response = await handle({ op: 'render_check', invoice, issuer, number: 'ABC', mode: 'test', ...checked });
-    expect(response).toMatchObject({ ok: false, op: 'render_check', error: 'render_failed', errors: [expect.objectContaining({ code: 'render.number_invalid', pointer: '/number' })] });
+    expect(response).toMatchObject({ ok: false, op: 'render_check', error: 'render_failed', errors: [expect.objectContaining({
+      code: 'render.number_invalid', pointer: '/number', source_url: expect.stringContaining('Elenco-Controlli-versione-2.0.pdf'),
+    })] });
     expect(response).not.toHaveProperty('xml');
   });
 });

@@ -18,6 +18,8 @@ export interface ReferenceSource {
   readonly document: string;
   readonly file?: string;
   readonly url: string;
+  /** Byte-identical PA publication of the ordinary schema, verified against the same digest. */
+  readonly pa_url?: string;
   readonly sha256: string;
   readonly bytes: number;
   readonly vendored: boolean;
