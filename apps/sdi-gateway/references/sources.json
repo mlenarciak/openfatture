@@ -6,6 +6,12 @@
     "retrievedAt": "2026-11-12"
   },
   {
+    "file": "SdIRiceviNotifica_v1.0.wsdl",
+    "url": "https://www.fatturapa.gov.it/export/documenti/ws/ricezione/v1.0/SdIRiceviNotifica_v1.0.wsdl",
+    "sha256": "c7e36def75c5e59af78fab5405607dab758832ceb5603b58e22d4c0cfc0971a3",
+    "retrievedAt": "2026-12-18"
+  },
+  {
     "file": "RicezioneTypes_v1.0.xsd",
     "url": "https://www.fatturapa.gov.it/export/documenti/ws/ricezione/v1.0/RicezioneTypes_v1.0.xsd",
     "sha256": "1c480c930403cecc92d1cd67d21ac7a1ade2c5d595ce1fdc4e7000174f2960de",

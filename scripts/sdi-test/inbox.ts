@@ -70,7 +70,8 @@ export async function readInbox(reader: S3Reader, options: { prefix: string; sin
       identificativoSdI: printable(String(manifest.identificativoSdI)), files: manifest.attachments.map(attachment => printable(String(attachment.name))),
     };
     const file = manifest.attachments.find(attachment => attachment.role === 'file');
-    if (options.details && manifest.service === 'TrasmissioneFatture' && file) {
+    // PA attestations are ZIPs. The PA status command checks the enclosed original and receipt together.
+    if (options.details && manifest.service === 'TrasmissioneFatture' && manifest.operation !== 'AttestazioneTrasmissioneFattura' && file) {
       // The receipt names the invoice it answers (NomeFile) and, for a scarto, the SdI error codes.
       try {
         const receipt = await parseXml(reader.get(`${prefix}/attachments/file-${file.sha256}.bin`));

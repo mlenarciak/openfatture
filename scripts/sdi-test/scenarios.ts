@@ -19,9 +19,9 @@ export const TRANSMITTER = Object.freeze({ country: 'IT', id: '18689351007' });
 export const B2B_TEST_CODES = Object.freeze(['SOPMOOS', 'RNOLNNR', 'QMNKMMQ']);
 /** The B2B/B2C code of a nonexistent channel in the test plan (WST04). */
 export const NO_CHANNEL_CODE = 'XS00001';
-/** The PA test codes assigned to this channel (optional B2G tests, `--file` only). */
+/** Fictitious PA codes assigned to this channel for prepared files and the optional B2G tests. */
 export const PA_TEST_CODES = Object.freeze(['VRQQNH', 'VRSPWJ', 'ESORRU']);
-/** Every CodiceDestinatario a file may carry: the channel's own test codes and the no-channel code. Never a PEC. */
+/** The generic --file allowlist. Only the exact signed PA4 sample may use the six-character no-channel code. */
 export const TEST_RECIPIENTS = Object.freeze([...B2B_TEST_CODES, NO_CHANNEL_CODE, ...PA_TEST_CODES]);
 const SCHEMAS = ['fatturapa-1.2.3', 'fatturapa-1.2.4'] as const;
 

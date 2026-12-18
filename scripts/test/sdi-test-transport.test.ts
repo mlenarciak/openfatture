@@ -9,8 +9,13 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { TLSSocket } from 'node:tls';
 import { mediaType, parseMime } from '../../apps/sdi-gateway/src/mime.js';
-import { buildRiceviFile, RICEVI_FILE_ACTION } from '../sdi-test/soap.js';
-import { assertTlsEnvironment, loadClientTls, postSoap, testEndpoint, transmit, TEST_SERVER_CA_SHA256, type ClientTls } from '../sdi-test/transport.js';
+import { Journal } from '../sdi-test/journal.js';
+import { TRANSMITTER } from '../sdi-test/scenarios.js';
+import { verifyPaDelivery } from '../sdi-test/pa-receipts.js';
+import { checkSignedPa, paName, paSample, sha256 } from '../sdi-test/pa.js';
+import { prepareOutcome, transmitOutcome } from '../sdi-test/pa-esito.js';
+import { buildRiceviFile, RICEVI_FILE_ACTION, ESITO_ACTION, SOAP_NS, RECEIVE_TYPES_NS } from '../sdi-test/soap.js';
+import { assertTlsEnvironment, loadClientTls, postSoap, postNotificaEsito, testEndpoint, transmit, TEST_ESITO_ENDPOINT, TEST_SERVER_CA_SHA256, type ClientTls } from '../sdi-test/transport.js';
 
 // A synthetic PKI made for this test only (never the operator's certificates): a CA, the TEST server name, a client.
 let dir: string;
@@ -27,7 +32,7 @@ function leaf(id: string, issuer: string, subject: string, extensions: string) {
 }
 const server = (id: string, issuer: string, host: string) => leaf(id, issuer, `/CN=${host}`, `subjectAltName=DNS:${host}\nextendedKeyUsage=serverAuth\n`);
 
-type Mode = 'ok' | 'ei02' | 'fault' | 'forbidden' | 'hang' | 'big' | 'odd' | 'escapes';
+type Mode = 'ok' | 'rejectEC' | 'acceptEC' | 'ei02' | 'fault' | 'forbidden' | 'hang' | 'big' | 'odd' | 'escapes';
 let mode: Mode = 'ok';
 const seen: Array<{ cn: string; protocol: string; headers: Record<string, string | string[] | undefined>; path: string; body: Buffer }> = [];
 const servers: Server[] = [];
@@ -42,6 +47,14 @@ async function listen(id: string, options: { minVersion?: 'TLSv1' | 'TLSv1.3'; m
       const socket = request.socket as TLSSocket;
       seen.push({ cn: String(socket.getPeerCertificate().subject?.CN), protocol: socket.getProtocol() ?? '', headers: request.headers, path: request.url ?? '', body: Buffer.concat(chunks) });
       if (mode === 'hang') return;
+      if (mode === 'rejectEC' || mode === 'acceptEC') {
+        // Structural stub only. The local TLS peer is synthetic and these are not signed agency receipts.
+        const stub = '<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="urn:test"/><ds:SignatureMethod Algorithm="urn:test"/><ds:Reference><ds:DigestMethod Algorithm="urn:test"/><ds:DigestValue>YQ==</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>YQ==</ds:SignatureValue></ds:Signature>';
+        const se = Buffer.from(`<m:ScartoEsitoCommittente xmlns:m="http://www.fatturapa.gov.it/sdi/messaggi/v1.0" versione="1.0"><IdentificativoSdI>99118</IdentificativoSdI><Scarto>EN00</Scarto><MessageId>123</MessageId>${stub}</m:ScartoEsitoCommittente>`).toString('base64');
+        const result = mode === 'rejectEC' ? `<Esito>ES00</Esito><ScartoEsito><NomeFile>IT${TRANSMITTER.id}_PA2AT_SE_001.xml</NomeFile><File>${se}</File></ScartoEsito>` : '<Esito>ES01</Esito>';
+        response.writeHead(200, { 'content-type': 'text/xml' }).end(`<s:Envelope xmlns:s="${SOAP_NS}"><s:Body><r:rispostaSdINotificaEsito xmlns:r="${RECEIVE_TYPES_NS}">${result}</r:rispostaSdINotificaEsito></s:Body></s:Envelope>`);
+        return;
+      }
       if (mode === 'forbidden') { response.writeHead(403, { 'content-type': 'text/html' }).end('<html>Forbidden</html>'); return; }
       if (mode === 'odd') { response.writeHead(502, { 'content-type': 'text/xml' }).end(fixture('sdi-ricevi-file-risposta.xml')); return; }
       if (mode === 'big') { response.writeHead(200, { 'content-type': 'text/xml' }).end(Buffer.alloc(1024 * 1024 + 1, 32)); return; }
@@ -201,4 +214,51 @@ test('refuses production SdI and every endpoint outside the TEST allowlist befor
   seen.length = 0;
   await assert.rejects(transmit(new URL('https://servizi.fatturapa.it/ricevi_file'), tls, call(), { dial: { host: '127.0.0.1', port: ports.server! } }), /PRODUCTION/);
   assert.equal(seen.length, 0);
+});
+
+test('PA outcomes use only the notification path and correlate the synchronous SE before acceptance', async () => {
+  seen.length = 0;
+  const journal = Journal.open(file('pa.jsonl'));
+  const name = `IT${TRANSMITTER.id}_PA2AT.xml.p7m`;
+  // A synthetic document-signing leaf and its issuer, both confined to the loopback test.
+  leaf('document', 'ca', '/CN=TEST document signer', 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,nonRepudiation\n');
+  writeFileSync(file('sample.xml'), await paSample(name.slice(0, -4)), { mode: 0o600 });
+  const sign = (id: string) => openssl(['cms', '-sign', '-binary', '-nodetach', '-cades', '-in', file('sample.xml'),
+    '-signer', file(id + '.pem'), '-inkey', file(id + '.key'), '-certfile', file('ca.pem'), '-md', 'sha256', '-outform', 'DER']);
+  for (const id of ['client', 'server']) await assert.rejects(checkSignedPa(name, sign(id)), /channel, TLS or CA/);
+  const delivered = sign('document');
+  const delivery = { ...paName(name), id: '99118', name, sha256: sha256(delivered) };
+  const ready = { events: new Set<'MT' | 'RC'>(['MT', 'RC']), errors: [], delivered };
+  await verifyPaDelivery(delivery, ready.delivered);
+  await assert.rejects(verifyPaDelivery({ ...delivery, recipient: 'VRSPWJ' }, delivered), /route/);
+  const options = { dial: { host: '127.0.0.1' as const, port: ports.server! } };
+  const bad = await prepareOutcome(journal, delivery, ready, 'invalid');
+  assert.throws(() => postSoap(testEndpoint(), tls, bad.call, options), /SOAPAction/);
+  assert.throws(() => postNotificaEsito(tls, call(), options), /SOAPAction/);
+  assert.throws(() => postNotificaEsito(tls, bad.call, { dial: { host: 'localhost' as '127.0.0.1', port: 443 } }), /loopback/);
+  mode = 'rejectEC';
+  const attempt = journal.reserve({ scenario: 'pa-invalid', invoice_sdi: delivery.id, file_name: bad.name, sha256: sha256(bad.content), bytes: bad.content.length, endpoint: TEST_ESITO_ENDPOINT, encoding: 'mtom' });
+  const declined = await transmitOutcome(tls, bad, options);
+  assert.equal(declined.result.outcome, 'refused');
+  assert.equal(declined.result.scarto, 'EN00');
+  assert.equal(declined.result.scarto_sha256, sha256(declined.rejection!));
+  journal.record(attempt, declined.result);
+  await assert.rejects(prepareOutcome(journal, delivery, ready, 'accept'), /WSR02/);
+  writeFileSync(file('pa-99118-invalid-SE.xml'), declined.rejection!, { mode: 0o600 });
+  const good = await prepareOutcome(journal, delivery, ready, 'accept');
+  mode = 'acceptEC';
+  const accepted = await transmitOutcome(tls, good, options);
+  assert.equal(accepted.result.esito, 'ES01');
+  assert.equal(accepted.result.outcome, 'accepted');
+  for (const [i, request] of seen.entries()) {
+    assert.equal(request.path, '/ricevi_notifica');
+    assert.equal(request.protocol, 'TLSv1.2');
+    assert.equal(request.headers.host, 'testservizi.fatturapa.it');
+    assert.equal(request.headers.soapaction, `"${ESITO_ACTION}"`);
+    assert.deepEqual([...parseMime(request.body, mediaType(String(request.headers['content-type']))).attachments.values()], [i ? good.content : bad.content]);
+  }
+  assert.equal(seen.length, 2);
+  mode = 'ok';
+  assert.equal((await transmitOutcome(tls, good, options)).result.outcome, 'unknown');
+  assert.equal(seen.length, 3);
 });

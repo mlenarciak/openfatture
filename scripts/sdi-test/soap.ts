@@ -7,11 +7,13 @@
  */
 import { randomBytes } from 'node:crypto';
 import { parseXml, type XmlElement } from '@openfatture/fatturapa';
-import { mediaType, parseMime } from '../../apps/sdi-gateway/src/mime.js';
+import { contentId, mediaType, parseMime, strictBase64 } from '../../apps/sdi-gateway/src/mime.js';
 
 export const SOAP_NS = 'http://schemas.xmlsoap.org/soap/envelope/';
 export const TYPES_NS = 'http://www.fatturapa.gov.it/sdi/ws/trasmissione/v1.0/types';
 export const XOP_NS = 'http://www.w3.org/2004/08/xop/include';
+export const RECEIVE_TYPES_NS = 'http://www.fatturapa.gov.it/sdi/ws/ricezione/v1.0/types';
+export const ESITO_ACTION = 'http://www.fatturapa.it/SdIRicezioneNotifiche/NotificaEsito';
 export const RICEVI_FILE_ACTION = 'http://www.fatturapa.it/SdIRiceviFile/RiceviFile';
 /** Spec 1.8.4 §3.1.2: at most "5 megabyte" per file; read as 5,000,000 bytes, the stricter reading. */
 export const MAX_FILE_BYTES = 5_000_000;
@@ -36,12 +38,24 @@ const envelopeOf = (fileName: string, file: string) => `<?xml version="1.0" enco
 
 /** Builds the RiceviFile call. Refuses what SdI would answer EI01 for, an oversized file and a name outside `nomeFile_Type`. */
 export function buildRiceviFile(fileName: string, file: Uint8Array, encoding: Encoding = 'mtom', token = hex(24)): RiceviFileRequest {
+  return buildRequest(fileName, file, encoding, token, RICEVI_FILE_ACTION, envelopeOf);
+}
+
+/** SdIRiceviNotifica_v1.0.wsdl uses fileSdI (not notificaEsito), with unqualified children in this order. */
+export function buildNotificaEsito(id: string, fileName: string, file: Uint8Array): RiceviFileRequest {
+  if (!/^[1-9][0-9]{0,11}$/.test(id)) throw new Error('Invalid IdentificativoSdI');
+  if (!/^IT[0-9]{11}_PA2[A-Z0-9]{2}_EC_00[12]\.xml$/.test(fileName)) throw new Error('Invalid PA TEST outcome file name');
+  return buildRequest(fileName, file, 'mtom', hex(24), ESITO_ACTION, (name, data) =>
+    `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="${SOAP_NS}"><soapenv:Body><r:fileSdI xmlns:r="${RECEIVE_TYPES_NS}"><IdentificativoSdI>${id}</IdentificativoSdI><NomeFile>${name}</NomeFile><File>${data}</File></r:fileSdI></soapenv:Body></soapenv:Envelope>`);
+}
+
+function buildRequest(fileName: string, file: Uint8Array, encoding: Encoding, token: string, action: string, makeEnvelope: (name: string, data: string) => string): RiceviFileRequest {
   if (!NOME_FILE.test(fileName)) throw new Error('NomeFile does not match nomeFile_Type');
   if (file.byteLength === 0) throw new Error('The file is empty (SdI would answer EI01)');
   if (file.byteLength > MAX_FILE_BYTES) throw new Error('The file exceeds the SdI limit of 5 MB (5,000,000 bytes)');
-  const soapAction = `"${RICEVI_FILE_ACTION}"`;
+  const soapAction = `"${action}"`;
   if (encoding === 'inline') {
-    const envelope = envelopeOf(fileName, Buffer.from(file).toString('base64'));
+    const envelope = makeEnvelope(fileName, Buffer.from(file).toString('base64'));
     const body = Buffer.from(envelope, 'utf8');
     const contentType = 'text/xml; charset=UTF-8';
     return { headers: { 'Content-Type': contentType, SOAPAction: soapAction, 'Content-Length': String(body.length) }, body, envelope, summary: { encoding, contentType, soapAction, bytes: body.length, rootPartBytes: body.length, attachmentBytes: 0 } };
@@ -52,7 +66,7 @@ export function buildRiceviFile(fileName: string, file: Uint8Array, encoding: En
   // A boundary inside the payload would end the part early: never send such a framing.
   if (Buffer.from(file).includes(`--${boundary}`)) throw new Error('MIME boundary collides with the file content');
   // The id holds only URI-safe characters, so the cid: URL (RFC 2392) is the id as written, like SdI's own Axis2 stack.
-  const envelope = envelopeOf(fileName, `<xop:Include xmlns:xop="${XOP_NS}" href="cid:${fileId}"/>`);
+  const envelope = makeEnvelope(fileName, `<xop:Include xmlns:xop="${XOP_NS}" href="cid:${fileId}"/>`);
   const body = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Type: application/xop+xml; charset=UTF-8; type="text/xml"\r\nContent-Transfer-Encoding: binary\r\nContent-ID: <${rootId}>\r\n\r\n${envelope}\r\n`, 'utf8'),
     Buffer.from(`--${boundary}\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: binary\r\nContent-ID: <${fileId}>\r\n\r\n`, 'ascii'),
@@ -70,7 +84,7 @@ export type RiceviFileResult =
   | { readonly kind: 'response'; readonly identificativoSdI: string; readonly dataOraRicezione: string; readonly errore?: keyof typeof ERRORI }
   | { readonly kind: 'fault'; readonly faultcode: string; readonly faultstring: string };
 
-interface Node { readonly ns: string; readonly local: string; readonly children: readonly Node[]; readonly text: string; readonly attributes: number }
+interface Node { readonly ns: string; readonly local: string; readonly children: readonly Node[]; readonly text: string; readonly attributes: number; readonly href?: string }
 /** Resolves prefixes against the in-scope declarations (parseXml keeps them as `xmlns` attributes). */
 function resolve(element: XmlElement, scope: ReadonlyMap<string, string>): Node {
   const inScope = new Map(scope);
@@ -84,7 +98,7 @@ function resolve(element: XmlElement, scope: ReadonlyMap<string, string>): Node 
   const prefix = colon < 0 ? '' : element.name.slice(0, colon);
   const ns = inScope.get(prefix);
   if (ns === undefined && prefix) throw new Error('Undeclared namespace prefix in the SdI response');
-  return { ns: ns ?? '', local: element.name.slice(colon + 1), text: element.text ?? '', attributes, children: (element.children ?? []).map(child => resolve(child, inScope)) };
+  return { ns: ns ?? '', local: element.name.slice(colon + 1), text: element.text ?? '', attributes, href: element.attributes?.href, children: (element.children ?? []).map(child => resolve(child, inScope)) };
 }
 const fail = (reason: string): never => { throw new Error(`Unexpected SdI response: ${reason}`); };
 const leaf = (node: Node | undefined, name: string): string => (node && node.ns === '' && node.local === name && !node.children.length && !node.attributes ? node.text.trim() : fail(`expected ${name}`));
@@ -128,24 +142,29 @@ export function isXsdDateTime(value: string): boolean {
   return match[7] === undefined || (Number(match[8]) * 60 + Number(match[9]) <= 14 * 60 && Number(match[9]) <= 59);
 }
 
-/** Reads the HTTP answer of RiceviFile: `rispostaSdIRiceviFile` or a SOAP fault, MTOM or plain `text/xml`; anything else throws. */
-export async function parseRiceviFileResponse(contentType: string, body: Buffer): Promise<RiceviFileResult> {
+async function soapPayload(contentType: string, body: Buffer) {
   if (body.length === 0) fail('empty body');
   if (body.length > MAX_RESPONSE_BYTES) fail('body over 1 MiB');
   let type: ReturnType<typeof mediaType>;
   try { type = mediaType(contentType); } catch (error) { return fail(error instanceof Error ? error.message : 'unreadable content type'); }
   if (type.mime !== 'multipart/related' && type.mime !== 'text/xml') fail(`content type ${type.mime}`);
-  let xml: Buffer = body;
+  let xml: Buffer = body, attachments = new Map<string, Buffer>();
   if (type.mime === 'multipart/related') {
-    try { xml = parseMime(body, type).root; } catch (error) { return fail(error instanceof Error ? error.message : 'unreadable MIME'); }
+    try { ({ root: xml, attachments } = parseMime(body, type)); } catch (error) { return fail(error instanceof Error ? error.message : 'unreadable MIME'); }
   }
   if (hasLateProcessingInstruction(xml)) fail('processing instruction or encoding');
   const envelope = resolve(await parseXml(xml, MAX_RESPONSE_BYTES), new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]));
   if (envelope.ns !== SOAP_NS || envelope.local !== 'Envelope') fail('not a SOAP 1.1 Envelope');
-  const parts = envelope.children.filter(child => !(child.ns === SOAP_NS && child.local === 'Header'));
+  const first = envelope.children[0];
+  const parts = first?.ns === SOAP_NS && first.local === 'Header' ? envelope.children.slice(1) : envelope.children;
   const body0 = parts.length === 1 && parts[0]!.ns === SOAP_NS && parts[0]!.local === 'Body' ? parts[0]! : fail('expected one Body');
   if (body0.children.length !== 1) fail('expected one Body child');
-  const payload = body0.children[0]!;
+  return { payload: body0.children[0]!, attachments };
+}
+
+/** Reads the HTTP answer of RiceviFile: rispostaSdIRiceviFile or a SOAP fault. */
+export async function parseRiceviFileResponse(contentType: string, body: Buffer): Promise<RiceviFileResult> {
+  const { payload } = await soapPayload(contentType, body);
   if (payload.ns === SOAP_NS && payload.local === 'Fault') {
     // SOAP 1.1 children are unqualified; some stacks qualify them, so fall back to any namespace.
     const field = (name: string) => (payload.children.find(child => child.ns === '' && child.local === name) ?? payload.children.find(child => child.local === name))?.text.trim() ?? '';
@@ -164,4 +183,31 @@ export async function parseRiceviFileResponse(contentType: string, body: Buffer)
   const errore = leaf(error, 'Errore');
   if (!Object.hasOwn(ERRORI, errore)) fail('Errore outside EI01-EI03');
   return { kind: 'response', identificativoSdI, dataOraRicezione, errore: errore as keyof typeof ERRORI };
+}
+
+export type EsitoResponse =
+  | { readonly esito: 'ES01' | 'ES02' }
+  | { readonly esito: 'ES00'; readonly name: string; readonly receipt: Buffer };
+
+/** `ScartoEsito` is synchronous. Only an ES00 can carry it, either inline or as one local XOP part. */
+export async function parseEsitoResponse(contentType: string, body: Buffer): Promise<EsitoResponse> {
+  const { payload, attachments } = await soapPayload(contentType, body);
+  if (payload.ns !== RECEIVE_TYPES_NS || payload.local !== 'rispostaSdINotificaEsito' || payload.attributes) fail('expected rispostaSdINotificaEsito');
+  const [code, scarto, ...extra] = payload.children;
+  const esito = leaf(code, 'Esito');
+  if (esito === 'ES01' || esito === 'ES02') {
+    if (scarto || attachments.size) fail('unexpected ScartoEsito or attachment');
+    return { esito };
+  }
+  if (esito !== 'ES00' || !scarto || scarto.ns || scarto.local !== 'ScartoEsito' || scarto.attributes || extra.length) return fail('expected ES00 with ScartoEsito');
+  const [fileName, file, ...rest] = scarto.children;
+  const name = leaf(fileName, 'NomeFile');
+  if (!NOME_FILE.test(name) || name.includes('..') || !file || file.ns || file.local !== 'File' || file.attributes || rest.length) return fail('invalid ScartoEsito fields');
+  if (!file.children.length && !attachments.size) return { esito, name, receipt: strictBase64(file.text, MAX_RESPONSE_BYTES) };
+  const [include] = file.children;
+  if (attachments.size !== 1 || file.children.length !== 1 || include?.ns !== XOP_NS || include.local !== 'Include' || include.children.length ||
+      include.text.trim() || include.attributes !== 1 || !include.href?.startsWith('cid:')) return fail('invalid ScartoEsito attachment');
+  const receipt = attachments.get(contentId(decodeURIComponent(include.href.slice(4))));
+  if (!receipt?.length) return fail('missing ScartoEsito attachment');
+  return { esito, name, receipt };
 }

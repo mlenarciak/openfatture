@@ -119,6 +119,7 @@ The [RF19 validation record](docs/validation-rf19.md) maps the main journeys to 
 | `npm run sdi:check` | Offline official-source checks and integration readiness report; never sends fiscal data |
 | `npm run sdi:certificates -- --help` | Read-only certificate, key-match, CA-chain and TEST-peer verification; no network requests |
 | `npm run sdi:test-send -- --help` | Operator tool for the SdICoop interoperability tests: builds a WST01, WST02 or WST04 file and sends it to SdI **TEST** only with `--send` (dry run otherwise) ([guide](docs/sdi-interoperability.md#running-the-sdicoop-interoperability-tests)) |
+| `npm run sdi:test-send -- pa --help` | [Six optional FatturaPA rows](docs/sdi-interoperability.md#optional-fatturapa-tests) with signed TEST samples, PA outcomes and callback checks |
 | `npm run sdi:test-inbox` | Read-only list of what the SdI TEST receiver stored (AWS CLI, caller's credentials) |
 | `npm run test:integration` | Offline XML/SMTS tests; Python 3.10+, `scripts/sdi-requirements.txt` and npm dependencies required for full coverage |
 | `npm run fatturapa:oracle` | Python lxml checks every `packages/fatturapa` fixture against XSD 1.2.3 and 1.2.4 ([packages/fatturapa/README.md](packages/fatturapa/README.md#fixtures-and-the-ci-oracle)) |
