@@ -63,7 +63,7 @@ describe('rule packs (plan §3.10, ADR-0014)', () => {
     expect(sdiRuleSetFor(IT_2026, '2027-01-11')).toMatchObject({ id: 'sdi-1.8.5', xsd_version: '1.2.4' });
     // A document finalized on 2027-01-09 and sent through Aruba (2 days) is received under 1.2.4.
     expect(sdiRuleSetFor(IT_2027, addDays('2027-01-09', IT_2027.adapter_allowance_days.value.aruba)).xsd_version).toBe('1.2.4');
-    expect(IT_2026.adapter_allowance_days.value).toEqual({ sandbox: 0, manual: 0, aruba: 2, pec: 1 });
+    expect(IT_2026.adapter_allowance_days.value).toEqual({ sandbox: 0, manual: 0, 'sdi-direct': 0, aruba: 2, pec: 1 });
   });
 
   it('keeps every wording within its FatturaPA element (Causale 200, RiferimentoNormativo 100, Latin-1)', () => {

@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { contextArguments, loadDeployProfile, PROFILE_MARKER, profileDigest, redact, type DeployProfile } from '../infra/src/deploy-profile.js';
 import { GATED_CONTEXT_METADATA, OWNER_GATED_CONTEXT_KEYS, stackRole } from '../infra/src/protected.js';
-import { dependencyProblems, stackDependencies } from '../infra/src/stack-graph.js';
+import { dependencyProblems, ingressImportProblems, stackDependencies } from '../infra/src/stack-graph.js';
 import { checkBaseline } from './baseline.js';
 import { awsCli, awsReader, gateProblems, unstableStatus, type AwsReader } from './deploy/aws.js';
 import { peerPinCheck } from './deploy/peer-pins.js';
@@ -183,7 +183,7 @@ function analyse(io: DeployIo, out: string, evidence: string, profile: DeployPro
   const report = runPreflight({
     stacks: names.map(name => ({ name, before: deployed[name]?.template ?? null, after: after[name] ?? null, ...(deployed[name] ? { terminationProtection: { before: deployed[name]!.terminationProtection, after: protection[name] ?? false } } : {}) })),
     diffText, importers, gatedContext, dependencies, domainName: names.some(name => name.endsWith('-App')) ? profile.context.domainName : undefined,
-    dependencyProblems: dependencyProblems(graph),
+    dependencyProblems: [...dependencyProblems(graph), ...ingressImportProblems(after)],
   });
   // A stack the selection depends on is mid-update or failed: its template may already be the new one (PR-18 review).
   for (const { name, deployed: stack } of dependencyStacks) {

@@ -1858,6 +1858,7 @@
       "customers": "Customers",
       "products": "Catalogue",
       "invoices": "Invoices",
+      "received": "Read incoming invoices",
       "companies": "Account businesses"
     },
     "permissions": {

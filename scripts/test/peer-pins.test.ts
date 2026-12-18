@@ -47,3 +47,18 @@ test('no active entry blocks a running receiver, and scaling it to zero stays de
 test('a malformed planned list is blocked with the parser message', () => {
   assert.deepEqual(messages(check(null, sdiTest(`${old},`), before)), ['blocked sdi-peer-pins: sdiTestPeerSha256 entry 2: the fingerprint must be 64 hex digits (the SHA-256 of the DER certificate, optional \':\' separators)']);
 });
+
+test('TEST at zero cannot mask the independent running production receiver or its client expiry', () => {
+  const state = (pins: string): CfnTemplate => ({ Resources: {
+    ...sdiTest(old, 0).Resources,
+    ProductionTask: { Type: 'AWS::ECS::TaskDefinition', Properties: { ContainerDefinitions: [{ Environment: [{ Name: 'SDI_PROD_PEER_SHA256', Value: pins }] }] } },
+    ProductionReceiver: { Type: 'AWS::ECS::Service', Properties: { TaskDefinition: { Ref: 'ProductionTask' }, DesiredCount: 2 } },
+  } });
+  const expired = state(next + '@2026-12-05T10:24:02Z');
+  assert.match(messages(check(expired, expired, after)).join(), /no sdiProdPeerSha256 entry is active/);
+  assert.match(messages(check(null, state(next), after)).join(), /requires dated pins/);
+  assert.deepEqual(check(null, expired, before).findings, []);
+  const sender = { Metadata: { 'OpenFatture::GatedContext': { sdiProduction: true, sdiClientSha256: old + '@2026-12-05T10:24:02Z' } } };
+  assert.match(messages(check(null, sender, after)).join(), /sdiClientSha256 requires one active/);
+  assert.deepEqual(check(null, sender, before).findings, []);
+});

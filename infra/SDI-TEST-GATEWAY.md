@@ -12,6 +12,8 @@ One isolated ECS diagnostic task subsequently used that same reviewed image and 
 
 During review, IAM principal simulation returned an inherited region-SCP denial. Read-only Organizations inspection established that this deployment account is the management account; [SCPs do not restrict its roles](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html). The actual same-role diagnostic write succeeded. No organization, IAM or bucket policies were broadened to resolve the simulator result.
 
+The production profile now pins a shared public CA bundle at `sdi/shared/trust/9aa1616b2a11d2cd13212ec752d893c5e76d3289dd51141cc97102e354e1e1f0.pem`, version `xzdM4tUHxR4LJxeS5eSXK722qsx_34wd`. The [production runbook](SDI-PRODUCTION.md) covers the new routes and the independent leaf checks. The following paragraph records the historical TEST deployment.
+
 The reviewed deployment uses regional server certificate `arn:aws:acm:eu-south-1:509581811464:certificate/3c4ef5e2-2edb-4755-94a4-a361c57a5055`, CA bucket `openfatture-prod-data-artifacts82dd59a1-sfgvyr7v8iwc`, key `sdi/test/trust/CAEntratetest.pem`, version `.DYupDvuWmH9ptSjll9RAK04mUqUq7GG`, and provider context `dlt-viaggi`. The inbox is `openfatture-prod-sditest-inboxa8e05dc3-ibbvxzjmzzqn`. These are resource identifiers and public trust metadata; private certificate keys are not in the repository or container.
 
 ## Trust and certificate prerequisites

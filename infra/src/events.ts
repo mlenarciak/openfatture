@@ -139,17 +139,21 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
   });
 
   // The provider worker (PR-35): the Outbox's consumer. Each message names a JOB# item, whose state lives in the Ledger.
+  const providerCode = props.code ?? lambda.Code.fromAsset(path.dirname(PROVIDER_WORKER_ENTRY), {
+    assetHashType: AssetHashType.OUTPUT, bundling: { image: DockerImage.fromRegistry('local-bundling-only'),
+      local: { tryBundle: outputDir => { bundleProviderWorker(outputDir); return true; } } },
+  });
   const { fn: providerWorker, logGroup: providerWorkerLogs } = fn('ProviderWorker', 'apps/api/src/handlers/provider-worker.ts', 'OpenFatture provider worker: runs transmission jobs from the Outbox with the sandbox adapter (plan §4.4, PR-35)', {
     reserved: RESERVED_CONCURRENCY.providerWorker, timeoutSeconds: PROVIDER_WORKER.timeoutSeconds, memorySize: PROVIDER_WORKER.memorySize,
     environment: { WORKSPACE_BUCKET: data.workspace.bucketName, OUTBOX_QUEUE_URL: data.outbox.queueUrl },
     // ES modules with the XSDs embedded (libxml2-wasm's top-level await), built locally and hashed by its output.
     bundled: {
       handler: PROVIDER_WORKER_HANDLER,
-      code: lambda.Code.fromAsset(path.dirname(PROVIDER_WORKER_ENTRY), { assetHashType: AssetHashType.OUTPUT, bundling: { image: DockerImage.fromRegistry('local-bundling-only'), local: { tryBundle: outputDir => { bundleProviderWorker(outputDir); return true; } } } }),
+      code: providerCode,
     },
   });
   // Item operations on the table ARN alone (no index, no Scan, no delete): reads and checks in the company partitions,
-  // writes in test-mode partitions only (live transmission arrives with PR-43 and PR-44).
+  // writes in test-mode partitions only. Live jobs delegate the key to the isolated sender.
   const items = (actions: readonly string[], partitions: readonly string[]) => providerWorker.addToRolePolicy(new iam.PolicyStatement({
     actions: [...actions], resources: [data.table.tableArn],
     conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': [...partitions] }, Null: { 'dynamodb:LeadingKeys': 'false' } },
@@ -222,5 +226,5 @@ export function eventsCore(scope: Stack, props: EventsCoreProps) {
   new CfnOutput(scope, 'ProviderWorkerFunctionName', { value: providerWorker.functionName });
   new CfnOutput(scope, 'StreamFailuresQueueUrl', { value: streamFailures.queueUrl });
   new CfnOutput(scope, 'WebhookDeliveriesQueueUrl', { value: deliveries.queueUrl });
-  return { router, scheduler: schedulerFunction, providerWorker, streamFailures, deliveries, deliveriesDlq };
+  return { router, scheduler: schedulerFunction, providerWorker, providerCode, streamFailures, deliveries, deliveriesDlq };
 }

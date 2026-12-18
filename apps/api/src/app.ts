@@ -12,7 +12,7 @@ import { DynamoStore, LocalStore, type Membership, type Store } from './store.js
 import { consentIpHasher, type IpHasher } from './consent-ip.js';
 import { dynamoConsents, MemoryConsents, type ConsentStore } from './repo/consents.js';
 import { draftInvoiceXml } from './xml.js';
-import { artifactsFromEnv, type ArtifactStore } from './artifacts.js';
+import { artifactsFromEnv, s3Artifacts, type ArtifactStore } from './artifacts.js';
 import { isSessionPath, isV1Path, sessionCors, stampV1, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
@@ -53,6 +53,7 @@ export type AppOptions = {
   vies?: ViesClient;
   /** Where finalized invoices' XML is stored (default: the Workspace bucket when WORKSPACE_BUCKET is set, otherwise memory; src/artifacts.ts). */
   artifacts?: ArtifactStore;
+  fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>;
   /** Runs a job `send` committed, in process (src/server.ts, PR-35); hosted, the stream router queues it for the provider worker. */
   dispatchJob?: (key: Key) => void;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */
@@ -79,6 +80,7 @@ export function buildApp(options: AppOptions = {}) {
   const consents = options.consents ?? (env.TABLE_NAME ? dynamoConsents(env.TABLE_NAME) : new MemoryConsents());
   const ipHash = options.ipHash ?? consentIpHasher(env);
   const artifacts = options.artifacts ?? artifactsFromEnv(env);
+  const fiscalArchive = options.fiscalArchive ?? (env.FISCAL_ARCHIVE_BUCKET ? s3Artifacts(env.FISCAL_ARCHIVE_BUCKET) : undefined);
   const app = Fastify({
     logger: options.logger ? { serializers: { req: request => ({ method: request.method, url: loggedUrl(request.url), host: request.host, remoteAddress: request.ip }) } } : false,
     // /v1 request IDs are `req_` ULIDs; the legacy /api keeps its UUID X-Request-Id until PR-57.
@@ -220,7 +222,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', verifySession, sendInvitation: options.sendInvitation ?? invitationMailer(env, session), resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
+  app.register(v1Routes, { prefix: '/v1', ...(fiscalArchive ? { fiscalArchive } : {}), directSdi: env.SDI_STAGE === 'prod' && env.SDI_DIRECT_ENABLED === 'true' && env.AUTH_MODE === 'cognito' && multiTenant, verifySession, sendInvitation: options.sendInvitation ?? invitationMailer(env, session), resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

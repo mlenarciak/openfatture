@@ -36,12 +36,14 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/api_keys', '/v1/api_keys/{key}', '/v1/api_keys/{key}/roll',
       '/v1/companies', '/v1/companies/{company}/access_events', '/v1/companies/{company}/invitations', '/v1/companies/{company}/invitations/{invitation}', '/v1/companies/{company}/members', '/v1/companies/{company}/members/{subject}', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live', '/v1/customers', '/v1/customers/{id}',
       '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
-      '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox', '/v1/products', '/v1/products/{id}',
-      '/v1/session', '/v1/session/logout', '/v1/session/refresh', '/v1/test_helpers/invoices/{id}/sdi_notifications',
+      '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox', '/v1/products', '/v1/products/{id}',
+      '/v1/received_invoices', '/v1/received_invoices/{id}/xml', '/v1/session', '/v1/session/logout', '/v1/session/refresh', '/v1/test_helpers/invoices/{id}/sdi_notifications',
     ]);
     // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
     // customers or products also reads them).
     const scopes: Record<string, string[]> = {
+      'get /v1/received_invoices': ['received_invoices:read'], 'get /v1/received_invoices/{id}/xml': ['received_invoices:read'],
+      'get /v1/invoices/{id}/transmissions/{attempt}/files/{kind}': ['invoices:read'],
       'get /v1/api_keys': ['keys:read'], 'post /v1/api_keys': ['keys:create'], 'get /v1/api_keys/{key}': ['keys:read'],
       'post /v1/api_keys/{key}/roll': ['keys:rotate'], 'delete /v1/api_keys/{key}': ['keys:revoke'],
       'get /v1/companies/{company}/members': ['members:read'], 'get /v1/companies/{company}/invitations': ['members:read'],
@@ -95,7 +97,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
       'InvitationCreated', 'InvitationInbox', 'InviteMemberRequest', 'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
       'Me', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
-      'ProductPatchRequest', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionList', 'UpdateMemberRequest', 'VatLookup', 'VatLookupRequest',
+      'ProductPatchRequest', 'ReceivedInvoice', 'ReceivedInvoiceList', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionList', 'UpdateMemberRequest', 'VatLookup', 'VatLookupRequest',
     ]);
     // Invoice writes: If-Match in, ETag out (PR-31).
     expect(document.paths['/v1/invoices/{id}'].patch.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });

@@ -79,7 +79,7 @@ export const IT_2027: RulePack = deepFreeze({
   },
 
   sdi: p(SDI_RULE_SETS, SOURCES.SDI_1_8_5, 'V'),
-  adapter_allowance_days: p({ sandbox: 0, manual: 0, aruba: 2, pec: 1 }, SOURCES.ARUBA_SLA, 'S'),
+  adapter_allowance_days: p({ sandbox: 0, manual: 0, 'sdi-direct': 0, aruba: 2, pec: 1 }, SOURCES.ARUBA_SLA, 'S'),
 
   deadlines: {
     immediate_invoice_days: p(12, SOURCES.TU_IVA_2026, 'S', { note: { it: 'Art. 21 c. 4 DPR 633/1972, ripreso dal TU IVA.', en: 'Art. 21 c. 4 DPR 633/1972, carried into the TU IVA.' } }),

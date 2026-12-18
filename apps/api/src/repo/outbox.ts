@@ -232,6 +232,11 @@ function auditLine({ scope, item }: OutboxRecord): string {
 /** The body of a queue message: the kind and the key of the item, nothing else (§4.4: queues hold keys only). */
 export const messageBody = (kind: 'job' | 'delivery', key: Key) => JSON.stringify({ kind, pk: key.pk, sk: key.sk });
 
+/** Route a production job without giving the sandbox worker permission to read live partitions. */
+export function isLiveJobKey(key: Key) {
+  return MODE_PARTITION.exec(key.pk)?.[2] === 'live' && SORT_KEYS.some(([kind, pattern]) => kind === 'job' && pattern.test(key.sk));
+}
+
 export function messageKey(body: string): { kind: 'job' | 'delivery'; key: Key } | undefined {
   let parsed: unknown;
   try { parsed = JSON.parse(body); } catch { return undefined; }

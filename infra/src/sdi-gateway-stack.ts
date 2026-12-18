@@ -8,6 +8,7 @@ import {
   aws_route53 as route53, aws_route53_targets as route53Targets, aws_s3 as s3,
 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
+import { productionGateway, type SdiIngress } from './sdi-production-gateway.js';
 import type { SdiGatewayConfig } from './sdi-gateway-config.js';
 
 /**
@@ -41,6 +42,7 @@ export interface SdiTestGatewayStackProps extends StackProps {
 
 /** Independent TEST ingress: no access to the business ledger, outbox, user pool or private TLS keys. */
 export class SdiTestGatewayStack extends Stack {
+  readonly production?: SdiIngress;
   constructor(scope: Construct, id: string, props: SdiTestGatewayStackProps) {
     super(scope, id, props);
     const { config } = props;
@@ -122,7 +124,7 @@ export class SdiTestGatewayStack extends Stack {
       certificates: [acm.Certificate.fromCertificateArn(this, 'IssuedSdiServerCertificate', config.serverCertificateArn)],
       sslPolicy: elbv2.SslPolicy.TLS13_RES,
       mutualAuthentication: { mutualAuthenticationMode: elbv2.MutualAuthenticationMode.VERIFY, trustStore: truststore, ignoreClientCertificateExpiry: false, advertiseTrustStoreCaNames: true },
-      defaultAction: elbv2.ListenerAction.fixedResponse(403, { contentType: 'text/plain', messageBody: 'SdI production transport is disabled.' }),
+      defaultAction: elbv2.ListenerAction.fixedResponse(403, { contentType: 'text/plain', messageBody: config.production ? 'Unknown SdI service.' : 'SdI production transport is disabled.' }),
     });
     listener.addTargets('TestSoapOnly', {
       port: 8080, protocol: elbv2.ApplicationProtocol.HTTP, priority: 10,
@@ -130,6 +132,10 @@ export class SdiTestGatewayStack extends Stack {
       targets: [service.loadBalancerTarget({ containerName: container.containerName, containerPort: 8080 })],
       healthCheck: { path: '/health', healthyHttpCodes: '200', interval: Duration.seconds(30), timeout: Duration.seconds(5), healthyThresholdCount: 2, unhealthyThresholdCount: 3 },
       deregistrationDelay: Duration.seconds(30),
+    });
+    if (config.production) this.production = productionGateway(this, {
+      config: config.production, providerContext: config.providerContext, hostname: config.hostname,
+      cluster, image, listener, alb, ingressGroup: albSecurityGroup,
     });
     const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'ExistingZone', { hostedZoneId: config.hostedZoneId, zoneName: 'openfatture.com' });
     new route53.ARecord(this, 'TestHostname', { zone, recordName: config.hostname, target: route53.RecordTarget.fromAlias(new route53Targets.LoadBalancerTarget(alb)) });

@@ -3,6 +3,7 @@
  * Handlers receive a `TenantScope` from authentication and call these functions; they never build keys or reach
  * the store directly.
  */
+import { activeDirectBinding } from './sdi-binding.js';
 import { randomBytes } from 'node:crypto';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { MemoryKV, type Item, type KeyValueStore } from '@openfatture/storage';
@@ -29,6 +30,7 @@ export * from './invoices.js';
 export * from './keys.js';
 export * from './outbox.js';
 export * from './scope.js';
+export * from './sdi-binding.js';
 export * from './transmissions.js';
 export * from './team.js';
 export * from './credentials.js';
@@ -74,6 +76,8 @@ export class Repository {
     const item = await this.read(scope, keys.account(scope));
     return item && entityOf(accountSchema, item);
   }
+
+  directBinding(scope: TenantScope) { return activeDirectBinding(this, this.#kv, scope); }
 
   async company(scope: TenantScope): Promise<Company | undefined> {
     const item = await this.read(scope, keys.company(scope));

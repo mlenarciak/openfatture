@@ -176,6 +176,9 @@ export function invoiceIndexOps(scope: TenantScope, before: InvoiceRecord | unde
 export const invoiceReferenceKey = (scope: TenantScope, reference: string) => keys.uniqueReference(scope, 'INV', reference);
 
 /** AP2: the invoices of the scope by date and number, newest first; `from`/`to` bound the document date. */
+export function receivedInvoiceListQuery(scope: TenantScope): ListRequest['query'] {
+  return { index: 'gsi1', pk: listPartition(scope, 'RIN'), order: 'desc' };
+}
 export function invoiceListQuery(scope: TenantScope, range: { from?: string; to?: string } = {}): ListRequest['query'] {
   const sk = range.from !== undefined || range.to !== undefined ? { between: [range.from ?? '0000-00-00', `${range.to ?? '9999-99-99'}#~`] as const } : undefined;
   return { index: 'gsi1', pk: listPartition(scope, 'INV'), order: 'desc', ...(sk ? { sk } : {}) };

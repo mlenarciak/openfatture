@@ -23,7 +23,9 @@ __pycache__/
 *.der
 *.p12
 *.pfx
-# Local SdICoop TEST operator documents and signed envelopes
+# Local SdICoop operator documents and signed envelopes
+Service Agreement*.pdf
+sdicoop-review*.json
 *.p7m
 IT???????????_PA[234]??.xml
 pa-*-SE.xml

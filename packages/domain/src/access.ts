@@ -3,7 +3,7 @@
  */
 export const EMPLOYEE_SCOPES = [
   'company:read', 'customers:read', 'customers:write', 'products:read', 'products:write',
-  'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send',
+  'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read',
 ] as const;
 export type EmployeeScope = typeof EMPLOYEE_SCOPES[number];
 export const OPERATION_SCOPES = [...EMPLOYEE_SCOPES, 'company:write'] as const;

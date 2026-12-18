@@ -26,3 +26,4 @@ export { handler, ProviderWorker } from './provider-worker.js';
 // For the bundle test, which runs a job through the bundled worker on a store in memory.
 export { JobStore } from '../repo/transmissions.js';
 export { memoryWorkerArtifacts } from '../provider-artifacts.js';
+export { liveHandler, receiptHandler } from '../sdi/lambda.js';

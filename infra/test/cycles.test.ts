@@ -19,7 +19,7 @@ test('all production stacks synthesize without a cross-stack cycle and keep the 
   const { assembly, templates } = synthProfile();
   const graph = stackDependencies(assembly.manifest, templates);
   assert.deepEqual([...graph.keys()].sort(), ['Openfatture-prod-App', 'Openfatture-prod-Data', 'Openfatture-prod-Identity', 'Openfatture-prod-SdiTest']);
-  assert.deepEqual([...graph.get('Openfatture-prod-App')!].sort(), ['Openfatture-prod-Data', 'Openfatture-prod-Identity'], 'App reads UsersV2 and its client (PR-15)');
+  assert.deepEqual([...graph.get('Openfatture-prod-App')!].sort(), ['Openfatture-prod-Data', 'Openfatture-prod-Identity', 'Openfatture-prod-SdiTest'], 'App reads UsersV2 and consumes the production ingress');
   assert.deepEqual([...graph.get('Openfatture-prod-Identity')!], ['Openfatture-prod-Data'], 'Identity reads the Ledger and the DataKey (PR-15)');
   assert.deepEqual([...graph.get('Openfatture-prod-Data')!], [], 'Data reads nothing');
   assert.equal(graph.get('Openfatture-prod-SdiTest')!.size, 0, 'the SdI TEST gateway stands alone');

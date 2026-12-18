@@ -1,0 +1,291 @@
+import { createHash } from 'node:crypto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { handle } from '@openfatture/fatturapa-worker/handler';
+import { assertEnvironment, buildReceipt, SDI_PRODUCTION_URL, sdiError } from '@openfatture/providers';
+import { MemoryKV, type Key, type KeyValueStore } from '@openfatture/storage';
+import { DynamoKV } from '@openfatture/storage/dynamo';
+import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/dynamo-local';
+import { MemoryArtifacts } from '../src/artifacts.js';
+import { changeDirectBinding, keys, tenantScope } from '../src/repo/index.js';
+import { SdiLedger } from '../src/repo/sdi-direct.js';
+import { consumeReceipt, inspectDelivery, type InboxPorts } from '../src/sdi/receipts.js';
+import { dispatch, type SendPorts } from '../src/sdi/sender.js';
+import type { RiceviFileResult } from '../src/sdi/soap.js';
+import { harness, NOW, pathF, PERSON } from './support/companies.js';
+
+const apps: { close(): Promise<unknown> }[] = [];
+afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())); });
+const vat = '12345678903';
+const taxCode = 'RSSMRA85T10A562S';
+const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+const accepted = { kind: 'response', identificativoSdI: '432123456789', dataOraRicezione: NOW.toISOString() } as const;
+const transmitter = '01234567897';
+const date = new Date(NOW.getTime() + 2000);
+const names = { RC: 'RicevutaConsegna', MC: 'NotificaMancataConsegna', NS: 'NotificaScarto' };
+const peer = '3'.repeat(64);
+
+function envelope(operation: string, parts: { role: string; name: string; data: Buffer }[], id: string = accepted.identificativoSdI) {
+  const attachments = parts.map(p => ({ role: p.role, name: p.name, sha256: hash(p.data), size: p.data.length }));
+  const service = operation === 'RiceviFatture' ? 'RicezioneFatture' : 'TrasmissioneFatture';
+  const identity = { service, operation, identificativoSdI: id, attachments };
+  const path = ['prod', 'operator', service, operation, hash(JSON.stringify(identity))].join('/');
+  const key = path + '/manifest.json';
+  const manifest = { schemaVersion: 2, environment: 'prod', providerContext: 'operator', ...identity, peerSha256: peer, receivedAt: date.toISOString() };
+  const store = new Map<string, Buffer>([[key, Buffer.from(JSON.stringify(manifest))]]);
+  attachments.forEach((a, i) => store.set(path + '/attachments/' + a.role + '-' + a.sha256 + '.bin', parts[i]!.data));
+  const ports: InboxPorts = { pins: peer, providerContext: 'operator', read: async k => store.get(k)!, verify: async () => true };
+  return { key, ports, store };
+}
+function receipt(type: keyof typeof names, file: { name: string; data: Buffer }, digest = hash(file.data), id: string = accepted.identificativoSdI) {
+  const built = buildReceipt({
+    type, sdi_id: id, invoice_file_name: file.name, received_at: NOW, outcome_at: date,
+    hash: digest, ...(type === 'NS' ? { errors: [sdiError('00423', 'validator')] } : {}),
+  });
+  return envelope(names[type], [{ role: 'file', name: built.file_name, data: Buffer.from(built.xml) }], id);
+}
+async function setup<K extends KeyValueStore = MemoryKV>(activate = true, database?: K) {
+  const kv = (database ?? new MemoryKV()) as K;
+  const ledger = new SdiLedger(kv);
+  const artifacts = new MemoryArtifacts();
+  const jobs: Key[] = [];
+  const t = harness(kv, { worker: handle, artifacts, directSdi: true,
+    fiscalArchive: { exists: async () => true, downloadUrl: async k => 'https://storage.example.invalid/' + k },
+    dispatchJob: key => jobs.push(key) });
+  apps.push(t.app);
+  const identity = { ...pathF().profile.identity, vat_number: vat, tax_code: taxCode };
+  const company = await t.create('owner', pathF({ profile: { identity } }));
+  const scope = tenantScope({ account: company.account, company: company.id, mode: 'live' });
+  const bind = async (action: 'activate' | 'suspend' | 'resume') => changeDirectBinding(t.repository, scope, {
+    action, vat, taxCode, evidenceSha256: 'a'.repeat(64),
+    companyVersion: (await t.repository.company(scope))!.version, profileVersion: (await t.repository.profile(scope))!.version,
+  }, NOW);
+  if (activate) await bind('activate');
+  const headers = t.as('owner', { 'openfatture-company': company.id, 'openfatture-mode': 'live' });
+  const create = async () => {
+    const response = await t.call({ method: 'POST', url: '/v1/invoices', headers, payload: {
+      customer: { type: 'it_business', name: 'Cliente Esempio', vat_number: transmitter,
+        address: { street: 'Via Esempio', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' },
+        delivery: { recipient_code: 'ABC1234' } },
+      lines: [{ description: 'Consulenza', unit_price: '1000.00' }],
+    } });
+    expect(response.statusCode, response.body).toBe(201);
+    return response.json().id as string;
+  };
+  const id = await create();
+  const send = (invoice = id, payload: object = { finalize: true }) => t.call({ method: 'POST', url: '/v1/invoices/' + invoice + '/send', headers, payload });
+  const get = async () => (await t.call({ method: 'GET', url: '/v1/invoices/' + id, headers })).json();
+  const queue = async (invoice = id) => {
+    const result = await send(invoice);
+    expect(result.statusCode, result.body).toBe(200);
+    return jobs.at(-1)!;
+  };
+  const files: { name: string; data: Buffer }[] = [];
+  const submit = vi.fn(async (): Promise<RiceviFileResult> => accepted);
+  const ports: SendPorts = {
+    transmitter, now: () => date, canonical: async k => Buffer.from((await artifacts.read(k))!),
+    archive: async (ref, body) => expect(ref.sha256).toBe(hash(Buffer.from(body))),
+    prepare: async (name, data) => async () => { files.push({ name, data: Buffer.from(data) }); return submit(); },
+  };
+  const consume = (e: ReturnType<typeof envelope>) => consumeReceipt(ledger, e.key, e.ports);
+  return { ...t, createCompany: t.create, scope, headers, id, jobs, files, submit, ports, ledger, bind, send, get, queue, create, consume };
+}
+
+describe('direct SdICoop production boundary, in-memory transport only', () => {
+  it('only allows the exact service in enabled production live mode', () => {
+    const options = { host: SDI_PRODUCTION_URL, flags: { sdi_direct: true }, mode: 'live', stage: 'prod' } as const;
+    expect(assertEnvironment(options)).toBe('sdi_production');
+    for (const change of [{ stage: 'dev' }, { mode: 'test' }, { flags: {} }, { host: SDI_PRODUCTION_URL + '?redirect' }] as const) {
+      expect(() => assertEnvironment({ ...options, ...change })).toThrow();
+    }
+  });
+
+  it.each(['RC', 'MC', 'NS'] as const)('queues, submits and reconciles %s exactly once', async type => {
+    const t = await setup();
+    const key = await t.queue();
+    await Promise.all([dispatch(t.ledger, key, t.ports), dispatch(t.ledger, key, t.ports)]);
+    expect(t.submit).toHaveBeenCalledTimes(1);
+    expect(await t.get()).toMatchObject({ status: 'submitted', sdi: { sdi_id: accepted.identificativoSdI, operator_alarm: false, adapter: 'sdi-direct' } });
+    const file = t.files[0]!;
+    expect(file.data.toString()).toContain('<IdCodice>' + transmitter + '</IdCodice>');
+    expect(file.name).toMatch(/^IT01234567897_[0-9A-Z]{5}\.xml$/);
+    const delivery = receipt(type, file);
+    expect(await t.consume(delivery)).toBe('applied');
+    expect(await t.consume(delivery)).toBe('duplicate');
+    expect(await t.get()).toMatchObject({ status: { RC: 'delivered', MC: 'not_delivered', NS: 'rejected' }[type], sdi: { operator_alarm: false } });
+    if (type === 'NS') expect((await t.get()).sdi.errors[0].code).toBe('00423');
+    expect(t.kv.snapshot().filter(item => item.type === 'sdi_notification.received')).toHaveLength(1);
+    const url = '/v1/invoices/' + t.id + '/transmissions/1/files/';
+    const evidence = await t.call({ method: 'GET', url: url + 'receipt', headers: t.headers });
+    expect(evidence.statusCode).toBe(200);
+    expect(evidence.headers['cache-control']).toContain('no-store');
+    expect(evidence.json().url).toContain('/receipts/' + t.scope.company + '/');
+    const exact = (await t.call({ method: 'GET', url: url + 'invoice', headers: t.headers })).json();
+    expect(exact).toMatchObject({ sha256: hash(file.data), artifact: type === 'NS' ? 'rejected' : 'fiscal_original' });
+    expect((await t.call({ method: 'GET', url: url.replace('/1/', '/2/') + 'invoice', headers: t.headers })).statusCode).toBe(404);
+    await dispatch(t.ledger, key, t.ports);
+    expect(t.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses unbound identities, locks verified identifiers and rechecks suspension at handoff', async () => {
+    const t = await setup(false);
+    expect((await t.send()).json().code).toBe('live_mode_not_activated');
+    expect((await t.get()).status).toBe('draft');
+    await t.bind('activate');
+    const changed = await t.call({ method: 'PATCH', url: '/v1/company/profile', headers: t.headers, payload: { identity: { vat_number: transmitter } } });
+    expect(changed.statusCode).toBe(422);
+    const key = await t.queue();
+    await t.bind('suspend');
+    await dispatch(t.ledger, key, t.ports);
+    expect(t.submit).not.toHaveBeenCalled();
+    expect(await t.get()).toMatchObject({ status: 'transmission_failed', sdi: { operator_alarm: true } });
+  });
+
+  it('never retries a lost reply and accepts a matching later signed outcome', async () => {
+    const t = await setup();
+    const key = await t.queue();
+    t.submit.mockRejectedValueOnce(new Error('timeout'));
+    await dispatch(t.ledger, key, t.ports);
+    await dispatch(t.ledger, key, t.ports);
+    expect(t.submit).toHaveBeenCalledTimes(1);
+    expect(await t.get()).toMatchObject({ status: 'submitting', sdi: { phase: 'reconciling', operator_alarm: true } });
+    expect((await t.send()).statusCode).toBe(409);
+    await t.consume(receipt('RC', t.files[0]!));
+    expect(await t.get()).toMatchObject({ status: 'delivered', sdi: { operator_alarm: false } });
+  });
+
+  it('allows the callback to win the HTTP race and quarantines inconsistencies', async () => {
+    const t = await setup();
+    t.submit.mockImplementationOnce(async () => {
+      await t.consume(receipt('RC', t.files[0]!));
+      return accepted;
+    });
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const file = t.files[0]!;
+    await expect(t.consume(receipt('NS', file))).rejects.toThrow('Conflicting');
+    await expect(t.consume(receipt('RC', file, 'f'.repeat(64)))).rejects.toThrow('Unmatched');
+    await expect(t.consume(receipt('RC', file, undefined, '123'))).rejects.toThrow('ID changed');
+    expect((await t.get()).status).toBe('delivered');
+  });
+
+  it('rejects invalid signatures, peer IDs, swapped manifest bytes and TEST paths before mutation', async () => {
+    const t = await setup();
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const { ports, key, store } = receipt('RC', t.files[0]!);
+    await expect(inspectDelivery(key, { ...ports, verify: async () => false })).rejects.toThrow('Unverified receipt');
+    await expect(inspectDelivery(key, { ...ports, pins: 'b'.repeat(64) })).rejects.toThrow('Untrusted');
+    await expect(inspectDelivery(key.replace('prod/', 'test/'), ports)).rejects.toThrow('path');
+    store.set([...store.keys()][1]!, Buffer.from('altered'));
+    await expect(inspectDelivery(key, ports)).rejects.toThrow('integrity');
+    expect((await t.get()).status).toBe('submitted');
+  });
+});
+
+describe('production isolation and duplicate controls', () => {
+  it('refuses a synthetic tax code even when a live VAT was supplied', async () => {
+    const t = await setup(false);
+    const buyer = await t.createCompany('buyer', pathF({ profile: { identity: { ...pathF().profile.identity, vat_number: transmitter } } }));
+    const scope = tenantScope({ account: buyer.account, company: buyer.id, mode: 'live' });
+    await expect(changeDirectBinding(t.repository, scope, { action: 'activate', vat: transmitter, taxCode: PERSON.tax_code,
+      companyVersion: 1, profileVersion: 1, evidenceSha256: 'e'.repeat(64) }, NOW)).rejects.toThrow('reviewed live identity');
+    expect(await t.repository.directBinding(scope)).toBeUndefined();
+  });
+
+  it('routes only by verified buyer VAT and channel, with scoped access after a replay', async () => {
+    const t = await setup();
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const original = t.files[0]!;
+    const invoice = { name: original.name, data: original.data, role: 'file' };
+    const metadata = Buffer.from('<m:FileMetadati xmlns:m="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fattura/messaggi/v1.0" versione="1.0">' +
+      '<IdentificativoSdI>' + accepted.identificativoSdI + '</IdentificativoSdI><NomeFile>' + original.name + '</NomeFile><Hash>' + hash(original.data) +
+      '</Hash><CodiceDestinatario>AB123CD</CodiceDestinatario><Formato>FPR12</Formato><TentativiInvio>1</TentativiInvio><MessageId>123456789</MessageId></m:FileMetadati>');
+    const delivery = envelope('RiceviFatture', [invoice, { role: 'metadata', name: invoice.name.slice(0, -4) + '_MT_001.xml', data: metadata }]);
+    await expect(t.consume(delivery)).rejects.toThrow('Unverified channel code');
+    const routed = { ...delivery, ports: { ...delivery.ports, recipientCode: 'AB123CD' } };
+    await expect(t.consume(routed)).rejects.toThrow('Unclaimed recipient');
+    const buyer = await t.createCompany('buyer', pathF({ profile: { identity: { ...pathF().profile.identity, vat_number: transmitter, tax_code: taxCode } } }));
+    const scope = tenantScope({ account: buyer.account, company: buyer.id, mode: 'live' });
+    await changeDirectBinding(t.repository, scope, { action: 'activate', vat: transmitter, taxCode,
+      companyVersion: 1, profileVersion: 1, evidenceSha256: 'b'.repeat(64) }, NOW);
+    expect(await t.consume(routed)).toBe('received');
+    expect(await t.consume(routed)).toBe('duplicate');
+    const list = (headers: Record<string, string>) => t.call({ method: 'GET', url: '/v1/received_invoices', headers });
+    expect((await list(t.headers)).json().data).toEqual([]);
+    const auth = { 'openfatture-company': buyer.id, 'openfatture-mode': 'live' };
+    const restricted = await list(t.as(t.key({ account: scope.account, company: scope.company }, 'live', ['invoices:read']), auth));
+    expect(restricted.statusCode).toBe(403);
+    const allowed = await list(t.as(t.key({ account: scope.account, company: scope.company }, 'live', ['received_invoices:read']), auth));
+    expect(allowed.statusCode, allowed.body).toBe(200);
+    expect(allowed.json().data).toHaveLength(1);
+    expect(allowed.json().data[0]).toMatchObject({ sdi_id: accepted.identificativoSdI, sha256: hash(invoice.data), file_name: invoice.name });
+    expect(allowed.body).not.toContain('attachments/');
+    const url = '/v1/received_invoices/' + allowed.json().data[0].id + '/xml';
+    expect((await t.call({ method: 'GET', url, headers: t.headers })).statusCode).toBe(404);
+    const result = await t.call({ method: 'GET', url, headers: t.as('buyer', auth) });
+    expect(result.statusCode).toBe(200);
+    expect(result.json().url).toContain('/received/' + scope.company + '/' + hash(invoice.data));
+    expect((await list(t.as('buyer', { ...auth, 'openfatture-mode': 'test' }))).statusCode).toBe(403);
+    expect(t.kv.snapshot().filter(item => item.type === 'received_invoice.created')).toHaveLength(1);
+  });
+
+  it('requires an active binding and blocks a hand-exported file before queuing', async () => {
+    const t = await setup();
+    const url = '/v1/invoices/' + t.id;
+    const finalize = await t.call({ method: 'POST', url: url + '/finalize', headers: t.headers });
+    expect(finalize.statusCode, finalize.body).toBe(200);
+    const xml = await t.call({ method: 'GET', url: url + '/xml', headers: t.headers });
+    expect(xml.statusCode, xml.body).toBe(200);
+    expect((await t.send()).json().code).toBe('invoice_exported');
+    expect(t.jobs).toHaveLength(0);
+    await t.kv.delete(keys.vatClaim(vat));
+    expect((await t.send()).json().code).toBe('live_transmission_unavailable');
+  });
+
+  it('does not send altered bytes, and never accepts a test scenario on a production job', async () => {
+    const t = await setup();
+    const invalid = await t.send(t.id, { finalize: true, test_scenario: { outcome: 'delivered' } });
+    expect(invalid.statusCode).toBeGreaterThanOrEqual(400);
+    expect(t.jobs).toHaveLength(0);
+    await dispatch(t.ledger, await t.queue(), { ...t.ports, canonical: async () => Buffer.from('tampered') });
+    expect(t.submit).not.toHaveBeenCalled();
+    expect((await t.get()).sdi.operator_alarm).toBe(true);
+  });
+
+  it('treats a definite EI refusal as a failed attempt and re-allocates a filename after a collision', async () => {
+    const t = await setup();
+    t.submit.mockResolvedValueOnce({ ...accepted, identificativoSdI: '0', errore: 'EI02' });
+    await dispatch(t.ledger, await t.queue(), { ...t.ports, progressive: () => 'AAAAA' });
+    expect((await t.get()).status).toBe('transmission_failed');
+    const seq = ['AAAAA', 'BBBBB'];
+    await dispatch(t.ledger, await t.queue(), { ...t.ports, progressive: () => seq.shift()! });
+    expect(t.submit).toHaveBeenCalledTimes(2);
+    expect(t.files[1]!.name).toMatch(/_BBBBB\.xml$/);
+    expect((await t.get()).status).toBe('submitted');
+  });
+
+  it('prohibits claiming a single IdSdI on two different files', async () => {
+    const t = await setup();
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const second = await t.create();
+    const job = await t.queue(second);
+    await expect(dispatch(t.ledger, job, t.ports)).rejects.toThrow('correlation conflict');
+    await dispatch(t.ledger, job, t.ports);
+    expect(t.submit).toHaveBeenCalledTimes(2);
+    expect((await t.ledger.jobs.invoice(t.scope, second))!.sdi?.operator_alarm).toBe(true);
+  });
+});
+
+const endpoint = process.env[DYNAMODB_ENDPOINT_ENV];
+it.runIf(endpoint)('fences the real DynamoDB adapter and reconciles a duplicate callback with one submission', async () => {
+  const local = await createLocalLedger(endpoint!);
+  try {
+    const t = await setup(true, new DynamoKV({ table: local.table, client: local.client }));
+    const key = await t.queue();
+    await Promise.all([dispatch(t.ledger, key, t.ports), dispatch(t.ledger, key, t.ports)]);
+    expect(t.submit).toHaveBeenCalledTimes(1);
+    const delivery = receipt('RC', t.files[0]!);
+    expect(await t.consume(delivery)).toBe('applied');
+    expect(await t.consume(delivery)).toBe('duplicate');
+    expect((await t.get()).status).toBe('delivered');
+    expect((await t.ledger.jobs.attempt(t.scope, t.id, 1))!.attempt.notifications).toHaveLength(1);
+  } finally { await local.drop(); }
+}, 30000);

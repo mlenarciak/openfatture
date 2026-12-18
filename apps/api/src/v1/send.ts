@@ -7,7 +7,7 @@ import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt 
 import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
 import { when } from '@openfatture/storage';
 import {
-  documentOf, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
+  documentOf, fenceDirectBinding, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
   type InvoiceRecord, type JobRecord,
 } from '../repo/index.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
@@ -26,13 +26,13 @@ import { json, problemResponses } from './schemas.js';
  * Sending (plan §2.2, §3.8, §4.4; PR-35): `POST /v1/invoices/{id}/send` queues a transmission attempt and its job in
  * one transaction with the invoice, now `submitting`; the provider worker (src/handlers/provider-worker.ts) hands the
  * file to the provider and the invoice follows the attempt's outcome. In test mode the provider is the sandbox, which
- * simulates SdI (never a real call); live sending waits for the live adapters (PR-43, PR-44). Also the attempts of an
+ * simulates SdI. Verified live companies can use the dedicated production SdICoop worker. Also the attempts of an
  * invoice and, in test mode, the test helper that fires an SdI notification.
  */
 const security: Record<string, string[]>[] = [{ session: [] }, { api_key: [] }, { api_key_basic: [] }];
 const headers = z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional() });
 const AMOUNT = /^-?\d{1,11}\.\d{2}$/;
-/** Test mode's provider: the sandbox (live adapters come with PR-43 and PR-44). */
+/** Test mode stays on the sandbox. */
 export const SEND_ATTEMPT_ADAPTER = 'sandbox';
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const rawBody = { validatorCompiler: (route: { schema: unknown; httpPart?: string }) => (route.httpPart === 'body' ? (data: unknown) => ({ value: data }) : validatorCompiler(route as never)) };
@@ -162,7 +162,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
     ...rawBody,
     schema: {
       operationId: 'sendInvoice', summary: 'Send an invoice to SdI', tags: ['Invoices'], 'x-i18n': { it: { summary: 'Invia una fattura allo SdI' } },
-      description: 'Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice\'s content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it also needs `invoices:issue`). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs (with `finalize: true`, in finalize\'s derivation as of today, before a number is taken), with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).',
+      description: 'Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice\'s content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it also needs `invoices:issue`). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs (with `finalize: true`, in finalize\'s derivation as of today, before a number is taken), with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), a verified VAT number and an active direct SdICoop connection (`409 live_transmission_unavailable`). A live XML already downloaded for manual delivery cannot be queued (`409 invoice_exported`). A timeout after handoff requires reconciliation before another send. Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`).',
       security, 'x-openfatture-scopes': ['invoices:send'],
       headers: headers.extend({ 'if-match': z.string().optional() }), params: idParams, body: sendRequestSchema.nullish(), 'x-openfatture-optional-body': true,
       response: { 200: json('The send, queued.', sendResultSchema), ...problemResponses },
@@ -177,7 +177,13 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
     if (body.test_scenario !== undefined) {
       try { test_scenario = parseTestScenario(access.mode, body.test_scenario); } catch (error) { if (error instanceof TestScenarioError) throw scenarioProblem(error, locale); throw error; }
     }
-    if (access.mode === 'live') throw new ProblemError('live_transmission_unavailable');
+    const binding = async () => {
+      if (access.mode !== 'live') return;
+      const bound = options.directSdi && await repository.directBinding(access.scope);
+      if (!bound) throw new ProblemError('live_transmission_unavailable');
+      return bound;
+    };
+    await binding();
     let finalized = false;
     const draft = body.finalize === true ? await read(access.scope, request.params.id) : undefined;
     if (draft?.status === 'draft') {
@@ -195,6 +201,8 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
       // A finalized invoice's totals are fixed: they are checked as stored (this request's finalize checked them already).
       if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale, reads);
+      const bound = await binding();
+      if (bound && current.artifacts.canonical.downloaded_at) throw new ProblemError('invoice_exported');
       const attempts = (await repository.transmissions(access.scope, current.id)).map(entry => entry.attempt);
       const allowed = canSendAgain(attempts, { mode: access.mode, ...(test_scenario ? { test_scenario } : {}) });
       if (!allowed.ok) throw new ProblemError(allowed.reason === 'already_issued' ? 'invoice_already_issued' : allowed.reason === 'awaiting_operator' ? 'transmission_awaiting_operator' : 'transmission_in_progress');
@@ -203,12 +211,13 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       const number = Math.max(0, ...attempts.map(attempt => attempt.number)) + 1;
       if (number > MAX_ATTEMPTS) throw new ProblemError('transmission_attempts_exhausted');
       const stamp = now();
-      const attempt = newAttempt({ invoice_id: current.id, number, adapter: SEND_ATTEMPT_ADAPTER, now: stamp, ...(test_scenario ? { test_scenario } : {}) });
+      const attempt = newAttempt({ invoice_id: current.id, number, adapter: bound ? 'sdi-direct' : SEND_ATTEMPT_ADAPTER, now: stamp, ...(test_scenario ? { test_scenario } : {}) });
       const before = deriveTransmission(attempts);
       const after = deriveTransmission([...attempts, attempt])!;
       const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current.sdi, stamp), version: current.version + 1, updated: stamp.toISOString() });
       const queued: JobRecord = { object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'send', invoice: current.id, attempt: number, state: 'queued', fence: 0, next_attempt_at: stamp.toISOString(), created: stamp.toISOString(), updated: stamp.toISOString() };
       const unit = repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+      if (bound) fenceDirectBinding(unit, access.scope, bound);
       unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
       // A concurrent send numbers its attempt the same: one of the two commits, the other reads again (and is refused).
       unit.put(transmissionItem(access.scope, attempt, 1), { when: when.itemAbsent, label: 'version' });

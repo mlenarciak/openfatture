@@ -1213,7 +1213,7 @@ components:
                           - viewer
                       scopes:
                         minItems: 1
-                        maxItems: 9
+                        maxItems: 10
                         type: array
                         items:
                           type: string
@@ -1227,6 +1227,7 @@ components:
                             - invoices:write
                             - invoices:issue
                             - invoices:send
+                            - received_invoices:read
                     required:
                       - id
                       - account
@@ -1358,6 +1359,7 @@ components:
                 - manual
                 - aruba
                 - pec
+                - sdi-direct
             - type: "null"
           description: How live invoices are sent, once chosen.
         created:
@@ -3578,6 +3580,7 @@ components:
             - manual
             - aruba
             - pec
+            - sdi-direct
         expected_reception_date:
           type: string
           description: "The latest reception date: `send_date` plus the channel's latency allowance."
@@ -3774,6 +3777,119 @@ components:
               uncertainty: U-02
               message: "A fiscal choice to confirm with the commercialista (U-02: Natura of the stamp-duty recharge line): OpenFatture used a conservative default; this route always applies it (a company chooses its value in its settings)."
           changes: []
+    ReceivedInvoice:
+      type: object
+      properties:
+        object:
+          type: string
+          const: received_invoice
+        id:
+          type: string
+          pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          const: true
+        sdi_id:
+          type: string
+        received_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        file_name:
+          type: string
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      required:
+        - object
+        - id
+        - livemode
+        - sdi_id
+        - received_at
+        - file_name
+        - sha256
+      description: One verified SdI delivery to this company. A file can contain multiple invoice bodies.
+      examples:
+        - object: received_invoice
+          id: rin_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          livemode: true
+          sdi_id: "123456789012"
+          received_at: "2026-12-11T09:18:00.000Z"
+          file_name: IT01234567897_Z9Q7A.xml
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    ReceivedInvoiceList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReceivedInvoice"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      description: Incoming files ordered by reception time, newest first.
+      examples:
+        - object: list
+          data:
+            - object: received_invoice
+              id: rin_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+              livemode: true
+              sdi_id: "123456789012"
+              received_at: "2026-12-11T09:18:00.000Z"
+              file_name: IT01234567897_Z9Q7A.xml
+              sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          has_more: false
+          next_cursor: null
+    SdiArtifactLink:
+      type: object
+      properties:
+        object:
+          type: string
+          const: artifact_link
+        artifact:
+          type: string
+          enum:
+            - received
+            - receipt
+            - fiscal_original
+            - rejected
+        url:
+          type: string
+          format: uri
+        file_name:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        sha256:
+          type: string
+      required:
+        - object
+        - artifact
+        - url
+        - file_name
+        - expires_at
+        - sha256
+      description: Private five-minute link to authenticated SdI evidence. Do not log, share or cache this URL.
+      examples:
+        - object: artifact_link
+          artifact: received
+          file_name: IT01234567897_Z9Q7A.xml
+          url: https://storage.example.invalid/document.xml
+          expires_at: "2026-12-11T09:23:00.000Z"
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     InvoiceWarning:
       type: object
       properties:
@@ -6531,7 +6647,7 @@ components:
           pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
         scopes:
           minItems: 1
-          maxItems: 19
+          maxItems: 20
           type: array
           items:
             type: string
@@ -6545,6 +6661,7 @@ components:
               - invoices:write
               - invoices:issue
               - invoices:send
+              - received_invoices:read
               - company:write
               - companies:read
               - companies:write
@@ -6556,7 +6673,7 @@ components:
               - keys:rotate
               - keys:revoke
         grantable_scopes:
-          maxItems: 10
+          maxItems: 11
           type: array
           items:
             type: string
@@ -6570,6 +6687,7 @@ components:
               - invoices:write
               - invoices:issue
               - invoices:send
+              - received_invoices:read
               - company:write
         grantable_modes:
           maxItems: 2
@@ -6816,7 +6934,7 @@ components:
             - viewer
         scopes:
           minItems: 1
-          maxItems: 9
+          maxItems: 10
           type: array
           items:
             type: string
@@ -6830,6 +6948,7 @@ components:
               - invoices:write
               - invoices:issue
               - invoices:send
+              - received_invoices:read
         email:
           type: string
           format: email
@@ -6884,7 +7003,7 @@ components:
             - viewer
         scopes:
           minItems: 1
-          maxItems: 9
+          maxItems: 10
           type: array
           items:
             type: string
@@ -6898,6 +7017,7 @@ components:
               - invoices:write
               - invoices:issue
               - invoices:send
+              - received_invoices:read
         created:
           type: string
           format: date-time
@@ -7078,7 +7198,7 @@ components:
                           - management
                       scopes:
                         minItems: 1
-                        maxItems: 9
+                        maxItems: 10
                         type: array
                         items:
                           type: string
@@ -7092,6 +7212,7 @@ components:
                             - invoices:write
                             - invoices:issue
                             - invoices:send
+                            - received_invoices:read
                     required:
                       - company
                       - id
@@ -8686,13 +8807,14 @@ components:
             - "2026-12-01"
           format: date
         adapter:
-          description: "The transmission channel, for its latency allowance: `sandbox` (default) and `manual` 0 days, `pec` 1, `aruba` 2. `aruba` also validates against XSD 1.2.3, the version Aruba declares."
+          description: "The transmission channel, for its latency allowance: `sandbox` (default), `sdi-direct` and `manual` 0 days, `pec` 1, `aruba` 2. `aruba` also validates against XSD 1.2.3, the version Aruba declares."
           type: string
           enum:
             - sandbox
             - manual
             - aruba
             - pec
+            - sdi-direct
       additionalProperties: false
       description: "A FatturaPA file to validate: exactly one of `xml` and `xml_base64`."
       oneOf:
@@ -10079,13 +10201,14 @@ components:
             - "2026-12-01"
           format: date
         adapter:
-          description: "The transmission channel, for its latency allowance: `sandbox` (default) and `manual` 0 days, `pec` 1, `aruba` 2. `aruba` also validates against XSD 1.2.3, the version Aruba declares."
+          description: "The transmission channel, for its latency allowance: `sandbox` (default), `sdi-direct` and `manual` 0 days, `pec` 1, `aruba` 2. `aruba` also validates against XSD 1.2.3, the version Aruba declares."
           type: string
           enum:
             - sandbox
             - manual
             - aruba
             - pec
+            - sdi-direct
       required:
         - issuer
         - invoice
@@ -12050,7 +12173,7 @@ components:
             - live
         scopes:
           minItems: 1
-          maxItems: 19
+          maxItems: 20
           type: array
           items:
             type: string
@@ -12064,6 +12187,7 @@ components:
               - invoices:write
               - invoices:issue
               - invoices:send
+              - received_invoices:read
               - company:write
               - companies:read
               - companies:write
@@ -12088,7 +12212,7 @@ components:
           type: boolean
         grantable_scopes:
           description: Management only. Maximum rights this credential may give to people or operational keys.
-          maxItems: 10
+          maxItems: 11
           type: array
           items:
             type: string
@@ -12102,6 +12226,7 @@ components:
               - invoices:write
               - invoices:issue
               - invoices:send
+              - received_invoices:read
               - company:write
         grantable_modes:
           description: Only for management keys allowed to create or rotate keys. Default test only.
@@ -12162,7 +12287,7 @@ components:
             - viewer
         scopes:
           minItems: 1
-          maxItems: 9
+          maxItems: 10
           type: array
           items:
             type: string
@@ -12176,6 +12301,7 @@ components:
               - invoices:write
               - invoices:issue
               - invoices:send
+              - received_invoices:read
         send_email:
           description: Request an email notification in addition to the in-app invitation. Default false.
           type: boolean
@@ -12209,7 +12335,7 @@ components:
             - viewer
         scopes:
           minItems: 1
-          maxItems: 9
+          maxItems: 10
           type: array
           items:
             type: string
@@ -12223,6 +12349,7 @@ components:
               - invoices:write
               - invoices:issue
               - invoices:send
+              - received_invoices:read
       required:
         - role
       additionalProperties: false
@@ -15016,6 +15143,187 @@ paths:
       parameters:
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
+  /v1/received_invoices:
+    get:
+      operationId: listReceivedInvoices
+      summary: List incoming invoices
+      tags:
+        - Invoices
+      description: Lists live SdI files routed to this verified buyer, newest first. The list excludes quarantined files. Use the next cursor with the same company and mode.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le fatture ricevute
+      x-openfatture-scopes:
+        - received_invoices:read
+      x-openfatture-default-sort: received_at desc, id desc
+      responses:
+        "200":
+          description: Incoming invoices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceivedInvoiceList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/received_invoices/{id}/xml:
+    get:
+      operationId: downloadReceivedInvoice
+      summary: Download an incoming invoice
+      tags:
+        - Invoices
+      description: Returns a five-minute link to the original XML delivered by SdI. Make a separate GET without credentials. Verify the SHA-256 digest after download. Live mode only.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica una fattura ricevuta
+      x-openfatture-scopes:
+        - received_invoices:read
+      responses:
+        "200":
+          description: A temporary download link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SdiArtifactLink"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/transmissions/{attempt}/files/{kind}:
+    get:
+      operationId: downloadTransmissionFile
+      summary: Download the transmitted invoice or signed receipt
+      tags:
+        - Invoices
+      description: Returns a five-minute link for a completed live SdICoop attempt. Choose invoice for the exact submitted bytes or receipt for the signed RC, MC or NS. A rejected file is marked rejected. Only attempts with a reconciled receipt have these files.
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+        - schema:
+            type: integer
+            exclusiveMinimum: 0
+            maximum: 9007199254740991
+          in: path
+          name: attempt
+          required: true
+        - schema:
+            type: string
+            enum:
+              - invoice
+              - receipt
+          in: path
+          name: kind
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica il file trasmesso o la ricevuta firmata
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: A temporary download link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SdiArtifactLink"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
   /v1/invoices:
     post:
       operationId: createInvoice
@@ -15548,7 +15856,7 @@ paths:
       summary: Send an invoice to SdI
       tags:
         - Invoices
-      description: "Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it also needs `invoices:issue`). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs (with `finalize: true`, in finalize's derivation as of today, before a number is taken), with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), and live sending is not available yet (`409 live_transmission_unavailable`). Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`)."
+      description: "Queues a finalized invoice for SdI: a new transmission attempt and its job are saved with the invoice, now `submitting` (`sdi.phase: queued`), and the provider worker takes it from there. The answer names the invoice, its status and the new attempt, and nothing of the invoice's content (`invoices:send` reads nothing); read the invoice, or wait for `invoice.delivered`, `invoice.rejected`, …, for the outcome. In test mode the provider is the sandbox, which simulates SdI with real codes and receipts and never reaches it: choose the outcome with a magic recipient code or `test_scenario`. A rejected invoice, or one whose transmission failed, is sent again as a new attempt; anything still in transmission is `409 transmission_in_progress`, an issued one `409 invoice_already_issued` (in test mode it may be sent again with a `test_scenario`, to rehearse a resubmission). `finalize: true` finalizes a draft first (it also needs `invoices:issue`). `If-Match` is for callers who read the invoice (a send-only key has no ETag to send); `expected_total` refuses the send when the total differs (with `finalize: true`, in finalize's derivation as of today, before a number is taken), with the breakdown only for callers who read invoices. Live mode needs an activated company (`403 live_mode_not_activated`), a verified VAT number and an active direct SdICoop connection (`409 live_transmission_unavailable`). A live XML already downloaded for manual delivery cannot be queued (`409 invoice_exported`). A timeout after handoff requires reconciliation before another send. Owners and admins, members and approvers, or keys with `invoices:send` (an agent key needs an approval: `403 approval_required`)."
       requestBody:
         required: false
         content:

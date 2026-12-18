@@ -18,8 +18,8 @@
  * every transition (`invoice.submitted`, `sdi_notification.received`, `invoice.delivered`, …) and an audit record.
  * A `sandbox_notification` job (a test helper) answers an attempt awaiting SdI with the receipt it asks for.
  *
- * Test mode only: the adapter is the sandbox, sealed from the network (PR-22), and live jobs are refused until the
- * live adapters exist (PR-43, PR-44). Logs name keys, states and codes, never a document.
+ * Test jobs stay in the sandbox. Live jobs can only be delegated by key to the isolated production sender.
+ * Logs name keys, states and codes, never a document.
  */
 import type { Context, SQSBatchResponse, SQSEvent } from 'aws-lambda';
 import { todayInRome } from '@openfatture/domain';
@@ -32,8 +32,8 @@ import { buildReceipt, sandboxNow, sandboxProvider, sandboxSdiId, sdiError, type
 import type { Key } from '@openfatture/storage';
 import type { CompanyFiscalProfile } from '@openfatture/domain';
 import {
-  documentOf, invoiceItem, invoiceRecordSchema, jobKey, jobRelease, messageKey, transitionEvents, transmissionItem, transmissionSummary,
-  JobStore, kvFromEnv, messageBody, UnitOfWorkConflict, MAX_EVENTS, type Actor, type EventInput, type InvoiceRecord, type JobRecord, type StoredAttempt, type TenantScope,
+  documentOf, invoiceItem, invoiceRecordSchema, jobKey, jobRelease, isLiveJobKey, messageKey, transitionEvents, transmissionItem, transmissionSummary,
+  JobStore, kvFromEnv, messageBody, UnitOfWorkConflict, MAX_EVENTS, type Actor, type EventInput, type InvoiceRecord, type JobRecord, type StoredAttempt, type TenantScope, type UnitOfWork,
 } from '../repo/index.js';
 import { s3WorkerArtifacts, type CompanyArtifacts, type WorkerArtifacts } from '../provider-artifacts.js';
 import { eventObject } from '../v1/invoices.js';
@@ -57,7 +57,8 @@ export interface ProviderWorkerOptions {
   readonly now?: () => Date;
   /** Sends a job back to the Outbox after `delaySeconds` (≤ 900): the fast path of a wait; the due sweep is the safety net. */
   readonly requeue?: (key: Key, delaySeconds: number) => Promise<void>;
-  /** The provider of a scope: the sandbox in test mode, none in live yet. Tests pass fakes. */
+  readonly liveDispatch?: (key: Key) => Promise<void>;
+  /** In-process sandbox. Tests pass fakes. */
   readonly provider?: (scope: TenantScope) => Provided;
   readonly log?: (entry: Record<string, unknown>) => void;
 }
@@ -123,6 +124,7 @@ export class ProviderWorker {
   readonly #artifacts: WorkerArtifacts;
   readonly #now: () => Date;
   readonly #requeue?: (key: Key, delaySeconds: number) => Promise<void>;
+  readonly #liveDispatch?: ProviderWorkerOptions['liveDispatch'];
   readonly #provider: (scope: TenantScope) => Provided;
   readonly #log: (entry: Record<string, unknown>) => void;
 
@@ -131,6 +133,7 @@ export class ProviderWorker {
     this.#artifacts = options.artifacts;
     this.#now = options.now ?? (() => new Date());
     this.#requeue = options.requeue;
+    this.#liveDispatch = options.liveDispatch;
     this.#provider = options.provider ?? sandboxProvided(options.jobs);
     this.#log = options.log ?? (entry => console.log(JSON.stringify(entry)));
   }
@@ -145,6 +148,11 @@ export class ProviderWorker {
     for (const record of event.Records) {
       if (remaining() < BATCH_RESERVE_MS) { batchItemFailures.push({ itemIdentifier: record.messageId }); continue; }
       const named = messageKey(record.body);
+      if (this.#liveDispatch && named?.kind === 'job' && isLiveJobKey(named.key) && remaining() < 50_000) {
+        // The dedicated sender can use 45 seconds. Let SQS retry the unclaimed key after the visibility window.
+        batchItemFailures.push({ itemIdentifier: record.messageId });
+        continue;
+      }
       if (!named || named.kind !== 'job') { this.#log({ level: 'error', msg: 'worker.unexpected_message', messageId: record.messageId }); continue; }
       try {
         const result = await this.run(named.key);
@@ -159,6 +167,10 @@ export class ProviderWorker {
 
   /** Runs the job at `key` if it is due and nobody else runs it. */
   async run(key: Key): Promise<RunResult> {
+    if (this.#liveDispatch && isLiveJobKey(key)) {
+      await this.#liveDispatch(key);
+      return 'done';
+    }
     const found = await this.#jobs.job(key);
     if (!found || found.job.state === 'done') return found ? 'done' : 'missing';
     const { scope, job } = found;
@@ -333,32 +345,7 @@ export class ProviderWorker {
    * each transition (§4.4).
    */
   async #commit(scope: TenantScope, job: JobRecord, invoice: InvoiceRecord, attempts: readonly StoredAttempt[], stored: StoredAttempt, steps: readonly { attempt: TransmissionAttempt; notification?: ProviderEvent }[], change: { next?: string; events?: readonly ProviderEvent[] }) {
-    const now = this.#now();
-    const others = attempts.filter(entry => entry.attempt.number !== stored.attempt.number).map(entry => entry.attempt);
-    const stateOf = (attempt: TransmissionAttempt) => { const derived = deriveTransmission([...others, attempt])!; return { status: derived.status, phase: derived.phase }; };
-    const final = steps.at(-1)!.attempt;
-    const record = invoiceRecordSchema.parse({ ...invoice, ...transmissionSummary(deriveTransmission([...others, final])!, [...others, final], invoice.sdi, now), version: invoice.version + 1, updated: now.toISOString() });
-    const object = eventObject(record);
-    const events: EventInput[] = [];
-    let previous = stateOf(stored.attempt);
-    for (const step of steps) {
-      const state = stateOf(step.attempt);
-      const message = step.notification?.type === 'outbound.message' ? step.notification.message : undefined;
-      if (message) events.push({ type: 'sdi_notification.received', object: { object: 'sdi_notification', invoice: invoice.id, attempt: step.attempt.number, type: message.type, file_name: message.file_name, sdi_id: message.sdi_id, livemode: scope.mode === 'live' } });
-      events.push(...transitionEvents([previous, state]).map(type => ({ type, object })));
-      previous = state;
-    }
-    // A change of an attempt that moves no status or phase (a rehearsal's outcome on an issued invoice, test mode).
-    if (!events.some(event => event.type.startsWith('invoice.'))) events.push({ type: 'invoice.updated', object });
-    const unit = this.#jobs.unitOfWork(scope, WORKER_ACTOR);
-    unit.put(invoiceItem(scope, record), { when: whenVersion(invoice.version), label: 'version' });
-    unit.put(transmissionItem(scope, final, stored.version + 1), { when: whenVersion(stored.version), label: 'version' });
-    unit.update(jobKey(scope, job), jobRelease(jobKey(scope, job), change, now), { when: whenFence(job.fence), label: 'fence' });
-    await unit.commit({
-      // The last ones when a step passes more states than a commit holds: the final status is never dropped.
-      event: events.slice(-MAX_EVENTS),
-      audit: { action: 'invoice.transmission', target: invoice.id, details: { attempt: final.number, state: final.state, ...(final.sdi_id ? { sdi_id: final.sdi_id } : {}), job: job.id } },
-    });
+    return commitTransmission(this.#jobs.unitOfWork(scope, WORKER_ACTOR), scope, invoice, attempts, stored, steps, this.#now(), job, change);
   }
 
   /** Ends a run that changes nothing but the job. */
@@ -367,6 +354,41 @@ export class ProviderWorker {
     if (reason === 'missing') this.#log({ level: 'error', msg: 'worker.job_without_attempt', job: job.id });
     return released ? 'done' : 'stale';
   }
+}
+
+/**
+ * Same versioned write for sandbox events, the direct handoff, the synchronous reply and asynchronous receipts.
+ * A caller may add fences and a global filename claim to this exact transaction.
+ */
+export async function commitTransmission(
+  unit: UnitOfWork, scope: TenantScope, invoice: InvoiceRecord, attempts: readonly StoredAttempt[], stored: StoredAttempt,
+  steps: readonly { attempt: TransmissionAttempt; notification?: ProviderEvent }[], now: Date, job?: JobRecord,
+  change: { next?: string; events?: readonly ProviderEvent[] } = {},
+) {
+  const others = attempts.filter(entry => entry.attempt.number !== stored.attempt.number).map(entry => entry.attempt);
+  const stateOf = (attempt: TransmissionAttempt) => { const derived = deriveTransmission([...others, attempt])!; return { status: derived.status, phase: derived.phase }; };
+  const final = steps.at(-1)!.attempt;
+  const record = invoiceRecordSchema.parse({ ...invoice, ...transmissionSummary(deriveTransmission([...others, final])!, [...others, final], invoice.sdi, now), version: invoice.version + 1, updated: now.toISOString() });
+  const object = eventObject(record);
+  const events: EventInput[] = [];
+  let previous = stateOf(stored.attempt);
+  for (const step of steps) {
+    const state = stateOf(step.attempt);
+    const message = step.notification?.type === 'outbound.message' ? step.notification.message : undefined;
+    if (message) events.push({ type: 'sdi_notification.received', object: { object: 'sdi_notification', invoice: invoice.id, attempt: step.attempt.number, type: message.type, file_name: message.file_name, sdi_id: message.sdi_id, livemode: scope.mode === 'live' } });
+    events.push(...transitionEvents([previous, state]).map(type => ({ type, object })));
+    previous = state;
+  }
+  // A change of an attempt that moves no status or phase (a rehearsal's outcome on an issued invoice, test mode).
+  if (!events.some(event => event.type.startsWith('invoice.'))) events.push({ type: 'invoice.updated', object });
+  unit.put(invoiceItem(scope, record), { when: whenVersion(invoice.version), label: 'version' });
+  unit.put(transmissionItem(scope, final, stored.version + 1), { when: whenVersion(stored.version), label: 'version' });
+  if (job) unit.update(jobKey(scope, job), jobRelease(jobKey(scope, job), change, now), { when: whenFence(job.fence), label: 'fence' });
+  await unit.commit({
+    // The last ones when a step passes more states than a commit holds: the final status is never dropped.
+    event: events.slice(-MAX_EVENTS),
+    audit: { action: 'invoice.transmission', target: invoice.id, details: { attempt: final.number, state: final.state, ...(final.sdi_id ? { sdi_id: final.sdi_id } : {}), ...(job ? { job: job.id } : {}) } },
+  });
 }
 
 const whenVersion = (version: number) => ({ op: 'eq' as const, attr: 'version', value: version });
@@ -383,7 +405,18 @@ export async function handler(event: SQSEvent, context?: Pick<Context, 'getRemai
     const { WORKSPACE_BUCKET, OUTBOX_QUEUE_URL } = process.env;
     if (!process.env.TABLE_NAME || !WORKSPACE_BUCKET || !OUTBOX_QUEUE_URL) throw new Error('TABLE_NAME, WORKSPACE_BUCKET and OUTBOX_QUEUE_URL are required');
     const sqs = new SQSClient({});
+    const sender = process.env.SDI_SENDER_FUNCTION;
+    const liveDispatch = async (key: Key) => {
+      const { LambdaClient, InvokeCommand } = await import('@aws-sdk/client-lambda');
+      const result = await new LambdaClient({ maxAttempts: 1 }).send(new InvokeCommand({
+        FunctionName: sender, Payload: Buffer.from(messageBody('job', key)), InvocationType: 'RequestResponse',
+      }));
+      if (result.FunctionError || result.StatusCode !== 200 || Buffer.from(result.Payload ?? []).toString() !== 'true') {
+        throw new Error('Production SdI sender failed');
+      }
+    };
     return new ProviderWorker({
+      ...(sender ? { liveDispatch } : {}),
       jobs: new JobStore(kvFromEnv(process.env)), artifacts: s3WorkerArtifacts(WORKSPACE_BUCKET),
       requeue: async (key, delaySeconds) => { await sqs.send(new SendMessageCommand({ QueueUrl: OUTBOX_QUEUE_URL, MessageBody: messageBody('job', key), DelaySeconds: delaySeconds })); },
     });

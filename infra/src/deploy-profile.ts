@@ -40,7 +40,7 @@ export const CONTEXT_KEYS = new Set([
   'stage', 'publicDemo', 'multiTenant', 'selfHostedCompanyId', 'domainName', 'hostedZoneId', 'certificateArn',
   'sdiGateway', 'sdiServerCertificateArn', 'sdiTruststoreBucketName', 'sdiTruststoreKey', 'sdiTruststoreVersion',
   'sdiTestPeerSha256', 'sdiProviderContext', 'sdiReceiverDesiredCount', 'sdiOperatorTenantId', 'sdiReadinessFile', 'alarmEmail', ...MAIL_CONTEXT_KEYS, ...IDENTITY_CONTEXT_KEYS, ...OWNER_GATED_CONTEXT_KEYS,
-  'sdiTestPeerNotAfter',
+  'sdiTestPeerNotAfter', 'sdiProdPeerSha256', 'sdiClientSha256', 'sdiTransmitter', 'sdiRecipientCode',
 ]);
 /** Keys that identify a person or a workstation: only ever supplied through the environment. */
 const PRIVATE_KEYS = new Set(['sdiReadinessFile', 'alarmEmail']);
@@ -64,7 +64,7 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
     if (PRIVATE_KEYS.has(key)) fail(`${key} must come from environmentContext, never from the committed file`);
     if (typeof value !== 'string' && typeof value !== 'boolean') fail(`${key} must be a string or a boolean`);
     // A pin list uses '@' before a notAfter instant (fingerprint@YYYY-MM-DDTHH:MM:SSZ); deploymentSdiGateway below parses it strictly.
-    if (typeof value === 'string' && (key === 'sdiTestPeerSha256' ? /-----BEGIN|PRIVATE KEY/ : /@|-----BEGIN|PRIVATE KEY/).test(value)) fail(`${key} looks like an e-mail address or key material; supply it through environmentContext`);
+    if (typeof value === 'string' && (['sdiTestPeerSha256', 'sdiProdPeerSha256', 'sdiClientSha256'].includes(key) ? /-----BEGIN|PRIVATE KEY/ : /@|-----BEGIN|PRIVATE KEY/).test(value)) fail(`${key} looks like an e-mail address or key material; supply it through environmentContext`);
     resolved[key] = String(value);
   }
   for (const [key, source] of Object.entries(environmentContext)) {

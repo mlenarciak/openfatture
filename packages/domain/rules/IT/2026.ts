@@ -83,7 +83,7 @@ export const IT_2026: RulePack = deepFreeze({
   },
 
   sdi: p(SDI_RULE_SETS, SOURCES.SDI_1_8_5, 'V'),
-  adapter_allowance_days: p({ sandbox: 0, manual: 0, aruba: 2, pec: 1 }, SOURCES.ARUBA_SLA, 'S', { note: { it: 'Aruba: fino a 24 ore per la presa in carico e 24 ore per l\'invio a SdI.', en: 'Aruba: up to 24 hours to take an invoice in charge and 24 hours to send it to SdI.' } }),
+  adapter_allowance_days: p({ sandbox: 0, manual: 0, 'sdi-direct': 0, aruba: 2, pec: 1 }, SOURCES.ARUBA_SLA, 'S', { note: { it: 'Aruba: fino a 24 ore per la presa in carico e 24 ore per l\'invio a SdI.', en: 'Aruba: up to 24 hours to take an invoice in charge and 24 hours to send it to SdI.' } }),
 
   deadlines: {
     immediate_invoice_days: p(12, SOURCES.DPR_633_1972_ART_21, 'V'),

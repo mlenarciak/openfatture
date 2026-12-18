@@ -33,7 +33,7 @@ export const companySchema = z.strictObject({
     state: z.enum(['unverified', 'pending', 'verified', 'rejected']),
     method: z.enum(['aruba_delegation', 'pec_challenge', 'operator_kyc']).optional(), verified_at: timestamp.optional(),
   }),
-  live_adapter: z.enum(['manual', 'aruba', 'pec']).optional(),
+  live_adapter: z.enum(['manual', 'aruba', 'pec', 'sdi-direct']).optional(),
   created: timestamp, updated: timestamp, version,
 });
 export type Company = z.output<typeof companySchema>;

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { App, aws_ecs as ecs, aws_lambda as lambda } from 'aws-cdk-lib';
+import { compileVerifier } from '../../src/sdi-workers.js';
 import { buildOpenfattureApp } from '../../src/build-app.js';
 import { loadDeployProfile, PROFILE_MARKER, profileDigest } from '../../src/deploy-profile.js';
 import { siteFixture } from './site.js';
@@ -32,10 +33,18 @@ export interface SynthOptions {
   /** Stage the real SdI gateway Docker build context instead of a registry image (no Docker build runs). */
   realSdiImage?: boolean;
   /** Context values that replace the committed profile's, through a temporary copy of the profile. */
-  context?: Record<string, string | boolean>;
+  context?: Record<string, string | boolean | undefined>;
 }
 
-/** Synthesizes every stack from the checked-in production profile, offline (no bundling, Docker or AWS calls). */
+/** Model the deployment before the production service. */
+export const TEST_ONLY = { sdiProduction: undefined, sdiTransmitter: undefined, sdiClientSha256: undefined, sdiProdPeerSha256: undefined, sdiRecipientCode: undefined };
+let javaClasses: string | undefined;
+function signatureAsset() {
+  if (!javaClasses) { javaClasses = tmp('signature'); compileVerifier(javaClasses); }
+  return lambda.Code.fromAsset(javaClasses);
+}
+
+/** Synthesizes every stack from the production profile offline, reusing the compiled signature verifier. */
 export function synthProfile(mutate?: (stacks: ReturnType<typeof buildOpenfattureApp>) => void, options: SynthOptions = {}) {
   const profileEnv = syntheticProfileEnv();
   let file = profileFile;
@@ -48,7 +57,7 @@ export function synthProfile(mutate?: (stacks: ReturnType<typeof buildOpenfattur
   const app = new App({ outdir: options.outdir ?? tmp('profile-synth'), context: { ...profile.context, [PROFILE_MARKER]: profileDigest(profile) } });
   const site = siteFixture('profile-web');
   const stacks = buildOpenfattureApp(app, { account: profile.account, region: profile.region }, {
-    ...site, apiCode: inlineCode(), opsCode: inlineCode(), triggerCode: inlineCode(), workerCode: inlineCode(), eventsCode: inlineCode(), profileEnv, profileFile: file,
+    ...site, apiCode: inlineCode(), opsCode: inlineCode(), triggerCode: inlineCode(), workerCode: inlineCode(), eventsCode: inlineCode(), verifierCode: signatureAsset(), profileEnv, profileFile: file,
     sdiContainerImage: options.realSdiImage ? undefined : ecs.ContainerImage.fromRegistry(`example.invalid/sdi-gateway@sha256:${'c'.repeat(64)}`),
   });
   mutate?.(stacks);

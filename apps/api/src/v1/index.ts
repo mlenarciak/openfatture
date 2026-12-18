@@ -17,6 +17,7 @@ import { lookupRoutes } from './lookups.js';
 import { productRoutes } from './products.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
+import { sdiRoutes } from './sdi.js';
 import { invoiceRoutes } from './invoices.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
 import { apiKeyRoutes } from './api-keys.js';
@@ -31,6 +32,8 @@ declare module 'fastify' {
 }
 
 export interface V1Options {
+  directSdi?: boolean;
+  fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>;
   verifySession: VerifySession;
   sendInvitation?: InvitationMailer;
   resolveApiKey?: ResolveApiKey;
@@ -377,5 +380,6 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   lookupRoutes(app, options.vies ?? viesClient());
   // Invoices: drafts, validate and preview (PR-31a); finalize, reopen, void, the XML and the summary (PR-31b).
-  invoiceRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts(), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
+  sdiRoutes(app, options);
+  invoiceRoutes(app, { directSdi: options.directSdi === true, storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts(), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
 }

@@ -21,7 +21,7 @@ export const FATTURAPA_RATE_LIMIT = { max: 30, timeWindow: 60_000 } as const;
 
 const sendOptions = {
   send_date: civilDateSchema.optional().describe('The day the file is handed to the transmission channel, Europe/Rome; default today. It is the earliest day SdI can receive the file, so it bounds the invoice date (00403); with the channel\'s latency allowance it gives the latest (`expected_reception_date`). The file is checked against every XSD in force on either day (1.2.4 from 2027-01-11).'),
-  adapter: z.enum(adapterIds).optional().describe('The transmission channel, for its latency allowance: `sandbox` (default) and `manual` 0 days, `pec` 1, `aruba` 2. `aruba` also validates against XSD 1.2.3, the version Aruba declares.'),
+  adapter: z.enum(adapterIds).optional().describe('The transmission channel, for its latency allowance: `sandbox` (default), `sdi-direct` and `manual` 0 days, `pec` 1, `aruba` 2. `aruba` also validates against XSD 1.2.3, the version Aruba declares.'),
 };
 
 /** Base64 as `base64` prints it: RFC 4648, line breaks allowed (they are removed before decoding). */

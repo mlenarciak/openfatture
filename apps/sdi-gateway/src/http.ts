@@ -9,7 +9,8 @@ export function albPeer(request: IncomingMessage, proxyMode?: string): TrustedPe
   if (typeof value !== 'string' || value.length > 32 * 1024) return undefined;
   try { return { certificatePem: decodeURIComponent(value), verifiedByIngress: true }; } catch { return undefined; }
 }
-export function createHttpServer(gateway: (request: GatewayRequest) => Promise<GatewayResponse>, options: { proxyMode?: string; authorizePeer: (peer?: TrustedPeer) => unknown; maxConcurrent?: number }) {
+export function createHttpServer(gateway: (request: GatewayRequest) => Promise<GatewayResponse>, options: { environment?: 'test' | 'prod'; proxyMode?: string; authorizePeer: (peer?: TrustedPeer) => unknown; maxConcurrent?: number }) {
+  const route = options.environment === 'prod' ? /^\/prod\/(RicezioneFatture|TrasmissioneFatture)$/ : /^\/test\/(RicezioneFatture|TrasmissioneFatture)$/;
   const maximum = options.maxConcurrent ?? 4;
   if (!Number.isInteger(maximum) || maximum < 1 || maximum > 16) throw new Error('SDI_MAX_CONCURRENT must be an integer between 1 and 16');
   let active = 0;
@@ -17,8 +18,8 @@ export function createHttpServer(gateway: (request: GatewayRequest) => Promise<G
     const send = (result: GatewayResponse) => { if (!response.destroyed && !response.headersSent) { response.writeHead(result.statusCode, { ...result.headers, ...(result.statusCode >= 400 ? { connection: 'close' } : {}), 'content-length': Buffer.byteLength(result.body) }); response.end(result.body); } };
     const path = (request.url ?? '').split('?')[0]!;
     if (request.method === 'GET' && path === '/health') { send(await gateway({ method: 'GET', path, headers: {}, body: Buffer.alloc(0) })); request.resume(); return; }
-    if (!/^\/test\/(RicezioneFatture|TrasmissioneFatture)$/.test(path)) { send(faultResponse(new GatewayError(path.startsWith('/prod') ? 503 : 404, 'Client', 'Production and unconfigured endpoints are disabled'))); request.resume(); return; }
-    if (active >= maximum) { send(faultResponse(new GatewayError(503, 'Server', 'Test receiver is busy; retry later'))); request.resume(); return; }
+    if (!route.test(path) || (options.environment === 'prod' && request.url !== path)) { send(faultResponse(new GatewayError(path.startsWith('/prod') ? 503 : 404, 'Client', 'Unconfigured endpoint'))); request.resume(); return; }
+    if (active >= maximum) { send(faultResponse(new GatewayError(503, 'Server', 'Receiver is busy, retry later'))); request.resume(); return; }
     active += 1;
     try {
       if (request.method !== 'POST') throw new GatewayError(405, 'Client', 'POST is required');
