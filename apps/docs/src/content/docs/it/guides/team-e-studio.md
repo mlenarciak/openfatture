@@ -36,7 +36,7 @@ Nell’attività interessata apri **Persone → Invita una persona**. Inserisci 
 | Commercialista | Consulta profilo, clienti, catalogo e fatture delle attività che gli hanno assegnato questo ruolo |
 | Lettore | Consulta gli stessi dati senza modificarli |
 
-L’accesso della persona vale negli **ambienti di prova e reale** dell’attività. La dashboard mostra i dati di prova. L’invio reale è disabilitato. Una sandbox per sviluppatori ha solo dati di prova. Per limitare un’integrazione a un ambiente, usa una [chiave API con permessi specifici](/docs/it/api/keys/).
+L’accesso della persona vale negli **ambienti di prova e reale** dell’attività. La dashboard mostra i dati di prova. Solo le aziende verificate e abilitate possono inviare fatture reali dall’API ospitata. Una sandbox per sviluppatori ha solo dati di prova. Per limitare un’integrazione a un ambiente, usa una [chiave API con permessi specifici](/docs/it/api/keys/).
 
 ## Esempio di ufficio fatturazione con tre persone
 

@@ -5,6 +5,10 @@ import { assertEnvironment, buildReceipt, SDI_PRODUCTION_URL, sdiError } from '@
 import { MemoryKV, type Key, type KeyValueStore } from '@openfatture/storage';
 import { DynamoKV } from '@openfatture/storage/dynamo';
 import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/dynamo-local';
+import type { SQSEvent } from 'aws-lambda';
+import { ProviderWorker } from '../src/handlers/provider-worker.js';
+import { memoryWorkerArtifacts } from '../src/provider-artifacts.js';
+import { messageBody } from '../src/repo/outbox.js';
 import { MemoryArtifacts } from '../src/artifacts.js';
 import { changeDirectBinding, keys, tenantScope } from '../src/repo/index.js';
 import { SdiLedger } from '../src/repo/sdi-direct.js';
@@ -181,6 +185,23 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
 });
 
 describe('production isolation and duplicate controls', () => {
+  it('delegates live queue keys without granting the sandbox worker a lookup or a late dispatch', async () => {
+    const t = await setup();
+    const key = await t.queue();
+    const lookup = vi.spyOn(t.ledger.jobs, 'job').mockRejectedValue(new Error('Sandbox must not read live records'));
+    const liveDispatch = vi.fn(async (_key: Key) => {});
+    const worker = new ProviderWorker({ jobs: t.ledger.jobs, artifacts: memoryWorkerArtifacts(new MemoryArtifacts()), liveDispatch, log: () => {} });
+    const batch = { Records: [{ messageId: 'delegation', body: messageBody('job', key) }] } as SQSEvent;
+    const retry = { batchItemFailures: [{ itemIdentifier: 'delegation' }] };
+    expect(await worker.handle(batch, () => 41000)).toEqual(retry);
+    expect(liveDispatch).not.toHaveBeenCalled();
+    liveDispatch.mockRejectedValueOnce(new Error('Sender invocation failed'));
+    expect(await worker.handle(batch)).toEqual(retry);
+    expect(await worker.handle(batch)).toEqual({ batchItemFailures: [] });
+    expect(liveDispatch).toHaveBeenLastCalledWith(key);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
   it('refuses a synthetic tax code even when a live VAT was supplied', async () => {
     const t = await setup(false);
     const buyer = await t.createCompany('buyer', pathF({ profile: { identity: { ...pathF().profile.identity, vat_number: transmitter } } }));

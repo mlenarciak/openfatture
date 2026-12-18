@@ -12,7 +12,7 @@ sources:
   - https://www.fatturapa.gov.it/export/documenti/Servizi_Massivi_Specifiche_Tecniche_v1.1.pdf#page=4
   - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/index.html
 ---
-**Offline checks are available. Production sending is disabled.**
+**The checks in this guide are offline or use the authorized TEST channel. They never activate live sending.**
 
 An invoice marked **Delivered** in the [RF19 exercise](/docs/en/guides/forfettario/) went through the OpenFatture simulator. The app did not deliver an XML file to an external system. An SdICoop interoperability test is a separate operator activity. No external credentials are needed for the local checks below.
 

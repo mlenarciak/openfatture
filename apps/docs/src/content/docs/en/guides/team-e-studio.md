@@ -36,7 +36,7 @@ In the chosen business, open **Team â†’ Invite a person**. Enter the colleagueâ€
 | Accountant | Read profile, customers, catalogue and invoices across the businesses that granted this role |
 | Viewer | Read the same company data without editing |
 
-Membership covers **test and live** for that company. The dashboard operates on test data. Live dispatch is disabled. A developer sandbox has test data only. Give a service a [scoped API key](/docs/en/api/keys/) when you want access to one environment.
+Membership covers **test and live** for that company. The dashboard operates on test data. The hosted API can send real invoices only for verified, enabled companies. A developer sandbox has test data only. Give a service a [scoped API key](/docs/en/api/keys/) when you want access to one environment.
 
 ## A three-person billing desk
 
