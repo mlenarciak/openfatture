@@ -11,7 +11,8 @@ import type { TLSSocket } from 'node:tls';
 import { mediaType, parseMime } from '../../apps/sdi-gateway/src/mime.js';
 import { Journal } from '../sdi-test/journal.js';
 import { TRANSMITTER } from '../sdi-test/scenarios.js';
-import { paName, sha256 } from '../sdi-test/pa.js';
+import { verifyPaDelivery } from '../sdi-test/pa-receipts.js';
+import { checkSignedPa, paName, paSample, sha256 } from '../sdi-test/pa.js';
 import { prepareOutcome, transmitOutcome } from '../sdi-test/pa-esito.js';
 import { buildRiceviFile, RICEVI_FILE_ACTION, ESITO_ACTION, SOAP_NS, RECEIVE_TYPES_NS } from '../sdi-test/soap.js';
 import { assertTlsEnvironment, loadClientTls, postSoap, postNotificaEsito, testEndpoint, transmit, TEST_ESITO_ENDPOINT, TEST_SERVER_CA_SHA256, type ClientTls } from '../sdi-test/transport.js';
@@ -219,8 +220,17 @@ test('PA outcomes use only the notification path and correlate the synchronous S
   seen.length = 0;
   const journal = Journal.open(file('pa.jsonl'));
   const name = `IT${TRANSMITTER.id}_PA2AT.xml.p7m`;
-  const delivery = { ...paName(name), id: '99118', name, sha256: sha256(invoice) };
-  const ready = { events: new Set<'MT' | 'RC'>(['MT', 'RC']), errors: [], delivered: invoice };
+  // A synthetic document-signing leaf and its issuer, both confined to the loopback test.
+  leaf('document', 'ca', '/CN=TEST document signer', 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,nonRepudiation\n');
+  writeFileSync(file('sample.xml'), await paSample(name.slice(0, -4)), { mode: 0o600 });
+  const sign = (id: string) => openssl(['cms', '-sign', '-binary', '-nodetach', '-cades', '-in', file('sample.xml'),
+    '-signer', file(id + '.pem'), '-inkey', file(id + '.key'), '-certfile', file('ca.pem'), '-md', 'sha256', '-outform', 'DER']);
+  for (const id of ['client', 'server']) await assert.rejects(checkSignedPa(name, sign(id)), /channel, TLS or CA/);
+  const delivered = sign('document');
+  const delivery = { ...paName(name), id: '99118', name, sha256: sha256(delivered) };
+  const ready = { events: new Set<'MT' | 'RC'>(['MT', 'RC']), errors: [], delivered };
+  await verifyPaDelivery(delivery, ready.delivered);
+  await assert.rejects(verifyPaDelivery({ ...delivery, recipient: 'VRSPWJ' }, delivered), /route/);
   const options = { dial: { host: '127.0.0.1' as const, port: ports.server! } };
   const bad = await prepareOutcome(journal, delivery, ready, 'invalid');
   assert.throws(() => postSoap(testEndpoint(), tls, bad.call, options), /SOAPAction/);
