@@ -110,7 +110,7 @@ function accepted(scenario: PaCase, id: string) {
 const signature = '<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="urn:test"/><ds:SignatureMethod Algorithm="urn:test"/><ds:Reference><ds:DigestMethod Algorithm="urn:test"/><ds:DigestValue>YQ==</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>YQ==</ds:SignatureValue></ds:Signature>';
 const message = (kind: string, id: string, content: string, signed = true) => Buffer.from(
   `<m:${kind} xmlns:m="http://www.fatturapa.gov.it/sdi/messaggi/v1.0" versione="1.0"><IdentificativoSdI>${id}</IdentificativoSdI>${content}<MessageId>123</MessageId>${signed ? signature : ''}</m:${kind}>`);
-function fakeInbox(invoice: PaSubmission) {
+function fakeInbox(invoice: PaSubmission, soapId = invoice.id) {
   const store = new Map<string, Buffer>();
   const reader: S3Reader = {
     list: () => [...store.keys()].map(Key => ({ Key, LastModified: '2026-12-17T15:00:00Z' })),
@@ -122,7 +122,7 @@ function fakeInbox(invoice: PaSubmission) {
     fileName = meta ? invoice.name : invoice.stem + '_' + codes[operation] + '_001.xml') {
     const parts = meta ? [file, meta] : [file];
     const attachments = parts.map((part, i) => ({ role: i ? 'metadata' : 'file', name: i ? invoice.stem + '_MT_001.xml' : fileName, sha256: sha256(part), size: part.length }));
-    const identity = { service, operation, identificativoSdI: invoice.id, attachments };
+    const identity = { service, operation, identificativoSdI: soapId, attachments };
     const dir = `${INBOX.prefix}${service}/${operation}/${sha256(Buffer.from(JSON.stringify(identity)))}/`;
     store.set(dir + 'manifest.json', Buffer.from(JSON.stringify({ schemaVersion: 1, environment: 'test', providerContext: 'dlt-viaggi', ...identity, applicationProcessing: 'quarantined' })));
     attachments.forEach((part, i) => store.set(`${dir}attachments/${part.role}-${part.sha256}.bin`, parts[i]!));
@@ -200,6 +200,12 @@ test('PA3 must time out on both services. Neither status nor a single deadline r
   deliver();
   const dt = message('NotificaDecorrenzaTermini', invoice.id, name);
   add('RicezioneFatture', 'NotificaDecorrenzaTermini', dt);
+  const padded = fakeInbox(invoice, invoice.id.padStart(12, '0'));
+  padded.add('RicezioneFatture', 'NotificaDecorrenzaTermini', dt);
+  assert.deepEqual([...(await paCallbacks(padded.reader, invoice)).events], ['DT-PA']);
+  const different = fakeInbox(invoice, '99999');
+  different.add('RicezioneFatture', 'NotificaDecorrenzaTermini', dt);
+  assert.equal((await paCallbacks(different.reader, invoice)).events.size, 0);
   const unrelated = fakeInbox(invoice);
   unrelated.add('RicezioneFatture', 'NotificaDecorrenzaTermini', dt, undefined, invoice.stem + '_RC_002.xml');
   await assert.rejects(paCallbacks(unrelated.reader, invoice), /receipt file name/);
@@ -283,6 +289,9 @@ test('outcomes follow the pinned notification WSDL and refuse invalid addresses,
   assert.deepEqual(await parseEsitoResponse('text/xml', response('ES00', attached)), expected);
   await paMessage(receipt, 'ScartoEsitoCommittente', '99115');
   await assert.rejects(paMessage(receipt, 'ScartoEsitoCommittente', '99116'));
+  const zero = message('ScartoEsitoCommittente', '0', '<Scarto>EN00</Scarto>');
+  await paMessage(zero, 'ScartoEsitoCommittente', '99115', true);
+  await assert.rejects(paMessage(zero, 'ScartoEsitoCommittente', '99115'));
   await assert.rejects(paMessage(message('ScartoEsitoCommittente', '99115', '<Scarto>EN00</Scarto>', false), 'ScartoEsitoCommittente', '99115'));
   const boundary = 'BEXAMPLE';
   const mtom = (ref: string) => Buffer.concat([

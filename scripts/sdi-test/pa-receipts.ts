@@ -104,7 +104,8 @@ export async function paCallbacks(reader: S3Reader, invoice: PaSubmission) {
   for (const { Key } of reader.list(INBOX.prefix)) {
     if (!Key.startsWith(INBOX.prefix) || !Key.endsWith('/manifest.json')) continue;
     const m = JSON.parse(reader.get(Key).toString('utf8'));
-    if (m.identificativoSdI !== invoice.id) continue;
+    // SOAP stores the numeric identifier as supplied. Compare by value but hash the original representation.
+    if (typeof m.identificativoSdI !== 'string' || !/^\d{1,12}$/.test(m.identificativoSdI) || BigInt(m.identificativoSdI).toString() !== invoice.id) continue;
     const { service, operation, identificativoSdI, attachments } = m;
     const route = `${service}/${operation}`;
     const digest = sha256(Buffer.from(JSON.stringify({ service, operation, identificativoSdI, attachments })));
