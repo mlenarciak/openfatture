@@ -33,6 +33,8 @@ export interface ValidationReport {
 export interface ValidateOptions extends L1Context {
   /** All schemas required for this file, from `selectInvoiceSchemas(...).schemas`. */
   readonly schemas: readonly SchemaId[];
+  /** Standalone validation may supply both calendars. Only a simplified root selects this list instead. */
+  readonly simplified_schemas?: readonly SchemaId[];
   /** The renderer's map from FatturaPA path to JSON pointer, for an OpenFatture render. */
   readonly pointers?: RenderPointers;
 }
@@ -88,8 +90,12 @@ export async function validateInvoiceXml(xml: string | Uint8Array, options: Vali
     return { valid: false, schemas, issues: schemaIssues(schemas, reception) };
   }
   try {
-    const schemas = await validateParsed(document, options.schemas);
     const root = document.root;
+    // XML permits arbitrary whitespace, comments and processing instructions before the root.
+    // Choose the schema family here on the same parse that the checks use.
+    const required = root.name === 'FatturaElettronicaSemplificata' && options.simplified_schemas
+      ? options.simplified_schemas : options.schemas;
+    const schemas = await validateParsed(document, required);
     const version = [...root.attrs].find(attr => !attr.prefix && attr.name === 'versione')?.value;
     const format = root.name === 'FatturaElettronicaSemplificata' && version === 'FSM10' ? version :
       root.name === 'FatturaElettronica' && (version === 'FPR12' || version === 'FPA12') ? version : undefined;

@@ -21,6 +21,19 @@ describe('validate', () => {
     expect(probe.ok && probe.op === 'validate' && probe.report.issues[0]).toMatchObject({ code: '00200', layer: 'L0', fatturapa_path: expect.stringMatching(/Denominazione$/), detail: { en: expect.any(String), it: expect.any(String) } });
   });
 
+  it('applies an alternate schema list only to simplified XML and refuses invalid alternate lists', async () => {
+    const xml = readFileSync(path.join(fixtures, 'fsm/rf19-over-400.xml'), 'utf8');
+    const request = { op: 'validate', xml, ...checked };
+    // A caller asking for explicit XSDs, without an alternate list, still gets exactly those checks.
+    expect(await handle(request)).toMatchObject({ ok: true, report: { valid: false, schemas: checked.schemas.map(schema => ({ schema, valid: false })) } });
+    expect(await handle({ ...request, simplified_schemas: ['fsm-1.0.2'] })).toMatchObject({
+      ok: true, report: { valid: true, format: 'FSM10', schemas: [{ schema: 'fsm-1.0.2', valid: true }] },
+    });
+    for (const simplified_schemas of [[], ['fatturapa-1.2.3'], ['receipts-b2b-1.0'], ['unknown']]) {
+      expect(await handle({ ...request, simplified_schemas })).toEqual({ ok: false, op: 'validate', error: 'invalid_request' });
+    }
+  });
+
   it('caps the issues it reports, so a pathological file cannot overflow the 6 MB response', async () => {
     const lines = Array.from({ length: 400 }, (_, index) => `<DettaglioLinee><NumeroLinea>${index + 1}</NumeroLinea><Descrizione>x</Descrizione><PrezzoUnitario>1.00</PrezzoUnitario><PrezzoTotale>9.00</PrezzoTotale><AliquotaIVA>22.00</AliquotaIVA></DettaglioLinee>`).join('');
     const xml = golden.toString('utf8').replace(/<DettaglioLinee>[\s\S]*<\/DettaglioLinee>/, lines);
@@ -71,8 +84,8 @@ describe('the Lambda bundle', () => {
           issues: [expect.objectContaining({ code: '00200', source_url: expect.stringContaining('Schema_VFSM10v_1.0.2.xsd') })],
         },
       });
-      expect(await handler({ op: 'validate', xml, schemas: ['fsm-1.0.3'], reception_date: '2027-01-11' })).toMatchObject({
-        ok: true, report: { valid: true, issues: [] },
+      expect(await handler({ op: 'validate', xml, schemas: ['fatturapa-1.2.4'], simplified_schemas: ['fsm-1.0.3'], reception_date: '2027-01-11' })).toMatchObject({
+        ok: true, report: { valid: true, format: 'FSM10', schemas: [{ schema: 'fsm-1.0.3', valid: true }], issues: [] },
       });
       expect(await handler({ op: 'pdf' })).toEqual({ ok: false, op: 'pdf', error: 'not_implemented' });
       await expect(handler({ op: 'render_check', invoice: {}, issuer: {}, number: '1', mode: 'test', ...checked })).rejects.toThrow(/^fatturapa-worker failed \(TypeError\)$/);

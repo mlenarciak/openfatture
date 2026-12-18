@@ -128,6 +128,24 @@ describe('POST /v1/fatturapa/validate', () => {
     });
   });
 
+  it('selects schemas from the parsed root beyond a long XML prolog in one worker call per file', async () => {
+    const worker = vi.fn(handle);
+    const app = api({ fatturapaWorker: worker });
+    const xml = fixture('fsm/rf21.xml').replace('?>', `?>\n<!-- <FatturaElettronica/> ${'x'.repeat(70_000)} -->`);
+    const validate = async (data: object) => validationSchema.parse((await post(app, '/v1/fatturapa/validate', data)).json());
+    expect(await validate({ xml, send_date: '2027-01-10', adapter: 'pec' })).toMatchObject({
+      valid: false, format: 'FSM10', schemas: [{ schema: 'fsm-1.0.3', valid: true }, { schema: 'fsm-1.0.2', valid: false }],
+    });
+    expect(await validate({ xml_base64: Buffer.from(xml).toString('base64'), send_date: '2027-01-11' })).toMatchObject({
+      valid: true, format: 'FSM10', schemas: [{ schema: 'fsm-1.0.3', valid: true }],
+    });
+    const ordinary = fixture('golden/srl-22.xml').replace('?>', '?>\n<!-- <FatturaElettronicaSemplificata/> -->');
+    expect(await validate({ xml: ordinary, send_date: '2027-01-11' })).toMatchObject({
+      valid: true, format: 'FPR12', schemas: [{ schema: 'fatturapa-1.2.4', valid: true }],
+    });
+    expect(worker).toHaveBeenCalledTimes(3);
+  });
+
   it('validates a simplified invoice (FSM10) against its own schema, and refuses a signed or ZIP container', async () => {
     const app = api();
     const fsm = (await post(app, '/v1/fatturapa/validate', { xml: fixture('fsm/rf19-over-400.xml'), send_date: '2026-12-07' })).json();

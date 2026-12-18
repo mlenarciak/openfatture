@@ -22,13 +22,20 @@ export type WorkerOperation = (typeof WORKER_OPERATIONS)[number];
 export const MAX_REPORTED_ISSUES = 200;
 
 interface Checked {
-  /** The schemas to validate against (`selectSchema(...).validate_with`). */
+  /** The schemas to validate against (`selectInvoiceSchemas(...).schemas`). */
   readonly schemas: readonly SchemaId[];
   /** The latest allowed invoice date (00403): the API sends the send date, the earliest day SdI can receive the file. */
   readonly reception_date: CivilDate;
 }
 /** `xml` is text (a JSON string is Unicode, so it is read as UTF-8 whatever its declaration says); `xml_base64` the exact bytes. Exactly one. */
-export type ValidateRequest = Checked & { readonly op: 'validate'; readonly xml?: string; readonly xml_base64?: string; readonly file_name?: string };
+export type ValidateRequest = Checked & {
+  readonly op: 'validate';
+  readonly xml?: string;
+  readonly xml_base64?: string;
+  readonly file_name?: string;
+  /** When set, the worker selects this list for a parsed FatturaElettronicaSemplificata. */
+  readonly simplified_schemas?: readonly SchemaId[];
+};
 /** `invoice` is a derived invoice (`derive()`); the worker trusts it, since only the API can invoke it. */
 export type RenderCheckRequest = Checked & { readonly op: 'render_check'; readonly invoice: Invoice; readonly issuer: RenderIssuer; readonly number: string; readonly mode: 'test' | 'live' };
 export type WorkerRequest = ValidateRequest | RenderCheckRequest | { readonly op: 'parse' | 'unwrap' | 'pdf' };

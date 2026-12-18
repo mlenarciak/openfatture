@@ -350,15 +350,10 @@ export function schemaSelection(given: CivilDate | undefined, adapter: AdapterId
   }
 }
 
-/** The first bytes of the file, enough to find its root element, and whether it is a container this version does not open. */
-function sniff(xml: string | undefined, base64: string | undefined): { format: Selection['format']; container: boolean } {
-  // 64 KiB: long enough for any prolog, comments included, before the root.
-  const head = xml !== undefined ? Buffer.from(xml.slice(0, 65_536), 'utf8') : Buffer.from(base64!.slice(0, 87_384), 'base64');
-  const container = head[0] === 0x30 || head.subarray(0, 4).equals(Buffer.from('PK\x03\x04', 'latin1')) || head.subarray(0, 2).toString('latin1') === 'MI';
-  // UTF-16 interleaves NULs: drop them, then the first element after the prolog names the format.
-  const text = head.toString('latin1').replace(/\0/g, '').replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->/g, '');
-  const root = /<(?:[^\s:/>!?]+:)?([^\s:/>!?]+)[\s/>]/.exec(text)?.[1];
-  return { format: root === 'FatturaElettronicaSemplificata' ? 'FSM10' : 'FPR12', container };
+/** Reject unopened containers by signature. The isolated worker reads the XML root. */
+function isContainer(xml: string | undefined, base64: string | undefined): boolean {
+  const head = xml !== undefined ? Buffer.from(xml.slice(0, 4), 'utf8') : Buffer.from(base64!.slice(0, 8), 'base64');
+  return head[0] === 0x30 || head.subarray(0, 4).equals(Buffer.from('PK\x03\x04', 'latin1')) || head.subarray(0, 2).toString('latin1') === 'MI';
 }
 
 /** The per-container limiter's key: the credential (authentication runs first, so there always is one). */
@@ -399,16 +394,19 @@ export function fatturapaRoutes(app: FastifyInstance, worker: FatturapaWorker | 
     const locale = request.locale!;
     const base64 = body.xml_base64?.replace(/\s+/g, '');
     if (base64 !== undefined && !z.base64().safeParse(base64).success) throw new ProblemError('validation_failed', { errors: [{ pointer: '/xml_base64', code: 'invalid_format', detail: itemDetail('invalid_format', locale) }] });
-    const { format, container } = sniff(body.xml, base64);
-    if (container) throw new ProblemError('validation_failed', { errors: [{ pointer: body.xml !== undefined ? '/xml' : '/xml_base64', code: 'unsupported_container', detail: itemDetail('unsupported_container', locale) }] });
-    const selection = schemaSelection(body.send_date, body.adapter ?? 'sandbox', format, now, locale);
+    if (isContainer(body.xml, base64)) throw new ProblemError('validation_failed', { errors: [{ pointer: body.xml !== undefined ? '/xml' : '/xml_base64', code: 'unsupported_container', detail: itemDetail('unsupported_container', locale) }] });
+    // Resolve the clock once, even if this request spans midnight in Rome. Only the worker parses the file.
+    const adapter = body.adapter ?? 'sandbox';
+    const ordinary = schemaSelection(body.send_date, adapter, 'FPR12', now, locale);
+    const simplified = schemaSelection(ordinary.reception_date, adapter, 'FSM10', now, locale);
     const response = await callWorker(worker, {
       op: 'validate', ...(body.xml !== undefined ? { xml: body.xml } : { xml_base64: base64! }), ...optional('file_name', body.file_name),
-      schemas: [...selection.schemas], reception_date: selection.reception_date,
+      schemas: ordinary.schemas, simplified_schemas: simplified.schemas, reception_date: ordinary.reception_date,
     });
     if (!response.ok || response.op !== 'validate') throw new Error(`fatturapa worker answered ${response.op} ${response.ok ? 'ok' : response.error}`);
     localised(reply, locale);
-    return validation(response.report, selection, locale);
+    const isSimplified = response.report.schemas.some(({ schema }) => simplified.schemas.includes(schema));
+    return validation(response.report, isSimplified ? simplified : ordinary, locale);
   });
 
   api.post('/fatturapa/render', {
