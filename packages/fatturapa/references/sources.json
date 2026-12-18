@@ -1,7 +1,7 @@
 {
   "$comment": "Vendored FatturaPA and SdI references (plan §3.7, PR-13). Each vendored file is byte-identical to the official download: the runtime loader, the unit tests and scripts/sdi-preflight.py refuse a file whose length or sha256 differs. Entries with vendored=false are pinned documents kept as metadata only (URL, retrieval date, sha256).",
   "page": "https://www.fatturapa.gov.it/it/norme-e-regole/documentazione-fattura-elettronica/formato-fatturapa/",
-  "reviewedAt": "2026-11-30",
+  "reviewedAt": "2026-12-18",
   "sources": [
     {
       "id": "fatturapa-1.2.3",
@@ -30,6 +30,20 @@
       "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2",
       "root": "FatturaElettronica",
       "reception": { "from": "2027-01-11" }
+    },
+    {
+      "id": "fsm-1.0.2",
+      "kind": "xsd",
+      "document": "Simplified invoice XSD VFSM10 1.0.2 for reception through 2027-01-10",
+      "file": "Schema_VFSM10v_1.0.2.xsd",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFSM10v_1.0.2.xsd",
+      "sha256": "1640503a126507a4834ad730eb0b5d570585f964e52f1088ffc67cc4bfe095f9",
+      "bytes": 23759,
+      "vendored": true,
+      "downloadedAt": "2026-12-18",
+      "namespace": "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.0",
+      "root": "FatturaElettronicaSemplificata",
+      "reception": { "from": "2025-04-01", "to": "2027-01-10" }
     },
     {
       "id": "fsm-1.0.3",
@@ -82,6 +96,26 @@
       "namespace": "http://www.w3.org/2000/09/xmldsig#"
     },
     {
+      "id": "formato-1.4",
+      "kind": "document",
+      "document": "Specifiche tecniche del formato FatturaPA 1.4 (through 2027-01-10)",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Specifiche_tecniche_del_formato_FatturaPA_V1.4.pdf",
+      "sha256": "8adde9acf0596f14e2cce66f3c1a4d36ce4e13f65582b45c333fe28eee4d93dc",
+      "bytes": 798873,
+      "vendored": false,
+      "downloadedAt": "2026-12-18"
+    },
+    {
+      "id": "formato-1.5",
+      "kind": "document",
+      "document": "Specifiche tecniche del formato FatturaPA 1.5 (2026-11-20, effective 2027-01-11)",
+      "url": "https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Specifiche_tecniche_del_formato_FatturaPA_V1.5.pdf",
+      "sha256": "e5ca52b839f6948fb9323a0e88d99e5d7798304c0a58dc1306bf632784f57560",
+      "bytes": 834431,
+      "vendored": false,
+      "downloadedAt": "2026-12-18"
+    },
+    {
       "id": "elenco-controlli-2.1",
       "kind": "document",
       "document": "Elenco controlli versione 2.1 (SdI checks and algorithms; from 2027-01-11)",
@@ -100,6 +134,16 @@
       "bytes": 1054977,
       "vendored": false,
       "downloadedAt": "2026-11-29"
+    },
+    {
+      "id": "allegato-a-1.9.1",
+      "kind": "document",
+      "document": "Agenzia delle Entrate, Allegato A - Specifiche tecniche 1.9.1 (B2B process, format and error codes through 2027-01-10)",
+      "url": "https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-9-1",
+      "sha256": "746f58dc103162c34f6caf92446b6232526639b363402538dbe13c6a2d399383",
+      "bytes": 3178834,
+      "vendored": false,
+      "downloadedAt": "2026-12-18"
     },
     {
       "id": "allegato-a-1.10",

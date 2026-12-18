@@ -77,20 +77,43 @@ describe('POST /v1/fatturapa/validate', () => {
     // Dated 2026-12-01 and sent on 2026-11-29: Aruba may deliver it the same day, so SdI could refuse it with 00403.
     const early = (await post(app, '/v1/fatturapa/validate', { xml: fixture('golden/srl-22.xml'), send_date: '2026-11-29', adapter: 'aruba' })).json();
     expect(early).toMatchObject({ valid: false, send_date: '2026-11-29', expected_reception_date: '2026-12-01' });
-    expect(early.issues.map((issue: { code: string }) => issue.code)).toContain('00403');
+    expect(early.issues).toContainEqual(expect.objectContaining({ code: '00403', source_url: expect.stringContaining('/v1.4/Elenco-Controlli-versione-2.0.pdf') }));
     // RF21 is valid only from XSD 1.2.4 (2027-01-11): sent by PEC on 2027-01-10, it may arrive under 1.2.3.
     const rf21 = (await post(app, '/v1/fatturapa/validate', { xml: fixture('schema/rf21.xml'), send_date: '2027-01-10', adapter: 'pec' })).json();
     expect(rf21).toMatchObject({ valid: false, xsd_version: '1.2.4', schemas: [{ schema: 'fatturapa-1.2.4', valid: true }, { schema: 'fatturapa-1.2.3', valid: false }] });
     expect((await post(app, '/v1/fatturapa/validate', { xml: fixture('schema/rf21.xml'), send_date: '2027-01-11', adapter: 'pec' })).json()).toMatchObject({ valid: true, schemas: [{ schema: 'fatturapa-1.2.4', valid: true }] });
   });
 
+  it('keeps RF19 valid across the change and gates RF21 by SdI reception for simplified XML', async () => {
+    const app = api();
+    const check = async (xml: string, send_date: string, adapter = 'sdi-direct') => {
+      const result = await post(app, '/v1/fatturapa/validate', { xml, send_date, adapter });
+      expect(result.statusCode).toBe(200);
+      return validationSchema.parse(result.json());
+    };
+    const rf21 = fixture('fsm/rf21.xml');
+    const before = await check(rf21, '2027-01-10');
+    expect(before).toMatchObject({ valid: false, rule_set: 'sdi-1.8.4', schemas: [{ schema: 'fsm-1.0.2', valid: false }] });
+    expect(before.issues.some(i => i.code === '00200' && i.source_url.endsWith('/Schema_VFSM10v_1.0.2.xsd'))).toBe(true);
+    const across = await check(rf21, '2027-01-10', 'pec');
+    expect(across).toMatchObject({ valid: false, rule_set: 'sdi-1.8.5', schemas: [{ schema: 'fsm-1.0.3', valid: true }, { schema: 'fsm-1.0.2', valid: false }] });
+    expect(await check(rf21, '2027-01-11')).toMatchObject({ valid: true, rule_set: 'sdi-1.8.5', schemas: [{ schema: 'fsm-1.0.3', valid: true }] });
+    expect(await check(rf21.replace('<Importo>100.00</Importo>', '<Importo>401.00</Importo>'), '2027-01-11'))
+      .toMatchObject({ valid: false, issues: [expect.objectContaining({ code: '00460', source_url: expect.stringContaining('vers-1-10_') })] });
+    expect(await check(fixture('fsm/00460.xml'), '2027-01-10'))
+      .toMatchObject({ valid: false, issues: [expect.objectContaining({ code: '00460', source_url: expect.stringContaining('vers-1-9-1') })] });
+    expect(await check(fixture('fsm/rf19-over-400.xml'), '2027-01-09', 'aruba')).toMatchObject({
+      valid: true, schemas: [{ schema: 'fsm-1.0.3', valid: true }, { schema: 'fsm-1.0.2', valid: true }],
+    });
+  });
+
   it('validates a simplified invoice (FSM10) against its own schema, and refuses a signed or ZIP container', async () => {
     const app = api();
     const fsm = (await post(app, '/v1/fatturapa/validate', { xml: fixture('fsm/rf19-over-400.xml'), send_date: '2026-12-07' })).json();
-    expect(fsm).toMatchObject({ format: 'FSM10', schemas: [{ schema: 'fsm-1.0.3' }] });
+    expect(fsm).toMatchObject({ valid: true, format: 'FSM10', schemas: [{ schema: 'fsm-1.0.2', valid: true }] });
     expect(fsm.issues.map((issue: { code: string }) => issue.code)).not.toContain('00200');
     const badFsm = (await post(app, '/v1/fatturapa/validate', { xml: fixture('fsm/00460.xml').replace('<Divisa>EUR</Divisa>', '<Divisa>EURO</Divisa>'), send_date: '2026-12-07' })).json();
-    expect(badFsm.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: '00200', source_url: expect.stringMatching(/Schema_VFSM10_v1\.0\.3\.xsd$/) })]));
+    expect(badFsm.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: '00200', source_url: expect.stringMatching(/Schema_VFSM10v_1\.0\.2\.xsd$/) })]));
     for (const bytes of [Buffer.from([0x30, 0x80, 0x06, 0x09]), Buffer.from('PK\x03\x04rest', 'latin1')]) {
       const refused = problem(await post(app, '/v1/fatturapa/validate', { xml_base64: bytes.toString('base64') }), 'validation_failed');
       expect(refused.errors).toEqual([expect.objectContaining({ pointer: '/xml_base64', code: 'unsupported_container' })]);
@@ -163,7 +186,9 @@ describe('POST /v1/fatturapa/render', () => {
     const saved = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, customer: 'cus_01SANDBOX' } }), 'validation_failed');
     expect(saved.errors[0].pointer).toMatch(/^\/invoice\/customer/);
     const number = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice, number: 'ABC' }), 'validation_failed');
-    expect(number.errors).toEqual([expect.objectContaining({ pointer: '/number', sdi_code: '00425', source_url: expect.stringMatching(/^https:/) })]);
+    expect(number.errors).toEqual([expect.objectContaining({ pointer: '/number', sdi_code: '00425', source_url: expect.stringContaining('Elenco-Controlli-versione-2.0.pdf') })]);
+    const later = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice, number: 'ABC', send_date: '2027-01-11' }), 'validation_failed');
+    expect(later.errors).toEqual([expect.objectContaining({ pointer: '/number', sdi_code: '00425', source_url: expect.stringContaining('Elenco-Controlli-versione-2.1.pdf') })]);
     const missing = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { customer } }), 'validation_failed');
     expect(missing.errors).toEqual([expect.objectContaining({ pointer: '/invoice/lines', code: 'required' })]);
     // A missing field is `required` whatever check it failed: a union, a code list.
@@ -192,6 +217,8 @@ describe('POST /v1/fatturapa/render', () => {
     const { date: _date, ...undated } = invoice;
     const later = renderSchema.parse((await post(app, '/v1/fatturapa/render', { issuer: 'forfettario_professional', invoice: undated, send_date: '2027-01-11' })).json());
     expect(later.xml).toContain('<Data>2027-01-11</Data>');
+    expect(later.xml).toContain('<RegimeFiscale>RF19</RegimeFiscale>');
+    expect(later.xml).not.toContain('RF21');
     expect(later.validation).toMatchObject({ valid: true, schemas: [{ schema: 'fatturapa-1.2.4', valid: true }] });
     const future = problem(await post(app, '/v1/fatturapa/render', { issuer: 'srl', invoice: { ...invoice, date: '2026-12-05' }, send_date: '2026-12-01' }), 'validation_failed');
     expect(future.errors).toEqual([expect.objectContaining({ pointer: '/invoice/date', sdi_code: '00403', detail: 'The invoice date is after the send date (2026-12-01): SdI refuses a file it receives before the invoice date (00403), and it can receive it on the send date.', source_url: expect.stringMatching(/Elenco-Controlli/), fatturapa_path: expect.stringMatching(/^\/FatturaElettronica\/FatturaElettronicaBody\[1\]\//) })]);

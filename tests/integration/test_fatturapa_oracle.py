@@ -21,7 +21,7 @@ class FatturapaOracleTests(unittest.TestCase):
     def test_vendored_references_are_pinned_and_byte_identical_to_the_docs_copy(self):
         report = preflight.build_report(ROOT)
         ids = {check['id']: check['status'] for check in report['checks']}
-        for name in ('Schema_VFPR12_v1.2.3.xsd', 'Schema_VFPR12_v1.2.4.xsd', 'Schema_VFSM10_v1.0.3.xsd', 'MessaggiTypes_v1.1.xsd', 'MessaggiFatturaTypes_v1.0.xsd', 'xmldsig-core-schema.xsd'):
+        for name in ('Schema_VFPR12_v1.2.3.xsd', 'Schema_VFPR12_v1.2.4.xsd', 'Schema_VFSM10v_1.0.2.xsd', 'Schema_VFSM10_v1.0.3.xsd', 'MessaggiTypes_v1.1.xsd', 'MessaggiFatturaTypes_v1.0.xsd', 'xmldsig-core-schema.xsd'):
             self.assertEqual(ids.get(f'checksum:packages/fatturapa/{name}'), 'pass', name)
         for name in ('Schema_VFPR12_v1.2.3.xsd', 'xmldsig-core-schema.xsd'):
             self.assertEqual((ROOT / 'docs/references/fatturapa' / name).read_bytes(), (ROOT / 'packages/fatturapa/references' / name).read_bytes(), name)
@@ -29,8 +29,37 @@ class FatturapaOracleTests(unittest.TestCase):
     @unittest.skipUnless(HAS_LXML, 'Install scripts/sdi-requirements.txt for actual XSD validation')
     def test_every_schema_compiles_offline(self):
         report = preflight.build_report(ROOT)
-        for profile in ('fatturapa-1.2.3', 'fatturapa-1.2.4', 'fsm-1.0.3', 'receipts-pa-1.1', 'receipts-b2b-1.0'):
+        for profile in ('fatturapa-1.2.3', 'fatturapa-1.2.4', 'fsm-1.0.2', 'fsm-1.0.3', 'receipts-pa-1.1', 'receipts-b2b-1.0'):
             self.assertIn({'id': f'xsd-compile:{profile}', 'status': 'pass'}, report['checks'])
+
+    @unittest.skipUnless(HAS_LXML, 'Install scripts/sdi-requirements.txt for actual XSD validation')
+    def test_january_2027_preserves_the_existing_invoice_grammar(self):
+        """Check all declarations and constraints, including those outside our fixtures."""
+        from lxml import etree
+        xs = '{http://www.w3.org/2001/XMLSchema}'
+
+        def schema(filename):
+            parser = etree.XMLParser(remove_comments=True, remove_blank_text=True, no_network=True, resolve_entities=False)
+            root = etree.parse(str(ROOT / 'packages/fatturapa/references' / filename), parser).getroot()
+            del root.attrib['version']
+            for note in list(root.iter(xs + 'annotation')):
+                note.getparent().remove(note)
+            return root
+
+        for before, after in (
+            ('Schema_VFPR12_v1.2.3.xsd', 'Schema_VFPR12_v1.2.4.xsd'),
+            ('Schema_VFSM10v_1.0.2.xsd', 'Schema_VFSM10_v1.0.3.xsd'),
+        ):
+            with self.subTest(schema=after):
+                old, new = schema(before), schema(after)
+                added, = new.findall(f"{xs}simpleType[@name='RegimeFiscaleType']/{xs}restriction/{xs}enumeration[@value='RF21']")
+                added.getparent().remove(added)
+                if 'VFSM10' in before:
+                    # The superseded declaration has no references in the simplified schema.
+                    unused, = old.findall(f"{xs}simpleType[@name='Art73Type']")
+                    old.remove(unused)
+                    self.assertNotIn(b'Art73Type', etree.tostring(old))
+                self.assertEqual(etree.tostring(old, method='c14n'), etree.tostring(new, method='c14n'))
 
     @unittest.skipUnless(HAS_LXML, 'Install scripts/sdi-requirements.txt for actual XSD validation')
     def test_lxml_reproduces_every_declared_verdict(self):
@@ -45,6 +74,7 @@ class FatturapaOracleTests(unittest.TestCase):
             if fixture['kind'] == 'golden' and 'fatturapa-1.2.3' in fixture['schemas']:
                 self.assertTrue(verdicts[f"oracle:{fixture['file']}:fatturapa-1.2.3"] and verdicts[f"oracle:{fixture['file']}:fatturapa-1.2.4"], fixture['file'])
         self.assertEqual((verdicts['oracle:schema/rf21.xml:fatturapa-1.2.3'], verdicts['oracle:schema/rf21.xml:fatturapa-1.2.4']), (False, True))
+        self.assertEqual((verdicts['oracle:fsm/rf21.xml:fsm-1.0.2'], verdicts['oracle:fsm/rf21.xml:fsm-1.0.3']), (False, True))
 
     @unittest.skipUnless(HAS_LXML, 'Install scripts/sdi-requirements.txt for actual XSD validation')
     def test_a_wrong_declaration_fails_the_oracle(self):

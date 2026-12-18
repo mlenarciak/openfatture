@@ -97,6 +97,10 @@ async function readArtifact(response) {
 
 [POST /v1/fatturapa/validate](/docs/en/api/operations/validate-fatturapa/) accepts JSON with `xml` for UTF-8 text or `xml_base64` for the original bytes. Include `file_name` to check naming. The file limit is 5 MiB and the body limit is 5,767,168 bytes. Base64 takes extra space. ZIP and P7M containers are unsupported. [POST /v1/fatturapa/render](/docs/en/api/operations/render-fatturapa/) needs `issuer` and `invoice` and produces a test file. Both operations require credentials without a company selection. Neither stores an invoice or allocates a number.
 
+For the [January 2027 change](/docs/en/api/sdicoop/), use `schemas[]` to identify the actual checks for each file. The `xsd_version` field always describes the ordinary schema. For `FSM10` the simplified schema changes from 1.0.2 to 1.0.3. For `00200`, `source_url` links to the schema that rejected the file. Content checks use the rules for the earliest possible reception date.
+
+On [GET /v1/meta/codes/{list}](/docs/en/api/operations/retrieve-code-list/), start with `xsd_documentation` and apply the last `xsd_updates` entry whose `effective_from` is on or before reception. Check `available_from` and `restricted_to` separately before choosing a code.
+
 ## Compare the list and summary
 
 [GET /v1/invoices](/docs/en/api/operations/list-invoices/) lists documents without lines. Use `status`, `type`, `series`, `customer` and inclusive dates `date_from` and `date_to`. Looking up `client_reference_id` excludes `customer` and `cursor`.

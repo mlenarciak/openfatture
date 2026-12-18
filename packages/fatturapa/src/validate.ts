@@ -13,7 +13,8 @@
  * the invoice or profile field (the element's own, or its nearest mapped ancestor's).
  */
 import { libxml, MAX_INVOICE_FILE_BYTES, parseDocument, toTree, XmlInputError } from './libxml.js';
-import type { SchemaId } from './references.js';
+import { todayInRome, type CivilDate } from '@openfatture/domain';
+import { referenceSource, type SchemaId } from './references.js';
 import type { RenderPointers } from './render.js';
 import { validateL1, validationIssue, type L1Context, type ValidationIssue } from './validate-l1.js';
 import { inputFailure, validateParsed, XSD_REASONS, type XsdResult } from './validate-xsd.js';
@@ -38,7 +39,7 @@ export interface ValidateOptions extends L1Context {
  * (none for a file that could not be parsed). `detail` explains the reason in IT and EN; `params.detail_raw`
  * keeps libxml2's message, values removed, for developers.
  */
-function schemaIssues(results: readonly XsdResult[], root?: string): ValidationIssue[] {
+function schemaIssues(results: readonly XsdResult[], reception: CivilDate, root?: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const seen = new Set<string>();
   for (const result of results) {
@@ -47,7 +48,9 @@ function schemaIssues(results: readonly XsdResult[], root?: string): ValidationI
       if (seen.has(key)) continue;
       seen.add(key);
       const params = { schema: result.schema, reason: issue.reason, ...(issue.element ? { element: issue.element } : {}), detail_raw: issue.message, ...(issue.line ? { line: issue.line, column: issue.column } : {}) };
-      issues.push(validationIssue(issue.code, issue.path ?? root, params, XSD_REASONS[issue.reason]));
+      const failure = validationIssue(issue.code, issue.path ?? root, params, XSD_REASONS[issue.reason], reception);
+      // A receiver or adapter may require two schemas. Cite the one that failed.
+      issues.push(issue.code === '00200' ? { ...failure, source_url: referenceSource(result.schema).url } : failure);
     }
   }
   return issues;
@@ -69,6 +72,7 @@ const withPointers = (issues: readonly ValidationIssue[], pointers: RenderPointe
 
 /** Validates FatturaPA bytes (or a string): L0 for each schema, then L1 and L2, on one parse. */
 export async function validateInvoiceXml(xml: string | Uint8Array, options: ValidateOptions): Promise<ValidationReport> {
+  const reception = options.reception_date ?? todayInRome();
   const lib = await libxml();
   let document;
   try {
@@ -76,12 +80,12 @@ export async function validateInvoiceXml(xml: string | Uint8Array, options: Vali
   } catch (error) {
     if (!(error instanceof XmlInputError)) throw error;
     const schemas = inputFailure(error, options.schemas);
-    return { valid: false, schemas, issues: schemaIssues(schemas) };
+    return { valid: false, schemas, issues: schemaIssues(schemas, reception) };
   }
   try {
     const schemas = await validateParsed(document, options.schemas);
-    const issues = schemaIssues(schemas, `/${document.root.name}`);
-    if (!issues.some(issue => issue.code === '00201')) issues.push(...validateL1(toTree(lib, document.root), options));
+    const issues = schemaIssues(schemas, reception, `/${document.root.name}`);
+    if (!issues.some(issue => issue.code === '00201')) issues.push(...validateL1(toTree(lib, document.root), { ...options, reception_date: reception }));
     return { valid: schemas.length > 0 && schemas.every(result => result.valid) && issues.length === 0, schemas, issues: withPointers(issues, options.pointers) };
   } finally {
     document.dispose();

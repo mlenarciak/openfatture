@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto';
-import { childAt, fileNamePrefix, located, parseXml, prepareXml, textAt, validateXsd } from '@openfatture/fatturapa';
+import { childAt, fileNamePrefix, located, parseXml, prepareXml, textAt } from '@openfatture/fatturapa';
 import { applySubmitOutcome, type ArtifactRef, type TransmissionAttempt } from '@openfatture/providers';
 import type { Key } from '@openfatture/storage';
 import { renderKey } from '../artifacts.js';
@@ -7,6 +7,7 @@ import { commitTransmission, lastLineFailures } from '../handlers/provider-worke
 import { documentOf, fenceDirectBinding, UnitOfWorkConflict } from '../repo/index.js';
 import { SDI_ACTOR, type SdiLedger } from '../repo/sdi-direct.js';
 import { reconcile } from './reconcile.js';
+import { validDirectXml } from './schema.js';
 import { MAX_FILE_BYTES, type RiceviFileResult } from './soap.js';
 
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -62,7 +63,7 @@ export async function dispatch(ledger: SdiLedger, key: Key, ports: SendPorts) {
     const bytes = Buffer.from(await prepareXml(original, { kind: 'self', transmitter_tax_code: ports.transmitter, progressivo_invio }));
     const sha256 = digest(bytes);
     if (bytes.length > MAX_FILE_BYTES || (await lastLineFailures(bytes, { ...expected, sha256 })).length ||
-        !(await validateXsd(bytes, 'fatturapa-1.2.4', { max_bytes: MAX_FILE_BYTES })).valid) return failClosed();
+        !await validDirectXml(bytes, now())) return failClosed();
     const root = await parseXml(bytes);
     const transmission = childAt(located(root), 'FatturaElettronicaHeader', 'DatiTrasmissione');
     if (root.attributes?.versione !== 'FPR12' || textAt(transmission, 'FormatoTrasmissione') !== 'FPR12' ||

@@ -13,6 +13,7 @@ import { MemoryArtifacts } from '../src/artifacts.js';
 import { changeDirectBinding, keys, tenantScope } from '../src/repo/index.js';
 import { SdiLedger } from '../src/repo/sdi-direct.js';
 import { consumeReceipt, inspectDelivery, type InboxPorts } from '../src/sdi/receipts.js';
+import { validDirectXml } from '../src/sdi/schema.js';
 import { dispatch, type SendPorts } from '../src/sdi/sender.js';
 import type { RiceviFileResult } from '../src/sdi/soap.js';
 import { harness, NOW, pathF, PERSON } from './support/companies.js';
@@ -209,6 +210,32 @@ describe('production isolation and duplicate controls', () => {
     await expect(changeDirectBinding(t.repository, scope, { action: 'activate', vat: transmitter, taxCode: PERSON.tax_code,
       companyVersion: 1, profileVersion: 1, evidenceSha256: 'e'.repeat(64) }, NOW)).rejects.toThrow('reviewed live identity');
     expect(await t.repository.directBinding(scope)).toBeUndefined();
+  });
+
+  it('applies the January cutover at Rome midnight and uses the original ingress time during redrive', async () => {
+    const t = await setup();
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const original = t.files[0]!;
+    const before = new Date('2027-01-10T22:59:59.999Z');
+    const after = new Date('2027-01-10T23:00:00.000Z');
+    const data = Buffer.from(original.data.toString().replace(/<RegimeFiscale>RF\d{2}<\/RegimeFiscale>/, '<RegimeFiscale>RF21</RegimeFiscale>'));
+    expect(data.equals(original.data)).toBe(false);
+    expect(await validDirectXml(original.data, before)).toBe(true);
+    expect(await validDirectXml(original.data, after)).toBe(true);
+    expect(await validDirectXml(data, before)).toBe(false);
+    expect(await validDirectXml(data, after)).toBe(true);
+    const metadata = Buffer.from('<m:FileMetadati xmlns:m="http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fattura/messaggi/v1.0" versione="1.0">' +
+      '<IdentificativoSdI>' + accepted.identificativoSdI + '</IdentificativoSdI><NomeFile>' + original.name + '</NomeFile><Hash>' + hash(data) +
+      '</Hash><CodiceDestinatario>AB123CD</CodiceDestinatario><Formato>FPR12</Formato><TentativiInvio>1</TentativiInvio><MessageId>123456789</MessageId></m:FileMetadati>');
+    const incoming = envelope('RiceviFatture', [{ role: 'file', name: original.name, data },
+      { role: 'metadata', name: original.name.slice(0, -4) + '_MT_001.xml', data: metadata }]);
+    const manifest = JSON.parse(incoming.store.get(incoming.key)!.toString());
+    const redrive = (received: Date) => {
+      incoming.store.set(incoming.key, Buffer.from(JSON.stringify({ ...manifest, receivedAt: received.toISOString() })));
+      return inspectDelivery(incoming.key, { ...incoming.ports, recipientCode: 'AB123CD' }, new Date('2027-01-15T00:00:00Z'));
+    };
+    await expect(redrive(before)).rejects.toThrow('Invalid incoming XML');
+    await expect(redrive(after)).resolves.toMatchObject({ kind: 'incoming', invoice: { receivedAt: after.toISOString() } });
   });
 
   it('routes only by verified buyer VAT and channel, with scoped access after a replay', async () => {

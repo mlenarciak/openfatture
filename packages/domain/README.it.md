@@ -23,7 +23,7 @@ Regole di prodotto incluse nei dati:
 - La CausalePagamento `Z` è dismessa (dal 2021 si usa `ZO`). Le descrizioni delle CausalePagamento sono marcate `label_confidence: 'U'`.
 - RF21 proviene dalla XSD 1.2.4. Non è in `regimeFiscaleCodes` né in `regimeFiscaleSchema`. Si può emettere solo con un contesto in cui SdI riceve il documento dall'11 gennaio 2027 in poi, l'emittente è un ente del Terzo settore e l'adapter emette la XSD 1.2.4 o successiva. Non è mai il regime forfettario, che è RF19.
 
-I file sono **generati**. Non vanno modificati a mano: si modifica `scripts/code-lists.source.ts`, poi si esegue `npm run codes:gen`. Il generatore confronta lo sha256 di `docs/references/fatturapa/Schema_VFPR12_v1.2.3.xsd` con `sources.json`. Si ferma se un valore della XSD non ha etichette, o se un'etichetta appartiene a un codice sconosciuto. `npm run codes:check` e i test unitari falliscono se i file committati non corrispondono più alla XSD.
+Per rigenerare le liste, modifica `scripts/code-lists.source.ts` ed esegui `npm run codes:gen`. Il generatore verifica le impronte SHA-256 degli schemi 1.2.3 e 1.2.4 e l'insieme dei valori di ogni lista. `xsd_documentation` conserva il testo iniziale del codice. Il campo facoltativo `xsd_updates` riporta le nuove descrizioni con versione e decorrenza. `npm run codes:check` e i test unitari rilevano le differenze.
 
 ## Importi (`src/money.ts`)
 

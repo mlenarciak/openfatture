@@ -122,12 +122,23 @@ test('code-list pages are generated from packages/domain in both locales, in the
   await accessible(page);
   // A gated code is never shown as simply "in use": RF21 is accepted only from 11 January 2027, for third-sector entities.
   await page.goto('/docs/it/reference/codes/regime-fiscale/');
+  const rf13 = page.locator('tr[data-code="RF13"]');
+  await expect(rf13).toContainText('XSD 1.2.4 dall’11 gennaio 2027');
+  await expect(rf13).toContainText('33/2025');
+  await expect(rf13.getByText(/600\/1973/)).toBeHidden();
+  await rf13.getByText('Testo precedente').click();
+  await expect(rf13.getByText(/600\/1973/)).toBeVisible();
   const rf21 = page.locator('tr[data-code="RF21"] td').nth(2);
   await expect(rf21).toContainText('Accettato dallo SdI dall’11 gennaio 2027');
   await expect(rf21).toContainText('Solo enti del Terzo settore');
   await expect(rf21).not.toContainText('In uso');
   await expect(page.locator('tr[data-code="RF19"] td').nth(2)).toHaveText('In uso');
   await page.goto('/docs/en/reference/codes/regime-fiscale/');
+  const rf19 = page.locator('tr[data-code="RF19"]');
+  await expect(rf19).toContainText('XSD 1.2.4 from 11 January 2027');
+  await expect(rf19).toContainText('117/2026');
+  await rf19.getByText('Previous text').press('Enter');
+  await expect(rf19.locator('details[open] span')).toHaveText('Regime forfettario');
   await expect(page.locator('tr[data-code="RF21"] td').nth(2)).toContainText('Accepted by SdI from 11 January 2027');
   await expect(page.locator('tr[data-code="RF21"] td').nth(2)).not.toContainText('In use');
   await page.goto('/docs/en/reference/codes/tipo-documento/');

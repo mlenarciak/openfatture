@@ -18,14 +18,16 @@ export type CodeRestriction = 'third_sector_entity';
 export interface CodeEntry<C extends string = string> {
   readonly code: C;
   readonly label: BilingualText;
-  /** Verbatim `xs:documentation` of the pinned XSD, when the XSD has one. */
+  /** Initial `xs:documentation` of the pinned XSD, with normalized whitespace. */
   readonly xsd_documentation?: string;
+  /** Later revisions of the text for an existing code, in SdI reception order. */
+  readonly xsd_updates?: readonly { readonly version: string; readonly effective_from: CivilDate; readonly documentation: string }[];
   /** `retired` codes stay known (old documents can still be parsed) but are never issued. */
   readonly status: 'active' | 'retired';
   readonly retired?: { readonly since: CivilDate; readonly reason: BilingualText; readonly sdi_error?: string; readonly source_url: string };
   /** First SdI reception date on which the code is accepted (date-gated codes). */
   readonly available_from?: CivilDate;
-  /** Set when the code is not in the vendored XSD yet but in a newer official one. */
+  /** First XSD revision including a code added since the base schema. */
   readonly xsd_version_added?: string;
   /** Offered only behind an explicit choice in the UI, never as a default. */
   readonly restricted_to?: CodeRestriction;

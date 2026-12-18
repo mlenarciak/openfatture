@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LISTS, XSD_FILE } from '../scripts/code-lists.source.js';
+import { LISTS, XSD_FILE, XSD_1_2_4 } from '../scripts/code-lists.source.js';
 import { readXsdEnumerations, REPO_ROOT, staleCodeFiles } from '../scripts/gen-codes.js';
 import {
   altriDatiGestionaliList, causalePagamentoCodes, causalePagamentoList, codeLists, findCode, isCodeIssuable, issuableCodes, issuableCodeSchema, naturaAllCodes,
@@ -28,6 +28,27 @@ describe('code lists vs the pinned XSD', () => {
     }
   });
 
+  it('records all January descriptions in the new XSD and retains the prior text by code', () => {
+    const next = readXsdEnumerations(REPO_ROOT, XSD_1_2_4.file);
+    for (const source of LISTS.filter(list => list.xsdType)) {
+      const list = codeLists[source.id as keyof typeof codeLists] as CodeList;
+      const revised = next.enums.get(source.xsdType!)!;
+      expect(list.entries.map(e => e.code).sort(), source.id).toEqual(revised.map(e => e.value).sort());
+      for (const item of revised) {
+        const original = enums.get(source.xsdType!)!.find(e => e.value === item.value);
+        const entry = findCode(list, item.value)!;
+        if (original) expect(entry.xsd_documentation, entry.code).toEqual(original.documentation);
+        if (original && original.documentation !== item.documentation) {
+          expect(entry.xsd_updates, entry.code).toEqual([{ version: '1.2.4', effective_from: '2027-01-11', documentation: item.documentation }]);
+          expect(list.sources.some(s => s.sha256 === next.sha256 && s.source_url === XSD_1_2_4.url)).toBe(true);
+        } else {
+          expect(entry.xsd_updates).toBeUndefined();
+          expect(entry.xsd_documentation, entry.code).toBe(item.documentation);
+        }
+      }
+    }
+  });
+
   it('covers the lists of plan §3.2', () => {
     expect(Object.keys(codeLists).sort()).toEqual(['altri_dati_gestionali', 'causale_pagamento', 'condizioni_pagamento', 'esigibilita_iva', 'modalita_pagamento', 'natura', 'regime_fiscale', 'socio_unico', 'stato_liquidazione', 'tipo_cassa', 'tipo_documento', 'tipo_ritenuta']);
   });
@@ -45,12 +66,12 @@ describe('code lists vs the pinned XSD', () => {
     }
   });
 
-  it('refuses an XSD whose bytes do not match sources.json', () => {
+  it.each([XSD_FILE, XSD_1_2_4.file])('refuses a change to the pinned bytes of %s', file => {
     const root = mkdtempSync(path.join(tmpdir(), 'openfatture-codes-'));
-    mkdirSync(path.join(root, path.dirname(XSD_FILE)), { recursive: true });
-    copyFileSync(path.join(REPO_ROOT, path.dirname(XSD_FILE), 'sources.json'), path.join(root, path.dirname(XSD_FILE), 'sources.json'));
-    writeFileSync(path.join(root, XSD_FILE), '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>');
-    try { expect(() => readXsdEnumerations(root)).toThrow(/does not match sources.json/); } finally { rmSync(root, { recursive: true, force: true }); }
+    mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+    copyFileSync(path.join(REPO_ROOT, path.dirname(file), 'sources.json'), path.join(root, path.dirname(file), 'sources.json'));
+    writeFileSync(path.join(root, file), '<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>');
+    try { expect(() => readXsdEnumerations(root, file)).toThrow(/does not match sources.json/); } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
 

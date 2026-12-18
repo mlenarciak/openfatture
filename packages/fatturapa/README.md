@@ -64,7 +64,9 @@ Choices the schema leaves open, made here and documented:
 
 ## Schema selection (ARCH-10)
 
-A FatturaPA file cannot declare its schema version. SdI validates it against the schema in force on the day SdI **receives** it. `selectSchema` adds the adapter's latency allowance from the rule pack (Aruba 2 days, PEC 1, manual and sandbox 0) to the send date. It returns the SdI rule set and the XSD for that expected reception date. A document finalized on 2027-01-09 and sent through Aruba is expected on 2027-01-11, so it is validated against XSD 1.2.4. `validate_with` also lists any version the adapter still declares: Aruba stays on 1.2.3 until it confirms 1.2.4. `needsRevalidation(atFinalize, atSend)` tells the send path when to validate again. OpenFatture never emits RF21, so its files pass both schemas.
+The XML declares the format (`FPR12`, `FPA12` or `FSM10`). SdI applies the XSD in force when it receives the file in Italy. `selectSchema` returns the ordinary XSD and SdI rule set at the end of the adapter's reception window. `selectInvoiceSchemas` checks which schemas apply to the requested format on every day in that window. It also includes any ordinary schema required by the adapter for FPR12.
+
+For example, the two days allowed for Aruba can move a 9 January 2027 handoff past the 11 January switch. Ordinary XML must pass both 1.2.3 and 1.2.4. The simplified validator checks 1.0.2 and 1.0.3. Aruba's declared ordinary version stays at 1.2.3 until confirmed. The direct channel uses the handoff day for dispatch and the original time of arrival for incoming files. `needsRevalidation(atFinalize, atSend)` compares two ordinary schema selections.
 
 ## Validation layers and the rule catalogue
 
@@ -84,7 +86,7 @@ A FatturaPA file cannot declare its schema version. SdI validates it against the
 
 ## Vendored references
 
-`references/` holds the official bytes of XSD FPR12/FPA12 1.2.3 and 1.2.4, VFSM10 1.0.3, the receipt schemas MessaggiTypes 1.1 (PA) and MessaggiFatturaTypes 1.0 (B2B), and the W3C signature schema they import. `sources.json` records each file's URL, retrieval date, length and sha256. It also pins the Elenco controlli 2.0 and 2.1, Allegato A 1.10 and the SdI specifications 1.8.4 and 1.8.5 as metadata. A file whose length or sha256 differs is refused at run time, in the tests and by `scripts/sdi-preflight.py`. Schema imports resolve only to these files, and there is no network fallback. `docs/references/fatturapa` keeps byte-identical copies of 1.2.3 and the signature schema for the SdI preflight and the code-list generator.
+`references/` holds the official bytes of XSD FPR12/FPA12 1.2.3 and 1.2.4, VFSM10 1.0.2 and 1.0.3, the receipt schemas MessaggiTypes 1.1 (PA) and MessaggiFatturaTypes 1.0 (B2B), and the W3C signature schema they import. `sources.json` records each file's URL, retrieval date, length and sha256. It also pins FatturaPA format 1.4 and 1.5, Elenco controlli 2.0 and 2.1, Allegato A 1.9.1 and 1.10 and the SdI specifications 1.8.4 and 1.8.5 as metadata. A file whose length or sha256 differs is refused at run time, in the tests and by `scripts/sdi-preflight.py`. Schema imports resolve only to these files, and there is no network fallback. `docs/references/fatturapa` keeps byte-identical copies of 1.2.3 and the signature schema for the SdI preflight and the code-list generator.
 
 In a bundle that moves the files, set where they are read from with `setReferenceLoader()`. The default reads them next to the module: `node:fs` for a `file:` URL, `fetch` in the browser.
 
@@ -94,6 +96,7 @@ In a bundle that moves the files, set where they are read from with `setReferenc
 
 - `golden/`: every PR-09 golden case that derives without errors (forfettario 1,500 euro with each U-19, U-03, U-02 and U-06 variant, the stamp-duty threshold cases, the negative line, the 2027 wording, the SRL at 22%, the credit note), plus the foreign, private, PEC, mixed-rate, declaration-of-intent (INTENTO on the N3.5 line), test-mode and Aruba shapes;
 - `l1/`: one hand-made bad file per covered code, each a golden file plus one mutation;
+- `fsm/` covers simplified invoices across both revisions. `rf21.xml` first passes the schema check with 1.0.3.
 - `schema/`: RF21 (valid only under 1.2.4) and the raw probe text of the repository review (`L’Officina`, `€`, an en dash, a 64-character street, an 81-character name), which the XSD rejects and the renderer sanitises or refuses;
 - `manifest.json`: the **declared** verdict of each schema and the SdI codes each file must raise.
 

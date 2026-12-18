@@ -1098,6 +1098,7 @@
       "kind": "l1",
       "description": "A simplified invoice of 500 euro under RF01",
       "schemas": {
+        "fsm-1.0.2": true,
         "fsm-1.0.3": true
       },
       "codes": [
@@ -1112,9 +1113,25 @@
       "kind": "golden",
       "description": "A forfettario simplified invoice of 500 euro: exempt from the 400 euro ceiling",
       "schemas": {
+        "fsm-1.0.2": true,
         "fsm-1.0.3": true
       },
       "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
+      "file": "fsm/rf21.xml",
+      "kind": "schema",
+      "description": "The January RF21 addition for simplified invoices",
+      "schemas": {
+        "fsm-1.0.2": false,
+        "fsm-1.0.3": true
+      },
+      "codes": [
+        "00200"
+      ],
       "context": {
         "reception_date": "2026-12-01"
       }

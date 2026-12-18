@@ -62,6 +62,16 @@ describe('the Lambda bundle', () => {
       bundleWorker(outdir);
       const { handler } = await import(pathToFileURL(path.join(outdir, 'index.mjs')).href) as { handler: (event: unknown) => Promise<unknown> };
       expect(await handler({ op: 'validate', xml: golden.toString('utf8'), ...checked })).toMatchObject({ ok: true, report: { valid: true } });
+      const xml = readFileSync(path.join(fixtures, 'fsm/rf21.xml'), 'utf8');
+      expect(await handler({ op: 'validate', xml, schemas: ['fsm-1.0.3', 'fsm-1.0.2'], reception_date: '2027-01-10' })).toMatchObject({
+        ok: true, report: {
+          valid: false, schemas: [{ schema: 'fsm-1.0.3', valid: true }, { schema: 'fsm-1.0.2', valid: false }],
+          issues: [expect.objectContaining({ code: '00200', source_url: expect.stringContaining('Schema_VFSM10v_1.0.2.xsd') })],
+        },
+      });
+      expect(await handler({ op: 'validate', xml, schemas: ['fsm-1.0.3'], reception_date: '2027-01-11' })).toMatchObject({
+        ok: true, report: { valid: true, issues: [] },
+      });
       expect(await handler({ op: 'pdf' })).toEqual({ ok: false, op: 'pdf', error: 'not_implemented' });
       await expect(handler({ op: 'render_check', invoice: {}, issuer: {}, number: '1', mode: 'test', ...checked })).rejects.toThrow(/^fatturapa-worker failed \(TypeError\)$/);
     } finally {

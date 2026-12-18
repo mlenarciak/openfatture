@@ -5,7 +5,7 @@
  *   npm run codes:gen     write the files
  *   npm run codes:check   exit 1 if the committed files differ from a fresh generation
  *
- * The XSD bytes must match the sha256 recorded in `docs/references/fatturapa/sources.json`, every
+ * Both XSDs must match their respective `sources.json` checksums, every
  * enumeration value must have labels, and labels for unknown codes are refused, so the lists are
  * always a 1:1 image of the schema (plus explicitly declared additions of newer schemas).
  */
@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { XMLParser } from 'fast-xml-parser';
-import { LISTS, XSD_FILE, XSD_URL, XSD_VERSION, type ListSource } from './code-lists.source.js';
+import { LISTS, XSD_FILE, XSD_URL, XSD_VERSION, XSD_1_2_4, type ListSource } from './code-lists.source.js';
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const CODES_DIR = 'packages/domain/src/codes';
@@ -30,12 +30,14 @@ const textOf = (node: unknown): string | undefined => {
 const asArray = <T>(value: T | T[] | undefined): T[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
 
 /** Reads the pinned XSD, verifies its checksum and returns every named enumeration in document order. */
-export function readXsdEnumerations(repoRoot = REPO_ROOT): { sha256: string; enums: Map<string, XsdEnumValue[]> } {
-  const bytes = readFileSync(path.join(repoRoot, XSD_FILE));
+export function readXsdEnumerations(repoRoot = REPO_ROOT, file = XSD_FILE): { sha256: string; enums: Map<string, XsdEnumValue[]> } {
+  const bytes = readFileSync(path.join(repoRoot, file));
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const manifest = JSON.parse(readFileSync(path.join(repoRoot, path.dirname(XSD_FILE), 'sources.json'), 'utf8')) as { sources: { file: string; sha256: string }[] };
-  const pinned = manifest.sources.find(source => source.file === path.basename(XSD_FILE));
-  if (!pinned || pinned.sha256 !== sha256) throw new Error(`${XSD_FILE}: sha256 ${sha256} does not match sources.json`);
+  const manifest = JSON.parse(readFileSync(path.join(repoRoot, path.dirname(file), 'sources.json'), 'utf8')) as { sources: { file: string; sha256: string; url: string; reception?: { from: string } }[] };
+  const pinned = manifest.sources.find(source => source.file === path.basename(file));
+  if (!pinned || pinned.sha256 !== sha256) throw new Error(`${file}: sha256 ${sha256} does not match sources.json`);
+  if (file === XSD_1_2_4.file && (pinned.reception?.from !== XSD_1_2_4.effective_from ||
+    pinned.url !== XSD_1_2_4.url || sha256 !== XSD_1_2_4.sha256)) throw new Error('XSD 1.2.4 source or date mismatch');
   const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', trimValues: true, processEntities: true, parseTagValue: false });
   const document = parser.parse(bytes.toString('utf8'));
   const enums = new Map<string, XsdEnumValue[]>();
@@ -59,9 +61,9 @@ export function readXsdEnumerations(repoRoot = REPO_ROOT): { sha256: string; enu
   return { sha256, enums };
 }
 
-interface Entry { code: string; label: readonly [string, string]; xsd_documentation?: string; retired?: NonNullable<ListSource['retired']>[string]; addition?: NonNullable<ListSource['additions']>[number]; note?: readonly [string, string] }
+interface Entry { code: string; label: readonly [string, string]; xsd_documentation?: string; updatedText?: string; retired?: NonNullable<ListSource['retired']>[string]; addition?: NonNullable<ListSource['additions']>[number]; note?: readonly [string, string] }
 
-function entriesFor(list: ListSource, enums: Map<string, XsdEnumValue[]>): Entry[] {
+function entriesFor(list: ListSource, enums: Map<string, XsdEnumValue[]>, next: Map<string, XsdEnumValue[]>): Entry[] {
   const fail = (message: string): never => { throw new Error(`${list.id}: ${message}`); };
   let base: XsdEnumValue[];
   if (list.xsdType) {
@@ -78,10 +80,26 @@ function entriesFor(list: ListSource, enums: Map<string, XsdEnumValue[]>): Entry
   for (const code of Object.keys(list.labels)) if (!known.has(code)) fail(`label for unknown code ${code}`);
   for (const code of Object.keys(list.retired ?? {})) if (!xsdCodes.has(code)) fail(`retired code ${code} is not in the XSD`);
   for (const code of Object.keys(list.notes ?? {})) if (!known.has(code)) fail(`note for unknown code ${code}`);
+  const updated = new Map<string, string>();
+  if (list.xsdType) {
+    const current = next.get(list.xsdType) ?? fail(`XSD 1.2.4 has no enumeration ${list.xsdType}`);
+    const byCode = new Map(current.map(item => [item.value, item.documentation]));
+    if (known.size !== byCode.size || [...known].some(code => !byCode.has(code))) fail('XSD 1.2.4 codes differ from the declared list');
+    for (const addition of additions) {
+      if (addition.xsd_documentation !== byCode.get(addition.code) || addition.available_from !== XSD_1_2_4.effective_from ||
+        addition.xsd_version_added !== XSD_1_2_4.version || addition.source_url !== XSD_1_2_4.url || addition.sha256 !== XSD_1_2_4.sha256)
+        fail(`unverified XSD addition ${addition.code}`);
+    }
+    for (const { value, documentation } of base) {
+      const newer = byCode.get(value);
+      if (newer && newer !== documentation) updated.set(value, newer);
+    }
+  }
   const fromXsd = base.map(({ value, documentation }) => ({
     code: value,
     label: list.labels[value] ?? fail(`missing labels for ${value}`),
     ...(documentation ? { xsd_documentation: documentation } : {}),
+    ...(updated.has(value) ? { updatedText: updated.get(value)! } : {}),
     ...(list.retired?.[value] ? { retired: list.retired[value] } : {}),
     ...(list.notes?.[value] ? { note: list.notes[value] } : {}),
   }));
@@ -95,6 +113,7 @@ const text = ([it, en]: readonly [string, string]) => `{ it: ${q(it)}, en: ${q(e
 function renderEntry(entry: Entry): string {
   const fields = [`code: ${q(entry.code)}`, `label: ${text(entry.label)}`];
   if (entry.xsd_documentation) fields.push(`xsd_documentation: ${q(entry.xsd_documentation)}`);
+  if (entry.updatedText) fields.push(`xsd_updates: [{ version: ${q(XSD_1_2_4.version)}, effective_from: ${q(XSD_1_2_4.effective_from)}, documentation: ${q(entry.updatedText)} }]`);
   fields.push(`status: ${q(entry.retired ? 'retired' : 'active')}`);
   if (entry.retired) {
     const r = entry.retired;
@@ -117,7 +136,10 @@ function renderList(list: ListSource, entries: Entry[], sha256: string): string 
   const gated = entries.filter(entry => entry.addition).map(entry => entry.code);
   const sources: string[] = [];
   if (list.xsdType) sources.push(`{ kind: "xsd", document: ${q(`FatturaPA XSD ${XSD_VERSION} (FPR12/FPA12)`)}, source_url: ${q(XSD_URL)}, file: ${q(XSD_FILE)}, sha256: ${q(sha256)}, xsd_type: ${q(list.xsdType)} }`);
-  for (const addition of list.additions ?? []) sources.push(`{ kind: "xsd", document: ${q(`FatturaPA XSD ${addition.xsd_version_added} (adds ${addition.code})`)}, source_url: ${q(addition.source_url)}, sha256: ${q(addition.sha256)}, xsd_type: ${q(list.xsdType ?? '')} }`);
+  if (list.xsdType && entries.some(e => e.updatedText || e.addition)) {
+    const xsd = XSD_1_2_4;
+    sources.push(`{ kind: "xsd", document: ${q(`FatturaPA XSD ${xsd.version} (FPR12/FPA12)`)}, source_url: ${q(xsd.url)}, file: ${q(xsd.file)}, sha256: ${q(xsd.sha256)}, xsd_type: ${q(list.xsdType)} }`);
+  }
   for (const spec of list.specification ?? []) sources.push(`{ kind: "specification", document: ${q(spec.document)}, source_url: ${q(spec.source_url)} }`);
   const origin = list.xsdType ? `${XSD_FILE} (sha256 ${sha256.slice(0, 12)}…), simpleType ${list.xsdType}` : (list.specification ?? []).map(spec => spec.document).join('; ');
   const lines = [
@@ -185,8 +207,9 @@ function renderIndex(): string {
 /** Returns the generated files as a map of repo-relative path → content. */
 export function generateCodeFiles(repoRoot = REPO_ROOT): Map<string, string> {
   const { sha256, enums } = readXsdEnumerations(repoRoot);
+  const { enums: next } = readXsdEnumerations(repoRoot, XSD_1_2_4.file);
   const files = new Map<string, string>();
-  for (const list of LISTS) files.set(`${CODES_DIR}/${list.file}.ts`, renderList(list, entriesFor(list, enums), sha256));
+  for (const list of LISTS) files.set(`${CODES_DIR}/${list.file}.ts`, renderList(list, entriesFor(list, enums, next), sha256));
   files.set(`${CODES_DIR}/index.ts`, renderIndex());
   return files;
 }

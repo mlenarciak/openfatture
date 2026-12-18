@@ -233,6 +233,14 @@ describe('/v1/meta', () => {
     expect(list.statusCode).toBe(200);
     expect(list.json()).toMatchObject({ object: 'code_list', id: 'natura', fatturapa_element: expect.any(String) });
     expect(list.json().entries.some((entry: { code: string }) => entry.code === 'N2.2')).toBe(true);
+    const regimes = (await api.inject('/v1/meta/codes/regime_fiscale')).json();
+    expect(regimes.entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'RF13', xsd_documentation: expect.stringContaining('600/1973'),
+        xsd_updates: [{ version: '1.2.4', effective_from: '2027-01-11', documentation: expect.stringContaining('33/2025') }] }),
+      expect.objectContaining({ code: 'RF19', status: 'active', xsd_documentation: 'Regime forfettario',
+        xsd_updates: [{ version: '1.2.4', effective_from: '2027-01-11', documentation: expect.stringContaining('117/2026') }] }),
+      expect.objectContaining({ code: 'RF21', available_from: '2027-01-11', restricted_to: 'third_sector_entity' }),
+    ]));
     expect((await api.inject('/v1/meta/rules')).json()).toEqual({
       object: 'list', has_more: false, next_cursor: null,
       data: IT_RULE_PACKS.map(pack => ({

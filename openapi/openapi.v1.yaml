@@ -201,8 +201,26 @@ components:
                   - it
                   - en
               xsd_documentation:
-                description: Verbatim `xs:documentation` of the pinned XSD.
+                description: Initial XSD text of this code with normalized whitespace.
                 type: string
+              xsd_updates:
+                description: Later XSD text revisions in chronological order. Use the last one effective on the SdI reception date, or the initial text if none applies.
+                type: array
+                items:
+                  type: object
+                  properties:
+                    version:
+                      type: string
+                    effective_from:
+                      type: string
+                      format: date
+                      pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                    documentation:
+                      type: string
+                  required:
+                    - version
+                    - effective_from
+                    - documentation
               status:
                 type: string
                 enum:
@@ -3566,7 +3584,7 @@ components:
           enum:
             - FPR12
             - FSM10
-          description: "`FPR12` an ordinary invoice, `FSM10` a simplified one (FatturaElettronicaSemplificata, XSD 1.0.3), from the root element."
+          description: "`FPR12` an ordinary invoice, `FSM10` a simplified one (FatturaElettronicaSemplificata, XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11), from the root element."
         send_date:
           type: string
           description: "The earliest reception date: the bound of the invoice date (00403)."
@@ -3592,10 +3610,10 @@ components:
           enum:
             - 1.2.3
             - 1.2.4
-          description: The FPR12 XSD in force on the expected reception date.
+          description: The ordinary FPR12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.
         rule_set:
           type: string
-          description: The SdI rule set in force on the expected reception date, such as `sdi-1.8.4`; the checks are those of the Elenco controlli 2.1.
+          description: The SdI rule set on the expected reception date. SdI 1.8.5 and Elenco controlli 2.1 apply from 2027-01-11.
         schemas:
           type: array
           items:

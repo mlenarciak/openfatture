@@ -23,7 +23,7 @@ Product rules built into the data:
 - CausalePagamento `Z` is retired (invoices from 2021 use `ZO`). The CausalePagamento descriptions are flagged `label_confidence: 'U'`.
 - RF21 comes from XSD 1.2.4. It is not in `regimeFiscaleCodes` or `regimeFiscaleSchema`. It is issuable only with a context where SdI receives the document on or after 2027-01-11, the issuer is a third-sector entity, and the adapter emits XSD 1.2.4 or later. It is never the forfettario regime, which is RF19.
 
-The files are **generated**. Do not edit them by hand: change `scripts/code-lists.source.ts`, then run `npm run codes:gen`. The generator checks the sha256 of `docs/references/fatturapa/Schema_VFPR12_v1.2.3.xsd` against `sources.json`. It fails when an XSD value has no labels, or when a label belongs to an unknown code. `npm run codes:check` and the unit tests fail when the committed files drift from the XSD.
+Edit `scripts/code-lists.source.ts` and run `npm run codes:gen` to regenerate the lists. The generator verifies the pinned SHA-256 digests of the 1.2.3 and 1.2.4 schemas and the complete set of values for each generated list. `xsd_documentation` retains the initial wording of each code. Optional `xsd_updates` entries give the new wording, revision and effective date. `npm run codes:check` and unit tests detect drift.
 
 ## Money (`src/money.ts`)
 

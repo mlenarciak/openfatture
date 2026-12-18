@@ -21,6 +21,7 @@ SCHEMAS = {
     'smts-envelope': 'docs/references/sdicoop/RichiestaServiziMassivi_v1.0.xsd',
     'fatturapa-1.2.3': 'packages/fatturapa/references/Schema_VFPR12_v1.2.3.xsd',
     'fatturapa-1.2.4': 'packages/fatturapa/references/Schema_VFPR12_v1.2.4.xsd',
+    'fsm-1.0.2': 'packages/fatturapa/references/Schema_VFSM10v_1.0.2.xsd',
     'fsm-1.0.3': 'packages/fatturapa/references/Schema_VFSM10_v1.0.3.xsd',
     'receipts-pa-1.1': 'packages/fatturapa/references/MessaggiTypes_v1.1.xsd',
     'receipts-b2b-1.0': 'packages/fatturapa/references/MessaggiFatturaTypes_v1.0.xsd',
@@ -201,7 +202,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--json', action='store_true', help='Emit machine-readable report')
     parser.add_argument('--xml', type=Path, help='Optional local UTF-8 XML, maximum 2 MB; never uploaded')
-    parser.add_argument('--schema', choices=SCHEMAS, help='Explicit XML profile: invoice (XSD 1.2.3, docs copy), fatturapa-1.2.3, fatturapa-1.2.4, fsm-1.0.3, receipts-pa-1.1, receipts-b2b-1.0, inner SMTS input, or outer SMTS envelope')
+    parser.add_argument('--schema', choices=SCHEMAS, help='Explicit XML profile: invoice (XSD 1.2.3, docs copy), fatturapa-1.2.3, fatturapa-1.2.4, fsm-1.0.2, fsm-1.0.3, receipts-pa-1.1, receipts-b2b-1.0, inner SMTS input, or outer SMTS envelope')
     parser.add_argument('--fixtures', type=Path, help='A fixture manifest (packages/fatturapa/test/fixtures/manifest.json): check each declared XSD verdict with lxml')
     parser.add_argument('--require-sandbox-ready', action='store_true', help='Exit 2 while complete connected invoice/SMTS/provider workflows remain incomplete; does not inspect the incoming-only TEST gateway')
     args = parser.parse_args(argv)
