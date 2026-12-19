@@ -1376,8 +1376,15 @@ export type components = {
                  * @enum {string}
                  */
                 status: "active" | "retired";
-                /** @description Verbatim `xs:documentation` of the pinned XSD. */
+                /** @description Initial XSD text of this code with normalized whitespace. */
                 xsd_documentation?: string;
+                /** @description Later XSD text revisions in chronological order. Use the last one effective on the SdI reception date, or the initial text if none applies. */
+                xsd_updates?: {
+                    documentation: string;
+                    /** Format: date */
+                    effective_from: string;
+                    version: string;
+                }[];
                 xsd_version_added?: string;
             }[];
             /** @description The FatturaPA element the list fills. */
@@ -3891,17 +3898,17 @@ export type components = {
             /** @description The size of the file validated (UTF-8 bytes for `xml`). */
             file_bytes: number;
             /**
-             * @description `FPR12` an ordinary invoice, `FSM10` a simplified one (FatturaElettronicaSemplificata, XSD 1.0.3), from the root element.
+             * @description The parsed XML format. FPR12 and FPA12 (public administration) share the ordinary schema. FSM10 uses XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11. If the root cannot be read, this identifies the attempted schema family.
              * @enum {string}
              */
-            format: "FPR12" | "FSM10";
+            format: "FPR12" | "FPA12" | "FSM10";
             /** @description Every failed check: L0, then L1 and L2. SdI stops at the first failing layer; this list does not. */
             issues: components["schemas"]["FatturapaIssue"][];
             /** @description True when there were more issues than the 200 listed. */
             issues_truncated: boolean;
             /** @constant */
             object: "fatturapa_validation";
-            /** @description The SdI rule set in force on the expected reception date, such as `sdi-1.8.4`; the checks are those of the Elenco controlli 2.1. */
+            /** @description The SdI rule set on the expected reception date. SdI 1.8.5 and Elenco controlli 2.1 apply from 2027-01-11. */
             rule_set: string;
             /** @description Each schema the file was validated against: every one in force between `send_date` and `expected_reception_date`, plus any the channel declares. */
             schemas: {
@@ -3917,7 +3924,7 @@ export type components = {
             /** @description True when the file passes every schema and every check. SdI may still refuse it for what needs its registries: a reused file name (00002), a duplicate invoice (00404) or a recipient code that does not exist. */
             valid: boolean;
             /**
-             * @description The FPR12 XSD in force on the expected reception date.
+             * @description The ordinary FPR12/FPA12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.
              * @enum {string}
              */
             xsd_version: "1.2.3" | "1.2.4";

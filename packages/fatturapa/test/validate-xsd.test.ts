@@ -21,7 +21,7 @@ describe('vendored references', () => {
     }
     const docs = JSON.parse(readFileSync(path.join(here, '../../../docs/references/fatturapa/sources.json'), 'utf8')) as { sources: { file: string; sha256: string }[] };
     for (const entry of docs.sources) expect(REFERENCES.sources.find(source => source.file === entry.file)?.sha256, entry.file).toBe(entry.sha256);
-    expect(REFERENCES.sources.filter(source => source.kind === 'xsd').map(source => source.id)).toEqual(['fatturapa-1.2.3', 'fatturapa-1.2.4', 'fsm-1.0.3', 'receipts-pa-1.1', 'receipts-b2b-1.0', 'xmldsig']);
+    expect(REFERENCES.sources.filter(source => source.kind === 'xsd').map(source => source.id)).toEqual(['fatturapa-1.2.3', 'fatturapa-1.2.4', 'fsm-1.0.2', 'fsm-1.0.3', 'receipts-pa-1.1', 'receipts-b2b-1.0', 'xmldsig']);
   });
 
   it('refuse a vendored file whose bytes changed, and a file that is not vendored', async () => {

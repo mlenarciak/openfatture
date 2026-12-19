@@ -16,8 +16,9 @@
  * `/FatturaElettronica` prefix, since the rule applies to FSM10 too) and without indexes. The issues of a
  * validation carry concrete paths instead: from the root, with the index of every repeatable element.
  */
-import type { BilingualText } from '@openfatture/domain';
+import type { BilingualText, CivilDate } from '@openfatture/domain';
 import { FILE_NAME_SOURCE_URL } from './filename.js';
+import { referenceSource } from './references.js';
 
 export type RuleLayer = 'L0' | 'L1' | 'L2';
 export type RuleCoverage = 'full' | 'checksum_only' | 'own_registry' | 'approximate';
@@ -39,11 +40,24 @@ export interface SdiRule {
 }
 
 export const RULE_SOURCES = Object.freeze({
-  elenco_controlli: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf',
-  allegato_a: 'https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_',
-  xsd: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Schema_VFPR12_v1.2.4.xsd',
+  elenco_controlli: referenceSource('elenco-controlli-2.1').url,
+  allegato_a: referenceSource('allegato-a-1.10').url,
+  xsd: referenceSource('fatturapa-1.2.4').url,
   file_name: FILE_NAME_SOURCE_URL,
 });
+
+// The undated catalogue describes the latest publication. Validation reports instead
+// cite the rules used on the relevant reception day. A specific XSD failure cites
+// the actual file that rejected the XML, even if a channel window spans the change.
+const nextPublication = referenceSource('fatturapa-1.2.4').reception!.from;
+const previousSources = new Map([
+  [RULE_SOURCES.elenco_controlli, referenceSource('elenco-controlli-2.0').url],
+  [RULE_SOURCES.allegato_a, referenceSource('allegato-a-1.9.1').url],
+  [RULE_SOURCES.xsd, referenceSource('fatturapa-1.2.3').url],
+]);
+export function ruleSourceOn(source: string, reception: CivilDate): string {
+  return reception < nextPublication ? previousSources.get(source) ?? source : source;
+}
 
 const ALL: readonly InvoiceFormat[] = ['FPR12', 'FPA12', 'FSM10'];
 const ORD: readonly InvoiceFormat[] = ['FPR12', 'FPA12'];

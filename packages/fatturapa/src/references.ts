@@ -1,5 +1,5 @@
 /**
- * The vendored FatturaPA and SdI references (plan §3.7, PR-13): XSD 1.2.3 and 1.2.4, VFSM10 1.0.3,
+ * The vendored FatturaPA and SdI references (plan §3.7, PR-13): XSD 1.2.3 and 1.2.4, VFSM10 1.0.2 and 1.0.3,
  * the two receipt schemas and the W3C signature schema they import, each pinned in
  * `references/sources.json` with its URL, retrieval date, length and sha256.
  *
@@ -9,8 +9,8 @@
  */
 import manifest from '../references/sources.json' with { type: 'json' };
 
-export type SchemaId = 'fatturapa-1.2.3' | 'fatturapa-1.2.4' | 'fsm-1.0.3' | 'receipts-pa-1.1' | 'receipts-b2b-1.0';
-export const schemaIds = ['fatturapa-1.2.3', 'fatturapa-1.2.4', 'fsm-1.0.3', 'receipts-pa-1.1', 'receipts-b2b-1.0'] as const satisfies readonly SchemaId[];
+export type SchemaId = 'fatturapa-1.2.3' | 'fatturapa-1.2.4' | 'fsm-1.0.2' | 'fsm-1.0.3' | 'receipts-pa-1.1' | 'receipts-b2b-1.0';
+export const schemaIds = ['fatturapa-1.2.3', 'fatturapa-1.2.4', 'fsm-1.0.2', 'fsm-1.0.3', 'receipts-pa-1.1', 'receipts-b2b-1.0'] as const satisfies readonly SchemaId[];
 
 export interface ReferenceSource {
   readonly id: string;
@@ -18,6 +18,8 @@ export interface ReferenceSource {
   readonly document: string;
   readonly file?: string;
   readonly url: string;
+  /** Byte-identical PA publication of the ordinary schema, verified against the same digest. */
+  readonly pa_url?: string;
   readonly sha256: string;
   readonly bytes: number;
   readonly vendored: boolean;

@@ -10,7 +10,7 @@ The API invokes it synchronously (`lambda:InvokeFunction` on its ARN, nothing el
 
 | `op` | What it does | Response |
 | --- | --- | --- |
-| `validate` | L0 (XSD 1.2.3/1.2.4, or FSM 1.0.3 for a simplified invoice), L1 and L2 of a file given as text (`xml`) or exact bytes (`xml_base64`), against the `schemas` the API chose, with `reception_date`, the latest allowed invoice date (00403; the API sends the send date, the earliest reception) and an optional `file_name` (00001) | `{ ok: true, report }`: `valid`, the result per schema, the issues (at most 200, then `truncated: true`), `file_bytes` |
+| `validate` | L0 (XSD 1.2.3/1.2.4, or FSM 1.0.2/1.0.3 for a simplified invoice), L1 and L2 of a file given as text (`xml`) or exact bytes (`xml_base64`), using the API’s `schemas` or the optional `simplified_schemas` when the parsed root is `FatturaElettronicaSemplificata`, with `reception_date`, the latest allowed invoice date (00403; the API sends the send date, the earliest reception) and an optional `file_name` (00001) | `{ ok: true, report }`: `valid`, the result per schema, the issues (at most 200, then `truncated: true`), `file_bytes` |
 | `render_check` | Renders a derived invoice (`@openfatture/fatturapa` `renderInvoice`) and validates the result | `{ ok: true, xml, report, warnings, changes }`, or `{ ok: false, error: 'render_failed', errors }` with pointers |
 | `parse`, `unwrap`, `pdf` | Reserved for the parser (PR-23), p7m and XAdES unwrap (PR-42) and the PDF (PR-38) | `{ ok: false, error: 'not_implemented' }` |
 

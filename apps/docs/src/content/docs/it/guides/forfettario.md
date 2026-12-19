@@ -4,8 +4,10 @@ description: Prova il percorso RF19 con rivalsa INPS e bollo, controlla il total
 sidebar:
   order: 3
 fiscal: true
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-18
 sources:
+  - https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Specifiche_tecniche_del_formato_FatturaPA_V1.5.pdf
   - https://www1.agenziaentrate.gov.it/web_app_entrate/bollo_fatture_2024.html
   - https://servizi2.inps.it/MessaggiZIP/Messaggio%20numero%207751%20del%2007-05-2012.pdf
   - https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf
@@ -21,6 +23,8 @@ I dati qui sotto servono solo per la [prova locale](/docs/it/api/quickstart/). A
 ## 1. Imposta il profilo di prova
 
 Se compaiono i testi legali, leggili e decidi se proseguire. Scegli **Partita IVA forfettaria**. Questa prova usa un professionista senza cassa con Gestione separata INPS.
+
+**Dall’11 gennaio 2027** mantieni **RF19** per questo profilo. OpenFatture seleziona automaticamente lo schema XML. Il nuovo codice **RF21** riguarda gli enti del Terzo settore che ne hanno i requisiti. Consulta le [novità per i file XML esistenti](/docs/it/api/sdicoop/).
 
 | Campo | Valore nella prova locale |
 | --- | --- |

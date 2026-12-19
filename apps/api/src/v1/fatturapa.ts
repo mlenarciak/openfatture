@@ -2,12 +2,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
-  adapterIds, civilDateSchema, compareDecimals, createPresetProfile, derive, developerPresetIds, findSdiRuleSet, invoiceCriticalProfileSchema, invoiceInputSchema, IT_RULE_PACKS, noteText, rulePackFor,
+  adapterIds, civilDateSchema, compareDecimals, createPresetProfile, derive, developerPresetIds, invoiceCriticalProfileSchema, invoiceInputSchema, IT_RULE_PACKS, noteText, rulePackFor,
   sanitizeText, todayInRome, uncertaintyItem, type AdapterId, type BilingualText, type CivilDate, type UncertaintyId,
 } from '@openfatture/domain';
-import { RULE_SOURCES } from '@openfatture/fatturapa/rules';
-import { selectSchema, XSD_SCHEMA, type SchemaSelection } from '@openfatture/fatturapa/schema-select';
-import { REFERENCES, type SchemaId } from '@openfatture/fatturapa/references';
+import { RULE_SOURCES, ruleSourceOn } from '@openfatture/fatturapa/rules';
+import { selectInvoiceSchemas, type SchemaSelection } from '@openfatture/fatturapa/schema-select';
+import type { SchemaId } from '@openfatture/fatturapa/references';
 import type { FatturapaWorker, WorkerReport } from '@openfatture/fatturapa-worker/contract';
 import type { Locale } from './errors/catalog.js';
 import { itemDetail, PROBLEM_CONTENT_TYPE, ProblemError, problemSchema, type ProblemItem } from './errors/problem.js';
@@ -92,11 +92,11 @@ const VALIDATION_EXAMPLE = {
 export const validationSchema = z.object({
   object: z.literal('fatturapa_validation'),
   valid: z.boolean().describe('True when the file passes every schema and every check. SdI may still refuse it for what needs its registries: a reused file name (00002), a duplicate invoice (00404) or a recipient code that does not exist.'),
-  format: z.enum(['FPR12', 'FSM10']).describe('`FPR12` an ordinary invoice, `FSM10` a simplified one (FatturaElettronicaSemplificata, XSD 1.0.3), from the root element.'),
+  format: z.enum(['FPR12', 'FPA12', 'FSM10']).describe('The parsed XML format. FPR12 and FPA12 (public administration) share the ordinary schema. FSM10 uses XSD 1.0.2 through 2027-01-10 and 1.0.3 from 2027-01-11. If the root cannot be read, this identifies the attempted schema family.'),
   send_date: civilDateSchema.describe('The earliest reception date: the bound of the invoice date (00403).'), adapter: z.enum(adapterIds),
   expected_reception_date: civilDateSchema.describe('The latest reception date: `send_date` plus the channel\'s latency allowance.'),
-  xsd_version: z.enum(['1.2.3', '1.2.4']).describe('The FPR12 XSD in force on the expected reception date.'),
-  rule_set: z.string().describe('The SdI rule set in force on the expected reception date, such as `sdi-1.8.4`; the checks are those of the Elenco controlli 2.1.'),
+  xsd_version: z.enum(['1.2.3', '1.2.4']).describe('The ordinary FPR12/FPA12 XSD in effect on the expected reception date. For the actual validation of FSM10, read schemas.'),
+  rule_set: z.string().describe('The SdI rule set on the expected reception date. SdI 1.8.5 and Elenco controlli 2.1 apply from 2027-01-11.'),
   schemas: z.array(z.object({ schema: z.string(), valid: z.boolean() })).describe('Each schema the file was validated against: every one in force between `send_date` and `expected_reception_date`, plus any the channel declares.'),
   issues: z.array(issueSchema).describe('Every failed check: L0, then L1 and L2. SdI stops at the first failing layer; this list does not.'),
   issues_truncated: z.boolean().describe('True when there were more issues than the 200 listed.'),
@@ -273,29 +273,28 @@ type Notice = Located & {
 };
 const optional = <T>(key: string, value: T | undefined) => (value === undefined ? {} : { [key]: value });
 const statelessText = (item: Notice) => STATELESS_TEXT[`${item.code}:${String(item.params?.reason)}`] ?? STATELESS_TEXT[item.code];
-const notice = (item: Notice, locale: Locale, context: RenderContext) => {
+const notice = (item: Notice, locale: Locale, context: RenderContext, day: CivilDate) => {
   const located = locate(item, context) ?? { pointer: '' };
   const { pointer, message } = item.code === 'fiscal.uncertain_default' ? uncertainDefault(item, located, context) : { pointer: located.pointer, message: statelessText(item) ?? item.message };
   return {
     code: item.code, pointer, ...optional('invoice_pointer', located.invoice_pointer), ...optional('uncertainty', item.uncertainty), message: message[locale],
-    ...optional('sdi_code', item.sdi_code), ...optional('fatturapa_path', item.fatturapa_path && absolutePath(item.fatturapa_path)), ...optional('source_url', item.source_url),
+    ...optional('sdi_code', item.sdi_code), ...optional('fatturapa_path', item.fatturapa_path && absolutePath(item.fatturapa_path)), ...optional('source_url', item.source_url && ruleSourceOn(item.source_url, day)),
   };
 };
 /** Blocking derivation or render errors, as `422 validation_failed` items pointing into the request (and the derived invoice). */
-const invalid = (errors: readonly Notice[], locale: Locale, context: RenderContext, send?: { date: CivilDate; given: boolean }) => new ProblemError('validation_failed', {
+const invalid = (errors: readonly Notice[], locale: Locale, context: RenderContext, send: { date: CivilDate; given: boolean }) => new ProblemError('validation_failed', {
   errors: errors.map((error): ProblemItem => {
     const where = locate(error, context);
-    const late = error.code === 'date.in_future' && send !== undefined;
+    const late = error.code === 'date.in_future';
+    const source = error.source_url ?? (late ? RULE_SOURCES.elenco_controlli : undefined);
     return {
       pointer: where?.pointer ?? '', ...optional('invoice_pointer', where?.invoice_pointer), code: error.code, detail: (late ? afterSendDate(send) : statelessText(error) ?? error.message)[locale],
       ...optional('sdi_code', error.sdi_code), ...optional('fatturapa_path', error.fatturapa_path && absolutePath(error.fatturapa_path)),
-      ...optional('source_url', error.source_url ?? (late ? RULE_SOURCES.elenco_controlli : undefined)),
+      ...optional('source_url', source && ruleSourceOn(source, send.date)),
     };
   }),
 });
 
-/** The schema each issue was found with: its official source (`references/sources.json`), not always the in-force one. */
-const XSD_SOURCES: Partial<Record<string, string>> = Object.fromEntries(REFERENCES.sources.filter(source => source.kind === 'xsd').map(source => [source.id, source.url]));
 /** The fix for a file that is not XML at all; the 00200 rule's own fix is about field formats. */
 const NOT_WELL_FORMED_HINT: BilingualText = {
   en: 'Fix the XML syntax at the line shown: an unclosed tag, or a raw `&` or `<` in a text (write `&amp;`, `&lt;`).',
@@ -307,17 +306,16 @@ export interface Selection { readonly format: 'FPR12' | 'FSM10'; readonly schema
 function validation(report: WorkerReport, selection: Selection, locale: Locale, context: RenderContext = NO_CONTEXT): z.output<typeof validationSchema> {
   const { latest } = selection;
   return {
-    object: 'fatturapa_validation', valid: report.valid, format: selection.format, send_date: latest.send_date, adapter: latest.adapter, expected_reception_date: latest.expected_reception_date,
+    object: 'fatturapa_validation', valid: report.valid, format: report.format ?? selection.format, send_date: latest.send_date, adapter: latest.adapter, expected_reception_date: latest.expected_reception_date,
     xsd_version: latest.xsd_version, rule_set: latest.rule_set.id, schemas: report.schemas.map(({ schema, valid }) => ({ schema, valid })),
     issues: report.issues.map(issue => {
       const { line, column, ...params } = (issue.params ?? {}) as Record<string, unknown>;
       const where = locate(issue, context);
-      const source = (typeof params.schema === 'string' && issue.code === '00200' && XSD_SOURCES[params.schema]) || issue.source_url;
       const hint = params.reason === 'not_well_formed' ? NOT_WELL_FORMED_HINT : issue.hint;
       return {
         code: issue.code, sdi_code: issue.sdi_code, layer: issue.layer, message: issue.message[locale], ...optional('detail', issue.detail?.[locale]), hint: hint[locale],
         ...optional('fatturapa_path', issue.fatturapa_path), ...optional('line', integer(line)), ...optional('column', integer(column)),
-        ...optional('pointer', where?.pointer), ...optional('invoice_pointer', where?.invoice_pointer), source_url: source,
+        ...optional('pointer', where?.pointer), ...optional('invoice_pointer', where?.invoice_pointer), source_url: issue.source_url,
         ...(Object.keys(params).length > 0 ? { params } : {}),
       };
     }),
@@ -335,19 +333,15 @@ const SEND_RANGE = (() => {
 /**
  * The schemas a send is checked against (ARCH-10). SdI can receive the file on any day from the send date to the
  * end of the channel's allowance, so the file must pass every XSD in force in that window, and its date must not
- * be after the send date (00403). A simplified invoice (FSM10) has one schema. A date no rule pack covers is the
+ * be after the send date (00403). FSM10 follows its own XSD calendar. A date no rule pack covers is the
  * client's error; a default date (today) that none covers is ours.
  */
 export function schemaSelection(given: CivilDate | undefined, adapter: AdapterId, format: Selection['format'], now: () => Date, locale: Locale): Selection {
   const send_date = given ?? todayInRome(now());
   try {
     const rules = rulePackFor(send_date);
-    const latest = selectSchema({ send_date, adapter, rules });
-    const earliest = findSdiRuleSet(rules, send_date);
-    if (!earliest) throw new RangeError(`No SdI rule set for ${send_date}`);
-    const inForce = (XSD_SCHEMA as Readonly<Record<string, SchemaId>>)[earliest.xsd_version];
-    const fpr = [...new Set([...latest.validate_with, ...(inForce ? [inForce] : [])])];
-    return { format, schemas: format === 'FSM10' ? ['fsm-1.0.3'] : fpr, latest, reception_date: send_date };
+    const { latest, schemas } = selectInvoiceSchemas({ send_date, adapter, rules }, format);
+    return { format, schemas, latest, reception_date: send_date };
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     if (given === undefined) throw new Error(`No rule pack covers today (${send_date}): add the next rule pack`);
@@ -356,15 +350,10 @@ export function schemaSelection(given: CivilDate | undefined, adapter: AdapterId
   }
 }
 
-/** The first bytes of the file, enough to find its root element, and whether it is a container this version does not open. */
-function sniff(xml: string | undefined, base64: string | undefined): { format: Selection['format']; container: boolean } {
-  // 64 KiB: long enough for any prolog, comments included, before the root.
-  const head = xml !== undefined ? Buffer.from(xml.slice(0, 65_536), 'utf8') : Buffer.from(base64!.slice(0, 87_384), 'base64');
-  const container = head[0] === 0x30 || head.subarray(0, 4).equals(Buffer.from('PK\x03\x04', 'latin1')) || head.subarray(0, 2).toString('latin1') === 'MI';
-  // UTF-16 interleaves NULs: drop them, then the first element after the prolog names the format.
-  const text = head.toString('latin1').replace(/\0/g, '').replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->/g, '');
-  const root = /<(?:[^\s:/>!?]+:)?([^\s:/>!?]+)[\s/>]/.exec(text)?.[1];
-  return { format: root === 'FatturaElettronicaSemplificata' ? 'FSM10' : 'FPR12', container };
+/** Reject unopened containers by signature. The isolated worker reads the XML root. */
+function isContainer(xml: string | undefined, base64: string | undefined): boolean {
+  const head = xml !== undefined ? Buffer.from(xml.slice(0, 4), 'utf8') : Buffer.from(base64!.slice(0, 8), 'base64');
+  return head[0] === 0x30 || head.subarray(0, 4).equals(Buffer.from('PK\x03\x04', 'latin1')) || head.subarray(0, 2).toString('latin1') === 'MI';
 }
 
 /** The per-container limiter's key: the credential (authentication runs first, so there always is one). */
@@ -405,16 +394,19 @@ export function fatturapaRoutes(app: FastifyInstance, worker: FatturapaWorker | 
     const locale = request.locale!;
     const base64 = body.xml_base64?.replace(/\s+/g, '');
     if (base64 !== undefined && !z.base64().safeParse(base64).success) throw new ProblemError('validation_failed', { errors: [{ pointer: '/xml_base64', code: 'invalid_format', detail: itemDetail('invalid_format', locale) }] });
-    const { format, container } = sniff(body.xml, base64);
-    if (container) throw new ProblemError('validation_failed', { errors: [{ pointer: body.xml !== undefined ? '/xml' : '/xml_base64', code: 'unsupported_container', detail: itemDetail('unsupported_container', locale) }] });
-    const selection = schemaSelection(body.send_date, body.adapter ?? 'sandbox', format, now, locale);
+    if (isContainer(body.xml, base64)) throw new ProblemError('validation_failed', { errors: [{ pointer: body.xml !== undefined ? '/xml' : '/xml_base64', code: 'unsupported_container', detail: itemDetail('unsupported_container', locale) }] });
+    // Resolve the clock once, even if this request spans midnight in Rome. Only the worker parses the file.
+    const adapter = body.adapter ?? 'sandbox';
+    const ordinary = schemaSelection(body.send_date, adapter, 'FPR12', now, locale);
+    const simplified = schemaSelection(ordinary.reception_date, adapter, 'FSM10', now, locale);
     const response = await callWorker(worker, {
       op: 'validate', ...(body.xml !== undefined ? { xml: body.xml } : { xml_base64: base64! }), ...optional('file_name', body.file_name),
-      schemas: [...selection.schemas], reception_date: selection.reception_date,
+      schemas: ordinary.schemas, simplified_schemas: simplified.schemas, reception_date: ordinary.reception_date,
     });
     if (!response.ok || response.op !== 'validate') throw new Error(`fatturapa worker answered ${response.op} ${response.ok ? 'ok' : response.error}`);
     localised(reply, locale);
-    return validation(response.report, selection, locale);
+    const isSimplified = response.report.schemas.some(({ schema }) => simplified.schemas.includes(schema));
+    return validation(response.report, isSimplified ? simplified : ordinary, locale);
   });
 
   api.post('/fatturapa/render', {
@@ -433,15 +425,16 @@ export function fatturapaRoutes(app: FastifyInstance, worker: FatturapaWorker | 
     const selection = schemaSelection(send_date, adapter, 'FPR12', now, locale);
     // The send date is "today" for the derivation: the default invoice date and the future-date bound (00403).
     const derived = derive(input, { profile: issuer, rules: IT_RULE_PACKS, today: selection.reception_date, adapter });
-    if (!derived.invoice || derived.errors.length > 0) throw invalid(derived.errors, locale, context, { date: selection.reception_date, given: send_date !== undefined });
+    const sent = { date: selection.reception_date, given: send_date !== undefined };
+    if (!derived.invoice || derived.errors.length > 0) throw invalid(derived.errors, locale, context, sent);
     context = { ...context, derived: derived.invoice as RenderContext['derived'] };
     const response = await callWorker(worker, { op: 'render_check', invoice: derived.invoice, issuer, number, mode: 'test', schemas: [...selection.schemas], reception_date: selection.reception_date });
     if (response.op !== 'render_check' || (!response.ok && response.error !== 'render_failed')) throw new Error(`fatturapa worker answered ${response.op}`);
-    if (!response.ok) throw invalid(response.errors, locale, context);
+    if (!response.ok) throw invalid(response.errors, locale, context, sent);
     localised(reply, locale);
     return {
       object: 'fatturapa_render' as const, xml: response.xml, validation: validation(response.report, selection, locale, context),
-      warnings: [...derived.warnings, ...response.warnings].map(item => notice(item, locale, context)),
+      warnings: [...derived.warnings, ...response.warnings].map(item => notice(item, locale, context, sent.date)),
       changes: [...response.changes.map(change => {
         const where = locate(change, context) ?? { pointer: '' };
         return { pointer: where.pointer, ...optional('invoice_pointer', where.invoice_pointer), fatturapa_path: change.fatturapa_path, original: change.original, replacement: change.replacement, reason: change.reason };

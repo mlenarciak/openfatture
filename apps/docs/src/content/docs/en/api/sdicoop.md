@@ -8,6 +8,11 @@ last_reviewed: 2026-12-18
 sources:
   - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html
   - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+  - https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Specifiche_tecniche_del_formato_FatturaPA_V1.5.pdf
+  - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf
+  - https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_
 ---
 
 :::caution[Live mode can transmit a real invoice]
@@ -29,6 +34,21 @@ Use one [company key](/docs/en/api/keys/) per job. A company key supplies its co
 | Read incoming files | `received_invoices:read` |
 
 A send-only key cannot read invoices. An agent key cannot independently approve a live send. Existing read presets exclude supplier invoices. Review employee and integration grants before activation.
+
+## Which schema applies on 11 January 2027?
+
+The [20 November release](https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/) preserves compatibility with earlier XML. Keep `versione="FPR12"` for ordinary B2B files and `versione="FPA12"` for public administrations. Both retain the `/fatture/v1.2` namespace. Select the validation rules by the **SdI reception day in Europe/Rome**. A December invoice sent on 11 January uses the January rules.
+
+| SdI reception | Format rules | SdI | Controls | Ordinary XML | Simplified XML |
+| --- | --- | --- | --- | --- | --- |
+| Through 10 January 2027 | 1.4 | 1.8.4 | 2.0 | 1.2.3 | 1.0.2 |
+| From 11 January 2027 | [1.5](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Specifiche_tecniche_del_formato_FatturaPA_V1.5.pdf) | [1.8.5](https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf) | [2.1](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf) | 1.2.4 | 1.0.3 |
+
+Individuals in the Italian flat-rate scheme continue to use **RF19**. The new **RF21** code is reserved for eligible third-sector organisations under article 86 of Legislative Decree 117/2017. OpenFatture can check such XML. The ordinary RF19 issuer never switches to RF21. The [tax regime table](/docs/en/reference/codes/regime-fiscale/) shows the revised references for RF13 and RF19.
+
+To test a file without sending it, call [POST /v1/fatturapa/validate](/docs/en/api/operations/validate-fatturapa/) with the same `xml`, `adapter: "sdi-direct"` and each of the two `send_date` values `2027-01-10` and `2027-01-11`. Inspect `rule_set`, `schemas[]` and `issues[]`. Valid RF19 XML can pass on both dates. RF21 fails the earlier schema with `00200`. If a delivery window spans the change, every applicable schema must pass.
+
+The live channel handles ordinary B2B XML. Standalone validation also accepts PA (`FPA12`) and simplified (`FSM10`) XML. For an incoming file, the receiver records the arrival instant so a later queue replay checks the same day. See the [Revenue Agency specification](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_) for the B2B process and control `00460`.
 
 ## Dispatch and follow one invoice
 

@@ -10,7 +10,7 @@ L'API la invoca in modo sincrono (`lambda:InvokeFunction` sul suo ARN e nient'al
 
 | `op` | Cosa fa | Risposta |
 | --- | --- | --- |
-| `validate` | L0 (XSD 1.2.3/1.2.4, oppure FSM 1.0.3 per una fattura semplificata), L1 e L2 di un file passato come testo (`xml`) o come byte esatti (`xml_base64`), con gli `schemas` scelti dall'API, `reception_date`, la data che la fattura non può superare (00403; l'API invia la data di invio, la prima ricezione possibile) e, se c'è, il `file_name` (00001) | `{ ok: true, report }`: `valid`, l'esito per schema, i problemi (al massimo 200, poi `truncated: true`), `file_bytes` |
+| `validate` | L0 (XSD 1.2.3/1.2.4, oppure FSM 1.0.2/1.0.3 per una fattura semplificata), L1 e L2 di un file passato come testo (`xml`) o come byte esatti (`xml_base64`), con gli `schemas` scelti dall’API o, per la radice `FatturaElettronicaSemplificata` riconosciuta dal parser, gli `simplified_schemas` facoltativi, `reception_date`, la data che la fattura non può superare (00403; l'API invia la data di invio, la prima ricezione possibile) e, se c'è, il `file_name` (00001) | `{ ok: true, report }`: `valid`, l'esito per schema, i problemi (al massimo 200, poi `truncated: true`), `file_bytes` |
 | `render_check` | Genera l'XML di una fattura già derivata (`renderInvoice` di `@openfatture/fatturapa`) e lo valida | `{ ok: true, xml, report, warnings, changes }`, oppure `{ ok: false, error: 'render_failed', errors }` con i puntatori |
 | `parse`, `unwrap`, `pdf` | Riservate al parser (PR-23), all'estrazione da p7m e XAdES (PR-42) e al PDF (PR-38) | `{ ok: false, error: 'not_implemented' }` |
 

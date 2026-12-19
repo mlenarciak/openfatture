@@ -28,6 +28,8 @@ const italianFrom = (date: string) => {
 const text = {
   it: {
     element: 'Elemento FatturaPA', sources: 'Fonti', codes: 'codici', code: 'Codice', label: 'Descrizione', status: 'Stato', notes: 'Note',
+    revision: (version: string, from: string) => `XSD ${version} ${italianFrom(from)}`,
+    earlier: 'Testo precedente',
     xsd: 'Testo ufficiale XSD', table: (list: CodeList) => `Tabella dei codici: ${list.title.it}`,
     active: 'In uso', retired: 'Non più emettibile',
     retiredSince: (date: string) => `Non più emettibile ${italianFrom(date)}`,
@@ -40,6 +42,8 @@ const text = {
   },
   en: {
     element: 'FatturaPA element', sources: 'Sources', codes: 'codes', code: 'Code', label: 'Description', status: 'Status', notes: 'Notes',
+    revision: (version: string, from: string) => `XSD ${version} from ${longDate('en', from)}`,
+    earlier: 'Previous text',
     xsd: 'Official XSD text (Italian)', table: (list: CodeList) => `Code table: ${list.title.en}`,
     active: 'In use', retired: 'No longer issuable',
     retiredSince: (date: string) => `No longer issuable since ${longDate('en', date)}`,

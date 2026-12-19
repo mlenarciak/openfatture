@@ -8,6 +8,11 @@ last_reviewed: 2026-12-18
 sources:
   - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html
   - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
+  - https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Specifiche_tecniche_del_formato_FatturaPA_V1.5.pdf
+  - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf
+  - https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_
 ---
 
 :::caution[In modalità live puoi trasmettere una fattura reale]
@@ -29,6 +34,21 @@ Usa una [chiave aziendale](/docs/it/api/keys/) per ogni attività. La chiave ind
 | Leggere i file ricevuti | `received_invoices:read` |
 
 Una chiave di solo invio non può leggere le fatture. Una chiave agente non può autorizzare autonomamente l’invio live. I profili di sola lettura predefiniti escludono le fatture passive. Prima dell’attivazione controlla i permessi di dipendenti e integrazioni.
+
+## Quale schema si applica dall’11 gennaio 2027?
+
+L’[aggiornamento del 20 novembre](https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/) mantiene la compatibilità con i file precedenti. Conserva `versione="FPR12"` per i file ordinari B2B e `versione="FPA12"` per quelli destinati alla PA. Entrambi mantengono lo spazio dei nomi `/fatture/v1.2`. Per scegliere le regole conta il **giorno di ricezione dello SdI nel fuso Europe/Rome**. Una fattura di dicembre inviata l’11 gennaio segue i controlli di gennaio.
+
+| Ricezione SdI | Regole del formato | SdI | Controlli | XML ordinario | XML semplificato |
+| --- | --- | --- | --- | --- | --- |
+| Fino al 10 gennaio 2027 | 1.4 | 1.8.4 | 2.0 | 1.2.3 | 1.0.2 |
+| Dall’11 gennaio 2027 | [1.5](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Specifiche_tecniche_del_formato_FatturaPA_V1.5.pdf) | [1.8.5](https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf) | [2.1](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf) | 1.2.4 | 1.0.3 |
+
+Le persone fisiche in regime forfettario continuano a usare **RF19**. Il nuovo codice **RF21** è riservato agli enti del Terzo settore che applicano il regime previsto dall’articolo 86 del D.Lgs. 117/2017. OpenFatture può validare questi XML. Il profilo RF19 mantiene il proprio codice. La [tabella dei regimi fiscali](/docs/it/reference/codes/regime-fiscale/) mostra i nuovi riferimenti di RF13 e RF19.
+
+Per provare un file senza inviarlo, chiama [POST /v1/fatturapa/validate](/docs/it/api/operations/validate-fatturapa/) con lo stesso `xml`, `adapter: "sdi-direct"` e prima `send_date: "2027-01-10"`, poi `send_date: "2027-01-11"`. Confronta `rule_set`, `schemas[]` e `issues[]`. Un XML RF19 valido può superare entrambe le prove. RF21 non supera il primo schema e restituisce `00200`. Se la finestra di consegna comprende il cambio di versione, il file deve superare tutti gli schemi applicabili.
+
+Il canale live tratta XML ordinari B2B. Per gli XML destinati alla PA (`FPA12`) e quelli semplificati (`FSM10`) è disponibile la validazione del file. Il sistema registra l’istante di arrivo delle fatture passive e mantiene la stessa data di verifica anche se le rielabora più avanti. Per il processo B2B e il controllo `00460` consulta le [specifiche dell’Agenzia delle Entrate](https://www.agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10_).
 
 ## Trasmettere e seguire una fattura
 

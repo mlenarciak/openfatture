@@ -1,7 +1,7 @@
 import { rulePackFor } from '@openfatture/domain';
 import { describe, expect, it } from 'vitest';
 import {
-  allocateFileName, cryptoRandomInt, expectedReceptionDate, fileNameGuardKey, fileNamePrefix, MemoryFileNameRegistry, needsRevalidation, parseFileName, selectSchema,
+  allocateFileName, cryptoRandomInt, expectedReceptionDate, fileNameGuardKey, fileNamePrefix, MemoryFileNameRegistry, needsRevalidation, parseFileName, selectInvoiceSchemas, selectSchema,
   FileNameExhaustedError, type RandomInt,
 } from '../src/index.js';
 
@@ -20,6 +20,23 @@ describe('schema selection by expected reception date (ARCH-10)', () => {
     expect(selectSchema({ send_date: '2027-01-10', adapter: 'pec', rules })).toMatchObject({ expected_reception_date: '2027-01-11', xsd_version: '1.2.4' });
     expect(selectSchema({ send_date: '2027-01-11', adapter: 'sandbox', rules }).validate_with).toEqual(['fatturapa-1.2.4']);
     expect(selectSchema({ send_date: '2026-12-30', adapter: 'aruba', rules: rulePackFor('2026-12-30') }).validate_with).toEqual(['fatturapa-1.2.3']);
+  });
+
+  it.each([
+    ['2027-01-10', 'sdi-direct', ['fatturapa-1.2.3'], ['fsm-1.0.2']],
+    ['2027-01-11', 'sdi-direct', ['fatturapa-1.2.4'], ['fsm-1.0.3']],
+    ['2027-01-10', 'pec', ['fatturapa-1.2.4', 'fatturapa-1.2.3'], ['fsm-1.0.3', 'fsm-1.0.2']],
+    ['2027-01-09', 'aruba', ['fatturapa-1.2.4', 'fatturapa-1.2.3'], ['fsm-1.0.3', 'fsm-1.0.2']],
+    ['2027-01-12', 'aruba', ['fatturapa-1.2.4', 'fatturapa-1.2.3'], ['fsm-1.0.3']],
+  ] as const)('checks the full %s reception window via %s for each format', (send_date, adapter, ordinary, simplified) => {
+    const input = { send_date, adapter, rules };
+    expect(selectInvoiceSchemas(input, 'FPR12').schemas).toEqual(ordinary);
+    expect(selectInvoiceSchemas(input, 'FSM10').schemas).toEqual(simplified);
+  });
+
+  it('rejects a disagreement between the ordinary XSD calendar and the rule pack', () => {
+    const mismatched = { ...rules, sdi: { ...rules.sdi, value: rules.sdi.value.map(s => ({ ...s, xsd_version: '1.2.3' as const })) } };
+    expect(() => selectInvoiceSchemas({ send_date: '2027-01-11', adapter: 'sdi-direct', rules: mismatched }, 'FPR12')).toThrow('Inconsistent FPR12');
   });
 
   it('asks for a re-validation at send when the expected reception moves past the switch', () => {

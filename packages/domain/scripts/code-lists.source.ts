@@ -13,6 +13,8 @@ export const XSD_VERSION = '1.2.3';
 export const XSD_URL = 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Schema_VFPR12_v1.2.3.xsd';
 export const XSD_1_2_4 = {
   version: '1.2.4',
+  file: 'packages/fatturapa/references/Schema_VFPR12_v1.2.4.xsd',
+  effective_from: '2027-01-11',
   url: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Schema_VFPR12_v1.2.4.xsd',
   sha256: '0b238434b0ad24c4cfc543afd6d1adcabc5978cdeab0b4235b0bc72f748e7b31',
 } as const;
@@ -63,7 +65,7 @@ export const LISTS: ListSource[] = [
       TD06: ['Parcella', 'Professional fee note (parcella)'],
       TD16: ['Integrazione fattura reverse charge interno', 'Domestic reverse-charge integration'],
       TD17: ['Integrazione/autofattura per acquisto servizi dall\'estero', 'Integration/self-invoice for services bought from abroad'],
-      TD18: ['Integrazione per acquisto di beni intracomunitari', 'Integration for intra-EU purchases of goods'],
+      TD18: ['Integrazione per acquisto di beni intra-UE', 'Integration for intra-EU purchases of goods'],
       TD19: ['Integrazione/autofattura per acquisto di beni da soggetti non residenti', 'Integration/self-invoice for goods bought from non-resident suppliers'],
       TD20: ['Autofattura per regolarizzazione e integrazione delle fatture', 'Self-invoice to regularise or complete supplier invoices'],
       TD21: ['Autofattura per splafonamento', 'Self-invoice for exceeding the VAT-free purchase ceiling'],
@@ -137,10 +139,10 @@ export const LISTS: ListSource[] = [
       label: ['Regime forfetario degli enti del Terzo settore', 'Flat-rate scheme of third-sector entities'],
       xsd_documentation: 'Regime forfetario di cui all’art. 86 del Decreto Legislativo n. 117 del 3 luglio 2017',
       xsd_version_added: XSD_1_2_4.version, source_url: XSD_1_2_4.url, sha256: XSD_1_2_4.sha256,
-      available_from: '2027-01-11', restricted_to: 'third_sector_entity',
+      available_from: XSD_1_2_4.effective_from, restricted_to: 'third_sector_entity',
       note: ['Solo per enti del Terzo settore (ODV, APS) dall\'11 gennaio 2027. Non è il regime forfettario delle persone fisiche (RF19).', 'Only for third-sector entities (ODV, APS) from 11 January 2027. It is not the flat-rate scheme of individuals (RF19).'],
     }],
-    notes: { RF19: ['Il regime dei forfettari persone fisiche (L. 190/2014; dal 2027 artt. 232-243 D.Lgs. 117/2026).', 'The flat-rate scheme for individuals (Law 190/2014; from 2027 arts. 232-243 Legislative Decree 117/2026).'] },
+    notes: { RF19: ['Per le persone fisiche in regime forfettario resta valido il codice RF19.', 'Individuals in the Italian flat-rate scheme continue to use RF19.'] },
   },
   {
     id: 'tipo_cassa', name: 'tipoCassa', typeName: 'TipoCassa', file: 'tipo-cassa', xsdType: 'TipoCassaType',

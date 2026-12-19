@@ -28,7 +28,14 @@ const words = t(locale);
             <td><code>{entry.code}</code></td>
             <td>{entry.label[locale]}</td>
             <td>{entryStatus(locale, entry).map((line, index) => <>{index > 0 && <br />}{line}</>)}</td>
-            <td lang="it">{entry.xsd_documentation ?? ''}</td>
+            <td>
+              {entry.xsd_updates?.map(update => (
+                <div><strong>{words.revision(update.version, update.effective_from)}</strong><br /><span lang="it">{update.documentation}</span></div>
+              ))}
+              {entry.xsd_updates && entry.xsd_documentation
+                ? <details><summary>{words.earlier}</summary><span lang="it">{entry.xsd_documentation}</span></details>
+                : <span lang="it">{entry.xsd_documentation ?? ''}</span>}
+            </td>
             <td>{entryNotes(locale, entry).join(' ')}</td>
           </tr>
         ))}

@@ -7,6 +7,7 @@ import { parsePeerPins, peerPinActive, splitPeerPinList } from '../../../sdi-gat
 import type { Incoming, SdiLedger } from '../repo/sdi-direct.js';
 import { reconcile, type ArchiveOutcome } from './reconcile.js';
 import { hasLateProcessingInstruction } from './soap.js';
+import { validDirectXml } from './schema.js';
 
 const hash = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 const hex = z.string().regex(/^[a-f0-9]{64}$/);
@@ -85,7 +86,7 @@ export async function inspectDelivery(key: string, ports: InboxPorts, now = new 
       control.name.length === stem.length + 11 && fileName === file.name && digest === file.ref.sha256 && textAt(doc, 'Formato') === 'FPR12', 'Invalid incoming delivery');
     guard(ports.recipientCode && /^[A-Z0-9]{7}$/.test(ports.recipientCode) && !['0000000', 'XXXXXXX'].includes(ports.recipientCode) &&
       textAt(doc, 'CodiceDestinatario') === ports.recipientCode, 'Unverified channel code');
-    guard(!hasLateProcessingInstruction(file.bytes) && (await validateXsd(file.bytes, 'fatturapa-1.2.4')).valid, 'Invalid incoming XML');
+    guard(!hasLateProcessingInstruction(file.bytes) && await validDirectXml(file.bytes, new Date(receivedAt), 'incoming'), 'Invalid incoming XML');
     const invoice = await parseXml(file.bytes);
     guard(invoice.attributes?.versione === 'FPR12' && !hasTestModeMarker(invoice), 'Unsupported incoming invoice');
     const buyer = childAt(located(invoice), 'FatturaElettronicaHeader', 'CessionarioCommittente', 'DatiAnagrafici', 'IdFiscaleIVA');

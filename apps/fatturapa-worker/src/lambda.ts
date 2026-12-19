@@ -6,6 +6,7 @@
 import { setReferenceLoader } from '@openfatture/fatturapa/references';
 import fpr123 from '@openfatture/fatturapa/references/Schema_VFPR12_v1.2.3.xsd';
 import fpr124 from '@openfatture/fatturapa/references/Schema_VFPR12_v1.2.4.xsd';
+import fsm102 from '@openfatture/fatturapa/references/Schema_VFSM10v_1.0.2.xsd';
 import fsm103 from '@openfatture/fatturapa/references/Schema_VFSM10_v1.0.3.xsd';
 import receiptsPa from '@openfatture/fatturapa/references/MessaggiTypes_v1.1.xsd';
 import receiptsB2b from '@openfatture/fatturapa/references/MessaggiFatturaTypes_v1.0.xsd';
@@ -13,7 +14,8 @@ import xmldsig from '@openfatture/fatturapa/references/xmldsig-core-schema.xsd';
 import { handle } from './handler.js';
 
 const EMBEDDED: Readonly<Record<string, Uint8Array>> = {
-  'Schema_VFPR12_v1.2.3.xsd': fpr123, 'Schema_VFPR12_v1.2.4.xsd': fpr124, 'Schema_VFSM10_v1.0.3.xsd': fsm103,
+  'Schema_VFPR12_v1.2.3.xsd': fpr123, 'Schema_VFPR12_v1.2.4.xsd': fpr124,
+  'Schema_VFSM10v_1.0.2.xsd': fsm102, 'Schema_VFSM10_v1.0.3.xsd': fsm103,
   'MessaggiTypes_v1.1.xsd': receiptsPa, 'MessaggiFatturaTypes_v1.0.xsd': receiptsB2b, 'xmldsig-core-schema.xsd': xmldsig,
 };
 setReferenceLoader(async file => {

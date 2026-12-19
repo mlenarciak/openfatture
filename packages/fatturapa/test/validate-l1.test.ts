@@ -221,7 +221,7 @@ describe('robustness', () => {
     const [issue] = validateL1(await parseXml(xml), { reception_date: '2026-12-01' });
     expect(issue).toMatchObject({
       code: '00423', sdi_code: '00423', layer: 'L1', severity: 'error', fatturapa_path: '/FatturaElettronica/FatturaElettronicaBody[1]/DatiBeniServizi/DettaglioLinee[1]/PrezzoTotale',
-      params: { expected: '1200.00', found: '1200.02' }, source_url: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf',
+      params: { expected: '1200.00', found: '1200.02' }, source_url: 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.4/Elenco-Controlli-versione-2.0.pdf',
     });
     expect(issue!.message.it).toContain('Prezzo totale');
     expect(issue!.hint.en).toContain('Recompute');

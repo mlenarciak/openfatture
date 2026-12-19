@@ -4,8 +4,10 @@ description: Set up a forfettario business, check the RF19 calculation with INPS
 sidebar:
   order: 3
 fiscal: true
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-18
 sources:
+  - https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Specifiche_tecniche_del_formato_FatturaPA_V1.5.pdf
   - https://www1.agenziaentrate.gov.it/web_app_entrate/bollo_fatture_2024.html
   - https://servizi2.inps.it/MessaggiZIP/Messaggio%20numero%207751%20del%2007-05-2012.pdf
   - https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf
@@ -21,6 +23,8 @@ Use these example details only in the [local pilot](/docs/en/api/quickstart/). S
 ## 1. Set up your test profile
 
 If legal documents appear, read them and decide whether to proceed. Select **Flat-rate VAT number (forfettario)**. This example uses a self-employed professional in the INPS separate fund.
+
+**From 11 January 2027**, keep **RF19** for this profile. OpenFatture selects the XML schema automatically. The new **RF21** code is for eligible third-sector organisations. See [what changes for existing XML](/docs/en/api/sdicoop/).
 
 | Field | Local example |
 | --- | --- |

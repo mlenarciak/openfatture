@@ -23,7 +23,10 @@ export const codeListSchema = z.object({
   entries: z.array(z.object({
     code: z.string(),
     label: bilingual,
-    xsd_documentation: z.string().optional().describe('Verbatim `xs:documentation` of the pinned XSD.'),
+    xsd_documentation: z.string().optional().describe('Initial XSD text of this code with normalized whitespace.'),
+    xsd_updates: z.array(z.object({
+      version: z.string(), effective_from: z.iso.date(), documentation: z.string(),
+    })).optional().describe('Later XSD text revisions in chronological order. Use the last one effective on the SdI reception date, or the initial text if none applies.'),
     status: z.enum(['active', 'retired']).describe('Retired codes stay readable on old documents but are never issued.'),
     retired: z.object({ since: z.iso.date(), reason: bilingual, sdi_error: z.string().optional(), source_url: z.url() }).optional(),
     available_from: z.iso.date().optional().describe('First SdI reception date on which the code is accepted.'),

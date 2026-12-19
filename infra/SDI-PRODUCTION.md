@@ -15,6 +15,10 @@ The service agreement names `https://sdi.openfatture.com/prod/RicezioneFatture` 
 
 The initial scope is ordinary private FPR12 XML and the B2B outcomes RC, MC and NS. Production PA signing, PA outcome management, ZIP, P7M and simplified invoices are outside this workflow. A signed SdI receipt is distinct from an invoice signed by a supplier. The verifier checks the receipt's direct signature, whole-document reference, digests, permitted transforms, signer identity, signing usage, issuance by the pinned production authority and validity at arrival. It does not perform online revocation checks or validate a supplier's signature. Review revocation arrangements and any new signing chain with the channel operator.
 
+## January 2027 schema change
+
+The [20 November notice](https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/) sets the effective date to 11 January 2027. The sender applies the Europe/Rome handoff day. The receiver uses the originally recorded gateway arrival, including on redrive. On that date the ordinary XSD changes from 1.2.3 to 1.2.4 and the [SdI specifications move to 1.8.5](https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.5.pdf). The issuer profile, routing configuration and `FPR12` wire identifier stay unchanged. The sender still caps each file at 5,000,000 bytes. The receiver accepts up to 5 MiB. A date outside the reviewed calendar puts the file on hold. For standalone checks and an RF19 example, see the [API guide](../apps/docs/src/content/docs/en/api/sdicoop.md).
+
 ## Before deployment
 
 1. Check the responsible legal entity and the endpoints against the private agreement. Keep that agreement, CSRs, credentials, mandate documents and portal captures outside version control.

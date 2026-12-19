@@ -25,7 +25,7 @@ import { todayInRome, validateCodiceFiscale, validatePartitaIva, type BilingualT
 import { parseFileName } from './filename.js';
 import { MAX_INVOICE_FILE_BYTES } from './libxml.js';
 import type { RenderTarget } from './render.js';
-import { sdiRule, type RuleLayer } from './rules.js';
+import { ruleSourceOn, sdiRule, type RuleLayer } from './rules.js';
 import { childAt, childrenOf, located, localName, textAt, type Located, type XmlElement } from './xml.js';
 
 /**
@@ -81,11 +81,11 @@ export interface L1Context {
   readonly invoice_registered?: (key: InvoiceKey) => boolean;
 }
 
-export function validationIssue(code: string, path: string | undefined, params?: Record<string, unknown>, detail?: BilingualText): ValidationIssue {
+export function validationIssue(code: string, path: string | undefined, params?: Record<string, unknown>, detail?: BilingualText, reception?: CivilDate): ValidationIssue {
   const definition = sdiRule(code);
   return {
     code, sdi_code: code, layer: definition.layer, severity: 'error', ...(path ? { fatturapa_path: path } : {}), message: definition.description, ...(detail ? { detail } : {}),
-    hint: definition.fix, ...(params ? { params } : {}), source_url: definition.source_url,
+    hint: definition.fix, ...(params ? { params } : {}), source_url: reception ? ruleSourceOn(definition.source_url, reception) : definition.source_url,
   };
 }
 
@@ -159,10 +159,10 @@ const taxCodeFailure = (raw: string | undefined) => identifierFailure(validateCo
 /** Runs L1 and L2 on a FatturaPA document (`FatturaElettronica` or `FatturaElettronicaSemplificata`). */
 export function validateL1(root: XmlElement, context: L1Context = {}): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const add = (code: string, path: string, params?: Record<string, unknown>) => issues.push(validationIssue(code, path, params));
   const doc = located(root);
   const simplified = localName(root.name) === 'FatturaElettronicaSemplificata';
   const reception = context.reception_date ?? todayInRome();
+  const add = (code: string, path: string, params?: Record<string, unknown>) => issues.push(validationIssue(code, path, params, undefined, reception));
 
   // L0: the file (00001, 00002, 00003)
   // The file name carries the transmitter's codice fiscale: only the reason is reported, never the name.

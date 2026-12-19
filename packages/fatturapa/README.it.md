@@ -64,7 +64,9 @@ Il blocco `DatiTrasmissione` appartiene al canale (piano §4.2.1).
 
 ## Scelta dello schema (ARCH-10)
 
-Un file FatturaPA non può dichiarare la versione dello schema. Lo SdI lo valida con lo schema in vigore il giorno in cui lo **riceve**. `selectSchema` aggiunge alla data di invio il margine di latenza del canale preso dal pacchetto di regole (Aruba 2 giorni, PEC 1, manuale e sandbox 0). Restituisce le regole SdI e lo XSD di quella data di ricezione prevista. Un documento finalizzato il 9 gennaio 2027 e inviato con Aruba ha come data di ricezione prevista l'11 gennaio 2027, quindi viene validato con lo XSD 1.2.4. `validate_with` elenca anche le versioni che il canale dichiara ancora: Aruba resta sulla 1.2.3 finché non conferma la 1.2.4. `needsRevalidation(atFinalize, atSend)` indica quando ripetere la validazione all'invio. OpenFatture non emette mai RF21, quindi i suoi file superano entrambi gli schemi.
+Il file XML dichiara il formato (`FPR12`, `FPA12` o `FSM10`). Lo SdI applica lo schema in vigore alla ricezione, secondo l'ora italiana. `selectSchema` restituisce lo schema ordinario e le regole SdI dell'ultimo giorno di ricezione previsto dal canale. `selectInvoiceSchemas` considera gli schemi del formato richiesto per tutti i giorni in cui il file può arrivare. Per FPR12 include anche lo schema ordinario richiesto dal canale.
+
+Per esempio, con i due giorni di margine di Aruba un file affidato al canale il 9 gennaio 2027 può arrivare l'11 gennaio. L'XML ordinario deve superare la validazione con la 1.2.3 e la 1.2.4. Per il formato semplificato si verificano la 1.0.2 e la 1.0.3. Aruba dichiara la 1.2.3 per il formato ordinario fino a nuova conferma. Il canale diretto usa il giorno dell'invio per i file in uscita e l'istante di arrivo originale per quelli in ingresso. `needsRevalidation(atFinalize, atSend)` confronta due selezioni di schemi ordinari.
 
 ## Livelli di controllo e catalogo delle regole
 
@@ -84,7 +86,7 @@ Un file FatturaPA non può dichiarare la versione dello schema. Lo SdI lo valida
 
 ## Riferimenti inclusi
 
-`references/` contiene i byte ufficiali degli XSD FPR12/FPA12 1.2.3 e 1.2.4, VFSM10 1.0.3, gli schemi delle ricevute MessaggiTypes 1.1 (PA) e MessaggiFatturaTypes 1.0 (B2B), e lo schema W3C della firma che importano. `sources.json` registra per ogni file URL, data di scaricamento, dimensione e sha256. Registra inoltre come metadati l'Elenco controlli 2.0 e 2.1, l'Allegato A 1.10 e le specifiche SdI 1.8.4 e 1.8.5. Un file con dimensione o sha256 diversi viene rifiutato durante l'esecuzione, nei test e da `scripts/sdi-preflight.py`. Gli import degli schemi puntano solo a questi file, e non c'è alcun ripiego sulla rete. `docs/references/fatturapa` mantiene copie identiche byte per byte della 1.2.3 e dello schema della firma, per il preflight SdI e per il generatore delle liste di codici.
+`references/` contiene i byte ufficiali degli XSD FPR12/FPA12 1.2.3 e 1.2.4, VFSM10 1.0.2 e 1.0.3, gli schemi delle ricevute MessaggiTypes 1.1 (PA) e MessaggiFatturaTypes 1.0 (B2B), e lo schema W3C della firma che importano. `sources.json` registra per ogni file URL, data di scaricamento, dimensione e sha256. Il campo `pa_url` dello schema ordinario identifica la pubblicazione FPA12, identica byte per byte. Il validatore legge il formato dall’elemento radice e cita la pubblicazione corrispondente in caso di errore dello schema. Registra inoltre come metadati le specifiche del formato FatturaPA 1.4 e 1.5, l'Elenco controlli 2.0 e 2.1, l'Allegato A 1.9.1 e 1.10 e le specifiche SdI 1.8.4 e 1.8.5. Un file con dimensione o sha256 diversi viene rifiutato durante l'esecuzione, nei test e da `scripts/sdi-preflight.py`. Gli import degli schemi puntano solo a questi file, e non c'è alcun ripiego sulla rete. `docs/references/fatturapa` mantiene copie identiche byte per byte della 1.2.3 e dello schema della firma, per il preflight SdI e per il generatore delle liste di codici.
 
 Se un bundle sposta i file, indica da dove leggerli con `setReferenceLoader()`. Di default vengono letti accanto al modulo: con `node:fs` per un URL `file:`, con `fetch` nel browser.
 
@@ -94,6 +96,7 @@ Se un bundle sposta i file, indica da dove leggerli con `setReferenceLoader()`. 
 
 - `golden/`: tutti i casi di riferimento della PR-09 che si calcolano senza errori (forfettario da 1.500 euro con ogni variante di U-19, U-03, U-02 e U-06, i casi della soglia del bollo, la riga negativa, la dicitura 2027, la SRL al 22%, la nota di credito), più i casi cliente estero, privato, PEC, aliquote miste, dichiarazione d'intento (INTENTO sulla riga N3.5), modalità test e Aruba;
 - `l1/`: un file errato preparato a mano per ogni codice coperto, ognuno ottenuto da un file di riferimento con una sola modifica;
+- `fsm/` copre il formato semplificato in entrambe le versioni. `rf21.xml` supera la verifica dello schema a partire dalla 1.0.3.
 - `schema/`: RF21 (valido solo con la 1.2.4) e i testi grezzi della revisione del repository (`L’Officina`, `€`, un trattino lungo, una via di 64 caratteri, un nome di 81 caratteri), che lo XSD rifiuta e il generatore corregge o rifiuta;
 - `manifest.json`: l'esito **dichiarato** per ogni schema e i codici SdI che ogni file deve produrre.
 
