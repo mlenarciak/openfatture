@@ -35,7 +35,7 @@ function fakeClients(overrides: Partial<OpsClients> = {}) {
     costBetween: async (_start, _end, filter) => { filters.push(filter); return 12.345; },
     forecastBetween: async (_start, _end, filter) => { filters.push(filter); return 30; },
     inactiveCostTags: async () => [],
-    alarmSubscriptions: async () => ({ confirmed: 1, pending: 0 }),
+    alarmSubscriptions: async () => ({ confirmed: 1, pending: 0, confirmedEmail: 1, pendingEmail: 0, inboxConfirmed: false }),
     publish: async (subject, message) => { published.push({ subject, message }); },
     emit: line => { emitted.push(line); },
     ...overrides,
@@ -192,12 +192,12 @@ describe('daily ops run', () => {
     expect(parseExpiryChecks(JSON.stringify({ certificates: [], pins: [{ sha256: 'not-a-pin', notAfter: '2026-12-05', label: 'x' }] })).errors).toEqual(['EXPIRY_CHECKS pins[0] is invalid (sha256, notAfter)']);
   });
 
-  it('fails when the stage expects an alarms e-mail and no subscription is confirmed', async () => {
-    const pending = fakeClients({ alarmSubscriptions: async () => ({ confirmed: 0, pending: 1 }) });
+  it('reports a missing email confirmation even when the queue subscription is active', async () => {
+    const pending = fakeClients({ alarmSubscriptions: async () => ({ confirmed: 1, pending: 1, confirmedEmail: 0, pendingEmail: 1, inboxConfirmed: true }) });
     const error = await failure(runDailyChecks(scheduled('2026-11-30T06:00:00Z'), env, pending.clients));
-    expect(error.report.errors).toEqual(['Alarms topic: no confirmed subscription (1 pending confirmation), alarm and expiry e-mails reach nobody']);
+    expect(error.report.errors).toEqual(['Alarms topic: no confirmed email subscription (1 pending confirmation)']);
     expect(pending.published).toHaveLength(1);
-    const dev = fakeClients({ alarmSubscriptions: async () => ({ confirmed: 0, pending: 0 }) });
+    const dev = fakeClients({ alarmSubscriptions: async () => ({ confirmed: 0, pending: 0, confirmedEmail: 0, pendingEmail: 0, inboxConfirmed: false }) });
     await expect(runDailyChecks(scheduled('2026-11-30T06:00:00Z'), { ...env, ALARM_SUBSCRIPTION_EXPECTED: 'false' }, dev.clients)).resolves.toMatchObject({ errors: [] });
     const throttled = fakeClients({ alarmSubscriptions: async () => { throw Object.assign(new Error('x'), { name: 'ThrottledException' }); } });
     expect((await failure(runDailyChecks(scheduled('2026-11-30T06:00:00Z'), env, throttled.clients))).report.errors).toEqual(['Alarms topic: ListSubscriptionsByTopic failed (ThrottledException)']);

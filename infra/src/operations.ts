@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Annotations, Duration, RemovalPolicy, type Stack, aws_cloudwatch as cloudwatch, aws_cloudwatch_actions as actions, aws_events as events, aws_events_targets as eventTargets, aws_iam as iam, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_sns as sns } from 'aws-cdk-lib';
+import { Annotations, Aws, CfnOutput, Duration, RemovalPolicy, type Stack, aws_cloudwatch as cloudwatch, aws_cloudwatch_actions as actions, aws_events as events, aws_events_targets as eventTargets, aws_iam as iam, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_sns as sns, aws_sqs as sqs } from 'aws-cdk-lib';
 import type { DataStack } from './data-stack.js';
 import type { ExpiryChecks } from './ops-context.js';
 
@@ -22,8 +22,46 @@ export function alarmsTopic(scope: Stack, stage: string, email?: string): sns.To
   // A fixed construct ID: EmailSubscription would derive the logical ID from the address and leak it into saved diffs.
   if (email) new sns.Subscription(scope, 'AlarmsEmail', { topic, protocol: sns.SubscriptionProtocol.EMAIL, endpoint: email });
   // An info, not a warning: `cdk synth --strict` (CI) synthesizes dev without an address and must keep passing.
-  else Annotations.of(topic).addInfo('No alarmEmail: alarms and expiry notices reach nobody. Pass -c alarmEmail=you@example.com (infra/README.md).');
+  else Annotations.of(topic).addInfo('No alarmEmail: alarms and expiry notices have no email recipient. Pass -c alarmEmail=you@example.com (infra/README.md).');
   return topic;
+}
+
+/** Operators can read the original notification even if nobody confirmed the email subscription. */
+function alarmInbox(scope: Stack, topic: sns.ITopic) {
+  const receiver = (id: string) => {
+    const queue = new sqs.Queue(scope, id, {
+      encryption: sqs.QueueEncryption.SQS_MANAGED, enforceSSL: true, removalPolicy: RemovalPolicy.RETAIN,
+      retentionPeriod: Duration.days(14), receiveMessageWaitTime: Duration.seconds(20),
+    });
+    const send = { actions: ['sqs:SendMessage'], resources: [queue.queueArn] };
+    const policy = queue.addToResourcePolicy(new iam.PolicyStatement({
+      ...send, principals: [new iam.ServicePrincipal('sns.amazonaws.com')],
+      conditions: { ArnEquals: { 'aws:SourceArn': topic.topicArn }, StringEquals: { 'aws:SourceAccount': Aws.ACCOUNT_ID } },
+    }));
+    // Same-account identities with a broad SQS grant cannot inject messages directly.
+    queue.addToResourcePolicy(new iam.PolicyStatement({
+      ...send, effect: iam.Effect.DENY, principals: [new iam.AnyPrincipal()],
+      conditions: { ArnNotEquals: { 'aws:SourceArn': topic.topicArn } },
+    }));
+    new CfnOutput(scope, id + 'QueueUrl', { value: queue.queueUrl });
+    return { queue, policy: policy.policyDependable! };
+  };
+  const inbox = receiver('AlarmInbox');
+  const failures = receiver('AlarmDeliveryFailures');
+  // Keep the SNS envelope (including MessageId). Only failed SNS deliveries go to the secondary queue.
+  const subscription = new sns.CfnSubscription(scope, 'AlarmInboxSubscription', {
+    topicArn: topic.topicArn, protocol: 'sqs', endpoint: inbox.queue.queueArn, rawMessageDelivery: false,
+    redrivePolicy: { deadLetterTargetArn: failures.queue.queueArn },
+  });
+  subscription.node.addDependency(inbox.policy, failures.policy);
+  notify(topic, new cloudwatch.Alarm(scope, 'AlarmDeliveryFailed', {
+    alarmName: 'openfatture-prod-alarm-delivery-failed',
+    metric: failures.queue.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(1), statistic: 'Maximum' }),
+    threshold: 1, evaluationPeriods: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+    treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    alarmDescription: 'IT: SNS non ha consegnato un avviso, controlla AlarmDeliveryFailures e la policy di AlarmInbox. EN: SNS could not deliver an alert, check AlarmDeliveryFailures and the AlarmInbox policy.',
+  }));
+  return inbox.queue;
 }
 
 /** Every alarm notifies the topic when it fires and when it recovers. */
@@ -36,7 +74,7 @@ export interface OpsMonitorProps {
   stage: string;
   data: DataStack;
   topic: sns.ITopic;
-  /** True when the topic has an e-mail subscription: the daily run then fails while none is confirmed. */
+  /** Require a confirmed email subscription independently of the queue. */
   subscriptionExpected: boolean;
   checks: ExpiryChecks;
   budgetUsd: number;
@@ -54,6 +92,7 @@ export const MISSED_RUN_HOURS = 25;
  */
 export function opsMonitor(scope: Stack, props: OpsMonitorProps): lambda.Function {
   const { stage, data, topic, checks, budgetUsd } = props;
+  const inbox = stage === 'prod' ? alarmInbox(scope, topic) : undefined;
   const logGroup = new logs.LogGroup(scope, 'OpsLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
   const common = {
     description: 'OpenFatture daily ops checks: certificate and SdI pin expiry, monthly cost budget',
@@ -65,6 +104,7 @@ export function opsMonitor(scope: Stack, props: OpsMonitorProps): lambda.Functio
     environment: {
       STAGE: stage, ALARM_TOPIC_ARN: topic.topicArn, EXPIRY_CHECKS: JSON.stringify(checks),
       ALARM_SUBSCRIPTION_EXPECTED: String(props.subscriptionExpected),
+      ...(inbox ? { ALARM_INBOX_ARN: inbox.queueArn } : {}),
       // The tags every OpenFatture resource carries (build-app.ts) and this account: see apps/api/src/ops/cost.ts.
       COST_TAG_KEY: 'Application', COST_TAG_VALUE: 'openfatture', COST_STAGE_TAG_KEY: 'Environment', COST_ACCOUNT_ID: scope.account,
       COST_BUDGET_USD: String(budgetUsd), METRIC_NAMESPACE,
