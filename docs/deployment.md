@@ -4,6 +4,18 @@
 
 The application runs in the DLT AWS account in Milan (`eu-south-1`). The [release procedure](#production-release-steps) separates a Git push, a merge to `main` and a production rollout. A branch, a green local test or an offline synthesis alone establishes no deployed revision.
 
+### SdICoop and the production alarm inbox on 19 December 2026
+
+| Change | Merged revision | CloudFormation completion in UTC |
+| --- | --- | --- |
+| [Direct SdICoop channel](https://github.com/mlenarciak/openfatture/pull/54) | `7097c22` | SdiTest on 18 December at 20:02:15, App on 19 December at 00:42:42 |
+| [Dated FatturaPA and SdI rules](https://github.com/mlenarciak/openfatture/pull/55) | `0cf79cd` | App at 00:54:52 |
+| [Production SNS receiver](https://github.com/mlenarciak/openfatture/pull/56) | `21454ce` | App at 01:20:05 |
+
+After the third update, both production receiver targets and the isolated TEST target were healthy. The client completed a verified TLS handshake, the signature worker rejected unsigned input and the receipt worker handled an empty event. No company was activated and no invoice was sent. The [channel guide](https://openfatture.com/docs/en/api/sdicoop/) covers company activation, recipient codes and the 11 January 2027 changeover. The live API contract and both language editions matched the release. All ten App function packages and 841 website objects passed comparison.
+
+The [operator inbox](../infra/README.md#alarms-and-expiry-monitor) received a CloudWatch state change and one synthetic SNS notification. Only the matching test was acknowledged. The 29 App and two Identity alarms all had alarm and recovery actions on the same topic. The delivery failure queue was empty. The daily monitor confirmed the inbox and separately reported a missing email confirmation and inactive cost allocation tags. No email was sent and no billing settings changed.
+
 ### Teams and developer access on 16 December 2026
 
 [Company membership](https://github.com/mlenarciak/openfatture/pull/45), [scoped keys](https://github.com/mlenarciak/openfatture/pull/46), [Studio](https://github.com/mlenarciak/openfatture/pull/47) and [Developers](https://github.com/mlenarciak/openfatture/pull/48) shipped together at [`dfe84ad`](https://github.com/mlenarciak/openfatture/commit/dfe84ad3075a1707613e413a84cf21a791e2ad3a). CloudFormation updated `Openfatture-prod-App` from 03:24:26 to 03:25:14 UTC. The reviewed diff, merged plan and final recheck had SHA-256 `7343e81842976b540e8ce039fe568f6b262844a9bf33bed543eefc804c4b4f19`.

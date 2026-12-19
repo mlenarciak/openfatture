@@ -21,7 +21,10 @@ const config = {
   TopicArn: topic, Endpoint: inbox.arn, Protocol: 'sqs', PendingConfirmation: 'false', RawMessageDelivery: 'false',
   RedrivePolicy: JSON.stringify({ deadLetterTargetArn: failed.arn }),
 };
-function fake(changes: { attributes?: Partial<Record<string, string>>; sub?: Partial<Record<string, string>>; url?: string; offline?: boolean } = {}) {
+function fake(changes: {
+  attributes?: Partial<Record<string, string>>; sub?: Partial<Record<string, string>>; url?: string; offline?: boolean;
+  messages?: { Body?: string; MessageId?: string }[];
+} = {}) {
   const calls: string[][] = [];
   const run: CliRunner = args => {
     calls.push(args);
@@ -45,7 +48,7 @@ function fake(changes: { attributes?: Partial<Record<string, string>>; sub?: Par
       case 'cloudformation list-stack-resources': return JSON.stringify({ StackResourceSummaries: [
         { ResourceType: 'AWS::CloudWatch::Alarm', PhysicalResourceId: alarm.AlarmName, LogicalResourceId: 'OpsErrors' },
       ] });
-      case 'sqs receive-message': return JSON.stringify({ Messages: [{ ReceiptHandle: 'sensitive', Body: JSON.stringify(envelope) }] });
+      case 'sqs receive-message': return JSON.stringify({ Messages: changes.messages ?? [{ ReceiptHandle: 'sensitive', Body: JSON.stringify(envelope) }] });
       default: throw new Error('unexpected AWS call');
     }
   };
@@ -74,10 +77,45 @@ test('peek and failures make one bounded sample with zero visibility timeout and
     const result = inspectInbox([command], run, account);
     assert.ok('sample' in result);
     assert.deepEqual(result.sample, [expected]);
+    assert.equal(result.duplicatesSkipped, 0);
     assert.deepEqual(calls.filter(args => args[1] === 'receive-message'), [['sqs', 'receive-message', '--queue-url', url,
       '--visibility-timeout', '0', '--wait-time-seconds', '2', '--max-number-of-messages', '10']]);
     assert.doesNotMatch(JSON.stringify(result), /sensitive|example\.invalid|arn:aws|ReceiptHandle/);
   }
+});
+
+test('one SNS notification can fill all ten slots of a zero-visibility sample', () => {
+  const messages = Array.from({ length: 10 }, (_, n) => ({ MessageId: 'private-sqs-id-' + n, Body: JSON.stringify(envelope) }));
+  for (const command of ['peek', 'failures']) {
+    const { run, calls } = fake({ messages });
+    const result = inspectInbox([command], run, account);
+    assert.ok('sample' in result);
+    assert.deepEqual(result.sample, [expected]);
+    assert.equal(result.duplicatesSkipped, 9);
+    assert.equal(result.visible, 1);
+    assert.equal(calls.filter(args => args[1] === 'receive-message').length, 1);
+    assert.doesNotMatch(JSON.stringify(result), /private|sensitive|example\.invalid|arn:aws/);
+  }
+});
+
+test('distinct SNS IDs survive in arrival order, even when the alarm and state match', () => {
+  const next = { ...envelope, MessageId: '7b9747b1-b0db-5809-8889-4bf703a54e8f' };
+  const messages = [next, envelope, next, envelope].map(event => ({ Body: JSON.stringify(event) }));
+  const result = inspectInbox(['peek'], fake({ messages }).run, account);
+  assert.ok('sample' in result);
+  assert.deepEqual(result.sample, [{ ...expected, id: next.MessageId }, expected]);
+  assert.equal(result.duplicatesSkipped, 2);
+});
+
+test('malformed or foreign events cannot suppress a valid alert or leak a transport ID', () => {
+  const bad = { MessageId: 'private-sqs-id', Body: JSON.stringify({ ...envelope, TopicArn: topic + '-other' }) };
+  const messages = [bad, bad, { Body: JSON.stringify(envelope) }, { Body: 'sensitive' }, {}];
+  const result = inspectInbox(['failures'], fake({ messages }).run, account);
+  assert.ok('sample' in result);
+  const unknown = { kind: 'unrecognised' };
+  assert.deepEqual(result.sample, [unknown, expected, unknown, unknown]);
+  assert.equal(result.duplicatesSkipped, 1);
+  assert.doesNotMatch(JSON.stringify(result), /private|sensitive|example\.invalid|arn:aws/);
 });
 
 test('arbitrary subjects, other topics, malformed messages and unknown alarm names cannot reach the output', () => {
