@@ -9,11 +9,19 @@ export interface OpsEnv {
   COST_BUDGET_USD?: string;
   METRIC_NAMESPACE?: string;
   ALARM_TOPIC_ARN?: string;
+  /** Exact queue subscribed by this stack, if enabled. */
+  ALARM_INBOX_ARN?: string;
   /** "true" when the stage has an alarms e-mail: a run without a confirmed subscription then fails. */
   ALARM_SUBSCRIPTION_EXPECTED?: string;
   [key: string]: string | undefined;
 }
-export interface AlarmSubscriptions { confirmed: number; pending: number }
+export interface AlarmSubscriptions {
+  confirmed: number;
+  pending: number;
+  confirmedEmail: number;
+  pendingEmail: number;
+  inboxConfirmed: boolean;
+}
 export interface OpsClients extends ExpiryDeps, CostDeps {
   publish(subject: string, message: string): Promise<void>;
   /** Counts the alarms topic subscriptions; never returns their endpoints. */
@@ -151,9 +159,10 @@ export async function runDailyChecks(event: unknown, env: OpsEnv, clients: OpsCl
   let alarmSubscriptions: AlarmSubscriptions | undefined;
   try {
     alarmSubscriptions = await clients.alarmSubscriptions();
-    if (env.ALARM_SUBSCRIPTION_EXPECTED === 'true' && alarmSubscriptions.confirmed === 0) {
-      errors.push(`Alarms topic: no confirmed subscription (${alarmSubscriptions.pending} pending confirmation), alarm and expiry e-mails reach nobody`);
+    if (env.ALARM_SUBSCRIPTION_EXPECTED === 'true' && !alarmSubscriptions.confirmedEmail) {
+      errors.push(`Alarms topic: no confirmed email subscription (${alarmSubscriptions.pendingEmail} pending confirmation)`);
     }
+    if (env.ALARM_INBOX_ARN && !alarmSubscriptions.inboxConfirmed) errors.push('Alarms topic: the configured inbox queue has no confirmed subscription');
   } catch (error) {
     errors.push(`Alarms topic: ListSubscriptionsByTopic failed (${describe(error)})`);
   }

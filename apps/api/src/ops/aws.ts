@@ -18,14 +18,14 @@ export interface OpsSdk {
 }
 
 const amount = (value: string | undefined) => { const parsed = Number(value ?? '0'); return Number.isFinite(parsed) ? parsed : 0; };
-/** Paginated reads stop after this many pages: the topic has one subscription and the tag query two keys. */
+/** The topic normally has two subscriptions and the tag query two keys. */
 const MAX_PAGES = 10;
 
 /**
  * The AWS side of the ops run. IAM (infra/src/operations.ts) allows only DescribeCertificate on the checked ARNs, the
  * Cost Explorer reads, Publish and ListSubscriptionsByTopic on the alarms topic.
  */
-export function awsOpsClients(sdk: OpsSdk, env: Pick<OpsEnv, 'ALARM_TOPIC_ARN'>, write: (line: string) => void = line => process.stdout.write(`${line}\n`)): OpsClients {
+export function awsOpsClients(sdk: OpsSdk, env: Pick<OpsEnv, 'ALARM_TOPIC_ARN' | 'ALARM_INBOX_ARN'>, write: (line: string) => void = line => process.stdout.write(`${line}\n`)): OpsClients {
   const topicArn = () => {
     if (!env.ALARM_TOPIC_ARN) throw new OpsConfigError('ALARM_TOPIC_ARN is not set');
     return env.ALARM_TOPIC_ARN;
@@ -64,19 +64,27 @@ export function awsOpsClients(sdk: OpsSdk, env: Pick<OpsEnv, 'ALARM_TOPIC_ARN'>,
       await sdk.sns.send(new PublishCommand({ TopicArn: topicArn(), Subject: subject, Message: message }));
     },
     async alarmSubscriptions() {
-      const counts = { confirmed: 0, pending: 0 };
+      const topic = topicArn();
+      const counts = { confirmed: 0, pending: 0, confirmedEmail: 0, pendingEmail: 0, inboxConfirmed: false };
       let token: string | undefined;
       for (let page = 0; page < MAX_PAGES; page += 1) {
-        const result: ListSubscriptionsByTopicCommandOutput = await sdk.sns.send(new ListSubscriptionsByTopicCommand({ TopicArn: topicArn(), ...(token ? { NextToken: token } : {}) }));
-        // Only the subscription ARN is read: the endpoints (e-mail addresses) never reach the report or the logs.
+        const result: ListSubscriptionsByTopicCommandOutput = await sdk.sns.send(new ListSubscriptionsByTopicCommand({ TopicArn: topic, ...(token ? { NextToken: token } : {}) }));
+        // Compare only the SQS endpoint. No addresses, queue names or subscription ARNs enter the report.
         for (const subscription of result.Subscriptions ?? []) {
-          if (subscription.SubscriptionArn?.startsWith('arn:')) counts.confirmed += 1;
-          else if (subscription.SubscriptionArn === 'PendingConfirmation') counts.pending += 1;
+          if (subscription.TopicArn !== topic) continue;
+          if (subscription.SubscriptionArn?.startsWith(topic + ':')) {
+            counts.confirmed += 1;
+            if (subscription.Protocol === 'email') counts.confirmedEmail += 1;
+            if (subscription.Protocol === 'sqs' && env.ALARM_INBOX_ARN && subscription.Endpoint === env.ALARM_INBOX_ARN) counts.inboxConfirmed = true;
+          } else if (subscription.SubscriptionArn === 'PendingConfirmation') {
+            counts.pending += 1;
+            if (subscription.Protocol === 'email') counts.pendingEmail += 1;
+          }
         }
         token = result.NextToken;
-        if (!token) break;
+        if (!token) return counts;
       }
-      return counts;
+      throw new OpsConfigError('Alarm subscription listing exceeded the page limit');
     },
     emit: write,
   };

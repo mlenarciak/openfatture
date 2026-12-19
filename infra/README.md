@@ -643,19 +643,36 @@ aws s3api get-object-retention --profile dlt --region eu-south-1 --bucket <Fisca
 
 ## Alarms and expiry monitor
 
-All OpenFatture alarms of a stage notify one SNS topic with a fixed name, `openfatture-<stage>-alarms` (output `AlarmTopicArn`). Its e-mail subscription comes from `OPENFATTURE_ALARM_EMAIL`, which `npm run deploy:prod` requires, so a production deploy can never drop it; the address is never committed and saved diffs show `<OPENFATTURE_ALARM_EMAIL>`. A dev or self-hosted synthesis without `-c alarmEmail=…` creates the topic without a subscription and prints an info that alarms reach nobody.
+All OpenFatture alarms in a stage publish to `openfatture-<stage>-alarms` (output `AlarmTopicArn`). Production has an SQS inbox and a separate email subscription. The production plan requires `OPENFATTURE_ALARM_EMAIL` and redacts its value. A saved subscription in CloudFormation can outlive an expired confirmation. Check the actual subscriptions after every release.
 
-**Confirm the subscription with authentication, after the first deploy and after changing the address.** Do **not** click **Confirm subscription** in the e-mail from AWS Notifications: a subscription confirmed by the link can be removed by anyone who clicks the unsubscribe link in any later alarm e-mail (a forwarded e-mail, or a mail gateway that follows links), with no sign-in. Copy the link instead, take its `Token` parameter and confirm with credentials, so that only an authenticated SNS call can unsubscribe:
+**Read the production inbox** from the repository root with the approved AWS profile.
 
 ```sh
-aws sns confirm-subscription --profile dlt --region eu-south-1 --topic-arn <AlarmTopicArn> \
-  --token <Token from the confirmation link> --authenticate-on-unsubscribe true
-aws sns list-subscriptions-by-topic --profile dlt --region eu-south-1 --topic-arn <AlarmTopicArn>   # an ARN, not PendingConfirmation
-aws sns get-subscription-attributes --profile dlt --region eu-south-1 --subscription-arn <SubscriptionArn> \
-  --query Attributes.ConfirmationWasAuthenticated   # "true"
+export AWS_PROFILE=dlt
+node --import tsx scripts/alarm-inbox.ts status
+node --import tsx scripts/alarm-inbox.ts peek
+node --import tsx scripts/alarm-inbox.ts failures
 ```
 
-Until it is confirmed nothing is delivered. The token expires after three days; a later deploy that changes the address sends a new one. If the link was clicked by mistake (`ConfirmationWasAuthenticated` is `false`), unsubscribe that subscription and redeploy, or change the address, to get a new token. The daily ops run checks the topic too: while the stage has an address and no subscription is confirmed (pending, unsubscribed or deleted), the run fails and `OpsErrors` turns to ALARM, visible in the CloudWatch console even when no e-mail can arrive. Repeat the `list-subscriptions-by-topic` check after every deploy.
+- `status` shows approximate visible, in-flight and delayed counts, the SQS subscription configuration and separate email counts. `ready` checks the queue subscription, original SNS envelope, absence of filters and correct delivery failure destination. Only a separate email confirmation enables email delivery. A ready subscription still needs an end-to-end delivery check.
+- `peek` samples up to ten notifications from `AlarmInboxQueueUrl`. `failures` samples `AlarmDeliveryFailuresQueueUrl`. The commands set visibility to zero. SQS counts each receive and can return a notification more than once. Sampling never acknowledges, deletes, purges or republishes a message. Use the SNS message ID to recognise duplicates.
+- The summary contains the source time, message ID, recognised CloudWatch alarm logical ID and state, or an expiry or unknown category. Raw bodies, free text, receipt handles and unsubscribe links stay private. Inspect the named alarm in CloudWatch. For an expiry notice, run the dry check below. Use authorised access to the queue for a full investigation.
+- The operator needs stack and resource descriptions, `sqs:GetQueueAttributes` on the two queues, and for status, `sns:ListSubscriptionsByTopic` and `sns:GetSubscriptionAttributes`. Sampling also needs `sqs:ReceiveMessage`. No application role gets access to the inbox.
+
+Both queues retain messages for 14 days with SQS-managed encryption and require TLS. The named topic in the deployment account is the only allowed message source. SNS preserves the notification envelope and routes failed deliveries to the second queue. An item there triggers `AlarmDeliveryFailed`. If SNS itself is disrupted, check both queues and CloudWatch directly. Inspect queue policies and the subscription before taking recovery action. Republishing to the topic would send another copy to every subscriber.
+
+To check end-to-end delivery, inspect the live subscriber list first. With permission to notify every recipient, publish one non-sensitive test with a unique ID to the alarms topic. Match the SNS publish result's `MessageId` in `peek` and check the failure queue. Do not send a test invoice or publish directly to the queue. An operator can acknowledge a specific test message after verifying its ID and content in the SQS console.
+
+**Confirm email delivery** after initial setup, an address change or an expired subscription. The SQS subscription is independent. A confirmation through the email link permits unauthenticated unsubscribe. For protected confirmation, keep the link private. On a trusted host prepare an owner-only file outside the repository containing the JSON fields `TopicArn`, `Token` and `AuthenticateOnUnsubscribe` (the string `"true"`). Check the topic and use the token from the AWS email. Use the signed command below and remove the private file after use.
+
+```sh
+aws sns confirm-subscription --profile dlt --region eu-south-1 \
+  --cli-input-json file:///secure/alarm-confirmation.json
+aws sns get-subscription-attributes --profile dlt --region eu-south-1 \
+  --subscription-arn "$EMAIL_SUBSCRIPTION_ARN" --query Attributes.ConfirmationWasAuthenticated
+```
+
+Use the email subscription ARN returned by the first command. Check for `"true"`. If the subscription has expired or disappeared, an unchanged deploy does not send a fresh confirmation. Reconcile the missing subscription with the operator and use only the approved mailbox. The daily monitor checks for a confirmed email and the exact inbox independently. A different SQS queue cannot hide a missing inbox. Failure raises `OpsErrors` even if the other destination is healthy.
 
 | Alarm | Fires when | First action |
 | --- | --- | --- |
@@ -663,6 +680,7 @@ Until it is confirmed nothing is delivered. The token expires after three days; 
 | `HttpServerErrors` | ≥ 5 HTTP API 5xx in 5 minutes | Read `AccessLogs`, then `ApiLogs` |
 | `ApiThrottles` (`openfatture-<stage>-api-throttles`) | the API reached its reserved concurrency (60) | Read `AccessLogs` for a request flood; raise the reservation only with the Σ ≤ 150 rule below |
 | `OutboxDeadLetters` | a message is in the outbox dead-letter queue | The provider worker failed that job 5 times (a bug): read `worker.run_failed` in `ProviderWorkerLogs`, fix it, then redrive the message (its body is the job's key only) |
+| `AlarmDeliveryFailed` | SNS could not deliver a production notification | Inspect `AlarmDeliveryFailures` and check the inbox policy |
 | `OpsErrors` (`openfatture-<stage>-ops-errors`) | a daily ops run failed: a certificate, Cost Explorer or the topic subscriptions could not be read or are wrong | Read the `OpsLogs` log group: the report lists every failed check |
 | `OpsMissedRun` (`openfatture-<stage>-ops-missed-run`) | the ops Lambda has not run for 25 hours, so expiry notices and the budget are stalled | Check that the `OpsDaily` EventBridge rule is enabled and that the function still has its reserved concurrency |
 | `CostMonthToDate` (`openfatture-<stage>-cost-month-to-date`) | month-to-date cost reached 80% of the monthly budget (100 USD) | Open Cost Explorer filtered on `Application=openfatture` and `Environment=<stage>` |
@@ -713,9 +731,13 @@ curl -sI "https://openfatture.com$ASSET" | grep -iE 'x-cache|cache-control'   # 
 curl -sI https://openfatture.com/assets/missing.js | grep -iE 'HTTP/|cache-control'   # an error: never immutable
 ```
 
-**Riepilogo in italiano.** Tutti gli allarmi di uno stage notificano un solo topic SNS dal nome fisso `openfatture-<stage>-alarms` (output `AlarmTopicArn`). L'indirizzo e-mail arriva da `OPENFATTURE_ALARM_EMAIL`, obbligatoria per `npm run deploy:prod` e mai salvata nel repository; per uno stage dev o self-hosted passa `-c alarmEmail=…` con lo stesso valore a synth, diff e deploy, altrimenti il topic non ha destinatari (la sintesi lo segnala con un messaggio info).
+**Riepilogo in italiano.** Gli allarmi di ogni ambiente arrivano al topic SNS `openfatture-<stage>-alarms` (output `AlarmTopicArn`). In produzione la coda SQS e la sottoscrizione e-mail sono indipendenti. L’indirizzo proviene da `OPENFATTURE_ALARM_EMAIL` e resta fuori dal repository. Verifica le sottoscrizioni attive dopo ogni rilascio, anche se la configurazione CloudFormation è invariata.
 
-*Conferma della sottoscrizione.* Dopo il primo deploy, e dopo ogni cambio di indirizzo, **non** cliccare **Confirm subscription** nell'e-mail di AWS: una sottoscrizione confermata dal link può essere cancellata da chiunque clicchi il link di disiscrizione in un qualsiasi allarme successivo (un inoltro, o un filtro antispam che segue i link), senza autenticazione. Copia il link, prendi il parametro `Token` e conferma con le credenziali, così solo una chiamata SNS autenticata può disiscrivere: `aws sns confirm-subscription --topic-arn <AlarmTopicArn> --token <Token> --authenticate-on-unsubscribe true`. Verifica con `aws sns list-subscriptions-by-topic --topic-arn <AlarmTopicArn>` (deve comparire un ARN, non `PendingConfirmation`) e con `aws sns get-subscription-attributes --subscription-arn <SubscriptionArn>` (`ConfirmationWasAuthenticated` deve essere `true`). Fino alla conferma non arriva nulla; il token scade dopo tre giorni. Ripeti il controllo dopo ogni deploy. Anche la Lambda ops lo controlla ogni giorno: se lo stage ha un indirizzo ma nessuna sottoscrizione confermata, il controllo fallisce e `OpsErrors` passa in ALARM, visibile nella console CloudWatch anche quando nessuna e-mail può arrivare.
+**Lettura degli avvisi.** Dalla radice del repository imposta `AWS_PROFILE=dlt` e usa `node --import tsx scripts/alarm-inbox.ts status`. Il campo `ready` riguarda la configurazione della coda. Verifica separatamente le conferme e-mail. Con `peek` leggi un campione di massimo dieci avvisi da `AlarmInboxQueueUrl`. Con `failures` controlli `AlarmDeliveryFailuresQueueUrl`, che raccoglie i tentativi di consegna falliti da SNS. I messaggi restano visibili e possono comparire più volte. Identifica i duplicati con l’ID SNS. Il comando mostra solo metadati e non cancella o ripubblica nulla.
+
+Le due code conservano gli avvisi per 14 giorni, con cifratura gestita da SQS e trasporto TLS. Accettano messaggi soltanto dal topic previsto nello stesso account. In caso di errore controlla anche CloudWatch, la sottoscrizione e le policy delle code. Un avviso di scadenza richiede il controllo in modalità `dryRun`. Per una verifica completa, autorizza prima la consegna a tutti i destinatari, pubblica un solo avviso di prova senza dati sensibili e confronta il `MessageId` con quello letto in coda.
+
+**Conferma e-mail.** Per impedire la disiscrizione senza autenticazione, usa il comando firmato riportato sopra con `AuthenticateOnUnsubscribe` impostato a `"true"`. Conserva il token in un file privato fuori dal repository. Verifica che `ConfirmationWasAuthenticated` valga `"true"` per la sottoscrizione e-mail. Se la conferma è scaduta, concorda un nuovo invio all’indirizzo autorizzato. Il controllo giornaliero segnala separatamente con `OpsErrors` l’assenza della coda prevista o di un indirizzo e-mail confermato.
 
 | Allarme | Quando scatta | Prima azione |
 | --- | --- | --- |
@@ -725,6 +747,7 @@ curl -sI https://openfatture.com/assets/missing.js | grep -iE 'HTTP/|cache-contr
 | `OutboxDeadLetters` | c'è un messaggio nella dead-letter queue dell'outbox | Il provider worker ha fallito quel job 5 volte (un bug): leggi `worker.run_failed` in `ProviderWorkerLogs`, correggi e poi rimetti in coda il messaggio (contiene solo la chiave del job) |
 | `ProviderWorkerErrors` | un'esecuzione del provider worker è fallita (errore della Lambda o fallimento nel batch); il messaggio torna nella Outbox, dopo 5 ricezioni va in `OutboxDeadLetters` | Leggi `worker.run_failed` in `ProviderWorkerLogs` (chiave del job e tipo di errore) |
 | `ProviderWorkerLastLine` | l'invariante dell'ultima riga (SEC-03) ha fermato un invio | Leggi `worker.last_line_invariant` in `ProviderWorkerLogs` (job e controlli falliti); la fattura attende un operatore (`operator_alarm`) |
+| `AlarmDeliveryFailed` | SNS non ha consegnato un avviso in produzione | Controlla `AlarmDeliveryFailures` e la policy della coda principale |
 | `OpsErrors` | un controllo ops giornaliero è fallito: certificato, Cost Explorer o sottoscrizioni del topic illeggibili o non validi | Leggi il log group `OpsLogs`: il rapporto elenca ogni controllo fallito |
 | `OpsMissedRun` | la Lambda ops non gira da 25 ore: avvisi di scadenza e budget sono fermi | Controlla che la regola EventBridge `OpsDaily` sia abilitata e che la funzione abbia la sua concorrenza riservata |
 | `CostMonthToDate` | il costo del mese ha raggiunto l'80% del budget mensile di 100 USD | Apri Cost Explorer filtrato su `Application=openfatture` e `Environment=<stage>` |

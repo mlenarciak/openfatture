@@ -62,7 +62,7 @@ describe('ops Lambda AWS adapter', () => {
     expect(input('ListCostAllocationTagsCommand')).toEqual({ TagKeys: ['Application', 'Environment'], Type: 'UserDefined' });
     expect(input('ListSubscriptionsByTopicCommand')).toEqual({ TopicArn: TOPIC });
     expect(input('PublishCommand')).toMatchObject({ TopicArn: TOPIC, Subject: '[OpenFatture prod] Scadenza/Expiry: 1 elemento/item, 5 giorni/days' });
-    expect(report.alarmSubscriptions).toEqual({ confirmed: 1, pending: 0 });
+    expect(report.alarmSubscriptions).toEqual({ confirmed: 1, pending: 0, confirmedEmail: 1, pendingEmail: 0, inboxConfirmed: false });
     expect(JSON.stringify(report)).not.toContain('example.invalid');
     expect(JSON.parse(emitted[0])).toMatchObject({ Stage: 'prod', CostMonthToDateUsd: 12.35, CostForecastUsd: 42.35 });
   });
@@ -86,13 +86,52 @@ describe('ops Lambda AWS adapter', () => {
     const { sdk } = fakeSdk({
       tags: token => (token ? { CostAllocationTags: [{ TagKey: 'Environment', Status: 'Inactive' }] } : { CostAllocationTags: [{ TagKey: 'Application', Status: 'Active' }], NextToken: 'p2' }),
       subscriptions: token => (token
-        ? { Subscriptions: [{ SubscriptionArn: 'PendingConfirmation', Endpoint: 'b@example.invalid' }] }
-        : { Subscriptions: [{ SubscriptionArn: 'Deleted', Endpoint: 'a@example.invalid' }], NextToken: 'p2' }),
+        ? { Subscriptions: [{ SubscriptionArn: 'PendingConfirmation', TopicArn: TOPIC, Protocol: 'email', Endpoint: 'b@example.invalid' }] }
+        : { Subscriptions: [{ SubscriptionArn: 'Deleted', TopicArn: TOPIC, Protocol: 'email', Endpoint: 'a@example.invalid' }], NextToken: 'p2' }),
     });
     const clients = awsOpsClients(sdk, env, () => {});
     expect(await clients.inactiveCostTags(['Application', 'Environment'])).toEqual(['Environment']);
-    expect(await clients.alarmSubscriptions()).toEqual({ confirmed: 0, pending: 1 });
+    expect(await clients.alarmSubscriptions()).toEqual({ confirmed: 0, pending: 1, confirmedEmail: 0, pendingEmail: 1, inboxConfirmed: false });
     await expect(awsOpsClients(sdk, {}, () => {}).publish('s', 'm')).rejects.toThrow(/ALARM_TOPIC_ARN/);
+  });
+
+  it('checks the exact queue independently of email and suppresses endpoint details across pages', async () => {
+    const inbox = 'arn:aws:sqs:eu-south-1:111111111111:ops-inbox';
+    const configured = { ...env, ALARM_INBOX_ARN: inbox };
+    const check = async (target: string, addressConfirmed: boolean) => {
+      const { sdk } = fakeSdk({ subscriptions: token => token ? {
+        Subscriptions: [
+          { TopicArn: TOPIC, Protocol: 'sqs', Endpoint: target, SubscriptionArn: TOPIC + ':queue' },
+          { TopicArn: TOPIC, Protocol: 'sqs', Endpoint: inbox, SubscriptionArn: 'Deleted' },
+          { TopicArn: TOPIC, Protocol: 'lambda', Endpoint: inbox, SubscriptionArn: TOPIC + ':function' },
+          { TopicArn: TOPIC + '-other', Protocol: 'sqs', Endpoint: inbox, SubscriptionArn: TOPIC + '-other:queue' },
+        ],
+      } : {
+        Subscriptions: [{ TopicArn: TOPIC, Protocol: 'email', Endpoint: 'private@example.invalid',
+          SubscriptionArn: addressConfirmed ? TOPIC + ':email' : 'PendingConfirmation' }], NextToken: 'next',
+      } });
+      const logged: string[] = [];
+      const report = await opsHandler(awsOpsClients(sdk, configured, () => {}), configured, {
+        log: line => logged.push(line), error: line => logged.push(line),
+      })({ dryRun: true, now: '2026-11-30T06:00:00Z' });
+      expect(logged.join('')).not.toMatch(/ops-inbox|example\.invalid|:queue|:email/);
+      return report;
+    };
+    const healthy = await check(inbox, true);
+    expect(healthy.errors).toEqual([]);
+    expect(healthy.alarmSubscriptions).toEqual({ confirmed: 3, pending: 0, confirmedEmail: 1, pendingEmail: 0, inboxConfirmed: true });
+    const pending = await check(inbox, false);
+    expect(pending.alarmSubscriptions).toEqual({ confirmed: 2, pending: 1, confirmedEmail: 0, pendingEmail: 1, inboxConfirmed: true });
+    expect(pending.errors).toEqual(['Alarms topic: no confirmed email subscription (1 pending confirmation)']);
+    const missing = await check(inbox + '-other', true);
+    expect(missing.errors).toEqual(['Alarms topic: the configured inbox queue has no confirmed subscription']);
+    expect((await check(inbox + '-other', false)).errors).toEqual([...pending.errors, ...missing.errors]);
+  });
+
+  it('rejects an incomplete subscription listing instead of reporting partial results', async () => {
+    const { sdk, sent } = fakeSdk({ subscriptions: () => ({ NextToken: 'again' }) });
+    await expect(awsOpsClients(sdk, env).alarmSubscriptions()).rejects.toThrow(/page limit/);
+    expect(sent).toHaveLength(10);
   });
 
   it('rejects an unrecognised payload before any AWS request', async () => {

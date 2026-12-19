@@ -14,7 +14,7 @@ import { reservedConcurrency, reservedConcurrencyViolations } from './support/re
 import { inlineCode, synthProfile } from './support/synth-profile.js';
 import { siteFixture } from './support/site.js';
 
-type Resources = Record<string, { Type: string; Properties?: any; Metadata?: Record<string, unknown> }>;
+type Resources = Record<string, { Type: string; Properties?: any; Metadata?: Record<string, unknown>; DependsOn?: string[]; DeletionPolicy?: string; UpdateReplacePolicy?: string }>;
 const APP = 'Openfatture-prod-App';
 const { assembly, templates, profile } = synthProfile();
 const app = (templates[APP] as { Resources: Resources }).Resources;
@@ -26,11 +26,11 @@ test('the production App stack has termination protection and every alarm notifi
   assert.equal(assembly.getStackByName(APP).terminationProtection, true);
   const [[topicId, topic]] = ofType(app, 'AWS::SNS::Topic');
   assert.equal(topic.Properties.TopicName, 'openfatture-prod-alarms');
-  const [[subscriptionId, subscription]] = ofType(app, 'AWS::SNS::Subscription');
+  const [[subscriptionId, subscription]] = ofType(app, 'AWS::SNS::Subscription').filter(([, item]) => item.Properties.Protocol === 'email');
   assert.deepEqual(subscription.Properties, { Endpoint: 'alarms@example.invalid', Protocol: 'email', TopicArn: { Ref: topicId } });
   assert.doesNotMatch(subscriptionId, /example|invalid/i, 'the address never reaches a logical ID, which saved diffs do not redact');
   const alarms = Object.entries(templates).flatMap(([stack, template]) => ofType((template as { Resources: Resources }).Resources, 'AWS::CloudWatch::Alarm').map(([id, alarm]) => [id, alarm, stack] as const));
-  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['ApiErrors', 'ApiThrottles', 'ApiV1ServerErrors', 'CostForecast', 'CostMonthToDate', 'FatturapaWorkerErrors', 'FatturapaWorkerThrottles', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters',
+  assert.deepEqual(alarms.map(([id]) => id.replace(/[0-9A-F]{8}$/, '')).sort(), ['AlarmDeliveryFailed', 'ApiErrors', 'ApiThrottles', 'ApiV1ServerErrors', 'CostForecast', 'CostMonthToDate', 'FatturapaWorkerErrors', 'FatturapaWorkerThrottles', 'HttpServerErrors', 'MailBounceRate', 'MailComplaintRate', 'OpsErrors', 'OpsMissedRun', 'OutboxDeadLetters',
     'ProviderWorkerErrors', 'ProviderWorkerLastLine', 'SchedulerErrors', 'SchedulerMissedRun', 'SdiHeld', 'SdiIngressFault', 'SdiIngressHealth', 'SdiQuarantine', 'SdiQueueAge', 'SdiReceiptDeadLetters', 'SdiReceiptErrors', 'SdiSenderErrors', 'SdiVerifierErrors', 'StreamFailuresDepth', 'StreamRouterIteratorAge', 'SweepDispatched', 'WebhookDeliveriesDeadLettersDepth']);
   // The App alarms reference the topic; the Identity alarms (PR-07) reach it by its fixed name, never by a cross-stack reference.
   const target = (stack: string) => (stack === APP ? { Ref: topicId } : { 'Fn::Join': ['', ['arn:', { Ref: 'AWS::Partition' }, `:sns:${profile.region}:${profile.account}:openfatture-prod-alarms`]] });
@@ -48,6 +48,53 @@ test('the production App stack has termination protection and every alarm notifi
     ['openfatture-prod-api-throttles', 'openfatture-prod-ops-errors', 'openfatture-prod-ops-missed-run', 'openfatture-prod-cost-month-to-date', 'openfatture-prod-cost-forecast', 'openfatture-prod-api-v1-server-errors', 'openfatture-prod-fatturapa-worker-errors', 'openfatture-prod-fatturapa-worker-throttles']);
   for (const id of ['ApiErrors', 'HttpServerErrors', 'OutboxDeadLetters']) assert.equal(byId[id].AlarmName, undefined, id);
   assert.match(byId.ApiThrottles.AlarmDescription, new RegExp(`\\(${RESERVED_CONCURRENCY.api}\\)`));
+});
+
+test('the production inbox and its delivery DLQ receive only TLS messages from the alarms topic', () => {
+  const [[topic]] = ofType(app, 'AWS::SNS::Topic');
+  const ref = (id: string) => ({ Ref: id });
+  const attr = (id: string, field = 'Arn') => ({ 'Fn::GetAtt': [id, field] });
+  const queues = ofType(app, 'AWS::SQS::Queue').filter(([id]) => id.startsWith('Alarm'));
+  assert.equal(queues.length, 2);
+  const outputs = (templates[APP] as { Outputs: Record<string, { Value: unknown }> }).Outputs;
+  const policies: string[] = [];
+  for (const [id, resource] of queues) {
+    assert.deepEqual([resource.DeletionPolicy, resource.UpdateReplacePolicy], ['Retain', 'Retain']);
+    const props = resource.Properties;
+    assert.deepEqual([props.SqsManagedSseEnabled, props.MessageRetentionPeriod, props.ReceiveMessageWaitTimeSeconds], [true, 14 * 86400, 20]);
+    assert.equal(props.RedrivePolicy, undefined, 'only a failed SNS delivery sends an item to the DLQ');
+    const [policyId, policy] = ofType(app, 'AWS::SQS::QueuePolicy').find(([, candidate]) => candidate.Properties.Queues.some((item: any) => item.Ref === id))!;
+    policies.push(policyId);
+    assert.deepEqual(policy.Properties.Queues, [ref(id)]);
+    const statements = policy.Properties.PolicyDocument.Statement;
+    assert.equal(statements.length, 3);
+    assert.deepEqual(statements.find((s: any) => s.Effect === 'Allow'), {
+      Action: 'sqs:SendMessage', Effect: 'Allow', Principal: { Service: 'sns.amazonaws.com' }, Resource: attr(id),
+      Condition: { ArnEquals: { 'aws:SourceArn': ref(topic) }, StringEquals: { 'aws:SourceAccount': ref('AWS::AccountId') } },
+    });
+    for (const [action, condition] of [
+      ['sqs:*', { Bool: { 'aws:SecureTransport': 'false' } }],
+      ['sqs:SendMessage', { ArnNotEquals: { 'aws:SourceArn': ref(topic) } }],
+    ] as const) {
+      assert.deepEqual(statements.find((s: any) => s.Effect === 'Deny' && s.Action === action),
+        { Action: action, Condition: condition, Effect: 'Deny', Principal: { AWS: '*' }, Resource: attr(id) });
+    }
+    assert.deepEqual(outputs[id.slice(0, -8) + 'QueueUrl'].Value, ref(id));
+  }
+  const [inbox] = queues.find(([id]) => id.startsWith('AlarmInbox'))!;
+  const [failures] = queues.find(([id]) => id.startsWith('AlarmDeliveryFailures'))!;
+  const subscriptions = ofType(app, 'AWS::SNS::Subscription');
+  assert.equal(subscriptions.length, 2);
+  const [, sub] = subscriptions.find(([, s]) => s.Properties.Protocol === 'sqs')!;
+  assert.deepEqual(sub.Properties, { TopicArn: ref(topic), Protocol: 'sqs', Endpoint: attr(inbox), RawMessageDelivery: false,
+    RedrivePolicy: { deadLetterTargetArn: attr(failures) } });
+  assert.deepEqual([...(sub.DependsOn ?? [])].sort(), policies.sort());
+  const [, monitor] = ofType(app, 'AWS::Lambda::Function').find(([id]) => id.startsWith('Ops'))!;
+  assert.deepEqual(monitor.Properties.Environment.Variables.ALARM_INBOX_ARN, attr(inbox));
+  const [, alarm] = ofType(app, 'AWS::CloudWatch::Alarm').find(([id]) => id.startsWith('AlarmDeliveryFailed'))!;
+  assert.deepEqual(alarm.Properties.Dimensions, [{ Name: 'QueueName', Value: attr(failures, 'QueueName') }]);
+  assert.deepEqual([alarm.Properties.MetricName, alarm.Properties.Statistic, alarm.Properties.Threshold, alarm.Properties.EvaluationPeriods],
+    ['ApproximateNumberOfMessagesVisible', 'Maximum', 1, 1]);
 });
 
 test('the cost alarms watch exactly the metrics the ops Lambda emits, at 80% and 100% of the budget', () => {
@@ -176,7 +223,7 @@ test('the ops Lambda runs daily with a read-only role and reports the SdI TEST p
   const report = await runDailyChecks({ dryRun: true, now: '2026-11-30T06:00:00Z' }, { ...env, ALARM_TOPIC_ARN: 'arn:aws:sns:eu-south-1:111111111111:x' }, {
     describeCertificate: async () => ({ notAfter: new Date('2027-05-29T23:59:59Z'), status: 'ISSUED' }),
     costBetween: async (_start, _end, filter) => { filters.push(filter); return 0; }, forecastBetween: async () => undefined, inactiveCostTags: async () => [],
-    alarmSubscriptions: async () => ({ confirmed: 1, pending: 0 }),
+    alarmSubscriptions: async () => ({ confirmed: 2, pending: 0, confirmedEmail: 1, pendingEmail: 0, inboxConfirmed: true }),
     publish: async () => { throw new Error('a dry run never publishes'); }, emit: () => { throw new Error('a dry run never emits'); },
   });
   assert.deepEqual(report.errors, []);
@@ -233,6 +280,7 @@ test('the alarms address is a single e-mail; dev synthesis needs none and keeps 
   const dev = Template.fromStack(application);
   dev.hasResourceProperties('AWS::SNS::Topic', { TopicName: 'openfatture-dev-alarms' });
   dev.resourceCountIs('AWS::SNS::Subscription', 0);
+  assert.ok(!Object.keys(dev.toJSON().Resources).some(id => /^Alarm(Inbox|Delivery)/.test(id)));
   dev.resourceCountIs('AWS::Events::Rule', 1);
   // Not silent: synthesis prints that alarms reach nobody (an info, so `cdk synth --strict` still passes in CI).
   const messages = devApp.synth().getStackArtifact(application.artifactId).messages;
