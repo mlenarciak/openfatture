@@ -97,9 +97,20 @@ export function inspectInbox(args: string[], run: CliRunner, account: string) {
       }
     }
   }
-  const sample: { Body?: string }[] = read('sqs', 'receive-message', '--queue-url', source.url,
+  const messages: { Body?: string; MessageId?: string }[] = read('sqs', 'receive-message', '--queue-url', source.url,
     '--visibility-timeout', '0', '--wait-time-seconds', '2', '--max-number-of-messages', '10').Messages ?? [];
-  return { queue: command === 'peek' ? 'inbox' : 'failures', ...source.counts, sample: sample.map(item => summarize(item.Body, topic, known)) };
+  // Zero visibility can return the same notification several times in one response.
+  // Only trust an SNS ID from the expected topic. Keep transport IDs private.
+  const seen = new Set<string>();
+  const sample: ReturnType<typeof summarize>[] = [];
+  for (const item of messages) {
+    const summary = summarize(item.Body, topic, known);
+    const key = 'id' in summary ? 'sns:' + summary.id : item.MessageId && 'sqs:' + item.MessageId;
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    sample.push(summary);
+  }
+  return { queue: command === 'peek' ? 'inbox' : 'failures', ...source.counts, sample, duplicatesSkipped: messages.length - sample.length };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
