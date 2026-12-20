@@ -127,6 +127,30 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
     expect(await t.get()).toMatchObject({ status: 'delivered', fiscal_issuance: 'issued' });
   });
 
+  it('submits a correction with the original number, date and activity in a distinct prepared file', async () => {
+    const t = await setup(true, undefined, margin);
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    expect(await t.consume(receipt('RC', t.files[0]!))).toBe('applied');
+    const original = await t.get();
+    const response = await t.call({ method: 'POST', url: '/v1/invoices/' + t.id + '/credit_note', headers: t.headers, payload: { client_reference_id: 'adj-1' } });
+    expect(response.statusCode, response.body).toBe(201);
+    expect(response.json()).toMatchObject({ origin_invoice: t.id, related_document: { sdi_id: accepted.identificativoSdI } });
+    const newId = '432123456788';
+    t.submit.mockResolvedValueOnce({ ...accepted, identificativoSdI: newId });
+    const job = await t.queue(response.json().id);
+    await Promise.all([dispatch(t.ledger, job, t.ports), dispatch(t.ledger, job, t.ports)]);
+    expect(t.submit).toHaveBeenCalledTimes(2);
+    const file = t.files[1]!;
+    expect(file.name).not.toBe(t.files[0]!.name);
+    const xml = file.data.toString();
+    expect(xml).toContain('<TipoDocumento>TD04</TipoDocumento>');
+    expect(xml).toContain('<RegimeFiscale>RF11</RegimeFiscale>');
+    expect(xml).toContain('<IdDocumento>' + original.number + '</IdDocumento>');
+    expect(await t.consume(receipt('MC', file, hash(file.data), newId))).toBe('applied');
+    expect((await t.call({ url: '/v1/invoices/' + response.json().id, headers: t.headers })).json()).toMatchObject({ status: 'not_delivered', fiscal_issuance: 'issued' });
+    expect((await t.get()).version).toBe(original.version);
+  });
+
   it('stops at the direct sender when a queued activity was revoked after finalization', async () => {
     const t = await setup(true, undefined, margin);
     const job = await t.queue();

@@ -82,6 +82,28 @@ Leggi [GET /v1/invoices/{id}/transmissions](/docs/it/api/operations/list-invoice
 
 Consulta le [prove con il simulatore](/docs/it/api/sandbox/) e la [guida agli scarti SdI](/docs/it/reference/scarti/) per riprodurre lo stesso codice.
 
+## Rettifica una fattura emessa
+
+Leggi l’originale e conserva il suo `ETag`. Scegli [credit_note](/docs/it/api/operations/create-credit-note/) per ridurre l’importo o [debit_note](/docs/it/api/operations/create-debit-note/) per aumentarlo. Per entrambe le operazioni una chiave aziendale deve avere `invoices:write` e `invoices:send`. Per finalizzare occorre il permesso di emissione. Correggi uno scarto (NS) sulla stessa fattura.
+
+Per stornare parzialmente una vendita con almeno 25,00 € residui al 22%, invia questo corpo a `POST /v1/invoices/{id}/credit_note` indicando la versione originale in `If-Match`. Usa un riferimento esterno nuovo per ciascuna rettifica.
+
+```json
+{
+  "client_reference_id": "adjustment-21",
+  "lines": [
+    {"description":"Rettifica concordata","unit_price":"25.00","vat":{"rate":"22.00"}}
+  ],
+  "expected_total": "30.50"
+}
+```
+
+La risposta `201` è una nuova bozza. `origin_invoice` identifica la fattura originale. I dati del cliente sono quelli al momento dell’emissione. `related_document` contiene il numero e la data di origine. Verifica data, trattamento fiscale, bollo, righe e sezionale. Ometti `lines` per ricopiare le righe originali. Per cambiare sezionale imposta `series`. Condizioni di pagamento, metadati e riferimento esterno restano esclusi. La nota riceve un nuovo numero alla finalizzazione e segue la procedura di invio abituale.
+
+Indica importi positivi. La nota di credito riduce `revenue_effect` del totale lordo. Alla finalizzazione il controllo considera il lordo residuo e l’imponibile e l’IVA per ciascuna aliquota o natura su tutti i sezionali. Lo storno numerato impegna il residuo finché la nota viene riaperta o annullata validamente. Se cambia la categoria IVA o un arrotondamento supera il residuo, la risposta `422` segnala `adjustment.credit_limit`. Le note di debito non aumentano il limite.
+
+L’originale deve avere esito RC o MC confermato, lo stesso emittente registrato alla finalizzazione e nessun invio da chiarire. Una bozza, il solo file esportato o una fattura del gestore precedente non bastano per questa azione. Con `409 invoice_not_adjustable` riconcilia la documentazione. Non riemettere una vendita storica per ottenere un ID.
+
 ## Scarica il documento
 
 Richiedi [GET /v1/invoices/{id}/xml?redirect=false](/docs/it/api/operations/retrieve-invoice-xml/) con le normali intestazioni dell’API. `OpenFatture-Artifact: canonical` indica il file generato alla finalizzazione. Leggi il tipo di contenuto prima di scegliere come trattarlo.

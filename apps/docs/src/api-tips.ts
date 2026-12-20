@@ -194,6 +194,14 @@ const notes: Record<string, [string, string]> = {
     'Verifica il prossimo progressivo e la data di passaggio prima di aprire il sezionale. Mantieni gli zeri iniziali nel codice.',
     'Reconcile the next sequence and handover date before opening a register. Keep leading zeros in the code.',
   ],
+  createCreditNote: [
+    'Usa l’ID della fattura emessa e un riferimento nuovo. Per uno storno parziale indica righe di importo positivo.',
+    'Use the issued invoice ID and a new external reference. For a partial refund provide positive replacement lines.',
+  ],
+  createDebitNote: [
+    'Indica la maggiorazione con le sue righe. Verifica la nuova bozza prima di numerarla.',
+    'Supply lines for the extra amount. Review the new draft before assigning its own number.',
+  ],
   createInvoice: [
     'Salva una bozza senza numero. Assegna un client_reference_id stabile per ritrovarla se perdi la risposta.',
     'Saves an unnumbered draft. Assign a stable client_reference_id to find it again after a lost response.',

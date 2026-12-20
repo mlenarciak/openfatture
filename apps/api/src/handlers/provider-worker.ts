@@ -87,7 +87,7 @@ const HELPER_HINT = { it: 'Esito simulato dalla sandbox con un test helper: il f
  */
 export async function lastLineFailures(bytes: Uint8Array, expected: {
   sha256: string; profile: CompanyFiscalProfile; number: string; date: string; mode: 'test' | 'live';
-  invoice: Pick<Invoice, 'operation_regime' | 'tax_regime' | 'document_type' | 'related_document'>;
+  invoice: Pick<Invoice, 'operation_regime' | 'tax_regime' | 'document_type' | 'related_document' | 'customer_tax_ids'>;
 }): Promise<string[]> {
   try {
     const digest = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
@@ -114,6 +114,11 @@ export async function lastLineFailures(bytes: Uint8Array, expected: {
     if (textAt(issuer, 'CodiceFiscale') !== identity.tax_code) failed.push('issuer_tax_code');
     // A profile with multiple activities still authorizes only the regime chosen on this invoice.
     if (!isInvoiceRegimeAllowed(expected.profile, invoice) || textAt(issuer, 'RegimeFiscale') !== invoice.tax_regime) failed.push('regime');
+    const buyers = childrenOf(headers[0], 'CessionarioCommittente');
+    const buyer = childAt(buyers[0], 'DatiAnagrafici');
+    const ids = invoice.customer_tax_ids;
+    if (buyers.length !== 1 || textAt(buyer, 'IdFiscaleIVA', 'IdPaese') !== ids.vat?.country ||
+        textAt(buyer, 'IdFiscaleIVA', 'IdCodice') !== ids.vat?.id || textAt(buyer, 'CodiceFiscale') !== ids.tax_code) failed.push('buyer');
     if (textAt(general, 'TipoDocumento') !== invoice.document_type) failed.push('document_type');
     const links = childrenOf(childAt(bodies[0], 'DatiGenerali'), 'DatiFattureCollegate');
     const related = invoice.related_document;

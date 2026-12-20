@@ -17,6 +17,7 @@ import { ulid } from './context.js';
 import type { Locale } from './errors/catalog.js';
 import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
 import { sdiErrorSchema, sequenceChecks } from './invoice-schemas.js';
+import { checkAdjustment, fenceOriginal, requireOriginal } from './invoice-notes.js';
 import { requireExpectedDocument } from './numbering.js';
 import { eventObject, idParams, presentSdiError, totalBreakdown } from './invoices.js';
 import { absolutePath } from './fatturapa.js';
@@ -150,7 +151,7 @@ function totalMatches(expected: string, totals: ReturnType<typeof documentOf>['t
   throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail, fatturapa_path: absolutePath(DOMAIN_ISSUES.total_mismatch.fatturapa_path ?? '') }] });
 }
 
-export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale, checks?: FinalizeChecks) => Promise<{ record: InvoiceRecord }> }) {
+export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches' | 'scopeOf'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale, checks?: FinalizeChecks) => Promise<{ record: InvoiceRecord }> }) {
   const { storage, now } = options;
   const repository = storage.repository;
   const api = app.withTypeProvider<ZodTypeProvider>();
@@ -226,6 +227,12 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current.sdi, stamp), version: current.version + 1, updated: stamp.toISOString() });
       const queued: JobRecord = { object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'send', invoice: current.id, attempt: number, state: 'queued', fence: 0, next_attempt_at: stamp.toISOString(), created: stamp.toISOString(), updated: stamp.toISOString() };
       const unit = repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+      if (current.origin_invoice) {
+        const profile = bound ? bound.profile.profile : (await helpers.scopeOf(access)).profile;
+        const original = requireOriginal(await helpers.read(access.scope, current.origin_invoice), profile);
+        checkAdjustment(original, documentOf(current), documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
+        fenceOriginal(unit, access.scope, original);
+      }
       if (bound) fenceDirectBinding(unit, access.scope, bound);
       unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
       // A concurrent send numbers its attempt the same: one of the two commits, the other reads again (and is refused).

@@ -443,7 +443,7 @@ describe('the provider worker', () => {
     const check = async (text: string | Uint8Array) => {
       const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : text;
       const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
-      return lastLineFailures(bytes, { sha256, profile, invoice: { tax_regime: 'RF19', document_type: 'TD01' }, number: '1', date: '2026-12-07', mode: 'test' });
+      return lastLineFailures(bytes, { sha256, profile, invoice: { tax_regime: 'RF19', document_type: 'TD01', customer_tax_ids: {} }, number: '1', date: '2026-12-07', mode: 'test' });
     };
     expect(await check(Buffer.from(xml, 'utf16le'))).toEqual(['encoding']);
     expect(await check(xml.replace('<FatturaElettronicaHeader/>', '<?hide?><FatturaElettronicaHeader/>'))).toEqual(['processing_instruction']);
@@ -472,7 +472,7 @@ describe('the provider worker', () => {
     const bytes = [...t.artifacts.objects.keys()];
     expect(bytes.length).toBeGreaterThan(0);
     expect(attempt.prepared.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(await lastLineFailures(new TextEncoder().encode('<x/>'), { sha256: '0'.repeat(64), profile: {} as never, invoice: { tax_regime: 'RF19', document_type: 'TD01' }, number: '1', date: '2026-12-07', mode: 'test' })).toEqual(['sha256']);
+    expect(await lastLineFailures(new TextEncoder().encode('<x/>'), { sha256: '0'.repeat(64), profile: {} as never, invoice: { tax_regime: 'RF19', document_type: 'TD01', customer_tax_ids: {} }, number: '1', date: '2026-12-07', mode: 'test' })).toEqual(['sha256']);
   });
 });
 

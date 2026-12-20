@@ -116,6 +116,9 @@ export const invoiceRecordSchema = z.strictObject({
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID), livemode: z.boolean(), status: z.enum(INVOICE_STATUSES),
   /** The derived invoice: written only from `derive()`'s output, so it is not validated again here. */
   document: z.record(z.string(), z.unknown()),
+  /** Internal issuance evidence and immutable source of a linked adjustment. */
+  issuer_fingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  origin_invoice: z.string().regex(INVOICE_ID).optional(),
   defaults: z.array(storedDefaultSchema), warnings: z.array(storedWarningSchema),
   numbering: numberingSchema.optional(),
   artifacts: z.strictObject({ canonical: canonicalArtifactSchema.optional() }).optional(),

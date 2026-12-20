@@ -95,6 +95,7 @@ export const keys = Object.freeze({
   },
   /** Guard items (§4.5, ADR-0006 point 6): uniqueness is a conditional put in the same transaction, never an index. */
   uniqueReference: (scope: TenantScope, type: 'CUS' | 'INV' | 'SINV', reference: string): Key => ({ pk: partition(scope), sk: `UNQ#${type}REF#${sha256(reference)}` }),
+  creditBalance: (scope: TenantScope, invoice: string): Key => ({ pk: partition(scope), sk: `CREDIT#${id(invoice)}` }),
   numberGuard: (scope: TenantScope, series: string, fiscalYear: number, number: number): Key => ({ pk: partition(scope), sk: `NUM#${id(series)}#${year(fiscalYear)}#${documentNumber(number)}` }),
   /** Materialised indexes: invoices of a customer (AP3) and customers by VAT number, non-unique (AP9). */
   customerInvoice: (scope: TenantScope, customer: string, date: string, invoice: string): Key => ({ pk: partition(scope), sk: `XCI#${id(customer)}#${civilDate(date)}#${id(invoice)}` }),

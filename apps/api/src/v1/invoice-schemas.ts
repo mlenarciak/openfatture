@@ -121,6 +121,7 @@ const fiscalIssuance = z.enum(['not_issued', 'pending', 'issued', 'contested']).
 const lifecycle = {
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID).describe('The invoice ID (`inv_…`).'), livemode: z.boolean(),
   status: z.enum(INVOICE_STATUSES).describe('`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released); once sent, the status of its best transmission attempt: `submitting` (see `sdi.phase`), `submitted` (SdI has it), `delivered` (RC), `not_delivered` (MC: SdI could not deliver it and put it in the customer\'s reserved area; it is issued), `rejected` (NS: not issued, send it again once fixed), `transmission_failed` (it never reached SdI: send it again). Clients must tolerate statuses added later.'),
+  origin_invoice: z.string().regex(INVOICE_ID).optional().describe('Read-only ID of the issued invoice a credit or debit note adjusts.'),
   number: z.string().nullable().describe('Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized.'),
   version: z.int().min(1).describe('Increases with every change: the `ETag`, for `If-Match`.'),
   revision: z.int().min(1).describe('Increases when a finalized invoice is reopened (FISC-09).'),

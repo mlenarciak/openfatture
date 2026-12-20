@@ -4,7 +4,8 @@ import { applySubmitOutcome, type ArtifactRef, type TransmissionAttempt } from '
 import type { Key } from '@openfatture/storage';
 import { renderKey } from '../artifacts.js';
 import { commitTransmission, lastLineFailures } from '../handlers/provider-worker.js';
-import { documentOf, fenceDirectBinding, UnitOfWorkConflict } from '../repo/index.js';
+import { checkAdjustment, fenceOriginal, requireOriginal } from '../v1/invoice-notes.js';
+import { documentOf, entityOf, fenceDirectBinding, invoiceRecordSchema, UnitOfWorkConflict } from '../repo/index.js';
 import { SDI_ACTOR, type SdiLedger } from '../repo/sdi-direct.js';
 import { reconcile } from './reconcile.js';
 import { validDirectXml } from './schema.js';
@@ -54,6 +55,17 @@ export async function dispatch(ledger: SdiLedger, key: Key, ports: SendPorts) {
       artifact.downloaded_at || artifact.key !== renderKey(scope.company, true, artifact.sha256) || artifact.bytes > MAX_FILE_BYTES ||
       !/^\d{11}$/.test(ports.transmitter)) return failClosed();
   const document = documentOf(invoice);
+  // A receipt on the original could have raised an operator alarm between queueing and dispatch.
+  if ((document.type !== 'invoice') !== !!invoice.origin_invoice) return failClosed();
+  const linked = invoice.origin_invoice ? await ledger.repository.entity(scope, 'INV', invoice.origin_invoice) : undefined;
+  if (invoice.origin_invoice && !linked) return failClosed();
+  const source = linked ? entityOf(invoiceRecordSchema, linked) : undefined;
+  if (source) {
+    try {
+      requireOriginal(source, bound.profile.profile);
+      checkAdjustment(source, document, document.type === 'credit_note' ? 'credit_note' : 'debit_note', 'it');
+    } catch { return failClosed(); }
+  }
   const expected = { invoice: document, number: invoice.numbering.number, date: document.date, mode: 'live' as const, profile: bound.profile.profile };
   const original = await ports.canonical(artifact.key);
   if (original.length !== artifact.bytes || (await lastLineFailures(original, { ...expected, sha256: artifact.sha256 })).length) return failClosed();
@@ -80,6 +92,7 @@ export async function dispatch(ledger: SdiLedger, key: Key, ports: SendPorts) {
     };
     const unit = ledger.jobs.unitOfWork(scope, SDI_ACTOR);
     fenceDirectBinding(unit, scope, bound);
+    if (source) fenceOriginal(unit, scope, source);
     ledger.reserve(unit, { scope, invoice: invoice.id, number: current.number, fileName, sha256 });
     try {
       // Finishes the fenced job BEFORE crossing the network. A crash here must never resubmit this invoice.

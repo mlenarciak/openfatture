@@ -82,6 +82,28 @@ Read [GET /v1/invoices/{id}/transmissions](/docs/en/api/operations/list-invoice-
 
 See the [simulator walkthrough](/docs/en/api/sandbox/) and [SdI rejection reference](/docs/en/reference/scarti/) to reproduce a specific rejection.
 
+## Correct an issued invoice
+
+Read the original and retain its `ETag`. Choose [credit_note](/docs/en/api/operations/create-credit-note/) to reduce the amount or [debit_note](/docs/en/api/operations/create-debit-note/) to increase it. Both routes require `invoices:write` and `invoices:send` on a company key. Use separate issue access for finalization. A rejected file (NS) needs correction on the same invoice.
+
+For a partial credit against a sale with at least €25.00 remaining at 22%, send this body to `POST /v1/invoices/{id}/credit_note` with the original version in `If-Match`. Use a new external reference per correction.
+
+```json
+{
+  "client_reference_id": "adjustment-21",
+  "lines": [
+    {"description":"Rettifica concordata","unit_price":"25.00","vat":{"rate":"22.00"}}
+  ],
+  "expected_total": "30.50"
+}
+```
+
+The `201` response is a new draft. Its `origin_invoice` identifies the original. The buyer comes from the issued snapshot and the original number and date populate `related_document`. Check the date, tax treatment, any stamp decision, lines and series. Omit `lines` for a copy of the original lines. Set `series` to change registers. No payment terms, metadata or external reference are copied. The note gets its own number when finalized and follows the normal send procedure.
+
+Use positive amounts. A credit reduces `revenue_effect` by the gross document total. At finalization the remaining gross amount, base and VAT per category are checked across registers. An open numbered credit reserves that balance until validly reopened or voided. A partial credit with different VAT or excess rounding returns `422 adjustment.credit_limit` in the error list. Debit notes do not increase that limit.
+
+The original must have a confirmed RC or MC, a matching issuer recorded at finalization and no unresolved transmission. A draft, an exported file alone or an invoice from a previous provider cannot qualify through this action. On `409 invoice_not_adjustable`, reconcile the evidence. Never reissue a historical sale just to obtain an ID.
+
 ## Download the document
 
 Request [GET /v1/invoices/{id}/xml?redirect=false](/docs/en/api/operations/retrieve-invoice-xml/) with normal API headers. `OpenFatture-Artifact: canonical` identifies the file rendered at finalization. Check the content type before choosing how to read it.
