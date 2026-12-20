@@ -300,7 +300,7 @@ test('a stale S.r.l. draft returns to the drafter for review before the issuer c
   await page.goto(url);
   await click(page, 'Finalizza…');
   const changed = await request.patch(team.api + '/v1/customers/' + buyer.id, {
-    headers: { authorization: 'Bearer user:anna', 'openfatture-company': id, 'openfatture-mode': 'test', 'if-match': '"' + buyer.version + '"' },
+    headers: { authorization: 'Bearer user:anna', 'openfatture-company': id, 'openfatture-mode': 'test' },
     data: { name: 'Esempio aggiornato' },
   });
   expect(changed.status(), await changed.text()).toBe(200);
@@ -324,4 +324,40 @@ test('a stale S.r.l. draft returns to the drafter for review before the issuer c
   await expect(dialog(page)).toHaveCount(0);
   expect(log.filter(item => item.path.endsWith('/finalize')).map(item => item.status)).toEqual([422, 200]);
   expect([...log, ...writes].filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
+});
+
+for (const regime of ['RF01', 'RF19']) test(regime + ' foreign business draft without customer or company read access', async ({ team, page }) => {
+  test.setTimeout(100_000);
+  const company = regime === 'RF19' ? team.company : (await team.post('anna', '/companies', {
+    display_name: 'Società Esempio', sandbox_only: true, preset: 'srl',
+  })).id;
+  await team.join('bea', 'member', ['invoices:write'], company);
+  const log = await team.browser(page, 'bea');
+  await page.getByRole('link', { name: 'Crea la prima fattura' }).click();
+  await click(page, 'Inserisci destinatario');
+  await page.getByRole('radio', { name: /Azienda estera/ }).check();
+  for (const [field, value] of Object.entries({ name: 'Example GmbH', country: 'DE', tax_id: '123456789', street: 'Teststrasse', city: 'Berlin' })) {
+    await page.locator('.customer-form input[name="' + field + '"]').fill(value);
+  }
+  await click(page, 'Usa in questa fattura');
+  await page.getByLabel('Descrizione').fill('Supporto');
+  await page.locator('#payment-method').selectOption('MP01');
+  await page.getByLabel('Prezzo unitario (euro)').fill('250');
+  const rate = page.locator('select[name$=":vat"]');
+  if (regime === 'RF01') {
+    await expect(rate).toHaveValue('');
+    await expect(page.locator('select[name="operation"]')).toHaveCount(0);
+    await rate.selectOption('0.00');
+    await page.locator('select[name$=":nature"]').selectOption('N2.1');
+  }
+  await expect(page.locator('.live-preview .invoice-document')).toContainText('Example GmbH');
+  if (regime === 'RF19') await expect(rate).toHaveCount(0);
+  const saved = page.waitForResponse(res => res.request().method() === 'POST' && res.url().endsWith('/invoices'));
+  await click(page, 'Salva la bozza');
+  const response = await saved;
+  expect(response.status(), await response.text()).toBe(201);
+  const invoice = await response.json();
+  expect(invoice.tax_regime).toBe(regime);
+  expect(invoice.lines[0].vat_source).toBe(regime === 'RF01' ? 'input' : 'regime');
+  expect(log.filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
 });

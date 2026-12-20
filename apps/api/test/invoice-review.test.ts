@@ -84,6 +84,25 @@ describe('reviewing the entire derived document before numbering and transmissio
     expect(ok.statusCode, ok.body).toBe(200);
   });
 
+  it('distinguishes an RF01 foreign VAT decision from an RF19 preview without profile access', async () => {
+    const customer = { type: 'foreign_business', name: 'Example GmbH', country: 'DE', tax_id: '123456789',
+      address: { country: 'DE', street: 'Teststrasse', city: 'Berlin' } };
+    const body = { ...business, customer };
+    const t = await setup();
+    const editor = await t.editorWithoutDirectory();
+    const missing = await t.call('POST', root + '/preview', body, editor);
+    expect(missing.statusCode, missing.body).toBe(422);
+    expect(missing.json().errors).toContainEqual(expect.objectContaining({ code: 'derivation.feature_pending', pointer: '/lines/0/vat' }));
+    const vat = { rate: '0.00', nature: 'N2.1' };
+    const reviewed = await t.call('POST', root + '/preview', { ...body, lines: [{ ...body.lines[0]!, vat }] }, editor);
+    expect(reviewed.statusCode, reviewed.body).toBe(200);
+    expect(reviewed.json()).toMatchObject({ tax_regime: 'RF01', lines: [{ vat, vat_source: 'input' }] });
+    const flat = await setup('forfettario_professional');
+    const automatic = await flat.call('POST', root + '/preview', body, await flat.editorWithoutDirectory());
+    expect(automatic.statusCode, automatic.body).toBe(200);
+    expect(automatic.json()).toMatchObject({ tax_regime: 'RF19' });
+  });
+
   it('lets an editor review the frozen buyer without directory access and keeps the link through numbering', async () => {
     const t = await setup();
     const editor = await t.editorWithoutDirectory();

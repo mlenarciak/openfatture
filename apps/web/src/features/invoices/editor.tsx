@@ -9,7 +9,7 @@ import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, LoaderCircle, Plus, Save, Stamp, Trash2 } from 'lucide-react';
 import { markUnsaved, selectedMode } from '@/api';
-import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
+import { boundV1, unwrap, V1ProblemError, type Problem } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
 import { isCompany } from '../onboarding/company-model';
@@ -27,7 +27,7 @@ import { SdiErrors, TestBadge } from './invoice-page';
 import { FileCheck, LivePreview } from './preview';
 import { Failure, PageTitle, Pending } from './routes';
 import { useInvoiceSeries } from './series-query';
-import { docLabel, regimeLabel, vatErrors, type TaxField } from './vat-model';
+import { docLabel, needsForeignVat, regimeLabel, vatErrors, type TaxField } from './vat-model';
 import { DiscardInvoice } from './discard';
 import { FinalizeDialog } from './send';
 
@@ -86,6 +86,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const choices = invoiceChoices(draft);
   // A scoped drafter can learn the ordinary regime from a successful preview without reading the whole profile.
   const [ordinaryPreview, setOrdinaryPreview] = useState(false);
+  const [foreignVatRequired, setForeignVatRequired] = useState(false);
   const regime = choices.operation || fiscal?.tax_regime || invoice?.tax_regime || (ordinaryPreview ? 'RF01' : undefined);
   const note = invoice?.type === 'credit_note' || invoice?.type === 'debit_note';
   const corporate = fiscal ? isCompany(fiscal) : regime === 'RF01' || !!choices.operation;
@@ -116,10 +117,14 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   useEffect(() => () => markUnsaved(false), []);
   // What the preview showed: the total finalize checks (`expected_total`), and whether the document can go to SdI.
   const [shownPreview, setShownPreview] = useState<Preview>();
-  const onPreview = useCallback((value?: Preview) => {
+  const onPreview = useCallback((value?: Preview, problem?: Problem) => {
     setShownPreview(value);
-    if (!rights.profile && value) setOrdinaryPreview(value.tax_regime === 'RF01');
-  }, [rights.profile]);
+    if (rights.profile) return;
+    if (value) {
+      setOrdinaryPreview(value.tax_regime === 'RF01');
+      setForeignVatRequired(false);
+    } else if (draft.customerType === 'foreign_business' && needsForeignVat(problem)) setForeignVatRequired(true);
+  }, [rights.profile, draft.customerType]);
   const blocked = shownPreview?.sdi_blocked === true;
   const [step, setStep] = useState<'edit' | 'preview'>('edit');
   const [submitted, setSubmitted] = useState(false);
@@ -147,6 +152,8 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   // Sent before: rejected by SdI (it has an SdI identifier), or the file never arrived (a transmission failure).
   const rejected = held && invoice.sdi?.sdi_id != null;
   const abroad = draft.customerType === 'foreign_business';
+  // Show only the missing VAT fields until a successful preview confirms the regime.
+  const showVat = regime ? !forfettario : !rights.profile && abroad && foreignVatRequired;
   // Anything an API-written draft holds beyond a plain invoice: the preview and finalize use it as stored.
   const apiSettings = Object.entries(draft.extra).some(([key, value]) => {
     if (['type', 'client_reference_id', 'related_document', 'operation_regime'].includes(key)) return false;
@@ -154,7 +161,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
     return !(typeof value === 'object' && value !== null && Object.keys(value).length === 0);
   });
   const elsewhere = invoice !== undefined && base !== undefined && invoice.version !== base;
-  const errors: Partial<Record<FieldId, MessageKey>> = { ...errorsOf(draft), ...(regime && !forfettario ? vatErrors(draft, enabled) : {}) };
+  const errors: Partial<Record<FieldId, MessageKey>> = { ...errorsOf(draft), ...(showVat ? vatErrors(draft, enabled) : {}) };
   const shown = (id: FieldId) => server[id] ?? ((submitted || touched.has(id)) && errors[id] ? t(errors[id]!) : undefined);
   const leave = (id: FieldId) => () => setTouched(current => new Set(current).add(id));
   const clear = (id: FieldId) => setServer(current => { if (!(id in current)) return current; const next = { ...current }; delete next[id]; return next; });
@@ -163,7 +170,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const [revision, setRevision] = useState(0);
   const change = (update: (draft: EditorDraft) => EditorDraft, id?: FieldId) => {
     setDraft(update); setNotice('');
-    if (id === 'customer') setRevision(value => value + 1);
+    if (id === 'customer') { setRevision(value => value + 1); setForeignVatRequired(false); }
     if (id) clear(id);
   };
   const setLine = (key: string, update: Partial<LineDraft>, id: FieldId) => change(current => ({ ...current, lines: current.lines.map(line => (line.key === key ? { ...line, ...update } : line)) }), id);
@@ -286,8 +293,8 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
               onChange={event => setLine(line.key, { description: event.target.value }, `${line.key}:description`)} onBlur={leave(`${line.key}:description`)} error={shown(`${line.key}:description`)} autoComplete="off" />
             <AmountField kind="quantity" name={`${line.key}:quantity`} label={t('invoices.editor.line.quantity')} amount={line.quantity} onAmount={amount => setLine(line.key, { quantity: amount }, `${line.key}:quantity`)} onBlur={leave(`${line.key}:quantity`)} error={shown(`${line.key}:quantity`)} />
             <AmountField kind="price" name={`${line.key}:price`} label={t('invoices.editor.line.price')} hint={t('invoices.editor.line.priceHint')} amount={line.price} onAmount={amount => setLine(line.key, { price: amount }, `${line.key}:price`)} onBlur={leave(`${line.key}:price`)} error={shown(`${line.key}:price`)} />
-            {regime !== undefined && !forfettario && abroad && index === 0 && <p className="field-hint wide">{t('invoices.editor.line.vatAbroad')}</p>}
-            {regime !== undefined && !forfettario && <Suspense fallback={<Pending />}>
+            {showVat && abroad && index === 0 && <p className="field-hint wide">{t('invoices.editor.line.vatAbroad')}</p>}
+            {showVat && <Suspense fallback={<Pending />}>
               <VatFields draft={draft} enabled={enabled} shown={shown} leave={leave} rate={fiscal?.ordinario?.vat_default_rate}
                 line={line} update={(values, id) => setLine(line.key, values, id)} />
             </Suspense>}
