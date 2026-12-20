@@ -92,3 +92,12 @@ RF18 means “Other”. This workflow requires N4. Use NB1 only when insurance t
 1. Have the accountant confirm the classification, dates, stamp treatment and [document codes](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6). The software supports a limited set of combinations. Hold unsupported cases separately, including self-billing with reversed roles.
 2. Reconcile the register, submissions, receipts and archive. Confirm the first free number of each [annual series](/docs/en/api/invoices/). Disable manual sends on the old channel for new documents too. Continue checking prior submissions there.
 3. Rehearse in **Test**. For operational use verify the [mandate, activation and SdI receipts](/docs/en/api/sdicoop/). Register the incoming address only after verifying reception. Access to originals alone does not provide statutory preservation.
+
+## Check live records after cutover
+
+In a hosted session select the company on Home, choose **Check live SdI records** and confirm the company ID. Sandbox companies have no monitor. The workspace stays in Test. A live read starts only when you request it.
+
+- In **Outgoing invoices** enter the exact `client_reference_id` assigned by your billing system and choose **Check live status**. Use an opaque reference without personal data or secrets. Check the document number, total, status and fiscal issuance separately. If a record is missing, pending or marked for review, reconcile it with your billing system before considering another submission. Approvals remain in the originating system.
+- In **Supplier files** choose **Load received files** to list up to ten verified files at a time, newest first. Match each SdI identifier and receipt time (Rome) against your register. One file may contain several invoices. Use **Next** or **Previous** to change pages.
+
+The monitor only reads summaries. It offers no approval, send, retry or XML download. Repeat a lookup for an updated result. Closing the window or switching views clears the result. See [team permissions](/docs/en/guides/team-e-studio/) to grant each view independently.
