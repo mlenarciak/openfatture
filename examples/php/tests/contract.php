@@ -71,7 +71,7 @@ $scope = new Scope($config['account'], $config['company'], 'test', $config['sell
 $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec(file_get_contents(__DIR__ . '/../outbox.sql'));
 $owner = static fn(Scope $s, string $source, string $number, string $date, string $digest): bool =>
-    $s === $scope && $date === '2026-12-07' && str_contains($source, ':') && $number !== '' && strlen($digest) === 64;
+    $s === $scope && in_array($date, ['2026-12-07', '2027-01-10', '2027-01-11'], true) && str_contains($source, ':') && $number !== '' && strlen($digest) === 64;
 $make = static fn(Transport $pipe): BillingBridge => new BillingBridge($scope, $pipe, $pdo, $owner);
 $draft = $make($draftPipe = new Pipe('draft'));
 $issue = $make($issuePipe = new Pipe('issue'));
@@ -234,6 +234,25 @@ holds('unresolved_reference', fn() => $draft->draft(job('12')));
 holds('unclaimed_source', fn() => $poll->poll(job('11')));
 $sendPipe->during = null;
 require __DIR__ . '/credits.php';
+
+// The first sale takes 1/01 again in the new year. On the next day the sandbox switches XSD.
+foreach ([['2027-01-10', '01'], ['2027-01-11', '02']] as [$day, $series]) {
+    echo json_encode(['advance' => $day], JSON_THROW_ON_ERROR), "\n";
+    check(receive()['advanced'] === true);
+    $january = $travel;
+    $january['reference'] = $january['invoice']['client_reference_id'] = 'trips:2027-' . $series;
+    $january['invoice']['series'] = $series;
+    $january['invoice']['date'] = $day;
+    $january['expected_number'] = '1/' . $series;
+    $january['invoice']['lines'][0]['vat']['legal_reference'] = 'Riferimento sintetico di prova';
+    $info = $draft->draft($january);
+    $approval = approved($info);
+    check($issue->finalize($january, $approval)['phase'] === 'finalized');
+    check($send->send($january, $approval)['phase'] === 'pending');
+    check($poll->poll($january)['phase'] === 'delivered');
+    $sent[] = $info['invoice_id'];
+}
+check($poll->poll(job('01'))['phase'] === 'delivered');
 $dump = json_encode($pdo->query('SELECT * FROM openfatture_dispatch')->fetchAll(PDO::FETCH_ASSOC), JSON_THROW_ON_ERROR);
 check(!str_contains($dump, $config['buyer']) && !str_contains($dump, 'sintetico') && !str_contains($dump, 'Bearer'));
 echo json_encode(['finished' => true, 'runtime' => PHP_VERSION, 'cases' => $cases, 'sent' => $sent], JSON_THROW_ON_ERROR), "\n";
