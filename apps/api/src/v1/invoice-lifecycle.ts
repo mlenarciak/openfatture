@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { MAX_REGISTER_SEQUENCE, requireExpectedDocument } from './numbering.js';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type Party, type SeriesContext } from '@openfatture/domain';
 import { TransactionConflictError, when, type Key } from '@openfatture/storage';
 import { retainedUntil, type ArtifactStore } from '../artifacts.js';
@@ -27,7 +28,7 @@ export interface LifecycleHelpers {
   read(scope: TenantScope, id: string): Promise<InvoiceRecord>;
   scopeOf(access: CompanyAccess): Promise<DeriveScope>;
   customerOf(scope: TenantScope, input: unknown): Promise<Party | undefined>;
-  seriesOf(scope: TenantScope): Promise<Series[]>;
+  seriesOf(scope: TenantScope, code?: string): Promise<Series | undefined>;
   refusals(scope: TenantScope, raw: unknown, invoice: Invoice, locale: Locale): Promise<Array<ProblemItem & { pointer: string }>>;
   derivedParts(result: DeriveResult & { invoice: Invoice }, raw: unknown): Pick<InvoiceRecord, 'document' | 'defaults' | 'warnings'>;
   fits(record: InvoiceRecord, scope: TenantScope, locale: Locale): void;
@@ -43,8 +44,8 @@ export interface LifecycleOptions extends InvoiceOptions {
 
 /** ARCH-05 step 5: a finalize whose number another one took first tries again, at most this many times in all. */
 export const FINALIZE_ATTEMPTS = 5;
-/** Checks a finalize makes before it numbers the invoice (plan §3.8 guardrails): `expected_total`, a request-only check. */
-export interface FinalizeChecks { readonly expected_total?: string }
+/** These optimistic checks apply only to the current request and never set the allocated number. */
+export type FinalizeChecks = z.output<typeof finalizeRequestSchema>;
 /** No new attempt starts after this long, so a finalize ends well within the API Lambda's 29-second timeout. */
 const FINALIZE_BUDGET_MS = 12_000;
 /** A presigned download lives this long (SEC-04: short-lived). */
@@ -120,7 +121,9 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const current = await read(scope, (request.params as { id: string }).id);
     matches(request, current);
     if (current.status !== 'draft') throw new ProblemError('invoice_not_draft');
-    const input = invoiceToInput(documentOf(current));
+    const source = invoiceToInput(documentOf(current));
+    // A PATCH may clear the draft's selection. Revalidate the retained register's date boundary regardless.
+    const input = current.numbering && !source.series ? { ...source, series: current.numbering.series_code } : source;
     // `expected_total` joins the derivation (its step 8), so a total other than the caller's refuses the finalize with
     // the derivation's errors, before any number is read or taken. It is never stored (a request-only check).
     const checked = checks.expected_total === undefined ? input : { ...input, expected_total: checks.expected_total };
@@ -134,7 +137,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     if (held && dated.invoice.series !== undefined && dated.invoice.series !== held.series_code) {
       throw new ProblemError('validation_failed', { errors: [{ pointer: '/series', code: 'numbering.series_held', detail: SERIES_HELD[locale].replace('{series}', held.series_code) }] });
     }
-    const series = held ? { id: held.series, code: held.series_code } as Series : (await seriesOf(scope)).find(entry => (dated.invoice.series === undefined ? entry.default === true : entry.code === dated.invoice.series));
+    const series = held ? { id: held.series, code: held.series_code } as Series : await seriesOf(scope, dated.invoice.series);
     if (!series) throw new Error('The company has no default numbering series');
     const year = held?.year ?? Number(dated.invoice.date.slice(0, 4));
     // A strongly consistent read: the number the transaction below takes only if nobody took it meanwhile.
@@ -152,7 +155,12 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const context: SeriesContext = held || counter?.last_date === undefined ? { year } : { year, last_finalized_date: counter.last_date as SeriesContext['last_finalized_date'] };
     const result = fail(deriveInput(checked, derive, customer, context));
     const sequence = held?.sequence ?? counter?.next ?? series.start ?? 1;
+    if (!held && series.not_before && sequence > MAX_REGISTER_SEQUENCE) {
+      throw new ProblemError('validation_failed', { errors: [{ pointer: '/series', code: 'numbering.exhausted',
+        detail: locale === 'it' ? 'Progressivi esauriti per questo sezionale e anno.' : 'This series has no numbers left for the year.' }] });
+    }
     const number = held?.number ?? formatNumber(series, sequence, year);
+    requireExpectedDocument(checks, number, result.invoice.date, locale);
     const check = await renderCheck(worker, { invoice: result.invoice, profile: derive.profile, number, mode: access.mode, adapter: derive.adapter, locale, now });
     if (!check.valid || check.xml === undefined) throw new ProblemError('validation_failed', { errors: [...check.errors, ...check.issues].slice(0, MAX_PROBLEM_ITEMS).map(issue => problemItem(issue, locale, input, result.invoice)) });
     const stored = await artifacts.putRender({ company: scope.company, livemode: access.mode === 'live', xml: check.xml });
@@ -190,8 +198,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const access = await authorized(request, 'invoices.finalize');
     requireLiveActivated(access.company, access.mode);
     const locale = request.locale!;
-    const expected = request.body?.expected_total;
-    const { record, warnings } = await finalizeWithRetries(access, request, locale, expected === undefined ? {} : { expected_total: expected });
+    const { record, warnings } = await finalizeWithRetries(access, request, locale, request.body ?? {});
     tagged(reply, record, locale);
     return present(record, locale, { warnings });
   });

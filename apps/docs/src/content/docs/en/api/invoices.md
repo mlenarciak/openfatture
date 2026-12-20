@@ -37,6 +37,22 @@ For [POST /v1/invoices/{id}/finalize](/docs/en/api/operations/finalize-invoice/)
 
 The initial series is `FV`. If the date is floating, finalization takes the current date in Italy. Review `numbering.date_order` warnings and handle `date.in_future`, `numbering.date_other_year` and `numbering.year_not_open` before continuing.
 
+## Continue an existing register
+
+First reconcile every allocated number with the previous system, including pending files, rejections and manual sends. Freeze all writers to the old register. Keep the **next unused sequence** separate from the provider’s transmission counter.
+
+An owner, administrator or key with `company:write` opens a register once with [POST /v1/numbering_series](/docs/en/api/operations/create-numbering-series/). For example, suppose the last number was `212/01` on 3 December and the changeover takes effect the following day.
+
+```json
+{"code":"01","year":2026,"next_invoice_number":213,"last_date":"2026-12-03","not_before":"2026-12-04"}
+```
+
+Choose the current year in Rome or next year. Keep the code as text. Set `"series":"01"` on each draft in this register. The default format yields `213/01`, while `"{seq:4}/{code}"` yields `0213/01`. Each subsequent calendar year starts at 1. Continuous numbering across years needs a separate handover plan.
+
+Read [GET /v1/numbering_series](/docs/en/api/operations/list-numbering-series/) with `invoices:read` or `invoices:write` and an optional `year`. Test and live counters are independent. Treat `next_number` as a preview. After a lost response or `409 numbering_series_exists`, compare the existing register before proceeding. Its code, format and opening terms cannot be overwritten.
+
+If the source already assigned the number, pass `expected_number`, `expected_date` and `expected_total` when finalizing and sending. For example, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` requires all three values to match. A mismatch returns `422` before assigning a new number or queueing a send. Reconcile concurrent writers before retrying.
+
 ## Simulate and observe
 
 Call [POST /v1/invoices/{id}/send](/docs/en/api/operations/send-invoice/) with the latest version. For a finalized document use `{"test_scenario":{"outcome":"RC"}}`. To start from a draft and leave time for a manual notification use the following body with the verified total instead.

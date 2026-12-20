@@ -117,6 +117,8 @@ export interface ListRequest {
    * (`partition`, `listPartition`), or, on the table, its company or account partition.
    */
   readonly query: CursorQuery;
+  /** A newly registered series must be immediately usable. Available on table queries only. */
+  readonly consistent?: boolean;
   readonly limit: number;
   readonly cursor?: string;
   /** A filter the query cannot express; applied after the tenant check. */
@@ -151,7 +153,7 @@ export async function listPage(kv: KeyValueStore, codec: CursorCodec, request: L
   const keyNames = ['pk', 'sk', ...(query.index ? [`${query.index}pk`, `${query.index}sk`] : [])];
   for (let evaluated = 0; evaluated < PAGE_BUDGET;) {
     const read = Math.min(PAGE_BUDGET - evaluated, Math.max(ROUND_ITEMS, limit + 1 - items.length));
-    const page = await kv.query({ ...query, limit: read, ...(after ? { after } : {}) });
+    const page = await kv.query({ ...query, ...(request.consistent ? { consistent: true } : {}), limit: read, ...(after ? { after } : {}) });
     evaluated += read;
     // An index returns whatever names its partition: keep only the scope's own items, from its own partition.
     items.push(...page.items.filter(item => item.pk === home && owns(binding.scope, item) && (request.keep?.(item) ?? true)));

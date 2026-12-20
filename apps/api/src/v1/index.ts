@@ -15,6 +15,7 @@ import { hasItemDetail, itemDetail, MAX_PROBLEM_ITEMS, ProblemError, sendProblem
 import { catalogueRoutes } from './customers.js';
 import { lookupRoutes } from './lookups.js';
 import { productRoutes } from './products.js';
+import { numberingRoutes } from './numbering.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { sdiRoutes } from './sdi.js';
@@ -377,6 +378,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  numberingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   lookupRoutes(app, options.vies ?? viesClient());
   // Invoices: drafts, validate and preview (PR-31a); finalize, reopen, void, the XML and the summary (PR-31b).

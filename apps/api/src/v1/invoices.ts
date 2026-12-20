@@ -11,7 +11,7 @@ import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { when } from '@openfatture/storage';
 import {
   CUSTOMER_ID, customerInvoicesQuery, groupOccurrences, ungroup, type Occurrence, customerRecordSchema, documentOf, entityOf, INVOICE_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, invoiceReferenceKey,
-  keys, listQuerySchema, seriesListQuery, seriesSchema, UnitOfWorkConflict, type EventInput, type InvoiceRecord, type Series, type Storage, type TenantScope,
+  keys, listQuerySchema, UnitOfWorkConflict, type EventInput, type InvoiceRecord, type Storage, type TenantScope,
 } from '../repo/index.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
 import { requirePermission, type Action } from './authz.js';
@@ -27,6 +27,7 @@ import {
 import { json, problemResponses } from './schemas.js';
 import { invoiceLifecycleRoutes, type LifecycleOptions } from './invoice-lifecycle.js';
 import { callWorker } from './worker.js';
+import { findSeries } from './numbering.js';
 
 /**
  * Invoices (plan §2.1.4, §2.2, §3.3, §3.8; PR-31): drafts (create, list, retrieve, JSON Merge Patch with `If-Match`,
@@ -254,11 +255,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const item = await repository.entity(scope, 'CUS', reference);
     return item ? entityOf(customerRecordSchema, item).party : undefined;
   };
-  /** The numbering series of the scope; a draft names one by its code, or takes the default. */
-  const seriesOf = async (scope: TenantScope): Promise<Series[]> => {
-    const page = await repository.list(await storage.cursors(), { binding: { list: 'series', scope, filters: {} }, query: seriesListQuery(scope), limit: 100 });
-    return page.items.map(item => entityOf(seriesSchema, item));
-  };
+  const seriesOf = (scope: TenantScope, code?: string) => findSeries(storage, scope, code);
   /**
    * What the API refuses in an invoice the domain derives without errors: another type than `invoice` (credit and
    * debit notes come from the invoice they correct), and a series the company does not have. Create, PATCH and
@@ -268,7 +265,14 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const items: Array<ProblemItem & { pointer: string }> = [];
     if (invoice.type !== 'invoice') items.push({ pointer: isObject(raw) && raw.type !== undefined ? '/type' : '/document_type', code: 'document_type.not_available', detail: NOTES_LATER[locale] });
     const code = invoice.series;
-    if (code !== undefined && !(await seriesOf(scope)).some(series => series.code === code)) items.push({ pointer: '/series', code: 'series_not_found', detail: SERIES_UNKNOWN[locale] });
+    if (code !== undefined) {
+      const row = await seriesOf(scope, code);
+      if (!row) items.push({ pointer: '/series', code: 'series_not_found', detail: SERIES_UNKNOWN[locale] });
+      if (row?.not_before && invoice.date < row.not_before) items.push({
+        pointer: '/date', code: 'numbering.before_opening',
+        detail: locale === 'it' ? `Questo sezionale è aperto dal ${row.not_before}.` : `This series is open from ${row.not_before}.`,
+      });
+    }
     return items;
   };
   /** Derives a write, refusing what blocks it; the result is a document the scope can finalize later. */
@@ -381,7 +385,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const { limit, cursor, status, type, series, date_from, date_to, customer, client_reference_id } = request.query;
     const scope = access.scope;
     if (date_from !== undefined && date_to !== undefined && date_from > date_to) throw new ProblemError('invalid_request', { errors: [{ parameter: 'date_from', code: 'after_date_to', detail: request.locale === 'it' ? '`date_from` è successiva a `date_to`.' : '`date_from` is after `date_to`.' }] });
-    const defaultCode = series === undefined ? undefined : (await seriesOf(scope)).find(entry => entry.default)?.code;
+    const defaultCode = series === undefined ? undefined : (await seriesOf(scope))?.code;
     const wanted = (record: InvoiceRecord) => {
       const document = documentOf(record);
       return (status === undefined || record.status === status) && (type === undefined || document.type === type)

@@ -24,7 +24,7 @@ it.each(['it', 'en'])('%s docs — use the API guide from profile settings throu
   const simulator = read(locale, 'sandbox.mdx');
   const [problem] = examples(read(locale, 'errors.mdx'));
   const [company, restore, customer, product] = examples(records);
-  const [invoice, delayedSend] = examples(invoices);
+  const [invoice, register, delayedSend] = examples(invoices);
   const [rejection, delayed, notification] = examples(simulator);
   const [profileRequest] = blocks(records, 'http');
   const [profileRoute, profileChange] = profileRequest!.split('\n\n');
@@ -82,6 +82,9 @@ it.each(['it', 'en'])('%s docs — use the API guide from profile settings throu
     expect((await get('/v1/customers?client_reference_id=crm-1')).data[0].id).toBe(saved.id);
     expect((await get('/v1/customers?q=cliente')).data[0].id).toBe(saved.id);
     expect((await call('POST', '/v1/products', product, 201)).json()).toMatchObject(product);
+    const opened = await call('POST', '/v1/numbering_series', register, 201);
+    expect(opened.json()).toMatchObject({ code: '01', next_number: '213/01', is_default: false });
+    expect((await get('/v1/numbering_series?year=2026')).data).toContainEqual(opened.json());
     expect(invoice.customer).toBe('cus_…');
     const body = { ...invoice, customer: saved.id };
     expect((await call('POST', path + '/preview', body)).json().totals.document_total).toBe('1040.00');

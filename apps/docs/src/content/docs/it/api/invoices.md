@@ -37,6 +37,22 @@ Con [POST /v1/invoices/{id}/finalize](/docs/it/api/operations/finalize-invoice/)
 
 La serie iniziale è `FV`. In assenza di una data fissa, alla finalizzazione si usa la data corrente in Italia. Gestisci l’avviso `numbering.date_order` e gli errori `date.in_future`, `numbering.date_other_year` e `numbering.year_not_open` prima di continuare.
 
+## Proseguire la numerazione di un sezionale
+
+Riconcilia ogni numero assegnato nel sistema precedente, compresi gli invii manuali, i file in attesa di esito e gli scarti. Blocca tutte le procedure che numerano documenti nel vecchio sezionale. Distingui il **prossimo progressivo libero** dal contatore dei file trasmessi.
+
+Il titolare, un amministratore o una chiave con `company:write` apre il sezionale una sola volta con [POST /v1/numbering_series](/docs/it/api/operations/create-numbering-series/). In questo esempio l’ultimo numero è `212/01` del 3 dicembre e il passaggio avviene il giorno seguente.
+
+```json
+{"code":"01","year":2026,"next_invoice_number":213,"last_date":"2026-12-03","not_before":"2026-12-04"}
+```
+
+Scegli l’anno in corso in Italia o quello successivo. Mantieni il codice come testo. Indica `"series":"01"` nelle bozze di questo sezionale. Il formato predefinito produce `213/01`, mentre `"{seq:4}/{code}"` produce `0213/01`. Ogni anno solare successivo riparte da 1. Per la numerazione continua tra esercizi serve un piano di passaggio specifico.
+
+Con [GET /v1/numbering_series](/docs/it/api/operations/list-numbering-series/) usa `invoices:read` o `invoices:write` e, se serve, il parametro `year`. I contatori di test e produzione sono indipendenti. Il valore `next_number` è indicativo. Se perdi la risposta o ricevi `409 numbering_series_exists`, verifica il sezionale esistente prima di proseguire. Codice, formato e condizioni di apertura non si possono sovrascrivere.
+
+Se il gestionale ha già assegnato il numero, invia `expected_number`, `expected_date` e `expected_total` alla finalizzazione e all’invio. Per esempio, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` richiede che tutti e tre i valori coincidano. Una differenza produce `422` prima di assegnare un nuovo numero o accodare un invio. Prima di riprovare, verifica quale sistema sta numerando i documenti.
+
 ## Simula e osserva
 
 Invia [POST /v1/invoices/{id}/send](/docs/it/api/operations/send-invoice/) con l’ultima versione. Per un documento già finalizzato basta `{"test_scenario":{"outcome":"RC"}}`. Per partire da una bozza e dare tempo al simulatore di ricevere una notifica manuale usa invece questo corpo con il totale verificato.

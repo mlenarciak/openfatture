@@ -86,6 +86,7 @@ export const keys = Object.freeze({
   delivery: (scope: TenantScope, endpoint: string, event: string): Key => ({ pk: partition(scope), sk: `DLV#${id(endpoint)}#${id(event)}` }),
   job: (scope: TenantScope, kind: string, jobId: string): Key => ({ pk: partition(scope), sk: `JOB#${slug(kind)}#${id(jobId)}` }),
   /** `series` is the numbering series' ID (`ser_…`). */
+  seriesCode: (scope: TenantScope, code: string): Key => ({ pk: partition(scope), sk: `UNQ#SER#${sha256(code)}` }),
   seriesCounter: (scope: TenantScope, series: string, fiscalYear: number): Key => ({ pk: partition(scope), sk: `SERCTR#${id(series)}#${year(fiscalYear)}` }),
   purchaseCounter: (scope: TenantScope, fiscalYear: number): Key => ({ pk: partition(scope), sk: `RINCTR#${year(fiscalYear)}` }),
   sandboxClock: (scope: TenantScope): Key => {

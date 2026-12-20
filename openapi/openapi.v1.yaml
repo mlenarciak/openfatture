@@ -3508,6 +3508,115 @@ components:
               updated: "2026-12-07T09:00:00.000Z"
           has_more: false
           next_cursor: null
+    NumberingSeries:
+      type: object
+      properties:
+        object:
+          type: string
+          const: numbering_series
+        id:
+          type: string
+          pattern: ^ser_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        code:
+          type: string
+        is_default:
+          type: boolean
+        format:
+          type: string
+        year:
+          type: integer
+          minimum: 2000
+          maximum: 2999
+        last_date:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        not_before:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        next_invoice_number:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+        next_number:
+          description: A preview only. Finalization assigns the actual number transactionally. Null if unavailable.
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - id
+        - livemode
+        - code
+        - is_default
+        - format
+        - year
+        - last_date
+        - not_before
+        - next_invoice_number
+        - next_number
+      examples:
+        - object: numbering_series
+          id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          livemode: false
+          code: "01"
+          is_default: false
+          format: "{seq}/{code}"
+          year: 2026
+          last_date: "2026-12-03"
+          not_before: "2026-12-04"
+          next_invoice_number: 213
+          next_number: 213/01
+    NumberingSeriesList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberingSeries"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: list
+          data:
+            - object: numbering_series
+              id: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+              livemode: false
+              code: "01"
+              is_default: false
+              format: "{seq}/{code}"
+              year: 2026
+              last_date: "2026-12-03"
+              not_before: "2026-12-04"
+              next_invoice_number: 213
+              next_number: 213/01
+          has_more: false
+          next_cursor: null
     FatturapaIssue:
       type: object
       properties:
@@ -8802,6 +8911,50 @@ components:
       description: A JSON Merge Patch (RFC 7396) of the product; `null` removes an optional member. The read-only members (`object`, `id`, `livemode`, `created`, `updated`) are ignored.
       examples:
         - unit_price: "65.00"
+    CreateNumberingSeriesRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+          description: Unique, case-sensitive series code. Preserve leading zeros. FV belongs to the default series.
+        format:
+          description: Defaults to {seq}/{code}, for example 17/01. Use {seq:4}/{code} for 0017/01.
+          type: string
+          pattern: ^\{seq(?::[1-9])?\}\/\{code\}$
+        year:
+          type: integer
+          minimum: 2000
+          maximum: 2999
+          description: First calendar year, current year in Rome or next year. Each later year starts at 1.
+        next_invoice_number:
+          type: integer
+          minimum: 1
+          maximum: 999999999
+          description: First unallocated sequence in the opening year, after reconciling prior registers.
+        last_date:
+          description: Latest date already assigned in the opening year, if any. This date cannot be later than today in Rome.
+          type: string
+          examples:
+            - "2026-12-01"
+          format: date
+        not_before:
+          description: First permitted document date in the opening year. Defaults to last_date or 1 January.
+          type: string
+          examples:
+            - "2026-12-01"
+          format: date
+      required:
+        - code
+        - year
+        - next_invoice_number
+      additionalProperties: false
+      examples:
+        - code: "01"
+          year: 2026
+          next_invoice_number: 213
+          last_date: "2026-12-03"
+          not_before: "2026-12-04"
     FatturapaValidateRequest:
       type: object
       properties:
@@ -12079,6 +12232,16 @@ components:
     InvoiceFinalizeRequest:
       type: object
       properties:
+        expected_number:
+          description: Require this exact Numero, including series and any leading zeros. A mismatch never advances the register.
+          type: string
+          pattern: ^[\x20-\x7e]{1,20}$
+        expected_date:
+          description: Require this exact document date, including its year.
+          type: string
+          examples:
+            - "2026-12-01"
+          format: date
         expected_total:
           description: "A check (plan §3.8 guardrails): the ImportoTotaleDocumento you expect, as a decimal string. When the draft, derived again as of today, totals otherwise, nothing is numbered: `422 validation_failed`, item `total_mismatch` with the breakdown. Useful when the draft says `derivation_stale`."
           type: string
@@ -12101,6 +12264,16 @@ components:
     InvoiceSendRequest:
       type: object
       properties:
+        expected_number:
+          description: Require this exact Numero, including series and any leading zeros. A mismatch never advances the register.
+          type: string
+          pattern: ^[\x20-\x7e]{1,20}$
+        expected_date:
+          description: Require this exact document date, including its year.
+          type: string
+          examples:
+            - "2026-12-01"
+          format: date
         finalize:
           description: Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is.
           type: boolean
@@ -14813,6 +14986,128 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeletedObject"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/numbering_series:
+    get:
+      operationId: listNumberingSeries
+      summary: List invoice numbering series
+      tags:
+        - Invoices
+      description: Read one year of invoice counters in this company and mode. The default year is the current year in Rome. A preview never reserves a number. Follow next_cursor with the same year. Requires invoice read access.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: integer
+            minimum: 2000
+            maximum: 2999
+          in: query
+          name: year
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca i sezionali
+      x-openfatture-scopes:
+        - invoices:read
+      x-openfatture-default-sort: created asc
+      responses:
+        "200":
+          description: Numbering series and current counters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberingSeriesList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    post:
+      operationId: createNumberingSeries
+      summary: Open a numbering series
+      tags:
+        - Invoices
+      description: Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use the code in the series field of a draft. Owners, administrators or company:write keys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateNumberingSeriesRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Apri un sezionale
+      x-openfatture-scopes:
+        - company:write
+      responses:
+        "201":
+          description: The newly opened register.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberingSeries"
           headers:
             Request-Id:
               $ref: "#/components/headers/RequestId"

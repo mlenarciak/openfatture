@@ -189,13 +189,11 @@ export function customerInvoicesQuery(scope: TenantScope, customer: string): Lis
   return { pk: partition(scope), sk: { prefix: sk.slice(0, sk.indexOf('#', 4) + 1) }, order: 'desc' };
 }
 
-// Numbering (§4.5 `SER#`, `SERCTR#`, `NUM#`; FISC-01, FISC-09). PR-25 seeds the default series and its counter; PR-37
-// owns the series resource and adds formats, start numbers and more series.
-
-/** A numbering series as PR-25 seeds it (`code`, `default`); PR-37 adds `format` and `start`. */
+// Numbering (§4.5 `SER#`, `SERCTR#`, `NUM#`; FISC-01, FISC-09).
+/** Legacy FV seeds have no format or opening date. Additional registers have immutable opening terms. */
 export const seriesSchema = z.looseObject({
   object: z.literal('numbering_series'), id: z.string().regex(SERIES_ID), code: z.string().min(1).max(10), default: z.boolean().optional(),
-  format: z.string().min(1).max(40).optional(), start: z.int().min(1).optional(),
+  format: z.string().min(1).max(40).optional(), start: z.int().min(1).optional(), not_before: civilDateSchema.optional(),
 });
 export type Series = z.output<typeof seriesSchema>;
 /** The series of the scope (a company has a handful): a query of `SER#` in the mode partition. */
@@ -205,11 +203,11 @@ export function seriesListQuery(scope: TenantScope): ListRequest['query'] {
 }
 
 /**
- * The Numero of `sequence` in `series` (FISC-01): the series' `format` when PR-37 sets one (`{seq}`, `{seq:N}` padded
+ * The Numero of `sequence` in `series` (FISC-01) uses its format (`{code}`, `{seq}`, `{seq:N}` padded
  * to N digits, `{year}`), else the plain sequence (`1`, `2`, …), which the default series uses.
  */
-export function formatNumber(series: Pick<Series, 'format'>, sequence: number, year: number): string {
-  const format = series.format ?? '{seq}';
+export function formatNumber(series: Pick<Series, 'format'> & Partial<Pick<Series, 'code'>>, sequence: number, year: number): string {
+  const format = (series.format ?? '{seq}').replace('{code}', series.code ?? '');
   return format.replace(/\{seq(?::(\d{1,2}))?\}|\{year\}/g, (token, width?: string) => (token === '{year}' ? String(year) : String(sequence).padStart(Number(width ?? 0), '0')));
 }
 /**

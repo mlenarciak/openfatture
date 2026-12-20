@@ -16,7 +16,8 @@ import { withRetries } from './companies.js';
 import { ulid } from './context.js';
 import type { Locale } from './errors/catalog.js';
 import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
-import { sdiErrorSchema } from './invoice-schemas.js';
+import { sdiErrorSchema, sequenceChecks } from './invoice-schemas.js';
+import { requireExpectedDocument } from './numbering.js';
 import { eventObject, idParams, presentSdiError, totalBreakdown } from './invoices.js';
 import { absolutePath } from './fatturapa.js';
 import type { FinalizeChecks, LifecycleHelpers, LifecycleOptions } from './invoice-lifecycle.js';
@@ -38,6 +39,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const rawBody = { validatorCompiler: (route: { schema: unknown; httpPart?: string }) => (route.httpPart === 'body' ? (data: unknown) => ({ value: data }) : validatorCompiler(route as never)) };
 
 export const sendRequestSchema = z.strictObject({
+  ...sequenceChecks,
   finalize: z.boolean().optional().describe('Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is.'),
   test_scenario: z.strictObject({
     outcome: z.enum(['RC', 'MC', 'NS', 'TF']).describe('The SdI outcome to simulate: RC delivered, MC not delivered, NS rejected, TF transmission failure at the provider.'),
@@ -116,10 +118,16 @@ const scenarioProblem = (error: TestScenarioError, locale: Locale) => new Proble
 /** RFC 6901: `~` and `/` in a member name. */
 const pointerTo = (name: string) => `/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`;
 /** The body's own checks: an object, and only the members of `sendRequestSchema`. */
-function sendBody(body: unknown, locale: Locale): { finalize?: boolean; test_scenario?: unknown; expected_total?: string } {
+function sendBody(body: unknown, locale: Locale): FinalizeChecks & { finalize?: boolean; test_scenario?: unknown } {
   const value = body === undefined || body === null ? {} : body;
   if (!isObject(value)) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'invalid_type', detail: itemDetail('invalid_type', locale) }] });
-  const errors: ProblemItem[] = Object.keys(value).filter(name => !['finalize', 'test_scenario', 'expected_total'].includes(name)).slice(0, MAX_PROBLEM_ITEMS).map(name => ({ pointer: pointerTo(name), code: 'unrecognized_keys', detail: itemDetail('unrecognized_keys', locale) }));
+  const errors: ProblemItem[] = Object.keys(value).filter(name => !Object.hasOwn(sendRequestSchema.shape, name)).slice(0, MAX_PROBLEM_ITEMS).map(name => ({ pointer: pointerTo(name), code: 'unrecognized_keys', detail: itemDetail('unrecognized_keys', locale) }));
+  for (const key of ['expected_number', 'expected_date'] as const) {
+    if (!sequenceChecks[key].safeParse(value[key]).success) {
+      const code = typeof value[key] === 'string' ? 'invalid_format' : 'invalid_type';
+      errors.push({ pointer: '/' + key, code, detail: itemDetail(code, locale) });
+    }
+  }
   if (value.finalize !== undefined && typeof value.finalize !== 'boolean') errors.push({ pointer: '/finalize', code: 'invalid_type', detail: itemDetail('invalid_type', locale) });
   // The codes of `POST …/finalize`'s body (zod): a string that is no amount is `invalid_format`, anything else `invalid_type`.
   if (value.expected_total !== undefined && !(typeof value.expected_total === 'string' && AMOUNT.test(value.expected_total))) {
@@ -127,7 +135,7 @@ function sendBody(body: unknown, locale: Locale): { finalize?: boolean; test_sce
     errors.push({ pointer: '/expected_total', code, detail: itemDetail(code, locale) });
   }
   if (errors.length) throw new ProblemError('validation_failed', { errors: errors.slice(0, MAX_PROBLEM_ITEMS) });
-  return value as { finalize?: boolean; test_scenario?: unknown; expected_total?: string };
+  return value as FinalizeChecks & { finalize?: boolean; test_scenario?: unknown };
 }
 
 /**
@@ -191,7 +199,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       // as of today, so a draft whose total moved since its last write (a profile change) is refused before any
       // number is read or taken, exactly as `POST …/finalize` with `expected_total` (FinalizeChecks).
       requirePermission(access.subject, 'invoices.finalize');
-      await helpers.finalize(access, request, locale, body.expected_total === undefined ? {} : { expected_total: body.expected_total });
+      await helpers.finalize(access, request, locale, body);
       finalized = true;
     }
     const { record, job, attempt } = await withRetries(async () => {
@@ -200,6 +208,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       if (!finalized) matches(request, current);
       if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
       // A finalized invoice's totals are fixed: they are checked as stored (this request's finalize checked them already).
+      requireExpectedDocument(body, current.numbering.number, documentOf(current).date, locale);
       if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale, reads);
       const bound = await binding();
       if (bound && current.artifacts.canonical.downloaded_at) throw new ProblemError('invoice_exported');

@@ -256,6 +256,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
   },
+  numbering_series_exists: {
+    status: 409, retryable: false,
+    title: { en: 'Series code in use', it: 'Codice sezionale già usato' },
+    detail: { en: 'A series in this company and mode already uses this code. Retrieve its counter before continuing.', it: 'Il codice è già in uso per questa azienda e modalità. Controlla il progressivo del sezionale prima di continuare.' },
+  },
   duplicate_client_reference: {
     status: 409, retryable: false,
     title: { en: 'Duplicate client_reference_id', it: 'client_reference_id già usato' },

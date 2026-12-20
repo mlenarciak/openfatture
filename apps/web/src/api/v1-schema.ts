@@ -821,6 +821,30 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/numbering_series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List invoice numbering series
+         * @description Read one year of invoice counters in this company and mode. The default year is the current year in Rome. A preview never reserves a number. Follow next_cursor with the same year. Requires invoice read access.
+         */
+        get: operations["listNumberingSeries"];
+        put?: never;
+        /**
+         * Open a numbering series
+         * @description Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use the code in the series field of a draft. Owners, administrators or company:write keys.
+         */
+        post: operations["createNumberingSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/products": {
         parameters: {
             query?: never;
@@ -1969,6 +1993,37 @@ export type components = {
             }[];
             /** @constant */
             object: "consent_status";
+        };
+        /**
+         * @example {
+         *       "code": "01",
+         *       "year": 2026,
+         *       "next_invoice_number": 213,
+         *       "last_date": "2026-12-03",
+         *       "not_before": "2026-12-04"
+         *     }
+         */
+        CreateNumberingSeriesRequest: {
+            /** @description Unique, case-sensitive series code. Preserve leading zeros. FV belongs to the default series. */
+            code: string;
+            /** @description Defaults to {seq}/{code}, for example 17/01. Use {seq:4}/{code} for 0017/01. */
+            format?: string;
+            /**
+             * Format: date
+             * @description Latest date already assigned in the opening year, if any. This date cannot be later than today in Rome.
+             * @example 2026-12-01
+             */
+            last_date?: string;
+            /** @description First unallocated sequence in the opening year, after reconciling prior registers. */
+            next_invoice_number: number;
+            /**
+             * Format: date
+             * @description First permitted document date in the opening year. Defaults to last_date or 1 January.
+             * @example 2026-12-01
+             */
+            not_before?: string;
+            /** @description First calendar year, current year in Rome or next year. Each later year starts at 1. */
+            year: number;
         };
         /**
          * @description A customer of one mode. `is_withholding_agent` and `courtesy_copy` show the value in effect: the one sent, else the default of the type; `null` in a PATCH restores the default.
@@ -5349,6 +5404,14 @@ export type components = {
          *     }
          */
         InvoiceFinalizeRequest: {
+            /**
+             * Format: date
+             * @description Require this exact document date, including its year.
+             * @example 2026-12-01
+             */
+            expected_date?: string;
+            /** @description Require this exact Numero, including series and any leading zeros. A mismatch never advances the register. */
+            expected_number?: string;
             /** @description A check (plan §3.8 guardrails): the ImportoTotaleDocumento you expect, as a decimal string. When the draft, derived again as of today, totals otherwise, nothing is numbered: `422 validation_failed`, item `total_mismatch` with the breakdown. Useful when the draft says `derivation_stale`. */
             expected_total?: string;
         };
@@ -6743,6 +6806,14 @@ export type components = {
          *     }
          */
         InvoiceSendRequest: {
+            /**
+             * Format: date
+             * @description Require this exact document date, including its year.
+             * @example 2026-12-01
+             */
+            expected_date?: string;
+            /** @description Require this exact Numero, including series and any leading zeros. A mismatch never advances the register. */
+            expected_number?: string;
             /** @description A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`; the breakdown only for callers who read invoices). With `finalize: true` it is checked as finalize derives the draft today, so nothing is numbered either. */
             expected_total?: string;
             /** @description Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is. */
@@ -7007,6 +7078,65 @@ export type components = {
                 /** @description The identity provider subject of the signed-in user. */
                 subject: string;
             } | null;
+        };
+        /**
+         * @example {
+         *       "object": "numbering_series",
+         *       "id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "livemode": false,
+         *       "code": "01",
+         *       "is_default": false,
+         *       "format": "{seq}/{code}",
+         *       "year": 2026,
+         *       "last_date": "2026-12-03",
+         *       "not_before": "2026-12-04",
+         *       "next_invoice_number": 213,
+         *       "next_number": "213/01"
+         *     }
+         */
+        NumberingSeries: {
+            code: string;
+            format: string;
+            id: string;
+            is_default: boolean;
+            last_date: string | null;
+            livemode: boolean;
+            next_invoice_number: number | null;
+            /** @description A preview only. Finalization assigns the actual number transactionally. Null if unavailable. */
+            next_number: string | null;
+            not_before: string | null;
+            /** @constant */
+            object: "numbering_series";
+            year: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "numbering_series",
+         *           "id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *           "livemode": false,
+         *           "code": "01",
+         *           "is_default": false,
+         *           "format": "{seq}/{code}",
+         *           "year": 2026,
+         *           "last_date": "2026-12-03",
+         *           "not_before": "2026-12-04",
+         *           "next_invoice_number": 213,
+         *           "next_number": "213/01"
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        NumberingSeriesList: {
+            data: components["schemas"]["NumberingSeries"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
         };
         /**
          * @description An RFC 9457 problem (`application/problem+json`).
@@ -10760,6 +10890,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SandboxReference"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listNumberingSeries: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                year?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Numbering series and current counters. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingSeriesList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createNumberingSeries: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNumberingSeriesRequest"];
+            };
+        };
+        responses: {
+            /** @description The newly opened register. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingSeries"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
