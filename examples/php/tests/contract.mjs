@@ -34,10 +34,11 @@ const headers = api.as('author', { 'openfatture-company': company.id, 'openfattu
 const grants = {
   draft: ['company:read', 'invoices:write'], issue: ['company:read', 'invoices:issue'],
   send: ['company:read', 'invoices:read', 'invoices:send'], read: ['company:read', 'invoices:read'],
+  credit: ['company:read', 'invoices:write', 'invoices:send'],
   extra: ['company:read', 'invoices:write', 'company:write'],
 };
 const credentials = Object.fromEntries(Object.entries(grants).map(([label, scopes]) => [label, api.key(scope, 'test', scopes)]));
-const registers = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+const registers = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13', '14', '15', '16'];
 for (const code of registers) {
   const result = await api.call({ method: 'POST', url: '/v1/numbering_series', headers,
     payload: { code, year: 2026, next_invoice_number: 1, not_before: '2026-12-01' } });
@@ -69,6 +70,12 @@ try {
     assert.ok(!req.path.includes('/xml'));
     assert.ok(['GET', 'POST'].includes(req.method));
     if (req.method === 'POST' && !['/invoices/preview', '/invoices/validate'].includes(req.path)) {
+      if (req.path.endsWith('/credit_note')) {
+        assert.equal(req.as, 'credit');
+        assert.match(req.etag, /^"[1-9][0-9]*"$/);
+        assert.ok(!['customer', 'customer_details', 'related_document', 'origin_invoice', 'type', 'document_type', 'operation_regime']
+          .some(k => Object.hasOwn(req.body, k)));
+      }
       const key = req.path === '/invoices' ? 'create/' + req.body.client_reference_id : req.path;
       const seen = (writes.get(key) ?? 0) + 1;
       assert.equal(seen, 1, 'A remote write was attempted twice');
@@ -92,7 +99,8 @@ try {
   }
   assert.equal((await exit)[0], 0);
   assert.ok(result?.finished);
-  assert.ok(writes.size >= 15);
+  assert.equal(writes.size, 33);
+  assert.equal(result.sent.length, 10);
   const records = (await api.call({ url: root + '?limit=100', headers })).json().data;
   assert.equal(new Set(records.map(row => row.client_reference_id)).size, records.length);
   for (const id of result.sent) {

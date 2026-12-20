@@ -232,6 +232,8 @@ holds('concurrent_worker', fn() => $ledger->transition($initial, 'creating'));
 holds('unresolved_reference', fn() => $poll->poll(job('12')));
 holds('unresolved_reference', fn() => $draft->draft(job('12')));
 holds('unclaimed_source', fn() => $poll->poll(job('11')));
+$sendPipe->during = null;
+require __DIR__ . '/credits.php';
 $dump = json_encode($pdo->query('SELECT * FROM openfatture_dispatch')->fetchAll(PDO::FETCH_ASSOC), JSON_THROW_ON_ERROR);
 check(!str_contains($dump, $config['buyer']) && !str_contains($dump, 'sintetico') && !str_contains($dump, 'Bearer'));
 echo json_encode(['finished' => true, 'runtime' => PHP_VERSION, 'cases' => $cases, 'sent' => $sent], JSON_THROW_ON_ERROR), "\n";

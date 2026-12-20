@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace OpenFatture\Billing;
 
 require_once __DIR__ . '/Transport.php';
+require_once __DIR__ . '/CreditSource.php';
 
-/** One sales document from the issuing company's approved register. Values are decimal strings. */
+/** One sale or verified linked credit from an approved register. Values are decimal strings. */
 final class InvoicePlan
 {
+    public readonly ?CreditSource $credit;
     public readonly array $invoice;
     public readonly array $expected;
     public readonly string $reference;
@@ -36,7 +38,8 @@ final class InvoicePlan
 
     public function __construct(public readonly Scope $scope, array $job)
     {
-        ensure(count($job) === 4 && is_array($job['invoice'] ?? null) && is_array($job['expect'] ?? null)
+        $credit = array_key_exists('original', $job);
+        ensure(count($job) === ($credit ? 5 : 4) && (!$credit || is_array($job['original'])) && is_array($job['invoice'] ?? null) && is_array($job['expect'] ?? null)
             && is_string($job['reference'] ?? null) && is_string($job['expected_number'] ?? null), 'invalid_job');
         $this->reference = $job['reference'];
         $this->number = $job['expected_number'];
@@ -52,14 +55,21 @@ final class InvoicePlan
         $suffix = $series === 'FV' ? '' : '/' . $series;
         ensure((bool)preg_match('~^([0-9]{1,9})' . preg_quote($suffix, '~') . '$~D', $this->number, $seq)
             && (int)$seq[1] > 0, 'number_series_mismatch');
-        $customer = $doc['customer'] ?? null;
-        ensure(is_array($customer) && in_array($customer['type'] ?? null, ['it_individual', 'it_business', 'it_entity'], true)
-            && ($customer['address']['country'] ?? 'IT') === 'IT'
-            && ($customer['vat_number'] ?? null) !== $scope->vat && ($customer['tax_code'] ?? null) !== $scope->taxCode, 'buyer_review');
-        ensure(($doc['type'] ?? 'invoice') === 'invoice' && in_array($doc['document_type'] ?? 'TD01', ['TD01', 'TD02'], true)
-            && ($doc['date_source'] ?? 'input') === 'input'
-            && !array_intersect(['related_document', 'origin_invoice', 'fatturapa_overrides', 'tax_regime', 'review_hash'], array_keys($doc)),
-            'unsupported_document');
+        $this->credit = $credit ? new CreditSource($job['original'], $doc) : null;
+        if ($credit) {
+            ensure(in_array($expect['tax_regime'] ?? null, ['RF01', 'RF11'], true)
+                && ($expect['stamp_charged'] ?? null) === false
+                && $job['original']['vat_number'] !== $scope->vat && $job['original']['tax_code'] !== $scope->taxCode, 'credit_scope');
+        } else {
+            $customer = $doc['customer'] ?? null;
+            ensure(is_array($customer) && in_array($customer['type'] ?? null, ['it_individual', 'it_business', 'it_entity'], true)
+                && ($customer['address']['country'] ?? 'IT') === 'IT'
+                && ($customer['vat_number'] ?? null) !== $scope->vat && ($customer['tax_code'] ?? null) !== $scope->taxCode, 'buyer_review');
+            ensure(($doc['type'] ?? 'invoice') === 'invoice' && in_array($doc['document_type'] ?? 'TD01', ['TD01', 'TD02'], true)
+                && ($doc['date_source'] ?? 'input') === 'input'
+                && !array_intersect(['related_document', 'origin_invoice', 'fatturapa_overrides', 'tax_regime', 'review_hash'], array_keys($doc)),
+                'unsupported_document');
+        }
         ensure(is_array($doc['lines'] ?? null) && array_is_list($doc['lines']) && count($doc['lines']) > 0, 'missing_lines');
         foreach ($doc['lines'] as $line) {
             ensure(is_array($line) && is_string($line['vat']['rate'] ?? null) && is_string($line['unit_price'] ?? null)
@@ -67,7 +77,7 @@ final class InvoicePlan
                 && strtoupper(trim($line['item_code'] ?? '')) !== 'BOLLO', 'line_review');
         }
         ensure(count($expect) === 5 && in_array($expect['tax_regime'] ?? null, ['RF01', 'RF11', 'RF18'], true)
-            && ($doc['operation_regime'] ?? 'RF01') === $expect['tax_regime']
+            && ($credit || ($doc['operation_regime'] ?? 'RF01') === $expect['tax_regime'])
             && is_bool($expect['stamp_applies'] ?? null) && is_bool($expect['stamp_charged'] ?? null), 'tax_review');
         foreach ([$doc['expected_total'] ?? null, $expect['vat'] ?? null, $expect['payable'] ?? null] as $amount) {
             ensure(is_string($amount) && (bool)preg_match('/^(0|[1-9]\d{0,10})\.\d{2}$/D', $amount), 'invalid_amount');
@@ -87,7 +97,7 @@ final class InvoicePlan
         $hash = $doc['review_hash'] ?? null;
         $matches = ($doc['object'] ?? null) === ($preview ? 'invoice_preview' : 'invoice')
             && ($doc['livemode'] ?? null) === $this->scope->live
-            && ($doc['type'] ?? null) === 'invoice' && !isset($doc['origin_invoice'])
+            && ($this->credit !== null || (($doc['type'] ?? null) === 'invoice' && !isset($doc['origin_invoice'])))
             && ($doc['document_type'] ?? null) === ($this->invoice['document_type'] ?? 'TD01')
             && ($doc['series'] ?? null) === $this->invoice['series']
             && ($doc['client_reference_id'] ?? null) === $this->reference
@@ -99,8 +109,12 @@ final class InvoicePlan
             && ($doc['totals']['amount_payable'] ?? null) === $this->expected['payable']
             && ($doc['totals']['document_total'] ?? null) === $this->invoice['expected_total'];
         ensure($matches, 'calculation_mismatch');
-        foreach (['type', 'vat_number', 'tax_code'] as $field) {
-            ensure(($doc['customer_details'][$field] ?? null) === ($this->invoice['customer'][$field] ?? null), 'buyer_mismatch');
+        if ($this->credit !== null) {
+            $this->credit->checkNote($doc, $preview);
+        } else {
+            foreach (['type', 'vat_number', 'tax_code'] as $field) {
+                ensure(($doc['customer_details'][$field] ?? null) === ($this->invoice['customer'][$field] ?? null), 'buyer_mismatch');
+            }
         }
         ensure(is_string($hash) && (bool)preg_match('/^[a-f0-9]{64}$/D', $hash)
             && ($expectedHash === null || hash_equals($expectedHash, $hash)), 'review_changed');

@@ -29,7 +29,7 @@ final class Client
     }
 
     /** Verify key ownership and issuer separately. Recheck on every worker entry. */
-    public function confirm(string $grant): void
+    public function confirm(string $grant, bool $creditDraft = false): void
     {
         $scope = $this->scope;
         $me = $this->request('GET', '/me')->data;
@@ -44,6 +44,7 @@ final class Client
         $canRead = array_intersect(['invoices:read', 'invoices:write', 'invoices:issue'], $grants);
         ensure($canRead && in_array('company:read', $grants, true)
             && ($grant === 'invoices:read' || in_array($grant, $grants, true))
+            && (!$creditDraft || in_array('invoices:send', $grants, true))
             && !array_diff($grants, ['company:read', 'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send']), 'invalid_grants');
 
         $company = $this->request('GET', '/company')->data;
@@ -115,12 +116,28 @@ final class Client
         return $id;
     }
 
+    public function original(InvoicePlan $job): ?array
+    {
+        if (!$job->credit) {
+            return null;
+        }
+        $sale = $this->fetch($job->credit->id);
+        $job->credit->inspect($job, $sale);
+        return $sale;
+    }
+
     public function preview(InvoicePlan $job): string
     {
-        $report = $this->request('POST', '/invoices/validate', $job->invoice)->data;
+        $sale = $this->original($job);
+        $input = $sale === null ? $job->invoice : $job->credit->previewBody($job->invoice, $sale);
+        $report = $this->request('POST', '/invoices/validate', $input)->data;
         ensure(($report['object'] ?? null) === 'invoice_validation' && ($report['livemode'] ?? null) === $this->scope->live
             && ($report['valid'] ?? null) === true && ($report['errors'] ?? null) === [], 'validation_failed');
-        return $job->review($this->request('POST', '/invoices/preview', $job->invoice)->data, null, true);
+        $preview = $this->request('POST', '/invoices/preview', $input)->data;
+        if ($sale !== null) {
+            $job->credit->checkBreakdown($sale, $preview);
+        }
+        return $job->review($preview, null, true);
     }
 
     private static function versioned(Response $response, ?string $expectedId = null): array
@@ -140,6 +157,10 @@ final class Client
 
     public function create(InvoicePlan $job): array
     {
+        if ($job->credit) {
+            return self::versioned($this->request('POST', '/invoices/' . $job->credit->id . '/credit_note',
+                $job->credit->actionBody($job->invoice), '"' . $job->credit->version . '"', 201));
+        }
         return self::versioned($this->request('POST', '/invoices', $job->invoice, null, 201));
     }
 

@@ -43,7 +43,7 @@ final class BillingBridge
         if ($row !== null && $row['phase'] !== 'new') {
             return $this->poll($input);
         }
-        $this->api->confirm('invoices:write');
+        $this->api->confirm('invoices:write', $job->credit !== null);
         ensure($this->api->lookup($job->reference) === null, 'unowned_remote_reference');
         $this->api->checkRegister($job);
         $hash = $this->api->preview($job);
@@ -67,6 +67,7 @@ final class BillingBridge
         $digest = $job->approval($row, $approval);
         $this->ownership($job);
         $this->api->confirm('invoices:issue');
+        $this->api->original($job);
         $doc = $this->api->fetch($row['invoice_id']);
         $this->checkDraft($row, $job, $doc);
         $this->api->checkRegister($job);
@@ -85,6 +86,7 @@ final class BillingBridge
         $job->approval($row, $approval);
         $this->ownership($job);
         $this->api->confirm('invoices:send');
+        $this->api->original($job);
         $doc = $this->api->fetch($row['invoice_id']);
         $this->checkSealed($row, $job, $doc);
         $this->ownership($job);

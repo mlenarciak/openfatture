@@ -24,6 +24,7 @@ Provision separate company-scoped operational credentials for the same account, 
 | Worker | Scopes |
 | --- | --- |
 | Draft a sale | `company:read`, `invoices:write` |
+| Draft a linked TD04 | `company:read`, `invoices:write`, `invoices:send` |
 | Assign a number | `company:read`, `invoices:issue` |
 | Release to SdI | `company:read`, `invoices:read`, `invoices:send` |
 | Reconcile | `company:read`, `invoices:read` |
@@ -74,6 +75,17 @@ The [test fixture](tests/contract.php) provides a complete synthetic buyer. Conf
 3. On the issue worker call `$issuer->finalize($job, $approval)`. The stored version, hash, number, date and total must agree. A finalized invoice still awaits transmission.
 4. Only after explicit release, call `$sender->send($job, $approval)`. Use the same frozen approval. Successful queueing produces `pending`. Record no fiscal outcome at this point.
 5. The reconcile worker calls `$reader->poll($job)`. Respect API quotas, use bounded backoff on retryable reads and let an operator resolve holds. Send no new writes after an uncertain result.
+
+## Credit a confirmed sale
+
+Use the [linked credit example](tests/credits.php) for one **whole reversal** of an eligible domestic TD01 in RF01 or RF11. Keep an independently verified record of the original, receipts, prior adjustments and authorization to reverse. Review the customer and legal basis before allowing the job. The source must have one confirmed RC or MC in this company and mode. Retain the original receipt separately. Stop for external originals, evidence gaps, recharged duty, previous adjustments, partial credits, several original invoices or unsupported regimes.
+
+- Give the credit its own source reference, series, date, expected number and positive amounts. Use the same `expect` financial controls as the original.
+- Add an `original` object containing the verified `id`, `version`, `review_hash`, `number`, `date`, `sdi_id`, buyer `vat_number` and buyer `tax_code`. Include a null key for an absent identifier.
+- Set `invoice.origin_invoice` to that ID, `type` to `credit_note` and `document_type` to `TD04`. Supply the original explicit lines. Include new RF11 stamp choices when required. Never supply the buyer, the operation regime or an arbitrary linkage.
+- Use the dedicated credit draft credential. This key includes the API's send capability. Isolate it from UI clients and restrict its worker to the draft action. Only the separate release process should use `send()`.
+
+The bridge reads the original, checks the receipt and totals, derives the preview with the frozen buyer and compares all normalized lines, resolved tax IDs and VAT summaries. It then uses `POST /v1/invoices/{id}/credit_note` with the approved version in `If-Match`. It rechecks the original before numbering and release. As for sales, the approval binds the new note's own ID and review hash. The API reserves the remaining credit atomically at numbering. An earlier adjustment may still make that step fail. Preserve the existing draft for investigation.
 
 ## Recover without duplication
 
