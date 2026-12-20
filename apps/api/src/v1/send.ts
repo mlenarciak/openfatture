@@ -16,8 +16,9 @@ import { withRetries } from './companies.js';
 import { ulid } from './context.js';
 import type { Locale } from './errors/catalog.js';
 import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
-import { sdiErrorSchema, sequenceChecks } from './invoice-schemas.js';
+import { sdiErrorSchema, documentChecks } from './invoice-schemas.js';
 import { checkAdjustment, fenceOriginal, requireOriginal } from './invoice-notes.js';
+import { requireReview } from './invoice-review.js';
 import { requireExpectedDocument } from './numbering.js';
 import { eventObject, idParams, presentSdiError, totalBreakdown } from './invoices.js';
 import { absolutePath } from './fatturapa.js';
@@ -40,7 +41,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const rawBody = { validatorCompiler: (route: { schema: unknown; httpPart?: string }) => (route.httpPart === 'body' ? (data: unknown) => ({ value: data }) : validatorCompiler(route as never)) };
 
 export const sendRequestSchema = z.strictObject({
-  ...sequenceChecks,
+  ...documentChecks,
   finalize: z.boolean().optional().describe('Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is.'),
   test_scenario: z.strictObject({
     outcome: z.enum(['RC', 'MC', 'NS', 'TF']).describe('The SdI outcome to simulate: RC delivered, MC not delivered, NS rejected, TF transmission failure at the provider.'),
@@ -123,8 +124,8 @@ function sendBody(body: unknown, locale: Locale): FinalizeChecks & { finalize?: 
   const value = body === undefined || body === null ? {} : body;
   if (!isObject(value)) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'invalid_type', detail: itemDetail('invalid_type', locale) }] });
   const errors: ProblemItem[] = Object.keys(value).filter(name => !Object.hasOwn(sendRequestSchema.shape, name)).slice(0, MAX_PROBLEM_ITEMS).map(name => ({ pointer: pointerTo(name), code: 'unrecognized_keys', detail: itemDetail('unrecognized_keys', locale) }));
-  for (const key of ['expected_number', 'expected_date'] as const) {
-    if (!sequenceChecks[key].safeParse(value[key]).success) {
+  for (const key of ['expected_number', 'expected_date', 'expected_review_hash'] as const) {
+    if (!documentChecks[key].safeParse(value[key]).success) {
       const code = typeof value[key] === 'string' ? 'invalid_format' : 'invalid_type';
       errors.push({ pointer: '/' + key, code, detail: itemDetail(code, locale) });
     }
@@ -210,6 +211,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
       // A finalized invoice's totals are fixed: they are checked as stored (this request's finalize checked them already).
       requireExpectedDocument(body, current.numbering.number, documentOf(current).date, locale);
+      requireReview(body.expected_review_hash, documentOf(current), current.livemode, locale);
       if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale, reads);
       const bound = await binding();
       if (bound && current.artifacts.canonical.downloaded_at) throw new ProblemError('invoice_exported');

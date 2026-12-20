@@ -39,6 +39,14 @@ Con [POST /v1/invoices/{id}/finalize](/docs/it/api/operations/finalize-invoice/)
 
 La serie iniziale è `FV`. In assenza di una data fissa, alla finalizzazione si usa la data corrente in Italia. Gestisci l’avviso `numbering.date_order` e gli errori `date.in_future`, `numbering.date_other_year` e `numbering.year_not_open` prima di continuare.
 
+## Conferma il calcolo verificato
+
+Il bollo a carico dell’emittente può cambiare senza modificare il totale da pagare. Conserva il valore `review_hash` restituito dall’anteprima o dalla bozza verificata. Confrontalo con quello della bozza salvata. Sia alla finalizzazione sia all’invio passalo come `expected_review_hash`, insieme a `If-Match` e ai valori attesi per numero, data e totale. Dopo ogni modifica usa il nuovo `ETag`.
+
+Il controllo riguarda il documento calcolato, inclusi data effettiva, sezionale, cliente, IVA, bollo, recapito e riferimento. Contano anche la modalità e il contesto di calcolo. Il numero viene assegnato separatamente. L’XML ha un suo SHA-256. Usa il valore restituito dal servizio per l’azienda selezionata senza ricalcolarlo. Non conferisce permessi.
+
+Una differenza produce `422` con `invoice.review_changed` prima di numerare o accodare il documento. Rileggi la fattura, controlla la nuova anteprima e chiarisci la differenza con chi autorizza l’operazione. Sostituire automaticamente il valore atteso eliminerebbe il controllo.
+
 ## Proseguire la numerazione di un sezionale
 
 Riconcilia ogni numero assegnato nel sistema precedente, compresi gli invii manuali, i file in attesa di esito e gli scarti. Blocca tutte le procedure che numerano documenti nel vecchio sezionale. Distingui il **prossimo progressivo libero** dal contatore dei file trasmessi.

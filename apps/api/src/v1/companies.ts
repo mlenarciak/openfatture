@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { canonical } from './canonical.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -142,8 +143,7 @@ export function mergePatch(target: unknown, patch: unknown): unknown {
   }
   return result;
 }
-export const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
-  : value && typeof value === 'object' ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}` : JSON.stringify(value ?? null);
+export { canonical } from './canonical.js';
 const displayName = (profile: CompanyFiscalProfile) => {
   const issuer = profile.identity.name;
   return 'denomination' in issuer ? issuer.denomination : `${issuer.first_name} ${issuer.last_name}`;

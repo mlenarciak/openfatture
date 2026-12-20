@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { requireReview } from './invoice-review.js';
 import { checkAdjustment, creditReservation, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
 import { MAX_REGISTER_SEQUENCE, requireExpectedDocument } from './numbering.js';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type Party, type SeriesContext } from '@openfatture/domain';
@@ -164,6 +165,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     }
     const number = held?.number ?? formatNumber(series, sequence, year);
     requireExpectedDocument(checks, number, result.invoice.date, locale);
+    requireReview(checks.expected_review_hash, result.invoice, access.mode === 'live', locale);
     const check = await renderCheck(worker, { invoice: result.invoice, profile: derive.profile, number, mode: access.mode, adapter: derive.adapter, locale, now });
     if (!check.valid || check.xml === undefined) throw new ProblemError('validation_failed', { errors: [...check.errors, ...check.issues].slice(0, MAX_PROBLEM_ITEMS).map(issue => problemItem(issue, locale, input, result.invoice)) });
     const stored = await artifacts.putRender({ company: scope.company, livemode: access.mode === 'live', xml: check.xml });

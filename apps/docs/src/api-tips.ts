@@ -231,8 +231,8 @@ const notes: Record<string, [string, string]> = {
     'Checks the document and XML without assigning a number. HTTP 200 can contain valid set to false.',
   ],
   finalizeInvoice: [
-    'Usa If-Match e expected_total per confermare la versione e l’importo. Il risultato ha un numero, senza avviare un invio.',
-    'Use If-Match and expected_total to confirm the version and total. This allocates a number without starting a transmission.',
+    'Usa If-Match, expected_review_hash ed expected_total per confermare versione, calcolo e importo. Il risultato ha un numero, senza avviare un invio.',
+    'Use If-Match, expected_review_hash and expected_total to confirm the version, calculation and total. This allocates a number without starting a transmission.',
   ],
   sendInvoice: [
     'L’invio è asincrono. Una risposta submitting richiede una lettura successiva. La modalità test usa il simulatore. Per un invio live servono azienda verificata e canale SdICoop attivo.',

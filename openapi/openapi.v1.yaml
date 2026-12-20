@@ -4842,6 +4842,10 @@ components:
             - $ref: "#/components/schemas/InvoiceSdi"
             - type: "null"
           description: Null until the invoice is sent.
+        review_hash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number.
         type:
           type: string
           enum:
@@ -5253,6 +5257,7 @@ components:
         - exported_at
         - fiscal_issuance
         - sdi
+        - review_hash
         - type
         - document_type
         - date
@@ -5413,6 +5418,7 @@ components:
           overrides: {}
           rules_version: it-2026.1+sdi-1.8.4
           derivation_fingerprint: fnv1a64:e294ba683e3fab76
+          review_hash: cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1
           defaults_applied:
             - pointer: /date
               rule: invoice.date_today
@@ -5680,6 +5686,10 @@ components:
           const: invoice_preview
         livemode:
           type: boolean
+        review_hash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number.
         type:
           type: string
           enum:
@@ -6055,6 +6065,7 @@ components:
       required:
         - object
         - livemode
+        - review_hash
         - type
         - document_type
         - date
@@ -6202,6 +6213,7 @@ components:
           overrides: {}
           rules_version: it-2026.1+sdi-1.8.4
           derivation_fingerprint: fnv1a64:e294ba683e3fab76
+          review_hash: cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1
           defaults_applied:
             - pointer: /date
               rule: invoice.date_today
@@ -12325,6 +12337,10 @@ components:
     InvoiceFinalizeRequest:
       type: object
       properties:
+        expected_review_hash:
+          description: Require the same document reviewed on preview or draft. Combine with If-Match, expected_number, expected_date and expected_total.
+          type: string
+          pattern: ^[0-9a-f]{64}$
         expected_number:
           description: Require this exact Numero, including series and any leading zeros. A mismatch never advances the register.
           type: string
@@ -12609,6 +12625,10 @@ components:
     InvoiceSendRequest:
       type: object
       properties:
+        expected_review_hash:
+          description: Require the same document reviewed on preview or draft. Combine with If-Match, expected_number, expected_date and expected_total.
+          type: string
+          pattern: ^[0-9a-f]{64}$
         expected_number:
           description: Require this exact Numero, including series and any leading zeros. A mismatch never advances the register.
           type: string

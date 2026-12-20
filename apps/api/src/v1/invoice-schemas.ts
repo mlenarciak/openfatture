@@ -4,6 +4,7 @@
  * derived at load from a synthetic draft with the domain engine, so they are always what the API answers.
  */
 import { z } from 'zod';
+import { reviewHash } from './invoice-review.js';
 import {
   civilDateSchema, createPresetProfile, createSyntheticIdentifiers, derive, invoiceDocumentTypes, invoiceInputSchema, invoiceTypes, IT_RULE_PACKS, partySchema,
   type Invoice,
@@ -46,7 +47,9 @@ const lineSchema = z.object({
 }).meta({ id: 'InvoiceLine', description: 'A line of the derived invoice (DettaglioLinee).' });
 const invoicePartySchema = partySchema.meta({ id: 'InvoiceParty', description: 'The customer as the invoice names it: a business, a public administration, a private person or a foreign party.' });
 /** The derived invoice (plan §3.3), as `derive()` returns it. */
+const review = z.string().regex(/^[0-9a-f]{64}$/).describe('Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number.');
 export const invoiceDocumentShape = {
+  review_hash: review,
   type: z.enum(invoiceTypes), document_type: z.enum(invoiceDocumentTypes),
   date: civilDate.describe('Data, Europe/Rome.'),
   date_source: z.enum(['input', 'today']).describe('`today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it.'),
@@ -95,6 +98,7 @@ const EXAMPLE_CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.'
 export const EXAMPLE_INPUT = { customer: EXAMPLE_CUSTOMER, lines: [{ description: 'Consulenza di dicembre', unit_price: '1000.00' }], payment: { method: 'MP05', due_date: '2026-12-31' } };
 const derived = derive(EXAMPLE_INPUT, { profile: createPresetProfile('forfettario_professional'), rules: IT_RULE_PACKS, today: '2026-12-07' });
 const EXAMPLE_DOCUMENT = derived.invoice as Invoice;
+const exampleReview = reviewHash(EXAMPLE_DOCUMENT, false);
 const EXAMPLE_WARNINGS: Warning[] = [];
 const EXAMPLE_DEFAULTS = derived.defaults_applied.slice(0, 2).map(entry => ({ ...entry, explanation: entry.explanation.en }));
 const META = { object: 'invoice', id: 'inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false } as const;
@@ -140,7 +144,7 @@ export const invoiceSchema = z.object({
   }),
 }).meta({
   id: 'Invoice', description: 'An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories.',
-  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
+  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, ...EXAMPLE_DOCUMENT, review_hash: exampleReview, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
 });
 
 export const invoiceListItemSchema = z.object({
@@ -177,7 +181,7 @@ export const previewRequestSchema = z.strictObject({ ...requestShape, target_tot
 export const invoicePreviewSchema = z.object({
   object: z.literal('invoice_preview'), livemode: z.boolean(), ...invoiceDocumentShape, ...explained,
   target_total: z.object({ target: z.string(), unit_price: z.string().describe('The unit price of the line that gives the target total.') }).optional(),
-}).meta({ id: 'InvoicePreview', description: 'The invoice derived as it would be stored, with the company\'s profile. Nothing is stored or numbered.', examples: [{ object: 'invoice_preview', livemode: false, ...EXAMPLE_DOCUMENT, ...{ defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS } }] });
+}).meta({ id: 'InvoicePreview', description: 'The invoice derived as it would be stored, with the company\'s profile. Nothing is stored or numbered.', examples: [{ object: 'invoice_preview', livemode: false, ...EXAMPLE_DOCUMENT, review_hash: exampleReview, ...{ defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS } }] });
 
 /** A problem item, as `errors[]` of `422 validation_failed`. */
 const errorItem = z.object({
@@ -224,12 +228,13 @@ export const artifactLinkSchema = z.object({
   examples: [{ object: 'artifact_link', artifact: 'canonical', url: 'https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d', file_name: 'FV-2026-1.xml', expires_at: '2026-12-07T10:05:00.000Z' }],
 });
 
-export const sequenceChecks = {
+export const documentChecks = {
+  expected_review_hash: review.optional().describe('Require the same document reviewed on preview or draft. Combine with If-Match, expected_number, expected_date and expected_total.'),
   expected_number: z.string().regex(/^[\x20-\x7e]{1,20}$/).optional().describe('Require this exact Numero, including series and any leading zeros. A mismatch never advances the register.'),
   expected_date: civilDateSchema.optional().describe('Require this exact document date, including its year.'),
 };
 export const finalizeRequestSchema = z.strictObject({
-  ...sequenceChecks,
+  ...documentChecks,
   expected_total: z.string().regex(/^-?\d{1,11}\.\d{2}$/).optional().describe('A check (plan §3.8 guardrails): the ImportoTotaleDocumento you expect, as a decimal string. When the draft, derived again as of today, totals otherwise, nothing is numbered: `422 validation_failed`, item `total_mismatch` with the breakdown. Useful when the draft says `derivation_stale`.'),
 }).meta({ id: 'InvoiceFinalizeRequest', description: 'Optional: a check before the invoice is numbered.', examples: [{ expected_total: '1042.00' }] });
 export const reopenRequestSchema = z.object({

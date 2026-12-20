@@ -4674,6 +4674,7 @@ export type components = {
          *       "overrides": {},
          *       "rules_version": "it-2026.1+sdi-1.8.4",
          *       "derivation_fingerprint": "fnv1a64:e294ba683e3fab76",
+         *       "review_hash": "cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1",
          *       "defaults_applied": [
          *         {
          *           "pointer": "/date",
@@ -4818,6 +4819,8 @@ export type components = {
                 number: string;
                 sdi_id?: string;
             };
+            /** @description Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number. */
+            review_hash: string;
             /** @description Increases when a finalized invoice is reopened (FISC-09). */
             revision: number;
             /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
@@ -5603,6 +5606,8 @@ export type components = {
             expected_date?: string;
             /** @description Require this exact Numero, including series and any leading zeros. A mismatch never advances the register. */
             expected_number?: string;
+            /** @description Require the same document reviewed on preview or draft. Combine with If-Match, expected_number, expected_date and expected_total. */
+            expected_review_hash?: string;
             /** @description A check (plan §3.8 guardrails): the ImportoTotaleDocumento you expect, as a decimal string. When the draft, derived again as of today, totals otherwise, nothing is numbered: `422 validation_failed`, item `total_mismatch` with the breakdown. Useful when the draft says `derivation_stale`. */
             expected_total?: string;
         };
@@ -6223,6 +6228,7 @@ export type components = {
          *       "overrides": {},
          *       "rules_version": "it-2026.1+sdi-1.8.4",
          *       "derivation_fingerprint": "fnv1a64:e294ba683e3fab76",
+         *       "review_hash": "cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1",
          *       "defaults_applied": [
          *         {
          *           "pointer": "/date",
@@ -6333,6 +6339,8 @@ export type components = {
                 number: string;
                 sdi_id?: string;
             };
+            /** @description Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number. */
+            review_hash: string;
             /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
             rules_version: string;
             sdi_blocked: boolean;
@@ -7023,6 +7031,8 @@ export type components = {
             expected_date?: string;
             /** @description Require this exact Numero, including series and any leading zeros. A mismatch never advances the register. */
             expected_number?: string;
+            /** @description Require the same document reviewed on preview or draft. Combine with If-Match, expected_number, expected_date and expected_total. */
+            expected_review_hash?: string;
             /** @description A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`; the breakdown only for callers who read invoices). With `finalize: true` it is checked as finalize derives the draft today, so nothing is numbered either. */
             expected_total?: string;
             /** @description Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is. */

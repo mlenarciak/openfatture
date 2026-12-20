@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { decimalToUnits, invoiceInputSchema, invoiceToInput, type CompanyFiscalProfile, type Invoice } from '@openfatture/domain';
 import { when } from '@openfatture/storage';
 import { documentOf, keys, stampOf, type InvoiceRecord, type Repository, type TenantScope, type UnitOfWork } from '../repo/index.js';
-import { canonical } from './companies.js';
+import { canonical } from './canonical.js';
 import type { Locale } from './errors/catalog.js';
 import { ProblemError } from './errors/problem.js';
 

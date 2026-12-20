@@ -39,6 +39,14 @@ For [POST /v1/invoices/{id}/finalize](/docs/en/api/operations/finalize-invoice/)
 
 The initial series is `FV`. If the date is floating, finalization takes the current date in Italy. Review `numbering.date_order` warnings and handle `date.in_future`, `numbering.date_other_year` and `numbering.year_not_open` before continuing.
 
+## Keep the reviewed calculation
+
+A stamp paid by the issuer can change without changing the amount due. To protect more than the total, record the opaque `review_hash` returned by preview or the reviewed draft. Check that the stored draft still has that hash. Supply it as `expected_review_hash` on both finalization and sending, alongside `If-Match` and your expected number, date and total. Retrieve a new `ETag` after each write.
+
+The hash covers the derived invoice, including the resolved date, series, customer snapshot, VAT, stamp, routing and reference. The mode and derivation context matter. A number is allocated separately. The XML artifact has its own SHA-256. Treat the review hash as an opaque precondition scoped to the current company. It grants no permissions.
+
+A mismatch returns `422` with `invoice.review_changed` before assigning a number or queueing a transmission. Read the invoice, check a new preview and resolve the difference with the reviewer. Automatically replacing the expected hash would remove the protection.
+
 ## Continue an existing register
 
 First reconcile every allocated number with the previous system, including pending files, rejections and manual sends. Freeze all writers to the old register. Keep the **next unused sequence** separate from the provider’s transmission counter.

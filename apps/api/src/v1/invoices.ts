@@ -28,6 +28,7 @@ import { json, problemResponses } from './schemas.js';
 import { invoiceLifecycleRoutes, type LifecycleOptions } from './invoice-lifecycle.js';
 import { callWorker } from './worker.js';
 import { findSeries } from './numbering.js';
+import { reviewHash } from './invoice-review.js';
 import { adjustmentInput, adjustmentRequest, checkAdjustment, fenceOriginal, requireOriginal, type AdjustmentType } from './invoice-notes.js';
 
 /**
@@ -44,7 +45,7 @@ export const INVOICE_BODY_LIMIT = INVOICE_LIMITS.max_request_bytes + 64 * 1024;
 /** A stored record must fit a DynamoDB item (400 KB) with its keys, stamp and index attributes. */
 const MAX_RECORD_BYTES = 380 * 1024;
 /** The representation's members a client may send back: ignored on a write. */
-const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi', 'origin_invoice'];
+const READ_ONLY = ['object', 'id', 'livemode', 'status', 'number', 'version', 'revision', 'created', 'updated', 'finalized_at', 'exported_at', 'defaults_applied', 'warnings', 'derivation_stale', 'artifacts', 'fiscal_issuance', 'sdi', 'origin_invoice', 'review_hash'];
 /** Warnings about the request itself, returned with the write but not kept on the invoice. */
 const REQUEST_ONLY = new Set(['line.derived_stripped', 'line.output_field_ignored', 'date.pinned']);
 /** The warnings an invoice keeps: those of the request itself are answered with the write only. */
@@ -164,7 +165,7 @@ export function present(record: InvoiceRecord, locale: Locale, options: { stale?
     version: record.version, revision: record.revision, created: record.created, updated: record.updated, finalized_at: record.finalized_at ?? null,
     exported_at: record.exported_at ?? null, ...(record.origin_invoice ? { origin_invoice: record.origin_invoice } : {}),
     fiscal_issuance: record.fiscal_issuance ?? 'not_issued', sdi: presentSdi(record.sdi, locale),
-    ...document, ...(record.numbering ? { series: record.numbering.series_code } : {}),
+    ...document, review_hash: reviewHash(documentOf(record), record.livemode), ...(record.numbering ? { series: record.numbering.series_code } : {}),
     defaults_applied: ungroup(record.defaults).flatMap(({ group: { occurrences: _at, ...entry }, occurrence }) => presentDefault({ ...entry, pointer: occurrence.pointer }, locale) ?? []),
     warnings: options.warnings ?? presentWarnings(record.warnings, locale),
     derivation_stale: options.stale ?? false,
@@ -572,7 +573,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     reply.header('Content-Language', locale);
     const { fatturapa_overrides: _overrides, ...document } = result.invoice;
     return {
-      object: 'invoice_preview' as const, livemode: access.mode === 'live', ...document,
+      object: 'invoice_preview' as const, livemode: access.mode === 'live', ...document, review_hash: reviewHash(result.invoice, access.mode === 'live'),
       defaults_applied: result.defaults_applied.map(entry => ({ ...entry, explanation: entry.explanation[locale] })),
       warnings: result.warnings.map(issue => notice(issue, locale, raw, result.invoice)), ...(solved ? { target_total: solved } : {}),
     } as unknown as z.output<typeof invoicePreviewSchema>;
