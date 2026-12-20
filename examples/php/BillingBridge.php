@@ -8,6 +8,7 @@ use PDO;
 
 require_once __DIR__ . '/Client.php';
 require_once __DIR__ . '/DispatchLedger.php';
+require_once __DIR__ . '/DraftRenewal.php';
 
 /**
  * One public entry point per business operation. An interrupted write is recovered by reads only.
@@ -15,6 +16,8 @@ require_once __DIR__ . '/DispatchLedger.php';
  */
 final class BillingBridge
 {
+    use DraftRenewal;
+
     private readonly Client $api;
     private readonly DispatchLedger $ledger;
 
@@ -24,6 +27,8 @@ final class BillingBridge
         PDO $database,
         /** Consult the authoritative local routing decision before every write. */
         private readonly Closure $owns,
+        /** Authorize only an explicit renewal of an unnumbered draft. Absent on ordinary workers. */
+        private readonly ?Closure $canRenew = null,
     ) {
         $this->api = new Client($scope, $transport);
         $this->ledger = new DispatchLedger($database);
@@ -103,6 +108,7 @@ final class BillingBridge
     {
         $job = new InvoicePlan($this->scope, $input);
         $row = $this->ledger->load($job->sourceKey, $job->digest);
+        ensure($row['phase'] !== 'renewing', 'renewal_pending');
         $this->api->confirm('invoices:read');
         $id = $this->api->lookup($job->reference);
         ensure($id !== null && ($row['invoice_id'] === null || $row['invoice_id'] === $id), 'unresolved_reference');
@@ -156,11 +162,16 @@ final class BillingBridge
         return $this->result($row, $job);
     }
 
-    private function checkDraft(array $row, InvoicePlan $job, array $doc): void
+    private function checkDraft(array $row, InvoicePlan $job, array $doc, bool $stale = false): void
     {
         $job->review($doc, $row['review_hash']);
-        ensure(($doc['status'] ?? null) === 'draft' && ($doc['version'] ?? null) === 1
-            && ($doc['revision'] ?? null) === 1 && ($doc['derivation_stale'] ?? null) === false
+        $version = (int)($row['draft_version'] ?? 1);
+        ensure(($doc['status'] ?? null) === 'draft' && ($doc['version'] ?? null) === $version
+            && ($version === 1 || isset($row['renewal_digest']))
+            && ($doc['revision'] ?? null) === 1 && ($doc['derivation_stale'] ?? null) === $stale
+            && ($doc['fiscal_issuance'] ?? null) === 'not_issued' && ($doc['date_source'] ?? null) === 'input'
+            && array_key_exists('finalized_at', $doc) && $doc['finalized_at'] === null
+            && is_array($doc['artifacts'] ?? null) && array_key_exists('canonical', $doc['artifacts']) && $doc['artifacts']['canonical'] === null
             && array_key_exists('number', $doc) && $doc['number'] === null
             && array_key_exists('sdi', $doc) && $doc['sdi'] === null
             && array_key_exists('exported_at', $doc) && $doc['exported_at'] === null, 'draft_changed');
@@ -201,7 +212,7 @@ final class BillingBridge
         return [
             'source_key' => $row['source_key'], 'invoice_id' => $row['invoice_id'],
             'phase' => $row['phase'], 'status' => $row['last_status'], 'sdi_id' => $row['sdi_id'],
-            'checks' => $job->checks($row['review_hash']),
+            'checks' => $job->approvalChecks($row),
         ];
     }
 }

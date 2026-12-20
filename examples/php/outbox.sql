@@ -7,6 +7,7 @@ CREATE TABLE openfatture_dispatch (
     review_hash CHAR(64),
     invoice_id VARCHAR(40) UNIQUE,
     approval_digest CHAR(64),
+    renewal_digest CHAR(64),
     draft_version INTEGER,
     sealed_version INTEGER,
     sealed_sha256 CHAR(64),

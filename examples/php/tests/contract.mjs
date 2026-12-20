@@ -48,6 +48,8 @@ const writes = new Map();
 let calls = 0;
 const boundaries = ['2027-01-10', '2027-01-11'];
 const schemas = [];
+const renewals = new Map();
+const patches = new Map();
 const deadline = setTimeout(() => child.kill(), 180_000);
 try {
   answer(config);
@@ -63,7 +65,17 @@ try {
     assert.ok(Object.hasOwn(credentials, req.as));
     assert.match(req.path, /^\/(me|company|numbering_series|invoices)(\/|\?|$)/);
     assert.ok(!req.path.includes('/xml'));
-    assert.ok(['GET', 'POST'].includes(req.method));
+    assert.ok(['GET', 'POST', 'PATCH'].includes(req.method));
+    if (req.method === 'PATCH') {
+      assert.match(req.path, /^\/invoices\/inv_[0-9A-HJKMNP-TV-Z]{26}$/);
+      assert.ok(['draft', 'credit'].includes(req.as));
+      assert.equal(req.etag, '"1"');
+      assert.deepEqual(Object.keys(req.body).sort(), ['client_reference_id', 'expected_total']);
+      assert.match(req.body.client_reference_id, /^renew:0[356]$/);
+      assert.equal(req.body.expected_total, '122.00');
+      assert.ok(!patches.has(req.path), 'Renewal PATCH was replayed');
+      patches.set(req.path, req.body.client_reference_id);
+    }
     if (req.method === 'POST' && !['/invoices/preview', '/invoices/validate'].includes(req.path)) {
       if (req.path.endsWith('/credit_note')) {
         assert.equal(req.as, 'credit');
@@ -86,7 +98,14 @@ try {
     const data = response.json();
     if (req.path === '/invoices/validate' && req.body.date.startsWith('2027')) {
       assert.equal(response.statusCode, 200);
-      schemas.push([req.body.date, data.xsd_version]);
+      if (req.body.client_reference_id.startsWith('renew:')) {
+        const key = req.body.client_reference_id;
+        const history = renewals.get(key) ?? [];
+        history.push(data.xsd_version);
+        renewals.set(key, history);
+      } else {
+        schemas.push([req.body.date, data.xsd_version]);
+      }
     }
     if (response.statusCode >= 400) {
       // Only fixed codes are logged, even on a regression.
@@ -99,8 +118,14 @@ try {
   assert.equal((await exit)[0], 0);
   assert.ok(result?.finished);
   assert.deepEqual(schemas, [['2027-01-10', '1.2.3'], ['2027-01-11', '1.2.4']]);
-  assert.equal(writes.size, 39);
-  assert.equal(result.sent.length, 12);
+  assert.deepEqual([...patches.values()].sort(), ['renew:03', 'renew:05', 'renew:06']);
+  assert.equal(renewals.size, 4);
+  for (const history of renewals.values()) {
+    assert.equal(history[0], '1.2.3');
+    assert.equal(history.at(-1), '1.2.4');
+  }
+  assert.equal(writes.size, 47);
+  assert.equal(result.sent.length, 14);
   const records = (await api.call({ url: root + '?limit=100', headers })).json().data;
   assert.equal(new Set(records.map(row => row.client_reference_id)).size, records.length);
   for (const id of result.sent) {
@@ -108,7 +133,7 @@ try {
     assert.equal(attempts.json().data.length, 1);
   }
   console.log('PHP ' + result.runtime + ' passed. ' + result.cases + ' assertions, ' + calls +
-    ' in-process API calls, ' + writes.size + ' distinct writes and ' + result.sent.length + ' single-attempt sandbox invoices.');
+    ' in-process API calls, ' + (writes.size + patches.size) + ' distinct writes and ' + result.sent.length + ' single-attempt sandbox invoices.');
 } finally {
   clearTimeout(deadline);
   child.stdin.end();

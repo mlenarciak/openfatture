@@ -156,6 +156,7 @@ holds('unresolved_reference', fn() => $draft->draft(job('12')));
 holds('unclaimed_source', fn() => $poll->poll(job('11')));
 $sendPipe->during = null;
 require __DIR__ . '/credits.php';
+$renewals = require __DIR__ . '/renewals.php';
 
 // The first sale takes 1/01 again in the new year. On the next day the sandbox switches XSD.
 foreach ([['2027-01-10', '01'], ['2027-01-11', '02']] as [$day, $series]) {
@@ -173,6 +174,7 @@ foreach ([['2027-01-10', '01'], ['2027-01-11', '02']] as [$day, $series]) {
     check($send->send($january, $approval)['phase'] === 'pending');
     check($poll->poll($january)['phase'] === 'delivered');
     $sent[] = $info['invoice_id'];
+    $renewals($day);
 }
 check($poll->poll(job('01'))['phase'] === 'delivered');
 $dump = json_encode($pdo->query('SELECT * FROM openfatture_dispatch')->fetchAll(PDO::FETCH_ASSOC), JSON_THROW_ON_ERROR);

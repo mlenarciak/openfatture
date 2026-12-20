@@ -201,6 +201,15 @@ final class Client
         return self::versioned($this->request('POST', '/invoices', $job->invoice, null, 201));
     }
 
+    /** Preserve every input. An unchanged reference triggers server-side rederivation under If-Match. */
+    public function rederive(array $row, InvoicePlan $job): array
+    {
+        $response = $this->request('PATCH', '/invoices/' . self::id($row['invoice_id']),
+            ['client_reference_id' => $job->reference, 'expected_total' => $job->invoice['expected_total']],
+            '"' . $row['draft_version'] . '"');
+        return self::versioned($response, $row['invoice_id']);
+    }
+
     public function finalize(array $row, InvoicePlan $job): array
     {
         $response = $this->request('POST', '/invoices/' . self::id($row['invoice_id']) . '/finalize',

@@ -127,12 +127,22 @@ final class InvoicePlan
             'expected_total' => $this->invoice['expected_total'], 'expected_review_hash' => $reviewHash];
     }
 
+    /** A renewed draft invalidates all prior approvals even if the derived document hashes are identical. */
+    public function approvalChecks(array $row): array
+    {
+        $checks = $this->checks($row['review_hash']);
+        if (isset($row['renewal_digest'])) {
+            $checks['renewal_digest'] = $row['renewal_digest'];
+        }
+        return $checks;
+    }
+
     /** A trusted business approval must supply its own reference and the exact reviewed facts. */
     public function approval(array $row, array $approval): string
     {
         $ref = $approval['approval_ref'] ?? null;
         ensure(is_string($ref) && (bool)preg_match('/^[a-zA-Z0-9_-]{1,100}$/D', $ref), 'missing_approval');
-        $expected = ['approval_ref' => $ref, 'source_key' => $this->sourceKey, 'invoice_id' => $row['invoice_id'], ...$this->checks($row['review_hash'])];
+        $expected = ['approval_ref' => $ref, 'source_key' => $this->sourceKey, 'invoice_id' => $row['invoice_id'], ...$this->approvalChecks($row)];
         $digest = self::digestOf($expected);
         ensure(hash_equals($digest, self::digestOf($approval)), 'approval_mismatch');
         ensure($row['approval_digest'] === null || hash_equals($row['approval_digest'], $digest), 'approval_changed');

@@ -80,7 +80,7 @@ final class DispatchLedger
         $set = ['phase = ?', 'version = version + 1', 'changed_at = ?'];
         $values = [$phase, gmdate('c')];
         foreach ($fields as $key => $value) {
-            ensure(in_array($key, ['review_hash', 'invoice_id', 'approval_digest', 'draft_version', 'sealed_version', 'sealed_sha256', 'last_status', 'sdi_id'], true), 'invalid_ledger_field');
+            ensure(in_array($key, ['review_hash', 'invoice_id', 'approval_digest', 'renewal_digest', 'draft_version', 'sealed_version', 'sealed_sha256', 'last_status', 'sdi_id'], true), 'invalid_ledger_field');
             $set[] = $key . ' = ?';
             $values[] = $value;
         }

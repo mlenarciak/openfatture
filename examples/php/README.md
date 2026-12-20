@@ -74,7 +74,7 @@ $draft = $worker->draft($job);
 The [test fixture](tests/contract.php) provides a complete synthetic buyer. Configure the test series and use a date within its opening window. Never derive tax classification from a register code or name. Exclude old stamp lines that would duplicate a calculated charge.
 
 1. Save the draft result and show the actual document to an authorized reviewer. Independently compare recipient and routing, issue date, legal number forecast, VAT, lines, totals, payment terms and stamp decision to the approved source. Verify the review is still current.
-2. Save an immutable review record consisting of `approval_ref`, `source_key`, `invoice_id`, `expected_number`, `expected_date`, `expected_total` and `expected_review_hash`. The last four fields are in `$draft['checks']`. The caller authenticates the reviewer and checks the authority to release. Anyone with a draft can compute a matching hash.
+2. Save an immutable review record consisting of `approval_ref`, `source_key`, `invoice_id` and every field of `$draft['checks']`. This includes `expected_number`, `expected_date`, `expected_total`, `expected_review_hash` and, after an explicit renewal, `renewal_digest`. The caller authenticates the reviewer and checks the authority to release. Anyone with a draft can compute a matching hash.
 3. On the issue worker call `$issuer->finalize($job, $approval)`. The stored version, hash, number, date and total must agree. A finalized invoice still awaits transmission.
 4. Only after explicit release, call `$sender->send($job, $approval)`. Use the same frozen approval. Successful queueing produces `pending`. Record no fiscal outcome at this point.
 5. The reconcile worker calls `$reader->poll($job)`. Respect API quotas, use bounded backoff on retryable reads and let an operator resolve holds. Send no new writes after an uncertain result.
@@ -90,6 +90,28 @@ Use the [linked credit example](tests/credits.php) for one **whole reversal** of
 
 The bridge reads the original, checks the receipt and totals, derives the preview with the frozen buyer and compares all normalized lines, resolved tax IDs and VAT summaries. It then uses `POST /v1/invoices/{id}/credit_note` with the approved version in `If-Match`. It rechecks the original before numbering and release. As for sales, the approval binds the new note's own ID and review hash. The API reserves the remaining credit atomically at numbering. An earlier adjustment may still make that step fail. Preserve the existing draft for investigation.
 
+## Renew a stale draft
+
+A draft can become stale when the issuer profile or the applicable SdI rules change. For example, a January 10 draft can have the same total on January 11 and require a new review. Ordinary draft, finalize and poll operations stop on a stale draft. Never allocate a replacement reference or delete the ledger row to work around this hold.
+
+The [renewal worker](DraftRenewal.php) is optional. Give it the same credential scopes as the corresponding draft worker. Keep the operator decision store separate from the independent financial approval process. On an existing installation, stop the workers and add the nullable `renewal_digest CHAR(64)` column from [outbox.sql](outbox.sql) before enabling renewal. Upgrade all workers together.
+
+```php
+// Verify the operator and the full frozen decision in a separate trusted system.
+$canRenew = static fn(Scope $s, array $facts): bool =>
+    $operatorDecisions->matchesAuthorizedRenewal($s->company, $s->mode, $facts);
+$operator = new BillingBridge($scope, new HostedTransport($draftSecret), $db, $owns, $canRenew);
+$renewed = $operator->renewDraft($job, $operatorDecisionRef);
+```
+
+1. Establish that the source job, assigned worker, remote invoice ID and register forecast still match. Only a locally recorded draft with no financial write intent and no previous number, export, canonical file or transmission qualifies.
+2. For the operator decision, compare `action` (`renew_draft`), `operator_ref`, `source_key`, `job_digest`, `invoice_id`, `prior_version`, `prior_review_hash` and the four fresh `expected_*` values. [Client::preview](Client.php) validates the same immutable job and returns its current review hash. The authorization callback must verify these specific facts. A reference alone grants no permission.
+3. The worker records `renewing` before its sole conditional PATCH. It repeats the same source reference and total under the stored version. A fresh read must show exactly the next version of this unnumbered draft with the independently previewed content. If another operator already derived that exact version, the worker verifies it without another PATCH.
+4. If the response was lost, supply the original job and the same decision to `renewDraft` for read-only reconciliation of the remote record. An unchanged draft or any mismatch remains on hold. Investigate with the operator. There is no automatic replay or reset.
+5. On success, review the actual draft again and obtain a fresh independent approval, including all of `$renewed['checks']`. The local `renewal_digest` prevents reuse of an old approval even when the document hash is unchanged. The bridge sends only the four API checks to OpenFatture. Numbering and transmission still require separate actions.
+
+See the [boundary tests](tests/renewals.php) for same-ID sales and credit renewals, interruptions and stale approvals.
+
 ## Recover without duplication
 
 | Ledger phase | Action |
@@ -97,6 +119,7 @@ The bridge reads the original, checks the receipt and totals, derives the previe
 | `new` | A local claim exists. A draft call may repeat checks before its first write. |
 | `creating` | Poll by the exact source reference. Only an unchanged, unnumbered first draft with a matching review can advance. Missing or conflicting results need review. |
 | `draft` | Wait for an independent approval. |
+| `renewing` | Reconcile only the next matching draft version using the original operator decision. Ordinary workers must stop. |
 | `finalizing` | Poll. A matching sealed version with its approved number is recoverable. An unchanged draft needs investigation. |
 | `finalized` | Wait for release. Do not hand out or submit the file through a second channel. |
 | `sending` or `pending` | Poll the original. Never interpret a timeout or transport acknowledgment as an SdI receipt. |

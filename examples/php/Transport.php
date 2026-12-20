@@ -62,7 +62,9 @@ final class HostedTransport implements Transport
     public function request(Scope $scope, string $method, string $path, ?array $payload, ?string $ifMatch): Response
     {
         ensure((bool)preg_match('/^of_' . $scope->mode . '_[0-9A-Za-z]{38}$/D', $this->secret), 'wrong_credential_mode');
-        ensure(in_array($method, ['GET', 'POST'], true) && str_starts_with($path, '/')
+        $renew = $method === 'PATCH' && $ifMatch !== null && preg_match('~^/invoices/inv_[0-9A-HJKMNP-TV-Z]{26}$~D', $path)
+            && $payload !== null && array_keys($payload) === ['client_reference_id', 'expected_total'];
+        ensure(($renew || in_array($method, ['GET', 'POST'], true)) && str_starts_with($path, '/')
             && !preg_match('/[\x00-\x20#\\\\]/', $path), 'invalid_request');
         ensure($ifMatch === null || (bool)preg_match('/^"[1-9][0-9]*"$/D', $ifMatch), 'invalid_version');
         $headers = [
