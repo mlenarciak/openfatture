@@ -6,11 +6,19 @@ import {
 } from '../src/features/onboarding/company-model';
 import type { FiscalProfile } from '../src/features/onboarding/profile-model';
 import { bodyOf, canCopy, draftOf, emptyDraft, invoiceChoices, type EditorDraft, type Invoice } from '../src/features/invoices/model';
-import { acceptsNature, vatErrors } from '../src/features/invoices/vat-model';
+import { acceptsNature, needsForeignVat, vatErrors } from '../src/features/invoices/vat-model';
 import { typed } from '../src/features/invoices/money';
 
 const ids = createSyntheticIdentifiers(7890);
 const entity = ids.partitaIva();
+it('opens foreign VAT controls only for a line-level preview refusal', () => {
+  const issue = { code: 'derivation.feature_pending', detail: 'Synthetic refusal', pointer: '/lines/12/vat' };
+  expect(needsForeignVat({ status: 422, errors: [issue] })).toBe(true);
+  expect(needsForeignVat({ status: 422, errors: [{ ...issue, pointer: '/customer' }] })).toBe(false);
+  expect(needsForeignVat({ status: 422, errors: [{ ...issue, code: 'invalid_type' }] })).toBe(false);
+  expect(needsForeignVat({ status: 403, errors: [issue] })).toBe(false);
+});
+
 const details = (): CompanyAnswers => ({
   ...companyDraft(undefined, 'company@example.invalid'),
   denomination: 'Esempio Prove S.r.l.', vat_number: 'IT ' + entity, tax_code: entity,

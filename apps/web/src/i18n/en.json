@@ -2135,7 +2135,12 @@
     },
     "personalGuide": "Forfettario guide",
     "companyGuide": "S.r.l. API guide",
-    "review": "Creation sets up separate test and live profiles with the same starting FV number. Check the legal name, VAT number, tax code and starting number. These fields are locked in the profile."
+    "review": "Creation sets up separate test and live profiles with the same starting FV number. Check the legal name, VAT number, tax code and starting number. These fields are locked in the profile.",
+    "recheck": {
+      "stale": "This draft is out of date. Ask the drafter to check and save it again. Reload and review the new version before numbering.",
+      "reload": "Reload draft",
+      "snapshot": "The preview uses the buyer saved on the draft. Save again to refresh the details and review the preview before numbering."
+    }
   },
   "monitor": {
     "open": "Check live SdI records",

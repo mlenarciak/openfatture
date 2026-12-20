@@ -1,3 +1,4 @@
+import type { Problem } from '@/api/v1-client';
 import type { MessageKey } from '@/i18n';
 import { invoiceChoices, type EditorDraft, type Invoice, type LineDraft } from './model';
 
@@ -14,6 +15,13 @@ export function acceptsNature(code: string, operation: string, customer?: string
 }
 export const needsReference = (operation: string, line: LineDraft) => !!operation || line.nature?.startsWith('N6.');
 export const needsDutyDecision = (draft: EditorDraft) => draft.lines.some(line => line.nature && line.nature !== 'N5');
+
+/** An RF01 foreign business requires a line VAT choice before a preview can succeed. An unsupported
+ * RF19 operation has the same code at /customer. Only the line-level refusal calls for VAT controls. */
+export function needsForeignVat(problem?: Pick<Problem, 'status' | 'errors'>) {
+  return problem?.status === 422 && !!problem.errors?.some(item =>
+    item.code === 'derivation.feature_pending' && /^\/lines\/\d+\/vat$/.test(item.pointer ?? ''));
+}
 
 /** Mirror the editor-visible constraints only. The API validates the full document and calculates all taxes. */
 export function vatErrors(draft: EditorDraft, enabled?: readonly string[]) {
