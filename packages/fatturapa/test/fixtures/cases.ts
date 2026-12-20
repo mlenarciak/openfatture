@@ -10,7 +10,7 @@
  * manifest, so the two engines must agree on every fixture.
  */
 import {
-  createPresetProfile, createSyntheticIdentifiers, derive, partySchema, rulePackFor,
+  companyFiscalProfileSchema, createPresetProfile, createSyntheticIdentifiers, derive, partySchema, rulePackFor,
   type CompanyFiscalProfile, type DeriveContext, type ForfettarioSettings, type PartyInput, type UncertaintyChoices,
 } from '@openfatture/domain';
 import type { RenderInput } from '../../src/render.js';
@@ -34,6 +34,10 @@ export function forfettario(settings: Partial<ForfettarioSettings> = {}, extra: 
   return { ...base, ...extra, forfettario: { ...base.forfettario!, ...settings } };
 }
 export const srl = () => createPresetProfile('srl', { seed: 13 });
+export function multiActivitySrl(): CompanyFiscalProfile {
+  const profile = srl();
+  return companyFiscalProfileSchema.parse({ ...profile, ordinario: { ...profile.ordinario!, additional_tax_regimes: ['RF11', 'RF18'] } });
+}
 
 const fee = (unit_price: string, extra: Record<string, unknown> = {}) => ({ description: 'Sviluppo applicazione web', unit_price, ...extra });
 const doc = (lines: unknown[], extra: Record<string, unknown> = {}) => ({ customer: 'cus_01SANDBOX', date: TODAY, lines, ...extra });
@@ -99,6 +103,23 @@ export const GOLDEN_CASES: readonly GoldenCase[] = [
     fee('1000.00', { description: 'Prestazione esente (prima norma)', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 18 DPR 633/1972' } }),
     fee('500.00', { description: 'Prestazione esente (seconda norma)', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Esente art. 10 c.1 n. 20 DPR 633/1972' } }),
   ]), profile: createPresetProfile('rf01_professional', { seed: 13 }), number: 'P-1/2026' },
+  { name: 'srl-advance', description: 'RF01 TD02 advance, two VAT rates and independent rounding', input: doc([
+    fee('101.07', { description: 'Acconto pernottamento', vat: { rate: '10.00' } }),
+    fee('15.21', { description: 'Acconto servizi accessori', vat: { rate: '22.00' } }),
+  ], { document_type: 'TD02' }), profile: multiActivitySrl(), number: 'AC-1/2026' },
+  { name: 'srl-travel-margin', description: 'RF11 travel margin with a separately classified negative adjustment and explicit duty decision', input: doc([
+    fee('1265.92', { description: 'Pacchetto turistico di prova', vat: { rate: '0.00', nature: 'N5', legal_reference: 'Art. 74-ter DPR 633/1972' } }),
+    fee('-18.45', { description: 'Rettifica di prova', vat: { rate: '0.00', nature: 'N2.2', legal_reference: 'Norma di prova N2.2' } }),
+  ], { operation_regime: 'RF11', overrides: { stamp_duty: { applies: false } } }), profile: multiActivitySrl(), number: 'VI-1/2026' },
+  { name: 'srl-travel-non-taxable', description: 'RF11 non-taxable service and one explicit stamp duty recharge in N1', input: doc([
+    fee('920.85', { description: 'Servizi di viaggio di prova', vat: { rate: '0.00', nature: 'N3.6', legal_reference: 'Art. 74-ter c. 6 DPR 633/1972' } }),
+  ], { operation_regime: 'RF11', overrides: { stamp_duty: { applies: true, charge_customer: true } } }), profile: multiActivitySrl(), number: 'VI-2/2026' },
+  { name: 'srl-travel-credit', description: 'RF11 TD04 partial credit referring to a previous-year sale', input: doc([
+    fee('180.33', { description: 'Rimborso parziale di prova', vat: { rate: '0.00', nature: 'N5', legal_reference: 'Art. 141 TU IVA' } }),
+  ], { document_type: 'TD04', date: '2027-01-12', operation_regime: 'RF11', related_document: { number: 'VI-1/2026', date: TODAY } }), profile: multiActivitySrl(), context: at('2027-01-12'), number: 'NC-1/2027' },
+  { name: 'srl-other-exempt', description: 'RF18 exempt insurance document with the issuer-provided NB1 declaration', input: doc([
+    fee('122.45', { description: 'Premio assicurativo di prova', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10 c. 1 n. 2 DPR 633/1972' } }),
+  ], { operation_regime: 'RF18', altri_dati_gestionali: [{ type: 'NB1' }] }), profile: multiActivitySrl(), number: 'AS-1/2026' },
 ];
 
 /** Derives a golden case. Throws when the derivation has errors (a golden case must not). */

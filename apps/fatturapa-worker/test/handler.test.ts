@@ -61,6 +61,21 @@ describe('render_check', () => {
     expect(response.ok && response.op === 'render_check' && response.xml).toContain('<Numero>7</Numero>');
   });
 
+  it('rechecks the chosen activity in the supplied mode profile before returning XML', async () => {
+    const profile = { ...issuer, ordinario: { ...issuer.ordinario!, additional_tax_regimes: ['RF11' as const] } };
+    const sale = derive({
+      customer, date: checked.reception_date, operation_regime: 'RF11',
+      lines: [{ description: 'Pacchetto di prova', unit_price: '221.05', vat: { rate: '0.00', nature: 'N5', legal_reference: 'Art. 74-ter DPR 633/1972' } }],
+    }, { profile, rules: IT_RULE_PACKS, today: '2026-12-07' });
+    expect(sale.errors).toEqual([]);
+    const request = { op: 'render_check', invoice: sale.invoice, number: 'VI-1', ...checked };
+    const sandbox = await handle({ ...request, issuer: profile, mode: 'test' });
+    expect(sandbox).toMatchObject({ ok: true, report: { valid: true, issues: [] }, xml: expect.stringContaining('<RegimeFiscale>RF11</RegimeFiscale>') });
+    const disabled = await handle({ ...request, issuer, mode: 'live' });
+    expect(disabled).toMatchObject({ ok: false, error: 'render_failed', errors: [expect.objectContaining({ code: 'render.regime_mismatch' })] });
+    expect(disabled).not.toHaveProperty('xml');
+  });
+
   it('returns the renderer errors when the invoice cannot be rendered, and renders nothing', async () => {
     const response = await handle({ op: 'render_check', invoice, issuer, number: 'ABC', mode: 'test', ...checked });
     expect(response).toMatchObject({ ok: false, op: 'render_check', error: 'render_failed', errors: [expect.objectContaining({

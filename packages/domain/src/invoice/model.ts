@@ -32,7 +32,7 @@ import { civilDateSchema, type CivilDate } from '../civil-date.js';
 import { validateIban } from '../identifiers.js';
 import { amountSchema, percentageSchema, quantitySchema, unitPriceSchema, type Decimal } from '../money.js';
 import { dropUndefinedKeys, fatturapaTextSchema, normalizedIdentifierSchema, partySchema, type Party } from '../parties.js';
-import type { InvoiceCriticalProfile } from '../profile.js';
+import { operationRegimes, type InvoiceCriticalProfile, type OperationRegime } from '../profile.js';
 import { FATTURAPA_TEXT_FIELDS } from '../sanitize.js';
 
 /** Limits of one document (ARCH-05). Above them: `422 invoice_too_large`. */
@@ -54,10 +54,10 @@ export const INVOICE_LIMITS = Object.freeze({
 export const invoiceTypes = ['invoice', 'credit_note', 'debit_note'] as const;
 /** `self_invoice` (TD17/18/19) has its own collection and arrives with PR-49. */
 export type InvoiceType = (typeof invoiceTypes)[number] | 'self_invoice';
-export const invoiceDocumentTypes = ['TD01', 'TD24', 'TD04', 'TD05'] as const;
+export const invoiceDocumentTypes = ['TD01', 'TD02', 'TD24', 'TD04', 'TD05'] as const;
 export type InvoiceDocumentType = (typeof invoiceDocumentTypes)[number];
 /** The document types of each `type`; the first is the default. */
-export const DOCUMENT_TYPES_BY_TYPE: Readonly<Record<(typeof invoiceTypes)[number], readonly InvoiceDocumentType[]>> = Object.freeze({ invoice: ['TD01', 'TD24'], credit_note: ['TD04'], debit_note: ['TD05'] });
+export const DOCUMENT_TYPES_BY_TYPE: Readonly<Record<(typeof invoiceTypes)[number], readonly InvoiceDocumentType[]>> = Object.freeze({ invoice: ['TD01', 'TD02', 'TD24'], credit_note: ['TD04'], debit_note: ['TD05'] });
 
 export const lineKinds = ['standard', 'expense_reimbursement_analytic', 'expense_reimbursement_flat'] as const;
 /** Kinds only `derive()` creates: they are not in the input schema, and a client sending one on a non-derived line gets `line.kind_derived_only`. */
@@ -191,7 +191,10 @@ export const withholdingInputSchema = z.strictObject({ type: tipoRitenutaSchema,
 /** The per-invoice overrides (API-02), with the same shape as `Invoice.overrides`. */
 export const invoiceOverridesSchema = z.strictObject({
   /** Override of the profile's stamp-duty policy. On a credit note, `true` credits the 2 euro back to the customer (U-14). */
-  stamp_duty: z.strictObject({ charge_customer: z.boolean().optional() }).optional(),
+  stamp_duty: z.strictObject({
+    charge_customer: z.boolean().optional(),
+    applies: z.boolean().meta({ description: 'Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice.' }).optional(),
+  }).optional(),
   /** Override of the INPS recharge or the cassa. */
   social_security: z.strictObject({ recharge: z.boolean().optional() }).optional(),
   /**
@@ -209,6 +212,7 @@ export const seriesSchema = z.string({ error: 'invalid_series' }).trim().regex(/
 export const invoiceInputSchema = z.strictObject({
   type: z.enum(invoiceTypes).optional(),
   document_type: z.enum(invoiceDocumentTypes).optional(),
+  operation_regime: z.enum(operationRegimes).meta({ description: 'Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.' }).optional(),
   customer: z.union([customerReferenceSchema, partySchema]),
   /** The invoice `Data` (Europe/Rome). Absent: today, on every derivation (a draft without a fixed date). A date given here is explicit. */
   date: civilDateSchema.optional(),
@@ -369,7 +373,7 @@ export interface CustomerTaxIds {
 }
 
 export interface InvoiceOverrides {
-  readonly stamp_duty?: { readonly charge_customer?: boolean };
+  readonly stamp_duty?: { readonly charge_customer?: boolean; readonly applies?: boolean };
   readonly social_security?: { readonly recharge?: boolean };
   readonly withholding?: readonly { readonly type: TipoRitenuta; readonly rate: Decimal; readonly causale: CausalePagamento }[];
 }
@@ -386,7 +390,9 @@ export interface Invoice {
   /** Frozen snapshot of the customer. */
   readonly customer_details: Party;
   readonly customer_tax_ids: CustomerTaxIds;
-  readonly tax_regime: 'RF19' | 'RF01';
+  readonly operation_regime?: OperationRegime;
+  /** Effective RegimeFiscale of this document. The issuer profile retains its main regime. */
+  readonly tax_regime: 'RF19' | 'RF01' | OperationRegime;
   readonly lines: readonly InvoiceDocumentLine[];
   readonly social_security: readonly SocialSecurityEntry[];
   readonly withholding_taxes: readonly WithholdingEntry[];
@@ -433,6 +439,7 @@ export function invoiceToInput(invoice: Invoice): Record<string, unknown> {
   const notes = invoice.notes.filter(note => !note.derived).map(note => note.text);
   return dropUndefinedKeys({
     type: invoice.type, document_type: invoice.document_type, date: invoice.date_source === 'today' ? undefined : invoice.date, series: invoice.series,
+    operation_regime: invoice.operation_regime,
     customer: invoice.customer,
     lines,
     overrides: Object.keys(invoice.overrides).length > 0 ? invoice.overrides : undefined,

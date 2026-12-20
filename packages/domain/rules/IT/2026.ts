@@ -77,6 +77,8 @@ export const IT_2026: RulePack = deepFreeze({
   },
 
   vat: {
+    // DPR 633/1972 art. 21 c. 6 lett. b), c) ed e), including travel agencies under art. 74-ter.
+    operation_annotations: p({ N5: 'Regime del margine - agenzie di viaggio', 'N3.6': 'Operazione non imponibile', N4: 'Operazione esente' }, SOURCES.DPR_633_1972_ART_21, 'V', { last_reviewed: '2026-12-20' }),
     rates: p(['22.00', '10.00', '5.00', '4.00'], SOURCES.DPR_633_1972_ART_16, 'V'),
     reverse_charge_reference_example: p('Art. 17 c. 6 lett. a) DPR 633/1972', SOURCES.DPR_633_1972_ART_17, 'V'),
     reverse_charge_annotation: p('Inversione contabile', SOURCES.DPR_633_1972_ART_17, 'S', { note: { it: 'Annotazione della fattura in inversione contabile (art. 17 c. 5-6 e art. 21 c. 6-bis DPR 633/1972); la norma va nel RiferimentoNormativo del riepilogo.', en: 'The annotation of a reverse-charge invoice (art. 17 c. 5-6 and art. 21 c. 6-bis DPR 633/1972); the norm goes in the riepilogo RiferimentoNormativo.' } }),

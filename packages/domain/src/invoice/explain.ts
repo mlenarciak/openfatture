@@ -65,6 +65,10 @@ const t = (it: string, en: string): BilingualText => ({ it, en });
 
 /** Every rule `derive()` applies, with its explanation, source and confidence. */
 export const DERIVATION_RULES = deepFreeze({
+  'operation_regime.selected': rule('Il regime di questa fattura è tra quelli abilitati sul profilo della società.', 'The company enabled this invoice regime in its fiscal profile.', ALLEGATO_A, 'V'),
+  'operation_regime.annotation': rule('La causale riporta la dicitura per il trattamento IVA scelto.', 'The invoice notes carry the wording for the selected VAT treatment.', DPR_633_1972_ART_21, 'V'),
+  'stamp_duty.travel': rule('Per RF11 il controllo automatico dell’elenco B non determina il bollo. Per importi N2.2 o N3.6 vale la decisione esplicita sul documento.', 'For RF11 the automated list B check does not determine stamp duty. For N2.2 or N3.6 amounts the document records an explicit decision.', GUIDA_BOLLO, 'V'),
+  'stamp_duty.insurance': rule('Il codice NB1 dichiara che il bollo è assorbito nell’imposta sulle assicurazioni.', 'NB1 declares that the insurance tax includes stamp duty.', GUIDA_BOLLO, 'V'),
   'invoice.date_today': rule('Data della fattura: oggi (ora italiana), perché non è stata indicata. La data di emissione è quella del campo Data.', 'Invoice date: today (Italian time), because none was given. The issue date is the one in the Data field.', CIRC_13E_2018, 'V'),
   'regime.rf19.vat_not_applicable': rule('Regime forfettario: aliquota IVA 0% e Natura N2.2 "Non soggette - altri casi" su ogni riga.', 'Flat-rate scheme: 0% VAT and Natura N2.2 "not subject - other cases" on every line.', GUIDA_FE, 'V'),
   'regime.rf19.wording': rule('Dicitura obbligatoria del regime forfettario nella Causale, nel testo pubblicato dall\'Agenzia delle Entrate.', 'The mandatory flat-rate wording in the Causale, in the text published by the Agenzia delle Entrate.', GUIDA_FE, 'V'),
