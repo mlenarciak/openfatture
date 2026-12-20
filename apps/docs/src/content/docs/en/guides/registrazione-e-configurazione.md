@@ -37,12 +37,16 @@ For an Italian company under ordinary VAT (RF01), choose **Limited company (S.r.
 
 ### Limited company under ordinary VAT
 
+To practice with fictional details, use the limited company preset in developer setup. Creating the actual company initializes separate live and test profiles. Both start with the same next number in the default `FV` series. Later test edits and number assignments leave the live profile and its counters unchanged.
+
 1. Under **Company details**, choose the legal form. Use the company register extract to enter the legal name, company VAT number and tax code, registered address, REA province and number, paid-in capital, shareholders and company status. Add a contact email and the company’s certified email (PEC). Verify the identifiers and legal name before creating the profile.
 2. Under **Invoice settings**, check the default VAT rate, chargeability and who bears stamp duty. You can add an IBAN. Leave additional tax regimes disabled until your accountant confirms them. Even if you enable RF11 or RF18, you still need to select the regime on each relevant invoice.
 3. Enter the **next available number** for the initial `FV` series this year, from 1 to 999999999. If the last invoice was 36, enter `37`. Check the previous system for numbered invoices still awaiting an outcome.
 4. After creation, use **Profile → Test numbering series → Add series** to test a separate sequence. For `0017/01`, choose the year, enter `01` for the code, `17` for the next number and `4` for minimum digits. Provide the last issue date and earliest permitted date where relevant. Select the series in the editor. The number shown is an estimate until finalization.
 
 The workspace and these new series are in test mode. Use the [S.r.l. API guide](/docs/en/guides/srl/) to compare XML, totals and document numbers. Before sending real invoices, verify the live profile and counters separately and check the [SdI activation requirements](/docs/en/api/sdicoop/).
+
+Use [team permissions](/docs/en/guides/team-e-studio/) to separate drafting, numbering and dispatch. A drafter needs `invoices:write`. Add `company:read` if they also need the configured tax regimes or bank details. It grants access to the full profile. A reviewer can finalize with `invoices:issue`. Give the dispatcher `invoices:read` and `invoices:send` to check and submit the numbered document. Creating a linked credit or debit note requires both write and send permissions.
 
 ### Tax identity for an individual under RF19
 

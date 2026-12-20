@@ -57,7 +57,7 @@ export function DutyFields({ draft, shown, choose }: ChoicesProps) {
       onChange={event => choose({ nb1: event.target.checked })}>{t('srl.vat.nb1')}</CheckField>}
     {(recharge || (!nb1 && (operation !== 'RF11' || duty === 'yes'))) && <SelectField name="recharge" label={t('srl.vat.recharge')}
       value={recharge} error={shown('recharge')} onChange={event => choose({ recharge: event.target.value as InvoiceChoices['recharge'] })}>
-      <NativeSelectOption value="">{t('srl.vat.profile')}</NativeSelectOption>
+      <NativeSelectOption value="">{t(draft.extra.type === 'credit_note' ? 'srl.vat.automatic' : 'srl.vat.profile')}</NativeSelectOption>
       <NativeSelectOption value="yes">{t('srl.options.charge_customer')}</NativeSelectOption>
       <NativeSelectOption value="no">{t('srl.options.absorb')}</NativeSelectOption>
     </SelectField>}

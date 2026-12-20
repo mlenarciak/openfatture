@@ -4,7 +4,7 @@
  * profile, so a forfettario never sees a VAT field. A draft is saved on the server (`POST`, then `PATCH` with
  * `If-Match`); finalizing asks first, because a numbered invoice must then be sent.
  */
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, LoaderCircle, Plus, Save, Stamp, Trash2 } from 'lucide-react';
@@ -84,9 +84,11 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   // The regime decides the VAT controls: none until it is known (the profile, or the stored draft's).
   const [draft, setDraft] = useState<EditorDraft>(() => (invoice ? draftOf(invoice, locale) : source ? copyOf(source, locale) : emptyDraft(locale)));
   const choices = invoiceChoices(draft);
-  const regime = choices.operation || fiscal?.tax_regime || invoice?.tax_regime;
+  // A scoped drafter can learn the ordinary regime from a successful preview without reading the whole profile.
+  const [ordinaryPreview, setOrdinaryPreview] = useState(false);
+  const regime = choices.operation || fiscal?.tax_regime || invoice?.tax_regime || (ordinaryPreview ? 'RF01' : undefined);
   const note = invoice?.type === 'credit_note' || invoice?.type === 'debit_note';
-  const corporate = fiscal ? isCompany(fiscal) : regime !== 'RF19' && (!!choices.operation || !!choices.series);
+  const corporate = fiscal ? isCompany(fiscal) : regime === 'RF01' || !!choices.operation;
   const enabled = fiscal ? fiscal.ordinario?.additional_tax_regimes ?? [] : undefined;
   const forfettario = regime === 'RF19';
   const recharge = fiscal?.forfettario?.inps_recharge?.enabled === true;
@@ -114,6 +116,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   useEffect(() => () => markUnsaved(false), []);
   // What the preview showed: the total finalize checks (`expected_total`), and whether the document can go to SdI.
   const [shownPreview, setShownPreview] = useState<Preview>();
+  const onPreview = useCallback((value?: Preview) => {
+    setShownPreview(value);
+    if (!rights.profile && value) setOrdinaryPreview(value.tax_regime === 'RF01');
+  }, [rights.profile]);
   const blocked = shownPreview?.sdi_blocked === true;
   const [step, setStep] = useState<'edit' | 'preview'>('edit');
   const [submitted, setSubmitted] = useState(false);
@@ -332,7 +338,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
       <section className="editor-preview" aria-labelledby="preview-title">
         <h2 id="preview-title" ref={previewTitle} tabIndex={-1}>{t('invoices.preview.title')}</h2>
         <p className="field-hint">{t('invoices.preview.lead')}</p>
-        <LivePreview company={company} body={body} ready={ready} validation={validation} onPreview={setShownPreview} />
+        <LivePreview company={company} body={body} ready={ready} validation={validation} onPreview={onPreview} />
         {ready && !blocked && <FileCheck company={company} key={checkKey} body={body} onChecked={result => setChecked({ key: checkKey, result })} />}
         <div className="onboarding-actions preview-actions">
           {shownPreview && <strong className="money"><span>{t('invoices.totals.payable')}</span>{euro(shownPreview.totals.amount_payable, locale)}</strong>}

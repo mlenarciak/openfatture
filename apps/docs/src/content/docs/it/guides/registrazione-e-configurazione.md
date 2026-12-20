@@ -37,12 +37,16 @@ Se configuri una società italiana in regime ordinario RF01 scegli **Società a 
 
 ### Società in regime ordinario
 
+Per esercitarti con dati inventati, scegli il profilo SRL nel percorso sviluppatore. Quando crei la società reale, prova e produzione ricevono copie separate del profilo e lo stesso numero iniziale per il sezionale predefinito `FV`. Le modifiche e i numeri assegnati in prova lasciano invariati il profilo e i contatori di produzione.
+
 1. In **Dati della società** scegli la forma giuridica. Dalla visura riporta denominazione, partita IVA e codice fiscale della società, sede legale, provincia e numero REA, capitale versato, soci e stato della società. Inserisci l’email operativa e la PEC. Verifica gli identificativi e la denominazione prima di creare il profilo.
 2. In **Impostazioni delle fatture** controlla aliquota IVA predefinita, esigibilità e addebito del bollo. Puoi indicare un IBAN. Lascia disattivati i regimi aggiuntivi finché il commercialista non ne conferma l’uso. Se abiliti RF11 o RF18 dovrai comunque scegliere il regime su ciascuna fattura interessata.
 3. Per il sezionale iniziale `FV` indica il **prossimo numero libero** dell’anno, da 1 a 999999999. Se l’ultima fattura è la 36, inserisci `37`. Verifica anche le fatture già numerate e in attesa di esito nel gestionale precedente.
 4. Dopo la creazione, per provare una numerazione separata apri **Profilo → Sezionali di prova → Aggiungi sezionale**. Per ottenere `0017/01` scegli l’anno, inserisci `01` come codice, `17` come prossimo numero e `4` come cifre minime. Indica l’ultima data di emissione e la prima data consentita, se pertinenti. Scegli il sezionale nell’editor. Il numero mostrato è una previsione fino alla finalizzazione.
 
 L’area di lavoro e i nuovi sezionali sono in modalità test. Per confrontare XML, totali e numeri, segui la [guida API per le S.r.l.](/docs/it/guides/srl/). Prima di inviare fatture reali, verifica separatamente il profilo e i contatori di produzione e controlla i requisiti di [attivazione SdI](/docs/it/api/sdicoop/).
+
+Con i [permessi del team](/docs/it/guides/team-e-studio/) puoi separare preparazione, numerazione e invio. Chi prepara le bozze usa `invoices:write`. Aggiungi `company:read` per consultare i regimi configurati o i dati bancari. Questo permesso apre l’intero profilo. Chi verifica e finalizza usa `invoices:issue`. Per controllare e inviare il documento numerato servono `invoices:read` e `invoices:send`. Per creare una nota di credito o debito collegata servono sia la scrittura sia l’invio.
 
 ### Identità fiscale in regime forfettario
 

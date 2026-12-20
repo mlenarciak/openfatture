@@ -2037,9 +2037,9 @@
     "guide": "SdI activation guide",
     "company": "Company details",
     "billing": "Invoice settings",
-    "registration": "Use the current company register extract. The legal name and identifiers are fixed after creation.",
+    "registration": "Use your current company register extract. To practice with fictional data, go back and choose the limited company preset in developer setup.",
     "lead": "Ordinary VAT (RF01). You can change the VAT rate for each invoice line.",
-    "activation": "You can test the whole workflow here. To send real invoices, activate SdI for the company and verify its live profile and numbering.",
+    "activation": "Test invoices and changes in this workspace stay in test mode. To send real invoices, activate SdI for the company and verify its live profile and numbering.",
     "fields": {
       "denomination": "Legal name",
       "legal_form": "Legal form",
@@ -2135,6 +2135,6 @@
     },
     "personalGuide": "Forfettario guide",
     "companyGuide": "S.r.l. API guide",
-    "review": "Check the legal name, VAT number, tax code and starting number. These fields are locked in the profile after creation."
+    "review": "Creation sets up separate test and live profiles with the same starting FV number. Check the legal name, VAT number, tax code and starting number. These fields are locked in the profile."
   }
 }

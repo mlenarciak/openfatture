@@ -121,6 +121,17 @@ describe('VAT and linked documents', () => {
     }
   });
 
+  it('flags a recharge when the form explicitly excludes stamp duty', () => {
+    const travel = draft('RF11', 'N3.6');
+    travel.choices = { ...travel.choices, duty: 'no', recharge: 'yes' };
+    expect(vatErrors(travel)).toEqual({ recharge: 'srl.vat.conflict' });
+    const exempt = draft('RF18', 'N4');
+    exempt.choices = { ...exempt.choices, nb1: true, recharge: 'yes' };
+    expect(vatErrors(exempt)).toEqual({ recharge: 'srl.vat.conflict' });
+    exempt.choices.recharge = '';
+    expect(vatErrors(exempt)).toEqual({});
+  });
+
   it('requires explicit mixed-line duty and rejects incompatible operation families', () => {
     const enabled = ['RF11', 'RF18'];
     expect(vatErrors(draft('RF11', 'N5'), enabled)).toEqual({});

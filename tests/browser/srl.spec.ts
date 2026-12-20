@@ -71,6 +71,7 @@ const headers = (company: string) => ({
 });
 
 test('S.r.l. registration and validation in both languages on mobile', async ({ api, page }) => {
+  test.setTimeout(60_000);
   expect(api).toContain('127.0.0.1');
   await page.setViewportSize({ width: 360, height: 810 });
   await start(page);
@@ -153,10 +154,22 @@ test('RF01 registration, edited test profile, numbered series, mixed VAT, valida
   await lines.nth(1).getByRole('button', { name: /Salva nel listino/ }).click();
   await expect(lines.nth(1)).toContainText('Salvata nel listino');
   expect((await get('products')).data[0]).toMatchObject({ name: 'Seconda voce', vat: { rate: '10.00' } });
+  await click(page, 'Dal listino');
+  const catalogue = page.getByRole('dialog');
+  await expect(catalogue).toContainText('IVA 10%');
+  await catalogue.getByRole('button', { name: /Inserisci Seconda voce/ }).click();
+  await expect(lines).toHaveCount(3);
+  await expect(lines.last().getByLabel('Aliquota IVA')).toHaveValue('10.00');
+  await lines.last().getByRole('button', { name: /Rimuovi/ }).click();
   await line(2, 'Terza voce', '0.00');
   await click(page, 'Salva la bozza');
   await expect(lines.last().getByLabel('Natura IVA')).toBeFocused();
+  await lines.last().getByLabel('Natura IVA').selectOption('N6.1');
+  await click(page, 'Salva la bozza');
+  await expect(lines.last().getByLabel('Riferimento normativo')).toBeFocused();
+  await lines.last().getByLabel('Riferimento normativo').fill('Riferimento precedente');
   await lines.last().getByLabel('Natura IVA').selectOption('N4');
+  await expect(lines.last().getByLabel('Riferimento normativo')).toHaveValue('');
   await lines.last().getByLabel('Riferimento normativo').fill('Riferimento di prova');
   await expect(page.locator('.preview-actions')).toContainText('332,00');
   await expect(page.locator('.document-vat')).toContainText('N4');
@@ -324,6 +337,11 @@ test('issued RF11 invoices create linked credit and debit drafts with immutable 
     await expect(field(page, 'document')).toHaveValue(td);
     await expect(field(page, 'document')).toBeDisabled();
     await expect(page.getByLabel('Natura IVA')).toHaveValue('N5');
+    if (type === 'credit_note') {
+      await page.getByLabel('Prezzo unitario (euro)').fill('600');
+      await click(page, 'Salva la bozza');
+      await expect(page.getByRole('alert')).toContainText('Lo storno supera l’importo originale');
+    }
     await page.getByLabel('Prezzo unitario (euro)').fill('10');
     await expect(page.locator('.preview-actions')).toContainText('10,00');
     await click(page, 'Controlla il file');

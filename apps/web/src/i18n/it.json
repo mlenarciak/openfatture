@@ -2037,9 +2037,9 @@
     "guide": "Guida all’attivazione SdI",
     "company": "Dati della società",
     "billing": "Impostazioni delle fatture",
-    "registration": "Usa la visura aggiornata. Dopo la creazione, denominazione e identificativi resteranno fissi.",
+    "registration": "Usa la visura aggiornata. Per esercitarti con dati inventati, torna alla scelta iniziale e seleziona il profilo SRL nel percorso sviluppatore.",
     "lead": "Regime ordinario (RF01). Puoi modificare l’aliquota per ogni riga in fattura.",
-    "activation": "Qui puoi provare l’intero flusso. Per inviare davvero occorre attivare il canale SdI per la società e verificare profilo e numerazione in produzione.",
+    "activation": "Le modifiche e le fatture di prova restano in modalità test. Per inviare fatture reali, attiva SdI per la società e verifica profilo e numerazione in produzione.",
     "fields": {
       "denomination": "Denominazione",
       "legal_form": "Forma giuridica",
@@ -2135,6 +2135,6 @@
     },
     "personalGuide": "Guida al forfettario",
     "companyGuide": "Guida API per le S.r.l.",
-    "review": "Controlla denominazione, partita IVA, codice fiscale e numero iniziale. Dopo la creazione questi dati restano bloccati nel profilo."
+    "review": "Alla creazione, prova e produzione ricevono copie separate del profilo e lo stesso numero iniziale FV. Controlla denominazione, partita IVA, codice fiscale e numero iniziale. Questi dati restano bloccati nel profilo."
   }
 }

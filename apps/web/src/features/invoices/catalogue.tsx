@@ -83,7 +83,9 @@ export function Catalogue({ company, insert, onChange, ordinary }: { company: st
     {notice && <p role="status">{notice}</p>}
     {products.isPending ? <Pending /> : products.error ? <Failure error={products.error} retry={() => void products.refetch()} /> : <>
       {products.data.data.length ? <ul>{products.data.data.map(item => <li key={item.id}>
-        <div><strong>{item.name}</strong><p className="money">{formatAmount(item.unit_price, locale, 'price')} €</p></div>
+        <div><strong>{item.name}</strong><p className="money">{formatAmount(item.unit_price, locale, 'price')} €</p>
+          {item.vat && (ordinary || !insert) && <p className="field-hint">{[t('srl.vat.line', { rate: formatAmount(item.vat.rate, locale, 'quantity') }), item.vat.nature].filter(Boolean).join(' · ')}</p>}
+        </div>
         <div className="flex flex-wrap gap-2">
           {insert && !item.unit_price.startsWith('-') && <Button type="button" size="sm" variant="outline" onClick={() => choose(item)}>
             <Plus data-icon="inline-start" aria-hidden="true" />{t('catalogue.insert')}<span className="sr-only"> {item.name}</span>

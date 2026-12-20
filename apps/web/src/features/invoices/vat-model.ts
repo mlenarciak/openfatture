@@ -17,11 +17,12 @@ export const needsDutyDecision = (draft: EditorDraft) => draft.lines.some(line =
 
 /** Mirror the editor-visible constraints only. The API validates the full document and calculates all taxes. */
 export function vatErrors(draft: EditorDraft, enabled?: readonly string[]) {
-  const { operation, document, duty, nb1 } = invoiceChoices(draft);
+  const { operation, document, duty, nb1, recharge } = invoiceChoices(draft);
   const errors: Partial<Record<TaxField, MessageKey>> = {};
   if (operation && enabled && !enabled.includes(operation)) errors.operation = 'srl.vat.unknown';
   if (operation && !['TD01', 'TD04', 'TD05'].includes(document)) errors.document = 'srl.vat.operationError';
   if (nb1 && operation !== 'RF18') errors.nb1 = 'srl.vat.conflict';
+  if (recharge === 'yes' && (nb1 || (operation === 'RF11' && duty !== 'yes'))) errors.recharge = 'srl.vat.conflict';
   for (const line of draft.lines) {
     if (operation && line.vat !== '0.00') errors[`${line.key}:vat`] = 'srl.vat.special';
     if (draft.customerType === 'foreign_business' && line.vat !== '0.00' &&

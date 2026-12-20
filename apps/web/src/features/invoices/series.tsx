@@ -19,7 +19,7 @@ export function SeriesSelector({ register, value, disabled, error, choose }: {
   return <>
     <SelectField name="series" label={t('srl.series.current')} value={value || selected?.code || DEFAULT} disabled={disabled || !series.isSuccess || series.fetchStatus !== 'idle'}
       error={error ?? (!disabled && series.isSuccess && !selected?.next_number ? t('srl.series.none') : undefined)} onChange={event => choose(event.target.value)}
-      hint={series.isSuccess && selected?.next_number && !disabled ? t('srl.series.next', { number: selected.next_number }) : undefined}>
+      hint={series.isSuccess && series.fetchStatus === 'idle' && selected?.next_number && !disabled ? t('srl.series.next', { number: selected.next_number }) : undefined}>
       {!selected && <Option value={value || DEFAULT}>{value || DEFAULT}</Option>}
       {series.data?.map(item => <Option key={item.id} value={item.code} disabled={!item.next_number}>{item.code}{!item.next_number && ` · ${t('srl.series.none')}`}</Option>)}
     </SelectField>

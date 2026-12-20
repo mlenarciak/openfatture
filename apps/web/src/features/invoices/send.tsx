@@ -9,7 +9,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, LoaderCircle, Send } from 'lucide-react';
 import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n } from '@/i18n';
-import { useInvoiceSeries } from './series-query';
+import { today, useInvoiceSeries } from './series-query';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -34,7 +34,7 @@ export function scenarioOf(outcome: Outcome) {
 type Expected = { expected_total: string; expected_number?: string; expected_date?: string };
 const sendBody = (outcome: Outcome, finalize: boolean, expected?: Expected) => {
   const test_scenario = scenarioOf(outcome);
-  return { ...(finalize ? { finalize: true, ...expected } : {}), ...(test_scenario ? { test_scenario } : {}) };
+  return { ...(finalize ? { finalize: true } : {}), ...expected, ...(test_scenario ? { test_scenario } : {}) };
 };
 
 /** The outcome the simulated SdI gives this send (test mode only). */
@@ -103,18 +103,19 @@ export function FinalizeDialog({ company, invoice, expected, expectedNumber, exp
   const [total] = useState(() => expected ?? invoice.totals.document_total);
   // A reviewer without draft access can also finalize from the detail page. Resolve the register there too.
   const guarded = !invoice.livemode && invoice.tax_regime !== 'RF19';
-  const { series, selected } = useInvoiceSeries(company, invoice.date, invoice.series, guarded && !expectedNumber && !invoice.number);
+  const [documentDate] = useState(() => expectedDate ?? (guarded && !invoice.number && invoice.date_source === 'today' ? today() : invoice.date));
+  const { series, selected } = useInvoiceSeries(company, documentDate, invoice.series, guarded && !expectedNumber && !invoice.number);
   const number = guarded ? invoice.number ?? expectedNumber ?? (series.isSuccess && series.fetchStatus === 'idle' ? selected?.next_number ?? undefined : undefined) : undefined;
-  const { busy, failure, run } = useSend(company, invoice, { expected_total: total, expected_number: number, expected_date: guarded ? expectedDate ?? invoice.date : undefined });
+  const { busy, failure, run } = useSend(company, invoice, { expected_total: total, expected_number: number, expected_date: guarded ? documentDate : undefined });
   const blocked = busy !== undefined || (guarded && !number);
   const { t, date, locale } = useI18n();
   // Sent before and rejected (it has an SdI identifier), or never arrived: corrected under its number and date.
   // Reopened before any send: it keeps its number.
   const again = invoice.sdi !== null;
   const facts = [
-    again ? t(invoice.sdi?.sdi_id != null ? 'invoices.finalize.held' : 'invoices.finalize.heldFailed', { number: invoice.number ?? '', date: date(invoice.date, 'long') })
-      : invoice.number !== null ? t('invoices.finalize.heldNumber', { number: invoice.number, date: date(invoice.date, 'long') })
-        : invoice.date_source === 'today' ? t('invoices.finalize.numberToday', { date: date(invoice.date, 'long') }) : t('invoices.finalize.number', { date: date(invoice.date, 'long') }),
+    again ? t(invoice.sdi?.sdi_id != null ? 'invoices.finalize.held' : 'invoices.finalize.heldFailed', { number: invoice.number ?? '', date: date(documentDate, 'long') })
+      : invoice.number !== null ? t('invoices.finalize.heldNumber', { number: invoice.number, date: date(documentDate, 'long') })
+        : invoice.date_source === 'today' ? t('invoices.finalize.numberToday', { date: date(documentDate, 'long') }) : t('invoices.finalize.number', { date: date(documentDate, 'long') }),
     ...(number && !invoice.number ? [t('srl.series.confirm', { number })] : []),
     t(expected ? 'invoices.finalize.total' : 'invoices.finalize.totalSaved', { total: euro(total, locale) }),
     t('invoices.finalize.mustSend'),
@@ -170,7 +171,10 @@ export function ReceiptPanel({ company, invoice }: { company: string; invoice: I
 export function SendPanel({ company, invoice }: { company: string; invoice: Invoice }) {
   const { t } = useI18n();
   const [outcome, setOutcome] = useState<Outcome>('auto');
-  const { busy, failure, run } = useSend(company, invoice);
+  const expected = invoice.number && !invoice.livemode && invoice.tax_regime !== 'RF19'
+    ? { expected_number: invoice.number, expected_date: invoice.date, expected_total: invoice.totals.document_total }
+    : undefined;
+  const { busy, failure, run } = useSend(company, invoice, expected);
   const again = invoice.status === 'transmission_failed';
   return <section className="next-step send-panel" aria-labelledby="send-title">
     <h2 id="send-title">{t(again ? 'invoices.send.againTitle' : 'invoices.send.title')} {!invoice.livemode && <TestBadge />}</h2>
@@ -178,6 +182,6 @@ export function SendPanel({ company, invoice }: { company: string; invoice: Invo
     {!invoice.livemode && <OutcomeChoice value={outcome} onChange={setOutcome} />}
     {failure !== undefined && <Refusal error={failure} />}
     <div><Button onClick={() => void run('send', outcome)} disabled={busy !== undefined || invoice.livemode}>{busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Send data-icon="inline-start" aria-hidden="true" />}{t(again ? 'invoices.send.againButton' : 'invoices.send.button')}</Button></div>
-    <ApiSnippet method="POST" path={`/v1/invoices/${invoice.id}/send`} headers={ifMatch(invoice.version)} body={sendBody(outcome, false)} company={company} />
+    <ApiSnippet method="POST" path={`/v1/invoices/${invoice.id}/send`} headers={ifMatch(invoice.version)} body={sendBody(outcome, false, expected)} company={company} />
   </section>;
 }
