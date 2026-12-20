@@ -1,0 +1,92 @@
+# Connect a PHP invoicing system
+
+This example takes a single **new, approved domestic sale** through a durable outbox. It previews the invoice, creates one draft, takes one legal number after approval, queues a separate release and then follows the SdI outcome. It supports the [S.r.l. activities](../../apps/docs/src/content/docs/en/guides/srl.md) for TD01 and compatible TD02 documents. It has no call to another provider.
+
+Start with the isolated test. The hosted transport makes genuine HTTPS requests when given a valid credential. Keep live disabled until the issuer, mandate, activity, opening numbers, exclusive writer, receipt handling and preservation arrangements have been verified independently.
+
+## Run the contract test
+
+Use the repository dependencies on Node.js 22. With the indicated local Docker images available, run from the repository root.
+
+```sh
+node --import tsx examples/php/tests/contract.mjs 8.1
+node --import tsx examples/php/tests/contract.mjs 8.5
+```
+
+The test uses locally installed `php:8.1-cli` or `php:8.5-cli` with networking disabled. It connects a real PHP process over pipes to Fastify, the FatturaPA renderer, an in-memory provider and fictional API credentials. It uses SQLite in memory. It deliberately drops replies after each write, runs a competing sender, rejects stale approvals and checks the transmission history. Two deliberately invalid cursor responses exercise pagination failure. With PHP and PDO SQLite installed, `local` runs the same pipe test without Docker. No hosted account is needed.
+
+## Prepare a worker
+
+Use maintained PHP with 64-bit integers, PDO MySQL or SQLite, JSON, cURL and a current CA bundle. The example uses syntax supported since PHP 8.1. Install [outbox.sql](outbox.sql) once in a **durable database**, shared by all manual and scheduled senders for that issuer. Use InnoDB with durable commits for MySQL. Give the worker SELECT, INSERT and UPDATE access. Use a dedicated PDO connection with exceptions and autocommit. Disable automatic HTTP replays, including in intermediaries. Never wrap calls in an ambient transaction that could roll back after a remote write.
+
+Provision separate company-scoped operational credentials for the same account, mode and company. The example checks the authenticated account, VAT, tax code and fiscal profile on every entry. Test with synthetic identities and matching test keys. Use the hosted [API contract](../../openapi/openapi.v1.yaml) at version `2026-12-01`.
+
+| Worker | Scopes |
+| --- | --- |
+| Draft a sale | `company:read`, `invoices:write` |
+| Assign a number | `company:read`, `invoices:issue` |
+| Release to SdI | `company:read`, `invoices:read`, `invoices:send` |
+| Reconcile | `company:read`, `invoices:read` |
+
+The integrator supplies the trusted configuration, secrets, job store, reviewer authentication and an ownership check. Prevent old scheduled jobs and manual tools from allocating or sending against the transferred register. A separate routing decision must remain exclusive for the entire job, including while a worker is down. Every entry point must honor it. A PHP callback by itself cannot lock a second billing system.
+
+```php
+use OpenFatture\Billing\{BillingBridge, HostedTransport, Scope};
+
+require_once __DIR__ . '/BillingBridge.php';
+
+// All values below come from operator configuration or the worker's secret store.
+$scope = new Scope($accountId, $companyId, 'test', $issuerVat, $issuerTaxCode);
+$db = new PDO($dsn, $dbUser, $dbSecret, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$owns = static fn(Scope $s, string $ref, string $number, string $date, string $digest): bool =>
+    $routing->hasExclusiveApproval($s->company, $s->mode, $ref, $number, $date, $digest);
+$worker = new BillingBridge($scope, new HostedTransport($workerSecret), $db, $owns);
+```
+
+The configuration must be server controlled. Keep secrets out of payloads, logs, traces and command lines. Set `zend.exception_ignore_args=1` and disable request-body logging. Protect both stores, including backups and read access to invoice IDs, identifiers and hashes. The ledger contains no buyer payload or secret. Keep the unmodified job and the approval record separately. Do not rely on the ledger as a legal archive.
+
+## Freeze the inputs and review
+
+Use an immutable opaque source reference per document, such as `sales:3001`. A single booking or order can generate several documents. Money and VAT rates are decimal strings. Pass an explicit date and VAT treatment, an inline domestic buyer, the complete expected number and independently checked amounts. The number is a forecast only. OpenFatture assigns it during finalization.
+
+```php
+$job = [
+    'reference' => 'sales:3001',
+    'expected_number' => '1/01',
+    'expect' => [
+        'tax_regime' => 'RF01', 'stamp_applies' => false, 'stamp_charged' => false,
+        'vat' => '22.00', 'payable' => '122.00',
+    ],
+    'invoice' => [
+        'series' => '01', 'date' => $approvedDate, 'client_reference_id' => 'sales:3001',
+        'expected_total' => '122.00',
+        'customer' => $approvedTestBuyer,
+        'lines' => [['description' => 'Servizio', 'unit_price' => '100.00', 'vat' => ['rate' => '22.00']]],
+    ],
+];
+$draft = $worker->draft($job);
+```
+
+The [test fixture](tests/contract.php) provides a complete synthetic buyer. Configure the test series and use a date within its opening window. Never derive tax classification from a register code or name. Exclude old stamp lines that would duplicate a calculated charge.
+
+1. Save the draft result and show the actual document to an authorized reviewer. Independently compare recipient and routing, issue date, legal number forecast, VAT, lines, totals, payment terms and stamp decision to the approved source. Verify the review is still current.
+2. Save an immutable review record consisting of `approval_ref`, `source_key`, `invoice_id`, `expected_number`, `expected_date`, `expected_total` and `expected_review_hash`. The last four fields are in `$draft['checks']`. The caller authenticates the reviewer and checks the authority to release. Anyone with a draft can compute a matching hash.
+3. On the issue worker call `$issuer->finalize($job, $approval)`. The stored version, hash, number, date and total must agree. A finalized invoice still awaits transmission.
+4. Only after explicit release, call `$sender->send($job, $approval)`. Use the same frozen approval. Successful queueing produces `pending`. Record no fiscal outcome at this point.
+5. The reconcile worker calls `$reader->poll($job)`. Respect API quotas, use bounded backoff on retryable reads and let an operator resolve holds. Send no new writes after an uncertain result.
+
+## Recover without duplication
+
+| Ledger phase | Action |
+| --- | --- |
+| `new` | A local claim exists. A draft call may repeat checks before its first write. |
+| `creating` | Poll by the exact source reference. Only an unchanged, unnumbered first draft with a matching review can advance. Missing or conflicting results need review. |
+| `draft` | Wait for an independent approval. |
+| `finalizing` | Poll. A matching sealed version with its approved number is recoverable. An unchanged draft needs investigation. |
+| `finalized` | Wait for release. Do not hand out or submit the file through a second channel. |
+| `sending` or `pending` | Poll the original. Never interpret a timeout or transport acknowledgment as an SdI receipt. |
+| `delivered` | Confirmed issuance with delivery. Reconcile and retain the evidence. |
+| `missed_delivery` | Confirmed issuance with MC. Follow up with the recipient. Do not issue it again. |
+| `review` | Preserve evidence and investigate NS, transport failures, operator alarms or ambiguous state. This example has no automatic retry or correction loop. |
+
+A preflight rejection leaves a new source unclaimed. After a write intent the unique source and annual number stay reserved locally, including if PHP throws or the connection closes. Catch `Hold` and route the fixed reason to operations. Other failures also stop the job. Inspect the ledger, the exact invoice, transmission history, register and receipts before any operator intervention. Never delete or reset a row to retry. The bridge deliberately does not automate the release of a held number, corrections after rejection, cross-provider credits, reverse-role billing or legacy imports.

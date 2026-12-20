@@ -42,6 +42,8 @@ Use **Studio** to switch between your own P.IVA and client companies. Each busin
 
 Open **Developers** to create a test credential, copy its secret once and run the first request with curl or Node.js. Choose a separate key for each system. Only a company owner can delegate invitations or key administration. See [API keys and delegation](apps/docs/src/content/docs/en/api/keys.md) and [the operation reference](https://openfatture.com/docs/en/api/reference/).
 
+For a PHP back office, use [the outbox example](examples/php/README.md) to rehearse creation, approval, numbering, submission and receipt recovery with synthetic buyers. The test runner disconnects PHP from the network and calls a local Fastify instance over a pipe.
+
 ## Choose one company or a shared application
 
 These flags apply to the legacy `/api` workspace. Access to `/v1` follows [account and company roles](apps/docs/src/content/docs/en/api/requests.md) independently. Multi-tenant mode defaults to `true`. The API checks the verified user's stored membership for every company selection. Merely sending a company header does not grant access.

@@ -1,0 +1,161 @@
+<?php
+declare(strict_types=1);
+
+namespace OpenFatture\Billing;
+
+require_once __DIR__ . '/InvoicePlan.php';
+
+/** Narrow, company-scoped operations used by this integration. No export or credential-management calls. */
+final class Client
+{
+    public function __construct(public readonly Scope $scope, private readonly Transport $transport) {}
+
+    private function request(string $method, string $path, ?array $payload = null, ?string $etag = null, int $status = 200): Response
+    {
+        $response = $this->transport->request($this->scope, $method, $path, $payload, $etag);
+        if ($response->status !== $status) {
+            // A conflict or timeout never authorizes switching provider or submitting another invoice.
+            throw new Hold(match ($response->status) {
+                400 => 'invalid_request',
+                401, 403 => 'unauthorized',
+                404 => 'not_found',
+                409, 412 => 'refresh_required',
+                422 => 'validation_failed',
+                429 => 'rate_limited',
+                default => 'unexpected_api_result',
+            });
+        }
+        return $response;
+    }
+
+    /** Verify key ownership and issuer separately. Recheck on every worker entry. */
+    public function confirm(string $grant): void
+    {
+        $scope = $this->scope;
+        $me = $this->request('GET', '/me')->data;
+        $credential = $me['credential'] ?? [];
+        $grants = $credential['scopes'] ?? null;
+        ensure(($me['object'] ?? null) === 'me' && ($credential['type'] ?? null) === 'api_key'
+            && ($credential['kind'] ?? null) === 'operational' && ($credential['agent'] ?? null) === false
+            && ($credential['livemode'] ?? null) === $scope->live && ($credential['company'] ?? null) === $scope->company
+            && ($credential['account'] ?? null) === $scope->account && is_array($grants), 'wrong_credential');
+        ensure(array_key_exists('expires_at', $credential)
+            && ($credential['expires_at'] === null || strtotime($credential['expires_at']) > time()), 'expired_credential');
+        $canRead = array_intersect(['invoices:read', 'invoices:write', 'invoices:issue'], $grants);
+        ensure($canRead && in_array('company:read', $grants, true)
+            && ($grant === 'invoices:read' || in_array($grant, $grants, true))
+            && !array_diff($grants, ['company:read', 'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send']), 'invalid_grants');
+
+        $company = $this->request('GET', '/company')->data;
+        ensure(($company['object'] ?? null) === 'company' && ($company['id'] ?? null) === $scope->company
+            && ($company['account'] ?? null) === $scope->account, 'wrong_company');
+        if ($scope->live) {
+            ensure(($company['sandbox_only'] ?? null) === false && ($company['live_status'] ?? null) === 'active'
+                && ($company['live_adapter'] ?? null) === 'sdi-direct'
+                && ($company['vat_verification']['state'] ?? null) === 'verified', 'direct_channel_inactive');
+        }
+        $result = $this->request('GET', '/company/profile?mode=' . $scope->mode)->data;
+        $profile = $result['profile'] ?? [];
+        $supplier = $profile['identity'] ?? [];
+        ensure(($result['object'] ?? null) === 'fiscal_profile' && ($result['company'] ?? null) === $scope->company
+            && ($result['livemode'] ?? null) === $scope->live
+            && ($profile['segment'] ?? null) === 'societa' && in_array($profile['legal_form'] ?? null, ['srl', 'srls'], true)
+            && ($profile['tax_regime'] ?? null) === 'RF01' && ($profile['activity_kind'] ?? null) === 'business'
+            && ($supplier['country'] ?? null) === 'IT' && ($supplier['vat_number'] ?? null) === $scope->vat
+            && ($supplier['tax_code'] ?? null) === $scope->taxCode, 'wrong_issuer');
+    }
+
+    /** Look at every page and stop on stale numbering. A preview is never a reservation. */
+    public function checkRegister(InvoicePlan $job): void
+    {
+        $year = (int)substr($job->date, 0, 4);
+        $seen = [];
+        $query = ['year' => $year, 'limit' => 100];
+        $found = null;
+        do {
+            $page = $this->request('GET', '/numbering_series?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986))->data;
+            ensure(($page['object'] ?? null) === 'list' && is_array($page['data'] ?? null)
+                && array_key_exists('next_cursor', $page) && ($page['has_more'] ?? null) === ($page['next_cursor'] !== null), 'bad_register_page');
+            foreach ($page['data'] as $entry) {
+                if (($entry['code'] ?? null) === $job->invoice['series']) {
+                    ensure($found === null, 'duplicate_register');
+                    $found = $entry;
+                }
+            }
+            $cursor = $page['next_cursor'];
+            if ($cursor !== null) {
+                ensure(is_string($cursor) && strlen($cursor) > 0 && strlen($cursor) <= 8192
+                    && count($seen) < 100 && !isset($seen[$cursor]), 'register_pagination');
+                $query['cursor'] = $cursor;
+                $seen[$cursor] = true;
+            }
+        } while ($cursor !== null);
+        ensure(($found['object'] ?? null) === 'numbering_series' && ($found['livemode'] ?? null) === $this->scope->live
+            && ($found['year'] ?? null) === $year && ($found['next_number'] ?? null) === $job->number
+            && ($found['not_before'] ?? '') <= $job->date && ($found['last_date'] ?? '') <= $job->date, 'register_changed');
+    }
+
+    public function lookup(string $source): ?string
+    {
+        $page = $this->request('GET', '/invoices?client_reference_id=' . rawurlencode($source))->data;
+        ensure(($page['object'] ?? null) === 'list' && ($page['has_more'] ?? null) === false
+            && array_key_exists('next_cursor', $page) && $page['next_cursor'] === null
+            && is_array($page['data'] ?? null) && array_is_list($page['data']) && count($page['data']) <= 1, 'ambiguous_reference');
+        if (!$page['data']) {
+            return null;
+        }
+        $row = $page['data'][0];
+        ensure(($row['livemode'] ?? null) === $this->scope->live && ($row['client_reference_id'] ?? null) === $source, 'wrong_reference');
+        return self::id($row['id'] ?? null);
+    }
+
+    public static function id(mixed $id): string
+    {
+        ensure(is_string($id) && (bool)preg_match('/^inv_[0-9A-HJKMNP-TV-Z]{26}$/D', $id), 'invalid_invoice_id');
+        return $id;
+    }
+
+    public function preview(InvoicePlan $job): string
+    {
+        $report = $this->request('POST', '/invoices/validate', $job->invoice)->data;
+        ensure(($report['object'] ?? null) === 'invoice_validation' && ($report['livemode'] ?? null) === $this->scope->live
+            && ($report['valid'] ?? null) === true && ($report['errors'] ?? null) === [], 'validation_failed');
+        return $job->review($this->request('POST', '/invoices/preview', $job->invoice)->data, null, true);
+    }
+
+    private static function versioned(Response $response, ?string $expectedId = null): array
+    {
+        $document = $response->data;
+        $id = self::id($document['id'] ?? null);
+        ensure($expectedId === null || $id === $expectedId, 'wrong_invoice');
+        ensure(is_int($document['version'] ?? null) && $document['version'] > 0
+            && $response->etag === '"' . $document['version'] . '"', 'invalid_version');
+        return $document;
+    }
+
+    public function fetch(string $id): array
+    {
+        return self::versioned($this->request('GET', '/invoices/' . self::id($id)), $id);
+    }
+
+    public function create(InvoicePlan $job): array
+    {
+        return self::versioned($this->request('POST', '/invoices', $job->invoice, null, 201));
+    }
+
+    public function finalize(array $row, InvoicePlan $job): array
+    {
+        $response = $this->request('POST', '/invoices/' . self::id($row['invoice_id']) . '/finalize',
+            $job->checks($row['review_hash']), '"' . $row['draft_version'] . '"');
+        return self::versioned($response, $row['invoice_id']);
+    }
+
+    public function send(array $row, InvoicePlan $job): void
+    {
+        $result = $this->request('POST', '/invoices/' . self::id($row['invoice_id']) . '/send',
+            $job->checks($row['review_hash']), '"' . $row['sealed_version'] . '"')->data;
+        ensure(($result['object'] ?? null) === 'invoice_send' && ($result['invoice'] ?? null) === $row['invoice_id']
+            && ($result['livemode'] ?? null) === $this->scope->live && ($result['status'] ?? null) === 'submitting'
+            && ($result['transmission']['number'] ?? null) === 1 && ($result['transmission']['state'] ?? null) === 'queued', 'unknown_send_result');
+    }
+}
