@@ -29,7 +29,7 @@ final class Client
     }
 
     /** Verify key ownership and issuer separately. Recheck on every worker entry. */
-    public function confirm(string $grant, bool $creditDraft = false): void
+    public function confirm(string $grant, bool $creditDraft = false, bool $readOnly = false): void
     {
         $scope = $this->scope;
         $me = $this->request('GET', '/me')->data;
@@ -47,11 +47,15 @@ final class Client
             && (!$creditDraft || in_array('invoices:send', $grants, true))
             && !array_diff($grants, ['company:read', 'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send']), 'invalid_grants');
 
+        if ($readOnly) {
+            ensure($grant === 'invoices:read' && !array_diff($grants, ['company:read', 'invoices:read']), 'reader_required');
+        }
         $company = $this->request('GET', '/company')->data;
         ensure(($company['object'] ?? null) === 'company' && ($company['id'] ?? null) === $scope->company
             && ($company['account'] ?? null) === $scope->account, 'wrong_company');
         if ($scope->live) {
-            ensure(($company['sandbox_only'] ?? null) === false && ($company['live_status'] ?? null) === 'active'
+            ensure(($company['sandbox_only'] ?? null) === false && in_array($company['live_status'] ?? null,
+                $grant === 'invoices:read' ? ['active', 'suspended'] : ['active'], true)
                 && ($company['live_adapter'] ?? null) === 'sdi-direct'
                 && ($company['vat_verification']['state'] ?? null) === 'verified', 'direct_channel_inactive');
         }
@@ -155,6 +159,39 @@ final class Client
         return self::versioned($this->request('GET', '/invoices/' . self::id($id)), $id);
     }
 
+    /** Read the same numbered revision that the dispatcher approved, even after a later export. */
+    public function checkTransmission(InvoicePlan $job, array $row, array $doc): array
+    {
+        $job->review($doc, $row['review_hash']);
+        ensure(($doc['id'] ?? null) === $row['invoice_id'] && ($doc['number'] ?? null) === $job->number
+            && ($doc['revision'] ?? null) === 1 && $doc['version'] > (int)$row['sealed_version']
+            && is_string($row['sealed_sha256'] ?? null)
+            && ($doc['artifacts']['canonical']['sha256'] ?? null) === $row['sealed_sha256']
+            && is_array($doc['sdi'] ?? null), 'unresolved_send');
+        $sdi = $doc['sdi'];
+        $sdiId = $sdi['sdi_id'] ?? null;
+        ensure($row['sdi_id'] === null || $row['sdi_id'] === $sdiId, 'sdi_id_changed');
+        ensure($sdiId === null || (is_string($sdiId) && preg_match('/^[1-9][0-9]{0,17}$/D', $sdiId)), 'invalid_sdi_id');
+        return $sdi;
+    }
+
+    /** Evidence reads go through transmission history. They never perform a manual XML export. */
+    public function history(string $id): array
+    {
+        $page = $this->request('GET', '/invoices/' . self::id($id) . '/transmissions')->data;
+        ensure(($page['object'] ?? null) === 'list' && ($page['has_more'] ?? null) === false
+            && array_key_exists('next_cursor', $page) && $page['next_cursor'] === null
+            && is_array($page['data'] ?? null) && array_is_list($page['data']) && count($page['data']) === 1,
+            'ambiguous_attempt');
+        return $page['data'][0];
+    }
+
+    public function link(string $id, string $kind): array
+    {
+        ensure(in_array($kind, ['invoice', 'receipt'], true), 'wrong_artifact');
+        return $this->request('GET', '/invoices/' . self::id($id) . '/transmissions/1/files/' . $kind)->data;
+    }
+
     public function create(InvoicePlan $job): array
     {
         if ($job->credit) {
@@ -162,6 +199,15 @@ final class Client
                 $job->credit->actionBody($job->invoice), '"' . $job->credit->version . '"', 201));
         }
         return self::versioned($this->request('POST', '/invoices', $job->invoice, null, 201));
+    }
+
+    /** Preserve every input. An unchanged reference triggers server-side rederivation under If-Match. */
+    public function rederive(array $row, InvoicePlan $job): array
+    {
+        $response = $this->request('PATCH', '/invoices/' . self::id($row['invoice_id']),
+            ['client_reference_id' => $job->reference, 'expected_total' => $job->invoice['expected_total']],
+            '"' . $row['draft_version'] . '"');
+        return self::versioned($response, $row['invoice_id']);
     }
 
     public function finalize(array $row, InvoicePlan $job): array

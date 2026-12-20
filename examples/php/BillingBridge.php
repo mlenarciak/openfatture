@@ -8,6 +8,7 @@ use PDO;
 
 require_once __DIR__ . '/Client.php';
 require_once __DIR__ . '/DispatchLedger.php';
+require_once __DIR__ . '/DraftRenewal.php';
 
 /**
  * One public entry point per business operation. An interrupted write is recovered by reads only.
@@ -15,6 +16,8 @@ require_once __DIR__ . '/DispatchLedger.php';
  */
 final class BillingBridge
 {
+    use DraftRenewal;
+
     private readonly Client $api;
     private readonly DispatchLedger $ledger;
 
@@ -24,6 +27,8 @@ final class BillingBridge
         PDO $database,
         /** Consult the authoritative local routing decision before every write. */
         private readonly Closure $owns,
+        /** Authorize only an explicit renewal of an unnumbered draft. Absent on ordinary workers. */
+        private readonly ?Closure $canRenew = null,
     ) {
         $this->api = new Client($scope, $transport);
         $this->ledger = new DispatchLedger($database);
@@ -103,6 +108,7 @@ final class BillingBridge
     {
         $job = new InvoicePlan($this->scope, $input);
         $row = $this->ledger->load($job->sourceKey, $job->digest);
+        ensure($row['phase'] !== 'renewing', 'renewal_pending');
         $this->api->confirm('invoices:read');
         $id = $this->api->lookup($job->reference);
         ensure($id !== null && ($row['invoice_id'] === null || $row['invoice_id'] === $id), 'unresolved_reference');
@@ -121,20 +127,25 @@ final class BillingBridge
             $this->checkSealed($row, $job, $doc);
             return $this->result($row, $job);
         }
-        ensure(in_array($row['phase'], ['sending', 'pending', 'delivered', 'missed_delivery', 'review'], true), 'unknown_local_state');
-        $job->review($doc, $row['review_hash']);
-        ensure(($doc['number'] ?? null) === $job->number && !isset($doc['exported_at']) && isset($doc['sdi']), 'unresolved_send');
-        $sdi = $doc['sdi'];
+        ensure(in_array($row['phase'], ['sending', 'pending', 'reconciling', 'delivered', 'missed_delivery', 'review'], true), 'unknown_local_state');
+        $sdi = $this->api->checkTransmission($job, $row, $doc);
         $sdiId = $sdi['sdi_id'] ?? null;
-        ensure($row['sdi_id'] === null || $row['sdi_id'] === $sdiId, 'sdi_id_changed');
-        ensure($sdiId === null || (is_string($sdiId) && preg_match('/^[1-9][0-9]{0,17}$/D', $sdiId)), 'invalid_sdi_id');
         $status = $doc['status'] ?? '';
-        $safe = ($sdi['attempts'] ?? null) === 1 && ($sdi['operator_alarm'] ?? null) === false
-            && ($sdi['phase'] ?? null) !== 'reconciling'
+        $single = ($sdi['attempts'] ?? null) === 1 && ($sdi['best_attempt'] ?? null) === 1
             && ($sdi['adapter'] ?? null) === ($this->scope->live ? 'sdi-direct' : 'sandbox');
-        $issued = $safe && $sdiId !== null && ($doc['fiscal_issuance'] ?? null) === 'issued';
+        // The direct worker durably fences the dispatch BEFORE the SOAP call. This state can
+        // also indicate a lost reply. Only further reads or operator investigation are safe.
+        $reconciling = $single && $this->scope->live && $status === 'submitting'
+            && ($sdi['phase'] ?? null) === 'reconciling' && ($sdi['operator_alarm'] ?? null) === true
+            && $sdiId === null && ($doc['fiscal_issuance'] ?? null) === 'pending';
+        $safe = $single && ($sdi['operator_alarm'] ?? null) === false && ($sdi['phase'] ?? null) !== 'reconciling';
+        $issued = $safe && $sdiId !== null && ($doc['fiscal_issuance'] ?? null) === 'issued'
+            && array_key_exists('phase', $sdi) && $sdi['phase'] === null;
+        ensure(!isset($doc['exported_at']) || ($issued && in_array($status, ['delivered', 'not_delivered'], true)), 'unresolved_send');
         $next = match (true) {
-            $row['phase'] === 'review', !$safe => 'review',
+            $row['phase'] === 'review' => 'review',
+            $reconciling => 'reconciling',
+            !$safe => 'review',
             $issued && $status === 'delivered' => 'delivered',
             $issued && $status === 'not_delivered' => 'missed_delivery',
             in_array($status, ['submitting', 'submitted'], true) => 'pending',
@@ -151,11 +162,16 @@ final class BillingBridge
         return $this->result($row, $job);
     }
 
-    private function checkDraft(array $row, InvoicePlan $job, array $doc): void
+    private function checkDraft(array $row, InvoicePlan $job, array $doc, bool $stale = false): void
     {
         $job->review($doc, $row['review_hash']);
-        ensure(($doc['status'] ?? null) === 'draft' && ($doc['version'] ?? null) === 1
-            && ($doc['revision'] ?? null) === 1 && ($doc['derivation_stale'] ?? null) === false
+        $version = (int)($row['draft_version'] ?? 1);
+        ensure(($doc['status'] ?? null) === 'draft' && ($doc['version'] ?? null) === $version
+            && ($version === 1 || isset($row['renewal_digest']))
+            && ($doc['revision'] ?? null) === 1 && ($doc['derivation_stale'] ?? null) === $stale
+            && ($doc['fiscal_issuance'] ?? null) === 'not_issued' && ($doc['date_source'] ?? null) === 'input'
+            && array_key_exists('finalized_at', $doc) && $doc['finalized_at'] === null
+            && is_array($doc['artifacts'] ?? null) && array_key_exists('canonical', $doc['artifacts']) && $doc['artifacts']['canonical'] === null
             && array_key_exists('number', $doc) && $doc['number'] === null
             && array_key_exists('sdi', $doc) && $doc['sdi'] === null
             && array_key_exists('exported_at', $doc) && $doc['exported_at'] === null, 'draft_changed');
@@ -178,6 +194,7 @@ final class BillingBridge
             && array_key_exists('exported_at', $doc) && $doc['exported_at'] === null
             && is_string($doc['artifacts']['canonical']['sha256'] ?? null)
             && preg_match('/^[a-f0-9]{64}$/D', $doc['artifacts']['canonical']['sha256'])
+            && ($row['phase'] === 'finalizing' || $row['sealed_sha256'] === $doc['artifacts']['canonical']['sha256'])
             && array_key_exists('downloaded_at', $doc['artifacts']['canonical']) && $doc['artifacts']['canonical']['downloaded_at'] === null,
             'unexpected_finalization');
     }
@@ -186,7 +203,7 @@ final class BillingBridge
     {
         $this->checkSealed($row, $job, $doc);
         return $this->result($this->ledger->transition($row, 'finalized', [
-            'sealed_version' => $doc['version'], 'last_status' => 'finalized',
+            'sealed_version' => $doc['version'], 'sealed_sha256' => $doc['artifacts']['canonical']['sha256'], 'last_status' => 'finalized',
         ]), $job);
     }
 
@@ -195,7 +212,7 @@ final class BillingBridge
         return [
             'source_key' => $row['source_key'], 'invoice_id' => $row['invoice_id'],
             'phase' => $row['phase'], 'status' => $row['last_status'], 'sdi_id' => $row['sdi_id'],
-            'checks' => $job->checks($row['review_hash']),
+            'checks' => $job->approvalChecks($row),
         ];
     }
 }
