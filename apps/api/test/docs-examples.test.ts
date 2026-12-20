@@ -154,3 +154,36 @@ it('the JavaScript helpers recognize a temporary link, refuse a non-HTTPS result
   };
   await expect(loop()).rejects.toThrow('Invalid continuation');
 });
+
+it.each(['it', 'en'])('%s docs — S.r.l. activities, advance and separate travel and coverage documents', async locale => {
+  const [company, enable, ...inputs] = examples(read(locale, '../guides/srl.md'));
+  const [, , customer] = examples(read(locale, 'records.md'));
+  const api = harness(new MemoryKV(), { worker: handle });
+  try {
+    const { id } = await api.create('author', company);
+    const headers = api.as('author', { 'openfatture-company': id, 'openfatture-mode': 'test', 'accept-language': locale });
+    const profile = '/v1/company/profile?mode=test';
+    const old = await api.call({ url: profile, headers });
+    const updated = await api.call({ url: profile, method: 'PATCH', payload: enable,
+      headers: { ...headers, 'if-match': String(old.headers.etag), 'content-type': 'application/merge-patch+json' } });
+    expect(updated.statusCode, updated.body).toBe(200);
+    expect(updated.json().profile.tax_regime).toBe('RF01');
+    const buyer = await api.call({ method: 'POST', url: '/v1/customers', headers, payload: customer });
+    expect(buyer.statusCode, buyer.body).toBe(201);
+    expect(inputs).toHaveLength(3);
+    const totals = ['171.00', '600.50', '120.00'];
+    for (const [i, sample] of inputs.entries()) {
+      expect(sample.customer).toBe('cus_…');
+      const payload = { ...sample, customer: buyer.json().id };
+      for (const path of ['/v1/invoices/preview', '/v1/invoices']) {
+        const response = await api.call({ method: 'POST', url: path, headers, payload });
+        expect(response.statusCode, response.body).toBe(path.endsWith('/preview') ? 200 : 201);
+        expect(response.json()).toMatchObject({ tax_regime: ['RF01', 'RF11', 'RF18'][i], totals: { document_total: totals[i] } });
+        if (i === 0) {
+          expect(response.json().vat_summary).toHaveLength(2);
+          expect(response.json().totals.vat).toBe('21.00');
+        }
+      }
+    }
+  } finally { await api.app.close(); }
+});

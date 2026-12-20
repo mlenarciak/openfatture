@@ -6,6 +6,8 @@ sidebar:
 ---
 Use a [test profile and customer](/docs/en/api/records/) and the [session headers](/docs/en/api/requests/). For a runnable sequence from start to finish, open the [Node.js and curl guide](/docs/en/api/quickstart/). In these paths `{id}` is the invoice ID. The printed number is a separate field.
 
+For a company billing across several activities, [try the S.r.l. examples](/docs/en/guides/srl/). Clients with exhaustive enums should handle `TD02` and the additional response regimes `RF11` and `RF18` before enabling these flows.
+
 For activated companies, see [live invoices and receipts via SdICoop](/docs/en/api/sdicoop/) before exporting a file.
 
 ## One input for three checks

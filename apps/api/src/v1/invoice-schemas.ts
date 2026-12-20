@@ -54,7 +54,8 @@ export const invoiceDocumentShape = {
   customer: z.union([z.string(), invoicePartySchema]).describe('As sent: a saved customer\'s ID, or the inline party.'),
   customer_details: invoicePartySchema.describe('The frozen snapshot of the customer the invoice was derived for.'),
   customer_tax_ids: z.object({ vat: z.object({ country: z.string(), id: z.string().regex(/^[\x21-\x7E]{1,28}$/).describe('IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`).') }).optional(), tax_code: z.string().optional() }),
-  tax_regime: z.enum(['RF19', 'RF01']),
+  tax_regime: z.enum(['RF19', 'RF01', 'RF11', 'RF18']).describe('Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.'),
+  operation_regime: invoiceInputSchema.shape.operation_regime,
   lines: z.array(lineSchema),
   social_security: z.array(z.object({ type: z.string(), rate: z.string(), base: z.string(), amount: z.string(), vat: lineVat, withholding: z.boolean(), encoding: z.enum(['cassa_block', 'line']) })),
   withholding_taxes: z.array(z.object({ type: z.string(), rate: z.string(), base: z.string(), amount: z.string(), causale: z.string() })),
@@ -69,7 +70,7 @@ export const invoiceDocumentShape = {
   delivery: z.object({ recipient_code: z.string(), pec: z.string().optional(), channel: z.enum(['recipient_code', 'pec', 'none', 'foreign', 'pa_office']), courtesy_copy: z.boolean() }),
   sdi_blocked: z.boolean(), document_channel: z.enum(['sdi', 'paper_health']),
   issuer_rea: z.record(z.string(), z.unknown()).optional(),
-  overrides: z.object({ stamp_duty: z.object({ charge_customer: z.boolean().optional() }).optional(), social_security: z.object({ recharge: z.boolean().optional() }).optional(), withholding: z.array(z.object({ type: z.string(), rate: z.string(), causale: z.string() })).optional() }),
+  overrides: z.object({ stamp_duty: z.object({ charge_customer: z.boolean().optional(), applies: z.boolean().optional() }).optional(), social_security: z.object({ recharge: z.boolean().optional() }).optional(), withholding: z.array(z.object({ type: z.string(), rate: z.string(), causale: z.string() })).optional() }),
   related_document: z.object({ number: z.string(), date: civilDate, sdi_id: z.string().optional() }).optional(),
   references: z.record(z.string(), z.unknown()).optional(), altri_dati_gestionali: z.array(z.record(z.string(), z.unknown())).optional(),
   client_reference_id: z.string().optional(), metadata: z.record(z.string(), z.string()).optional(),
@@ -162,7 +163,7 @@ export const invoiceListSchema = z.object({ object: z.literal('list'), data: z.a
  * an `Invoice` sent back (PR-09): its output-only members are dropped, and its derived lines with a warning.
  */
 const { fatturapa_overrides: _overrides, ...requestShape } = invoiceInputSchema.shape;
-const REQUEST_TEXT = 'An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.';
+const REQUEST_TEXT = 'An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). An RF01 S.r.l. can enable additional activities on its profile. Set operation_regime on each affected invoice. TD02 is for ordinary advances only. Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.';
 export const invoiceRequestSchema = z.strictObject(requestShape).meta({ id: 'InvoiceCreateRequest', description: REQUEST_TEXT, examples: [EXAMPLE_INPUT] });
 export const invoicePatchSchema = z.record(z.string(), z.unknown()).meta({
   id: 'InvoicePatchRequest',

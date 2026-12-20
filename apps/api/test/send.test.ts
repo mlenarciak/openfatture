@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { InjectOptions } from 'fastify';
 import { MemoryKV, type Key } from '@openfatture/storage';
-import { createSyntheticIdentifiers } from '@openfatture/domain';
+import { createPresetProfile, createSyntheticIdentifiers } from '@openfatture/domain';
 import { sdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { handle } from '@openfatture/fatturapa-worker/handler';
@@ -30,7 +30,7 @@ const problem = (response: { statusCode: number; body: string; json: () => any }
   return response.json();
 };
 
-async function setup(options: { worker?: FatturapaWorker; providerWorker?: typeof ProviderWorker; jobStore?: typeof JobStore; workerArtifacts?: typeof memoryWorkerArtifacts } = {}) {
+async function setup(options: { company?: object; worker?: FatturapaWorker; providerWorker?: typeof ProviderWorker; jobStore?: typeof JobStore; workerArtifacts?: typeof memoryWorkerArtifacts } = {}) {
   let clock = NOW.getTime();
   const now = () => new Date(clock);
   const kv = new MemoryKV({ clock: () => clock });
@@ -41,7 +41,7 @@ async function setup(options: { worker?: FatturapaWorker; providerWorker?: typeo
   apps.push(entry);
   const Worker = options.providerWorker ?? ProviderWorker;
   const worker = new Worker({ jobs: new (options.jobStore ?? JobStore)(kv, { clock: () => clock }), artifacts: (options.workerArtifacts ?? memoryWorkerArtifacts)(artifacts), now, requeue: async (key, delaySeconds) => { requeued.push({ key, delaySeconds }); }, log: () => {} });
-  const company = await entry.create('owner', pathF());
+  const company = await entry.create('owner', options.company ?? pathF());
   const headers = (mode: Mode = 'test', extra: Record<string, string> = {}) => entry.as('owner', { 'openfatture-company': company.id, 'openfatture-mode': mode, ...extra });
   let calls = 0;
   // Each call a millisecond later (event IDs sort by time) and from its own address (the per-IP limiter).
@@ -415,6 +415,23 @@ describe('the provider worker', () => {
     problem(await t.call({ method: 'POST', url: `/v1/invoices/${id}/reopen`, headers: t.headers() }), 'invoice_not_finalized');
   });
 
+  it('delivers an opted-in travel operation in the sandbox and preserves the explicit duty decision', async () => {
+    const srl = createPresetProfile('srl');
+    const t = await setup({ company: { profile: { ...srl, ordinario: { ...srl.ordinario, additional_tax_regimes: ['RF11'] } } } });
+    const payload = {
+      customer: customer('RC00000'), operation_regime: 'RF11', overrides: { stamp_duty: { applies: true, charge_customer: false } },
+      lines: [{ description: 'Viaggio', unit_price: '100.00', vat: { rate: '0.00', nature: 'N3.6', legal_reference: 'Riferimento di prova' } }],
+    };
+    const draft = await t.call({ method: 'POST', url: '/v1/invoices', headers: t.headers(), payload });
+    expect(draft.statusCode, draft.body).toBe(201);
+    const id = draft.json().id;
+    const queued = await t.send(id, { finalize: true, expected_total: '100.00' });
+    expect(queued.statusCode, queued.body).toBe(200);
+    await t.drain();
+    expect(await t.get(id)).toMatchObject({ tax_regime: 'RF11', operation_regime: 'RF11', status: 'delivered',
+      overrides: payload.overrides, stamp_duty: { applies: true, charged_to_customer: false }, totals: { document_total: '100.00' } });
+  });
+
   it('lastLineFailures refuses what it cannot read exactly: another encoding, a processing instruction, another root', async () => {
     const t = await setup();
     const id = await t.finalized();
@@ -426,7 +443,7 @@ describe('the provider worker', () => {
     const check = async (text: string | Uint8Array) => {
       const bytes = typeof text === 'string' ? new TextEncoder().encode(text) : text;
       const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
-      return lastLineFailures(bytes, { sha256, profile, number: '1', date: '2026-12-07', mode: 'test' });
+      return lastLineFailures(bytes, { sha256, profile, invoice: { tax_regime: 'RF19', document_type: 'TD01' }, number: '1', date: '2026-12-07', mode: 'test' });
     };
     expect(await check(Buffer.from(xml, 'utf16le'))).toEqual(['encoding']);
     expect(await check(xml.replace('<FatturaElettronicaHeader/>', '<?hide?><FatturaElettronicaHeader/>'))).toEqual(['processing_instruction']);
@@ -455,7 +472,7 @@ describe('the provider worker', () => {
     const bytes = [...t.artifacts.objects.keys()];
     expect(bytes.length).toBeGreaterThan(0);
     expect(attempt.prepared.sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(await lastLineFailures(new TextEncoder().encode('<x/>'), { sha256: '0'.repeat(64), profile: {} as never, number: '1', date: '2026-12-07', mode: 'test' })).toEqual(['sha256']);
+    expect(await lastLineFailures(new TextEncoder().encode('<x/>'), { sha256: '0'.repeat(64), profile: {} as never, invoice: { tax_regime: 'RF19', document_type: 'TD01' }, number: '1', date: '2026-12-07', mode: 'test' })).toEqual(['sha256']);
   });
 });
 

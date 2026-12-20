@@ -6,6 +6,8 @@ sidebar:
 ---
 Usa un [profilo di prova e un cliente](/docs/it/api/records/) e le [intestazioni della sessione](/docs/it/api/requests/). Per il percorso eseguibile dall’inizio alla fine apri la [guida Node.js e curl](/docs/it/api/quickstart/). Qui `{id}` è l’ID della fattura, mai il numero stampato.
 
+Per una società con più attività [prova gli esempi per le S.r.l.](/docs/it/guides/srl/). Se il client usa elenchi chiusi, prima di abilitare questi flussi aggiungi `TD02` e i regimi `RF11` e `RF18` alle risposte gestite.
+
 Per le aziende abilitate leggi [fatture e ricevute live via SdICoop](/docs/it/api/sdicoop/) prima di esportare il file.
 
 ## Un solo input per tre controlli

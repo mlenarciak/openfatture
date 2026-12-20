@@ -22,7 +22,7 @@
  * Logs name keys, states and codes, never a document.
  */
 import type { Context, SQSBatchResponse, SQSEvent } from 'aws-lambda';
-import { todayInRome } from '@openfatture/domain';
+import { isInvoiceRegimeAllowed, todayInRome, type CompanyFiscalProfile, type Invoice } from '@openfatture/domain';
 import { childAt, childrenOf, hasTestModeMarker, localName, located, parseXml, textAt } from '@openfatture/fatturapa';
 import {
   applyEvent, applyReconcile, applySubmitOutcome, assertSubmitOptions, AttemptEventMismatchError, deriveTransmission, nextAction,
@@ -30,7 +30,6 @@ import {
 } from '@openfatture/providers';
 import { buildReceipt, sandboxNow, sandboxProvider, sandboxSdiId, sdiError, type SandboxContext } from '@openfatture/providers/sandbox';
 import type { Key } from '@openfatture/storage';
-import type { CompanyFiscalProfile } from '@openfatture/domain';
 import {
   documentOf, invoiceItem, invoiceRecordSchema, jobKey, jobRelease, isLiveJobKey, messageKey, transitionEvents, transmissionItem, transmissionSummary,
   JobStore, kvFromEnv, messageBody, UnitOfWorkConflict, MAX_EVENTS, type Actor, type EventInput, type InvoiceRecord, type JobRecord, type StoredAttempt, type TenantScope, type UnitOfWork,
@@ -86,7 +85,10 @@ const HELPER_HINT = { it: 'Esito simulato dalla sandbox con un test helper: il f
  * SHA-256. Returns the checks that failed (empty: send). A processing instruction inside the document is refused first:
  * the XML parser stops reading at one, which could hide what follows.
  */
-export async function lastLineFailures(bytes: Uint8Array, expected: { sha256: string; profile: CompanyFiscalProfile; number: string; date: string; mode: 'test' | 'live' }): Promise<string[]> {
+export async function lastLineFailures(bytes: Uint8Array, expected: {
+  sha256: string; profile: CompanyFiscalProfile; number: string; date: string; mode: 'test' | 'live';
+  invoice: Pick<Invoice, 'operation_regime' | 'tax_regime' | 'document_type' | 'related_document'>;
+}): Promise<string[]> {
   try {
     const digest = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
     if (digest !== expected.sha256) return ['sha256'];
@@ -104,12 +106,20 @@ export async function lastLineFailures(bytes: Uint8Array, expected: { sha256: st
     const issuer = childAt(issuers[0], 'DatiAnagrafici');
     const bodies = childrenOf(doc, 'FatturaElettronicaBody');
     const general = childAt(bodies[0], 'DatiGenerali', 'DatiGeneraliDocumento');
-    const { identity, tax_regime } = expected.profile;
+    const { identity } = expected.profile;
+    const { invoice } = expected;
     const failed: string[] = [];
     if (headers.length !== 1 || issuers.length !== 1) failed.push('structure');
     if (textAt(issuer, 'IdFiscaleIVA', 'IdPaese') !== identity.country || textAt(issuer, 'IdFiscaleIVA', 'IdCodice') !== identity.vat_number) failed.push('issuer_vat');
     if (textAt(issuer, 'CodiceFiscale') !== identity.tax_code) failed.push('issuer_tax_code');
-    if (textAt(issuer, 'RegimeFiscale') !== tax_regime) failed.push('regime');
+    // A profile with multiple activities still authorizes only the regime chosen on this invoice.
+    if (!isInvoiceRegimeAllowed(expected.profile, invoice) || textAt(issuer, 'RegimeFiscale') !== invoice.tax_regime) failed.push('regime');
+    if (textAt(general, 'TipoDocumento') !== invoice.document_type) failed.push('document_type');
+    const links = childrenOf(childAt(bodies[0], 'DatiGenerali'), 'DatiFattureCollegate');
+    const related = invoice.related_document;
+    if (related ? links.length !== 1 || textAt(links[0], 'IdDocumento') !== related.number || textAt(links[0], 'Data') !== related.date : links.length !== 0) {
+      failed.push('related_document');
+    }
     if (bodies.length !== 1 || textAt(general, 'Numero') !== expected.number || textAt(general, 'Data') !== expected.date) failed.push('number_date');
     if (hasTestModeMarker(root) !== (expected.mode === 'test')) failed.push('mode');
     return failed;
@@ -241,7 +251,7 @@ export class ProviderWorker {
           attempt = recorded.attempt;
         }
         const profile = await this.#jobs.profile(scope);
-        const failed = profile ? await lastLineFailures(await files.get(attempt.prepared!), { sha256: attempt.prepared!.sha256, profile, number: invoice.numbering!.number, date: documentOf(invoice).date, mode: scope.mode }) : ['profile'];
+        const failed = profile ? await lastLineFailures(await files.get(attempt.prepared!), { sha256: attempt.prepared!.sha256, profile, invoice: documentOf(invoice), number: invoice.numbering!.number, date: documentOf(invoice).date, mode: scope.mode }) : ['profile'];
         let outcome: SubmitOutcome;
         if (failed.length) {
           this.#log({ level: 'error', msg: 'worker.last_line_invariant', job: job.id, attempt: attempt.number, failed });

@@ -14,6 +14,8 @@ To try a flat-rate invoice, use the hosted test workspace with an invitation or 
 
 Use test data. The calculator on the landing page shows how amounts change. It creates no customer or invoice. The public demo includes sample payments and has different features from the RF19 workspace. Changes stay in their own environment.
 
+For an S.r.l., [check VAT, stamp duty and registers](/docs/en/guides/srl/) with three company examples.
+
 For client portfolios and employee access, see [Your team and Studio](/docs/en/guides/team-e-studio/).
 
 ## If you issue invoices

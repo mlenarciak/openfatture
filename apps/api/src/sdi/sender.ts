@@ -53,7 +53,8 @@ export async function dispatch(ledger: SdiLedger, key: Key, ports: SendPorts) {
   if (!bound || invoice.status !== 'submitting' || invoice.sdi?.phase !== 'queued' || !invoice.numbering || !artifact ||
       artifact.downloaded_at || artifact.key !== renderKey(scope.company, true, artifact.sha256) || artifact.bytes > MAX_FILE_BYTES ||
       !/^\d{11}$/.test(ports.transmitter)) return failClosed();
-  const expected = { number: invoice.numbering.number, date: documentOf(invoice).date, mode: 'live' as const, profile: bound.profile.profile };
+  const document = documentOf(invoice);
+  const expected = { invoice: document, number: invoice.numbering.number, date: document.date, mode: 'live' as const, profile: bound.profile.profile };
   const original = await ports.canonical(artifact.key);
   if (original.length !== artifact.bytes || (await lastLineFailures(original, { ...expected, sha256: artifact.sha256 })).length) return failClosed();
   const prefix = fileNamePrefix({ country: 'IT', id: ports.transmitter });

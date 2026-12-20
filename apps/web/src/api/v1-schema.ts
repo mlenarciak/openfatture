@@ -1551,7 +1551,7 @@ export type components = {
             display_name?: string;
             /** @description The next invoice number of this year in the default series, for a business that already issued invoices this year. Default 1. */
             next_invoice_number?: number;
-            /** @description The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. Cross-field rules, checked by the server (`422 validation_failed`, one item each): `segment: forfettario` needs `tax_regime: RF19` and `forfettario`, never `ordinario`; `ordinario` and `societa` need `RF01` and `ordinario`; `forfettario` and `ordinario` are for `legal_form: individual`, `societa` for the other forms; `forfettario.inps_recharge.enabled` needs `activity_kind: professional` and `social_security.scheme: gestione_separata`; an individual or a studio associato needs `social_security`; a form in the Registro Imprese needs `rea` and `contacts.pec`; bank accounts have exactly one `default`. */
+            /** @description The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. Cross-field rules, checked by the server (`422 validation_failed`, one item each): `segment: forfettario` needs `tax_regime: RF19` and `forfettario`, never `ordinario`; `ordinario` and `societa` need `RF01` and `ordinario`. An RF01 S.r.l. or S.r.l.s. with business activity can opt in to `RF11` or `RF18` through `ordinario.additional_tax_regimes`. Specify `operation_regime` on each affected invoice. `forfettario` and `ordinario` are for `legal_form: individual`, `societa` for the other forms; `forfettario.inps_recharge.enabled` needs `activity_kind: professional` and `social_security.scheme: gestione_separata`; an individual or a studio associato needs `social_security`; a form in the Registro Imprese needs `rea` and `contacts.pec`; bank accounts have exactly one `default`. */
             profile: {
                 /** @enum {string} */
                 activity_kind: "professional" | "business";
@@ -1722,6 +1722,8 @@ export type components = {
                 /** @enum {string} */
                 legal_form: "individual" | "srl" | "srls" | "spa" | "sapa" | "snc" | "sas" | "cooperative" | "studio_associato" | "association" | "other_entity";
                 ordinario?: {
+                    /** @description Optional activities of an RF01 business S.r.l. or S.r.l.s. Select an enabled code on each applicable invoice with operation_regime. RF11 covers travel agencies. RF18 (Other) supports explicitly exempt N4 sales. */
+                    additional_tax_regimes?: ("RF11" | "RF18")[];
                     cassa?: {
                         /**
                          * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
@@ -3501,7 +3503,7 @@ export type components = {
                  */
                 date_source?: "input" | "today";
                 /** @enum {string} */
-                document_type?: "TD01" | "TD24" | "TD04" | "TD05";
+                document_type?: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
                 /**
                  * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
                  * @example 1500.00
@@ -3580,11 +3582,18 @@ export type components = {
                 notes?: (string | {
                     text: string;
                 })[];
+                /**
+                 * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+                 * @enum {string}
+                 */
+                operation_regime?: "RF11" | "RF18";
                 overrides?: {
                     social_security?: {
                         recharge?: boolean;
                     };
                     stamp_duty?: {
+                        /** @description Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice. */
+                        applies?: boolean;
                         charge_customer?: boolean;
                     };
                     withholding?: {
@@ -3790,6 +3799,8 @@ export type components = {
                 /** @enum {string} */
                 legal_form: "individual" | "srl" | "srls" | "spa" | "sapa" | "snc" | "sas" | "cooperative" | "studio_associato" | "association" | "other_entity";
                 ordinario?: {
+                    /** @description Optional activities of an RF01 business S.r.l. or S.r.l.s. Select an enabled code on each applicable invoice with operation_regime. RF11 covers travel agencies. RF18 (Other) supports explicitly exempt N4 sales. */
+                    additional_tax_regimes?: ("RF11" | "RF18")[];
                     cassa?: {
                         /**
                          * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
@@ -4261,6 +4272,8 @@ export type components = {
                 /** @enum {string} */
                 legal_form: "individual" | "srl" | "srls" | "spa" | "sapa" | "snc" | "sas" | "cooperative" | "studio_associato" | "association" | "other_entity";
                 ordinario?: {
+                    /** @description Optional activities of an RF01 business S.r.l. or S.r.l.s. Select an enabled code on each applicable invoice with operation_regime. RF11 covers travel agencies. RF18 (Other) supports explicitly exempt N4 sales. */
+                    additional_tax_regimes?: ("RF11" | "RF18")[];
                     cassa?: {
                         /**
                          * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
@@ -4698,7 +4711,7 @@ export type components = {
             /** @enum {string} */
             document_channel: "sdi" | "paper_health";
             /** @enum {string} */
-            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
             exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
@@ -4729,11 +4742,17 @@ export type components = {
             number: string | null;
             /** @constant */
             object: "invoice";
+            /**
+             * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+             * @enum {string}
+             */
+            operation_regime?: "RF11" | "RF18";
             overrides: {
                 social_security?: {
                     recharge?: boolean;
                 };
                 stamp_duty?: {
+                    applies?: boolean;
                     charge_customer?: boolean;
                 };
                 withholding?: {
@@ -4795,8 +4814,11 @@ export type components = {
              * @enum {string}
              */
             status: "draft" | "finalized" | "voided" | "submitting" | "submitted" | "delivered" | "not_delivered" | "rejected" | "transmission_failed";
-            /** @enum {string} */
-            tax_regime: "RF19" | "RF01";
+            /**
+             * @description Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.
+             * @enum {string}
+             */
+            tax_regime: "RF19" | "RF01" | "RF11" | "RF18";
             totals: {
                 /** @description ImportoPagamento: a decimal string. */
                 amount_payable: string;
@@ -4836,7 +4858,7 @@ export type components = {
             }[];
         };
         /**
-         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.
+         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). An RF01 S.r.l. can enable additional activities on its profile. Set operation_regime on each affected invoice. TD02 is for ordinary advances only. Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.
          * @example {
          *       "customer": {
          *         "type": "it_business",
@@ -5181,7 +5203,7 @@ export type components = {
              */
             date_source?: "input" | "today";
             /** @enum {string} */
-            document_type?: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type?: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             /**
              * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
              * @example 1500.00
@@ -5260,11 +5282,18 @@ export type components = {
             notes?: (string | {
                 text: string;
             })[];
+            /**
+             * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+             * @enum {string}
+             */
+            operation_regime?: "RF11" | "RF18";
             overrides?: {
                 social_security?: {
                     recharge?: boolean;
                 };
                 stamp_duty?: {
+                    /** @description Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice. */
+                    applies?: boolean;
                     charge_customer?: boolean;
                 };
                 withholding?: {
@@ -5515,7 +5544,7 @@ export type components = {
             customer_name: string;
             date: string;
             /** @enum {string} */
-            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
             exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
@@ -6088,7 +6117,7 @@ export type components = {
             /** @enum {string} */
             document_channel: "sdi" | "paper_health";
             /** @enum {string} */
-            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             issuer_rea?: {
                 [key: string]: unknown;
             };
@@ -6106,11 +6135,17 @@ export type components = {
             }[];
             /** @constant */
             object: "invoice_preview";
+            /**
+             * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+             * @enum {string}
+             */
+            operation_regime?: "RF11" | "RF18";
             overrides: {
                 social_security?: {
                     recharge?: boolean;
                 };
                 stamp_duty?: {
+                    applies?: boolean;
                     charge_customer?: boolean;
                 };
                 withholding?: {
@@ -6168,8 +6203,11 @@ export type components = {
                 /** @description The unit price of the line that gives the target total. */
                 unit_price: string;
             };
-            /** @enum {string} */
-            tax_regime: "RF19" | "RF01";
+            /**
+             * @description Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.
+             * @enum {string}
+             */
+            tax_regime: "RF19" | "RF01" | "RF11" | "RF18";
             totals: {
                 /** @description ImportoPagamento: a decimal string. */
                 amount_payable: string;
@@ -6205,7 +6243,7 @@ export type components = {
             }[];
         };
         /**
-         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown. Nothing is stored.
+         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). An RF01 S.r.l. can enable additional activities on its profile. Set operation_regime on each affected invoice. TD02 is for ordinary advances only. Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown. Nothing is stored.
          * @example {
          *       "customer": {
          *         "type": "it_business",
@@ -6551,7 +6589,7 @@ export type components = {
              */
             date_source?: "input" | "today";
             /** @enum {string} */
-            document_type?: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type?: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             /**
              * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
              * @example 1500.00
@@ -6630,11 +6668,18 @@ export type components = {
             notes?: (string | {
                 text: string;
             })[];
+            /**
+             * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+             * @enum {string}
+             */
+            operation_regime?: "RF11" | "RF18";
             overrides?: {
                 social_security?: {
                     recharge?: boolean;
                 };
                 stamp_duty?: {
+                    /** @description Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice. */
+                    applies?: boolean;
                     charge_customer?: boolean;
                 };
                 withholding?: {
