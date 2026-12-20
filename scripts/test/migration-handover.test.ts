@@ -204,7 +204,7 @@ test('never discloses invalid fields, paths, private labels or malformed JSON an
     raw.replace('"issued"', '"pending","st\\u0061te":"issued"'), raw.replace('"annual"', '"continuous","numbering":"annual"'),
     { ...manifest, company_vat: '00000000000' }, { ...manifest, force: true }, { ...manifest, private_name: 'hidden' },
     { ...manifest, register: [{ ...manifest.register[0], source: { table: 'x', id: 'hidden:colon' } }] },
-    { ...manifest, register: [{ ...manifest.register[0], source: { table: 'sales', id: 'a'.repeat(198) } }] },
+    { ...manifest, register: [{ ...manifest.register[0], source: { table: 'sales', id: 'a'.repeat(123) } }] },
     raw.replace('2026-12-01', '2026-02-29'), raw.replace(hash('0'), '../../hidden.xml'), 'not-json',
   ]) {
     write(input);

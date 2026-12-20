@@ -78,7 +78,7 @@ The two completeness flags are operator attestations. Set them only after reconc
 | `direction` | `outbound` means the company is the supplier. `inbound` means the company is the buyer. |
 | `number`, `date`, `type` | Full fiscal number including suffix, actual issue date in YYYY-MM-DD and document type. Ordinary domestic TD01, TD02 and TD04 are supported. Missing numbers may be represented by `null` and block the report. |
 | `sdi_id`, `sha256` | String of 1–12 digits without leading zeros and a lowercase 64-digit hexadecimal digest of the final XML bytes. Use `null` for missing evidence. |
-| `source` on register rows | Opaque document table and immutable row ID. Keep the same `table:id` across retries, at most 200 characters. Use a lowercase table name with digits or underscores and an alphanumeric ID allowing dashes and underscores. Two invoices from one order need distinct document IDs. |
+| `source` on register rows | Opaque document table and immutable row ID. Keep the same `table:id` across retries, at most 128 characters so it fits the invoice creation contract. Use a lowercase table name with digits or underscores and an alphanumeric ID allowing dashes and underscores. Two invoices from one order need distinct document IDs. |
 | `state` on register rows | Use `issued` for an outgoing registered document, `recorded` for a booked purchase. `pending`, `draft`, `manual`, `rejected` and `unknown` require review. |
 | `status`, `outcome` on Aruba rows | Preserve the provider status separately from the independently checked SdI outcome. Use the table below. Preserve unsupported native values in the restricted original export and label them `unknown` here. |
 

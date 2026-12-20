@@ -36,6 +36,10 @@ The API listens on `http://127.0.0.1:3001`. The app proxies `/docs` to the docs 
 
 The [product roadmap](docs/roadmap.md) ([sintesi in italiano](docs/roadmap.it.md)) and [architecture decisions](docs/adr/README.md) describe the long-term plan. For operating a channel see the [self-hosting guide](apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md).
 
+## Change providers
+
+Before closing access to Aruba, [check the annual invoice register against both exports](docs/srl-migration.md). The offline audit reports mismatches and review candidates. It has no provider credentials and writes no fiscal documents.
+
 ## Work across businesses
 
 Use **Studio** to switch between your own P.IVA and client companies. Each business keeps its own role, permissions, invoice counters and test data. From **Team**, an owner or admin can invite colleagues by verified email, choose permissions and review recent access changes. See [the collaboration guide](apps/docs/src/content/docs/en/guides/team-e-studio.md).

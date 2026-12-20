@@ -3,10 +3,11 @@ import { civilDateSchema, isPartitaIva, todayInRome, type CivilDate } from '@ope
 import { z } from 'zod';
 
 const vat = z.string().regex(/^\d{11}$/).refine(isPartitaIva);
+// Invoice creation caps client_reference_id at 128 characters, including the table and colon.
 const source = z.strictObject({
   table: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
-  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,197}$/),
-}).refine(row => sourceId(row).length <= 200);
+  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,125}$/),
+}).refine(row => sourceId(row).length <= 128);
 
 /** An order can produce multiple invoices. Only the document table and its primary key identify the source. */
 export function sourceId(row: { table: string; id: string }) {
