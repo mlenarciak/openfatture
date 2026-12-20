@@ -15,6 +15,7 @@
     "sdiGateway": true,
     "sdiProduction": true,
     "sdiTransmitter": "18689351007",
+    "sdiRecipientCode": "BLKCNV1",
     "sdiClientSha256": "605bbbc0cbd9a050bbadb4377936413adc4645805d14c97e7b83ea8280d9dd01@2029-11-11T15:45:05Z",
     "sdiProdPeerSha256": "67d92fce03fb13293d4ecd1191045595609701f544b75879d79d881b5805a3f4@2027-04-29T12:56:10Z",
     "sdiServerCertificateArn": "arn:aws:acm:eu-south-1:509581811464:certificate/3c4ef5e2-2edb-4755-94a4-a361c57a5055",

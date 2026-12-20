@@ -265,6 +265,9 @@ describe('production isolation and duplicate controls', () => {
     const scope = tenantScope({ account: buyer.account, company: buyer.id, mode: 'live' });
     await changeDirectBinding(t.repository, scope, { action: 'activate', vat: transmitter, taxCode,
       companyVersion: 1, profileVersion: 1, evidenceSha256: 'b'.repeat(64) }, NOW);
+    // A verified buyer cannot make a delivery for a different B2B channel routable.
+    const otherChannel = { ...delivery, ports: { ...delivery.ports, recipientCode: 'XY987ZT' } };
+    await expect(t.consume(otherChannel)).rejects.toThrow('Unverified channel code');
     expect(await t.consume(routed)).toBe('received');
     expect(await t.consume(routed)).toBe('duplicate');
     const list = (headers: Record<string, string>) => t.call({ method: 'GET', url: '/v1/received_invoices', headers });

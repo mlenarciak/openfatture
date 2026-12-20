@@ -101,7 +101,9 @@ test('sender alone may load the empty-by-default secret. Signatures run without 
   assert.equal(lambda('SdiSignature').Runtime, 'java21');
   assert.equal(lambda('SdiSignature').Environment, undefined);
   assert.equal(app.Metadata[GATED_CONTEXT_METADATA].sdiProduction, true);
+  assert.equal(app.Metadata[GATED_CONTEXT_METADATA].sdiRecipientCode, profile.context.sdiRecipientCode ?? 'unassigned');
   assert.equal(lambda('SdiReceipts').Environment.Variables.SDI_RECIPIENT_CODE, profile.context.sdiRecipientCode);
+  assert.equal(lambda('SdiSender').Environment.Variables.SDI_RECIPIENT_CODE, undefined);
   assert.doesNotMatch(JSON.stringify(templates), /BEGIN (?:RSA |EC |ENCRYPTED )?PRIVATE KEY/);
 });
 
