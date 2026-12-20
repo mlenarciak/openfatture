@@ -2135,7 +2135,12 @@
     },
     "personalGuide": "Guida al forfettario",
     "companyGuide": "Guida API per le S.r.l.",
-    "review": "Alla creazione, prova e produzione ricevono copie separate del profilo e lo stesso numero iniziale FV. Controlla denominazione, partita IVA, codice fiscale e numero iniziale. Questi dati restano bloccati nel profilo."
+    "review": "Alla creazione, prova e produzione ricevono copie separate del profilo e lo stesso numero iniziale FV. Controlla denominazione, partita IVA, codice fiscale e numero iniziale. Questi dati restano bloccati nel profilo.",
+    "recheck": {
+      "stale": "La bozza non è aggiornata. Chiedi a chi la prepara di verificare i dati e salvarla di nuovo. Poi ricarica la bozza e ricontrollala prima di numerarla.",
+      "reload": "Ricarica la bozza",
+      "snapshot": "L’anteprima usa il destinatario salvato nella bozza. Salva di nuovo per aggiornare i dati e verifica l’anteprima prima di numerare."
+    }
   },
   "monitor": {
     "open": "Consulta SdI in produzione",

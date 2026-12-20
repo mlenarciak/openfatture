@@ -185,6 +185,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   // A restricted drafter can use an invoice's own snapshot. Never query the address book or
   // detach a previously linked customer when editing another field.
   const keepLink = invoice && (note || (!rights.customers && typeof draft.customer === 'string'));
+  const staleBuyer = keepLink && !note && corporate && invoice?.derivation_stale;
   const body = bodyOf(keepLink ? { ...draft, customer: invoice.customer_details } : draft, { iban });
   // Formatting the amount on blur must not replace the file-check button between pointerdown and click.
   const checkKey = JSON.stringify([revision, body, locale]);
@@ -227,6 +228,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
         ? await unwrap(boundV1(company, 'test').PATCH('/v1/invoices/{id}', { params: { path: { id: invoice.id }, header: ifMatch(base ?? invoice.version) }, body: (keepLink ? { ...patch, customer: undefined } : patch) as never }))
         : await unwrap(boundV1(company, 'test').POST('/v1/invoices', { body }));
       setBase(saved.version); setClean(sent); dirty.current = false;
+      if (keepLink && !note) setDraft(current => ({ ...current, customerName: customerName(saved.customer_details), customerType: saved.customer_details.type }));
       cache.setQueryData(keys.invoice(company, saved.id), saved);
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
       setNotice(t('invoices.editor.saved'));
@@ -256,7 +258,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
     {rights.profile && profile.error && <Failure error={profile.error} retry={() => void profile.refetch()} />}
     {invoice?.sdi && invoice.sdi.errors.length > 0 && <section className="next-step" aria-labelledby="sdi-fix-title"><h2 id="sdi-fix-title">{t(live ? 'invoices.editor.toFix' : 'invoices.editor.toFixTest')}</h2><SdiErrors errors={invoice.sdi.errors} /></section>}
     {apiSettings && <p className="field-hint">{t('invoices.editor.apiSettings')}</p>}
-    {invoice?.derivation_stale && <p className="next-step" role="status">{t('invoices.editor.stale')}</p>}
+    {invoice?.derivation_stale && <p className="next-step" role="status">{t(staleBuyer ? 'srl.recheck.snapshot' : 'invoices.editor.stale')}</p>}
     {elsewhere && <div className="form-failure" role="alert"><p>{t('invoices.editor.changedElsewhere')}</p><Button type="button" variant="outline" size="sm" onClick={reload}>{t('invoices.editor.reload')}</Button></div>}
     <p role="status" className="form-status-text">{notice}</p>
     {failure && <div className="form-failure" role="alert"><p>{failure.text}</p>{failure.items.length > 0 && <ul>{failure.items.map((item, index) => <li key={index}>{item}</li>)}</ul>}</div>}
@@ -343,7 +345,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
         <div className="onboarding-actions preview-actions">
           {shownPreview && <strong className="money"><span>{t('invoices.totals.payable')}</span>{euro(shownPreview.totals.amount_payable, locale)}</strong>}
           <Button type="button" variant="outline" className="only-narrow" onClick={() => { setStep('edit'); requestAnimationFrame(() => editTitle.current?.focus()); }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.backToEdit')}</Button>
-          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing({ invoice: saved, next: nextNumber, total: shownPreview?.totals.document_total, date: shownPreview?.date, reviewHash: shownPreview?.review_hash }); })} disabled={busy !== undefined || !profileReady || !registerReady || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
+          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing({ invoice: saved, next: nextNumber, total: shownPreview?.totals.document_total, date: shownPreview?.date, reviewHash: shownPreview?.review_hash }); })} disabled={busy !== undefined || !profileReady || !registerReady || customerDirty || staleBuyer || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
         </div>
       </section>
     </div>

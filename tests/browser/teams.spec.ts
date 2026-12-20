@@ -287,3 +287,41 @@ test('a scoped S.r.l. editor reviews the buyer snapshot and numbers the draft wi
   await expect(dialog(page)).toHaveCount(0);
   expect(log.filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
 });
+
+test('a stale S.r.l. draft returns to the drafter for review before the issuer can assign a number', async ({ team, page, context, request }) => {
+  test.setTimeout(120_000);
+  const { id } = await team.post('anna', '/companies', { display_name: 'Società Esempio', sandbox_only: true, preset: 'srl' });
+  const buyer = await team.post('anna', '/customers', testClient, id);
+  const original = await team.post('anna', '/invoices', { ...draft, customer: buyer.id }, id);
+  await team.join('bea', 'member', ['invoices:issue'], id);
+  await team.join('carlo', 'member', ['invoices:write'], id);
+  const log = await team.browser(page, 'bea');
+  const url = origin + '/fatture/' + original.id;
+  await page.goto(url);
+  await click(page, 'Finalizza…');
+  const changed = await request.patch(team.api + '/v1/customers/' + buyer.id, {
+    headers: { authorization: 'Bearer user:anna', 'openfatture-company': id, 'openfatture-mode': 'test', 'if-match': '"' + buyer.version + '"' },
+    data: { name: 'Esempio aggiornato' },
+  });
+  expect(changed.status(), await changed.text()).toBe(200);
+  const refused = page.waitForResponse(res => res.url().endsWith('/finalize'));
+  await click(page, 'Finalizza senza inviare');
+  expect((await refused).status()).toBe(422);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('La bozza non è aggiornata');
+  await expect(page.getByRole('button', { name: 'Finalizza…' })).toHaveCount(0);
+  const writer = await context.newPage();
+  const writes = await team.browser(writer, 'carlo');
+  await writer.goto(url);
+  await expect(writer.getByText(/L’anteprima usa il destinatario salvato/)).toBeVisible();
+  await click(writer, 'Salva la bozza');
+  await expect(writer.locator('.chosen-customer')).toContainText('Esempio aggiornato');
+  await expect(writer.locator('.live-preview')).toContainText('Esempio aggiornato');
+  await click(page, 'Ricarica la bozza');
+  await expect(page.locator('.invoice-content')).toContainText('Esempio aggiornato');
+  await click(page, 'Finalizza…');
+  await click(page, 'Finalizza senza inviare');
+  await expect(dialog(page)).toHaveCount(0);
+  expect(log.filter(item => item.path.endsWith('/finalize')).map(item => item.status)).toEqual([422, 200]);
+  expect([...log, ...writes].filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
+});

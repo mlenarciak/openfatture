@@ -47,6 +47,8 @@ The hash covers the derived invoice, including the resolved date, series, custom
 
 An editor without `customers:read` can preview an existing draft using its `customer_details` as the inline `customer`. Omit `customer` from the draft PATCH to keep the link. The review hash uses the resolved buyer, so the two representations match when the data agree. A change to the buyer or delivery channel requires a fresh review.
 
+When `derivation_stale` is true, have the drafter check and save the draft again. An issue-only reviewer can then reload and check the new version before numbering. A floating date can change overnight in Rome.
+
 A mismatch returns `422` with `invoice.review_changed` before assigning a number or queueing a transmission. Read the invoice, check a new preview and resolve the difference with the reviewer. Automatically replacing the expected hash would remove the protection.
 
 ## Continue an existing register

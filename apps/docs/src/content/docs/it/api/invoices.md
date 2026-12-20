@@ -47,6 +47,8 @@ Il controllo riguarda il documento calcolato, inclusi data effettiva, sezionale,
 
 Chi modifica una bozza senza `customers:read` può usare i dati di `customer_details` come oggetto `customer` nell’anteprima. Ometti `customer` dalla PATCH della bozza per mantenere il collegamento alla rubrica. Il controllo usa il destinatario effettivo, quindi le due rappresentazioni coincidono a parità di dati. Se cambiano il destinatario o il recapito occorre una nuova verifica.
 
+Se `derivation_stale` è `true`, chiedi a chi prepara la bozza di verificarla e salvarla di nuovo. Chi ha il solo permesso di emissione può quindi ricaricare e verificare la nuova versione prima di numerarla. Una data automatica può cambiare alla mezzanotte di Roma.
+
 Una differenza produce `422` con `invoice.review_changed` prima di numerare o accodare il documento. Rileggi la fattura, controlla la nuova anteprima e chiarisci la differenza con chi autorizza l’operazione. Sostituire automaticamente il valore atteso eliminerebbe il controllo.
 
 ## Proseguire la numerazione di un sezionale
