@@ -15,7 +15,8 @@ import { JobStore } from '../../../apps/api/src/repo/index.ts';
 import { harness, NOW } from '../../../apps/api/test/support/companies.ts';
 
 const runtime = process.argv[2] ?? '8.1';
-assert.ok(['8.1', '8.5', 'local'].includes(runtime));
+assert.ok(['8.1', '8.5', 'local'].includes(runtime) || /^php@sha256:[a-f0-9]{64}$/.test(runtime));
+const phpImage = runtime.startsWith('php@') ? runtime : 'php:' + runtime + '-cli';
 const directory = fileURLToPath(new URL('../', import.meta.url));
 const jobs = [];
 let clock = NOW.getTime();
@@ -48,7 +49,7 @@ const ids = createSyntheticIdentifiers(32412);
 const config = { ...scope, seller: profile.identity.vat_number, tax_code: profile.identity.tax_code, buyer: ids.partitaIva() };
 const docker = ['run', '--rm', '--pull=never', '--network=none', '--read-only', '--cap-drop=ALL',
   '--security-opt=no-new-privileges', '--pids-limit=64', '--memory=192m', '--user=65534:65534',
-  '--mount', 'type=bind,source=' + directory + ',target=/bridge,readonly', '-w', '/bridge', '-i', 'php:' + runtime + '-cli', 'php'];
+  '--mount', 'type=bind,source=' + directory + ',target=/bridge,readonly', '-w', '/bridge', '-i', phpImage, 'php'];
 const processArgs = ['-d', 'error_reporting=-1', '-d', 'display_errors=stderr', '-d', 'zend.exception_ignore_args=1', 'tests/contract.php'];
 const child = runtime === 'local' ? spawn('php', processArgs, { cwd: directory, stdio: ['pipe', 'pipe', 'inherit'], env: { PATH: process.env.PATH } })
   : spawn('docker', [...docker, ...processArgs], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -59,12 +60,20 @@ function answer(data) {
 let result;
 const writes = new Map();
 let calls = 0;
+const boundaries = ['2027-01-10', '2027-01-11'];
+const schemas = [];
 const deadline = setTimeout(() => child.kill(), 180_000);
 try {
   answer(config);
   for await (const line of createInterface({ input: child.stdout })) {
     const req = JSON.parse(line);
     if (req.finished) { result = req; continue; }
+    if (req.advance) {
+      assert.equal(req.advance, boundaries.shift());
+      clock = new Date(req.advance + 'T09:00:00Z').getTime();
+      answer({ advanced: true });
+      continue;
+    }
     assert.ok(Object.hasOwn(credentials, req.as));
     assert.match(req.path, /^\/(me|company|numbering_series|invoices)(\/|\?|$)/);
     assert.ok(!req.path.includes('/xml'));
@@ -89,6 +98,10 @@ try {
         'openfatture-version': '2026-12-01', ...(req.etag ? { 'if-match': req.etag } : {}) }),
       ...(req.body ? { payload: req.body } : {}) });
     const data = response.json();
+    if (req.path === '/invoices/validate' && req.body.date.startsWith('2027')) {
+      assert.equal(response.statusCode, 200);
+      schemas.push([req.body.date, data.xsd_version]);
+    }
     if (response.statusCode >= 400) {
       // Only fixed codes are logged, even on a regression.
       console.error('HTTP ' + response.statusCode + ' ' + data.code + ' ' + (data.errors?.[0]?.code ?? ''));
@@ -99,8 +112,9 @@ try {
   }
   assert.equal((await exit)[0], 0);
   assert.ok(result?.finished);
-  assert.equal(writes.size, 33);
-  assert.equal(result.sent.length, 10);
+  assert.deepEqual(schemas, [['2027-01-10', '1.2.3'], ['2027-01-11', '1.2.4']]);
+  assert.equal(writes.size, 39);
+  assert.equal(result.sent.length, 12);
   const records = (await api.call({ url: root + '?limit=100', headers })).json().data;
   assert.equal(new Set(records.map(row => row.client_reference_id)).size, records.length);
   for (const id of result.sent) {

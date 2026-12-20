@@ -13,7 +13,7 @@ node --import tsx examples/php/tests/contract.mjs 8.1
 node --import tsx examples/php/tests/contract.mjs 8.5
 ```
 
-The test uses locally installed `php:8.1-cli` or `php:8.5-cli` with networking disabled. It connects a real PHP process over pipes to Fastify, the FatturaPA renderer, an in-memory provider and fictional API credentials. It uses SQLite in memory. It deliberately drops replies after each write, runs a competing sender, rejects stale approvals and checks the transmission history. Two deliberately invalid cursor responses exercise pagination failure. With PHP and PDO SQLite installed, `local` runs the same pipe test without Docker. No hosted account is needed.
+The test uses locally installed `php:8.1-cli` or `php:8.5-cli` with networking disabled. CI pulls a pinned PHP 8.5 image first. The runner also accepts its `php@sha256:…` reference as the argument. It connects a real PHP process over pipes to Fastify, the FatturaPA renderer, an in-memory provider and fictional API credentials. It uses SQLite in memory. It deliberately drops replies after each write, runs a competing sender, rejects stale approvals and checks the transmission history. Two deliberately invalid cursor responses exercise pagination failure. The harness advances its own clock to check that a new year can reuse an annual number and to exercise both sides of the January 2027 FatturaPA schema transition. With PHP and PDO SQLite installed, `local` runs the same pipe test without Docker. No hosted account is needed.
 
 ## Prepare a worker
 
