@@ -888,7 +888,7 @@
     "otherAccount": "Other account",
     "sandbox": "Test sandbox",
     "testMode": "Test mode",
-    "testLead": "You’re in test mode. Prepare an invoice, check the XML and try a simulated send. Live sending is currently unavailable.",
+    "testLead": "You’re in test mode. Prepare an invoice, check the XML and try a simulated send. Practice data stays separate from live data.",
     "sandboxLead": "A test company with invented data: it can never become real or send real invoices.",
     "checklist": "Getting started",
     "steps": {
@@ -1217,6 +1217,46 @@
       "accountExisting": "The sandboxes go into your account “{name}”.",
       "nameLocked": "The earlier request may already have created the account with this name: we repeat it as it was, without creating a duplicate."
     }
+  },
+  "personalReview": {
+    "entry": "Check live sending",
+    "title": "Send real invoices to SdI",
+    "lead": "You are viewing the live profile for {name}. This check leaves your records unchanged and sends no invoices.",
+    "back": "Back to test mode",
+    "profile": "Live profile",
+    "holder": "Holder",
+    "vat": "VAT number",
+    "cf": "Italian tax code",
+    "refresh": "Check again",
+    "stage": {
+      "prepare": "Verification needed",
+      "pending": "Under review",
+      "active": "Channel active",
+      "blocked": "Sending unavailable",
+      "unsupported": "Unsupported profile"
+    },
+    "note": {
+      "prepare": "Compare these details with your certificate. If they differ, stop and contact the operator.",
+      "pending": "The operator is reviewing your business. Wait for the result before continuing.",
+      "active": "This business has a verified VAT number and an active direct SdICoop channel.",
+      "blocked": "Check the status with the operator. If the business was just activated, reload the page.",
+      "unsupported": "This process covers individuals in the Italian flat-rate scheme (RF19)."
+    },
+    "mismatch": "Unable to confirm the business and live profile. Return to test mode and select your business again.",
+    "steps": "Review with the operator",
+    "proof": "Get your VAT registration certificate",
+    "proofHint": "In the Italian Revenue Agency’s private area, search for “Certificati attribuzione codice fiscale e partita IVA”. An applicable business registry extract also works.",
+    "ade": "Open the Revenue Agency’s private area",
+    "video": "Show your documents on a video call",
+    "videoHint": "Have your certificate and ID ready. Show them to the operator. Keep copies, passwords and access codes private.",
+    "mandate": "Review the mandate",
+    "mandateHint": "Check who operates the channel and what you authorize for sending and receiving. Your registered delivery address stays the same.",
+    "referenceHint": "If the details match, share the reference privately with the operator. The file contains just the account ID, business ID and profile version.",
+    "download": "Download reference",
+    "downloaded": "Download requested. Share the file with the operator yourself. No request has been submitted.",
+    "before": "Before issuing",
+    "numbering": "Check the series, year and next number against your existing invoices. Choose a genuine transaction you have yet to bill. Practice invoices stay separate.",
+    "guide": "Guide to SdI sending and receipts"
   },
   "workspace": {
     "nav": "Sections of your business",

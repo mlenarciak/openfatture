@@ -14,8 +14,8 @@ import './browser-validation';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Building2, Check, FlaskConical, LoaderCircle, LogOut, Plus } from 'lucide-react';
-import { isLocalPilot, signOut } from '@/auth';
+import { ArrowRight, Building2, Check, FlaskConical, LoaderCircle, LogOut, Plus, ShieldCheck } from 'lucide-react';
+import { getConfig, isLocalPilot, isPublicDemo, signOut } from '@/auth';
 import { hasUnsaved, request, selectCompany, selectedCompany, selectMode } from '@/api';
 import { boundV1, unwrap, v1, V1ProblemError, type Problem } from '@/api/v1-client';
 import type { components } from '@/api/v1-schema';
@@ -44,6 +44,9 @@ const Studio = lazy(() => import('@/features/access/studio').then(module => ({ d
 const Team = lazy(() => import('@/features/access/team').then(module => ({ default: module.Team })));
 const Dispatch = lazy(() => import('@/features/access/dispatch').then(module => ({ default: module.Dispatch })));
 const Developers = lazy(() => import('@/features/developers/console').then(module => ({ default: module.Developers })));
+const PersonalReview = lazy(() => import('@/features/access/personal-review'));
+const canReview = (company?: Membership) => company?.role === 'owner' && !company.sandbox_only &&
+  getConfig().auth.mode === 'cognito' && !isPublicDemo() && flag('invoices.editor');
 const WORKSPACE_PATH = /^\/(?:fatture|clienti|catalogo|profilo|studio|team|sviluppatori)(?:\/|$)/;
 
 function sections(company: Membership) {
@@ -72,9 +75,17 @@ function Frame({ children, company, wide = false }: { children: ReactNode; compa
     <header className="public-header"><Brand workspace={!!company} /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => { if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void signOut(); }}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
     {isLocalPilot() && <p className="pilot-strip">{t('workspace.local')}</p>}
     {company && <>
-      {pathname === '/sviluppatori' ? <section className="test-banner" aria-label={t('developers.keys')}>
+      {pathname === '/attivazione' ? null : pathname === '/sviluppatori' ? <section className="test-banner" aria-label={t('developers.keys')}>
         <strong>{t('developers.keys')}</strong> <span>{t('developers.warning')}</span>
-      </section> : <section className="test-banner" aria-label={t('workspace.test.title')}><FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong> <span>{t(company.sandbox_only && pathname !== '/studio' ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span></section>}
+      </section> : <section className="test-banner" aria-label={t('workspace.test.title')}>
+        <FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong>
+        <span>{t(company.sandbox_only && pathname !== '/studio' ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span>
+        {canReview(company) && pathname !== '/studio' && <Button asChild size="sm" variant="outline">
+          <Link to="/attivazione" state={{ workspaceCompany: company.id }}>
+            <ShieldCheck data-icon="inline-start" aria-hidden="true" />{t('personalReview.entry')}
+          </Link>
+        </Button>}
+      </section>}
       {flag('invoices.editor') && <nav className="workspace-nav" aria-label={t('workspace.nav')}>{wide && pathname !== '/' && <strong className="current-company">{company.display_name}</strong>}{sections(company).filter(link => link.visible).map(link => {
         const current = link.to === '/' ? pathname === '/' : pathname.startsWith(link.to);
         return <Link key={link.key} to={link.to} state={{ workspaceCompany: company.id }} aria-current={current ? 'page' : undefined}>{t(`workspace.${link.key}`)}</Link>;
@@ -117,6 +128,14 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   if (me.error) return <Failure error={me.error} retry={() => void me.refetch()} />;
   if (legacy.error) return <Failure error={legacy.error} retry={() => void legacy.refetch()} />;
   if (legacyUser) return legacyWorkspace;
+  // There is no "first company" fallback for the live profile, even on a bookmarked URL.
+  if (location.pathname === '/attivazione') {
+    const company = companies.find(item => item.id === location.state.workspaceCompany);
+    if (!company || !canReview(company)) return <Frame><Denied missing={!company} /></Frame>;
+    return <Frame company={company} wide><Suspense fallback={<Loading />}>
+      <PersonalReview key={JSON.stringify([me.data.user?.subject, company.account, company.id, company.live_status])} company={company} />
+    </Suspense></Frame>;
+  }
   const refresh = () => cache.invalidateQueries({ queryKey: ['v1', 'me'] });
   if (onboarding) return <Frame>{location.pathname === '/onboarding/start' && <Inbox />}<Onboarding me={me.data} step={location.pathname.split('/')[2] ?? 'start'} onCreated={refresh} /></Frame>;
   // A stale history entry must never open the equivalent route in a different business.

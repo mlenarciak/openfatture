@@ -19,6 +19,12 @@ sources:
 For exercises use the [sandbox](/docs/en/api/sandbox/) and test keys. This guide describes the hosted API when the direct channel is deployed and the operator has activated your company. Creating a company, choosing live mode or adding a key cannot activate it. The example below only reads data.
 :::
 
+## Verify a personal VAT number
+
+On the hosted service, an owner in the flat-rate scheme (RF19) can select their business and open **Check live sending** on the test banner. The page reads the live profile without changing it. If it matches, **Download reference** saves the account ID, business ID and profile version on your device. Share that file privately with the operator. Downloading it does not submit a request or activate the channel.
+
+For the operator video call have your VAT registration certificate or a relevant registry extract and a photo ID ready. Find the certificate in the [Italian Revenue Agency’s private area](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) using its [certificate guide](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html). Show the originals without sending copies, login details or API keys. Review the mandate for sending and receiving with the operator. Activation is a separate operator action. Your registered delivery address stays the same.
+
 ## Before the first send
 
 Have the operator verify the company, VAT number, tax code and mandate. Confirm the selected `cmp_…` and the live profile. The channel operator is the transmitter. Your company remains the supplier. Use the **customer’s** delivery details on outgoing invoices. The company’s own [receiving address](/docs/en/guides/self-hosting-and-sdi/) is separate.

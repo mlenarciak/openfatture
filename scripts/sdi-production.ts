@@ -15,6 +15,7 @@ import { askTerminal } from './deploy-prod.js';
 import { awsCli, awsReader } from './deploy/aws.js';
 import { custody, production, receiverHealth, REGION, workerHealth, type Profile } from './sdi-production/channel.js';
 import { checkedIdentity, ensure, initializeEmptySecret, OperatorError, privateText } from './sdi-production/identity.js';
+import { checkTarget, readChecklist, readReference, writeChecklist } from './sdi-production/personal.js';
 
 const help = [
   'npm run sdi:production -- status',
@@ -22,8 +23,10 @@ const help = [
   'npm run sdi:production -- bootstrap --certificate /path/client.pem --private-key /path/client.key',
   'npm run sdi:production -- verify',
   'npm run sdi:production -- company --account acct_… --company cmp_…',
+  'npm run sdi:production -- prepare-personal --reference /secure/reference.json --out /secure/checklist.json',
+  'npm run sdi:production -- check-personal --checklist /secure/checklist.json',
   'npm run sdi:production -- binding --review /path/review.json',
-  'Only bootstrap (first install) and binding (reviewed, interactive) write anything. See infra/SDI-PRODUCTION.md.',
+  'Only bootstrap (first install) and binding (reviewed, interactive) write to AWS. See infra/SDI-PRODUCTION.md.',
 ].join('\n');
 
 export const bindingReview = z.strictObject({
@@ -37,12 +40,14 @@ export const bindingReview = z.strictObject({
 export function argumentsFor(argv: string[]) {
   const { positionals, values } = parseArgs({ args: argv, strict: true, allowPositionals: true, options: {
     certificate: { type: 'string' }, 'private-key': { type: 'string' }, account: { type: 'string' },
+    reference: { type: 'string' }, out: { type: 'string' }, checklist: { type: 'string' },
     company: { type: 'string' }, review: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) return { command: 'help' as const, values };
   const command = positionals[0] ?? 'status';
   const required = new Map([
     ['status', []], ['verify', []], ['company', ['account', 'company']], ['binding', ['review']],
+    ['prepare-personal', ['reference', 'out']], ['check-personal', ['checklist']],
     ['bootstrap', ['certificate', 'private-key']], ['tls-local', ['certificate', 'private-key']],
   ]).get(command);
   ensure(positionals.length <= 1 && required && required.length === Object.keys(values).length && required.every(key => Object.hasOwn(values, key)), help);
@@ -92,7 +97,10 @@ async function main(args: string[]) {
     return;
   }
   const review = command === 'binding' ? bindingReview.parse(JSON.parse(privateText(values.review!))) : undefined;
-  const scope = tenantScope({ account: review?.account ?? values.account!, company: review?.company ?? values.company!, mode: 'live' });
+  const checklist = command === 'check-personal' ? readChecklist(values.checklist!) : undefined;
+  const reference = command === 'prepare-personal' ? readReference(values.reference!) : checklist?.reference;
+  const target = reference ?? review ?? values;
+  const scope = tenantScope({ account: target.account!, company: target.company!, mode: 'live' });
   const logical = PROTECTED_RESOURCES.find(r => r.id === 'Ledger')!.deployedLogicalId!;
   const table = awsReader(run).physicalId('Openfatture-prod-Data', logical);
   ensure(/^Openfatture-prod-Data-Ledger[A-Za-z0-9_-]+$/.test(table), 'Unexpected Ledger resource');
@@ -101,6 +109,15 @@ async function main(args: string[]) {
   try {
     const [company, fiscal] = await Promise.all([repo.company(scope), repo.profile(scope)]);
     ensure(company && fiscal, 'Company and live profile not found in the named account');
+    if (reference) {
+      checkTarget(reference, scope, company, fiscal, checklist?.companyVersion);
+      if (checklist) {
+        return console.log(JSON.stringify({ reviewFileConsistent: true, companyVersion: company.version,
+          profileVersion: fiscal.version, evidenceSha256: checklist.evidenceSha256, activated: false }));
+      }
+      writeChecklist(values.out!, reference, company.version);
+      return console.log('Private blank checklist created. Complete the independent ownership and mandate review. No activation performed.');
+    }
     if (!review) return console.log(JSON.stringify({
       liveStatus: company.live_status, verified: company.vat_verification.state === 'verified',
       eligible: eligibleIdentity(scope, company, fiscal), activeBinding: !!await repo.directBinding(scope),

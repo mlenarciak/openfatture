@@ -19,6 +19,12 @@ sources:
 Per le prove usa il [simulatore](/docs/it/api/sandbox/) e le chiavi di test. Questa guida descrive l’API ospitata quando il canale diretto è operativo e il gestore ha attivato la tua azienda. Creare un’azienda, scegliere la modalità live o generare una chiave non basta per attivare il servizio. L’esempio in fondo alla pagina esegue solo letture.
 :::
 
+## Verifica della partita IVA personale
+
+Nel servizio ospitato, il titolare di un’attività in regime forfettario (RF19) può selezionare l’attività e aprire **Verifica per l’invio reale** dalla barra della modalità test. La pagina legge il profilo reale senza modificarlo. Se i dati coincidono, **Scarica il riferimento** salva sul dispositivo un file con gli ID dell’account e dell’attività e la versione del profilo. Passalo al gestore in modo riservato. Il download non inoltra una richiesta e non attiva il canale.
+
+Per la videochiamata con il gestore prepara il certificato di attribuzione della partita IVA o una visura pertinente e un documento d’identità. Puoi ottenere il certificato nell’[area riservata dell’Agenzia delle Entrate](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) seguendo la [guida ai certificati](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html). Mostra gli originali senza inviare copie, credenziali o chiavi API. Verifica insieme al gestore il mandato per invio e ricezione. Il gestore effettua l’attivazione separatamente. La verifica lascia invariato il recapito registrato all’Agenzia.
+
 ## Prima del primo invio
 
 Chiedi al gestore di verificare azienda, partita IVA, codice fiscale e mandato. Controlla l’ID `cmp_…` e il profilo live selezionati. Il gestore del canale figura come trasmittente. La tua azienda resta il cedente o prestatore. Sulle fatture attive usa i dati di recapito **del cliente**. L’[indirizzo per ricevere](/docs/it/guides/self-hosting-and-sdi/) le fatture della tua azienda ha una funzione distinta.

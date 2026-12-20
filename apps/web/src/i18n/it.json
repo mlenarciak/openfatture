@@ -888,7 +888,7 @@
     "otherAccount": "Altro account",
     "sandbox": "Sandbox di prova",
     "testMode": "Modalità test",
-    "testLead": "Sei in modalità test. Prepara una fattura, controlla il file XML e prova l’invio simulato. L’invio reale non è ancora disponibile.",
+    "testLead": "Sei in modalità test. Prepara una fattura, controlla il file XML e prova l’invio simulato. I dati di prova restano separati da quelli reali.",
     "sandboxLead": "Un’azienda di prova con dati inventati: non può mai diventare reale né inviare fatture vere.",
     "checklist": "Per iniziare",
     "steps": {
@@ -1217,6 +1217,46 @@
       "accountExisting": "Le sandbox vanno nel tuo account «{name}».",
       "nameLocked": "La richiesta precedente potrebbe aver già creato l’account con questo nome: la ripetiamo così, senza creare un doppione."
     }
+  },
+  "personalReview": {
+    "entry": "Verifica per l’invio reale",
+    "title": "Invio reale allo SdI",
+    "lead": "Stai consultando il profilo reale di {name}. Questo controllo non modifica i dati e non invia fatture.",
+    "back": "Torna alla modalità test",
+    "profile": "Profilo reale",
+    "holder": "Titolare",
+    "vat": "Partita IVA",
+    "cf": "Codice fiscale",
+    "refresh": "Controlla di nuovo",
+    "stage": {
+      "prepare": "Da verificare",
+      "pending": "In verifica",
+      "active": "Canale attivo",
+      "blocked": "Invio non disponibile",
+      "unsupported": "Profilo non supportato"
+    },
+    "note": {
+      "prepare": "Confronta questi dati con il certificato. In caso di differenze, ferma la procedura e avvisa il gestore.",
+      "pending": "Il gestore sta verificando l’attività. Attendi l’esito prima di procedere.",
+      "active": "Partita IVA verificata e canale diretto SdICoop attivo per questa attività.",
+      "blocked": "Controlla lo stato con il gestore. Se l’attivazione è recente, ricarica la pagina.",
+      "unsupported": "Questa procedura è dedicata alle partite IVA individuali in regime forfettario (RF19)."
+    },
+    "mismatch": "Impossibile confermare attività e profilo reale. Torna alla modalità test e seleziona di nuovo l’attività.",
+    "steps": "Verifica con il gestore",
+    "proof": "Recupera il certificato di attribuzione",
+    "proofHint": "Nell’area riservata cerca “Certificati attribuzione codice fiscale e partita IVA”. Puoi usare anche una visura camerale pertinente.",
+    "ade": "Area riservata dell’Agenzia delle Entrate",
+    "video": "Mostra i documenti in videochiamata",
+    "videoHint": "Tieni pronti il certificato e un documento d’identità. Mostrali al gestore senza inviare copie, credenziali o codici di accesso.",
+    "mandate": "Esamina il mandato",
+    "mandateHint": "Verifica chi gestisce il canale e quali attività autorizzi per invio e ricezione. Il recapito registrato all’Agenzia resta invariato.",
+    "referenceHint": "Se i dati coincidono, passa il riferimento al gestore su un canale riservato. Il file contiene solo gli ID di account e attività e la versione del profilo.",
+    "download": "Scarica il riferimento",
+    "downloaded": "Download richiesto. Spetta a te consegnare il file al gestore. Nessuna richiesta è stata inviata.",
+    "before": "Prima di emettere",
+    "numbering": "Conferma sezionale, anno e prossimo numero rispetto alle fatture già emesse. Scegli un’operazione reale ancora da fatturare. Le prove restano separate.",
+    "guide": "Guida all’invio e alle ricevute SdI"
   },
   "workspace": {
     "nav": "Sezioni della tua attività",
