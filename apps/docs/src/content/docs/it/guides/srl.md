@@ -92,3 +92,12 @@ RF18 significa “Altro”. Il flusso supportato richiede N4. Usa NB1 esclusivam
 1. Fai confermare al commercialista la classificazione, le date, il bollo e i [tipi documento](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6). Le combinazioni ammesse dal software sono limitate. Tieni separati i casi non coperti, incluse le autofatture con ruoli invertiti.
 2. Riconcilia registro, invii, notifiche e archivio. Per ogni [sezionale annuale](/docs/it/api/invoices/) conferma il primo numero libero. Disattiva anche gli invii manuali del vecchio gestore per le nuove fatture. Mantieni la consultazione delle notifiche precedenti.
 3. Prova gli invii in **Test**. Per l’operatività reale verifica la [delega, l’attivazione e le ricevute SdI](/docs/it/api/sdicoop/). Registra il recapito per gli acquisti solo dopo aver verificato la ricezione. L’accesso agli originali non sostituisce la conservazione a norma.
+
+## Consulta i dati reali dopo il passaggio
+
+Accedi al servizio ospitato, scegli l’azienda nella pagina iniziale, apri **Consulta SdI in produzione** e controlla l’ID azienda. La consultazione è esclusa per le sandbox. L’area di lavoro resta in Test. I dati reali vengono richiesti solo al tuo comando.
+
+- In **Fatture attive** inserisci il `client_reference_id` esatto assegnato dal gestionale e scegli **Verifica stato in produzione**. Usa un codice privo di dati personali o credenziali. Verifica separatamente numero, totale, stato ed emissione fiscale. Se manca il documento, l’esito è in sospeso o serve una verifica, confronta i dati con il gestionale prima di valutare un altro invio. Le approvazioni restano nel sistema di origine.
+- In **File dei fornitori** scegli **Carica file ricevuti** per visualizzare fino a dieci file verificati alla volta, dai più recenti. Confronta gli identificativi SdI e gli orari di ricezione (ora di Roma) con il registro. Un file può contenere più fatture. Per cambiare pagina usa **Avanti** o **Indietro**.
+
+La finestra mostra solo i riepiloghi. Non consente di approvare, inviare, ripetere l’invio o scaricare XML. Per aggiornare l’esito ripeti la ricerca. Se chiudi la finestra o cambi vista, il risultato viene rimosso. Vedi i [permessi del team](/docs/it/guides/team-e-studio/) per abilitare ciascuna vista separatamente.
