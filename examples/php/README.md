@@ -18,6 +18,8 @@ The test uses locally installed `php:8.1-cli` or `php:8.5-cli` with networking d
 
 The second suite runs the direct sender against an in-memory provider. It deliberately pauses the handoff so the reader can see the exact state it would observe during a send. It exercises RC, MC and NS, a receipt arriving before the synchronous reply, a later manual download, suspension, changed revisions, hashes and attachment links. It substitutes a fixture verifier and an in-memory object store. Testing the real certificate, signature and custody chain remains a separate release step.
 
+For a provider migration, follow [One writer per issuer](CUTOVER.md) to coordinate existing entry points with the new outbox. It includes a non-persisting preflight and a one-way transfer with a durable record of decisions. It does not change an existing application on installation.
+
 ## Prepare a worker
 
 Use maintained PHP with 64-bit integers, PDO MySQL or SQLite, JSON, cURL and a current CA bundle. The example uses syntax supported since PHP 8.1. Install [outbox.sql](outbox.sql) once in a **durable database**, shared by all manual and scheduled senders for that issuer. Use InnoDB with durable commits for MySQL. Give the worker SELECT, INSERT and UPDATE access. Use a dedicated PDO connection with exceptions and autocommit. Disable automatic HTTP replays, including in intermediaries. Never wrap calls in an ambient transaction that could roll back after a remote write.
@@ -73,7 +75,7 @@ $job = [
 $draft = $worker->draft($job);
 ```
 
-The [test fixture](tests/contract.php) provides a complete synthetic buyer. Configure the test series and use a date within its opening window. Never derive tax classification from a register code or name. Exclude old stamp lines that would duplicate a calculated charge.
+The [test fixture](tests/support.php) provides a complete synthetic buyer. Configure the test series and use a date within its opening window. Never derive tax classification from a register code or name. Exclude old stamp lines that would duplicate a calculated charge.
 
 1. Save the draft result and show the actual document to an authorized reviewer. Independently compare recipient and routing, issue date, legal number forecast, VAT, lines, totals, payment terms and stamp decision to the approved source. Verify the review is still current.
 2. Save an immutable review record consisting of `approval_ref`, `source_key`, `invoice_id` and every field of `$draft['checks']`. This includes `expected_number`, `expected_date`, `expected_total`, `expected_review_hash` and, after an explicit renewal, `renewal_digest`. The caller authenticates the reviewer and checks the authority to release. Anyone with a draft can compute a matching hash.

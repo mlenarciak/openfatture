@@ -39,6 +39,23 @@ final class BillingBridge
         ensure(($this->owns)($this->scope, $job->reference, $job->number, $job->date, $job->digest) === true, 'not_single_writer');
     }
 
+    /** Validate a proposed source before approving its route. No stored invoice, number or local claim. */
+    public function preflight(array $input): array
+    {
+        $job = new InvoicePlan($this->scope, $input);
+        ensure($this->ledger->find($job->sourceKey, $job->digest, $job->numberKey) === null, 'already_claimed');
+        $hash = $this->checkNew($job);
+        return ['source_key' => $job->sourceKey, 'job_digest' => $job->digest, ...$job->checks($hash)];
+    }
+
+    private function checkNew(InvoicePlan $job): string
+    {
+        $this->api->confirm('invoices:write', $job->credit !== null);
+        ensure($this->api->lookup($job->reference) === null, 'unowned_remote_reference');
+        $this->api->checkRegister($job);
+        return $this->api->preview($job);
+    }
+
     /** Preview, validate and create only. An existing row never triggers a second create. */
     public function draft(array $input): array
     {
@@ -48,10 +65,7 @@ final class BillingBridge
         if ($row !== null && $row['phase'] !== 'new') {
             return $this->poll($input);
         }
-        $this->api->confirm('invoices:write', $job->credit !== null);
-        ensure($this->api->lookup($job->reference) === null, 'unowned_remote_reference');
-        $this->api->checkRegister($job);
-        $hash = $this->api->preview($job);
+        $hash = $this->checkNew($job);
         $this->ownership($job);
         // A failed preflight must not consume the local reference or the expected number.
         $row = $this->ledger->claim($job->sourceKey, $job->numberKey, $job->digest);

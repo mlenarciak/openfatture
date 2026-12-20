@@ -16,17 +16,22 @@ final class DispatchLedger
 {
     public function __construct(private readonly PDO $pdo)
     {
+        $this->checkCommit();
+    }
+
+    public static function checkConnection(PDO $pdo): void
+    {
         ensure($pdo->getAttribute(PDO::ATTR_ERRMODE) === PDO::ERRMODE_EXCEPTION, 'pdo_exceptions_required');
         ensure(in_array($pdo->getAttribute(PDO::ATTR_DRIVER_NAME), ['mysql', 'sqlite'], true), 'unsupported_database');
-        $this->checkCommit();
+        ensure(!$pdo->inTransaction(), 'dedicated_connection_required');
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            ensure((int)$pdo->query('SELECT @@autocommit')->fetchColumn() === 1, 'autocommit_required');
+        }
     }
 
     private function checkCommit(): void
     {
-        ensure(!$this->pdo->inTransaction(), 'dedicated_connection_required');
-        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
-            ensure((int)$this->pdo->query('SELECT @@autocommit')->fetchColumn() === 1, 'autocommit_required');
-        }
+        self::checkConnection($this->pdo);
     }
 
     /** Read before any expensive preflight. The unique indexes also protect the later insertion. */
