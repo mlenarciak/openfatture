@@ -11,9 +11,12 @@ Use the repository dependencies on Node.js 22. With the indicated local Docker i
 ```sh
 node --import tsx examples/php/tests/contract.mjs 8.1
 node --import tsx examples/php/tests/contract.mjs 8.5
+node --import tsx examples/php/tests/direct.mjs 8.5
 ```
 
 The test uses locally installed `php:8.1-cli` or `php:8.5-cli` with networking disabled. CI pulls a pinned PHP 8.5 image first. The runner also accepts its `php@sha256:…` reference as the argument. It connects a real PHP process over pipes to Fastify, the FatturaPA renderer, an in-memory provider and fictional API credentials. It uses SQLite in memory. It deliberately drops replies after each write, runs a competing sender, rejects stale approvals and checks the transmission history. Two deliberately invalid cursor responses exercise pagination failure. The harness advances its own clock to check that a new year can reuse an annual number and to exercise both sides of the January 2027 FatturaPA schema transition. With PHP and PDO SQLite installed, `local` runs the same pipe test without Docker. No hosted account is needed.
+
+The second suite runs the direct sender against an in-memory provider. It deliberately pauses the handoff so the reader can see the exact state it would observe during a send. It exercises RC, MC and NS, a receipt arriving before the synchronous reply, a later manual download, suspension, changed revisions, hashes and attachment links. It substitutes a fixture verifier and an in-memory object store. Testing the real certificate, signature and custody chain remains a separate release step.
 
 ## Prepare a worker
 
@@ -97,8 +100,32 @@ The bridge reads the original, checks the receipt and totals, derives the previe
 | `finalizing` | Poll. A matching sealed version with its approved number is recoverable. An unchanged draft needs investigation. |
 | `finalized` | Wait for release. Do not hand out or submit the file through a second channel. |
 | `sending` or `pending` | Poll the original. Never interpret a timeout or transport acknowledgment as an SdI receipt. |
+| `reconciling` | Direct dispatch has started. The provider may already have the file. Poll only. Escalate an unresolved alarm to the operator. A matching, alarm-free receipt on that same attempt can settle it. |
 | `delivered` | Confirmed issuance with delivery. Reconcile and retain the evidence. |
 | `missed_delivery` | Confirmed issuance with MC. Follow up with the recipient. Do not issue it again. |
 | `review` | Preserve evidence and investigate NS, transport failures, operator alarms or ambiguous state. This example has no automatic retry or correction loop. |
 
+The outbox stores the SHA-256 digest of the numbered canonical invoice in `sealed_sha256`. Reconciliation compares it and the reviewed revision even after a later manual download. The bytes prepared for SdI carry a transmission identifier and have their **own** digest. Keep these checks separate. Suspension of a verified direct channel permits reconciliation and evidence reads. It blocks every new write.
+
 A preflight rejection leaves a new source unclaimed. After a write intent the unique source and annual number stay reserved locally, including if PHP throws or the connection closes. Catch `Hold` and route the fixed reason to operations. Other failures also stop the job. Inspect the ledger, the exact invoice, transmission history, register and receipts before any operator intervention. Never delete or reset a row to retry. The bridge deliberately does not automate the release of a held number, corrections after rejection, cross-provider credits, reverse-role billing or legacy imports.
+
+## Transfer the submitted file and receipt
+
+Use a separate worker with exactly `company:read` and `invoices:read`. Schedule it only for reconciled **live direct** attempts. It reads the same ledger and immutable job as the dispatcher. It never uses the manual `/xml` export, which could interfere with dispatch. Retrieve both files via the [transmission file API](../../apps/docs/src/content/docs/en/api/sdicoop.md). Keep the original file names as metadata. Do not treat them as local paths.
+
+```php
+use OpenFatture\Billing\{FiscalFiles, HostedTransport};
+
+require_once __DIR__ . '/FiscalFiles.php';
+
+// Reuse the pre-approved company scope. Pin the exact fiscal archive hostname independently.
+$files = new FiscalFiles($scope, new HostedTransport($readSecret), $db, $approvedArchiveHost);
+$manifest = $files->retain($job, static function (array $metadata, string $xml, string $receipt) use ($custodian): bool {
+    return $custodian->commitPair($metadata, $xml, $receipt);
+});
+```
+
+- Have the custodian store both files atomically, encrypted and access-controlled. Deduplicate by account, company, invoice ID and attempt. Require byte-for-byte identical digests on replay. Acknowledge only after durable storage. Keep an independent custody reference and reconciliation log. A repeated read after a lost acknowledgment must be harmless.
+- The worker compares the dispatch record, invoice, single transmission, file names, SdI ID and outcome. It checks both object digests, the prepared size, exact approved host and company path, short link expiry and current state after retrieval. The hosted downloader expects virtual-hosted HTTPS storage without redirects, ports or proxies. The short-lived links grant access to confidential data. Keep them out of traces, redirect responses and tickets.
+- RC and MC produce `issued=true`. Keep the delivery follow-up for MC. A rejected file and NS produce `issued=false` and the ledger remains on review. Do not book a sale or automatically resubmit it. An alarm, unconfirmed outcome or additional attempt needs operator review.
+- This step trusts the direct receiver's signature verification. It checks transfer integrity and supports evidence handoff. Arrange statutory preservation separately and confirm acceptance with your designated service. No storage or preservation service is provisioned by this example.

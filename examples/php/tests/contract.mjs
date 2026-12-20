@@ -1,10 +1,7 @@
 // Run from the repository root with Node 22 and tsx. This test passes only fictional documents
 // over pipes. The PHP process has no network and the API's provider is the in-memory sandbox.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
 import { createPresetProfile, createSyntheticIdentifiers } from '@openfatture/domain';
 import { handle } from '@openfatture/fatturapa-worker/handler';
 import { MemoryKV } from '@openfatture/storage';
@@ -14,10 +11,8 @@ import { memoryWorkerArtifacts } from '../../../apps/api/src/provider-artifacts.
 import { JobStore } from '../../../apps/api/src/repo/index.ts';
 import { harness, NOW } from '../../../apps/api/test/support/companies.ts';
 
-const runtime = process.argv[2] ?? '8.1';
-assert.ok(['8.1', '8.5', 'local'].includes(runtime) || /^php@sha256:[a-f0-9]{64}$/.test(runtime));
-const phpImage = runtime.startsWith('php@') ? runtime : 'php:' + runtime + '-cli';
-const directory = fileURLToPath(new URL('../', import.meta.url));
+import { run } from './runner.mjs';
+
 const jobs = [];
 let clock = NOW.getTime();
 const now = () => new Date(clock);
@@ -47,16 +42,7 @@ for (const code of registers) {
 }
 const ids = createSyntheticIdentifiers(32412);
 const config = { ...scope, seller: profile.identity.vat_number, tax_code: profile.identity.tax_code, buyer: ids.partitaIva() };
-const docker = ['run', '--rm', '--pull=never', '--network=none', '--read-only', '--cap-drop=ALL',
-  '--security-opt=no-new-privileges', '--pids-limit=64', '--memory=192m', '--user=65534:65534',
-  '--mount', 'type=bind,source=' + directory + ',target=/bridge,readonly', '-w', '/bridge', '-i', phpImage, 'php'];
-const processArgs = ['-d', 'error_reporting=-1', '-d', 'display_errors=stderr', '-d', 'zend.exception_ignore_args=1', 'tests/contract.php'];
-const child = runtime === 'local' ? spawn('php', processArgs, { cwd: directory, stdio: ['pipe', 'pipe', 'inherit'], env: { PATH: process.env.PATH } })
-  : spawn('docker', [...docker, ...processArgs], { stdio: ['pipe', 'pipe', 'inherit'] });
-const exit = once(child, 'close');
-function answer(data) {
-  child.stdin.write(JSON.stringify(data) + '\n');
-}
+const { child, answer, exit } = run('contract');
 let result;
 const writes = new Map();
 let calls = 0;

@@ -9,6 +9,7 @@ CREATE TABLE openfatture_dispatch (
     approval_digest CHAR(64),
     draft_version INTEGER,
     sealed_version INTEGER,
+    sealed_sha256 CHAR(64),
     last_status VARCHAR(32),
     sdi_id VARCHAR(18),
     version INTEGER NOT NULL,
