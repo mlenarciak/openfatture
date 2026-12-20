@@ -51,8 +51,11 @@ export function checkOperationRegime(
   const decision = '/overrides/stamp_duty/applies';
   if (operation === undefined) {
     if (stamp?.applies !== undefined) fail('operation_regime.stamp_conflict', decision);
-    if (profile.ordinario?.additional_tax_regimes?.includes('RF11') && input.lines.some(line => line.vat?.nature === 'N5')) {
-      fail('operation_regime.required', '/operation_regime');
+    const enabled = profile.ordinario?.additional_tax_regimes;
+    if (enabled?.includes('RF11') && input.lines.some(line => line.vat?.nature === 'N5')) {
+      fail('operation_regime.required', '/operation_regime', { reason: 'N5' });
+    } else if (enabled?.includes('RF18') && input.altri_dati_gestionali?.some(extra => /^NB1$/i.test(extra.type))) {
+      fail('operation_regime.required', '/operation_regime', { reason: 'NB1' });
     }
     return { errors };
   }

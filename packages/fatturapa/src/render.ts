@@ -25,7 +25,7 @@
  * - A `paper_health` document (outside SdI) and a public-administration customer (FPA12, v1.1) are refused.
  */
 import {
-  checkOperationRegime, DOMAIN_ISSUES, FATTURAPA_TEXT_FIELDS, isInvoiceRegimeAllowed, sanitizeText, type RegimeProfile,
+  checkOperationRegime, DOMAIN_ISSUES, FATTURAPA_TEXT_FIELDS, isInvoiceRegimeAllowed, sanitizeText, summaryReferenceKey, type RegimeProfile,
   type BilingualText, type DomainIssueCode, type Invoice, type InvoiceCriticalProfile, type Party, type SanitizeChange, type TextFieldSpec,
 } from '@openfatture/domain';
 import { TEST_MODE_CAUSALE } from './test-mode.js';
@@ -496,6 +496,39 @@ function checkLineSpecificData(r: Renderer, invoice: Invoice) {
   }
 }
 
+/** A special activity can only add one derived line, a separately requested N1 stamp recharge. */
+function operationStampMatches(invoice: Invoice, duty?: boolean): boolean {
+  const { stamp_duty: stamp } = invoice;
+  if (duty !== undefined && stamp.applies !== duty) return false;
+  if (stamp.virtual !== stamp.applies || stamp.included_in_total !== stamp.charged_to_customer) return false;
+  const derived = invoice.lines.filter(line => line.derived);
+  if (!stamp.charged_to_customer) return derived.length === 0;
+  const line = derived[0];
+  return stamp.applies && derived.length === 1 && line?.kind === 'stamp_duty_recharge'
+    && line.amount === stamp.amount && line.vat.nature === 'N1' && line.vat.rate === '0.00';
+}
+
+/** Match each explicit norm to its zero-rate summary using the same sanitisation as derive(). */
+function operationSummariesMatch(invoice: Invoice): boolean {
+  const key = (vat: { nature?: string; legal_reference?: string }) => JSON.stringify([vat.nature, summaryReferenceKey(vat.legal_reference)]);
+  const norms = new Set(invoice.lines.filter(line => !line.derived).map(line => key(line.vat)));
+  const summaries = new Set<string>();
+  let hasN1 = false;
+  let separateRecharge = false;
+  for (const group of invoice.vat_summary) {
+    if (group.vat_amount !== '0.00' || !/^0+\.00$/.test(group.rate) || !group.legal_reference) return false;
+    const norm = key(group);
+    if (summaries.has(norm)) return false;
+    summaries.add(norm);
+    if (group.nature === 'N1') hasN1 = true;
+    if (!norms.delete(norm)) {
+      if (group.nature !== 'N1' || separateRecharge || !invoice.stamp_duty.charged_to_customer) return false;
+      separateRecharge = true;
+    }
+  }
+  return norms.size === 0 && (!invoice.stamp_duty.charged_to_customer || hasN1);
+}
+
 /** The current issuer must still allow the exact activity selected when the invoice was derived. */
 function checkRegime(r: Renderer, issuer: RenderIssuer, invoice: Invoice): void {
   const mismatch = () => r.issue('render.regime_mismatch', 'error', 'invoice', '/tax_regime',
@@ -506,17 +539,8 @@ function checkRegime(r: Renderer, issuer: RenderIssuer, invoice: Invoice): void 
   for (const error of decision.errors) r.errors.push({ ...error, target: 'invoice' });
   if (!invoice.operation_regime || decision.errors.length) return;
 
-  // The only extra line supported for these activities is a single, separately derived recharge.
-  const derived = invoice.lines.filter(line => line.derived);
-  const stamp = invoice.stamp_duty;
-  if (!lines.length || !invoice.notes.some(note => note.derived_by === 'regime_wording')
-    || (decision.duty !== undefined && stamp.applies !== decision.duty)
-    || (stamp.charged_to_customer && !stamp.applies)
-    || derived.length !== Number(stamp.charged_to_customer)
-    || derived.some(line => line.kind !== 'stamp_duty_recharge' || line.amount !== stamp.amount || line.vat.nature !== 'N1' || line.vat.rate !== '0.00')
-    || invoice.vat_summary.some(group => group.vat_amount !== '0.00' || group.rate !== '0.00' || !group.legal_reference || !invoice.lines.some(line => line.vat.nature === group.nature))) {
-    mismatch();
-  }
+  const hasWording = invoice.notes.some(note => note.derived && note.derived_by === 'regime_wording' && note.causale.includes(note.text));
+  if (!lines.length || !hasWording || !operationStampMatches(invoice, decision.duty) || !operationSummariesMatch(invoice)) mismatch();
 }
 
 /** Renders a derived invoice as FatturaPA FPR12. Fails with pointed errors rather than emit an invalid document. */

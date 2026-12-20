@@ -132,6 +132,17 @@ describe('S.r.l. activities on a single RF01 issuer', () => {
     expect(insurance).not.toContain('DatiBollo');
   });
 
+  it('accepts a user-classified N1 line whether or not its norm matches the recharge', () => {
+    const entry = golden('srl-travel-non-taxable');
+    for (const legal_reference of ['Esclusa art. 15 DPR 633/1972', 'Art. 15 c. 1 n. 3 DPR 633/1972']) {
+      const additional = { description: 'Anticipazione di prova', unit_price: '5.00', vat: { rate: '0.00', nature: 'N1', legal_reference } };
+      const input = { ...entry.input, lines: [...entry.input.lines as unknown[], additional] };
+      const { xml } = ok(render({ ...entry, input }));
+      expect(xml).toContain(`<RiferimentoNormativo>${legal_reference}</RiferimentoNormativo>`);
+      expect(xml).toContain('<ImportoTotaleDocumento>927.85</ImportoTotaleDocumento>');
+    }
+  });
+
   it('refuses a revoked activity, forged effective regime, mismatched VAT, and duplicate recharge', () => {
     const entry = golden('srl-travel-non-taxable');
     const { invoice } = deriveCase(entry);
@@ -146,6 +157,10 @@ describe('S.r.l. activities on a single RF01 issuer', () => {
     denied({ invoice: { ...invoice, lines: [{ ...invoice.lines[0]!, vat: { rate: '22.00' } }] } }, 'operation_regime.vat');
     denied({ invoice: { ...invoice, lines: [...invoice.lines, invoice.lines.at(-1)!] } });
     denied({ invoice: { ...invoice, notes: [] } });
+    denied({ invoice: { ...invoice, vat_summary: [] } });
+    denied({ invoice: { ...invoice, vat_summary: invoice.vat_summary.filter(group => group.nature !== 'N1') } });
+    denied({ invoice: { ...invoice, vat_summary: invoice.vat_summary.map(group => ({ ...group, legal_reference: 'Norma diversa' })) } });
+    denied({ invoice: { ...invoice, stamp_duty: { ...invoice.stamp_duty, virtual: false } } });
     denied({ invoice: { ...invoice, stamp_duty: { ...invoice.stamp_duty, applies: false } } });
   });
 });

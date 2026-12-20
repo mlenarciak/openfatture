@@ -42,7 +42,7 @@ import type { Natura } from '../codes/natura.js';
 import { DecimalError, amountSchema, applyPercentage, compareDecimals, decimalToUnits, sumAmounts, unitsToDecimal, type Decimal } from '../money.js';
 import { courtesyCopyEnabled, foreignConsumerCodiceFiscale, isForeignParty, isWithholdingAgent, partySchema, type Party } from '../parties.js';
 import { legalFormEntry } from '../legal-forms.js';
-import { FORFETTARIO_DEFAULTS, healthQuestionPending, WITHHOLDING_CAUSALE_DEFAULT, type CockpitProfile, type InvoiceCriticalProfile } from '../profile.js';
+import { FORFETTARIO_DEFAULTS, healthQuestionPending, operationRegimes, WITHHOLDING_CAUSALE_DEFAULT, type CockpitProfile, type InvoiceCriticalProfile } from '../profile.js';
 import { findSdiRuleSet, type AdapterId, type RulePack, type WordingOption } from '../rule-pack.js';
 import { sanitizeText } from '../sanitize.js';
 import { euServicesSettings, isEuBusiness, isForfettarioEuServices } from './advisories-eu.js';
@@ -175,6 +175,11 @@ function stripOutput(raw: unknown) {
   if (!isObject(raw)) return { payload: raw, stripped, errors, origins: { lines, notes, provided } as Origins };
   const payload: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) if (!(INVOICE_OUTPUT_FIELDS as readonly string[]).includes(key)) payload[key] = value;
+  // An older integration sending only the output RegimeFiscale must never silently issue an
+  // ordinary invoice. A complete representation includes the explicit operation_regime.
+  if (raw.operation_regime === undefined && operationRegimes.some(regime => regime === raw.tax_regime)) {
+    errors.push(invoiceIssue('operation_regime.required', 'error', '/operation_regime', { params: { reason: 'output_only' } }));
+  }
   // The per-invoice overrides moved under `overrides`: an old-style field is refused, never ignored.
   if (isObject(raw.stamp_duty) && 'charge_customer' in raw.stamp_duty) errors.push(invoiceIssue('unknown_field', 'error', '/stamp_duty/charge_customer', { params: { replaced_by: '/overrides/stamp_duty/charge_customer' } }));
   if (isObject(raw.social_security) && 'recharge' in raw.social_security) errors.push(invoiceIssue('unknown_field', 'error', '/social_security/recharge', { params: { replaced_by: '/overrides/social_security/recharge' } }));

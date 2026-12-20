@@ -56,6 +56,12 @@ describe('additional activities are opt-in per RF01 business S.r.l. and per docu
     expect(derive(invoice([zero('N4')]), ctx).invoice?.tax_regime).toBe('RF01');
     expect(derive(invoice([zero('N5')]), context(ordinary)).invoice?.tax_regime).toBe('RF01');
     expect(derive(invoice([zero('N5')]), ctx).errors).toContainEqual(issue('operation_regime.required'));
+    expect(derive(invoice([zero('N4')], insurance), ctx).errors).toContainEqual(issue('operation_regime.required'));
+    for (const tax_regime of ['RF11', 'RF18']) {
+      const partial = invoice([fee('90.00')], { tax_regime });
+      expect(derive(partial, ctx).errors).toContainEqual(issue('operation_regime.required'));
+      expect(derive(partial, context(ordinary)).invoice).toBeUndefined();
+    }
     expect(derive(invoice([fee('90.00')], duty(true)), ctx).errors).toContainEqual(issue('operation_regime.stamp_conflict'));
   });
 
