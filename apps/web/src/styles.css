@@ -604,14 +604,15 @@
 .checks li[data-ok=false] { color: var(--destructive); }
 .invoice-document { padding: 16px 18px; border: 1px solid var(--border); background: var(--card); font-size: 14px; }
 .invoice-document h3,.file-check h3,.editor-lines h3 { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.document-head,.document-totals,.attempts dl { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 16px; }
+.document-head,.document-vat,.document-totals,.attempts dl { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 16px; }
 .document-head { grid-template-columns: minmax(0,1fr) minmax(0,2fr); }
 .technical { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 6px 16px; }
-.document-head dt,.document-totals dt,.technical dt,.attempts dt { color: var(--muted-foreground); }
+.document-head dt,.document-vat dt,.document-totals dt,.technical dt,.attempts dt { color: var(--muted-foreground); }
 .document-head dd,.technical dd,.attempts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .technical dd { text-align: left; }
 .document-totals { border-top: 1px solid var(--border); padding-top: 10px; }
-.document-totals dd { margin: 0; }
+.document-vat dd,.document-totals dd { margin: 0; }
+.document-vat dt { overflow-wrap: anywhere; }
 .document-lines,.document-notes { list-style: none; padding: 0; display: grid; gap: 10px; }
 .document-lines li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .document-lines li>.line-description { grid-column: 1; overflow-wrap: anywhere; }

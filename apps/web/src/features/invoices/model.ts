@@ -31,6 +31,7 @@ export const keys = {
   customers: (company: string) => [...scope(company), 'customers'] as const,
   customer: (company: string, id: string) => [...scope(company), 'customers', 'one', id] as const,
   profile: (company: string) => [...scope(company), 'profile'] as const,
+  series: (company: string) => ['v1', company, 'test', 'numbering_series'] as const,
   previews: (company: string) => [...scope(company), 'preview'] as const,
   preview: (company: string, body: string) => [...scope(company), 'preview', body] as const,
 };
@@ -67,7 +68,7 @@ export function downloadable(link: string, here: string): URL | undefined {
   } catch { return undefined; }
 }
 
-export type LineDraft = { key: string; description: string; quantity: Amount; price: Amount; vat: string; source: Record<string, unknown> };
+export type LineDraft = { key: string; description: string; quantity: Amount; price: Amount; vat: string; nature?: string; reference?: string; source: Record<string, unknown> };
 export type EditorDraft = {
   /** A saved customer's ID, or the inline party of a draft written through the API. */
   customer?: string | Party | CustomerRequest; customerName: string;
@@ -77,7 +78,9 @@ export type EditorDraft = {
   iban: string;
   /** The chosen customer's type: an RF01 line's VAT for a customer abroad is not a domestic rate. */
   customerType?: string;
-  /** What a draft written through the API holds and the form does not show (type, series, overrides…), kept as is. */
+  /** The form tracks direct user choices independently of defaults and preserved API settings. */
+  choices?: Partial<InvoiceChoices>;
+  /** Original document settings including fields the operator cannot edit. */
   extra: Record<string, unknown>;
 };
 
@@ -86,7 +89,7 @@ export const newLine = (locale: Locale): LineDraft => ({ key: `line-${++counter}
 /** A new invoice, paid by bank transfer (MP05) unless changed. */
 export const emptyDraft = (locale: Locale): EditorDraft => ({ customerName: '', date: '', dueDate: '', method: 'MP05', notes: '', lines: [newLine(locale)], iban: '', extra: {} });
 /** Input members of a stored draft the form does not edit: sent whole for the preview and the file check, so they show what finalize will derive. */
-const KEPT = ['type', 'series', 'overrides', 'references', 'related_document', 'altri_dati_gestionali', 'metadata'] as const;
+const KEPT = ['type', 'client_reference_id', 'series', 'operation_regime', 'overrides', 'references', 'related_document', 'altri_dati_gestionali', 'fatturapa_overrides', 'metadata'] as const;
 
 /** Line members only `derive()` writes: dropped when a line goes back (it would warn `line.output_field_ignored`). */
 const LINE_OUTPUT = ['number', 'amount', 'counts_as_revenue', 'withholding', 'derived', 'derived_by'];
@@ -96,7 +99,11 @@ const name = (party: Party) => ('name' in party ? party.name : `${party.first_na
 export function draftOf(invoice: Invoice, locale: Locale): EditorDraft {
   const lines = invoice.lines.filter(line => !line.derived).map((line): LineDraft => {
     const source = Object.fromEntries(Object.entries(line).filter(([key]) => !LINE_OUTPUT.includes(key)));
-    return { key: `line-${++counter}`, description: line.description, quantity: fromValue(line.quantity ?? '1', locale, 'quantity'), price: fromValue(line.unit_price, locale, 'price'), vat: line.vat_source === 'input' ? line.vat.rate : '', source };
+    const explicit = line.vat_source === 'input' ? line.vat : undefined;
+    return {
+      key: `line-${++counter}`, description: line.description, quantity: fromValue(line.quantity ?? '1', locale, 'quantity'), price: fromValue(line.unit_price, locale, 'price'),
+      vat: explicit?.rate ?? '', nature: explicit?.nature, reference: explicit?.legal_reference, source,
+    };
   });
   const stored = invoice as unknown as Record<string, unknown>;
   const extra = Object.fromEntries(KEPT.filter(key => stored[key] !== undefined && stored[key] !== null).map(key => [key, stored[key]]));
@@ -114,19 +121,61 @@ export function draftOf(invoice: Invoice, locale: Locale): EditorDraft {
 /** A new ordinary invoice can start with visible values from another, never its accounting or payment choices. */
 export function canCopy(invoice: Invoice) {
   return invoice.type === 'invoice' && invoice.document_type === 'TD01' && typeof invoice.customer === 'string'
-    && !invoice.livemode && invoice.lines.every(line => line.derived || !line.unit_price.startsWith('-'));
+    && !invoice.livemode && (invoice.tax_regime === 'RF19' || invoice.tax_regime === 'RF01')
+    && invoice.lines.every(line => line.derived || (!line.unit_price.startsWith('-') && (invoice.tax_regime === 'RF19' || !(line.vat_source === 'input' && line.vat.nature))));
 }
 export function copyOf(invoice: Invoice, locale: Locale): EditorDraft {
   if (!canCopy(invoice)) return emptyDraft(locale);
   const { customer, customerName, customerType, lines } = draftOf(invoice, locale);
   return {
     ...emptyDraft(locale), customer, customerName, customerType,
-    lines: lines.map(({ description, price, quantity }) => ({ ...newLine(locale), description, price, quantity })),
+    lines: lines.map(({ description, price, quantity, vat, reference }) => ({ ...newLine(locale), description, price, quantity, ...(invoice.tax_regime === 'RF01' ? { vat, reference } : {}) })),
   };
 }
 
 /** What the form still lacks before it can be previewed or saved: the customer, or a line without description or price. */
 export const incomplete = (draft: EditorDraft) => !draft.customer || draft.lines.some(line => !line.description.trim() || !line.price.value || (line.quantity.text.trim() !== '' && !line.quantity.value));
+
+type Switch = 'yes' | 'no' | '';
+export type InvoiceChoices = { series: string; document: string; operation: string; duty: Switch; recharge: Switch; nb1: boolean };
+const choice = (value: boolean | undefined): Switch => value === undefined ? '' : value ? 'yes' : 'no';
+
+export function invoiceChoices(draft: EditorDraft): InvoiceChoices {
+  const extra = draft.extra as Partial<Invoice>;
+  const stamp = extra.overrides?.stamp_duty;
+  return {
+    series: extra.series ?? '', document: extra.document_type ?? 'TD01', operation: extra.operation_regime ?? '',
+    duty: choice(stamp?.applies), recharge: choice(stamp?.charge_customer),
+    nb1: extra.altri_dati_gestionali?.some(item => item.type === 'NB1') ?? false, ...draft.choices,
+  };
+}
+
+/** A PATCH names only settings the operator changed. An explicit reset removes the prior override. */
+function choiceInput(draft: EditorDraft, patch: boolean) {
+  const input = draft.choices;
+  if (!input) return {};
+  const original = draft.extra as Partial<Invoice>;
+  const linked = original.type === 'credit_note' || original.type === 'debit_note';
+  const clear = patch ? null : undefined;
+  const changes: Record<string, unknown> = {};
+  if (!linked && input.document !== undefined) changes.document_type = input.document;
+  if (!linked && input.operation !== undefined) changes.operation_regime = input.operation || clear;
+  if (input.series !== undefined) changes.series = input.series || clear;
+  if (input.duty !== undefined || input.recharge !== undefined) {
+    const stamp = { ...(patch ? {} : original.overrides?.stamp_duty) } as Record<string, unknown>;
+    if (input.duty !== undefined) stamp.applies = input.duty ? input.duty === 'yes' : clear;
+    if (input.recharge !== undefined) stamp.charge_customer = input.recharge ? input.recharge === 'yes' : clear;
+    changes.overrides = { ...(patch ? {} : original.overrides), stamp_duty: stamp };
+  }
+  if (input.nb1 !== undefined) {
+    const entries = original.altri_dati_gestionali ?? [];
+    const others = entries.filter(entry => entry.type !== 'NB1');
+    changes.altri_dati_gestionali = input.nb1
+      ? entries.length > others.length ? entries : [...entries, { type: 'NB1' }]
+      : others.length ? others : clear;
+  }
+  return changes;
+}
 
 /**
  * The canonical input (§3.3) of the form. `patch: true` writes a JSON Merge Patch of the stored input: a field the
@@ -135,16 +184,18 @@ export const incomplete = (draft: EditorDraft) => !draft.customer || draft.lines
  * A due date goes only with a payment method: without one, the file has no payment block.
  */
 export function bodyOf(draft: EditorDraft, { patch = false, iban }: { patch?: boolean; iban?: string } = {}): CreateRequest {
-  // For a business abroad an RF01 line takes no rate from the form: derive() asks for the nature (set through the
-  // API, for now), and a nature already set there goes back unchanged.
+  // Preserve explicit foreign VAT on an imported draft. A new zero-rated line supplies its own nature.
   const abroad = draft.customerType === 'foreign_business';
   const unset = patch ? null : undefined;
   const lines = draft.lines.map(line => {
     // A rate chosen here (RF01) is explicit, and an explicit VAT sent back unchanged keeps its nature. A defaulted one
     // (regime, profile) is not sent: derive() works it out again, so it follows a change of customer or profile.
-    const { vat, vat_source, quantity: _quantity, ...kept } = line.source as { vat?: { rate: string }; vat_source?: string; quantity?: unknown };
-    const explicit = vat_source === 'input' && vat;
-    const chosen = abroad ? (explicit ? { vat: explicit, vat_source: 'input' } : {}) : line.vat ? { vat: explicit && explicit.rate === line.vat ? explicit : { rate: line.vat }, vat_source: 'input' } : {};
+    const { vat, vat_source, quantity: _quantity, ...kept } = line.source as { vat?: Invoice['lines'][number]['vat']; vat_source?: string; quantity?: unknown };
+    const previous = vat_source === 'input' && vat?.rate === line.vat ? vat : undefined;
+    const nature = line.vat === '0.00' ? (line.nature ?? previous?.nature) || undefined : undefined;
+    const legal_reference = (line.reference ?? previous?.legal_reference)?.trim() || undefined;
+    const useRate = line.vat && (!abroad || previous || line.vat === '0.00');
+    const chosen = useRate ? { vat: { rate: line.vat, nature, legal_reference }, vat_source: 'input' } : {};
     return { ...kept, ...chosen, description: line.description.trim(), unit_price: line.price.value!, ...(line.quantity.value ? { quantity: line.quantity.value } : {}) };
   });
   const account = draft.iban || iban;
@@ -152,6 +203,7 @@ export function bodyOf(draft: EditorDraft, { patch = false, iban }: { patch?: bo
   const terms = patch ? {} : (draft.extra.payment as Record<string, unknown> | undefined) ?? {};
   const payment = draft.method ? { ...terms, method: draft.method, due_date: draft.dueDate || unset, iban: draft.method === 'MP05' && account ? account : unset } : unset;
   // A merge patch leaves the kept members as stored; the full body (preview, file check, create) names them.
-  const body = { ...kept, customer: draft.customer, lines, date: draft.date || unset, payment, notes: draft.notes.trim() ? [draft.notes.trim()] : unset };
+  const lockedCustomer = patch && (draft.extra.type === 'credit_note' || draft.extra.type === 'debit_note');
+  const body = { ...kept, ...choiceInput(draft, patch), customer: lockedCustomer ? undefined : draft.customer, lines, date: draft.date || unset, payment, notes: draft.notes.trim() ? [draft.notes.trim()] : unset };
   return JSON.parse(JSON.stringify(body)) as CreateRequest;
 }

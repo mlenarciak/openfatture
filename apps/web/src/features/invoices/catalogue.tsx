@@ -15,8 +15,8 @@ import { Failure, PageTitle, Pending } from './routes';
 
 type Product = components['schemas']['Product'];
 
-/** Store only the description and unit price. Neither a customer nor a quantity belongs to the catalogue. */
-export function SaveLine({ company, line, label }: { company: string; line: LineDraft; label: string }) {
+/** Save line defaults only. Neither a customer nor a quantity belongs to the catalogue. */
+export function SaveLine({ company, line, label, vat }: { company: string; line: LineDraft; label: string; vat?: Product['vat'] }) {
   const i18n = useI18n();
   const { t } = i18n;
   const cache = useQueryClient();
@@ -25,14 +25,14 @@ export function SaveLine({ company, line, label }: { company: string; line: Line
   const [failure, setFailure] = useState('');
   const name = line.description.trim();
   const price = line.price.value;
-  const key = JSON.stringify([name, price]);
+  const key = JSON.stringify([name, price, vat]);
   if (!name || !price || price.startsWith('-')) return null;
   const done = saved === key;
   async function save() {
     if (!price || saving || done) return;
     setSaving(true); setFailure('');
     try {
-      await unwrap(boundV1(company, 'test').POST('/v1/products', { body: { name, unit_price: price } }));
+      await unwrap(boundV1(company, 'test').POST('/v1/products', { body: { name, unit_price: price, vat } }));
       void cache.invalidateQueries({ queryKey: keys.products(company) });
       setSaved(key);
     } catch (error) { setFailure(errorMessage(error, i18n)); }
@@ -53,7 +53,7 @@ export function CataloguePage({ company }: { company: string }) {
 }
 
 /** Catalogue entries are shortcuts. Inserting a line takes a copy, so editing the entry never reprices a draft. */
-export function Catalogue({ company, insert, onChange }: { company: string; insert?: (line: LineDraft) => void; onChange?: () => void }) {
+export function Catalogue({ company, insert, onChange, ordinary }: { company: string; ordinary?: boolean; insert?: (line: LineDraft) => void; onChange?: () => void }) {
   const { t, locale } = useI18n();
   const { editProducts } = useRights();
   const [open, setOpen] = useState(false);
@@ -70,7 +70,9 @@ export function Catalogue({ company, insert, onChange }: { company: string; inse
   const choose = (item: Product) => {
     inserted.current = true;
     setOpen(false);
-    insert?.({ ...newLine(locale), description: item.name, price: fromValue(item.unit_price, locale, 'price') });
+    const vat = ordinary ? item.vat : undefined;
+    insert?.({ ...newLine(locale), description: item.name, price: fromValue(item.unit_price, locale, 'price'),
+      vat: vat?.rate ?? '', nature: vat?.nature, reference: vat?.legal_reference });
   };
   const title = t(editing === 'new' ? 'catalogue.add' : editing ? 'catalogue.edit' : 'catalogue.title');
   const content = editing ? <ProductEditor company={company} item={editing === 'new' ? undefined : editing} onBusy={value => { busy.current = value; }} onClose={message => {
@@ -81,7 +83,9 @@ export function Catalogue({ company, insert, onChange }: { company: string; inse
     {notice && <p role="status">{notice}</p>}
     {products.isPending ? <Pending /> : products.error ? <Failure error={products.error} retry={() => void products.refetch()} /> : <>
       {products.data.data.length ? <ul>{products.data.data.map(item => <li key={item.id}>
-        <div><strong>{item.name}</strong><p className="money">{formatAmount(item.unit_price, locale, 'price')} €</p></div>
+        <div><strong>{item.name}</strong><p className="money">{formatAmount(item.unit_price, locale, 'price')} €</p>
+          {item.vat && (ordinary || !insert) && <p className="field-hint">{[t('srl.vat.line', { rate: formatAmount(item.vat.rate, locale, 'quantity') }), item.vat.nature].filter(Boolean).join(' · ')}</p>}
+        </div>
         <div className="flex flex-wrap gap-2">
           {insert && !item.unit_price.startsWith('-') && <Button type="button" size="sm" variant="outline" onClick={() => choose(item)}>
             <Plus data-icon="inline-start" aria-hidden="true" />{t('catalogue.insert')}<span className="sr-only"> {item.name}</span>

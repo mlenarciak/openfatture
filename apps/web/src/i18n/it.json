@@ -932,8 +932,8 @@
         "description": "Fatture con IVA; per i professionisti anche la ritenuta d’acconto e la cassa previdenziale."
       },
       "s": {
-        "label": "Società, studio associato o ente",
-        "description": "SRL, SNC, SAS, cooperative, studi associati, associazioni ed enti."
+        "label": "Società a responsabilità limitata (S.r.l. o S.r.l.s.)",
+        "description": "Imposta i dati REA, l’IVA ordinaria e la numerazione delle fatture."
       },
       "d": {
         "label": "Sto integrando OpenFatture (sviluppatore)",
@@ -943,13 +943,13 @@
       "unsure": {
         "title": "Non so quale scegliere",
         "forfettario": "Le tue fatture non hanno IVA e riportano la frase «regime forfettario»? Allora sei forfettario: scegli la prima opzione.",
-        "vat": "Aggiungi l’IVA alle tue fatture, di solito il 22%? Sei in regime ordinario o semplificato: questa scelta arriva a breve.",
-        "company": "Fatturi come società, studio associato o associazione? Questa scelta arriva a breve.",
+        "vat": "Per ditte individuali e professionisti in regime ordinario la configurazione guidata arriverà a breve.",
+        "company": "Per una S.r.l. o S.r.l.s. italiana in regime ordinario scegli la società a responsabilità limitata.",
         "ask": "Se non sei sicuro, il regime è indicato nella dichiarazione di inizio attività: chiedi al tuo commercialista."
       },
       "otherRegime": {
         "title": "Ho un altro regime, per esempio i minimi (RF02)",
-        "body": "Il regime dei contribuenti minimi (codice RF02) e gli altri regimi speciali hanno regole e frasi obbligatorie diverse: in questa versione non li gestiamo, per non rischiare fatture sbagliate. Scrivici per entrare nella lista d’attesa: ti avvisiamo quando arrivano.",
+        "body": "Se la tua forma giuridica o il tuo regime non compare tra le opzioni, scrivici per conoscere le prossime disponibilità.",
         "subject": "Lista d’attesa: altro regime (RF02)"
       },
       "noVat": {
@@ -1405,14 +1405,14 @@
         "noVat": "Senza IVA",
         "stamp": "Bollo automatico",
         "inps": "Rivalsa INPS 4%",
-        "rf01": "Regime ordinario: IVA in fattura",
+        "rf01": "RF01 · Regime ordinario",
         "why": "Cosa vogliono dire?",
         "explain": {
           "rf19": "Il profilo usa il regime forfettario RF19. OpenFatture non verifica i requisiti per accedere al regime.",
           "noVat": "Senza IVA: nel forfettario non addebiti l’IVA; la fattura riporta la frase di legge che lo spiega, e OpenFatture la scrive per te.",
           "stamp": "Bollo automatico: sopra 77,47 euro una fattura senza IVA paga l’imposta di bollo di 2 euro; OpenFatture la indica nel file e la addebita al cliente con una riga di rimborso.",
           "inps": "Rivalsa INPS 4%: se sei iscritto alla Gestione separata INPS, puoi addebitare al cliente il 4% del compenso come contributo; lo hai scelto nel tuo profilo.",
-          "rf01": "Regime ordinario: la fattura porta l’IVA, che incassi dal cliente e versi allo Stato; l’aliquota è quella del tuo profilo, se non ne scegli un’altra per la riga.",
+          "rf01": "Le righe usano l’aliquota del profilo. Puoi cambiarla per ogni riga e indicare la natura quando selezioni lo 0%.",
           "stampAbsorbed": "Bollo automatico: sopra 77,47 euro una fattura senza IVA paga l’imposta di bollo di 2 euro; OpenFatture la indica nel file e, come hai scelto nel profilo, resta a tuo carico."
         }
       },
@@ -1448,7 +1448,7 @@
         "remove": "Rimuovi",
         "add": "Aggiungi una riga",
         "priceRead": "Letto come {amount}. Se intendevi un prezzo con tre decimali, scrivilo con la virgola (ad esempio 1,125).",
-        "vatAbroad": "Per un’azienda estera in regime ordinario l’IVA dipende dall’operazione (ad esempio N2.1, servizio non soggetto in Italia, o N3.2, cessione intracomunitaria): l’editor web non la imposta ancora, usa l’API; una natura già impostata lì resta com’è. L’anteprima dice cosa manca."
+        "vatAbroad": "Per un’impresa estera indica il trattamento IVA della singola operazione."
       },
       "noVatHint": "Per il regime forfettario, controlla nell’anteprima le diciture automatiche e l’eventuale imposta di bollo.",
       "date": "Data della fattura",
@@ -1495,7 +1495,7 @@
       "reload": "Carica la versione aggiornata",
       "titleReopened": "Fattura n. {number}, in modifica",
       "toFixTest": "Da correggere: l’errore simulato",
-      "apiSettings": "Questa bozza ha impostazioni scritte con l’API (tipo di documento, serie o eccezioni): l’anteprima e la finalizzazione le usano così come sono; per cambiarle usa l’API.",
+      "apiSettings": "La bozza include impostazioni aggiuntive. L’anteprima e la finalizzazione conservano i campi API che non modifichi qui.",
       "dateHeldFailed": "Il file non era arrivato allo SdI: la fattura tiene il suo numero e la sua data.",
       "stale": "Il profilo, il cliente o le regole sono cambiati dopo il salvataggio. Controlla l’anteprima aggiornata e salva di nuovo la bozza.",
       "checkDrafts": "Prima di riprovare, verifica in Fatture se la bozza è già stata salvata. Potresti crearne due."
@@ -1772,14 +1772,14 @@
     "leave": "Vuoi scartare le modifiche non salvate?",
     "bankLocked": "Per gestire più conti o i dettagli bancari usa l’API del profilo.",
     "readOnly": "Il tuo ruolo consente solo la consultazione del profilo.",
-    "unsupported": "Questa pagina è disponibile per i profili di prova RF19."
+    "unsupported": "Questa pagina è disponibile per i profili di prova RF19 e per le S.r.l. e S.r.l.s. RF01."
   },
   "catalogue": {
     "open": "Dal listino",
     "save": "Salva nel listino",
     "saved": "Salvata nel listino",
     "title": "Listino di prova",
-    "lead": "Riusa descrizione e prezzo unitario. Il profilo della fattura determina le imposte. Le modifiche al listino non cambiano le righe già inserite.",
+    "lead": "Riusa descrizione e prezzo unitario. In regime ordinario controlla anche l’IVA della riga. Le modifiche al listino non cambiano le righe già inserite.",
     "edit": "Modifica la voce",
     "insert": "Inserisci",
     "empty": "Il listino è vuoto. Compila la descrizione e il prezzo di una riga e scegli «Salva nel listino».",
@@ -2031,5 +2031,110 @@
     "reference": "Riferimento API",
     "quickstart": "Guida rapida",
     "unavailable": "Gli esempi richiedono un’API HTTPS o un server locale."
+  },
+  "srl": {
+    "ready": "Tieni a portata di mano visura, PEC, IBAN e ultimo numero usato per ogni sezionale.",
+    "guide": "Guida all’attivazione SdI",
+    "company": "Dati della società",
+    "billing": "Impostazioni delle fatture",
+    "registration": "Usa la visura aggiornata. Per esercitarti con dati inventati, torna alla scelta iniziale e seleziona il profilo SRL nel percorso sviluppatore.",
+    "lead": "Regime ordinario (RF01). Puoi modificare l’aliquota per ogni riga in fattura.",
+    "activation": "Le modifiche e le fatture di prova restano in modalità test. Per inviare fatture reali, attiva SdI per la società e verifica profilo e numerazione in produzione.",
+    "fields": {
+      "denomination": "Denominazione",
+      "legal_form": "Forma giuridica",
+      "pec": "PEC della società",
+      "office": "Provincia REA",
+      "number": "Numero REA",
+      "share_capital": "Capitale versato (€)",
+      "sole_shareholder": "Soci",
+      "liquidation_status": "Stato della società",
+      "vat_default_rate": "Aliquota IVA predefinita",
+      "esigibilita_default": "Esigibilità IVA",
+      "RF11": "RF11 · Agenzie di viaggio e turismo",
+      "RF18": "RF18 · Altro"
+    },
+    "rea": "Iscrizione REA",
+    "seat": "Sede legale",
+    "choose": "Seleziona…",
+    "options": {
+      "srl": "S.r.l.",
+      "srls": "S.r.l.s.",
+      "SU": "Socio unico",
+      "SM": "Più soci",
+      "LS": "In liquidazione",
+      "LN": "Non in liquidazione",
+      "I": "Immediata",
+      "D": "Differita",
+      "absorb": "A carico della società",
+      "charge_customer": "Addebitato al cliente"
+    },
+    "special": "Regimi aggiuntivi",
+    "specialHint": "Abilita solo quelli confermati dal commercialista. Dovrai selezionarli sulla singola fattura e indicare natura e riferimento normativo per ogni riga.",
+    "numberHint": "Indica il primo numero libero del sezionale FV per l’anno corrente. Controlla l’ultimo numero già emesso. Potrai aggiungere altri sezionali dal profilo di prova.",
+    "errors": {
+      "longName": "Inserisci al massimo 80 caratteri.",
+      "pec": "Inserisci l’indirizzo PEC della società.",
+      "taxCode": "Inserisci il codice fiscale della società di 11 cifre.",
+      "number": "Inserisci il numero REA con un massimo di 20 caratteri.",
+      "capital": "Inserisci il capitale versato in euro, con al massimo due decimali."
+    },
+    "series": {
+      "title": "Sezionali di prova",
+      "info": "Controlla l’ultimo numero e la data di emissione nel registro precedente. La finalizzazione assegna il numero effettivo.",
+      "add": "Aggiungi sezionale",
+      "year": "Anno",
+      "code": "Codice sezionale",
+      "codeHint": "Da 1 a 10 caratteri, per esempio 01 o B2B. FV è riservato.",
+      "digits": "Cifre minime del progressivo",
+      "last": "Ultima data di emissione",
+      "start": "Prima data consentita",
+      "saved": "Sezionale {code} aggiunto.",
+      "next": "Prossimo numero previsto {number}",
+      "none": "Non disponibile",
+      "current": "Sezionale",
+      "confirm": "Verifica il numero previsto {number}. Se cambia, la finalizzazione si interrompe."
+    },
+    "doc": {
+      "TD01": "TD01 · Fattura",
+      "TD02": "TD02 · Acconto o anticipo",
+      "TD04": "TD04 · Nota di credito",
+      "TD05": "TD05 · Nota di debito",
+      "TD24": "TD24 · Fattura differita",
+      "original": "Documento collegato",
+      "revise": "Rettifica questa fattura",
+      "reviseHint": "Crea una bozza collegata alla fattura. Controlla importi e righe prima di finalizzarla.",
+      "linkHint": "La nota mantiene cliente e regime della fattura originale. Indica gli importi della rettifica in positivo.",
+      "creditLimit": "Verifica le note di credito precedenti e il residuo per aliquota o natura IVA."
+    },
+    "vat": {
+      "operation": "Regime della fattura",
+      "nature": "Natura IVA",
+      "reference": "Riferimento normativo",
+      "referenceHint": "Riporta la norma applicabile a questa riga.",
+      "zero": "0% · Indica la natura",
+      "verify": "Indica una natura compatibile con il regime e il cliente.",
+      "special": "Seleziona 0% e indica la natura per ogni riga.",
+      "travel": "Per RF11 usa N5, anche con N2.2, oppure N3.6, anche con N1. Tieni separate le due combinazioni.",
+      "exempt": "Per RF18 questa procedura gestisce esclusivamente operazioni esenti N4.",
+      "duty": "Il bollo è dovuto?",
+      "applies": "Sì, applica il bollo",
+      "absent": "No, non applicare il bollo",
+      "automatic": "Usa le regole del regime",
+      "reviewDuty": "Verifica con il commercialista se il bollo è dovuto e indica la scelta.",
+      "conflict": "Verifica il bollo per il regime e le nature selezionate.",
+      "recharge": "Addebito del bollo, se dovuto",
+      "nb1": "Confermo che il bollo è assorbito nell’imposta sulle assicurazioni (NB1).",
+      "summary": "Riepilogo IVA",
+      "base": "Imponibile o importo",
+      "line": "IVA {rate}%",
+      "operationError": "Seleziona TD01 per il regime aggiuntivo.",
+      "unknown": "Questo regime non è più attivo nel profilo.",
+      "abroad": "Specifica il trattamento IVA per l’impresa estera.",
+      "profile": "Usa il profilo"
+    },
+    "personalGuide": "Guida al forfettario",
+    "companyGuide": "Guida API per le S.r.l.",
+    "review": "Alla creazione, prova e produzione ricevono copie separate del profilo e lo stesso numero iniziale FV. Controlla denominazione, partita IVA, codice fiscale e numero iniziale. Questi dati restano bloccati nel profilo."
   }
 }
