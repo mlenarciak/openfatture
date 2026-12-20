@@ -128,7 +128,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const [failure, setFailure] = useState<{ text: string; items: string[] }>();
   const [busy, setBusy] = useState<'save' | 'finalize'>();
   const [notice, setNotice] = useState('');
-  const [finalizing, setFinalizing] = useState<{ invoice: Invoice; next?: string; total?: string; date?: string }>();
+  const [finalizing, setFinalizing] = useState<{ invoice: Invoice; next?: string; total?: string; date?: string; reviewHash?: string }>();
   const [checked, setChecked] = useState<{ key: string; result: Validation }>();
   // Not a <form>: the customer form opens inside it, and forms do not nest.
   const { form, focusFirstError } = useFocusFirstError<HTMLElement>();
@@ -149,7 +149,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const abroad = draft.customerType === 'foreign_business';
   // Anything an API-written draft holds beyond a plain invoice: the preview and finalize use it as stored.
   const apiSettings = Object.entries(draft.extra).some(([key, value]) => {
-    if (['type', 'related_document', 'operation_regime'].includes(key)) return false;
+    if (['type', 'client_reference_id', 'related_document', 'operation_regime'].includes(key)) return false;
     if (corporate && (key === 'series' || (key === 'document_type' && value !== 'TD24'))) return false;
     return !(typeof value === 'object' && value !== null && Object.keys(value).length === 0);
   });
@@ -343,10 +343,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
         <div className="onboarding-actions preview-actions">
           {shownPreview && <strong className="money"><span>{t('invoices.totals.payable')}</span>{euro(shownPreview.totals.amount_payable, locale)}</strong>}
           <Button type="button" variant="outline" className="only-narrow" onClick={() => { setStep('edit'); requestAnimationFrame(() => editTitle.current?.focus()); }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.backToEdit')}</Button>
-          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing({ invoice: saved, next: nextNumber, total: shownPreview?.totals.document_total, date: shownPreview?.date }); })} disabled={busy !== undefined || !profileReady || !registerReady || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
+          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing({ invoice: saved, next: nextNumber, total: shownPreview?.totals.document_total, date: shownPreview?.date, reviewHash: shownPreview?.review_hash }); })} disabled={busy !== undefined || !profileReady || !registerReady || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
         </div>
       </section>
     </div>
-    {finalizing && <FinalizeDialog company={company} invoice={finalizing.invoice} expected={finalizing.total} expectedDate={finalizing.date} expectedNumber={finalizing.next} onClose={() => setFinalizing(undefined)} />}
+    {finalizing && <FinalizeDialog company={company} invoice={finalizing.invoice} expected={finalizing.total} expectedDate={finalizing.date} expectedHash={finalizing.reviewHash} expectedNumber={finalizing.next} onClose={() => setFinalizing(undefined)} />}
   </div>;
 }

@@ -161,15 +161,15 @@ describe('VAT and linked documents', () => {
 
   it('previews the original linked recipient, regime and reference without overwriting them in a note patch', () => {
     const source = {
-      document_type: 'TD04', type: 'credit_note', operation_regime: 'RF11', tax_regime: 'RF11', series: '01',
+      document_type: 'TD04', type: 'credit_note', client_reference_id: 'note:1', operation_regime: 'RF11', tax_regime: 'RF11', series: '01',
       customer: 'customer', customer_details: { type: 'it_business', name: 'Cliente' }, related_document: { number: '15/01', date: '2026-03-01' },
       lines: [{ description: 'Servizio', unit_price: '100.00', vat_source: 'input', vat: { rate: '0.00', nature: 'N5', legal_reference: 'Rif.' } }], notes: [],
     } as unknown as Invoice;
     const invoice = draftOf(source, 'it');
     expect(invoiceChoices(invoice)).toMatchObject({ operation: 'RF11', document: 'TD04', series: '01' });
-    expect(bodyOf(invoice)).toMatchObject({ customer: source.customer, related_document: source.related_document, operation_regime: 'RF11' });
+    expect(bodyOf(invoice)).toMatchObject({ customer: source.customer, client_reference_id: 'note:1', related_document: source.related_document, operation_regime: 'RF11' });
     const patch = bodyOf({ ...invoice, choices: { document: 'TD01', operation: 'RF18' } }, { patch: true });
-    for (const key of ['customer', 'document_type', 'type', 'related_document', 'operation_regime']) expect(patch).not.toHaveProperty(key);
+    for (const key of ['customer', 'client_reference_id', 'document_type', 'type', 'related_document', 'operation_regime']) expect(patch).not.toHaveProperty(key);
     expect(canCopy(source)).toBe(false);
   });
 });

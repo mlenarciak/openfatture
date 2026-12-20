@@ -158,7 +158,7 @@ test('an S.r.l. drafter can price and select a series without profile access, th
   const complete = reviewer.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/finalize'));
   await click(reviewer, 'Finalizza senza inviare');
   const expected = (await complete).postDataJSON();
-  expect(expected).toMatchObject({ expected_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), expected_number: '14/02', expected_total: '275.00' });
+  expect(expected).toMatchObject({ expected_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), expected_number: '14/02', expected_total: '275.00', expected_review_hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
   await expect(dialog(reviewer)).toHaveCount(0);
   await expect(reviewer.locator('.send-panel')).toHaveCount(0);
   expect(reviewed.some(item => item.path === '/v1/numbering_series' && item.status === 200)).toBe(true);

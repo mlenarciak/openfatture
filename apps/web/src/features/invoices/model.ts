@@ -89,7 +89,7 @@ export const newLine = (locale: Locale): LineDraft => ({ key: `line-${++counter}
 /** A new invoice, paid by bank transfer (MP05) unless changed. */
 export const emptyDraft = (locale: Locale): EditorDraft => ({ customerName: '', date: '', dueDate: '', method: 'MP05', notes: '', lines: [newLine(locale)], iban: '', extra: {} });
 /** Input members of a stored draft the form does not edit: sent whole for the preview and the file check, so they show what finalize will derive. */
-const KEPT = ['type', 'series', 'operation_regime', 'overrides', 'references', 'related_document', 'altri_dati_gestionali', 'fatturapa_overrides', 'metadata'] as const;
+const KEPT = ['type', 'client_reference_id', 'series', 'operation_regime', 'overrides', 'references', 'related_document', 'altri_dati_gestionali', 'fatturapa_overrides', 'metadata'] as const;
 
 /** Line members only `derive()` writes: dropped when a line goes back (it would warn `line.output_field_ignored`). */
 const LINE_OUTPUT = ['number', 'amount', 'counts_as_revenue', 'withholding', 'derived', 'derived_by'];

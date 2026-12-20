@@ -202,7 +202,7 @@ test('RF01 registration, edited test profile, numbered series, mixed VAT, valida
   await expect(page.getByRole('dialog')).toContainText('0017/01');
   const sent = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/send'));
   await click(page, 'Finalizza e invia la prova');
-  expect((await sent).postDataJSON()).toMatchObject({ expected_number: '0017/01', expected_total: '332.00', expected_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+  expect((await sent).postDataJSON()).toMatchObject({ expected_number: '0017/01', expected_total: '332.00', expected_review_hash: expect.stringMatching(/^[0-9a-f]{64}$/), expected_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
   await expect(page.locator('.status-summary')).toContainText('Consegna simulata', { timeout: 30_000 });
   expect(await get(path)).toMatchObject({ number: '0017/01', status: 'delivered', livemode: false, fiscal_issuance: 'issued' });
   expect(errors).toEqual([]);
@@ -352,11 +352,14 @@ test('issued RF11 invoices create linked credit and debit drafts with immutable 
     for (const key of ['customer', 'type', 'operation_regime', 'document_type', 'related_document', 'origin_invoice']) expect(changed.postDataJSON()).not.toHaveProperty(key);
     expect((await changed.response())?.status()).toBe(200);
     const note = await request.get(path + '/' + page.url().split('/').pop(), opts);
-    expect(await note.json()).toMatchObject({ type, document_type: td, operation_regime: 'RF11', origin_invoice: originalId,
+    const reviewed = await note.json();
+    expect(reviewed).toMatchObject({ type, client_reference_id: reference, document_type: td, operation_regime: 'RF11', origin_invoice: originalId,
       related_document: { number: '37' }, totals: { document_total: '10.00' } });
     if (type === 'credit_note') {
       await click(page, 'Finalizza…');
+      const posted = page.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/finalize'));
       await click(page, 'Finalizza senza inviare');
+      expect((await posted).postDataJSON().expected_review_hash).toBe(reviewed.review_hash);
       await expect(page.getByRole('heading', { name: /TD04 · Nota di credito · 38/ })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Rettifica questa fattura' })).toHaveCount(0);
     }

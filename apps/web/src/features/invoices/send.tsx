@@ -31,7 +31,7 @@ export function scenarioOf(outcome: Outcome) {
   return outcome === 'NS' ? { outcome, errors: [SAMPLE_REJECTION] } : { outcome };
 }
 /** The send: with `finalize`, the total the user saw, which the API checks before it takes a number (`expected_total`). */
-type Expected = { expected_total: string; expected_number?: string; expected_date?: string };
+type Expected = { expected_total: string; expected_number?: string; expected_date?: string; expected_review_hash?: string };
 const sendBody = (outcome: Outcome, finalize: boolean, expected?: Expected) => {
   const test_scenario = scenarioOf(outcome);
   return { ...(finalize ? { finalize: true } : {}), ...expected, ...(test_scenario ? { test_scenario } : {}) };
@@ -94,8 +94,8 @@ function useSend(company: string, invoice: Invoice, expected?: Expected) {
  * be released after later ones. A reopened rejected invoice keeps its number and date (Circ. AdE 13/E/2018 §1.6).
  */
 /** `expected`: the document total of the preview the user saw; the API refuses a different one before numbering. */
-export function FinalizeDialog({ company, invoice, expected, expectedNumber, expectedDate, onClose }: {
-  company: string; invoice: Invoice; expected?: string; expectedNumber?: string; expectedDate?: string; onClose: () => void;
+export function FinalizeDialog({ company, invoice, expected, expectedNumber, expectedDate, expectedHash, onClose }: {
+  company: string; invoice: Invoice; expected?: string; expectedNumber?: string; expectedDate?: string; expectedHash?: string; onClose: () => void;
 }) {
   const { send } = useRights();
   const [outcome, setOutcome] = useState<Outcome>('auto');
@@ -106,8 +106,11 @@ export function FinalizeDialog({ company, invoice, expected, expectedNumber, exp
   const [documentDate] = useState(() => expectedDate ?? (guarded && !invoice.number && invoice.date_source === 'today' ? today() : invoice.date));
   const { series, selected } = useInvoiceSeries(company, documentDate, invoice.series, guarded && !expectedNumber && !invoice.number);
   const number = guarded ? invoice.number ?? expectedNumber ?? (series.isSuccess && series.fetchStatus === 'idle' ? selected?.next_number ?? undefined : undefined) : undefined;
-  const { busy, failure, run } = useSend(company, invoice, { expected_total: total, expected_number: number, expected_date: guarded ? documentDate : undefined });
-  const blocked = busy !== undefined || (guarded && !number);
+  // Bind the preview, including VAT, bollo and the buyer, even when the gross total is unchanged.
+  const [hash] = useState(() => expectedHash ?? invoice.review_hash);
+  const { busy, failure, run } = useSend(company, invoice, { expected_total: total, expected_number: number,
+    expected_date: guarded ? documentDate : undefined, expected_review_hash: guarded ? hash : undefined });
+  const blocked = busy !== undefined || (guarded && (!number || !hash));
   const { t, date, locale } = useI18n();
   // Sent before and rejected (it has an SdI identifier), or never arrived: corrected under its number and date.
   // Reopened before any send: it keeps its number.
@@ -172,7 +175,7 @@ export function SendPanel({ company, invoice }: { company: string; invoice: Invo
   const { t } = useI18n();
   const [outcome, setOutcome] = useState<Outcome>('auto');
   const expected = invoice.number && !invoice.livemode && invoice.tax_regime !== 'RF19'
-    ? { expected_number: invoice.number, expected_date: invoice.date, expected_total: invoice.totals.document_total }
+    ? { expected_number: invoice.number, expected_date: invoice.date, expected_total: invoice.totals.document_total, expected_review_hash: invoice.review_hash }
     : undefined;
   const { busy, failure, run } = useSend(company, invoice, expected);
   const again = invoice.status === 'transmission_failed';
