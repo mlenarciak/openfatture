@@ -4,14 +4,15 @@
  * profile, so a forfettario never sees a VAT field. A draft is saved on the server (`POST`, then `PATCH` with
  * `If-Match`); finalizing asks first, because a numbered invoice must then be sent.
  */
-import { useEffect, useRef, useState } from 'react';
-import { useBlocker, useNavigate } from '@tanstack/react-router';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, LoaderCircle, Plus, Save, Stamp, Trash2 } from 'lucide-react';
 import { markUnsaved, selectedMode } from '@/api';
 import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
+import { isCompany } from '../onboarding/company-model';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -20,16 +21,21 @@ import { ApiSnippet } from './api-snippet';
 import { CalculatePrice } from './calculate-price';
 import { Catalogue, SaveLine } from './catalogue';
 import { CustomerPicker, customerName } from './customers';
-import { bodyOf, copyOf, draftOf, METHODS, emptyDraft, ifMatch, incomplete, keys, newLine, type EditorDraft, type Invoice, type LineDraft, type Preview, type Validation } from './model';
+import { bodyOf, copyOf, draftOf, METHODS, emptyDraft, ifMatch, incomplete, invoiceChoices, keys, type InvoiceChoices, newLine, type EditorDraft, type Invoice, type LineDraft, type Preview, type Validation } from './model';
 import { AmountField, euro, fromValue, type Amount } from './money';
 import { SdiErrors, TestBadge } from './invoice-page';
 import { FileCheck, LivePreview } from './preview';
-import { Failure, PageTitle } from './routes';
+import { Failure, PageTitle, Pending } from './routes';
+import { useInvoiceSeries } from './series-query';
+import { docLabel, regimeLabel, vatErrors, type TaxField } from './vat-model';
 import { DiscardInvoice } from './discard';
 import { FinalizeDialog } from './send';
 
-const RATES = ['22.00', '10.00', '5.00', '4.00'] as const;
-type FieldId = 'customer' | 'date' | 'dueDate' | 'notes' | `${string}:${'description' | 'quantity' | 'price'}`;
+const DocumentFields = lazy(() => import('./vat-fields').then(module => ({ default: module.DocumentFields })));
+const VatFields = lazy(() => import('./vat-fields').then(module => ({ default: module.VatFields })));
+const DutyFields = lazy(() => import('./vat-fields').then(module => ({ default: module.DutyFields })));
+
+type FieldId = TaxField | 'customer' | 'date' | 'dueDate' | 'notes' | `${string}:${'description' | 'quantity' | 'price'}`;
 
 const amountError = (amount: Amount, kind: 'price' | 'quantity'): MessageKey | undefined =>
   amount.value ? undefined : amount.problem === 'empty' ? (kind === 'price' ? 'invoices.editor.errors.priceEmpty' : undefined) : `invoices.editor.errors.${kind}.${amount.problem ?? 'invalid'}`;
@@ -48,14 +54,18 @@ function errorsOf(draft: EditorDraft): Partial<Record<FieldId, MessageKey>> {
 }
 /** The API's pointer as the form's field: `/lines/0/unit_price` is the first line's price. */
 function fieldOf(pointer: string | undefined, draft: EditorDraft): FieldId | undefined {
-  const [first, index, member] = (pointer ?? '').split('/').filter(Boolean);
+  const [first, index, member, detail] = (pointer ?? '').split('/').filter(Boolean);
   if (first === 'customer') return 'customer';
   if (first === 'date') return 'date';
+  if (first === 'series') return 'series';
+  if (first === 'document_type') return 'document';
+  if (first === 'operation_regime') return 'operation';
+  if (first === 'overrides' && index === 'stamp_duty') return member === 'applies' ? 'duty' : 'recharge';
   if (first === 'payment' && index === 'due_date') return 'dueDate';
   if (first === 'notes') return 'notes';
   const line = first === 'lines' ? draft.lines[Number(index)] : undefined;
   if (!line) return undefined;
-  // The VAT has no field of its own here (a forfettario has none; an RF01 rate is a select): it goes to the list.
+  if (member === 'vat') return `${line.key}:${detail === 'nature' ? 'nature' : detail === 'legal_reference' ? 'reference' : 'vat'}`;
   return member === 'description' ? `${line.key}:description` : member === 'quantity' ? `${line.key}:quantity` : member === 'unit_price' || member === undefined ? `${line.key}:price` : undefined;
 }
 
@@ -72,13 +82,22 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const accounts = fiscal?.bank_accounts ?? [];
   const iban = (accounts.find(account => account.default) ?? accounts[0])?.iban;
   // The regime decides the VAT controls: none until it is known (the profile, or the stored draft's).
-  const regime = fiscal?.tax_regime ?? invoice?.tax_regime;
+  const [draft, setDraft] = useState<EditorDraft>(() => (invoice ? draftOf(invoice, locale) : source ? copyOf(source, locale) : emptyDraft(locale)));
+  const choices = invoiceChoices(draft);
+  const regime = choices.operation || fiscal?.tax_regime || invoice?.tax_regime;
+  const note = invoice?.type === 'credit_note' || invoice?.type === 'debit_note';
+  const corporate = fiscal ? isCompany(fiscal) : regime !== 'RF19' && (!!choices.operation || !!choices.series);
+  const enabled = fiscal ? fiscal.ordinario?.additional_tax_regimes ?? [] : undefined;
   const forfettario = regime === 'RF19';
   const recharge = fiscal?.forfettario?.inps_recharge?.enabled === true;
   const absorbStamp = fiscal?.forfettario?.stamp_duty_policy === 'absorb';
   const live = invoice?.livemode ?? selectedMode() === 'live';
-  const [draft, setDraft] = useState<EditorDraft>(() => (invoice ? draftOf(invoice, locale) : source ? copyOf(source, locale) : emptyDraft(locale)));
   // The version the form was read at (If-Match), and what it last saved: a newer version is someone else's change.
+  const ordinary = corporate && !choices.operation && !note;
+  const hasRegister = corporate && !live && rights.invoices;
+  const register = useInvoiceSeries(company, draft.date, choices.series, hasRegister);
+  const nextNumber = invoice?.number ?? register.selected?.next_number ?? undefined;
+  const registerReady = !hasRegister || !!invoice?.number || (register.series.isSuccess && register.series.fetchStatus === 'idle' && !!nextNumber);
   const [base, setBase] = useState(invoice?.version);
   const [clean, setClean] = useState(() => JSON.stringify(bodyOf(draft)));
   const dirty = useRef(false);
@@ -103,7 +122,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const [failure, setFailure] = useState<{ text: string; items: string[] }>();
   const [busy, setBusy] = useState<'save' | 'finalize'>();
   const [notice, setNotice] = useState('');
-  const [finalizing, setFinalizing] = useState<Invoice>();
+  const [finalizing, setFinalizing] = useState<{ invoice: Invoice; next?: string; total?: string; date?: string }>();
   const [checked, setChecked] = useState<{ key: string; result: Validation }>();
   // Not a <form>: the customer form opens inside it, and forms do not nest.
   const { form, focusFirstError } = useFocusFirstError<HTMLElement>();
@@ -123,9 +142,13 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const rejected = held && invoice.sdi?.sdi_id != null;
   const abroad = draft.customerType === 'foreign_business';
   // Anything an API-written draft holds beyond a plain invoice: the preview and finalize use it as stored.
-  const apiSettings = Object.entries(draft.extra).some(([key, value]) => !(key === 'type' && value === 'invoice') && !(typeof value === 'object' && value !== null && Object.keys(value).length === 0));
+  const apiSettings = Object.entries(draft.extra).some(([key, value]) => {
+    if (['type', 'related_document', 'operation_regime'].includes(key)) return false;
+    if (corporate && (key === 'series' || (key === 'document_type' && value !== 'TD24'))) return false;
+    return !(typeof value === 'object' && value !== null && Object.keys(value).length === 0);
+  });
   const elsewhere = invoice !== undefined && base !== undefined && invoice.version !== base;
-  const errors = errorsOf(draft);
+  const errors: Partial<Record<FieldId, MessageKey>> = { ...errorsOf(draft), ...(regime && !forfettario ? vatErrors(draft, enabled) : {}) };
   const shown = (id: FieldId) => server[id] ?? ((submitted || touched.has(id)) && errors[id] ? t(errors[id]!) : undefined);
   const leave = (id: FieldId) => () => setTouched(current => new Set(current).add(id));
   const clear = (id: FieldId) => setServer(current => { if (!(id in current)) return current; const next = { ...current }; delete next[id]; return next; });
@@ -138,6 +161,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
     if (id) clear(id);
   };
   const setLine = (key: string, update: Partial<LineDraft>, id: FieldId) => change(current => ({ ...current, lines: current.lines.map(line => (line.key === key ? { ...line, ...update } : line)) }), id);
+  function choose(changes: Partial<InvoiceChoices>) {
+    change(current => ({ ...current, choices: { ...current.choices, ...changes } }));
+    for (const key of Object.keys(changes)) clear(key as TaxField);
+  }
   function insertLine(line: LineDraft, replaceEmpty = false) {
     // Replace only the untouched initial line, never a line in which the user already changed a field.
     change(current => {
@@ -151,7 +178,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const ready = profileReady && !incomplete(draft) && Object.keys(errors).length === 0;
   // A restricted drafter can use an invoice's own snapshot. Never query the address book or
   // detach a previously linked customer when editing another field.
-  const keepLink = !rights.customers && invoice && typeof draft.customer === 'string';
+  const keepLink = invoice && (note || (!rights.customers && typeof draft.customer === 'string'));
   const body = bodyOf(keepLink ? { ...draft, customer: invoice.customer_details } : draft, { iban });
   // Formatting the amount on blur must not replace the file-check button between pointerdown and click.
   const checkKey = JSON.stringify([revision, body, locale]);
@@ -185,7 +212,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   /** Checks the form, then saves the draft; the new draft's page replaces /fatture/nuova (the same editor). */
   async function save(kind: 'save' | 'finalize' = 'save'): Promise<Invoice | undefined> {
     setSubmitted(true); setFailure(undefined); setNotice('');
-    if (Object.keys(errors).length) { setStep('edit'); focusFirstError(); return undefined; }
+    if (!registerReady || Object.keys(errors).length) { setStep('edit'); focusFirstError(); return undefined; }
     setBusy(kind);
     try {
       const sent = JSON.stringify(bodyOf(draft));
@@ -209,15 +236,16 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
     requestAnimationFrame(() => previewTitle.current?.focus());
   }
 
-  const title = invoice ? (invoice.number ? t(rejected ? 'invoices.editor.titleNumbered' : 'invoices.editor.titleReopened', { number: invoice.number }) : t('invoices.editor.titleDraft')) : t('invoices.editor.titleNew');
+  const title = note ? [t(docLabel(invoice.document_type)), invoice.number].filter(Boolean).join(' · ') : invoice ? (invoice.number ? t(rejected ? 'invoices.editor.titleNumbered' : 'invoices.editor.titleReopened', { number: invoice.number }) : t('invoices.editor.titleDraft')) : t('invoices.editor.titleNew');
   const lineLabel = (index: number) => t('invoices.editor.line.legend', { number: index + 1 });
-  const chips = regime === undefined ? [] : forfettario ? (['rf19', 'noVat', 'stamp', ...(recharge ? ['inps' as const] : [])] as const) : (['rf01'] as const);
+  const chips = regime === undefined || choices.operation ? [] : forfettario ? (['rf19', 'noVat', 'stamp', ...(recharge ? ['inps' as const] : [])] as const) : (['rf01'] as const);
   return <div className="editor" data-step={step}>
     <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><span className="status-badges"><Badge variant="outline">{t('invoices.status.draft')}</Badge>{!live && <TestBadge />}</span></div>
     {chips.length > 0 && <div className="regime">
       <ul className="chips" aria-label={t('invoices.editor.regime.label')}>{chips.map(chip => <li key={chip}>{t(`invoices.editor.regime.${chip}`)}</li>)}</ul>
       <Why summary={t('invoices.editor.regime.why')}><ul>{chips.map(chip => <li key={chip}>{t(chip === 'stamp' && absorbStamp ? 'invoices.editor.regime.explain.stampAbsorbed' : `invoices.editor.regime.explain.${chip}`)}</li>)}</ul></Why>
     </div>}
+    {choices.operation && <div className="regime"><ul className="chips"><li>{t(regimeLabel(choices.operation))}</li></ul></div>}
     {source && !invoice && <p className="next-step" role="status">{t('invoices.tools.copied')}</p>}
     {rights.profile && profile.error && <Failure error={profile.error} retry={() => void profile.refetch()} />}
     {invoice?.sdi && invoice.sdi.errors.length > 0 && <section className="next-step" aria-labelledby="sdi-fix-title"><h2 id="sdi-fix-title">{t(live ? 'invoices.editor.toFix' : 'invoices.editor.toFixTest')}</h2><SdiErrors errors={invoice.sdi.errors} /></section>}
@@ -230,8 +258,18 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
       <section ref={form} className="editor-form" aria-labelledby="editor-form-title" inert={busy !== undefined}>
         <h2 id="editor-form-title" ref={editTitle} tabIndex={-1}>{t('invoices.editor.formTitle')}</h2>
         {submitted && Object.keys(errors).length > 0 && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
-        <CustomerPicker company={company} chosen={draft.customer ? { id: typeof draft.customer === 'string' ? draft.customer : undefined, name: draft.customerName } : undefined} error={shown('customer')} onDirty={setCustomerDirty}
-          onChoose={customer => change(current => ({ ...current, customer: customer && 'id' in customer ? customer.id : customer, customerName: customer ? customerName(customer) : '', customerType: customer?.type }), 'customer')} />
+        {note ? <div className="setup-tip">
+          <strong>{draft.customerName}</strong>
+          {invoice.related_document && invoice.origin_invoice && <p><Link to="/fatture/$id" params={{ id: invoice.origin_invoice }}>
+            {t('srl.doc.original')} · {invoice.related_document.number} · {i18n.date(invoice.related_document.date, 'long')}
+          </Link></p>}
+          <p>{t('srl.doc.linkHint')}</p>
+          {invoice.type === 'credit_note' && <p>{t('srl.doc.creditLimit')}</p>}
+        </div> : <CustomerPicker company={company} chosen={draft.customer ? { id: typeof draft.customer === 'string' ? draft.customer : undefined, name: draft.customerName } : undefined} error={shown('customer')} onDirty={setCustomerDirty}
+          onChoose={customer => change(current => ({ ...current, customer: customer && 'id' in customer ? customer.id : customer, customerName: customer ? customerName(customer) : '', customerType: customer?.type }), 'customer')} />}
+        {hasRegister && <Suspense fallback={<Pending />}>
+          <DocumentFields register={register} draft={draft} enabled={enabled} shown={shown} held={!!invoice?.number} note={note} choose={choose} />
+        </Suspense>}
         <section className="editor-lines" aria-labelledby="lines-title">
           <h3 id="lines-title">{t('invoices.editor.lines')}</h3>
           {draft.lines.map((line, index) => <fieldset key={line.key} className="editor-line">
@@ -241,16 +279,16 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
             <AmountField kind="quantity" name={`${line.key}:quantity`} label={t('invoices.editor.line.quantity')} amount={line.quantity} onAmount={amount => setLine(line.key, { quantity: amount }, `${line.key}:quantity`)} onBlur={leave(`${line.key}:quantity`)} error={shown(`${line.key}:quantity`)} />
             <AmountField kind="price" name={`${line.key}:price`} label={t('invoices.editor.line.price')} hint={t('invoices.editor.line.priceHint')} amount={line.price} onAmount={amount => setLine(line.key, { price: amount }, `${line.key}:price`)} onBlur={leave(`${line.key}:price`)} error={shown(`${line.key}:price`)} />
             {regime !== undefined && !forfettario && abroad && index === 0 && <p className="field-hint wide">{t('invoices.editor.line.vatAbroad')}</p>}
-            {regime !== undefined && !forfettario && !abroad && <div className="text-field"><label htmlFor={`${line.key}-vat`}>{t('invoices.editor.line.vat')}</label>
-              <NativeSelect id={`${line.key}-vat`} value={line.vat} onChange={event => setLine(line.key, { vat: event.target.value }, `${line.key}:price`)}>
-                <NativeSelectOption value="">{t('invoices.editor.line.vatDefault')}</NativeSelectOption>
-                {[...RATES, ...(line.vat && !(RATES as readonly string[]).includes(line.vat) ? [line.vat] : [])].map(rate => <NativeSelectOption key={rate} value={rate}>{t('invoices.editor.line.rate', { rate: Number(rate) })}</NativeSelectOption>)}
-              </NativeSelect></div>}
+            {regime !== undefined && !forfettario && <Suspense fallback={<Pending />}>
+              <VatFields draft={draft} enabled={enabled} shown={shown} leave={leave} rate={fiscal?.ordinario?.vat_default_rate}
+                line={line} update={(values, id) => setLine(line.key, values, id)} />
+            </Suspense>}
             <div className="line-actions wide">
               {forfettario && !live && draft.lines.length === 1 && fiscal && !customerDirty && draft.customer && line.description.trim()
                 && !errors[`${line.key}:quantity`] && (!body.type || body.type === 'invoice') &&
                 <CalculatePrice company={company} key={checkKey} body={body} apply={price => setLine(line.key, { price: fromValue(price, locale, 'price') }, `${line.key}:price`)} />}
-              {rights.editProducts && forfettario && !live && <SaveLine key={catalogueVersion} company={company} line={line} label={lineLabel(index)} />}
+              {rights.editProducts && !live && (forfettario || (ordinary && !abroad && !errors[`${line.key}:nature`] && !errors[`${line.key}:reference`])) &&
+                <SaveLine key={catalogueVersion} vat={ordinary ? body.lines[index]?.vat : undefined} company={company} line={line} label={lineLabel(index)} />}
               {draft.lines.length > 1 && <Button type="button" variant="ghost" size="sm" className="remove-line" onClick={() => { change(current => ({ ...current, lines: current.lines.filter(item => item.key !== line.key) })); addLine.current?.focus(); }}><Trash2 data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.line.remove')}<span className="sr-only"> {lineLabel(index)}</span></Button>}
             </div>
           </fieldset>)}
@@ -258,10 +296,11 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
             <Button ref={addLine} type="button" variant="outline" onClick={() => insertLine(newLine(locale))}>
               <Plus data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.line.add')}
             </Button>
-            {rights.products && (forfettario || !rights.profile) && !live && <Catalogue company={company} insert={line => insertLine(line, true)} onChange={() => setCatalogueVersion(value => value + 1)} />}
+            {rights.products && (forfettario || ordinary || !rights.profile) && !live && <Catalogue company={company} ordinary={ordinary} insert={line => insertLine(line, true)} onChange={() => setCatalogueVersion(value => value + 1)} />}
           </div>
           {forfettario && <p className="field-hint">{t('invoices.editor.noVatHint')}</p>}
         </section>
+        {corporate && !live && <Suspense fallback={<Pending />}><DutyFields draft={draft} enabled={enabled} shown={shown} choose={choose} /></Suspense>}
         <section className="field-grid" aria-label={t('invoices.editor.details')}>
           <TextField type="date" name="date" label={t('invoices.editor.date')} hint={t(rejected ? 'invoices.editor.dateHeld' : held ? 'invoices.editor.dateHeldFailed' : 'invoices.editor.dateHint')} value={draft.date} readOnly={held}
             onChange={event => change(current => ({ ...current, date: event.target.value }), 'date')} error={shown('date')} />
@@ -282,10 +321,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
           <p id="invoice-notes-hint" className="field-hint">{t('invoices.editor.notesHint')}</p>
           {shown('notes') && <p id="invoice-notes-error" className="field-error">{shown('notes')}</p>}
         </div>
-        {invoice ? <ApiSnippet method="PATCH" path={`/v1/invoices/${invoice.id}`} headers={ifMatch(base ?? invoice.version)} body={bodyOf(draft, { patch: true, iban })} company={company} />
+        {invoice ? <ApiSnippet method="PATCH" path={`/v1/invoices/${invoice.id}`} headers={ifMatch(base ?? invoice.version)} body={bodyOf(keepLink ? { ...draft, customer: undefined } : draft, { patch: true, iban })} company={company} />
           : <ApiSnippet method="POST" path="/v1/invoices" body={body} company={company} />}
         <div className="onboarding-actions">
-          <Button type="button" variant="outline" onClick={() => void save()} disabled={busy !== undefined || !profileReady || customerDirty}>{busy === 'save' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Save data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.save')}</Button>
+          <Button type="button" variant="outline" onClick={() => void save()} disabled={busy !== undefined || !profileReady || !registerReady || customerDirty}>{busy === 'save' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Save data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.save')}</Button>
           <Button type="button" className="only-narrow" onClick={toPreview}>{t('invoices.editor.toPreview')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button>
         </div>
         {invoice && (!invoice.number || rights.issue) && <DiscardInvoice company={company} invoice={invoice} disabled={dirty.current || !!busy || elsewhere} />}
@@ -298,10 +337,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
         <div className="onboarding-actions preview-actions">
           {shownPreview && <strong className="money"><span>{t('invoices.totals.payable')}</span>{euro(shownPreview.totals.amount_payable, locale)}</strong>}
           <Button type="button" variant="outline" className="only-narrow" onClick={() => { setStep('edit'); requestAnimationFrame(() => editTitle.current?.focus()); }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.backToEdit')}</Button>
-          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing(saved); })} disabled={busy !== undefined || !profileReady || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
+          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing({ invoice: saved, next: nextNumber, total: shownPreview?.totals.document_total, date: shownPreview?.date }); })} disabled={busy !== undefined || !profileReady || !registerReady || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
         </div>
       </section>
     </div>
-    {finalizing && <FinalizeDialog company={company} invoice={finalizing} expected={shownPreview?.totals.document_total} onClose={() => setFinalizing(undefined)} />}
+    {finalizing && <FinalizeDialog company={company} invoice={finalizing.invoice} expected={finalizing.total} expectedDate={finalizing.date} expectedNumber={finalizing.next} onClose={() => setFinalizing(undefined)} />}
   </div>;
 }

@@ -9,6 +9,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, LoaderCircle, Send } from 'lucide-react';
 import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n } from '@/i18n';
+import { useInvoiceSeries } from './series-query';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -30,9 +31,10 @@ export function scenarioOf(outcome: Outcome) {
   return outcome === 'NS' ? { outcome, errors: [SAMPLE_REJECTION] } : { outcome };
 }
 /** The send: with `finalize`, the total the user saw, which the API checks before it takes a number (`expected_total`). */
-const sendBody = (outcome: Outcome, finalize: boolean, expected?: string) => {
+type Expected = { expected_total: string; expected_number?: string; expected_date?: string };
+const sendBody = (outcome: Outcome, finalize: boolean, expected?: Expected) => {
   const test_scenario = scenarioOf(outcome);
-  return { ...(finalize ? { finalize: true, ...(expected ? { expected_total: expected } : {}) } : {}), ...(test_scenario ? { test_scenario } : {}) };
+  return { ...(finalize ? { finalize: true, ...expected } : {}), ...(test_scenario ? { test_scenario } : {}) };
 };
 
 /** The outcome the simulated SdI gives this send (test mode only). */
@@ -53,7 +55,7 @@ function Refusal({ error }: { error: unknown }) {
   return <div className="form-failure" role="alert"><p>{mismatch ? i18n.t('invoices.finalize.mismatch') : errorMessage(error, i18n)}</p>{items.length > 0 && <ul>{items.map((item, index) => <li key={index}>{item.sdi_code ? `${item.sdi_code}: ` : ''}{item.detail}</li>)}</ul>}</div>;
 }
 
-function useSend(company: string, invoice: Invoice, expected?: string) {
+function useSend(company: string, invoice: Invoice, expected?: Expected) {
   const cache = useQueryClient();
   const [busy, setBusy] = useState<'finalize' | 'send'>();
   const [failure, setFailure] = useState<unknown>();
@@ -62,7 +64,7 @@ function useSend(company: string, invoice: Invoice, expected?: string) {
     setBusy(kind); setFailure(undefined);
     const params = { path: { id: invoice.id }, header: ifMatch(invoice.version) };
     try {
-      if (kind === 'finalize') cache.setQueryData(key, await unwrap(boundV1(company, 'test').POST('/v1/invoices/{id}/finalize', { params, ...(expected ? { body: { expected_total: expected } } : {}) })));
+      if (kind === 'finalize') cache.setQueryData(key, await unwrap(boundV1(company, 'test').POST('/v1/invoices/{id}/finalize', { params, ...(expected ? { body: expected } : {}) })));
       else {
         // The send answers the status and the new attempt only (`invoices:send` reads nothing): the page shows that
         // status at once, then reads the invoice (a failed read is the page's to retry, not a failed send).
@@ -71,6 +73,7 @@ function useSend(company: string, invoice: Invoice, expected?: string) {
         void cache.invalidateQueries({ queryKey: key, exact: true });
       }
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
+      if (finalize) void cache.invalidateQueries({ queryKey: keys.series(company) });
       // The view changes under the button: the page's title takes the focus.
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.invoice-workspace h1')?.focus());
     } catch (error) {
@@ -79,6 +82,7 @@ function useSend(company: string, invoice: Invoice, expected?: string) {
         void cache.invalidateQueries({ queryKey: keys.lists(company) });
         await cache.invalidateQueries({ queryKey: key, exact: true });
       }
+      if (expected?.expected_number) void cache.invalidateQueries({ queryKey: keys.series(company) });
       setFailure(error); setBusy(undefined);
     }
   }
@@ -90,12 +94,19 @@ function useSend(company: string, invoice: Invoice, expected?: string) {
  * be released after later ones. A reopened rejected invoice keeps its number and date (Circ. AdE 13/E/2018 §1.6).
  */
 /** `expected`: the document total of the preview the user saw; the API refuses a different one before numbering. */
-export function FinalizeDialog({ company, invoice, expected, onClose }: { company: string; invoice: Invoice; expected?: string; onClose: () => void }) {
+export function FinalizeDialog({ company, invoice, expected, expectedNumber, expectedDate, onClose }: {
+  company: string; invoice: Invoice; expected?: string; expectedNumber?: string; expectedDate?: string; onClose: () => void;
+}) {
   const { send } = useRights();
   const [outcome, setOutcome] = useState<Outcome>('auto');
   // The total is fixed when the dialog opens: what the user reads is what the API checks. Without a preview, the saved one.
   const [total] = useState(() => expected ?? invoice.totals.document_total);
-  const { busy, failure, run } = useSend(company, invoice, total);
+  // A reviewer without draft access can also finalize from the detail page. Resolve the register there too.
+  const guarded = !invoice.livemode && invoice.tax_regime !== 'RF19';
+  const { series, selected } = useInvoiceSeries(company, invoice.date, invoice.series, guarded && !expectedNumber && !invoice.number);
+  const number = guarded ? invoice.number ?? expectedNumber ?? (series.isSuccess && series.fetchStatus === 'idle' ? selected?.next_number ?? undefined : undefined) : undefined;
+  const { busy, failure, run } = useSend(company, invoice, { expected_total: total, expected_number: number, expected_date: guarded ? expectedDate ?? invoice.date : undefined });
+  const blocked = busy !== undefined || (guarded && !number);
   const { t, date, locale } = useI18n();
   // Sent before and rejected (it has an SdI identifier), or never arrived: corrected under its number and date.
   // Reopened before any send: it keeps its number.
@@ -104,6 +115,7 @@ export function FinalizeDialog({ company, invoice, expected, onClose }: { compan
     again ? t(invoice.sdi?.sdi_id != null ? 'invoices.finalize.held' : 'invoices.finalize.heldFailed', { number: invoice.number ?? '', date: date(invoice.date, 'long') })
       : invoice.number !== null ? t('invoices.finalize.heldNumber', { number: invoice.number, date: date(invoice.date, 'long') })
         : invoice.date_source === 'today' ? t('invoices.finalize.numberToday', { date: date(invoice.date, 'long') }) : t('invoices.finalize.number', { date: date(invoice.date, 'long') }),
+    ...(number && !invoice.number ? [t('srl.series.confirm', { number })] : []),
     t(expected ? 'invoices.finalize.total' : 'invoices.finalize.totalSaved', { total: euro(total, locale) }),
     t('invoices.finalize.mustSend'),
   ];
@@ -114,11 +126,12 @@ export function FinalizeDialog({ company, invoice, expected, onClose }: { compan
       <p id="finalize-mode" className={invoice.livemode ? 'field-hint' : 'test-strip'}>{!invoice.livemode && <FlaskConical size={16} aria-hidden="true" />}{t(invoice.livemode ? 'invoices.finalize.live' : 'invoices.finalize.test')}</p>
       <ul id="finalize-facts" className="finalize-facts">{facts.map(fact => <li key={fact}>{fact}</li>)}</ul>
       {send && !invoice.livemode && <OutcomeChoice value={outcome} onChange={setOutcome} />}
+      {guarded && !number && (series.error ? <Refusal error={series.error} /> : <p role="status">{t(series.isPending || series.isFetching ? 'invoices.loading' : 'srl.series.none')}</p>)}
       {failure !== undefined && <Refusal error={failure} />}
       <div className="dialog-actions">
         <Button variant="outline" onClick={onClose} disabled={busy !== undefined}>{t('common.cancel')}</Button>
-        <Button variant="outline" onClick={() => void run('finalize', outcome)} disabled={busy !== undefined}>{busy === 'finalize' && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{t('invoices.finalize.only')}</Button>
-        {send && <Button onClick={() => void run('send', outcome, true)} disabled={busy !== undefined || invoice.livemode}>{busy === 'send' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Send data-icon="inline-start" aria-hidden="true" />}{t(again ? 'invoices.finalize.sendAgain' : 'invoices.finalize.andSend')}</Button>}
+        <Button variant="outline" onClick={() => void run('finalize', outcome)} disabled={blocked}>{busy === 'finalize' && <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" />}{t('invoices.finalize.only')}</Button>
+        {send && <Button onClick={() => void run('send', outcome, true)} disabled={blocked || invoice.livemode}>{busy === 'send' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Send data-icon="inline-start" aria-hidden="true" />}{t(again ? 'invoices.finalize.sendAgain' : 'invoices.finalize.andSend')}</Button>}
       </div>
     </DialogContent>
   </Dialog>;

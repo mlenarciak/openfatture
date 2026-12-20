@@ -33,15 +33,24 @@ Choose **Create the sandboxes**, then **Open Developers** beside the profile you
 
 ## Choose who invoices
 
-Select **Flat-rate VAT number (forfettario)** for an individual under the Italian RF19 regime. Unavailable options do not start a setup. If your regime differs or you are unsure, check your registration details with your accountant before proceeding.
+For an Italian company under ordinary VAT (RF01), choose **Limited company (S.r.l. or S.r.l.s.)**. Select **Flat-rate VAT number (forfettario)** for an individual under RF19. Unavailable options do not start a setup. If you are unsure, check your registration details with your accountant.
 
-### Tax identity
+### Limited company under ordinary VAT
+
+1. Under **Company details**, choose the legal form. Use the company register extract to enter the legal name, company VAT number and tax code, registered address, REA province and number, paid-in capital, shareholders and company status. Add a contact email and the company’s certified email (PEC). Verify the identifiers and legal name before creating the profile.
+2. Under **Invoice settings**, check the default VAT rate, chargeability and who bears stamp duty. You can add an IBAN. Leave additional tax regimes disabled until your accountant confirms them. Even if you enable RF11 or RF18, you still need to select the regime on each relevant invoice.
+3. Enter the **next available number** for the initial `FV` series this year, from 1 to 999999999. If the last invoice was 36, enter `37`. Check the previous system for numbered invoices still awaiting an outcome.
+4. After creation, use **Profile → Test numbering series → Add series** to test a separate sequence. For `0017/01`, choose the year, enter `01` for the code, `17` for the next number and `4` for minimum digits. Provide the last issue date and earliest permitted date where relevant. Select the series in the editor. The number shown is an estimate until finalization.
+
+The workspace and these new series are in test mode. Use the [S.r.l. API guide](/docs/en/guides/srl/) to compare XML, totals and document numbers. Before sending real invoices, verify the live profile and counters separately and check the [SdI activation requirements](/docs/en/api/sdicoop/).
+
+### Tax identity for an individual under RF19
 
 Enter the 11-digit Italian VAT number, optionally prefixed with `IT`, personal tax code, first and last names and tax address. Preserve leading zeros in the postal code. Use a two-letter province. Choose professional or business and review the business email, which can differ from your sign-in address.
 
 Format checks cannot verify ownership. If a name appears inconsistent with the tax code, check your records before changing any letters.
 
-### How you invoice
+### How you invoice under RF19
 
 - Choose a pension scheme. A professional in the INPS separate fund can choose whether to add the surcharge. For a professional fund choose its code and any applicable rate, for example `4` or `4.50`. For a healthcare fund also answer the question about services.
 - Decide whether to pass stamp duty to the customer when it applies. Open **Why?** for the effect on the preview. If you change activity or scheme, recheck dependent settings.
@@ -51,6 +60,6 @@ Format checks cannot verify ownership. If a name appears inconsistent with the t
 
 Temporary answers belong to this browser tab and user. Return to the start to **Resume setup** or choose **Clear answers** and confirm. If the browser blocks storage, the app warns you. Complete setup without reloading. Another tab or device may have no copy.
 
-On the summary, select the account that will own this business if you own several. Use the correction link to return to a field. Check identity, pension settings, stamp duty, IBAN and numbering before selecting **Create my business**. If the connection drops, look on **Home** for the new business before starting over.
+On the summary, select the account that will own this business if you own several. Use the correction link to return to a field. Check identity, fiscal settings, stamp duty, IBAN and numbering before selecting **Create my business**. If the connection drops, look on **Home** for the new business before starting over.
 
-Creation clears the temporary answers. The workspace opens in test mode. Select **Create the first invoice** and follow the [RF19 exercise](/docs/en/guides/forfettario/). You can review settings in **Profile**. Identity and numbering stay protected. If you cannot edit, check the selected business and your role. If someone else has saved changes, load the latest version and reapply only what you still need.
+Creation clears the temporary answers. The workspace opens in test mode. Select **Create the first invoice**. For a forfettario profile, follow the [RF19 exercise](/docs/en/guides/forfettario/). You can review settings in **Profile**. Identity and numbering stay protected. If you cannot edit, check the selected business and your role. If someone else has saved changes, load the latest version and reapply only what you still need.

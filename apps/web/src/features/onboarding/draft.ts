@@ -14,6 +14,7 @@ import { FATTURAPA_TEXT_FIELDS, sanitizeText, type TextFieldSpec } from '@openfa
 import type { components } from '@/api/v1-schema';
 import { ONBOARDING_DRAFT_KEY } from '@/auth';
 import type { MessageKey } from '@/i18n';
+import type { CompanyAnswers } from './company-model';
 
 export type CompanyCreateRequest = components['schemas']['CompanyCreateRequest'];
 export type Scheme = 'gestione_separata' | 'cassa' | 'artigiani_commercianti' | 'unknown';
@@ -39,6 +40,9 @@ export interface Draft {
   /** The user the answers belong to (`GET /v1/me` `user.subject`). */
   subject: string;
   f: PathFAnswers;
+  /** Company details never prefill the individual's form, or vice versa. */
+  s?: CompanyAnswers;
+  last?: 'F' | 'S';
   /** An explicit choice when the person owns more than one account. */
   account?: string;
   d: { account_name: string; presets: Preset[]; created: Partial<Record<Preset, { id: string; account: string; display_name: string }>> };
@@ -135,42 +139,60 @@ const TEXT_FIELDS: Partial<Record<PathFField, TextFieldSpec>> = {
 };
 type Errors = Partial<Record<PathFField, MessageKey>>;
 /** What the domain's sanitiser (the API's) says of a text answer: characters it cannot write, or too long once written. */
-function textError(value: string, spec: TextFieldSpec): MessageKey | undefined {
+export function textError(value: string, spec: TextFieldSpec): MessageKey | undefined {
   const issues = sanitizeText(value, spec).issues.map(issue => issue.code);
   if (issues.includes('text_unmappable') || issues.includes('text_empty')) return 'onboarding.f.errors.characters';
-  if (issues.includes('text_too_long')) return spec.max_length === 8 ? 'onboarding.f.errors.tooLong8' : 'onboarding.f.errors.tooLong60';
+  if (issues.includes('text_too_long')) return spec.max_length === 8 ? 'onboarding.f.errors.tooLong8' : spec.max_length === 80 ? 'srl.errors.longName' : 'onboarding.f.errors.tooLong60';
   return undefined;
 }
 
-/** Screen 1's problems, by field: what the API would refuse, so the user fixes it here. */
-export function identityErrors(answers: PathFAnswers): Errors {
-  const errors: Errors = {};
+export type ContactAnswers = Pick<PathFAnswers, 'vat_number' | 'tax_code' | 'street' | 'street_number' | 'postal_code' | 'city' | 'province' | 'email'>;
+export function contactErrors(answers: ContactAnswers, person: boolean) {
+  const errors: Partial<Record<keyof ContactAnswers, MessageKey>> = {};
   if (!validatePartitaIva(italianVat(answers.vat_number)).valid) errors.vat_number = answers.vat_number.trim() ? 'onboarding.f.errors.vatNumber' : 'onboarding.f.errors.required';
   const taxCode = validateCodiceFiscale(answers.tax_code);
   if (!taxCode.valid) errors.tax_code = answers.tax_code.trim() ? 'onboarding.f.errors.taxCode' : 'onboarding.f.errors.required';
-  else if (taxCode.kind !== 'person') errors.tax_code = 'onboarding.f.errors.taxCodePerson';
-  for (const field of ['first_name', 'last_name', 'street', 'city'] as const) if (!answers[field].trim()) errors[field] = 'onboarding.f.errors.required';
-  for (const [field, spec] of Object.entries(TEXT_FIELDS) as [PathFField, TextFieldSpec][]) {
-    const error = answers[field].trim() ? textError(answers[field], spec) : undefined;
-    if (error) errors[field] = error;
+  else if (taxCode.kind !== (person ? 'person' : 'entity')) errors.tax_code = person ? 'onboarding.f.errors.taxCodePerson' : 'srl.errors.taxCode';
+  for (const field of ['street', 'street_number', 'city'] as const) {
+    if (!answers[field].trim() && field !== 'street_number') errors[field] = 'onboarding.f.errors.required';
+    else if (answers[field].trim()) {
+      const error = textError(answers[field], TEXT_FIELDS[field]!);
+      if (error) errors[field] = error;
+    }
   }
   if (!/^\d{5}$/.test(answers.postal_code.trim())) errors.postal_code = 'onboarding.f.errors.postalCode';
   if (!/^[A-Za-z]{2}$/.test(answers.province.trim())) errors.province = 'onboarding.f.errors.province';
-  if (!answers.activity_kind) errors.activity_kind = 'onboarding.f.errors.choose';
   const email = answers.email.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length < 7 || email.length > 256) errors.email = 'onboarding.f.errors.email';
   return errors;
 }
 
+/** Screen 1's problems, by field: what the API would refuse, so the user fixes it here. */
+export function identityErrors(answers: PathFAnswers): Errors {
+  const errors: Errors = contactErrors(answers, true);
+  for (const field of ['first_name', 'last_name'] as const) {
+    const error = answers[field].trim() ? textError(answers[field], TEXT_FIELDS[field]!) : 'onboarding.f.errors.required';
+    if (error) errors[field] = error;
+  }
+  if (!answers.activity_kind) errors.activity_kind = 'onboarding.f.errors.choose';
+  return errors;
+}
+
+export type PaymentAnswers = Pick<PathFAnswers, 'iban' | 'next_invoice_number'>;
+export function paymentErrors(answers: PaymentAnswers) {
+  const errors: Partial<Record<keyof PaymentAnswers, MessageKey>> = {};
+  if (!/^\d{1,9}$/.test(answers.next_invoice_number.trim()) || Number(answers.next_invoice_number) < 1) errors.next_invoice_number = 'onboarding.f.errors.nextNumber';
+  if (answers.iban.trim() && !validateIban(answers.iban).valid) errors.iban = 'onboarding.f.errors.iban';
+  return errors;
+}
+
 /** Screen 2's problems, by field. */
 export function invoicingErrors(answers: PathFAnswers): Errors {
-  const errors: Errors = {};
+  const errors: Errors = paymentErrors(answers);
   if (!answers.scheme) errors.scheme = 'onboarding.f.errors.choose';
   if (answers.scheme === 'cassa' && !answers.cassa) errors.cassa = 'onboarding.f.errors.choose';
   if (cassaRateApplies(answers) && answers.cassa_rate.trim() && !cassaRate(answers.cassa_rate)) errors.cassa_rate = 'onboarding.f.errors.cassaRate';
   if (healthCassa(answers) && !answers.health_professional) errors.health_professional = 'onboarding.f.errors.choose';
-  if (!/^\d{1,9}$/.test(answers.next_invoice_number.trim()) || Number(answers.next_invoice_number) < 1) errors.next_invoice_number = 'onboarding.f.errors.nextNumber';
-  if (answers.iban.trim() && !validateIban(answers.iban).valid) errors.iban = 'onboarding.f.errors.iban';
   return errors;
 }
 
