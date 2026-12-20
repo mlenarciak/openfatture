@@ -23,9 +23,10 @@ $config = receive();
 $scope = new Scope($config['account'], $config['company'], 'live', $config['seller'], $config['seller'], true);
 $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec(file_get_contents(__DIR__ . '/../outbox.sql'));
-$draft = new BillingBridge($scope, new Pipe('draft'), $pdo, static fn() => true);
-$issue = new BillingBridge($scope, new Pipe('issue'), $pdo, static fn() => true);
-$send = new BillingBridge($scope, $dispatch = new Pipe('send'), $pdo, static fn() => true);
+require __DIR__ . '/cutover.php';
+$draft = new BillingBridge($scope, new Pipe('draft'), $pdo, $owners->owns(...));
+$issue = new BillingBridge($scope, new Pipe('issue'), $pdo, $owners->owns(...));
+$send = new BillingBridge($scope, $dispatch = new Pipe('send'), $pdo, $owners->owns(...));
 $poll = new BillingBridge($scope, $reader = new Pipe('read'), $pdo, static fn() => false);
 $clock = static fn() => $config['now'];
 $download = static fn(string $url, int $limit) => base64_decode(step('read', ['url' => $url])['body'], true);
@@ -35,8 +36,22 @@ $seen = [];
 foreach ([['01', 'RC', 'delivered'], ['02', 'MC', 'missed_delivery'], ['03', 'NS', 'review']] as [$code, $type, $phase]) {
     $job = job($code, 'ABC1234');
     $info = $draft->draft($job);
+    if ($type === 'RC') {
+        holds('already_claimed', fn() => $draft->preflight($job));
+        check($checks['expected_review_hash'] === $info['checks']['expected_review_hash']);
+    }
     $approval = approved($info);
+    if ($type === 'RC') {
+        $gate->pause($proof());
+        holds('not_single_writer', fn() => $issue->finalize($job, $approval));
+        $gate->resume($proof());
+    }
     check($issue->finalize($job, $approval)['phase'] === 'finalized');
+    if ($type === 'MC') {
+        $gate->pause($proof());
+        holds('not_single_writer', fn() => $send->send($job, $approval));
+        $gate->resume($proof());
+    }
     holds('not_reconciled', fn() => $filing->retain($job, $never));
     check($send->send($job, $approval)['phase'] === 'pending');
     step('dispatch');
