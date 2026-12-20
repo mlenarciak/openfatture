@@ -45,6 +45,8 @@ A stamp paid by the issuer can change without changing the amount due. To protec
 
 The hash covers the derived invoice, including the resolved date, series, customer snapshot, VAT, stamp, routing and reference. The mode and derivation context matter. A number is allocated separately. The XML artifact has its own SHA-256. Treat the review hash as an opaque precondition scoped to the current company. It grants no permissions.
 
+An editor without `customers:read` can preview an existing draft using its `customer_details` as the inline `customer`. Omit `customer` from the draft PATCH to keep the link. The review hash uses the resolved buyer, so the two representations match when the data agree. A change to the buyer or delivery channel requires a fresh review.
+
 A mismatch returns `422` with `invoice.review_changed` before assigning a number or queueing a transmission. Read the invoice, check a new preview and resolve the difference with the reviewer. Automatically replacing the expected hash would remove the protection.
 
 ## Continue an existing register

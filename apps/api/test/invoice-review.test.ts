@@ -24,7 +24,16 @@ async function setup(preset: 'srl' | 'forfettario_professional' = 'srl') {
   });
   const act = (id: string, action: string, payload: object) => call('POST', root + '/' + id + '/' + action, payload);
   const next = async () => (await call('GET', '/v1/numbering_series')).json().data[0].next_number;
-  return { call, act, next, jobs, tomorrow: () => { clock = new Date(NOW.getTime() + 86400000); } };
+  async function editorWithoutDirectory() {
+    const invited = await call('POST', '/v1/companies/' + company.id + '/invitations', {
+      email: 'editor@example.invalid', role: 'member', scopes: ['invoices:write', 'invoices:issue'],
+    });
+    const headers = h.as('editor');
+    const accepted = await h.call({ method: 'POST', url: '/v1/me/invitations/' + invited.json().invitation.id + '/accept', headers });
+    expect(accepted.statusCode, accepted.body).toBe(204);
+    return headers;
+  }
+  return { call, act, next, jobs, editorWithoutDirectory, tomorrow: () => { clock = new Date(NOW.getTime() + 86400000); } };
 }
 
 describe('reviewing the entire derived document before numbering and transmission', () => {
@@ -73,6 +82,45 @@ describe('reviewing the entire derived document before numbering and transmissio
     expect(correct.json().review_hash).toBe(reviewed.review_hash);
     const ok = await t.act(draft.id, 'send', { finalize: true, expected_total: '88.00', expected_review_hash: reviewed.review_hash });
     expect(ok.statusCode, ok.body).toBe(200);
+  });
+
+  it('lets an editor review the frozen buyer without directory access and keeps the link through numbering', async () => {
+    const t = await setup();
+    const editor = await t.editorWithoutDirectory();
+    const customer = (await t.call('POST', '/v1/customers', business.customer)).json();
+    const linked = { ...business, customer: customer.id };
+    const draft = (await t.call('POST', root, linked)).json();
+    const url = root + '/' + draft.id;
+    expect((await t.call('GET', '/v1/customers/' + customer.id, undefined, editor)).statusCode).toBe(403);
+    expect((await t.call('POST', root + '/preview', linked, editor)).statusCode).toBe(403);
+    const lines = [{ ...business.lines[0]!, description: 'Verifica senza rubrica' }];
+    const reviewed = await t.call('POST', root + '/preview', { ...business, lines, customer: draft.customer_details }, editor);
+    expect(reviewed.statusCode, reviewed.body).toBe(200);
+    const expected_review_hash = reviewed.json().review_hash;
+    const saved = await t.call('PATCH', url, { lines }, { ...editor, 'if-match': '"1"' });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json()).toMatchObject({ customer: customer.id, review_hash: expected_review_hash, version: 2 });
+    const checks = { expected_review_hash, expected_total: reviewed.json().totals.document_total, expected_date: business.date, expected_number: '1' };
+    expect((await t.call('POST', url + '/finalize', checks, { ...editor, 'if-match': '"1"' })).statusCode).toBe(412);
+    expect(await t.next()).toBe('1');
+    const sealed = await t.call('POST', url + '/finalize', checks, { ...editor, 'if-match': '"2"' });
+    expect(sealed.statusCode, sealed.body).toBe(200);
+    expect(sealed.json()).toMatchObject({ customer: customer.id, customer_details: draft.customer_details, review_hash: expected_review_hash, number: '1' });
+    expect(await t.next()).toBe('2');
+  });
+
+  it.each([{ name: 'Altra denominazione S.r.l.' }, { delivery: { recipient_code: 'ALT0000' } }])('refuses changed buyer data after inline preview: %j', async change => {
+    const t = await setup();
+    const customer = (await t.call('POST', '/v1/customers', business.customer)).json();
+    const draft = (await t.call('POST', root, { ...business, customer: customer.id })).json();
+    const reviewed = await t.call('POST', root + '/preview', { ...business, customer: draft.customer_details });
+    expect(reviewed.json().review_hash).toBe(draft.review_hash);
+    expect((await t.call('PATCH', '/v1/customers/' + customer.id, change)).statusCode).toBe(200);
+    const sent = await t.act(draft.id, 'send', { finalize: true, expected_total: draft.totals.document_total, expected_review_hash: reviewed.json().review_hash });
+    expect(sent.statusCode, sent.body).toBe(422);
+    expect(sent.json().errors[0].code).toBe('invoice.review_changed');
+    expect(await t.next()).toBe('1');
+    expect(t.jobs).toHaveLength(0);
   });
 
   it('checks a changed saved customer even when neither the draft version nor the price changed', async () => {

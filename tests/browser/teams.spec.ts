@@ -260,3 +260,30 @@ test('a catalogue manager can maintain services independently of customers, draf
   expect(calls.filter(item => /\/(invoices|customers|profile|members|api_keys)/.test(item.path))).toEqual([]);
   expect(calls.filter(item => item.path === '/v1/products').every(item => item.status < 400 && item.company === team.company)).toBe(true);
 });
+
+test('a scoped S.r.l. editor reviews the buyer snapshot and numbers the draft without unlinking its customer', async ({ team, page }) => {
+  const { id } = await team.post('anna', '/companies', { display_name: 'Società Esempio', sandbox_only: true, preset: 'srl' });
+  const buyer = await team.post('anna', '/customers', testClient, id);
+  const original = await team.post('anna', '/invoices', { ...draft, customer: buyer.id, client_reference_id: 'sale-A' }, id);
+  await team.join('bea', 'member', ['invoices:write', 'invoices:issue'], id);
+  const log = await team.browser(page, 'bea');
+  await page.goto(origin + '/fatture/' + original.id);
+  const description = 'Consulenza aggiornata';
+  const preview = page.waitForResponse(res => res.url().endsWith('/invoices/preview') && res.request().postDataJSON().lines[0].description === description);
+  await page.locator('input[name$=":description"]').fill(description);
+  const response = await preview;
+  expect(response.request().postDataJSON().customer).toEqual(original.customer_details);
+  const reviewed = await response.json();
+  await expect(page.locator('.live-preview')).toContainText(description);
+  const patch = page.waitForRequest(req => req.method() === 'PATCH' && req.url().endsWith('/invoices/' + original.id));
+  await click(page, 'Finalizza…');
+  expect((await patch).postDataJSON()).not.toHaveProperty('customer');
+  const sealed = page.waitForResponse(res => res.url().endsWith('/finalize'));
+  await click(page, 'Finalizza senza inviare');
+  const done = await sealed;
+  expect(done.request().postDataJSON().expected_review_hash).toBe(reviewed.review_hash);
+  expect(done.status(), await done.text()).toBe(200);
+  expect(await done.json()).toMatchObject({ customer: buyer.id, client_reference_id: 'sale-A', review_hash: reviewed.review_hash, status: 'finalized' });
+  await expect(dialog(page)).toHaveCount(0);
+  expect(log.filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
+});
