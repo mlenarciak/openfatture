@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TEST_MODE_CAUSALE, validateXsd } from '@openfatture/fatturapa';
 import { SANDBOX_SIGNATURE_METHOD } from '@openfatture/providers';
+import { verifyArchivedReceipt } from '../migration/legacy-signature.js';
 import { encodeCommissionDelivery, exerciseCommissionFixtures, reviewCommissions, type CommissionCase, type CommissionReport } from '../migration/commission.js';
 import { type Blocker, type CommissionDelivery } from '../migration/commission-model.js';
 import { customer, other, pin, sampleBatch, sampleCase, supplier } from './commission-fixtures.js';
@@ -55,10 +56,17 @@ test('pairs taxable and zero-rate CC commissions, including an independently ver
   }
 });
 
-test('the archive entry point refuses synthetic identities even with a positive verifier', async () => {
-  const report = await reviewCommissions(sampleBatch(), [sampleCase()], () => true);
+test('the archive entry point refuses synthetic identities before invoking the pinned verifier', async () => {
+  const report = await reviewCommissions(sampleBatch(), [sampleCase()]);
   assert.equal(report.status, 'hold');
   assert.equal(report.blocker, 'test_material');
+  protectedReport(report);
+});
+
+test('the archive verifier rejects the synthetic signer even on an otherwise matching fixture', async () => {
+  const report = await exerciseCommissionFixtures(sampleBatch(), [sampleCase()], verifyArchivedReceipt);
+  assert.equal(report.status, 'hold');
+  assert.equal(report.blocker, 'receipt_signer');
   protectedReport(report);
 });
 

@@ -1,6 +1,6 @@
 /**
  * Offline CC archive comparison. No network, draft creation, signing, dispatch or database access.
- * The only external operation is an explicitly supplied local receipt verifier.
+ * The production entry uses the same pinned local receipt verifier as the historical sale review.
  */
 import { civilDateSchema, isSyntheticPartitaIva, SYNTHETIC_CF_SURNAME, todayInRome } from '@openfatture/domain';
 import { childAt, childrenOf, located, localName, parseXml, textAt, validateXsd } from '@openfatture/fatturapa';
@@ -12,6 +12,7 @@ import {
   type Blocker, type CommissionBatch, type CommissionCase, type CommissionReview,
 } from './commission-model.js';
 import { inspectCommission } from './commission-xml.js';
+import { verifyArchivedReceipt } from './legacy-signature.js';
 
 export type { CommissionBatch, CommissionCase, CommissionDelivery, CommissionReview } from './commission-model.js';
 export { encodeCommissionDelivery } from './commission-model.js';
@@ -133,9 +134,9 @@ async function review(
   }
 }
 
-/** Pass a trusted offline verifier from the operator's installation, never a decision read from a provider manifest. */
-export function reviewCommissions(batch: unknown, rows: readonly CommissionCase[], verify?: ReceiptVerifier) {
-  return review(batch, rows, verify, false);
+/** An archive manifest or callback cannot supply its own signer verdict. */
+export function reviewCommissions(batch: unknown, rows: readonly CommissionCase[]) {
+  return review(batch, rows, verifyArchivedReceipt, false);
 }
 
 /** Synthetic identifiers only. Even a positive test-double decision cannot produce a real review result. */

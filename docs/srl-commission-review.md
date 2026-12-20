@@ -6,7 +6,7 @@ Use [reviewCommissions](../scripts/migration/commission.ts) to reconcile existin
 
 ## Rehearse locally
 
-With the repository dependencies installed and Node.js 22, run the synthetic fixtures from the repository root.
+With the repository dependencies installed, Node.js 22 and a Java 17+ compiler and runtime available, run the synthetic fixtures from the repository root.
 
 ```sh
 node --import tsx scripts/test/commission.test.ts
@@ -44,13 +44,13 @@ Each batch contains 1–500 entries. Reconcile all channels for the same custome
 
 ## Run an archive review
 
-Call the module from a trusted local TypeScript script. Pass the pinned offline SdI verifier as the third argument. Installations with the historical-original checker can use its `verifyArchivedReceipt` export from `scripts/migration/legacy-signature.ts` with the local Java toolchain. The module has no built-in substitute when that verifier is unavailable.
+Call the module from a trusted local TypeScript script. It uses the [historical receipt verifier](../scripts/migration/legacy-signature.ts) with its pinned SdI signer and local Java toolchain. A missing verifier blocks the batch. See [the historical sale review](srl-legacy-evidence.md) for custody and signer limitations.
 
 ```ts
-import { reviewCommissions, type CommissionBatch, type CommissionCase, type ReceiptVerifier } from './scripts/migration/commission.js'
+import { reviewCommissions, type CommissionBatch, type CommissionCase } from './scripts/migration/commission.js'
 
-async function compareArchive(batch: CommissionBatch, cases: CommissionCase[], verifyArchivedReceipt: ReceiptVerifier) {
-  const result = await reviewCommissions(batch, cases, verifyArchivedReceipt)
+async function compareArchive(batch: CommissionBatch, cases: CommissionCase[]) {
+  const result = await reviewCommissions(batch, cases)
   if (result.status === 'hold') {
     return { reason: result.blocker, position: result.case_index }
   }
@@ -58,7 +58,7 @@ async function compareArchive(batch: CommissionBatch, cases: CommissionCase[], v
 }
 ```
 
-Supply a trusted local verifier that checks the exact receipt bytes at the independently observed UTC instant. A provider status string or an unconditional success callback cannot establish receipt authenticity. The module checks the B2B schema, filename, invoice hash, SdI ID, timestamp ordering and outcome. It counts RC delivery and MC availability separately. An MC is never counted as delivered.
+The verifier checks the exact receipt bytes at the independently observed UTC instant. A provider status string or an unconditional success callback cannot establish receipt authenticity. The module checks the B2B schema, filename, invoice hash, SdI ID, timestamp ordering and outcome. It counts RC delivery and MC availability separately. An MC is never counted as delivered.
 
 A `hold` applies to the whole batch. The optional `case_index` is zero-based. Recheck the affected row privately. A missing signer decision, missing evidence, unsupported container, ambiguous party or duplicate requires reconciliation before trying again. A `requires_review` result means the supplied records agree and the supplied verifier reported success. The accountant and authorized operator still need to review authority, custody, earlier attempts, coverage, register continuity, tax treatment, payment destination and the future transmission channel. Never replay a historical commission to establish delivery.
 
