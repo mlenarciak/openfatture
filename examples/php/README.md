@@ -22,6 +22,8 @@ The second suite runs the direct sender against an in-memory provider. It delibe
 
 Use maintained PHP with 64-bit integers, PDO MySQL or SQLite, JSON, cURL and a current CA bundle. The example uses syntax supported since PHP 8.1. Install [outbox.sql](outbox.sql) once in a **durable database**, shared by all manual and scheduled senders for that issuer. Use InnoDB with durable commits for MySQL. Give the worker SELECT, INSERT and UPDATE access. Use a dedicated PDO connection with exceptions and autocommit. Disable automatic HTTP replays, including in intermediaries. Never wrap calls in an ambient transaction that could roll back after a remote write.
 
+If you rehearsed with the earlier outbox schema, add the two nullable columns `sealed_sha256 CHAR(64)` and `renewal_digest CHAR(64)` before starting these workers. Freeze the old workers first and preserve every existing claim. Previously numbered rows without a verified digest must stay on hold for manual reconciliation. Do not copy the latest remote digest into an older approval record.
+
 Provision separate company-scoped operational credentials for the same account, mode and company. The example checks the authenticated account, VAT, tax code and fiscal profile on every entry. Test with synthetic identities and matching test keys. Use the hosted [API contract](../../openapi/openapi.v1.yaml) at version `2026-12-01`.
 
 | Worker | Scopes |

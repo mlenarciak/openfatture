@@ -17,7 +17,7 @@ trait DraftRenewal
         $row = $this->ledger->load($job->sourceKey, $job->digest);
         ensure(in_array($row['phase'], ['draft', 'renewing'], true)
             && $row['last_status'] === 'draft' && $row['approval_digest'] === null
-            && $row['sealed_version'] === null && $row['sdi_id'] === null
+            && $row['sealed_version'] === null && $row['sealed_sha256'] === null && $row['sdi_id'] === null
             && $row['number_key'] === $job->numberKey && (int)$row['draft_version'] > 0, 'not_renewable');
         $id = Client::id($row['invoice_id']);
         $version = (int)$row['draft_version'];

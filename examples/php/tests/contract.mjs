@@ -10,7 +10,6 @@ import { ProviderWorker } from '../../../apps/api/src/handlers/provider-worker.t
 import { memoryWorkerArtifacts } from '../../../apps/api/src/provider-artifacts.ts';
 import { JobStore } from '../../../apps/api/src/repo/index.ts';
 import { harness, NOW } from '../../../apps/api/test/support/companies.ts';
-
 import { run } from './runner.mjs';
 
 const jobs = [];
