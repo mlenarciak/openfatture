@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { compareDecimals, DOMAIN_ISSUES, domainIssueMessage } from '@openfatture/domain';
+import { compareDecimals, DOMAIN_ISSUES, domainIssueMessage, isInvoiceRegimeAllowed } from '@openfatture/domain';
 import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt } from '@openfatture/providers/attempts';
 import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
 import { when } from '@openfatture/storage';
 import {
-  documentOf, fenceDirectBinding, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
+  documentOf, fenceDirectBinding, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, keys, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
   type InvoiceRecord, type JobRecord,
 } from '../repo/index.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
@@ -17,7 +17,7 @@ import { ulid } from './context.js';
 import type { Locale } from './errors/catalog.js';
 import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
 import { sdiErrorSchema, documentChecks } from './invoice-schemas.js';
-import { checkAdjustment, fenceOriginal, requireOriginal } from './invoice-notes.js';
+import { checkAdjustment, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
 import { requireReview } from './invoice-review.js';
 import { requireExpectedDocument } from './numbering.js';
 import { eventObject, idParams, presentSdiError, totalBreakdown } from './invoices.js';
@@ -194,20 +194,22 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       return bound;
     };
     await binding();
-    let finalized = false;
+    let finalizedVersion: number | undefined;
     const draft = body.finalize === true ? await read(access.scope, request.params.id) : undefined;
     if (draft?.status === 'draft') {
       // Finalizing is its own permission (§5.2), which also reads invoices. `expected_total` joins finalize's derivation
       // as of today, so a draft whose total moved since its last write (a profile change) is refused before any
       // number is read or taken, exactly as `POST …/finalize` with `expected_total` (FinalizeChecks).
       requirePermission(access.subject, 'invoices.finalize');
-      await helpers.finalize(access, request, locale, body);
-      finalized = true;
+      const completed = await helpers.finalize(access, request, locale, body);
+      finalizedVersion = completed.record.version;
     }
     const { record, job, attempt } = await withRetries(async () => {
       const current = await read(access.scope, request.params.id);
       // `If-Match` names the version the client read: the draft's when this request finalized it.
-      if (!finalized) matches(request, current);
+      // A concurrent reopen and refinalize can keep the number and amount. Queue only this exact version.
+      if (finalizedVersion === undefined) matches(request, current);
+      else if (current.version !== finalizedVersion) throw new ProblemError('precondition_failed');
       if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
       // A finalized invoice's totals are fixed: they are checked as stored (this request's finalize checked them already).
       requireExpectedDocument(body, current.numbering.number, documentOf(current).date, locale);
@@ -229,8 +231,17 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current.sdi, stamp), version: current.version + 1, updated: stamp.toISOString() });
       const queued: JobRecord = { object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'send', invoice: current.id, attempt: number, state: 'queued', fence: 0, next_attempt_at: stamp.toISOString(), created: stamp.toISOString(), updated: stamp.toISOString() };
       const unit = repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+      // Direct binding fences its own profile. Use the same version condition in the sandbox.
+      const snapshot = bound ? { profile: bound.profile.profile, profileVersion: bound.profile.version } : await helpers.scopeOf(access);
+      const { profile } = snapshot;
+      if (!bound) unit.check(keys.profile(access.scope), when.eq('version', snapshot.profileVersion), 'version');
+      if (!isInvoiceRegimeAllowed(profile, documentOf(current)) ||
+        (current.issuer_fingerprint !== undefined && current.issuer_fingerprint !== issuerFingerprint(profile))) {
+        throw new ProblemError('validation_failed', { errors: [{ pointer: '/tax_regime', code: 'invoice.issuer_changed',
+          detail: locale === 'it' ? 'Verifica l’identità e il regime fiscale dell’emittente prima dell’invio.'
+            : 'Check the issuer identity and enabled tax regimes before sending.' }] });
+      }
       if (current.origin_invoice) {
-        const profile = bound ? bound.profile.profile : (await helpers.scopeOf(access)).profile;
         const original = requireOriginal(await helpers.read(access.scope, current.origin_invoice), profile);
         checkAdjustment(original, documentOf(current), documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
         fenceOriginal(unit, access.scope, original);

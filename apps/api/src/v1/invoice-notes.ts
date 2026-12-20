@@ -49,13 +49,16 @@ export function adjustmentInput(source: InvoiceRecord, type: AdjustmentType, bod
   const items = original.lines.filter(line => !line.derived);
   const lines = body.lines ?? inputLines.map((line, i) => original.tax_regime === 'RF19' ? line : { ...line, vat: items[i]!.vat });
   // Carry only the supported tax declaration. Order references, historic payment terms and free text need fresh review.
+  // Replacement lines carry a new fiscal decision. In particular, do not silently recharge
+  // a stamp from the original on a small partial credit.
+  const overrides = body.overrides ?? (body.lines === undefined ? base.overrides : undefined);
   const markers = original.altri_dati_gestionali?.filter(field => field.type === 'NB1');
   return {
     ...body, type, document_type: type === 'credit_note' ? 'TD04' : 'TD05', date: body.date ?? today,
     customer: original.customer_details, lines, series: body.series ?? source.numbering!.series_code,
     related_document: link(source), ...(original.operation_regime ? { operation_regime: original.operation_regime } : {}),
     ...(markers?.length ? { altri_dati_gestionali: markers } : {}),
-    ...(body.overrides || base.overrides ? { overrides: body.overrides ?? base.overrides } : {}),
+    ...(overrides ? { overrides } : {}),
   };
 }
 
@@ -70,14 +73,24 @@ export function checkAdjustment(source: InvoiceRecord, document: Invoice, type: 
     'This field must match the issued invoice and the selected kind of adjustment.',
     'Questo campo deve corrispondere alla fattura emessa e al tipo di rettifica scelto.');
   if (document.type !== type || document.document_type !== (type === 'credit_note' ? 'TD04' : 'TD05')) held('/type');
-  if (typeof document.customer === 'string' || canonical(document.customer_details) !== canonical(original.customer_details)) held('/customer');
+  // A foreign consumer's resolved IDs may depend on the company profile, even with an unchanged snapshot.
+  if (typeof document.customer === 'string' || canonical(document.customer_details) !== canonical(original.customer_details)
+    || canonical(document.customer_tax_ids) !== canonical(original.customer_tax_ids)) held('/customer');
+  const insurance = (sale: Invoice) => sale.altri_dati_gestionali?.filter(field => field.type === 'NB1') ?? [];
+  if (canonical(insurance(document)) !== canonical(insurance(original))) held('/altri_dati_gestionali');
   if (!document.related_document || canonical(document.related_document) !== canonical(link(source))) held('/related_document');
   if (document.tax_regime !== original.tax_regime || document.operation_regime !== original.operation_regime) held('/operation_regime');
   if (cents(document.totals.document_total) <= 0n) {
     refuse(locale, '/lines', 'adjustment.positive_total', 'Enter a positive adjustment amount. The note sets the sign.',
       'Indica un importo positivo. Il tipo di nota stabilisce il segno.');
   }
-  if (type === 'credit_note') checkLimit(original, amounts(document), locale);
+  const bands = amounts(document);
+  if (type === 'credit_note') checkLimit(original, bands, locale);
+  else if ([...bands.values()].some(amount => amount < 0n)) {
+    refuse(locale, '/lines', 'adjustment.negative_debit_band',
+      'A debit note cannot reduce the base or tax of a VAT category. Review separate credits and debits.',
+      'Una nota di debito non può ridurre imponibile o imposta per aliquota o natura IVA. Verifica gli storni e gli addebiti separatamente.');
+  }
 }
 
 const credits = z.looseObject({

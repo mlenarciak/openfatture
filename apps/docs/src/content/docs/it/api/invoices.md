@@ -90,6 +90,8 @@ Leggi [GET /v1/invoices/{id}/transmissions](/docs/it/api/operations/list-invoice
 
 Consulta le [prove con il simulatore](/docs/it/api/sandbox/) e la [guida agli scarti SdI](/docs/it/reference/scarti/) per riprodurre lo stesso codice.
 
+Se il cliente in rubrica o il profilo cambiano durante la generazione dell’XML, la finalizzazione ripete il calcolo e controlla di nuovo i dati approvati prima di assegnare un numero. Una fattura riaperta mantiene il sezionale originario anche con `series: null`. Il salvataggio rifiuta un altro sezionale. Con `finalize: true`, una modifica concorrente dopo la numerazione può dare `412`. Rileggi la fattura prima di proseguire. Potrebbe avere già un numero.
+
 ## Rettifica una fattura emessa
 
 Leggi l’originale e conserva il suo `ETag`. Scegli [credit_note](/docs/it/api/operations/create-credit-note/) per ridurre l’importo o [debit_note](/docs/it/api/operations/create-debit-note/) per aumentarlo. Per entrambe le operazioni una chiave aziendale deve avere `invoices:write` e `invoices:send`. Per finalizzare occorre il permesso di emissione. Correggi uno scarto (NS) sulla stessa fattura.
@@ -108,7 +110,9 @@ Per stornare parzialmente una vendita con almeno 25,00 € residui al 22%, invia
 
 La risposta `201` è una nuova bozza. `origin_invoice` identifica la fattura originale. I dati del cliente sono quelli al momento dell’emissione. `related_document` contiene il numero e la data di origine. Verifica data, trattamento fiscale, bollo, righe e sezionale. Ometti `lines` per ricopiare le righe originali. Per cambiare sezionale imposta `series`. Condizioni di pagamento, metadati e riferimento esterno restano esclusi. La nota riceve un nuovo numero alla finalizzazione e segue la procedura di invio abituale.
 
-Indica importi positivi. La nota di credito riduce `revenue_effect` del totale lordo. Alla finalizzazione il controllo considera il lordo residuo e l’imponibile e l’IVA per ciascuna aliquota o natura su tutti i sezionali. Lo storno numerato impegna il residuo finché la nota viene riaperta o annullata validamente. Se cambia la categoria IVA o un arrotondamento supera il residuo, la risposta `422` segnala `adjustment.credit_limit`. Le note di debito non aumentano il limite.
+Gli identificativi fiscali effettivi del cliente e l’eventuale dichiarazione NB1 devono corrispondere all’originale. Se sostituisci `lines` alla creazione, invia nuove scelte in `overrides`, compresa la decisione sul bollo RF11 dove richiesta. Un successivo `PATCH` conserva le scelte salvate finché non le modifichi. Prima di finalizzare verifica il nuovo importo e chi sostiene il bollo. Prima di mettere in coda l’invio, il sistema ricontrolla l’identità dell’emittente e il regime abilitato.
+
+Indica importi positivi. Nella nota di debito il saldo dell’imponibile e quello dell’imposta devono essere non negativi per ogni aliquota o natura. Gestisci separatamente eventuali storni su altre categorie. La nota di credito riduce `revenue_effect` del totale lordo. Alla finalizzazione il controllo considera il lordo residuo e l’imponibile e l’IVA per ciascuna aliquota o natura su tutti i sezionali. Lo storno numerato impegna il residuo finché la nota viene riaperta o annullata validamente. Se cambia la categoria IVA o un arrotondamento supera il residuo, la risposta `422` segnala `adjustment.credit_limit`. Le note di debito non aumentano il limite.
 
 L’originale deve avere esito RC o MC confermato, lo stesso emittente registrato alla finalizzazione e nessun invio da chiarire. Una bozza, il solo file esportato o una fattura del gestore precedente non bastano per questa azione. Con `409 invoice_not_adjustable` riconcilia la documentazione. Non riemettere una vendita storica per ottenere un ID.
 

@@ -11,7 +11,7 @@ import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { when } from '@openfatture/storage';
 import {
   CUSTOMER_ID, customerInvoicesQuery, groupOccurrences, ungroup, type Occurrence, customerRecordSchema, documentOf, entityOf, INVOICE_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, invoiceReferenceKey,
-  keys, listQuerySchema, UnitOfWorkConflict, type EventInput, type InvoiceRecord, type Storage, type TenantScope,
+  keys, listQuerySchema, UnitOfWorkConflict, type CustomerRecord, type EventInput, type InvoiceRecord, type Storage, type TenantScope,
 } from '../repo/index.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
 import { requirePermission, type Action } from './authz.js';
@@ -25,7 +25,7 @@ import {
   invoiceListSchema, invoicePatchSchema, invoicePreviewSchema, invoiceRequestSchema, invoiceSchema, invoiceValidationSchema, invoiceWarningSchema, previewRequestSchema,
 } from './invoice-schemas.js';
 import { json, problemResponses } from './schemas.js';
-import { invoiceLifecycleRoutes, type LifecycleOptions } from './invoice-lifecycle.js';
+import { invoiceLifecycleRoutes, requireHeldSeries, type LifecycleOptions } from './invoice-lifecycle.js';
 import { callWorker } from './worker.js';
 import { findSeries } from './numbering.js';
 import { reviewHash } from './invoice-review.js';
@@ -211,7 +211,7 @@ function listItem(record: InvoiceRecord) {
 export const eventObject = (record: InvoiceRecord) => listItem(record) as unknown as EventInput['object'];
 
 /** What a derivation of the scope needs besides the input: the profile of the mode, today, the transport. */
-export interface DeriveScope { readonly profile: CompanyFiscalProfile; readonly today: CivilDate; readonly adapter: AdapterId }
+export interface DeriveScope { readonly profile: CompanyFiscalProfile; readonly profileVersion: number; readonly today: CivilDate; readonly adapter: AdapterId }
 /**
  * Derives a write. Only a linked action may persist an adjustment.
  */
@@ -241,7 +241,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   const scopeOf = async (access: CompanyAccess): Promise<DeriveScope> => {
     const profile = await repository.profile(access.scope);
     if (!profile) throw new Error('The company has no fiscal profile in this mode');
-    return { profile: profile.profile, today: todayInRome(now()), adapter: access.mode === 'test' ? 'sandbox' : access.company.live_adapter ?? 'manual' };
+    return { profile: profile.profile, profileVersion: profile.version, today: todayInRome(now()), adapter: access.mode === 'test' ? 'sandbox' : access.company.live_adapter ?? 'manual' };
   };
   /** Inline recipients are part of the invoice. Resolving a supplied address-book ID also reads a
    * separate customer record. Reading or issuing an existing invoice remains an invoice operation.
@@ -250,12 +250,13 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     if (isObject(input) && typeof input.customer === 'string') requirePermission(access.subject, 'customers.read');
   };
   /** The saved customer an input names (`cus_…`): undefined when it names none, or none of this scope (`customer.unresolved`). */
-  const customerOf = async (scope: TenantScope, input: unknown): Promise<Party | undefined> => {
+  const customerRecordOf = async (scope: TenantScope, input: unknown): Promise<CustomerRecord | undefined> => {
     const reference = isObject(input) ? input.customer : undefined;
     if (typeof reference !== 'string') return undefined;
     const item = await repository.entity(scope, 'CUS', reference);
-    return item ? entityOf(customerRecordSchema, item).party : undefined;
+    return item ? entityOf(customerRecordSchema, item) : undefined;
   };
+  const customerOf = async (scope: TenantScope, input: unknown) => (await customerRecordOf(scope, input))?.party;
   const seriesOf = (scope: TenantScope, code?: string) => findSeries(storage, scope, code);
   /**
    * What the API refuses in an invoice the domain derives without errors: another type than `invoice` (credit and
@@ -492,11 +493,15 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
       matches(request, current);
       if (current.status !== 'draft') throw new ProblemError('invoice_not_draft');
       const merged = mergePatch(invoiceToInput(documentOf(current)), patch);
+      // A merge-patch null removes a selection, never an already-held legal series. Use the same
+      // value to derive the reviewed draft and to rederive it at finalization.
+      if (current.numbering && isObject(merged)) merged.series ??= current.numbering.series_code;
       if (current.origin_invoice) allowNotes(access);
       const original = current.origin_invoice ? await read(access.scope, current.origin_invoice) : undefined;
       const { result } = await deriveWrite(access, merged, locale, original ? {
         original, type: documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note',
       } : undefined);
+      if (current.numbering) requireHeldSeries(result.invoice.series, current.numbering.series_code, locale);
       // A live invoice whose file was handed out keeps its date: after SdI's rejection it is sent again corrected under
       // the same number and date (Circ. AdE 13/E/2018 §1.6), never under its number with another date.
       // A date made to float again (`date: null`) would move on a later day, so it is refused too.
@@ -610,7 +615,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   });
 
   // Finalize, reopen, void, the XML artifact and the summary (PR-31b), with the same reads, derivation and refusals.
-  invoiceLifecycleRoutes(app, options, { authorized, read, scopeOf, customerOf, seriesOf, refusals, derivedParts, fits, matches, tagged });
+  invoiceLifecycleRoutes(app, options, { authorized, read, scopeOf, customerRecordOf, seriesOf, refusals, derivedParts, fits, matches, tagged });
 }
 
 

@@ -134,6 +134,32 @@ describe('linked credit and debit notes', () => {
     expect((await t.get(source.id)).number).toBe('1');
   });
 
+  it('does not let a positive TD05 mask an unreserved credit in another VAT band', async () => {
+    const t = await setup();
+    const source = await t.issue();
+    const lines = [line('200.00', '10.00'), line('-150.00')];
+    const draft = (await t.act(source.id, 'debit_note', { lines: [line('1.00')] })).json();
+    for (const response of [await t.act(source.id, 'debit_note', { lines }), await t.call('PATCH', docs(draft.id), { lines })]) {
+      expect(response.statusCode).toBe(422);
+      expect(response.json().errors[0].code).toBe('adjustment.negative_debit_band');
+    }
+    const discount = await t.act(source.id, 'debit_note', { lines: [line('20.00'), line('-5.00')] });
+    expect(discount.statusCode, discount.body).toBe(201);
+  });
+
+  it('uses a fresh duty decision for an RF11 adjustment with replacement lines', async () => {
+    const t = await setup();
+    const travel = (price: string) => ({ ...line(price), vat: { rate: '0.00', nature: 'N3.6', legal_reference: 'Art. 74-ter' } });
+    const source = await t.issue({ ...original, operation_regime: 'RF11', lines: [travel('100.00')],
+      overrides: { stamp_duty: { applies: true, charge_customer: true } } });
+    const lines = [travel('5.00')];
+    const implicit = await t.act(source.id, 'credit_note', { lines });
+    expect(implicit.statusCode, implicit.body).toBe(422);
+    expect(implicit.json().errors[0].code).toBe('operation_regime.stamp_decision');
+    const chosen = await t.act(source.id, 'credit_note', { lines, overrides: { stamp_duty: { applies: false } } });
+    expect(chosen.json()).toMatchObject({ stamp_duty: { applies: false }, totals: { document_total: '5.00' } });
+  });
+
   it('locks buyer, type, regime, source and link across PATCH, including round trips', async () => {
     const t = await setup();
     const source = await t.issue();
@@ -153,6 +179,35 @@ describe('linked credit and debit notes', () => {
     const ordinary = await t.call('POST', root, { ...original, client_reference_id: 'sale-2' });
     expect((await t.call('PATCH', docs(ordinary.json().id), note)).statusCode).toBe(422);
     expect((await t.call('POST', root, note)).statusCode).toBe(422);
+  });
+
+  it.each(['credit_note', 'debit_note'])('locks resolved foreign consumer IDs for a %s across profile edits', async kind => {
+    const t = await setup();
+    const update = (placeholder: string) => t.call('PATCH', '/v1/company/profile', { foreign_consumer_placeholder: placeholder });
+    expect((await update('99999999999')).statusCode).toBe(200);
+    const customer = { type: 'foreign_individual', first_name: 'Erika', last_name: 'Muster', country: 'DE',
+      address: { country: 'DE', city: 'Berlin', street: 'Musterstraße', street_number: '1' } };
+    const source = await t.issue({ ...original, customer });
+    const draft = await t.act(source.id, kind, { lines: [line('20.00')] });
+    expect(draft.statusCode, draft.body).toBe(201);
+    expect((await update('88888888888')).statusCode).toBe(200);
+    for (const response of [await t.act(source.id, kind), await t.act(draft.json().id, 'finalize')]) {
+      expect(response.statusCode, response.body).toBe(422);
+      expect(response.json().errors[0]).toMatchObject({ pointer: '/customer', code: 'adjustment.original_mismatch' });
+    }
+    expect((await t.get(draft.json().id)).number).toBeNull();
+  });
+
+  it('retains the original insurance declaration even when the stamp would not change the document total', async () => {
+    const t = await setup();
+    const source = await t.issue({ ...original, operation_regime: 'RF18', altri_dati_gestionali: [{ type: 'NB1' }],
+      lines: [{ ...line('100.00'), vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10' } }] });
+    const note = (await t.act(source.id, 'credit_note')).json();
+    expect(note.stamp_duty.applies).toBe(false);
+    const removed = await t.call('PATCH', docs(note.id), { altri_dati_gestionali: null });
+    expect(removed.statusCode).toBe(422);
+    expect(removed.json().errors[0]).toMatchObject({ pointer: '/altri_dati_gestionali', code: 'adjustment.original_mismatch' });
+    expect(await t.deliver(note.id)).toMatchObject({ stamp_duty: { applies: false }, status: 'delivered' });
   });
 
   it('requires an issued original, read/write and send access in this company and mode', async () => {
@@ -176,6 +231,22 @@ describe('linked credit and debit notes', () => {
     const rejected = await t.issue({ ...original, client_reference_id: 'other', customer: { ...original.customer, delivery: { recipient_code: 'NS00423' } } });
     expect(rejected.status).toBe('rejected');
     expect((await t.act(rejected.id, 'debit_note')).statusCode).toBe(409);
+  });
+
+  it('checks enabled activities before queueing and leaves an unsent credit available when restored', async () => {
+    const t = await setup();
+    const source = await t.issue({ ...original, operation_regime: 'RF11',
+      lines: [{ ...line('100.00'), vat: { rate: '0.00', nature: 'N5', legal_reference: 'Art. 74-ter' } }] });
+    const draft = (await t.act(source.id, 'credit_note')).json();
+    expect((await t.act(draft.id, 'finalize')).statusCode).toBe(200);
+    const change = (additional_tax_regimes: string[]) => t.call('PATCH', '/v1/company/profile', { ordinario: { additional_tax_regimes } });
+    expect((await change(['RF18'])).statusCode).toBe(200);
+    const held = await t.act(draft.id, 'send', { expected_review_hash: draft.review_hash });
+    expect(held.statusCode, held.body).toBe(422);
+    expect(held.json().errors[0].code).toBe('invoice.issuer_changed');
+    expect(await t.get(draft.id)).toMatchObject({ status: 'finalized', sdi: null });
+    expect((await change(['RF11', 'RF18'])).statusCode).toBe(200);
+    expect((await t.deliver(draft.id)).status).toBe('delivered');
   });
 
   it('preserves travel activity and refuses excessive totals and swapped VAT categories', async () => {
