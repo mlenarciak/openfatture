@@ -4,6 +4,8 @@ Run this check before moving an annual invoice register. It compares two indepen
 
 An issuer change and a provider change require separate decisions. If the retiring account also handled other companies, split its inventory by the actual fiscal parties. Keep evidence for the original issuer with that issuer. Include customer invoices, supplier invoices, credit notes and all attempts, including uncertain uploads.
 
+For incoming supplier invoices spanning the handover window, also [compare both delivery channels with the purchase register](srl-received.md).
+
 ## Before the old service closes
 
 1. **Identify the company.** Confirm the supplier’s VAT number, legal identity, live profile and mandate with the owner. Check the buyer VAT number for incoming documents. A shared login, delivery address or transmitter identifier cannot establish who owns an invoice.

@@ -38,7 +38,7 @@ The [product roadmap](docs/roadmap.md) ([sintesi in italiano](docs/roadmap.it.md
 
 ## Change providers
 
-Before closing access to Aruba, [check the annual invoice register against both exports](docs/srl-migration.md). The offline audit reports mismatches and review candidates. It has no provider credentials and writes no fiscal documents.
+Before closing access to Aruba, [check the annual invoice register against both exports](docs/srl-migration.md). The offline audit reports mismatches and review candidates. It has no provider credentials and writes no fiscal documents. The [supplier invoice guide](docs/srl-received.md) covers read-only reconciliation between the retiring provider, the new inbox and the purchase register.
 
 ## Work across businesses
 
