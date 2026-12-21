@@ -4,13 +4,18 @@ import { acknowledgement, decodeSoap } from './soap.js';
 import { GatewayError, MAX_WIRE_BYTES, SOAP_NS, type GatewayConfig, type GatewayRequest, type GatewayResponse, type InboxStore, type ScheduleReceipt, type Service, type TrustedPeer } from './types.js';
 const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 const responseHeaders = { 'content-type': 'text/xml; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
-// In the TEST receiver both a refused SOAP envelope and an unavailable inbox produce HTTP 500.
+// A refused SOAP envelope and an unavailable inbox both produce HTTP 500.
 // Only report fixed categories. Never log the exception, trace value, headers, body, filenames or taxpayer data.
 function faultCategory(error: GatewayError): string {
   if (error.fault === 'Server') return error.reason.startsWith('Durable receipt') ? 'receipt_storage' : 'request_stream';
   const reason = error.reason;
   if (reason.includes('HTTP header')) return 'http_header';
   if (reason.includes('SOAPAction')) return 'soap_action';
+  if (reason === 'Unsupported SOAP header requirement') return 'soap_header_requirement';
+  if (reason === 'Invalid SOAP header namespace') return 'soap_header_namespace';
+  if (reason === 'Unsupported SOAP header attribute') return 'soap_header_attribute';
+  if (reason === 'Invalid SOAP header structure') return 'soap_header_structure';
+  if (reason === 'SOAP header exceeds limit') return 'soap_header_limit';
   if (/correlation header|SOAP header/.test(reason)) return 'soap_header';
   if (/content type|MIME|MTOM/.test(reason)) return 'mime';
   if (/base64|attachment|XOP|content ID/.test(reason)) return 'attachment';
@@ -101,7 +106,7 @@ export function createGateway(store: InboxStore, config: GatewayConfig, now: () 
       const headers: Record<string, string | undefined> = {};
       for (const [name, value] of Object.entries(request.headers)) { const lower = name.toLowerCase(); if (Object.hasOwn(headers, lower)) throw new GatewayError(400, 'Client', 'Duplicate HTTP header'); headers[lower] = value; }
       if (headers['content-encoding'] && headers['content-encoding'].toLowerCase() !== 'identity') throw new GatewayError(415, 'Client', 'Compressed SOAP is unsupported');
-      const receipt = decodeSoap(match[1] as Service, request.body, headers);
+      const receipt = decodeSoap(match[1] as Service, request.body, headers, config.environment);
       const attachments = receipt.attachments.map(attachment => ({ role: attachment.role, name: attachment.name, sha256: sha256(attachment.data), size: attachment.data.length }));
       const identity = { service: receipt.service, operation: receipt.operation, identificativoSdI: BigInt(receipt.identificativoSdI).toString(), attachments };
       const digest = sha256(JSON.stringify(identity));
