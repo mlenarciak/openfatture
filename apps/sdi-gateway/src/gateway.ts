@@ -1,15 +1,17 @@
 import { createHash, X509Certificate } from 'node:crypto';
 import { parsePeerPins, peerPinActive, splitPeerPinList, summarizePeerPins, type PeerPinSummary } from './peer-pins.js';
 import { acknowledgement, decodeSoap } from './soap.js';
+import { captureArrival } from './intake.js';
 import { GatewayError, MAX_WIRE_BYTES, SOAP_NS, type GatewayConfig, type GatewayRequest, type GatewayResponse, type InboxStore, type ScheduleReceipt, type Service, type TrustedPeer } from './types.js';
 const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 const responseHeaders = { 'content-type': 'text/xml; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
-// A refused SOAP envelope and an unavailable inbox both produce HTTP 500.
+// Both held arrivals and failed writes must wake the existing ingress alarm.
 // Only report fixed categories. Never log the exception, trace value, headers, body, filenames or taxpayer data.
-function faultCategory(error: GatewayError): string {
+export function faultCategory(error: GatewayError): string {
   if (error.fault === 'Server') return error.reason.startsWith('Durable receipt') ? 'receipt_storage' : 'request_stream';
   const reason = error.reason;
   if (reason.includes('HTTP header')) return 'http_header';
+  if (reason === 'Compressed SOAP is unsupported') return 'content_encoding';
   if (reason.includes('SOAPAction')) return 'soap_action';
   if (reason === 'Unsupported SOAP header requirement') return 'soap_header_requirement';
   if (reason === 'Invalid SOAP header namespace') return 'soap_header_namespace';
@@ -30,6 +32,9 @@ export function faultResponse(error: GatewayError): GatewayResponse {
   if ((error.status === 400 || error.status === 500) && process.env.SDI_PROXY_MODE === 'alb') {
     console.warn(JSON.stringify({ event: process.env.SDI_ENVIRONMENT === 'prod' ? 'sdi.prod_fault' : 'sdi.test_fault', category: faultCategory(error) }));
   }
+  return soapFault(error);
+}
+function soapFault(error: GatewayError): GatewayResponse {
   return { statusCode: error.status === 400 ? 500 : error.status, headers: responseHeaders, body: `<?xml version="1.0" encoding="UTF-8"?><soap:Envelope xmlns:soap="${SOAP_NS}"><soap:Body><soap:Fault><faultcode>soap:${error.fault}</faultcode><faultstring>${escape(error.reason)}</faultstring></soap:Fault></soap:Body></soap:Envelope>` };
 }
 export function configFromEnvironment(env: NodeJS.ProcessEnv): GatewayConfig {
@@ -86,6 +91,12 @@ export function logPeerPinStatus(config: GatewayConfig, now: Date = new Date()):
   (status.level === 'info' ? console.log : console.error)(JSON.stringify(status));
   return status;
 }
+/** Shared with the read-only inspector. Replaying a decoder must never relax the transport checks. */
+export function decodeTransport(service: Service, body: Buffer, headers: GatewayRequest['headers'], duplicateHeader: boolean, environment: 'prod' | 'test' = 'test') {
+  if (duplicateHeader) throw new GatewayError(400, 'Client', 'Duplicate HTTP header');
+  if (headers['content-encoding'] && headers['content-encoding'].toLowerCase() !== 'identity') throw new GatewayError(415, 'Client', 'Compressed SOAP is unsupported');
+  return decodeSoap(service, body, headers, environment);
+}
 export function createGateway(store: InboxStore, config: GatewayConfig, now: () => Date = () => new Date(), schedule?: ScheduleReceipt) {
   const prod = config.environment === 'prod';
   if (prod && (!schedule || !config.trustedPeerSha256.length)) throw new Error('Production needs an authenticated caller and a durable receipt queue');
@@ -103,20 +114,42 @@ export function createGateway(store: InboxStore, config: GatewayConfig, now: () 
       if (request.method !== 'POST') throw new GatewayError(405, 'Client', 'POST is required');
       const peer = verifyPeer(request.peer);
       if (request.body.length === 0 || request.body.length > MAX_WIRE_BYTES) throw new GatewayError(413, 'Client', 'SOAP payload exceeds the supported limit');
-      const headers: Record<string, string | undefined> = {};
-      for (const [name, value] of Object.entries(request.headers)) { const lower = name.toLowerCase(); if (Object.hasOwn(headers, lower)) throw new GatewayError(400, 'Client', 'Duplicate HTTP header'); headers[lower] = value; }
-      if (headers['content-encoding'] && headers['content-encoding'].toLowerCase() !== 'identity') throw new GatewayError(415, 'Client', 'Compressed SOAP is unsupported');
-      const receipt = decodeSoap(match[1] as Service, request.body, headers, config.environment);
+      const service = match[1] as Service;
+      const receivedAt = now().toISOString();
+      const headers: Record<string, string | undefined> = Object.create(null);
+      let duplicateHeader = request.duplicateHeader === true;
+      for (const [name, value] of Object.entries(request.headers)) {
+        const lower = name.toLowerCase();
+        if (Object.hasOwn(headers, lower)) duplicateHeader = true;
+        else headers[lower] = value;
+      }
+      const capture = prod
+        ? await captureArrival(store, config.providerContext, service, peer, receivedAt, request, headers, duplicateHeader)
+        : undefined;
+      let receipt;
+      try {
+        receipt = decodeTransport(service, request.body, headers, duplicateHeader, config.environment);
+      } catch (error) {
+        if (!capture) throw error;
+        const category = error instanceof GatewayError ? faultCategory(error) : 'decoder';
+        await capture.hold(category);
+        const oneWay = service === 'TrasmissioneFatture';
+        // HTTP 202 takes custody of one-way notices only. No SOAP success, manifest, queue message
+        // or invoice state follows from this path. Never synthesize ER01 for an unreadable invoice.
+        console.warn(JSON.stringify({ event: 'sdi.prod_fault', category, disposition: oneWay ? 'held' : 'held_retry' }));
+        if (oneWay) return { statusCode: 202, headers: responseHeaders, body: '' };
+        return soapFault(error instanceof GatewayError ? error : new GatewayError(500, 'Server', 'Invalid SOAP request'));
+      }
       const attachments = receipt.attachments.map(attachment => ({ role: attachment.role, name: attachment.name, sha256: sha256(attachment.data), size: attachment.data.length }));
       const identity = { service: receipt.service, operation: receipt.operation, identificativoSdI: BigInt(receipt.identificativoSdI).toString(), attachments };
       const digest = sha256(JSON.stringify(identity));
       const prefix = `${prod ? 'prod' : 'test'}/${config.providerContext}/${receipt.service}/${receipt.operation}/${digest}`;
       // A retry can use different MIME boundaries: preserve each raw wire representation and deduplicate decoded content.
-      await store.putImmutable({ key: `${prefix}/raw/${sha256(request.body)}.bin`, data: request.body, contentType: 'application/octet-stream' });
+      if (!capture) await store.putImmutable({ key: `${prefix}/raw/${sha256(request.body)}.bin`, data: request.body, contentType: 'application/octet-stream' });
       for (let index = 0; index < receipt.attachments.length; index++) await store.putImmutable({ key: `${prefix}/attachments/${attachments[index]!.role}-${attachments[index]!.sha256}.bin`, data: receipt.attachments[index]!.data, contentType: 'application/octet-stream' });
       // The manifest is the completion marker and is never written until every input object is durable.
       const manifest = prod
-        ? { schemaVersion: 2, environment: 'prod', providerContext: config.providerContext, ...identity, peerSha256: peer, receivedAt: now().toISOString() }
+        ? { schemaVersion: 2, environment: 'prod', providerContext: config.providerContext, ...identity, peerSha256: peer, receivedAt }
         : { schemaVersion: 1, environment: 'test', providerContext: config.providerContext, ...identity, fiscalValidation: 'not-performed', applicationProcessing: 'quarantined' };
       const key = `${prefix}/manifest.json`;
       await store.putImmutable({ key, data: Buffer.from(JSON.stringify(manifest)), contentType: 'application/json' });

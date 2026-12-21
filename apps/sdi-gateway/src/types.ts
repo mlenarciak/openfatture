@@ -8,7 +8,7 @@ export type Service = 'RicezioneFatture' | 'TrasmissioneFatture';
 export type Attachment = { role: 'file' | 'metadata'; name: string; data: Buffer };
 export type Receipt = { service: Service; operation: string; identificativoSdI: string; attachments: Attachment[] };
 export type TrustedPeer = { certificatePem: string; verifiedByIngress: boolean };
-export type GatewayRequest = { method: string; path: string; headers: Record<string, string | undefined>; body: Buffer; peer?: TrustedPeer };
+export type GatewayRequest = { method: string; path: string; headers: Record<string, string | undefined>; body: Buffer; peer?: TrustedPeer; duplicateHeader?: boolean };
 export type GatewayResponse = { statusCode: number; headers: Record<string, string>; body: string };
 export type ImmutableObject = { key: string; data: Buffer; contentType: string };
 export interface InboxStore { putImmutable(object: ImmutableObject): Promise<void>; }
