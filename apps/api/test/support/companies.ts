@@ -43,7 +43,7 @@ type KeyPrincipal = Extract<Principal, { type: 'api_key' }>;
 /** A `/v1` app on MemoryKV (or `store`), with sessions `Bearer user:<sub>` and API keys registered by `key()`. */
 /** A VIES client that never reaches the network: every lookup is `unavailable` unless a test passes its own. */
 export const offlineVies = () => viesClient({ fetch: async () => { throw new Error('no network in tests'); } });
-export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { reviewFiles?: import('../../src/review-files.js').ReviewFiles; fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>; directSdi?: boolean; sendInvitation?: InvitationMailer; session?: SessionOptions; vies?: ViesClient; worker?: FatturapaWorker; artifacts?: ArtifactStore; now?: Date | (() => Date); dispatchJob?: (key: Key) => void } = {}) {
+export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { identityCheck?: import('../../src/identity-check.js').IdentityService; reviewFiles?: import('../../src/review-files.js').ReviewFiles; fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>; directSdi?: boolean; sendInvitation?: InvitationMailer; session?: SessionOptions; vies?: ViesClient; worker?: FatturapaWorker; artifacts?: ArtifactStore; now?: Date | (() => Date); dispatchJob?: (key: Key) => void } = {}) {
   const clock = typeof options.now === 'function' ? options.now : () => (options.now as Date | undefined) ?? NOW;
   const kv = store ?? new MemoryKV({ clock: () => clock().getTime() });
   const repository = new Repository(kv, { clock: () => clock().getTime() });
@@ -51,6 +51,7 @@ export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: 
   const stored = storedApiKeys(repository, clock);
   const app: FastifyInstance = buildApp({
     ...(options.sendInvitation ? { sendInvitation: options.sendInvitation } : {}), ...(options.session ? { session: options.session } : {}),
+    ...(options.identityCheck ? { identityCheck: options.identityCheck } : {}),
     ...(options.reviewFiles ? { reviewFiles: options.reviewFiles } : {}),
     ...(options.fiscalArchive ? { fiscalArchive: options.fiscalArchive } : {}), store: new MemoryStore(),
     ...(options.directSdi ? { env: { AUTH_MODE: 'cognito', SDI_DIRECT_ENABLED: 'true', SDI_STAGE: 'prod' }, authenticate: async () => { throw new Error('Legacy auth disabled in direct SdI tests'); } } : { env: { AUTH_MODE: 'demo' } }),

@@ -35,6 +35,7 @@ declare module 'fastify' {
 
 export interface V1Options {
   reviewFiles?: ReviewFiles;
+  identityCheck?: import('../identity-check.js').IdentityService;
   directSdi?: boolean;
   fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>;
   verifySession: VerifySession;

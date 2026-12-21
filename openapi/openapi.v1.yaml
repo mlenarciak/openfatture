@@ -1363,6 +1363,7 @@ components:
                 - aruba_delegation
                 - pec_challenge
                 - operator_kyc
+                - document_selfie
             verified_at:
               type: string
               format: date-time
@@ -7449,6 +7450,20 @@ components:
           type: integer
           exclusiveMinimum: 0
           maximum: 9007199254740991
+        identity_available:
+          description: Hosted document and selfie verification is available for this owner.
+          type: boolean
+        identity_pending:
+          description: Continue the current private check with the identify action.
+          type: boolean
+        identity_started:
+          description: A hosted session is already bound to this unfinished review.
+          type: boolean
+        capture_url:
+          description: Short-lived provider link, only from an explicit identify action. Never cache or log it.
+          type: string
+          maxLength: 2048
+          pattern: ^https:\/\/verify\.stripe\.com\/start\/[A-Za-z0-9_=-]+(?:#[A-Za-z0-9_=-]+)?$
         enabled:
           type: boolean
         can_withdraw:
@@ -12525,11 +12540,12 @@ components:
           enum:
             - certificate
             - manual
+            - identity
         vat_number:
           type: string
           pattern: ^[0-9]{11}$
         files:
-          minItems: 2
+          minItems: 1
           maxItems: 3
           type: array
           items:
@@ -12563,13 +12579,17 @@ components:
         acknowledge:
           type: boolean
           const: true
+        identity_consent:
+          description: Separate, explicit permission for a selfie comparison. Required only with identity proof.
+          type: string
+          const: selfie-v1
       required:
         - profile_version
         - proof
         - files
         - acknowledge
       additionalProperties: false
-      description: Send descriptors only. Use either a certificate or an exact VAT number, plus two different ID sides.
+      description: Send descriptors only. For hosted identity verification, upload only the signed PDF certificate. For the other methods, include both ID sides.
       examples:
         - profile_version: 1
           proof: manual
@@ -12595,6 +12615,7 @@ components:
           enum:
             - submit
             - withdraw
+            - identify
       required:
         - id
         - action
@@ -13944,10 +13965,10 @@ paths:
               $ref: "#/components/headers/ContentLanguage"
     post:
       operationId: updateVatReview
-      summary: Submit or withdraw the VAT review
+      summary: Submit, continue or withdraw a VAT review
       tags:
         - Companies
-      description: Submit only after all uploads complete. When can_withdraw is true, withdrawing cancels the request and asks storage to delete the evidence. A one-day lifecycle covers residual objects. Neither action can approve a review, authorize a mandate or activate invoice sending.
+      description: Submit after uploading. For an identity request use identify to open the hosted document and selfie check or to fetch its outcome. Only the trusted service can establish a match. Withdraw unfinished requests using the current id. No action creates a mandate or activates transmission.
       requestBody:
         required: true
         content:
@@ -13964,7 +13985,7 @@ paths:
       x-openfatture-scopes: []
       x-i18n:
         it:
-          summary: Invia o ritira la richiesta di verifica
+          summary: Invia, prosegui o ritira una richiesta di verifica
       responses:
         "200":
           description: The current review.

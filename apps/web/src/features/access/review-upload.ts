@@ -58,13 +58,17 @@ export async function changeReview(company: string, id: string, action: 'withdra
   if (result.company !== company || result.id !== id || result.status !== (action === 'submit' ? 'pending' : 'withdrawn')) throw new LocalizedError('personalReview.mismatch');
 }
 
-export async function transferEvidence(input: { company: string; version: number; vat?: string; evidence: Evidence },
+export async function transferEvidence(input: { company: string; version: number; vat?: string; evidence: Evidence; selfieConsent?: true },
   signal: AbortSignal, progress: (step: TransferStep) => void) {
   const origin = getConfig().reviewUploadOrigin;
   if (!origin) throw new LocalizedError('personalReview.destinationError');
   progress('preparing');
   const manual = input.vat !== undefined;
-  const slots: Slot[] = manual ? ['front', 'back'] : ['front', 'back', 'certificate'];
+  const hosted = input.selfieConsent === true;
+  if (hosted && (manual || input.evidence.front || input.evidence.back || input.evidence.certificate?.type !== 'application/pdf')) {
+    throw new LocalizedError('personalReview.selfie.pdf');
+  }
+  const slots: Slot[] = hosted ? ['certificate'] : manual ? ['front', 'back'] : ['front', 'back', 'certificate'];
   const files: Descriptor[] = [];
   const snapshots = new Map<Slot, Blob>();
   for (const slot of slots) {
@@ -78,7 +82,8 @@ export async function transferEvidence(input: { company: string; version: number
   }
   signal.throwIfAborted();
   const ticket = await unwrap(boundV1(input.company, 'live').POST('/v1/company/vat_review/uploads', {
-    body: { profile_version: input.version, acknowledge: true, files, ...(manual ? { proof: 'manual', vat_number: input.vat } : { proof: 'certificate' }) }, signal,
+    body: { profile_version: input.version, acknowledge: true, files, ...(hosted ? { proof: 'identity', identity_consent: 'selfie-v1' }
+      : manual ? { proof: 'manual', vat_number: input.vat } : { proof: 'certificate' }) }, signal,
   }));
   const forms = checkForms(origin, input.company, ticket, files);
   for (const form of forms) {
@@ -102,4 +107,39 @@ export async function transferEvidence(input: { company: string; version: number
   signal.throwIfAborted();
   progress('submitting');
   await changeReview(input.company, ticket.id, 'submit', signal);
+}
+
+/** Match the exact session context before using a one-use link. Never accept a browser verdict. */
+export function identityStep(company: string, version: number, id: string, result: ReviewState) {
+  const fail = () => new LocalizedError('personalReview.mismatch');
+  if (result.object !== 'vat_review' || result.company !== company || result.profile_version !== version || result.id !== id ||
+      result.enabled !== true || result.identity_available !== true) throw fail();
+  if (result.status === 'verified' || result.status === 'rejected') {
+    if (result.capture_url !== undefined || result.can_withdraw !== false || result.identity_started || result.identity_pending || result.expires_at !== null) throw fail();
+    return { status: 'finished' } as const;
+  }
+  if (result.status !== 'pending' || result.identity_pending !== true || result.identity_started !== true ||
+      result.can_withdraw !== true || !result.expires_at || !(Date.parse(result.expires_at) > Date.now())) throw fail();
+  const url = result.capture_url;
+  if (url === undefined) return { status: 'processing' } as const;
+  if (typeof url !== 'string' || url.length > 2048 || !/^https:\/\/verify\.stripe\.com\/start\/[A-Za-z0-9_=-]+(?:#[A-Za-z0-9_=-]+)?$/.test(url)) {
+    throw new LocalizedError('personalReview.destinationError');
+  }
+  return { status: 'capture', url } as const;
+}
+
+export async function continueIdentity(company: string, version: number, id: string, signal: AbortSignal) {
+  const result = await unwrap(boundV1(company, 'live').POST('/v1/company/vat_review', {
+    body: { id, action: 'identify' }, cache: 'no-store', signal,
+  }));
+  signal.throwIfAborted();
+  const next = identityStep(company, version, id, result);
+  if (next.status === 'capture') {
+    const link = document.createElement('a');
+    link.href = next.url;
+    link.rel = 'noreferrer noopener';
+    link.referrerPolicy = 'no-referrer';
+    link.click();
+  }
+  return next.status;
 }

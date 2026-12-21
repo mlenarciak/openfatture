@@ -1264,6 +1264,28 @@
     "filtersActive": "Filtri attivi"
   },
   "personalReview": {
+    "selfie": {
+      "choose": "Come vuoi verificare l’identità?",
+      "with": "Con selfie",
+      "without": "Senza selfie",
+      "about": "Carica qui il certificato firmato. Poi usa la fotocamera su Stripe Identity per fotografare il documento e scattare un selfie.",
+      "alternative": "Una persona autorizzata controlla i documenti. Se non hai il certificato puoi digitare la partita IVA.",
+      "title": "1 · Certificato di attribuzione",
+      "pdf": "Scegli il PDF originale firmato dall’Agenzia delle Entrate, fino a 5 MB. Scansioni e foto dello schermo non sono valide.",
+      "privacy": "Puoi ritirare la richiesta in corso. Il certificato resta disponibile per la verifica fino a 24 ore. Stripe gestisce documento e selfie. Per i tempi di cancellazione leggi",
+      "consent": "Acconsento esplicitamente al confronto biometrico tra il mio viso e la foto del documento da parte di Stripe Identity per questa verifica.",
+      "required": "Acconsenti separatamente al confronto del viso oppure scegli “Senza selfie”.",
+      "submit": "Carica il certificato",
+      "next": "2 · Documento e selfie",
+      "pending": "Completa la verifica dell’identità per questa attività.",
+      "ready": "Certificato caricato. Prosegui su Stripe Identity con un documento valido e una fotocamera. Al ritorno, apri questa attività e scegli “Verifica per l’invio reale” per vedere l’esito.",
+      "continue": "Prosegui su Stripe Identity",
+      "check": "Controlla l’esito o riprendi",
+      "resume": "Controlla qui l’esito. Se devi ancora completare la procedura con documento e selfie, tornerai su Stripe Identity.",
+      "processing": "Stripe sta ancora verificando i documenti. Ricontrolla tra qualche minuto.",
+      "unavailable": "Non riusciamo a controllare l’esito ora. Riprova più tardi o ritira la richiesta.",
+      "appeal": "Puoi chiedere il riesame a una persona tramite il contatto privacy, usare l’altra modalità o correggere i dati e riprovare."
+    },
     "entry": "Verifica per l’invio reale",
     "title": "Invio reale allo SdI",
     "uploadTitle": "Verifica la partita IVA",
@@ -1322,6 +1344,7 @@
     "submit": "Invia per la verifica",
     "noActivation": "Il canale SdI resta disattivato. Nessuna fattura sarà inviata.",
     "progress": {
+      "identify": "Verifica in corso…",
       "preparing": "Controllo dei file…",
       "front": "Caricamento del fronte…",
       "back": "Caricamento del retro…",

@@ -23,6 +23,10 @@ For exercises use the [sandbox](/docs/en/api/sandbox/) and test keys. This guide
 
 Select your flat-rate (RF19) business and choose **Check live sending** on the test banner. Check the live profile first. Where uploads are off you can save a private reference. This file locates your profile. It does not submit a request or prove ownership.
 
+If **With a selfie** is available, upload the original PDF signed by the Italian Revenue Agency. Choose the separate consent for face comparison only if you want this option. Once the service checks the certificate, Stripe Identity opens for live document capture and a selfie. After returning, select the same business, reopen **Check live sending** and request the result. A redirect is never proof of a match. If the check is still processing, return later. You can withdraw a pending request, ask for a human review or use **Without a selfie**.
+
+For a review without a selfie, follow these steps.
+
 1. Upload the front and back of your photo ID as separate JPEG, PNG or PDF files up to 5 MB each.
 2. Attach the VAT registration certificate or choose **Enter number** and type the 11 digits. They must match the profile. A reviewer will check ownership independently. Get the certificate from the [Italian Revenue Agency’s private area](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) using its [certificate guide](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html).
 3. Read the notice, confirm ownership and choose **Submit for review**. You can withdraw a pending request. If an upload stops, choose **Check again** before starting over.
@@ -36,11 +40,25 @@ Only the owner’s session can use these endpoints with a selected company and l
 | Action | Request | Result |
 | --- | --- | --- |
 | Read | `GET /v1/company/vat_review` | `enabled`, current profile version, status and expiry |
-| Prepare | `POST /v1/company/vat_review/uploads` | Single-purpose forms for `front`, `back` and, with `proof=certificate`, `certificate` |
+| Prepare | `POST /v1/company/vat_review/uploads` | Review without a selfie uses `front`, `back` and, with `proof=certificate`, `certificate`. Hosted checks use only `certificate`. |
 | Submit | `POST /v1/company/vat_review` with the returned `id` and `action=submit` | `pending` after all objects arrive |
+| Check identity | Same endpoint with `action=identify` and the current `id` | `pending` with an optional private `capture_url`, `verified` or `rejected` |
 | Withdraw | Same endpoint with `action=withdraw` and the current `id` | Cancels review and requests deletion |
 
 Send file descriptors only to OpenFatture. Each descriptor has a slot, MIME type, byte count and lowercase SHA-256 hex digest. Include the current `profile_version` and `acknowledge: true` only after reading the notice. With `proof=manual`, include `vat_number` as an 11-digit string, preserving leading zeros. There are up to six starts per company per UTC day. Respect `Retry-After` on HTTP 429.
+
+The optional hosted flow requires `enabled` and `identity_available`. Send `proof=identity`, the separate consent value `identity_consent=selfie-v1` and one descriptor with slot `certificate` and type `application/pdf`. Complete the upload and submit first. An identity check is available only while `identity_pending` is true. Let the owner explicitly request the next step.
+
+```http
+POST /v1/company/vat_review
+OpenFatture-Company: cmp_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+OpenFatture-Mode: live
+Content-Type: application/json
+
+{"action":"identify","id":"vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X"}
+```
+
+This example omits the private session credentials. Verify the company, version, request ID and expiry. Open a returned link only on `https://verify.stripe.com/start/` without sending a referrer. Never copy a capture URL into logs, analytics, application storage or support messages. For a pending response with no link, wait and let the owner request another check. A `503` is inconclusive. Observe `Retry-After` and keep the same request. After a decision read the company again. Clients should accept the additional VAT verification method `document_selfie`. A separate mandate and activation are still required.
 
 For each signed form, verify the exact configured inbox origin. POST multipart fields unchanged, with the file last and a generic filename. Omit cookies, authorization and OpenFatture headers. Reject redirects. If an upload is interrupted, read the current status before retrying. When `can_withdraw` is true you can discard the current files, even after the profile changes. Withdraw an unfinished upload before starting again. An expired, declined or changed request needs fresh evidence. An approved request leaves live mode inactive until the separate channel activation.
 

@@ -32,7 +32,7 @@ const reference = ({ scope, company, profile, current }: Target): Case => ({
 
 async function ready(repo: Repository, target: Target, now: Date) {
   const { current: { record }, scope, company, profile } = target;
-  if (reviewState(target, now) !== 'pending' || company.vat_verification.state !== 'pending' || !eligibleOwner(scope, company, profile)) return false;
+  if (target.current.record.proof === 'identity' || reviewState(target, now) !== 'pending' || company.vat_verification.state !== 'pending' || !eligibleOwner(scope, company, profile)) return false;
   const owner = await repo.companyMember(scope, record.owner);
   return owner?.role === 'owner' && owner.created === record.owner_since && (owner.version ?? 0) === record.owner_version;
 }

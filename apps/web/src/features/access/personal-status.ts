@@ -44,7 +44,9 @@ export async function inspectPersonal(owner: Membership, signal?: AbortSignal) {
   const review = await unwrap(api.GET('/v1/company/vat_review', { signal }));
   if (review.object !== 'vat_review' || review.company !== company.id || review.profile_version !== fiscal.version ||
       (review.status === 'pending' && status.stage !== 'pending') || review.status === 'verified') return null;
-  if (review.can_withdraw && !review.id) return null;
+  if (review.capture_url !== undefined || (review.can_withdraw && !review.id)
+    || (review.identity_pending && (!review.can_withdraw || review.status !== 'pending'))
+    || (review.identity_started && !review.identity_pending)) return null;
   if ((!review.enabled || !enabled) && !review.can_withdraw) return status;
   const retry = ['expired', 'changed', 'rejected'].includes(review.status);
   if (status.stage === 'pending' && !retry && review.status !== 'pending') return null;

@@ -50,7 +50,7 @@ export const companyResponseSchema = z.object({
   display_name: z.string().describe('The name shown in the app; the fiscal name is in the profile.'),
   sandbox_only: z.boolean().describe('A developer sandbox: test mode only, never live (UX-02).'),
   live_status: z.enum(['inactive', 'pending_provider', 'active', 'suspended']).describe('Live mode: `inactive` until the live activation; then `finalize` and `send` work in live.'),
-  vat_verification: z.object({ state: z.enum(['unverified', 'pending', 'verified', 'rejected']), method: z.enum(['aruba_delegation', 'pec_challenge', 'operator_kyc']).optional(), verified_at: timestamp.optional() }).describe('Proof that the company controls its VAT number (SEC-01).'),
+  vat_verification: z.object({ state: z.enum(['unverified', 'pending', 'verified', 'rejected']), method: z.enum(['aruba_delegation', 'pec_challenge', 'operator_kyc', 'document_selfie']).optional(), verified_at: timestamp.optional() }).describe('Proof that the company controls its VAT number (SEC-01).'),
   live_adapter: z.enum(['manual', 'aruba', 'pec', 'sdi-direct']).nullable().describe('How live invoices are sent, once chosen.'),
   created: timestamp, updated: timestamp,
 }).meta({ id: 'Company', description: 'A company of an account: its metadata, shared by test and live mode.', examples: [COMPANY_EXAMPLE] });

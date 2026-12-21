@@ -13,15 +13,19 @@ const data = (side: number) => ({
   name: 'sensitive-original-name-' + side + '.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([255, 216, 255, side, 255, 217]),
 });
 const digest = (side: number) => createHash('sha256').update(data(side).buffer).digest('hex');
-async function open(page: Page, locale: 'it' | 'en' = 'it') {
+const pdf = { name: 'sensitive-original-name.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.6 synthetic test') };
+async function open(page: Page, locale: 'it' | 'en' = 'it', hosted = false) {
   await chooseLanguage(page, locale);
   const { owner, company, fiscal, control } = await personalPage(page);
   await page.route('**/config.json', route => route.fulfill({ json: { ...personalConfig, reviewUploadOrigin: origin } }));
   const reviews: { status: components['schemas']['VatReview']['status']; redirect: boolean; abort: boolean } = { status: 'none', redirect: false, abort: false };
   const writes: string[] = [], posts: string[] = [], sent: string[] = [];
+  const identity = { active: false, started: false, outcome: 'capture' as 'capture' | 'unsafe' | 'processing' | 'verified' | 'rejected' };
   let signed: Form[] = [];
   const reply = () => ({ object: 'vat_review', company: owner.id, profile_version: fiscal.version, enabled: true,
     ...(reviews.status === 'none' ? {} : { id }), status: reviews.status,
+    ...(hosted ? { identity_available: true, identity_pending: identity.active && reviews.status === 'pending',
+      identity_started: identity.started && reviews.status === 'pending' } : {}),
     can_withdraw: ['pending', 'uploading', 'changed', 'expired'].includes(reviews.status),
     expires_at: ['pending', 'uploading'].includes(reviews.status) ? new Date(Date.now() + 86400000).toISOString() : null });
   // WebKit's inspector omits the file bytes in multipart bodies. Read the actual browser
@@ -75,7 +79,15 @@ async function open(page: Page, locale: 'it' | 'en' = 'it') {
     if (request.url().endsWith('/uploads')) {
       const body = request.postDataJSON() as components['schemas']['PrepareVatReviewRequest'];
       sent.push(JSON.stringify(body));
-      expect(body.files.map(f => f.sha256)).toEqual(body.files.map((_, i) => digest(i + 1)));
+      identity.active = body.proof === 'identity';
+      if (identity.active) {
+        expect(body.identity_consent).toBe('selfie-v1');
+        expect(body.files).toEqual([{ slot: 'certificate', bytes: pdf.buffer.byteLength, content_type: 'application/pdf',
+          sha256: createHash('sha256').update(pdf.buffer).digest('hex') }]);
+      } else {
+        expect(body.identity_consent).toBeUndefined();
+        expect(body.files.map(f => f.sha256)).toEqual(body.files.map((_, i) => digest(i + 1)));
+      }
       expect(body.profile_version).toBe(fiscal.version);
       expect(body.acknowledge).toBe(true);
       writes.push('prepare');
@@ -90,6 +102,18 @@ async function open(page: Page, locale: 'it' | 'en' = 'it') {
     }
     const body = request.postDataJSON();
     expect(body.id).toBe(id);
+    if (body.action === 'identify') {
+      expect(identity.active).toBe(true);
+      expect(body).toEqual({ action: 'identify', id });
+      writes.push('identify');
+      identity.started = true;
+      if (identity.outcome === 'verified' || identity.outcome === 'rejected') {
+        company.vat_verification.state = reviews.status = identity.outcome;
+      }
+      const capture_url = identity.outcome === 'capture' ? 'https://verify.stripe.com/start/shortLivedExample'
+        : identity.outcome === 'unsafe' ? 'https://verify.stripe.com.attacker.invalid/start/foo' : undefined;
+      return route.fulfill({ json: { ...reply(), capture_url } });
+    }
     expect(['withdraw', 'submit']).toContain(body.action);
     writes.push(body.action);
     reviews.status = body.action === 'submit' ? 'pending' : 'withdrawn';
@@ -98,8 +122,8 @@ async function open(page: Page, locale: 'it' | 'en' = 'it') {
   });
   await page.goto('/');
   await page.getByRole('link', { name: locale === 'it' ? 'Verifica per l’invio reale' : 'Check live sending' }).click();
-  await page.locator('#vat-review-front').waitFor({ state: 'attached' });
-  return { reviews, writes, posts, sent, fiscal, control, company, checkUploads };
+  await page.locator(hosted ? '#review-selfie-consent' : '#vat-review-front').waitFor({ state: 'attached' });
+  return { identity, reviews, writes, posts, sent, fiscal, control, company, checkUploads };
 }
 async function select(page: Page, certificate = true) {
   await page.locator('#vat-review-front').setInputFiles(data(1));
@@ -225,4 +249,104 @@ test('after a profile change an owner can discard stale documents without reappl
   await expect(page.getByRole('button', { name: 'Submit for review' })).toBeVisible();
   expect(writes).toEqual(['withdraw']);
   expect(posts).toEqual([]);
+});
+
+for (const locale of ['it', 'en'] as const) {
+  test('optional selfie only uploads a signed PDF descriptor and checks a server result · ' + locale, async ({ page }) => {
+    const it = locale === 'it';
+    await page.setViewportSize({ width: it ? 360 : 1280, height: 900 });
+    const { identity, writes, posts, checkUploads, sent } = await open(page, locale, true);
+    await accessible(page, 'optional identity comparison');
+    await inLanguage(page, locale, 'optional identity comparison');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const submit = page.getByRole('button', { name: it ? 'Carica il certificato' : 'Upload certificate' });
+    await expect(page.locator('#vat-review-front')).toHaveCount(0);
+    await expect(page.locator('#review-selfie-consent')).not.toBeChecked();
+    const certificate = page.locator('#vat-review-certificate');
+    await expect(certificate).toHaveAttribute('accept', 'application/pdf');
+    await certificate.setInputFiles(pdf);
+    await page.locator('#review-ack').check();
+    await submit.click();
+    await expect(page.getByRole('alert')).toContainText(it ? 'separatamente' : 'separate consent');
+    expect(writes).toEqual([]);
+    await page.locator('#review-selfie-consent').check();
+    await certificate.setInputFiles(data(1));
+    await submit.click();
+    await expect(page.getByRole('alert')).toContainText('PDF');
+    expect(writes).toEqual([]);
+    await certificate.setInputFiles(pdf);
+    await submit.click();
+    const start = page.getByRole('button', { name: /Stripe Identity/ });
+    await expect(start).toBeVisible();
+    await accessible(page, 'identity continuation');
+    expect(writes).toEqual(['prepare', 'submit']);
+    expect(posts).toHaveLength(1);
+    expect(sent[0]).not.toContain('sensitive-original-name');
+    await checkUploads();
+    identity.outcome = 'processing';
+    await start.click();
+    const check = page.getByRole('button', { name: it ? 'Controlla l’esito o riprendi' : 'Check result or resume' });
+    await expect(check).toBeVisible();
+    expect(writes).toEqual(['prepare', 'submit', 'identify']);
+    identity.outcome = it ? 'verified' : 'rejected';
+    await check.click();
+    if (it) {
+      await expect(page.getByRole('heading', { name: 'Attivazione del canale' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Apri le fatture reali' })).toHaveCount(0);
+    } else {
+      await expect(page.getByText(/request a human review/)).toBeVisible();
+      await expect(page.locator('#vat-review-front')).toBeAttached();
+      await expect(page.locator('#review-selfie-consent')).toHaveCount(0);
+    }
+    expect(writes).toEqual(['prepare', 'submit', 'identify', 'identify']);
+  });
+}
+
+test('selfie is optional, changing route drops consent, and an unsafe redirect is refused', async ({ page }) => {
+  const { identity, writes } = await open(page, 'en', true);
+  await page.locator('#vat-review-certificate').setInputFiles(pdf);
+  await page.locator('#review-ack').check();
+  await page.locator('#review-selfie-consent').check();
+  await page.getByText('Without a selfie', { exact: true }).click();
+  await expect(page.locator('#review-ack')).not.toBeChecked();
+  await expect(page.locator('#vat-review-front')).toBeAttached();
+  await page.getByText('With a selfie', { exact: true }).click();
+  await expect(page.locator('#review-selfie-consent')).not.toBeChecked();
+  await expect(page.locator('#vat-review-certificate')).toHaveValue('');
+  await page.locator('#vat-review-certificate').setInputFiles(pdf);
+  await page.locator('#review-ack').check();
+  await page.locator('#review-selfie-consent').check();
+  await page.getByRole('button', { name: 'Upload certificate' }).click();
+  identity.outcome = 'unsafe';
+  await page.getByRole('button', { name: /Stripe Identity/ }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(await page.content()).not.toContain('attacker.invalid');
+  await page.getByRole('button', { name: 'Withdraw request' }).click();
+  await page.getByRole('button', { name: 'Withdraw and delete files' }).click();
+  await expect(page.locator('#review-selfie-consent')).not.toBeChecked();
+  expect(writes).toEqual(['prepare', 'submit', 'identify', 'withdraw']);
+});
+
+test('the hosted link is used once without credentials or a referrer and return does not auto-approve', async ({ page }) => {
+  const { writes } = await open(page, 'en', true);
+  const initial = new URL(page.url()).origin;
+  let visits = 0;
+  await page.route('https://verify.stripe.com/**', async route => {
+    visits++;
+    const req = route.request();
+    expect(req.url()).toBe('https://verify.stripe.com/start/shortLivedExample');
+    for (const header of ['authorization', 'cookie', 'referer', 'openfatture-company']) expect(req.headers()[header]).toBeUndefined();
+    return route.fulfill({ contentType: 'text/html', body: '<a href="' + initial + '/">Return</a>' });
+  });
+  await page.locator('#vat-review-certificate').setInputFiles(pdf);
+  await page.locator('#review-ack').check();
+  await page.locator('#review-selfie-consent').check();
+  await page.getByRole('button', { name: 'Upload certificate' }).click();
+  await page.getByRole('button', { name: /Stripe Identity/ }).click();
+  await page.getByText('Return', { exact: true }).click();
+  await page.getByRole('link', { name: 'Check live sending' }).click();
+  await expect(page.getByRole('button', { name: 'Check result or resume' })).toBeVisible();
+  expect(writes).toEqual(['prepare', 'submit', 'identify']);
+  expect(visits).toBe(1);
+  expect(await page.content()).not.toContain('shortLivedExample');
 });

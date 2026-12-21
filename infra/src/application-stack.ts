@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configureReviewInbox, reviewFeature } from './vat-review.js';
+import { configureIdentityCheck, configureReviewInbox, identityVersion, reviewFeature } from './vat-review.js';
 import { configurationSetName } from './mail-config.js';
 import { CfnOutput, Duration, Lazy, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_iam as iam, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment, aws_secretsmanager as secretsmanager, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
@@ -51,6 +51,7 @@ interface ApplicationStackProps extends StackProps {
   /** Anonymous, per-tab browser sandbox. Never enables anonymous API access. */
   publicDemo?: boolean;
   reviewUploads?: unknown;
+  reviewIdentityVersion?: unknown;
   legalDirectory?: string;
   selfHostedCompanyId?: string;
   customDomain?: CustomDomain;
@@ -351,9 +352,11 @@ export class ApplicationStack extends Stack {
       productionSdiWorkers(this, { api: apiFunction, worker: events.providerWorker, data, topic: alarms,
         ingress: props.sdiIngress, code: events.providerCode, verifierCode: props.verifierCode });
     }
-    const reviewUploadOrigin = configureReviewInbox(this, apiFunction, reviewFeature(props.reviewUploads, stage, props.legalDirectory),
+    const reviews = reviewFeature(props.reviewUploads, stage, props.legalDirectory);
+    const reviewUploadOrigin = configureReviewInbox(this, apiFunction, reviews,
       customDomain && props.identity && multiTenant ? webUrl : undefined);
     if (reviewUploadOrigin) connectSources.push(reviewUploadOrigin);
+    configureIdentityCheck(this, apiFunction, stage, identityVersion(props.reviewIdentityVersion, reviews, stage, props.legalDirectory));
     const config = { ...(reviewUploadOrigin ? { reviewUploadOrigin } : {}), features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: signIn.loginUrl, clientId: signIn.client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/`, ...(signUpEndpoint ? { signUpEndpoint: `${signUpEndpoint}/` } : {}) } };
     // Both deployments share one handler Lambda (a singleton), so they share its log group.
     const deploymentLogs = new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });

@@ -307,8 +307,8 @@ export type paths = {
         get: operations["getVatReview"];
         put?: never;
         /**
-         * Submit or withdraw the VAT review
-         * @description Submit only after all uploads complete. When can_withdraw is true, withdrawing cancels the request and asks storage to delete the evidence. A one-day lifecycle covers residual objects. Neither action can approve a review, authorize a mandate or activate invoice sending.
+         * Submit, continue or withdraw a VAT review
+         * @description Submit after uploading. For an identity request use identify to open the hosted document and selfie check or to fetch its outcome. Only the trusted service can establish a match. Withdraw unfinished requests using the current id. No action creates a mandate or activates transmission.
          */
         post: operations["updateVatReview"];
         delete?: never;
@@ -1504,7 +1504,7 @@ export type components = {
             /** @description Proof that the company controls its VAT number (SEC-01). */
             vat_verification: {
                 /** @enum {string} */
-                method?: "aruba_delegation" | "pec_challenge" | "operator_kyc";
+                method?: "aruba_delegation" | "pec_challenge" | "operator_kyc" | "document_selfie";
                 /** @enum {string} */
                 state: "unverified" | "pending" | "verified" | "rejected";
                 /** Format: date-time */
@@ -7053,7 +7053,7 @@ export type components = {
             } | null;
         };
         /**
-         * @description Send descriptors only. Use either a certificate or an exact VAT number, plus two different ID sides.
+         * @description Send descriptors only. For hosted identity verification, upload only the signed PDF certificate. For the other methods, include both ID sides.
          * @example {
          *       "profile_version": 1,
          *       "proof": "manual",
@@ -7086,9 +7086,14 @@ export type components = {
                 /** @enum {string} */
                 slot: "front" | "back" | "certificate";
             }[];
+            /**
+             * @description Separate, explicit permission for a selfie comparison. Required only with identity proof.
+             * @constant
+             */
+            identity_consent?: "selfie-v1";
             profile_version: number;
             /** @enum {string} */
-            proof: "certificate" | "manual";
+            proof: "certificate" | "manual" | "identity";
             vat_number?: string;
         };
         /**
@@ -8143,7 +8148,7 @@ export type components = {
          */
         UpdateVatReviewRequest: {
             /** @enum {string} */
-            action: "submit" | "withdraw";
+            action: "submit" | "withdraw" | "identify";
             id: string;
         };
         /**
@@ -8221,10 +8226,18 @@ export type components = {
         VatReview: {
             /** @description An unfinished or pending submission can still be discarded, including after a profile change or expiry. */
             can_withdraw: boolean;
+            /** @description Short-lived provider link, only from an explicit identify action. Never cache or log it. */
+            capture_url?: string;
             company: string;
             enabled: boolean;
             expires_at: string | null;
             id?: string;
+            /** @description Hosted document and selfie verification is available for this owner. */
+            identity_available?: boolean;
+            /** @description Continue the current private check with the identify action. */
+            identity_pending?: boolean;
+            /** @description A hosted session is already bound to this unfinished review. */
+            identity_started?: boolean;
             /** @constant */
             object: "vat_review";
             profile_version: number;

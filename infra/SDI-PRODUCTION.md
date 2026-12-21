@@ -81,6 +81,10 @@ The inbox is **off by default**. When it is off, the owner can still download a 
 4. Check the stack output `VatReviewInboxName`, the HTTPS-only POST origin in the browser CSP and runtime configuration, no public or ACL access, the one-day expiry rule, disabled versioning and no replication or backups of documents. The API can sign fixed POST fields, check a single opaque prefix with at most four results and request deletion. It cannot download an object. The administrator reviews actual file integrity separately.
 5. Check access monitoring before accepting a case. Use CloudTrail S3 data events for review reads and deletes, and monitor errors, unexpected principals, ageing requests and the expiry backlog. Keep these records restricted and redact application logs. If using S3 access logs, choose a separate encrypted destination and limit the logging service to this source account and bucket. Never log forms, temporary credentials, headers, request bodies, hashes or document bytes. Budget for [S3 storage and requests](https://aws.amazon.com/s3/pricing/), any transfer, audit events and log retention. One attempt holds at most 15 MiB in S3 Standard, with up to six starts per company per UTC day.
 
+### Optional hosted identity check
+
+The [self-service verification runbook](../services/identity/README.md) covers the separate, disabled `reviewIdentityVersion` feature. The new flow checks a signed individual VAT certificate before starting hosted ID capture and selfie comparison. A `document_selfie` result concerns VAT ownership only. Keep the existing mandate, binding and recipient checks in place. The operator CLI skips these cases for manual decisions. The separate expiry sweep and the private provider cleanup queue still need monitoring.
+
 ### Processing a request
 
 Only the signed-in, confirmed owner of an eligible live RF19 business can start one. The browser asks for both ID sides plus either the certificate or a manually entered VAT number matching the current profile. A manual number requires independent ownership evidence. No call with the holder is part of this flow.

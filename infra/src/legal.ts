@@ -144,3 +144,14 @@ export function assertLegalReady(directory = defaultLegalDirectory): void {
   const problems = legalProblems(directory);
   if (problems.length) throw new Error(`signupGate=open needs reviewed legal pages with a named controller (legal/README.md, ADR-0019):\n- ${problems.join('\n- ')}`);
 }
+
+/** A standalone manual review notice expressly excludes face matching. Do not silently reuse it. */
+export function assertSelfieNotice(directory = defaultLegalDirectory) {
+  assertReviewNotice(directory);
+  if (!LEGAL_LOCALES.every(locale => {
+    const body = readFileSync(path.join(directory, 'privacy.' + locale + '.md'), 'utf8');
+    return body.includes(locale === 'it' ? 'Verifica facoltativa con selfie' : 'Optional selfie verification')
+      && body.includes('Stripe Identity') && body.includes('selfie-v1')
+      && !/We use no automated identification|Non usiamo riconoscimento facciale/i.test(body);
+  })) throw new Error('reviewIdentityVersion needs an explicitly reviewed bilingual selfie notice');
+}

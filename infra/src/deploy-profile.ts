@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reviewFeature } from './vat-review.js';
+import { identityVersion, reviewFeature } from './vat-review.js';
 import { deploymentCustomDomain } from './custom-domain.js';
 import { deploymentFeatures, publicDemoFeature } from './features.js';
 import { deploymentMail, MAIL_CONTEXT_KEYS } from './mail-config.js';
@@ -82,7 +82,7 @@ export function loadDeployProfile(file: string, env: NodeJS.ProcessEnv = process
   const read = (name: string) => resolved[name];
   deploymentFeatures(read('multiTenant'), read('selfHostedCompanyId'));
   publicDemoFeature(read('publicDemo'));
-  reviewFeature(read('reviewUploads'), String(stage));
+  identityVersion(read('reviewIdentityVersion'), reviewFeature(read('reviewUploads'), String(stage)), String(stage));
   const customDomain = deploymentCustomDomain(read('domainName'), read('hostedZoneId'), read('certificateArn'));
   deploymentSdiOperator(read('sdiOperatorTenantId'), read('sdiReadinessFile'));
   const sdiGateway = deploymentSdiGateway(read, region as string, account as string);

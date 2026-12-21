@@ -23,6 +23,10 @@ Per le prove usa il [simulatore](/docs/it/api/sandbox/) e le chiavi di test. Que
 
 Seleziona la tua attività in regime forfettario (RF19) e scegli **Verifica per l’invio reale** nella barra della modalità test. Controlla il profilo reale prima di proseguire. Dove il caricamento non è abilitato puoi salvare un riferimento privato. Quel file identifica il profilo e non vale come richiesta o prova di titolarità.
 
+Se vedi **Con selfie**, puoi caricare il PDF originale firmato dall’Agenzia delle Entrate. Scegli il consenso separato per il confronto del volto solo se desideri usare questa opzione. Dopo il controllo del certificato, prosegui su Stripe Identity per fotografare il documento e scattare il selfie. Al ritorno, seleziona la stessa attività, riapri **Verifica per l’invio reale** e controlla l’esito. Il ritorno al sito non dimostra l’avvenuta verifica. Se l’esito è in elaborazione, ricontrolla più tardi. Puoi ritirare la richiesta in corso, chiedere un riesame o scegliere **Senza selfie**.
+
+Per la verifica senza selfie segui questi passaggi.
+
 1. Carica separatamente il fronte e il retro del documento d’identità. Sono ammessi file JPEG, PNG e PDF fino a 5 MB ciascuno.
 2. Allega il certificato di attribuzione della partita IVA oppure scegli **Inserisci il numero** e digita le 11 cifre. Il numero deve coincidere con il profilo. Il gestore verificherà la titolarità con una fonte indipendente. Puoi ottenere il certificato nell’[area riservata dell’Agenzia delle Entrate](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) seguendo la [guida ai certificati](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html).
 3. Leggi l’informativa, conferma la titolarità e scegli **Invia per la verifica**. Puoi ritirare la richiesta in attesa. Se il caricamento si interrompe, scegli **Controlla di nuovo** prima di ricominciare.
@@ -36,11 +40,25 @@ Solo la sessione del titolare può usare questi endpoint con attività seleziona
 | Azione | Richiesta | Risultato |
 | --- | --- | --- |
 | Leggi | `GET /v1/company/vat_review` | `enabled`, versione attuale del profilo, stato e scadenza |
-| Prepara | `POST /v1/company/vat_review/uploads` | Moduli vincolati a `front`, `back` e, con `proof=certificate`, `certificate` |
+| Prepara | `POST /v1/company/vat_review/uploads` | Senza selfie usa `front`, `back` e, con `proof=certificate`, `certificate`. Con selfie usa solo `certificate`. |
 | Invia | `POST /v1/company/vat_review` con l’`id` ricevuto e `action=submit` | `pending` dopo la ricezione di tutti i file |
+| Verifica identità | Stesso endpoint con `action=identify` e l’`id` attuale | `pending` con eventuale link privato `capture_url`, `verified` o `rejected` |
 | Ritira | Stesso endpoint con `action=withdraw` e l’`id` attuale | Annulla la verifica e richiede la cancellazione |
 
 Invia a OpenFatture solo i descrittori dei file. Per ciascuno indica il lato o certificato, il tipo MIME, la dimensione in byte e l’impronta SHA-256 esadecimale in minuscolo. Indica la versione attuale del profilo in `profile_version` e usa `acknowledge: true` solo dopo aver letto l’informativa. Con `proof=manual`, includi `vat_number` come stringa di 11 cifre senza togliere gli zeri iniziali. Ogni attività può avviare sei richieste al giorno, secondo l’ora UTC. Se ricevi HTTP 429, rispetta `Retry-After`.
+
+Per il percorso facoltativo con selfie, verifica che `enabled` e `identity_available` siano entrambi veri. Usa `proof=identity`, il consenso separato `identity_consent=selfie-v1` e un solo descrittore con slot `certificate` e tipo `application/pdf`. Completa il caricamento e invia la richiesta. Solo se `identity_pending` è vero, lascia che il titolare richieda esplicitamente il passaggio successivo.
+
+```http
+POST /v1/company/vat_review
+OpenFatture-Company: cmp_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+OpenFatture-Mode: live
+Content-Type: application/json
+
+{"action":"identify","id":"vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X"}
+```
+
+L’esempio omette le credenziali della sessione privata. Verifica attività, versione, ID e scadenza. Apri l’eventuale link solo su `https://verify.stripe.com/start/` senza inviare il referrer. Escludi il link dai log, dalle statistiche, dalla memoria dell’app e dai messaggi di assistenza. Se la risposta è in attesa e manca il link, lascia al titolare la possibilità di ricontrollare più tardi. Un `503` lascia la verifica aperta. Rispetta `Retry-After` e usa la stessa richiesta. Dopo la decisione rileggi l’attività. Il client deve accettare anche il metodo di verifica `document_selfie`. Per l’attivazione serve comunque il mandato separato.
 
 Per ogni modulo firmato controlla che l’origine coincida con quella configurata. Usa POST multipart senza modificare i campi e aggiungi il file per ultimo con un nome generico. Escludi cookie, credenziali e intestazioni di OpenFatture. Rifiuta i reindirizzamenti. Quando `can_withdraw` è vero, puoi scartare i file anche dopo una modifica del profilo. Se il caricamento si interrompe, rileggi lo stato e ritira la richiesta incompleta prima di ricominciare. Se la richiesta è scaduta, è stata respinta o i dati sono cambiati, ripresenta i documenti. Dopo l’approvazione occorre attivare il canale separatamente.
 
