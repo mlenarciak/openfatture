@@ -53,7 +53,7 @@ export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
   const [vat, setVat] = useState('');
   const [files, setFiles] = useState<Evidence>({});
   const [accepted, setAccepted] = useState(false);
-  const [error, setError] = useState<MessageKey>();
+  const [errorKey, setErrorKey] = useState<MessageKey>();
   const [step, setStep] = useState<TransferStep | 'withdraw'>();
   const [confirm, setConfirm] = useState(false);
   const active = useRef<AbortController | null>(null);
@@ -65,20 +65,20 @@ export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
   const manual = proof === 'manual';
   const mismatch = manual && vat !== status.fiscal.profile.identity.vat_number;
   const select = (slot: Slot) => (file?: File) => {
-    setError(undefined);
+    setErrorKey(undefined);
     setFiles(previous => ({ ...previous, [slot]: file }));
   };
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (active.current) return;
     if (event) {
-      if (!files.front || !files.back || (!manual && !files.certificate)) return setError('personalReview.missingFiles');
-      if (mismatch) return setError('personalReview.numberMismatch');
-      if (!accepted) return setError('personalReview.ackRequired');
+      if (!files.front || !files.back || (!manual && !files.certificate)) return setErrorKey('personalReview.missingFiles');
+      if (mismatch) return setErrorKey('personalReview.numberMismatch');
+      if (!accepted) return setErrorKey('personalReview.ackRequired');
     }
     const task = new AbortController();
     active.current = task;
-    setError(undefined);
+    setErrorKey(undefined);
     try {
       if (event) {
         await transferEvidence({ company: status.company.id, version: status.fiscal.version, evidence: files,
@@ -92,12 +92,12 @@ export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
     } catch (failure) {
       if (task.signal.aborted) return;
       if (failure instanceof V1ProblemError && [401, 403, 404].includes(failure.status) && failure.code !== 'verified_email_required') { refresh(); return; }
-      setError(problemKey(failure));
+      setErrorKey(problemKey(failure));
     } finally {
       if (!task.signal.aborted) { active.current = null; setStep(undefined); }
     }
   };
-  const feedback = error && <div role="alert" className="form-failure">{t(error)}</div>;
+  const feedback = errorKey && <div role="alert" className="form-failure">{t(errorKey)}</div>;
   if (review.can_withdraw || review.status === 'pending' || review.status === 'uploading') {
     const pending = review.status === 'pending';
     return <div className="review-handoff">
@@ -136,7 +136,7 @@ export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
         </ToggleGroup>
         {manual ? <Field data-invalid={mismatch && vat.length === 11}>
           <FieldLabel htmlFor="review-number">{t('personalReview.vat')}</FieldLabel>
-          <Input id="review-number" value={vat} onChange={e => { setVat(e.target.value.trim()); setError(undefined); }}
+          <Input id="review-number" value={vat} onChange={e => { setVat(e.target.value.trim()); setErrorKey(undefined); }}
             inputMode="numeric" autoComplete="off" maxLength={11} pattern="[0-9]{11}" required
             aria-invalid={mismatch && vat.length === 11} aria-describedby="review-number-help" />
           <FieldDescription id="review-number-help">{t('personalReview.manualHelp')}</FieldDescription>
@@ -148,7 +148,7 @@ export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
           <span>{t('personalReview.privacy')} <a href="/privacy" target="_blank" rel="noopener noreferrer">{t('personalReview.notice')}</a></span>
         </FieldDescription>
         <Field orientation="horizontal">
-          <input type="checkbox" required checked={accepted} id="review-ack" onChange={e => { setAccepted(e.target.checked); setError(undefined); }} />
+          <input type="checkbox" required checked={accepted} id="review-ack" onChange={e => { setAccepted(e.target.checked); setErrorKey(undefined); }} />
           <FieldLabel htmlFor="review-ack">{t('personalReview.ack')}</FieldLabel>
         </Field>
         {feedback}
