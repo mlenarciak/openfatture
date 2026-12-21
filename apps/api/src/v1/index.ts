@@ -19,6 +19,7 @@ import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { sdiRoutes } from './sdi.js';
 import { invoiceRoutes } from './invoices.js';
+import { invoicePdfRoutes } from './invoice-pdf.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
 import { apiKeyRoutes } from './api-keys.js';
 import { teamRoutes } from './team.js';
@@ -385,5 +386,12 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   lookupRoutes(app, options.vies ?? viesClient());
   // Invoices: drafts, validate and preview (PR-31a); finalize, reopen, void, the XML and the summary (PR-31b).
   sdiRoutes(app, options);
-  invoiceRoutes(app, { fiscalArchive: options.fiscalArchive, directSdi: options.directSdi === true, storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts(), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
+  const invoices = {
+    directSdi: options.directSdi === true, storage: options.storage, now: options.now ?? (() => new Date()),
+    worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts(),
+    ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}),
+  };
+  // Keep the PDF link schema and the archive reader local to HTTP route registration.
+  const readers = invoiceRoutes(app, invoices);
+  invoicePdfRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, readers);
 }

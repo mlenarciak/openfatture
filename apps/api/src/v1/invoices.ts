@@ -1,4 +1,3 @@
-import { invoicePdfRoutes } from './invoice-pdf.js';
 import { matches } from './preconditions.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -566,8 +565,8 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   });
 
   // Finalize, reopen, void, the XML artifact and the summary (PR-31b), with the same reads, derivation and refusals.
-  invoicePdfRoutes(app, options, { authorized, read, scopeOf, matches, staleness });
   invoiceLifecycleRoutes(app, options, { authorized, read, scopeOf, customerOf, seriesOf, refusals, derivedParts, fits, matches, tagged });
+  return { authorized, read, scopeOf, matches, staleness };
 }
 
 

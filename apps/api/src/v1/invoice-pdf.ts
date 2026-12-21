@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { MAX_PDF_BYTES, type PdfInvoice, type PdfRequest } from '@openfatture/fatturapa-worker/contract';
-import { pdfKey, renderKey, retainedUntil, type StoredArtifact } from '../artifacts.js';
+import { pdfKey, renderKey, retainedUntil, type FiscalArchive, type StoredArtifact } from '../artifacts.js';
 import { documentOf, type InvoiceRecord, type TenantScope } from '../repo/index.js';
 import { archiveKey } from '../sdi/storage.js';
 import type { CompanyAccess } from './auth.js';
@@ -13,7 +13,9 @@ import { idParams } from './invoices.js';
 import { problemResponses } from './schemas.js';
 import { callWorker } from './worker.js';
 
-const link = z.object({
+type PdfOptions = Pick<LifecycleOptions, 'now' | 'worker' | 'artifacts' | 'storage'> & { fiscalArchive?: FiscalArchive };
+
+const pdfLinkSchema = () => z.object({
   object: z.literal('artifact_link'), artifact: z.enum(['pdf', 'proforma']), file_name: z.string(),
   url: z.url(), expires_at: z.iso.datetime(), sha256: z.string().regex(/^[a-f0-9]{64}$/),
 }).meta({ id: 'InvoicePdfLink', description: 'One private PDF link. Fetch it without credentials within five minutes. Never log the URL.',
@@ -35,7 +37,7 @@ function printFields(record: InvoiceRecord): PdfInvoice {
 }
 
 /** A read for rendering never hands out XML. It cannot consume a number, mark it exported, send or mutate the ledger. */
-async function sourceXml(options: LifecycleOptions, scope: TenantScope, record: InvoiceRecord) {
+async function sourceXml(options: PdfOptions, scope: TenantScope, record: InvoiceRecord) {
   const canonical = record.artifacts?.canonical;
   if (!canonical) throw new ProblemError('invoice_not_finalized');
   const key = renderKey(scope.company, record.livemode, canonical.sha256);
@@ -71,8 +73,9 @@ type Readers = Pick<LifecycleHelpers, 'authorized' | 'read' | 'scopeOf' | 'match
   staleness: (access: CompanyAccess, record: InvoiceRecord, scope?: Awaited<ReturnType<LifecycleHelpers['scopeOf']>>) => Promise<boolean>;
 };
 
-export function invoicePdfRoutes(app: FastifyInstance, options: LifecycleOptions, readers: Readers) {
+export function invoicePdfRoutes(app: FastifyInstance, options: PdfOptions, readers: Readers) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const link = pdfLinkSchema();
   for (const draft of [false, true]) {
     const artifact = draft ? 'proforma' as const : 'pdf' as const;
     api.get(draft ? '/invoices/:id/proforma.pdf' : '/invoices/:id/pdf', {
@@ -84,7 +87,7 @@ export function invoicePdfRoutes(app: FastifyInstance, options: LifecycleOptions
         description: (draft
           ? 'An unnumbered, non-fiscal pro forma for a saved draft. Save the draft again if derivation_stale is true. '
           : 'A courtesy copy of a numbered invoice, including its current SdI status. Uses the stored invoice and historical XML. ') +
-          'Test documents are watermarked on every page. This read never marks XML exported, changes a number, sends or emails. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.',
+          'Test documents are watermarked on every page. This read leaves `exported_at`, `artifacts.canonical.downloaded_at` and numbering unchanged. It never submits to SdI or emails a customer. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.',
         security, 'x-openfatture-scopes': ['invoices:read'], 'x-openfatture-localised': true,
         'x-openfatture-response-headers': { 200: ['OpenFatture-Artifact', 'Content-Disposition'], 302: ['Location', 'OpenFatture-Artifact'] },
         headers: z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional(), 'if-match': z.string().optional() }),

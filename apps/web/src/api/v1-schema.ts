@@ -510,7 +510,7 @@ export type paths = {
         };
         /**
          * Download an invoice PDF
-         * @description A courtesy copy of a numbered invoice, including its current SdI status. Uses the stored invoice and historical XML. Test documents are watermarked on every page. This read never marks XML exported, changes a number, sends or emails. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.
+         * @description A courtesy copy of a numbered invoice, including its current SdI status. Uses the stored invoice and historical XML. Test documents are watermarked on every page. This read leaves `exported_at`, `artifacts.canonical.downloaded_at` and numbering unchanged. It never submits to SdI or emails a customer. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.
          */
         get: operations["retrieveInvoicePdf"];
         put?: never;
@@ -530,7 +530,7 @@ export type paths = {
         };
         /**
          * Download an unnumbered pro forma PDF
-         * @description An unnumbered, non-fiscal pro forma for a saved draft. Save the draft again if derivation_stale is true. Test documents are watermarked on every page. This read never marks XML exported, changes a number, sends or emails. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.
+         * @description An unnumbered, non-fiscal pro forma for a saved draft. Save the draft again if derivation_stale is true. Test documents are watermarked on every page. This read leaves `exported_at`, `artifacts.canonical.downloaded_at` and numbering unchanged. It never submits to SdI or emails a customer. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.
          */
         get: operations["retrieveInvoiceProforma"];
         put?: never;
@@ -4685,7 +4685,7 @@ export type components = {
                     bytes: number;
                     /** Format: date-time */
                     created: string;
-                    /** @description Live mode: when this XML was first downloaded. A PDF download leaves this field unchanged. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode. */
+                    /** @description Live mode: when this file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode. */
                     downloaded_at: string | null;
                     sha256: string;
                 } | null;
@@ -4728,7 +4728,7 @@ export type components = {
             document_channel: "sdi" | "paper_health";
             /** @enum {string} */
             document_type: "TD01" | "TD24" | "TD04" | "TD05";
-            /** @description Live mode: when the XML of this invoice was first downloaded. A PDF download leaves this field unchanged. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
+            /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
             exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
             finalized_at: string | null;
@@ -5537,7 +5537,7 @@ export type components = {
             date: string;
             /** @enum {string} */
             document_type: "TD01" | "TD24" | "TD04" | "TD05";
-            /** @description Live mode: when the XML of this invoice was first downloaded. A PDF download leaves this field unchanged. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
+            /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
             exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
             finalized_at: string | null;
