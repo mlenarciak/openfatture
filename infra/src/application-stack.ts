@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { configureReviewInbox, reviewFeature } from './vat-review.js';
 import { configurationSetName } from './mail-config.js';
 import { CfnOutput, Duration, Lazy, RemovalPolicy, Stack, type StackProps, aws_apigateway as restapigw, aws_apigatewayv2 as apigw, aws_apigatewayv2_authorizers as authorizers, aws_apigatewayv2_integrations as integrations, aws_certificatemanager as acm, aws_cloudfront as cloudfront, aws_cloudfront_origins as origins, aws_cloudwatch as cloudwatch, aws_cognito as cognito, aws_iam as iam, aws_lambda as lambda, aws_lambda_nodejs as nodejs, aws_logs as logs, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_s3_deployment as deployment, aws_secretsmanager as secretsmanager, aws_wafv2 as wafv2 } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
@@ -31,10 +32,9 @@ export const API_RENDER_PREFIXES = ['renders/', 'test/renders/'] as const;
 /** Powerful browser features the app never uses (it uses the clipboard, which stays allowed for itself). */
 export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), browsing-topics=()';
 /**
- * The app's CSP (PR-19): scripts from the app only, and connections to the app's origin and its two APIs, never to
- * any other https origin. Sign-in is a full-page navigation to managed login, so Cognito needs no connect-src: the API
- * redeems the code (apps/api/src/v1/session.ts). The one exception is the sign-up page (PR-30), which reaches the
- * user pool's regional API (`cognito-idp.<region>.amazonaws.com`) to sign up and confirm the email.
+ * The app loads scripts from its own origin. Connections use the app and its configured APIs.
+ * Managed login navigates the full page and the API redeems the code. Sign-up reaches the configured
+ * Cognito API. When private reviews are enabled, only the exact S3 inbox origin joins connect-src.
  */
 export function appContentSecurityPolicy(connectSources: string[]): string {
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${["'self'", ...connectSources].join(' ')}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://*.amazoncognito.com`;
@@ -50,6 +50,8 @@ interface ApplicationStackProps extends StackProps {
   multiTenant?: boolean;
   /** Anonymous, per-tab browser sandbox. Never enables anonymous API access. */
   publicDemo?: boolean;
+  reviewUploads?: unknown;
+  legalDirectory?: string;
   selfHostedCompanyId?: string;
   customDomain?: CustomDomain;
   sdiOperatorTenantId?: string;
@@ -349,7 +351,10 @@ export class ApplicationStack extends Stack {
       productionSdiWorkers(this, { api: apiFunction, worker: events.providerWorker, data, topic: alarms,
         ingress: props.sdiIngress, code: events.providerCode, verifierCode: props.verifierCode });
     }
-    const config = { features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: signIn.loginUrl, clientId: signIn.client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/`, ...(signUpEndpoint ? { signUpEndpoint: `${signUpEndpoint}/` } : {}) } };
+    const reviewUploadOrigin = configureReviewInbox(this, apiFunction, reviewFeature(props.reviewUploads, stage, props.legalDirectory),
+      customDomain && props.identity && multiTenant ? webUrl : undefined);
+    if (reviewUploadOrigin) connectSources.push(reviewUploadOrigin);
+    const config = { ...(reviewUploadOrigin ? { reviewUploadOrigin } : {}), features: { multiTenant, publicDemo: props.publicDemo ?? false }, apiBaseUrl: api.apiEndpoint, apiV1BaseUrl: apiV1.baseUrl, auth: { mode: 'cognito', domain: signIn.loginUrl, clientId: signIn.client.userPoolClientId, redirectUri: `${webUrl}/auth/callback`, logoutUri: `${webUrl}/`, ...(signUpEndpoint ? { signUpEndpoint: `${signUpEndpoint}/` } : {}) } };
     // Both deployments share one handler Lambda (a singleton), so they share its log group.
     const deploymentLogs = new logs.LogGroup(this, 'WebDeploymentLogs', { retention: logs.RetentionDays.ONE_MONTH, encryptionKey: data.encryptionKey, removalPolicy: RemovalPolicy.RETAIN });
     new deployment.BucketDeployment(this, 'WebDeployment', {

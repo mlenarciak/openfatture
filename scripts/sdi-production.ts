@@ -6,6 +6,9 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { S3Client } from '@aws-sdk/client-s3';
+import { reviewInbox } from '../apps/api/src/review-files.js';
+import { askReviewer, decideCase, download, expireCases, listCases } from './sdi-production/vat-review.js';
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { DynamoKV } from '@openfatture/storage/dynamo';
 import { ACCOUNT_ID, COMPANY_ID, changeDirectBinding, eligibleIdentity, Repository, tenantScope } from '../apps/api/src/repo/index.js';
@@ -23,10 +26,13 @@ const help = [
   'npm run sdi:production -- bootstrap --certificate /path/client.pem --private-key /path/client.key',
   'npm run sdi:production -- verify',
   'npm run sdi:production -- company --account acct_… --company cmp_…',
+  'npm run sdi:production -- list-reviews --out /secure/empty-directory',
+  'npm run sdi:production -- review-vat --reference /secure/case.json --out /secure/proposal.json',
+  'npm run sdi:production -- expire-reviews',
   'npm run sdi:production -- prepare-personal --reference /secure/reference.json --out /secure/checklist.json',
   'npm run sdi:production -- check-personal --checklist /secure/checklist.json',
   'npm run sdi:production -- binding --review /path/review.json',
-  'Only bootstrap (first install) and binding (reviewed, interactive) write to AWS. See infra/SDI-PRODUCTION.md.',
+  'AWS writes require bootstrap, review-vat, expire-reviews or binding. Only binding changes the SdI mandate. See infra/SDI-PRODUCTION.md.',
 ].join('\n');
 
 export const bindingReview = z.strictObject({
@@ -47,6 +53,7 @@ export function argumentsFor(argv: string[]) {
   const command = positionals[0] ?? 'status';
   const required = new Map([
     ['status', []], ['verify', []], ['company', ['account', 'company']], ['binding', ['review']],
+    ['list-reviews', ['out']], ['review-vat', ['reference', 'out']], ['expire-reviews', []],
     ['prepare-personal', ['reference', 'out']], ['check-personal', ['checklist']],
     ['bootstrap', ['certificate', 'private-key']], ['tls-local', ['certificate', 'private-key']],
   ]).get(command);
@@ -100,13 +107,37 @@ async function main(args: string[]) {
   const checklist = command === 'check-personal' ? readChecklist(values.checklist!) : undefined;
   const reference = command === 'prepare-personal' ? readReference(values.reference!) : checklist?.reference;
   const target = reference ?? review ?? values;
-  const scope = tenantScope({ account: target.account!, company: target.company!, mode: 'live' });
+  const documentCommand = ['list-reviews', 'review-vat', 'expire-reviews'].includes(command);
+  const scope = documentCommand ? undefined : tenantScope({ account: target.account!, company: target.company!, mode: 'live' });
   const logical = PROTECTED_RESOURCES.find(r => r.id === 'Ledger')!.deployedLogicalId!;
   const table = awsReader(run).physicalId('Openfatture-prod-Data', logical);
   ensure(/^Openfatture-prod-Data-Ledger[A-Za-z0-9_-]+$/.test(table), 'Unexpected Ledger resource');
   const client = new DynamoDBClient(sdk);
-  const repo = new Repository(new DynamoKV({ client, table }));
+  const kv = new DynamoKV({ client, table });
+  const repo = new Repository(kv);
   try {
+    if (!scope) {
+      const bucket = app.VatReviewInboxName;
+      ensure(profile.context.reviewUploads === true && bucket && /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket),
+        'The protected production verification inbox is not enabled');
+      if (command === 'list-reviews') return console.log(JSON.stringify({ cases: await listCases(kv, repo, values.out!, new Date()) }));
+      const s3 = new S3Client(sdk);
+      try {
+        const inbox = reviewInbox(bucket, s3);
+        if (command === 'expire-reviews') {
+          ensure(askTerminal('Clear overdue evidence only. Type "expire" > ') === 'expire', 'Expiry cancelled');
+          return console.log(JSON.stringify(await expireCases(kv, repo, inbox, new Date())));
+        }
+        ensure(command === 'review-vat', 'Unknown command');
+        const result = await decideCase(repo, inbox, {
+          file: values.reference!, out: values.out!, operatorArn: awsReader(run).caller().arn,
+          read: download(s3, bucket, profile.account), ask: askReviewer, now: () => new Date(),
+        });
+        console.log(JSON.stringify({ ...result, activated: false }));
+        if (!result.erased) console.warn('Evidence deletion deferred to the private inbox lifecycle. Do not retry the decision.');
+        return;
+      } finally { s3.destroy(); }
+    }
     const [company, fiscal] = await Promise.all([repo.company(scope), repo.profile(scope)]);
     ensure(company && fiscal, 'Company and live profile not found in the named account');
     if (reference) {

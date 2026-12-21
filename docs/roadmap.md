@@ -1286,7 +1286,7 @@ Accepted methods, in order of preference:
 | --- | --- | --- |
 | `aruba_delegation` | An accepted Route B delega from the company's own Aruba Base account: Aruba validated that account by contract and SMS OTP [R:aruba-api §14.2] | Anyone choosing Route B |
 | `pec_challenge` | An OTP sent to a PEC address the operator confirms against the public INI-PEC registry or a visura camerale for that P.IVA. Automated lookup only if a lawful API is identified [U] | Companies and registered sole traders, who have a registered PEC [U: R:ade-setup §4.4]. **Not** Gestione Separata freelancers, who often have no PEC [V/U: R:ade-setup §4.4] |
-| `operator_kyc` (pilot) | A recorded checklist: the certificato di attribuzione P.IVA (or visura) matches the profile; an identity document of the holder or legal representative matches the name, seen in a short video call. **No document copies are stored**, only the checklist, the document type and the last 4 characters of its number, the operator and the time, in the audit log | Everyone; the default for forfettari during the pilot |
+| `operator_kyc` (pilot) | The owner submits both sides of their ID and a VAT allocation certificate. A typed VAT number replaces the certificate if the operator confirms ownership independently. The [private review process](../infra/SDI-PRODUCTION.md#personal-rf19-verification-before-activation) uses a separate, short-lived inbox. The audit references the decision without retaining document images. Approval reserves ownership and leaves transmission and receipt disabled. | Eligible RF19 owners where private intake is enabled |
 | *(v1.1)* SPID/CIE login via an OIDC aggregator | Proves the holder's CF; for a sole trader, the P.IVA holder's CF | Commercial decision (Q-20) |
 
 `manual` live activation needs **no** verification: the user uploads to F&C under their own SPID/CIE, so OpenFatture transmits nothing in their name. OpenFatture still sends no automated email to third parties for an unverified company.
@@ -1470,7 +1470,7 @@ A key's write scope of customers or products includes reading them, as a Stripe 
   - For invoice content (tenants' customers and suppliers), the operator is a **processor**, with a DPA in the terms.
   - Aruba PEC S.p.A. and AWS are **sub-processors**.
   - Route A, Aruba's "managed sub-account", makes the Premium holder the Aruba-side owner of tenant data, which needs legal review (§9.3 Q-9).
-- **Personal data:** the codice fiscale, the P.IVA of natural persons, names and addresses, IBANs and emails. Forfettario P.IVAs are personal data. The verification checklist stores no document copies (§4.8).
+- **Personal data:** the codice fiscale, the P.IVA of natural persons, names and addresses, IBANs and emails. Forfettario P.IVAs are personal data. The verification audit stores no document copies. When enabled, a separate private inbox holds evidence temporarily (§4.8).
 - **Minimisation:** analytics carry event metadata only, never fiscal content [R:ux-benchmark §7.15]. Logs redact personal data. Webhooks offer a thin payload option.
 - **Residency:** everything stays in eu-south-1 (DynamoDB, S3, SES, Cognito, Lambda). CloudFront is global edge, serving cached assets only.
 - **Retention** (SEC-10):
@@ -1630,7 +1630,7 @@ The journey is run by a pilot forfettario. No real personal data goes into the r
 17. A pilot binding in Aruba **DEMO** for a synthetic test cedente; never the pilot user's real P.IVA in DEMO unless Aruba requires it.
 
 **Phase 5: Aruba live (after the legal and commercial answers, and PR-51 and PR-58).**
-18. Verification: the pilot user requests "invio automatico". The operator runs `operator_kyc` (a video call, the certificato di attribuzione), or the pilot user chooses Route B (the delega is the proof). Decision recorded.
+18. The pilot user requests ownership verification. The operator checks the submitted evidence and records a decision. Route B uses the accepted delegation as evidence.
 19. The operator adds the pilot user as a cedente using the **verified** contact (Route A), or the delega is accepted (Route B). The binding becomes `active` (multicedenti ACTIVE, or a successful read).
 20. **Then** the pilot user registers `KRRH6B9` in F&C, noting their previous setting. Switch the live adapter to `aruba`.
 21. Send a live invoice: `submitting` (queued, then in flight) → `submitted` → `delivered` (minutes to 48 h; Aruba's SLA is up to 24 h per stage). The fiscal original is the Aruba-signed `.xml.p7m`.
@@ -2606,7 +2606,7 @@ M1 has 21 PRs, not the "about ten" the review suggested (ROAD-02). The differenc
   - `POST /v1/companies/{id}/vat_verification` (methods `operator_kyc`, `pec_challenge`; `aruba_delegation` set by the binding flow in PR-58);
   - `VERIF#` records; GSI2 `OPSQ#verification`, read by the console through a dedicated role with `DataStack.grantWorkQueueRead`, never the tenant-facing API role: GSI2's partitions span every tenant, and the grant's `kms:Decrypt` on the DataKey makes that App deploy the owner's (`protected-data-grant`; amended in PR-26);
   - the PEC challenge: an OTP to the given PEC, plus an operator confirmation against INI-PEC or a visura (manual, recorded);
-  - the KYC checklist form for operators: no document storage; document type and last 4 characters; the video-call checkbox; operator and time;
+  - the private operator review described in the [RF19 runbook](../infra/SDI-PRODUCTION.md#processing-a-request), with selected evidence, operator and decision digests, short-lived copies and a separate mandate step
   - the decision → `vat_verification` state, `VATCLAIM#IT<vat>` creation (conditional: one verified company per P.IVA), `company.vat_verification_changed`, audit.
   - **The operator role:** membership of the Cognito group `operators` plus a verified TOTP (checked with `AdminGetUser` at console sign-in, cached 15 minutes). No API grants the group. The console is `/admin` (queue, decision form).
   - The threat model and the runbook are updated.
@@ -3346,7 +3346,7 @@ Each decision D-NN is recorded as `docs/adr/00NN-*.md`; see the [ADR index](adr/
 10. **The legal entity operating `openfatture.com`** (controller; terms and privacy). This blocks opening the sign-up gate.
 11. FIC AUP §6 confirmation for file-based import, and the brand.
 12. The "OpenFatture" name collision.
-13. Whether the `operator_kyc` procedure (a video call, no copies retained) is adequate for the operator's liability, and the record-keeping it needs.
+13. Assess whether the private `operator_kyc` procedure and retention policy meet the service provider’s obligations. Review the notice, the necessity of each item, mitigations against identity misuse and access controls before opening intake.
 14. The licence choice (D-22) and contributor terms (DCO or CLA).
 
 **Commercialista** (sign-off of §3.9 before the pilot goes live with automated routes; the manual route shows unconfirmed items to the user):

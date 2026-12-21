@@ -5,7 +5,7 @@ import { mockSession, NO_COMPANIES } from './session';
 
 const origin = `http://localhost:${process.env.E2E_WEB_PORT || 5173}`;
 const cognito = `http://127.0.0.1:${process.env.E2E_COGNITO_PORT || Number(process.env.E2E_API_PORT || 3001) + 5}`;
-const config = {
+export const config = {
   apiBaseUrl: '', apiV1BaseUrl: '/v1', features: { multiTenant: true },
   auth: { mode: 'cognito', domain: cognito, clientId: 'e2e-web-client', redirectUri: origin + '/auth/callback', logoutUri: origin + '/', signUpEndpoint: cognito + '/' },
 };

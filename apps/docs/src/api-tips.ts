@@ -142,6 +142,18 @@ const notes: Record<string, [string, string]> = {
     'Sostituisce le impostazioni di prova con quelle reali. Richiede accesso live e non è disponibile nelle sandbox dedicate.',
     'Replaces test settings with live settings. Requires live credentials and is unavailable for sandbox-only companies.',
   ],
+  getVatReview: [
+    'Solo il titolare in una sessione live può leggere lo stato. Se enabled è falso, il caricamento è disattivato. Non inviare documenti per email.',
+    'Only the owner in a live session can check status. When enabled is false uploads are off. Keep documents out of email.',
+  ],
+  prepareVatReviewUploads: [
+    'Invia i metadati dei file scelti. Per ogni modulo usa un POST separato senza credenziali API, con il file come ultimo campo. Non registrare la risposta nei log.',
+    'Send the selected file descriptors. POST each form separately with no API credentials and append the file last. Keep the entire response out of logs.',
+  ],
+  updateVatReview: [
+    'Usa submit dopo il caricamento di tutti i file oppure withdraw per annullare. Se la connessione si interrompe, rileggi lo stato prima di riprovare.',
+    'Use submit once every file has uploaded or withdraw to cancel. If the connection drops, check the current status before trying again.',
+  ],
   createCustomer: [
     'Conserva l’ID cus_. Una partita IVA ripetuta può generare un avviso, mentre un client_reference_id duplicato blocca la creazione.',
     'Keep the cus_ ID. A repeated VAT number may produce a warning, while a duplicate client_reference_id prevents creation.',

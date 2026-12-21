@@ -104,7 +104,7 @@ export const PROBLEM_CATALOG = {
   verified_email_required: {
     status: 403, retryable: false,
     title: { en: 'Verified email required', it: 'Email verificata necessaria' },
-    detail: { en: 'Verify the email address of this account to review its invitations.', it: 'Verifica l’indirizzo email di questo account per consultare i suoi inviti.' },
+    detail: { en: 'Verify this account’s email address before continuing.', it: 'Verifica l’indirizzo email di questo account prima di continuare.' },
   },
   permission_denied: {
     status: 403, retryable: false,
@@ -245,6 +245,11 @@ export const PROBLEM_CATALOG = {
     status: 409, retryable: false,
     title: { en: 'Live sending unavailable', it: 'Invio live non disponibile' },
     detail: { en: 'Live sending needs a verified company and an active connection to the production SdI channel.', it: 'Per inviare fatture in modalità live servono un’azienda verificata e un collegamento attivo al canale SdI di produzione.' },
+  },
+  review_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review changed', it: 'Verifica cambiata' },
+    detail: { en: 'Check the current profile and review status before continuing.', it: 'Controlla il profilo e lo stato della verifica prima di proseguire.' },
   },
   precondition_failed: {
     status: 412, retryable: false,

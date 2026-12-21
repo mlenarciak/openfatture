@@ -489,10 +489,17 @@ export function companyRoutes(app: FastifyInstance, options: CompanyOptions) {
       if (!parsed.success) throw validationProblem(parsed.error, locale, merged);
       // A developer sandbox never takes a real identity (UX-02).
       if (access.company.sandbox_only && !syntheticIdentity(parsed.data)) throw new ProblemError('validation_failed', { errors: [{ pointer: '/identity', code: 'sandbox_identity_synthetic', detail: SANDBOX_IDENTITY[locale] }] });
-      if (mode === 'live' && access.company.live_adapter === 'sdi-direct' &&
-          (['country', 'vat_number', 'tax_code'] as const).some(k => parsed.data.identity[k] !== current.profile.identity[k])) {
+      const pending = access.company.vat_verification.state === 'pending';
+      const locked = pending || access.company.live_adapter === 'sdi-direct' || access.company.vat_verification.state === 'verified';
+      if (mode === 'live' && locked &&
+          ((['country', 'vat_number', 'tax_code'] as const).some(k => parsed.data.identity[k] !== current.profile.identity[k])
+          || canonical(parsed.data.identity.name) !== canonical(current.profile.identity.name)
+          || parsed.data.legal_form !== current.profile.legal_form
+          || (pending && (parsed.data.tax_regime !== current.profile.tax_regime || parsed.data.segment !== current.profile.segment)))) {
         throw new ProblemError('validation_failed', { errors: [{ pointer: '/identity', code: 'verified_identity_locked',
-          detail: locale === 'it' ? 'Per modificare gli identificativi fiscali verificati contatta il supporto.' : 'Contact support to change verified tax identifiers.' }] });
+          detail: pending
+            ? (locale === 'it' ? 'Ritira prima la richiesta di verifica.' : 'Withdraw the review request first.')
+            : (locale === 'it' ? 'Per modificare i dati verificati contatta il supporto.' : 'Contact support to change verified identity details.') }] });
       }
       // Nothing changed: no new version, no event.
       if (canonical(parsed.data) === canonical(current.profile)) return presentProfile(current);

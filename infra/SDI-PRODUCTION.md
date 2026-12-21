@@ -69,20 +69,54 @@ Only after verification, add `sdiRecipientCode` under `context` in the profile. 
 
 ## Personal RF19 verification before activation
 
-The pilot procedure follows [the ownership checks](../docs/roadmap.md#48-sandbox-vs-live-vat-ownership-verification-and-live-activation-decisions-d-05-d-18) under §4.8. The service agreement identifies the channel. The specific business still needs evidence of control and a reviewed direct-channel mandate. Check which entity provides the service, which entity operates the channel and whether the applicable terms actually cover direct sending and receipt. Manual upload or Aruba terms alone do not describe that route.
+The [ownership check](../docs/roadmap.md#48-sandbox-vs-live-vat-ownership-verification-and-live-activation-decisions-d-05-d-18) and the direct-channel mandate are separate decisions. The service agreement identifies the channel. It does not confirm the business that owns a particular VAT number. An approved personal request leaves `live_status=inactive`, with no sender, recipient route, invoice or numbering change.
 
-1. The signed-in owner selects the relevant activity and opens **Verifica per l’invio reale** on the test banner. The browser reads the live company and fiscal profile only on that page. It never submits a request. **Scarica il riferimento** saves a local JSON file containing two workspace IDs and a profile version. Confirm the full IDs independently with the owner. This file is an unsigned locator, so anyone could have created it.
-2. Transfer that reference privately into an operator-owned directory outside version control (directory mode 0700, file mode 0600). Keep the original and the checklist confidential. Never put these in a support ticket, commit, terminal history or log. From a clean checkout with the production AWS profile run the first command below. It checks the account, company, profile, version and eligibility, then creates a new, blank private file. Existing files are never replaced.
-3. During the operator video check compare the holder and live profile with the original VAT registration certificate or relevant company extract and a photo ID. Do not retain images, scans, full document numbers, screenshots or video. In the checklist use an internal operator ID, the type of proof (`certificato_attribuzione` or `visura`), ID type (`carta_identita`, `passaporto` or `patente`) and only its last four characters. Check the owner's role, existing employee permissions and live keys. Review sending and receiving separately from permission to issue a specific invoice. Record actual acceptance of the applicable mandate, its version and an opaque record reference. Use ISO timestamps with a time zone. Leave incomplete checks false and stop if any detail is disputed.
-4. After the human review run the second command. It validates the checklist structure, checks the live versions again and returns its SHA-256 digest. If anything changes, repeat the review. The output does not establish identity, validate a legal text or authorize activation. Keep the reviewed file in the protected evidence store. The existing binding process records a digest only.
+### Enabling document collection
+
+The inbox is **off by default**. When it is off, the owner can still download a private `personal_review_reference.v1` from **Verifica per l’invio reale** on the test banner. Its account, company and version locate the record. The reference is unsigned and anyone could create it. Never request scans or a one-time code by chat, ticket or email.
+
+1. Complete [the publication checklist](../legal/vat-review/README.md). Production synthesis checks both languages, the controller, the privacy contact, the reviewed version and its digest, independently of the sign-up gate. Leave the existing notice unchanged during development.
+2. Arrange an individually attributable reviewer session using MFA, temporary AWS credentials, an encrypted workstation, a protected terminal and a disposable offline viewer. Require a dedicated role. This change grants no new human principal access. Authorize the operator to read the protected stack outputs, read the required company, owner, profile and review records, query only the verification partition of GSI2 and transact decisions, audit records, outbox events and conditional VAT claims in the Ledger. Constrain document reads and deletes to `proof/*` in the exact inbox. Keep download access away from the tenant API, support staff, keys, web clients and other workloads.
+3. After approval, set the boolean `context.reviewUploads` to `true` in the production deploy profile and plan the App change. Review the gated change and release digest. Keep the existing `sdiProduction` and identity settings. Use a clean checkout matching the release for the commands below. Test a synthetic case in isolation before enabling real intake.
+4. Check the stack output `VatReviewInboxName`, the HTTPS-only POST origin in the browser CSP and runtime configuration, no public or ACL access, the one-day expiry rule, disabled versioning and no replication or backups of documents. The API can sign fixed POST fields, check a single opaque prefix with at most four results and request deletion. It cannot download an object. The administrator reviews actual file integrity separately.
+5. Check access monitoring before accepting a case. Use CloudTrail S3 data events for review reads and deletes, and monitor errors, unexpected principals, ageing requests and the expiry backlog. Keep these records restricted and redact application logs. If using S3 access logs, choose a separate encrypted destination and limit the logging service to this source account and bucket. Never log forms, temporary credentials, headers, request bodies, hashes or document bytes. Budget for [S3 storage and requests](https://aws.amazon.com/s3/pricing/), any transfer, audit events and log retention. One attempt holds at most 15 MiB in S3 Standard, with up to six starts per company per UTC day.
+
+### Processing a request
+
+Only the signed-in, confirmed owner of an eligible live RF19 business can start one. The browser asks for both ID sides plus either the certificate or a manually entered VAT number matching the current profile. A manual number requires independent ownership evidence. No call with the holder is part of this flow.
+
+Use a new private directory outside a repository on each pass. The list operation reads the key-only index, then reads the actual records and current membership. Only eligible submissions produce private case references. A newly submitted case may take a moment to appear.
 
 ```sh
-npm run sdi:production -- prepare-personal --reference /secure/openfatture-reference.json --out /secure/checklist.json
-# Pause here for the independent review.
-npm run sdi:production -- check-personal --checklist /secure/checklist.json
+umask 077
+mkdir -m 700 /secure/review-batch
+npm run sdi:production -- list-reviews --out /secure/review-batch
+npm run sdi:production -- review-vat --reference /secure/review-batch/vfy_CASE.json --out /secure/review-batch/proposal.json
 ```
 
-Both operations only read AWS. Neither file is accepted by `binding`. The current direct adapter covers both sending and receiving. Stop if the mandate does not cover both. Before a separately authorized activation, use the reviewed versions and digest below. Keep the registered inbound destination unchanged unless the business requests a separate change.
+Replace the example filename with the generated case file. Give each decision a fresh output path. Never put personal or fiscal details in paths, arguments or references.
+
+1. Type `inspect` on a private terminal. Only after the current case is confirmed does the tool fetch the exact expected keys. It checks bucket ownership, type, length, encryption, SHA-256 and file signatures before placing copies and minimal live profile details in a mode-0700 directory on Linux tmpfs. The window ends at the earlier of the request expiry and 15 minutes. A signature check cannot detect malicious document content. Use a patched, isolated viewer with networking, scripting, clipboard sharing, caching and thumbnails disabled. Never run document content, follow links, print or retain a copy.
+2. Check both ID sides against the live holder and tax code. Check the allocation certificate against the holder, tax code and VAT number. For a manually entered number, compare the status and holder using the [Agenzia delle Entrate VAT verification service](https://telemanagrafici.agenziaentrate.gov.it/VerificaPIVA/Scegli.jsp) or another approved authoritative record. Complete the agency’s security challenge personally. A [VIES result](https://europa.eu/youreurope/business/finance-and-tax/vat/check-vat-number-vies/index_en.htm) alone concerns cross-border registration. It cannot settle an Italian ownership check. Supply an opaque internal record reference starting with `ref_` followed by 8–64 letters, digits, underscores or hyphens. Only its digest goes into the proposal. Typing the VAT number cannot establish ownership.
+3. Use `reject` for unusable or mismatched evidence. If integrity checks fail, no approval is possible. Investigate first and restart with `reject` to decline an unusable submission without opening it. Press Enter to cancel an undecided review. Close the viewer before confirming. The tool removes the temporary copies on normal return, error or cancellation. After a crash check the isolated workstation for residual previews and destroy the disposable environment.
+4. Type the displayed verdict and case suffix. A private mode-0600 proposal records the case, method, notice version, decision, time and reviewer digest. The ledger audit records the proposal digest. **A proposal alone does not prove a commit.** Confirm the command result and current company status. A changed membership, company, profile, withdrawal, conflicting claim or competing decision blocks a stale approval. On an uncertain result read current status and reconcile the audit before any retry.
+5. Approval reserves one VAT number for this company. Rejection lets the owner try again. On a committed decision the tool requests object deletion. If `erased` is false investigate the deletion failure and confirm eventual cleanup. Do not repeat a committed decision. Protect the audit proposal under the reviewed retention policy and dispose of queue files after reconciliation.
+
+### Withdrawal, expiry and recovery
+
+The owner can withdraw pending or interrupted transfers from the same screen. A ten-minute form is bound to the exact key, checksum and bytes. A replay during that window can replace only those same bytes. Withdrawal prevents review immediately. Storage cleanup includes the [asynchronous S3 lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/troubleshoot-lifecycle.html) for abandoned uploads, replay and deletion failures. Physical removal may occur later than the review deadline.
+
+Run the following command at each queue check and before closing intake. Type `expire` to clear only overdue entries. It removes their working metadata and index pointers, resets pending status and requests deletion. The API, reviewer and decision path enforce expiry even if this pass has not run. Monitor `deferred` and check for stranded entries. A new review can replace a stale request.
+
+```sh
+npm run sdi:production -- expire-reviews
+```
+
+For a planned shutdown, drain, withdraw or expire open submissions first. Disable the gated feature, revoke reviewer access and account for the retained bucket and its lifecycle. In an incident, stop admission and restrict object access immediately, then reconcile any pending requests and cleanup. Removing the stack does not destroy this retained bucket.
+
+### Earlier private references
+
+`prepare-personal` and `check-personal` remain read-only compatibility commands for the earlier, separately documented hands-on review. The previous checklist cannot approve an upload or replace the channel mandate. The original binding flow cannot bypass an existing document-review record. Use a fresh review after a rejected, withdrawn or expired case.
 
 ## Company activation
 
