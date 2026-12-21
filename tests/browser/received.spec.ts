@@ -194,7 +194,7 @@ test('leaving the supplier screen before a link arrives cancels the download', a
   await page.getByRole('button', { name: /Scarica XML/ }).click();
   await linkRequested;
   await page.getByRole('link', { name: 'Fatture', exact: true }).click();
-  await expect(page.locator('.invoice-filters')).toBeVisible();
+  await expect(page.getByText('Filtra fatture', { exact: true })).toBeVisible();
   release();
   await stopped;
   await page.unrouteAll({ behavior: 'wait' });
