@@ -280,7 +280,7 @@ test('App grants on FiscalArchive, DataKey or Artifacts need the owner (deploy r
   assert.equal(renders.appOnly, true);
 });
 
-test('the API puts and gets canonical renders under Workspace renders/ and test/renders/ only, through the Data exports (PR-31b)', () => {
+test('the API only reads and writes scoped renders and PDF downloads in Workspace', () => {
   const app = (templates['Openfatture-prod-App'] as CfnTemplate).Resources!;
   const api = Object.values(app).find(resource => resource.Type === 'AWS::Lambda::Function' && resource.Properties?.Environment?.Variables?.CURSOR_HMAC_SECRET_ARN)!;
   const workspaceName = Object.entries((templates[DATA] as CfnTemplate).Outputs!).find(([, output]) => JSON.stringify(output.Value) === JSON.stringify({ Ref: workspace.id }))![1].Export!.Name;
@@ -291,7 +291,7 @@ test('the API puts and gets canonical renders under Workspace renders/ and test/
   const onWorkspace = statements.filter(({ statement }) => JSON.stringify(statement.Resource).includes(workspaceArn));
   const prefix = (path: string) => ({ 'Fn::Join': ['', [{ 'Fn::ImportValue': workspaceArn }, `/${path}`]] });
   const byApi = onWorkspace.filter(({ roles }) => JSON.stringify(roles) === JSON.stringify([apiRole]));
-  assert.deepEqual(byApi.map(({ statement }) => statement), [{ Action: ['s3:PutObject', 's3:GetObject'], Effect: 'Allow', Resource: [prefix('renders/*'), prefix('test/renders/*')] }], 'no list, no delete, no other prefix');
+  assert.deepEqual(byApi.map(({ statement }) => statement), [{ Action: ['s3:PutObject', 's3:GetObject'], Effect: 'Allow', Resource: [prefix('renders/*'), prefix('test/renders/*'), prefix('downloads/pdf/*'), prefix('test/downloads/pdf/*')] }], 'no list, no delete, no other prefix');
   const nonApi = onWorkspace.filter(entry => !byApi.includes(entry));
   const others = nonApi.filter(entry => JSON.stringify(entry.roles).includes('ProviderWorkerServiceRole'));
   const production = nonApi.filter(entry => !others.includes(entry));

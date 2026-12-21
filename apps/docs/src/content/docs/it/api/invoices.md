@@ -64,7 +64,19 @@ Leggi [GET /v1/invoices/{id}/transmissions](/docs/it/api/operations/list-invoice
 
 Consulta le [prove con il simulatore](/docs/it/api/sandbox/) e la [guida agli scarti SdI](/docs/it/reference/scarti/) per riprodurre lo stesso codice.
 
-## Scarica il documento
+## Scarica una copia in PDF
+
+Per la copia di cortesia usa [GET /v1/invoices/{id}/pdf](/docs/it/api/operations/retrieve-invoice-pdf/) su un documento numerato, anche in attesa di esito. Riporta i dati originali delle parti e lo stato SdI al momento del download. L’originale fiscale resta il file XML. Per una bozza salvata usa [GET /v1/invoices/{id}/proforma.pdf](/docs/it/api/operations/retrieve-invoice-proforma/). La pro forma non riporta il numero, anche se la bozza è stata riaperta.
+
+Entrambe le letture richiedono `invoices:read`. Non assegnano numeri, non segnano l’XML come esportato e non inviano nulla al cliente o allo SdI. I PDF di prova riportano la dicitura TEST in ogni pagina. Specifica `Accept-Language: it` per l’italiano e `If-Match: "2"` per scaricare solo la versione 2.
+
+1. Richiedi `?redirect=false` con le normali intestazioni dell’API. Il servizio ospitato risponde con `application/json` e un oggetto `artifact_link` di tipo `pdf` o `proforma`. In locale, senza archivio oggetti, ricevi direttamente `application/pdf`.
+2. Scarica subito `url` con una nuova GET senza credenziali, cookie o altre intestazioni di OpenFatture. Il link è privato, dura cinque minuti e non va scritto nei log. Senza `redirect=false` il servizio ospitato restituisce il link nell’intestazione `Location` della risposta `302`.
+3. Salva i byte con il nome `file_name` e verifica `sha256` quando ricevi un link. Per scaricare la copia dopo un cambio di stato, richiedi un nuovo PDF.
+
+La funzione `readArtifact` qui sotto gestisce anche i PDF. Dal browser apri il link con una navigazione separata. Se ricevi `412`, rileggi la fattura. Con `422` e `draft_stale`, verifica e salva di nuovo la bozza. Un documento annullato non ha un PDF. Se l’XML originale non è più disponibile al termine del periodo di conservazione della copia di lavoro, il servizio risponde con `410 artifact_unavailable`.
+
+## Scarica il file XML
 
 Richiedi [GET /v1/invoices/{id}/xml?redirect=false](/docs/it/api/operations/retrieve-invoice-xml/) con le normali intestazioni dell’API. `OpenFatture-Artifact: canonical` indica il file generato alla finalizzazione. Leggi il tipo di contenuto prima di scegliere come trattarlo.
 
@@ -82,7 +94,7 @@ async function readArtifact(response) {
     }
     return { url: link.url, expiresAt: link.expires_at };
   }
-  if (type === 'application/xml' || type === 'text/xml') {
+  if (type === 'application/pdf' || type === 'application/xml' || type === 'text/xml') {
     return { file: await response.blob() };
   }
   throw new Error('Unexpected content type');
@@ -91,7 +103,7 @@ async function readArtifact(response) {
 
 - **In locale** ricevi il file XML direttamente anche con `redirect=false`. Salva il blob. Nel file di prova cerca `DOCUMENTO DI PROVA`.
 - **Con archivio a oggetti** ricevi `ArtifactLink` in JSON. Apri l’URL temporaneo restituito dall’API fidata con una navigazione separata, senza inoltrare token o intestazioni. Il link scade dopo cinque minuti. Non registrarlo nei log. Senza `redirect=false` la risposta ospitata è un reindirizzamento `302`.
-- Una bozza o una fattura annullata non ha un file scaricabile. Una copia scaduta può restituire `410 artifact_unavailable`. Questo servizio non sostituisce la conservazione a norma. Il primo download di un documento live vincola il numero. Limita la prova alla modalità test.
+- Per una bozza o una fattura annullata il file XML non è disponibile. Una copia scaduta può restituire `410 artifact_unavailable`. Questo servizio non sostituisce la conservazione a norma. Il primo download dell’XML di un documento live vincola il numero. Limita la prova alla modalità test.
 
 ## Controlla un file indipendente
 

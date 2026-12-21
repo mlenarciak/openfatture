@@ -72,6 +72,8 @@ Choose **Finalize…** and recheck the recipient and total. Finalizing assigns t
 - **Delivered**. Select delivery and **Finalize and send the test**. Wait for the timeline to show delivery. Queuing is only the first step.
 - **Rejected**. Simulate rejection, read the notification, choose **Correct and resend** and change the example line. Recheck the file and total, select delivery, then **Finalize and send the test again**. You should see the same number 7 and two attempts in the timeline.
 
+In **Invoices**, select **PDF** on the row or open the invoice and choose **Download PDF**. You can get a courtesy copy while waiting for the outcome. Save a draft and choose **Download pro forma** for an unnumbered copy. Every page of a test document is marked.
+
 Choose **Download the XML file** on the finalized invoice. Look for `DOCUMENTO DI PROVA`, `<Numero>7</Numero>` and `<ImportoTotaleDocumento>1042.00</ImportoTotaleDocumento>`. **Print summary** gives you a courtesy view of the test. See the [invoice lifecycle](/docs/en/guides/invoice-lifecycle/) for when you can delete a draft or release a number.
 
 ## 5. Prepare the next invoice

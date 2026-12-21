@@ -53,8 +53,10 @@ async function setup<K extends KeyValueStore = MemoryKV>(activate = true, databa
   const ledger = new SdiLedger(kv);
   const artifacts = new MemoryArtifacts();
   const jobs: Key[] = [];
-  const t = harness(kv, { worker: handle, artifacts, directSdi: true,
-    fiscalArchive: { exists: async () => true, downloadUrl: async k => 'https://storage.example.invalid/' + k },
+  const archive = new Map<string, string>();
+  let now = NOW;
+  const t = harness(kv, { worker: handle, artifacts, directSdi: true, now: () => now,
+    fiscalArchive: { exists: async () => true, read: async k => archive.get(k), downloadUrl: async k => 'https://storage.example.invalid/' + k },
     dispatchJob: key => jobs.push(key) });
   apps.push(t.app);
   const identity = { ...pathF().profile.identity, vat_number: vat, tax_code: taxCode };
@@ -92,7 +94,8 @@ async function setup<K extends KeyValueStore = MemoryKV>(activate = true, databa
     prepare: async (name, data) => async () => { files.push({ name, data: Buffer.from(data) }); return submit(); },
   };
   const consume = (e: ReturnType<typeof envelope>) => consumeReceipt(ledger, e.key, e.ports);
-  return { ...t, createCompany: t.create, scope, headers, id, jobs, files, submit, ports, ledger, bind, send, get, queue, create, consume };
+  const expireWorkingCopy = () => { artifacts.objects.clear(); now = new Date(+NOW + 401 * 86_400_000); };
+  return { ...t, createCompany: t.create, scope, headers, id, jobs, files, submit, ports, ledger, bind, send, get, queue, create, consume, archive, expireWorkingCopy };
 }
 
 describe('direct SdICoop production boundary, in-memory transport only', () => {
@@ -128,6 +131,30 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
     expect(exact).toMatchObject({ sha256: hash(file.data), artifact: type === 'NS' ? 'rejected' : 'fiscal_original' });
     expect((await t.call({ method: 'GET', url: url.replace('/1/', '/2/') + 'invoice', headers: t.headers })).statusCode).toBe(404);
     await dispatch(t.ledger, key, t.ports);
+    expect(t.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['RC', 'MC', 'NS'] as const)('downloads while pending and uses only the reconciled %s file after working copy expiry', async type => {
+    const t = await setup();
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const getPdf = () => t.call({ method: 'GET', url: '/v1/invoices/' + t.id + '/pdf', headers: t.headers });
+    const first = await getPdf();
+    expect(first.headers['content-type']).toBe('application/pdf');
+    expect(await t.get()).toMatchObject({ status: 'submitted', sdi: { attempts: 1 }, artifacts: { canonical: { downloaded_at: null } } });
+    const file = t.files[0]!;
+    expect(await t.consume(receipt(type, file))).toBe('applied');
+    const before = await getPdf();
+    expect(before.statusCode).toBe(200);
+    expect(before.rawPayload.equals(first.rawPayload)).toBe(false);
+    t.expireWorkingCopy();
+    const prefix = 'sdi/' + (type === 'NS' ? 'rejected' : 'issued') + '/' + t.scope.company + '/';
+    const key = prefix + hash(file.data) + '.xml';
+    t.archive.set(key, '<different/>');
+    expect((await getPdf()).statusCode).toBe(500);
+    t.archive.set(key, file.data.toString());
+    const after = await getPdf();
+    expect(after.statusCode).toBe(200);
+    expect(after.rawPayload.equals(before.rawPayload)).toBe(true);
     expect(t.submit).toHaveBeenCalledTimes(1);
   });
 

@@ -325,10 +325,10 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
   }
   const tagged = (reply: FastifyReply, record: InvoiceRecord, locale: Locale) => reply.header('ETag', `"${record.version}"`).header('Content-Language', locale);
   /** A draft would derive differently now (API-10a): another profile, customer, rule pack or day. */
-  const staleness = async (access: CompanyAccess, record: InvoiceRecord) => {
+  const staleness = async (access: CompanyAccess, record: InvoiceRecord, current?: DeriveScope) => {
     if (record.status !== 'draft') return false;
     const document = documentOf(record);
-    const [scope, customer] = await Promise.all([scopeOf(access), customerOf(access.scope, document)]);
+    const [scope, customer] = await Promise.all([current ?? scopeOf(access), customerOf(access.scope, document)]);
     // A saved customer deleted since: the next write cannot derive it as it is.
     if (typeof document.customer === 'string' && !customer) return true;
     return isDerivationStale(document, { profile: scope.profile, ...(customer ? { customer } : {}), rules: IT_RULE_PACKS, today: scope.today, adapter: scope.adapter });
@@ -566,6 +566,7 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
 
   // Finalize, reopen, void, the XML artifact and the summary (PR-31b), with the same reads, derivation and refusals.
   invoiceLifecycleRoutes(app, options, { authorized, read, scopeOf, customerOf, seriesOf, refusals, derivedParts, fits, matches, tagged });
+  return { authorized, read, scopeOf, matches, staleness };
 }
 
 

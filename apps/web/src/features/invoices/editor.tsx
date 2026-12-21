@@ -17,6 +17,7 @@ import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { TextField, useFocusFirstError, Why } from '@/components/form-fields';
+import { PdfDownload } from './download';
 import { ApiSnippet } from './api-snippet';
 import { CalculatePrice } from './calculate-price';
 import { Catalogue, SaveLine } from './catalogue';
@@ -222,7 +223,11 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const lineLabel = (index: number) => t('invoices.editor.line.legend', { number: index + 1 });
   const chips = regime === undefined ? [] : forfettario ? (['rf19', 'noVat', 'stamp', ...(recharge ? ['inps' as const] : [])] as const) : (['rf01'] as const);
   return <div className="editor" data-step={step}>
-    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><span className="status-badges"><Badge variant="outline">{t('invoices.status.draft')}</Badge>{!live && <TestBadge />}</span></div>
+    <div className="page-heading">
+      <PageTitle text={title}>{title}</PageTitle>
+      <span className="status-badges"><Badge variant="outline">{t('invoices.status.draft')}</Badge>{!live && <TestBadge />}</span>
+      {invoice && !dirty.current && !busy && !elsewhere && !invoice.derivation_stale && <PdfDownload company={company} invoice={invoice} />}
+    </div>
     {chips.length > 0 && <div className="regime">
       <ul className="chips" aria-label={t('invoices.editor.regime.label')}>{chips.map(chip => <li key={chip}>{t(`invoices.editor.regime.${chip}`)}</li>)}</ul>
       <Why summary={t('invoices.editor.regime.why')}><ul>{chips.map(chip => <li key={chip}>{t(chip === 'stamp' && absorbStamp ? 'invoices.editor.regime.explain.stampAbsorbed' : `invoices.editor.regime.explain.${chip}`)}</li>)}</ul></Why>

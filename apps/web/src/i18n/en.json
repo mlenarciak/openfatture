@@ -1837,6 +1837,12 @@
       "leadFailed": "The file did not reach SdI. If the error is in the content, reopen it, correct it and send it again: it keeps its number and date."
     },
     "download": {
+      "pdf": "Download PDF",
+      "short": "PDF",
+      "proforma": "Download pro forma",
+      "changed": "The invoice changed. Refresh the page and try again.",
+      "stale": "Open the draft, review it and save it again.",
+      "pdfFailed": "Couldn’t download the PDF. Try again shortly.",
       "button": "Download the XML file",
       "test": "Test XML with no fiscal value. Do not upload it to the Revenue Agency portal or send it to the customer.",
       "live": "Careful: after the first download the invoice can no longer be voided or reopened, except after an SdI rejection.",

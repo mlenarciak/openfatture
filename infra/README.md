@@ -16,7 +16,8 @@ CloudFront serves the Vite SPA from a private S3 origin with origin access contr
 Run these from the repository root:
 
 ```sh
-npm ci
+npm ci --ignore-scripts
+npm run deps:install-scripts -- --rebuild
 npm run typecheck
 npm test
 npm run build
@@ -111,6 +112,8 @@ Deploy takes no `--stacks` or `--skip-build`: it uses the stacks and the build o
 The SdiTest container image's build context holds only the files its Dockerfile copies (the root and workspace `package.json` files, `package-lock.json` and `apps/sdi-gateway/src`). A change to any of those, a dependency update for example, alters its asset hash, and the full plan then shows a SdiTest task-definition replacement (owner-gated); the deploy profile and other sources never do. Plan App-only changes with `--stacks App`. This works only while Data has no pending changes: the plan blocks otherwise and names the stack to plan first.
 
 **Baseline.** `npm run baseline` fetches `origin/main` and fails when `HEAD` does not descend from it or the working tree has uncommitted or untracked files. Run it when starting a PR and before a plan. `npm run baseline -- --no-fetch` skips the fetch (offline).
+
+**PDF downloads.** The rebuild command checks the root and worker lockfiles before installing the isolated renderer in `apps/fatturapa-worker/pdf` without lifecycle scripts. This dependency ships in the worker bundle with its fonts. The API reads the verified XML, sends only display data and the document to the worker, then writes a private, content-addressed attachment under `downloads/pdf/` (7 days) or `test/downloads/pdf/` (90 days) in Workspace. Links expire in five minutes. These files are regenerable copies. Reading one creates no XML export marker or delivery job.
 
 **CI supply chain.** Actions are pinned to commit SHAs, `npm ci --ignore-scripts` installs without lifecycle scripts, `npm run deps:install-scripts` fails on a locked package with an install script that is not in `scripts/install-scripts-allowlist.json` (and rebuilds the allowlisted ones marked `rebuild`), and `npm audit --omit=dev` reports without failing the job.
 

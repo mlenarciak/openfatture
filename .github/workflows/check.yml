@@ -31,6 +31,11 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run deps:install-scripts -- --rebuild
+      - name: Independent PDF content checks
+        run: command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: npm audit (offline renderer, report only)
+        run: npm audit --prefix apps/fatturapa-worker/pdf --omit=dev
+        continue-on-error: true
       - name: npm audit (production dependencies, report only)
         run: npm audit --omit=dev
         continue-on-error: true
