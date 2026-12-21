@@ -31,6 +31,7 @@ export * from './keys.js';
 export * from './outbox.js';
 export * from './scope.js';
 export * from './sdi-binding.js';
+export * from './vat-review.js';
 export * from './transmissions.js';
 export * from './team.js';
 export * from './credentials.js';

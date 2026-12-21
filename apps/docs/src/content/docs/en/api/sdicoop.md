@@ -21,9 +21,28 @@ For exercises use the [sandbox](/docs/en/api/sandbox/) and test keys. This guide
 
 ## Verify a personal VAT number
 
-On the hosted service, an owner in the flat-rate scheme (RF19) can select their business and open **Check live sending** on the test banner. The page reads the live profile without changing it. If it matches, **Download reference** saves the account ID, business ID and profile version on your device. Share that file privately with the operator. Downloading it does not submit a request or activate the channel.
+Select your flat-rate (RF19) business and choose **Check live sending** on the test banner. Check the live profile first. Where uploads are off you can save a private reference. This file locates your profile. It does not submit a request or prove ownership.
 
-For the operator video call have your VAT registration certificate or a relevant registry extract and a photo ID ready. Find the certificate in the [Italian Revenue Agency’s private area](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) using its [certificate guide](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html). Show the originals without sending copies, login details or API keys. Review the mandate for sending and receiving with the operator. Activation is a separate operator action. Your registered delivery address stays the same.
+1. Upload the front and back of your photo ID as separate JPEG, PNG or PDF files up to 5 MB each.
+2. Attach the VAT registration certificate or choose **Enter number** and type the 11 digits. They must match the profile. A reviewer will check ownership independently. Get the certificate from the [Italian Revenue Agency’s private area](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) using its [certificate guide](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html).
+3. Read the notice, confirm ownership and choose **Submit for review**. You can withdraw a pending request. If an upload stops, choose **Check again** before starting over.
+
+Approval confirms ownership. Sending and receiving also require a direct-channel mandate and activation. Keep document pictures and codes out of email and chat.
+
+### Status and private API
+
+Only the owner’s session can use these endpoints with a selected company and live mode. API keys have no access. [Check status](/docs/en/api/operations/get-vat-review/), [prepare the forms](/docs/en/api/operations/prepare-vat-review-uploads/) and [submit or withdraw](/docs/en/api/operations/update-vat-review/). When `enabled` is false uploads are disabled. The forms last ten minutes. The reviewer has 24 hours from the start of the upload process. After a `409 review_changed` response, read the profile and status again. Keep forms and document data out of logs.
+
+| Action | Request | Result |
+| --- | --- | --- |
+| Read | `GET /v1/company/vat_review` | `enabled`, current profile version, status and expiry |
+| Prepare | `POST /v1/company/vat_review/uploads` | Single-purpose forms for `front`, `back` and, with `proof=certificate`, `certificate` |
+| Submit | `POST /v1/company/vat_review` with the returned `id` and `action=submit` | `pending` after all objects arrive |
+| Withdraw | Same endpoint with `action=withdraw` and the current `id` | Cancels review and requests deletion |
+
+Send file descriptors only to OpenFatture. Each descriptor has a slot, MIME type, byte count and lowercase SHA-256 hex digest. Include the current `profile_version` and `acknowledge: true` only after reading the notice. With `proof=manual`, include `vat_number` as an 11-digit string, preserving leading zeros. There are up to six starts per company per UTC day. Respect `Retry-After` on HTTP 429.
+
+For each signed form, verify the exact configured inbox origin. POST multipart fields unchanged, with the file last and a generic filename. Omit cookies, authorization and OpenFatture headers. Reject redirects. If an upload is interrupted, read the current status before retrying. When `can_withdraw` is true you can discard the current files, even after the profile changes. Withdraw an unfinished upload before starting again. An expired, declined or changed request needs fresh evidence. An approved request leaves live mode inactive until the separate channel activation.
 
 ## From test mode to your first live invoice
 

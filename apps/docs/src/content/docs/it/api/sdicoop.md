@@ -21,9 +21,28 @@ Per le prove usa il [simulatore](/docs/it/api/sandbox/) e le chiavi di test. Que
 
 ## Verifica della partita IVA personale
 
-Nel servizio ospitato, il titolare di un’attività in regime forfettario (RF19) può selezionare l’attività e aprire **Verifica per l’invio reale** dalla barra della modalità test. La pagina legge il profilo reale senza modificarlo. Se i dati coincidono, **Scarica il riferimento** salva sul dispositivo un file con gli ID dell’account e dell’attività e la versione del profilo. Passalo al gestore in modo riservato. Il download non inoltra una richiesta e non attiva il canale.
+Seleziona la tua attività in regime forfettario (RF19) e scegli **Verifica per l’invio reale** nella barra della modalità test. Controlla il profilo reale prima di proseguire. Dove il caricamento non è abilitato puoi salvare un riferimento privato. Quel file identifica il profilo e non vale come richiesta o prova di titolarità.
 
-Per la videochiamata con il gestore prepara il certificato di attribuzione della partita IVA o una visura pertinente e un documento d’identità. Puoi ottenere il certificato nell’[area riservata dell’Agenzia delle Entrate](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) seguendo la [guida ai certificati](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html). Mostra gli originali senza inviare copie, credenziali o chiavi API. Verifica insieme al gestore il mandato per invio e ricezione. Il gestore effettua l’attivazione separatamente. La verifica lascia invariato il recapito registrato all’Agenzia.
+1. Carica separatamente il fronte e il retro del documento d’identità. Sono ammessi file JPEG, PNG e PDF fino a 5 MB ciascuno.
+2. Allega il certificato di attribuzione della partita IVA oppure scegli **Inserisci il numero** e digita le 11 cifre. Il numero deve coincidere con il profilo. Il gestore verificherà la titolarità con una fonte indipendente. Puoi ottenere il certificato nell’[area riservata dell’Agenzia delle Entrate](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) seguendo la [guida ai certificati](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html).
+3. Leggi l’informativa, conferma la titolarità e scegli **Invia per la verifica**. Puoi ritirare la richiesta in attesa. Se il caricamento si interrompe, scegli **Controlla di nuovo** prima di ricominciare.
+
+La verifica riguarda la titolarità. Per attivare l’invio e la ricezione occorre anche il mandato per il canale diretto. Non inviare immagini o codici in chat o per email.
+
+### Stato e API riservata
+
+Solo la sessione del titolare può usare questi endpoint con attività selezionata e modalità live. Le chiavi API sono escluse. [Leggi lo stato](/docs/it/api/operations/get-vat-review/), [prepara i moduli](/docs/it/api/operations/prepare-vat-review-uploads/) e [invia o ritira la richiesta](/docs/it/api/operations/update-vat-review/). Con `enabled: false` il caricamento è disattivato. I moduli durano dieci minuti e il gestore ha 24 ore dall’inizio del caricamento per esaminare la richiesta. Dopo un errore `409 review_changed` rileggi il profilo e lo stato. Non salvare i moduli o i dati dei documenti nei log.
+
+| Azione | Richiesta | Risultato |
+| --- | --- | --- |
+| Leggi | `GET /v1/company/vat_review` | `enabled`, versione attuale del profilo, stato e scadenza |
+| Prepara | `POST /v1/company/vat_review/uploads` | Moduli vincolati a `front`, `back` e, con `proof=certificate`, `certificate` |
+| Invia | `POST /v1/company/vat_review` con l’`id` ricevuto e `action=submit` | `pending` dopo la ricezione di tutti i file |
+| Ritira | Stesso endpoint con `action=withdraw` e l’`id` attuale | Annulla la verifica e richiede la cancellazione |
+
+Invia a OpenFatture solo i descrittori dei file. Per ciascuno indica il lato o certificato, il tipo MIME, la dimensione in byte e l’impronta SHA-256 esadecimale in minuscolo. Indica la versione attuale del profilo in `profile_version` e usa `acknowledge: true` solo dopo aver letto l’informativa. Con `proof=manual`, includi `vat_number` come stringa di 11 cifre senza togliere gli zeri iniziali. Ogni attività può avviare sei richieste al giorno, secondo l’ora UTC. Se ricevi HTTP 429, rispetta `Retry-After`.
+
+Per ogni modulo firmato controlla che l’origine coincida con quella configurata. Usa POST multipart senza modificare i campi e aggiungi il file per ultimo con un nome generico. Escludi cookie, credenziali e intestazioni di OpenFatture. Rifiuta i reindirizzamenti. Quando `can_withdraw` è vero, puoi scartare i file anche dopo una modifica del profilo. Se il caricamento si interrompe, rileggi lo stato e ritira la richiesta incompleta prima di ricominciare. Se la richiesta è scaduta, è stata respinta o i dati sono cambiati, ripresenta i documenti. Dopo l’approvazione occorre attivare il canale separatamente.
 
 ## Dalla modalità test alla prima fattura reale
 

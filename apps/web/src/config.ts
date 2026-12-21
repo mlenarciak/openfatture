@@ -6,6 +6,8 @@ export interface RuntimeConfig {
   apiBaseUrl: string;
   /** The public `/v1` API (`https://api.openfatture.com/v1` when deployed with the domain): the session token handler, then the screens as they move to `/v1`. */
   apiV1BaseUrl?: string;
+  /** Exact origin of the private, short-lived review inbox. Omitted while document collection is disabled. */
+  reviewUploadOrigin?: string;
   /** Feature flags, read through `flag()` (flags.ts), never directly. */
   features?: Record<string, unknown>;
   /**

@@ -16,6 +16,7 @@ import { artifactsFromEnv, s3Artifacts, type ArtifactStore } from './artifacts.j
 import { isSessionPath, isV1Path, sessionCors, stampV1, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
+import { reviewInbox, type ReviewFiles } from './review-files.js';
 import { sendProblem } from './v1/errors/problem.js';
 import { lambdaWorker } from './v1/worker.js';
 import { invitationMailer, type InvitationMailer } from './v1/invitation-mail.js';
@@ -53,6 +54,7 @@ export type AppOptions = {
   vies?: ViesClient;
   /** Where finalized invoices' XML is stored (default: the Workspace bucket when WORKSPACE_BUCKET is set, otherwise memory; src/artifacts.ts). */
   artifacts?: ArtifactStore;
+  reviewFiles?: ReviewFiles;
   fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>;
   /** Runs a job `send` committed, in process (src/server.ts, PR-35); hosted, the stream router queues it for the provider worker. */
   dispatchJob?: (key: Key) => void;
@@ -80,6 +82,7 @@ export function buildApp(options: AppOptions = {}) {
   const consents = options.consents ?? (env.TABLE_NAME ? dynamoConsents(env.TABLE_NAME) : new MemoryConsents());
   const ipHash = options.ipHash ?? consentIpHasher(env);
   const artifacts = options.artifacts ?? artifactsFromEnv(env);
+  const reviewFiles = options.reviewFiles ?? (env.VAT_REVIEW_BUCKET && env.AUTH_MODE === 'cognito' && multiTenant ? reviewInbox(env.VAT_REVIEW_BUCKET) : undefined);
   const fiscalArchive = options.fiscalArchive ?? (env.FISCAL_ARCHIVE_BUCKET ? s3Artifacts(env.FISCAL_ARCHIVE_BUCKET) : undefined);
   const app = Fastify({
     logger: options.logger ? { serializers: { req: request => ({ method: request.method, url: loggedUrl(request.url), host: request.host, remoteAddress: request.ip }) } } : false,
@@ -222,7 +225,7 @@ export function buildApp(options: AppOptions = {}) {
   ]);
   app.get('/api/dashboard', async request => dashboard(await stateFor(request), now()));
   const fatturapaWorker = options.fatturapaWorker ?? (env.FATTURAPA_WORKER_FUNCTION ? lambdaWorker(env.FATTURAPA_WORKER_FUNCTION) : undefined);
-  app.register(v1Routes, { prefix: '/v1', ...(fiscalArchive ? { fiscalArchive } : {}), directSdi: env.SDI_STAGE === 'prod' && env.SDI_DIRECT_ENABLED === 'true' && env.AUTH_MODE === 'cognito' && multiTenant, verifySession, sendInvitation: options.sendInvitation ?? invitationMailer(env, session), resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
+  app.register(v1Routes, { prefix: '/v1', ...(reviewFiles ? { reviewFiles } : {}), ...(fiscalArchive ? { fiscalArchive } : {}), directSdi: env.SDI_STAGE === 'prod' && env.SDI_DIRECT_ENABLED === 'true' && env.AUTH_MODE === 'cognito' && multiTenant, verifySession, sendInvitation: options.sendInvitation ?? invitationMailer(env, session), resolveApiKey: options.resolveApiKey, fatturapaWorker, now, session, consents: { consents, ipHash, now }, storage: options.storage ?? storageFromEnv(env), artifacts, ...(options.vies ? { vies: options.vies } : {}), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
   return app;
 }
 function dashboard(state: TenantState, now: Date): Dashboard {

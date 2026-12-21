@@ -61,7 +61,9 @@ export async function changeDirectBinding(repository: Repository, scope: TenantS
     throw new Error('Company or fiscal profile does not match the reviewed live identity');
   }
   const first = input.action === 'activate';
-  if (first ? (existing || company.live_status !== 'inactive' || company.live_adapter || company.vat_verification.state !== 'unverified')
+  const preverified = first && company.vat_verification.state === 'verified'
+    && company.vat_verification.method === 'operator_kyc' && !!company.vat_verification.verified_at;
+  if (first ? (existing || company.live_status !== 'inactive' || company.live_adapter || (!preverified && company.vat_verification.state !== 'unverified'))
             : (company.live_adapter !== 'sdi-direct' || existing?.object !== 'sdicoop_binding' || existing.company !== scope.company ||
               existing.account !== scope.account || existing.vat !== input.vat || existing.tax_code !== input.taxCode ||
               existing.state !== company.live_status || company.live_status !== (input.action === 'resume' ? 'suspended' : 'active'))) {
@@ -71,8 +73,12 @@ export async function changeDirectBinding(repository: Repository, scope: TenantS
   const state = input.action === 'suspend' ? 'suspended' : 'active';
   const unit = repository.unitOfWork(scope, { type: 'system', name: 'sdicoop-verification' }, { administer: 'company' });
   unit.check(keys.profile(scope), when.eq('version', profile.version), 'version');
-  if (first) unit.put({ ...keys.vatClaim(input.vat), company: scope.company, owner: scope.company }, { when: when.itemAbsent, label: 'vat_claim' });
-  const verified_at = state === 'active' ? at : company.vat_verification.verified_at!;
+  if (preverified) unit.check(keys.vatClaim(input.vat), when.eq('owner', scope.company), 'vat_claim');
+  else if (first) {
+    unit.check(keys.verification(scope, scope.company), when.itemAbsent, 'review');
+    unit.put({ ...keys.vatClaim(input.vat), company: scope.company, owner: scope.company }, { when: when.itemAbsent, label: 'vat_claim' });
+  }
+  const verified_at = first && !preverified ? at : company.vat_verification.verified_at!;
   unit.put(companyItem(scope, {
     ...company, live_status: state, live_adapter: 'sdi-direct', version: company.version + 1, updated: at,
     vat_verification: { state: 'verified', method: 'operator_kyc', verified_at },

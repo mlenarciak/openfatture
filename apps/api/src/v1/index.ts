@@ -22,6 +22,8 @@ import { invoiceRoutes } from './invoices.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
 import { apiKeyRoutes } from './api-keys.js';
 import { teamRoutes } from './team.js';
+import { vatReviewRoutes } from './vat-review.js';
+import type { ReviewFiles } from '../review-files.js';
 import type { InvitationMailer } from './invitation-mail.js';
 import { sessionRoutes, type SessionOptions } from './session.js';
 import { consentRoutes, type ConsentOptions } from './consents.js';
@@ -32,6 +34,7 @@ declare module 'fastify' {
 }
 
 export interface V1Options {
+  reviewFiles?: ReviewFiles;
   directSdi?: boolean;
   fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>;
   verifySession: VerifySession;
@@ -373,6 +376,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   fatturapaRoutes(app, options.fatturapaWorker, options.now ?? (() => new Date()));
   consentRoutes(app, options.consents);
   teamRoutes(app, options);
+  vatReviewRoutes(app, options);
   apiKeyRoutes(app, options.storage, options.now ?? (() => new Date()));
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
