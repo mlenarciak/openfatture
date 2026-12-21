@@ -35,7 +35,7 @@ A direct public HTTP deployment with `SDI_PROXY_MODE=alb` would let callers forg
 | `SDI_TEST_PEER_SHA256` | Comma-separated approved SdI TEST leaf fingerprints, at most 4, so a rotation can overlap the old and the new leaf. Each entry is 64 hex characters (any case, optional `:` separators), optionally followed by `@YYYY-MM-DDTHH:MM:SSZ`; after that UTC instant the entry no longer authorizes its certificate. A malformed list (empty entry, fifth entry, repeated fingerprint, other format) stops the process at boot, and the Lambda adapter at init; an empty or unset value blocks all deliveries. At boot the receiver logs one `sdi.peer_pins` JSON line (entry and active counts, expired positions, never a fingerprint), at `error` level when no entry is active |
 | `SDI_ENVIRONMENT` | `test` by default. `prod` requires ALB authentication and forbids TEST pins |
 | `SDI_PROD_PEER_SHA256` | Production leaf pins with their UTC deadlines, supplied only on the production task |
-| `SDI_RECEIPT_QUEUE` | Production receipt queue URL. A message contains one manifest key and must be accepted before ACK |
+| `SDI_RECEIPT_QUEUE` | Queue for decoded production deliveries. Each message contains one v2 manifest key |
 | `SDI_ARTIFACTS_BUCKET` | Dedicated private S3 inbox for this environment |
 | `SDI_KMS_KEY_ID` | Required customer-managed KMS key for every object write |
 | `SDI_PROXY_MODE` | `alb` for the restricted ALB VERIFY deployment; other values cannot authenticate forwarded certificates |
@@ -62,9 +62,25 @@ The TEST manifest explicitly records quarantine. In production the v2 manifest u
 
 After the pinned peer check, `/prod/TrasmissioneFatture` can skip optional, namespace-qualified metadata as described in [SOAP 1.1 §4.2](https://www.w3.org/TR/2000/NOTE-SOAP-20000508/). Each entry must be flat. The receiver accepts up to eight entries and eight attributes per entry. A text or attribute value may occupy up to 8,192 UTF-8 bytes. The aggregate budget for names, local namespace declarations, values and decoded text is 32 KiB. An explicit `mustUnderstand` has to be qualified by the SOAP 1.1 envelope namespace and equal to `0`. Other attributes must be unqualified. The Wily block still requires its exact namespace and a single `CorID` alongside any optional flag.
 
-The receiver refuses processing directives, routing, security and attachment blocks, nested data and reserved envelope or operation names. The HTTP action and single matching WSDL body determine the operation. Only the encrypted wire copy keeps the metadata. Retries with different traces keep one manifest identity. A notification gets HTTP 202 only after storage and queue handoff. TEST and `RicezioneFatture` keep the single tracing exception documented below.
+The receiver refuses processing directives, routing, security and attachment blocks, nested data and reserved envelope or operation names. The HTTP action and single matching WSDL body determine the operation. Only the encrypted wire copy keeps the metadata. Retries with different traces keep one manifest identity. Decoded notifications get HTTP 202 after storage and queue handoff. Unreadable ones follow the recovery procedure below. TEST and `RicezioneFatture` keep the single tracing exception documented below.
 
-**Italiano.** Su `/prod/TrasmissioneFatture`, dopo il controllo del certificato, il ricevitore può ignorare i metadati facoltativi senza elementi annidati. Rifiuta direttive obbligatorie, istruzioni di instradamento e blocchi di sicurezza. La traccia resta nella sola copia cifrata del messaggio originale. Una ripetizione con una traccia diversa conserva la stessa identità della ricevuta. La risposta HTTP 202 richiede il salvataggio e l’accodamento. Per TEST e `RicezioneFatture` resta la sola eccezione di tracciamento descritta sotto.
+**Italiano.** Su `/prod/TrasmissioneFatture`, dopo il controllo del certificato, il ricevitore può ignorare i metadati facoltativi senza elementi annidati. Rifiuta direttive obbligatorie, istruzioni di instradamento e blocchi di sicurezza. La traccia resta nella sola copia cifrata del messaggio originale. Una ripetizione con una traccia diversa conserva la stessa identità della ricevuta. Per le notifiche decodificate, la risposta HTTP 202 segue il salvataggio e l’accodamento. Per TEST e `RicezioneFatture` resta la sola eccezione di tracciamento descritta sotto.
+
+## Production intake and held notices
+
+Both production endpoints save each complete, authenticated POST before decoding. The 12 MiB limit, exact route, HTTP framing, mTLS verification and current leaf pin still apply. The private, versioned KMS inbox uses a server-selected prefix of `prod/<context>/intake/<service>/`.
+
+| Object below that prefix | Contents |
+| --- | --- |
+| `raw/<wire-sha256>.bin` | Exact request body, including MTOM boundaries. Identical bodies share an object. |
+| `arrivals/<UTC-day>/<arrival-sha256>.json` | Arrival time, channel, service, peer digest, wire digest, length, duplicate-header flag and any Content-Type, SOAPAction or Content-Encoding needed for decoding. |
+| `held/<UTC-day>/<arrival-sha256>.json` | A durable review record for a decoding failure, with the arrival digest and a fixed error category. |
+
+A decoded message follows the original attachment, v2 manifest and queue path. Older raw copies stay in their original location. If decoding fails, the receiver writes the review record and emits `sdi.prod_fault` for the existing alarm. On the one-way `TrasmissioneFatture` endpoint, an empty HTTP 202 confirms custody once all three writes have succeeded. On `RicezioneFatture` the caller gets an error and can retry. An unreadable invoice never gets `ER01`. A failed write or failed queue handoff returns a server fault.
+
+A held arrival cannot select a company, reach the fiscal queue or change an invoice. Inspect it using the [recovery runbook](../../infra/SDI-PRODUCTION.md#recovery). Keep raw data and HTTP metadata in the restricted inbox.
+
+**Italiano.** Il ricevitore salva il messaggio originale dopo aver verificato il mittente e prima di interpretare la busta SOAP. Se la decodifica fallisce, conserva il messaggio per la verifica e attiva un allarme. Per le notifiche su `TrasmissioneFatture`, HTTP 202 conferma la presa in carico. Lo stato della fattura resta invariato finché manca una ricevuta verificata. Per una fattura in ingresso il ricevitore restituisce un errore e lo SdI può riprovare.
 
 ## Diagnosing a TEST notification
 

@@ -150,8 +150,26 @@ The operator confirms the exact action and company at the terminal. The transact
 
 ## Recovery
 
-- **Header faults before intake.** Match the load balancer time and route to `sdi.prod_fault`. The [receiver](../apps/sdi-gateway/README.md#production-notification-headers) reports `soap_header` for the strict tracing case, or a fixed suffix such as `soap_header_requirement`, `soap_header_namespace`, `soap_header_attribute`, `soap_header_structure` or `soap_header_limit`. These failures happen before the raw write. No manifest exists for that request. An ingress time alone identifies neither the invoice nor the outcome. Check the authenticated portal by SdI ID and original filename, then watch for a fresh callback. Never resubmit the invoice to trigger a notification, synthesize a receipt, or paste a raw header into logs or tickets.
-- **Intake** stores raw bytes, hashed attachments and a versioned manifest before it queues the manifest key and acknowledges a delivery. An S3 or SQS failure returns a fault. A replay can enqueue the same key. The consumer rechecks the manifest, environment, operation, peer, content digests, XSD and receipt signature. Unsupported or untrusted deliveries never become a user's file.
+Read the production receiver log for `sdi.prod_fault`. Compare the timestamp with the load balancer request. An accepted one-way HTTP request can still need review. The [intake layout](../apps/sdi-gateway/README.md#production-intake-and-held-notices) separates raw bytes and review records from the fiscal queue.
+
+| Signal | Operator action |
+| --- | --- |
+| `disposition=held` and HTTP 202 | Open the review immediately. SdI may stop retrying. The authenticated notification is in encrypted storage. The invoice still awaits a verified outcome. |
+| `disposition=held_retry` | The incoming request was saved and the sender received an error. Check for a later successful delivery before taking any recovery action. |
+| `receipt_storage` or incomplete request | Check the receiver, S3, KMS and SQS. A committed arrival may exist. A failed write or enqueue gets a fault so the sender can retry. |
+| Earlier `soap_header` fault without a capture | The older receiver could reject the request before storing it. An ingress time alone identifies neither the invoice nor the outcome. Check the authenticated portal by SdI ID and original filename. |
+
+Use the production profile in a restricted operator session. Choose the UTC date of the fault. The command needs read-only access to the relevant inbox prefix and its KMS key. No new access grants are bundled with the receiver.
+
+```sh
+npm run sdi:production -- held --day 2026-12-21
+```
+
+The command verifies the bucket owner, object checksums, linked digests, channel, arrival time and historical peer pin. It tries the current transport decoder in memory and prints only the service, time, size and fixed categories. `decodable` means that the transport parser now accepts the saved bytes. The command never writes, queues, sends or applies an outcome. Its count includes historical holds even after a later delivery succeeds.
+
+Preserve each original. Review unfamiliar metadata in a restricted, offline viewer with external resource loading disabled. Add a synthetic regression case before updating the parser. For recovery use the exact captured bytes, channel, peer and original timestamp. Only a reviewed recovery through normal validation and deduplication can apply an outcome. Never send a held key to the receipt queue, edit the original, copy raw data to logs or tickets, invent a receipt or resubmit the invoice.
+
+- **Intake** writes verified deliveries as hashed attachments and a v2 manifest, then enqueues only the manifest key. A replay can enqueue the same key. The consumer checks the manifest, environment, operation, peer, content digests, XSD and receipt signature before reconciliation.
 - **Outgoing** jobs reserve a unique transmitter filename and finish their database job before one network call. `dispatch_started` with `reconciling` means SdI might have received the file. A timed-out process, failed response or operator alarm requires review. Never reset a job or reissue the file based on a timeout. Compare the archived bytes, SHA-256, filename and SdI ID against the authenticated portal. A valid receipt can resolve uncertainty even before the immediate SOAP response arrives.
 - **Receipts** bind both directions of the filename and SdI ID relationship. A replay of the same outcome does not create another notification. Contradictions, including the same ID with different bytes, require investigation. Do not apply a manual status overwrite.
 - **Incoming** files need both the configured channel code in the delivery metadata and the verified buyer VAT claim. With either missing they stay in the restricted inbox. Check for pending items as soon as the code or company is enabled. No account receives a file by channel code alone.

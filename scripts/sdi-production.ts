@@ -19,12 +19,14 @@ import { awsCli, awsReader } from './deploy/aws.js';
 import { custody, production, receiverHealth, REGION, workerHealth, type Profile } from './sdi-production/channel.js';
 import { checkedIdentity, ensure, initializeEmptySecret, OperatorError, privateText } from './sdi-production/identity.js';
 import { checkTarget, readChecklist, readReference, writeChecklist } from './sdi-production/personal.js';
+import { inspectHeld } from './sdi-production/held.js';
 
 const help = [
   'npm run sdi:production -- status',
   'npm run sdi:production -- tls-local --certificate /path/client.pem --private-key /path/client.key',
   'npm run sdi:production -- bootstrap --certificate /path/client.pem --private-key /path/client.key',
   'npm run sdi:production -- verify',
+  'npm run sdi:production -- held --day YYYY-MM-DD  (read-only, UTC)',
   'npm run sdi:production -- company --account acct_… --company cmp_…',
   'npm run sdi:production -- list-reviews --out /secure/empty-directory',
   'npm run sdi:production -- review-vat --reference /secure/case.json --out /secure/proposal.json',
@@ -47,12 +49,12 @@ export function argumentsFor(argv: string[]) {
   const { positionals, values } = parseArgs({ args: argv, strict: true, allowPositionals: true, options: {
     certificate: { type: 'string' }, 'private-key': { type: 'string' }, account: { type: 'string' },
     reference: { type: 'string' }, out: { type: 'string' }, checklist: { type: 'string' },
-    company: { type: 'string' }, review: { type: 'string' }, help: { type: 'boolean' },
+    company: { type: 'string' }, review: { type: 'string' }, day: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) return { command: 'help' as const, values };
   const command = positionals[0] ?? 'status';
   const required = new Map([
-    ['status', []], ['verify', []], ['company', ['account', 'company']], ['binding', ['review']],
+    ['status', []], ['verify', []], ['held', ['day']], ['company', ['account', 'company']], ['binding', ['review']],
     ['list-reviews', ['out']], ['review-vat', ['reference', 'out']], ['expire-reviews', []],
     ['prepare-personal', ['reference', 'out']], ['check-personal', ['checklist']],
     ['bootstrap', ['certificate', 'private-key']], ['tls-local', ['certificate', 'private-key']],
@@ -78,6 +80,12 @@ async function main(args: string[]) {
   const run = awsCli(REGION, 'aws');
   const { app, ingress, status } = production(run, profile);
   const sdk = { region: REGION, maxAttempts: 1 };
+  if (command === 'held') {
+    ensure(status.receiver && ingress.ProductionInboxBucket, 'Production receiver is unavailable');
+    const client = new S3Client(sdk);
+    try { return console.log(JSON.stringify(await inspectHeld(client, profile, ingress.ProductionInboxBucket, values.day!))); }
+    finally { client.destroy(); }
+  }
   if (command === 'status') {
     const credentials = status.sender && custody(run, profile, app).ready;
     return console.log(JSON.stringify({ ...status, clientInstalled: credentials }));

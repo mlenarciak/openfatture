@@ -57,22 +57,24 @@ describe('optional metadata on authenticated production notifications', () => {
     },
   );
 
-  it('does not expand TEST, incoming invoice delivery, peer, action, field or attachment policy', async () => {
+  it('keeps strict parsing and isolates malformed notices from incoming invoices, TEST and untrusted peers', async () => {
     const store = new MemoryInbox(), enqueue = vi.fn();
     const handle = createGateway(store, config, clock, enqueue);
     const input = notification(extension);
     const test = createGateway(store, { providerContext: 'test', trustedPeerSha256: [peerPin] }, clock);
     expect((await test(request('TrasmissioneFatture', 0, input.body.toString()))).statusCode).toBe(500);
+    expect((await handle({ ...input, peer: request().peer })).statusCode).toBe(403);
+    expect(store.calls).toBe(0);
     const inbound = request('RicezioneFatture', 0, soap().replace('<s:Body>', '<s:Header>' + extension + '</s:Header><s:Body>'));
     expect((await handle({ ...inbound, path: '/prod/RicezioneFatture', peer: verified })).statusCode).toBe(500);
-    expect((await handle({ ...input, peer: request().peer })).statusCode).toBe(403);
-    expect((await handle({ ...input, headers: notification('', 1).headers })).statusCode).toBe(500);
+    expect((await handle({ ...input, headers: notification('', 1).headers })).statusCode).toBe(202);
     for (const [before, after] of [['123456789012', 'invalid'], ['<File>', '<File>!'], ['<File>', '<extra/><File>']] as const) {
-      expect((await handle({ ...input, body: Buffer.from(input.body.toString().replace(before, after)) })).statusCode).toBe(500);
+      expect((await handle({ ...input, body: Buffer.from(input.body.toString().replace(before, after)) })).statusCode).toBe(202);
     }
     const parts = notification(extension, 1, true);
-    expect((await handle({ ...parts, body: Buffer.from(parts.body.toString().replace('cid:file@test', 'cid:absent')) })).statusCode).toBe(500);
-    expect(store.calls).toBe(0);
+    expect((await handle({ ...parts, body: Buffer.from(parts.body.toString().replace('cid:file@test', 'cid:absent')) })).statusCode).toBe(202);
+    expect([...store.objects.keys()].filter(k => k.includes('/held/'))).toHaveLength(6);
+    expect([...store.objects.keys()].every(k => k.startsWith('prod/operator/intake/'))).toBe(true);
     expect(enqueue).not.toHaveBeenCalled();
   });
 
@@ -104,12 +106,15 @@ describe('optional metadata on authenticated production notifications', () => {
     ['aggregate', trace.replace('private-trace', 'a'.repeat(8192)).repeat(4)],
     ['attributes', '<T xmlns="urn:t" a="1" b="2" c="3" d="4" e="5" f="6" g="7" h="8" i="9"/>'],
     ['too many', extension.repeat(9)],
-  ])('refuses %s before storage or handoff', async (_, block) => {
+  ])('holds %s without processing the message', async (_, block) => {
     const store = new MemoryInbox(), enqueue = vi.fn();
-    const response = await createGateway(store, config, clock, enqueue)(notification(block));
-    expect(response.statusCode).toBe(500);
-    expect(response.body).not.toContain('private-');
-    expect(store.calls).toBe(0);
+    const input = notification(block);
+    const response = await createGateway(store, config, clock, enqueue)(input);
+    expect(response).toMatchObject({ statusCode: 202, body: '' });
+    expect(store.objects.size).toBe(3);
+    expect([...store.objects.keys()].every(k => k.startsWith('prod/operator/intake/TrasmissioneFatture/'))).toBe(true);
+    expect([...store.objects.keys()].some(k => k.includes('/held/'))).toBe(true);
+    expect([...store.objects.values()].some(value => value.equals(input.body))).toBe(true);
     expect(enqueue).not.toHaveBeenCalled();
   });
 
@@ -121,11 +126,11 @@ describe('optional metadata on authenticated production notifications', () => {
       const handle = createGateway(new MemoryInbox(), config, clock, vi.fn());
       for (const block of [extension.replace('"0"', '"1"'), '<private-name/>', extension.replace('token=', 'actor='),
         '<private-name xmlns="urn:t"><private-data/></private-name>', extension.repeat(9)]) {
-        expect((await handle(notification(block))).statusCode).toBe(500);
+        expect((await handle(notification(block))).statusCode).toBe(202);
       }
       expect((await handle(notification(extension))).statusCode).toBe(202);
       expect(warn.mock.calls).toEqual(['requirement', 'namespace', 'attribute', 'structure', 'limit'].map(suffix =>
-        [JSON.stringify({ event: 'sdi.prod_fault', category: 'soap_header_' + suffix })]));
+        [JSON.stringify({ event: 'sdi.prod_fault', category: 'soap_header_' + suffix, disposition: 'held' })]));
     } finally {
       warn.mockRestore();
       vi.unstubAllEnvs();
