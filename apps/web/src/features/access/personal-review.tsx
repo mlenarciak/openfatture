@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUpRight, Download, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Download, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,7 +13,7 @@ import { Header, Loading, Problem } from './shared';
 import './personal-review.css';
 
 /** Entered deliberately by a hosted owner. All network operations here are reads. */
-export default function PersonalReview({ company }: { company: Membership }) {
+export default function PersonalReview({ company, enter }: { company: Membership; enter: (status: PersonalStatus) => void }) {
   const { t } = useI18n();
   const review = useQuery({
     queryKey: ['v1', company.id, 'live', 'personal-review', company.account, company.live_status],
@@ -30,11 +30,11 @@ export default function PersonalReview({ company }: { company: Membership }) {
       : review.isFetching || review.isPending ? <Loading />
         : review.error ? <Problem error={review.error} retry={() => void review.refetch()} />
           : !review.data ? <p role="alert" className="form-failure">{t('personalReview.mismatch')}</p>
-            : <Review status={review.data} refresh={() => void review.refetch()} />}
+            : <Review status={review.data} refresh={() => void review.refetch()} enter={enter} />}
   </div>;
 }
 
-function Review({ status, refresh }: { status: PersonalStatus; refresh: () => void }) {
+function Review({ status, refresh, enter }: { status: PersonalStatus; refresh: () => void; enter: (status: PersonalStatus) => void }) {
   const { t, locale } = useI18n();
   const [downloaded, setDownloaded] = useState(false);
   const { stage, company, fiscal } = status;
@@ -86,7 +86,11 @@ function Review({ status, refresh }: { status: PersonalStatus; refresh: () => vo
           {downloaded && <p role="status">{t('personalReview.downloaded')}</p>}
         </div>
       </>}
-      {stage === 'active' && <p>{t('personalReview.numbering')}</p>}
+      {stage === 'active' && <>
+        <p>{t('personalReview.numbering')}</p>
+        <p>{t('direct.entryNote')}</p>
+        <div><Button onClick={() => enter(status)}>{t('direct.enter')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button></div>
+      </>}
       <a href={`/docs/${locale}/api/sdicoop/`}>{t('personalReview.guide')} <ArrowUpRight size={14} aria-hidden="true" /></a>
     </section>
   </div>;

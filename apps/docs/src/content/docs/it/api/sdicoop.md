@@ -25,6 +25,17 @@ Nel servizio ospitato, il titolare di un’attività in regime forfettario (RF19
 
 Per la videochiamata con il gestore prepara il certificato di attribuzione della partita IVA o una visura pertinente e un documento d’identità. Puoi ottenere il certificato nell’[area riservata dell’Agenzia delle Entrate](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) seguendo la [guida ai certificati](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html). Mostra gli originali senza inviare copie, credenziali o chiavi API. Verifica insieme al gestore il mandato per invio e ricezione. Il gestore effettua l’attivazione separatamente. La verifica lascia invariato il recapito registrato all’Agenzia.
 
+## Dalla modalità test alla prima fattura reale
+
+Se il gestore ha attivato il canale diretto per la tua partita IVA personale RF19, puoi procedere come titolare.
+
+1. Seleziona l’attività, scegli **Passa alla modalità reale** e controlla che intestatario e partita IVA siano quelli corretti. Seleziona **Apri le fatture reali**. A ogni nuovo accesso o ricarica occorre confermare di nuovo la scelta.
+2. Verifica anno, serie e prossimo numero rispetto all’ultima fattura emessa, anche se usavi un altro servizio. Se ci sono dubbi fermati prima della numerazione. Crea il cliente e la bozza reale per un’operazione effettiva. Clienti, numeri e documenti di prova rimangono separati.
+3. Per una fattura ordinaria `TD01` controlla anteprima, importi e recapito del cliente. Scegli **Finalizza…**, poi **Assegna il numero** dopo la verifica. Il numero è reale. Il documento è ancora da trasmettere.
+4. Scegli **Controlla e invia…**. Ricontrolla emittente, cliente, recapito, numero, data e importo. Solo **Invia allo SdI** avvia la trasmissione. Segui i tentativi e la ricevuta nella stessa fattura.
+
+Se il profilo cambia, torna alla verifica. Se manca la risposta, riapri la stessa fattura e fai controllare l’esito prima di riprovare. Evita un secondo invio o un caricamento manuale dello stesso XML. **Torna alla modalità test** riporta all’ambiente di prova e lascia intatte le operazioni reali.
+
 ## Prima del primo invio
 
 Chiedi al gestore di verificare azienda, partita IVA, codice fiscale e mandato. Controlla l’ID `cmp_…` e il profilo live selezionati. Il gestore del canale figura come trasmittente. La tua azienda resta il cedente o prestatore. Sulle fatture attive usa i dati di recapito **del cliente**. L’[indirizzo per ricevere](/docs/it/guides/self-hosting-and-sdi/) le fatture della tua azienda ha una funzione distinta.

@@ -1,14 +1,15 @@
 /**
  * The invoice workspace (plan §2.1.4, §7 phase 1; PR-40), loaded as its own chunk when a signed-in user opens it:
  * `/fatture` (the list), `/fatture/nuova` and `/fatture/:id` (the editor for a draft, else the invoice with its
- * status timeline), `/clienti`. Every call goes through the `/v1` client, in test mode.
+ * status timeline), `/clienti`. The real workspace only mounts its explicitly scoped routes.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
 import { useQuery, type Query } from '@tanstack/react-query';
-import { selectedMode } from '@/api';
+import { DirectSession, useBilling } from './billing';
+import { ordinary } from './direct-action';
 import { FilePlus2, LoaderCircle } from 'lucide-react';
-import { boundV1, unwrap } from '@/api/v1-client';
+import { unwrap } from '@/api/v1-client';
 import { errorMessage, getI18n, useI18n } from '@/i18n';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
@@ -20,15 +21,16 @@ import { InvoiceDetail, StatusBadge, TestBadge } from './invoice-page';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { TextField } from '@/components/form-fields';
 import { Pager, usePages } from './pagination';
-import { canCopy, IN_FLIGHT, keys, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
+import { canCopy, IN_FLIGHT, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
 import { euro } from './money';
 
 /** A page's title: the page names the tab after it (WCAG 2.4.2), marked as a test in test mode; InvoiceRoutes moves focus to it on a new page. */
 export function PageTitle({ children, text }: { children: ReactNode; text: string }) {
+  const live = !!useContext(DirectSession);
   useEffect(() => {
-    document.title = `${selectedMode() === 'live' ? '' : `${getI18n().t('workspace.test.tab')} `}${text} · OpenFatture`;
+    document.title = `${getI18n().t(live ? 'direct.title' : 'workspace.test.tab')} ${text} · OpenFatture`;
     return () => { document.title = getI18n().t('meta.title'); };
-  }, [text]);
+  }, [text, live]);
   return <h1 tabIndex={-1}>{children}</h1>;
 }
 
@@ -91,13 +93,16 @@ function InvoiceRoute({ company, id, writable }: { company: string; id?: string;
 
 function InvoiceScreen({ company, id, writable }: { company: string; id?: string; writable: boolean }) {
   const { t } = useI18n();
-  // Only an ID is stored in history. Read it again in the selected company's test partition.
-  const source = useLocation({ select: value => value.state.copyInvoice });
+  const { api, live, keys, invoiceAt } = useBilling(company);
+  // Practice copy actions do not cross into live mode.
+  const source = useLocation({ select: value => live ? undefined : value.state.copyInvoice });
   const readId = id ?? source;
   const formId = id ?? (source ? 'copy-' + source : 'new');
   // A draft being edited is not read again behind the form (a window focus or a reconnect): the editor holds it.
   const invoice = useQuery({
-    queryKey: keys.invoice(company, readId ?? 'new'), queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/invoices/{id}', { params: { path: { id: readId! } } })), enabled: readId !== undefined,
+    queryKey: keys.invoice(company, readId ?? 'new'),
+    queryFn: async () => invoiceAt(await unwrap(api.GET('/v1/invoices/{id}', { params: { path: { id: readId! } } })), readId!),
+    enabled: readId !== undefined,
     refetchInterval: id ? pollEvery : false, refetchOnWindowFocus: query => query.state.data?.status !== 'draft', refetchOnReconnect: query => query.state.data?.status !== 'draft',
   });
   const root = useRef<HTMLDivElement>(null);
@@ -135,10 +140,12 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   if (invoice.error && !invoice.data) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Failure error={invoice.error} retry={() => void invoice.refetch()} /></div>;
   if (!id && invoice.data && !canCopy(invoice.data)) return <PageTitle text={t('invoices.tools.unsupported')}>{t('invoices.tools.unsupported')}</PageTitle>;
   const refresh = invoice.fetchStatus === 'paused' ? t('invoices.explain.offline') : invoice.error ? t('invoices.explain.retrying') : undefined;
-  return <div ref={root}>{id && invoice.data && (!writable || invoice.data.status !== 'draft') ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
+  return <div ref={root}>{id && invoice.data && (!writable || invoice.data.status !== 'draft' || (live && !ordinary(invoice.data))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 
 function InvoiceList({ company, writable }: { company: string; writable: boolean }) {
+  const { api, live, keys, check } = useBilling(company);
+  const target = live ? '/reale/fatture/$id' : '/fatture/$id';
   const { t, locale, date } = useI18n();
   const [status, setStatus] = useState<Status | ''>('');
   const [from, setFrom] = useState('');
@@ -148,7 +155,11 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   const query = { limit: 25, cursor: pages.cursor, status: status || undefined, date_from: from || undefined, date_to: to || undefined };
   const list = useQuery({
     queryKey: [...keys.lists(company), query], enabled: !invalid,
-    queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/invoices', { params: { query } })),
+    queryFn: async () => {
+      const result = await unwrap(api.GET('/v1/invoices', { params: { query } }));
+      result.data.forEach(check);
+      return result;
+    },
     refetchOnMount: 'always',
   });
   const filtered = !!(status || from || to);
@@ -156,7 +167,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   const title = t('invoices.list.title');
   // The status is inside the link, so the link's name says it; a voided invoice has no number and is not a draft.
   const row = (item: InvoiceListItem) => <li key={item.id}>
-    <Link to="/fatture/$id" params={{ id: item.id }} className="invoice-row">
+    <Link to={target} state={{ workspaceCompany: company }} params={{ id: item.id }} className="invoice-row">
       <strong>{item.number ? t('invoices.number', { number: item.number }) : t(item.status === 'voided' ? 'invoices.status.voided' : 'invoices.list.draft')}</strong>
       <span>{item.customer_name}</span>
       <span>{date(item.date, 'long')}</span>
@@ -165,14 +176,14 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
     </Link>
   </li>;
   return <div className="invoice-page">
-    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>{writable && <Button asChild><Link to="/fatture/$id" params={{ id: 'nuova' }}><FilePlus2 data-icon="inline-start" aria-hidden="true" />{t('invoices.list.new')}</Link></Button>}</div>
+    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>{writable && <Button asChild><Link to={target} state={{ workspaceCompany: company }} params={{ id: 'nuova' }}><FilePlus2 data-icon="inline-start" aria-hidden="true" />{t('invoices.list.new')}</Link></Button>}</div>
     <p className="onboarding-lead">{t('invoices.list.lead')}</p>
     <div className="invoice-filters">
       <div className="text-field">
         <label htmlFor="invoice-status">{t('invoices.list.status')}</label>
         <NativeSelect id="invoice-status" value={status} onChange={event => setStatus(event.target.value as Status | '')}>
           <NativeSelectOption value="">{t('invoices.list.all')}</NativeSelectOption>
-          {STATUSES.map(value => <NativeSelectOption key={value} value={value}>{t(statusLabel(value, false))}</NativeSelectOption>)}
+          {STATUSES.map(value => <NativeSelectOption key={value} value={value}>{t(statusLabel(value, live))}</NativeSelectOption>)}
         </NativeSelect>
       </div>
       <TextField type="date" label={t('invoices.list.from')} value={from} onChange={event => setFrom(event.target.value)} />
@@ -183,7 +194,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
       {!invalid && (list.isPending ? <Pending /> : list.error ? <Failure error={list.error} retry={() => void list.refetch()} />
         : list.data.data.length ? <ul className="invoice-list">{list.data.data.map(row)}</ul>
           : filtered || next || pages.index > 1 ? <p role="status">{t(next ? 'invoices.list.nonePage' : 'invoices.list.none')}</p>
-            : <div className="next-step"><h2>{t('invoices.list.empty')}</h2><p>{t('invoices.list.emptyLead')}</p><p><TestBadge /></p></div>)}
+            : <div className="next-step"><h2>{t('invoices.list.empty')}</h2><p>{t(live ? 'direct.empty' : 'invoices.list.emptyLead')}</p>{!live && <p><TestBadge /></p>}</div>)}
       {!invalid && <Pager pages={pages} next={next} />}
     </div>
   </div>;

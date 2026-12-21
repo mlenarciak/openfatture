@@ -8,8 +8,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useBlocker, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, LoaderCircle, Plus, Save, Stamp, Trash2 } from 'lucide-react';
-import { markUnsaved, selectedMode } from '@/api';
-import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
+import { markUnsaved } from '@/api';
+import { useBilling } from './billing';
+import { unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
 import { useRights } from '../access/rights';
@@ -20,12 +21,13 @@ import { ApiSnippet } from './api-snippet';
 import { CalculatePrice } from './calculate-price';
 import { Catalogue, SaveLine } from './catalogue';
 import { CustomerPicker, customerName } from './customers';
-import { bodyOf, copyOf, draftOf, METHODS, emptyDraft, ifMatch, incomplete, keys, newLine, type EditorDraft, type Invoice, type LineDraft, type Preview, type Validation } from './model';
+import { bodyOf, copyOf, draftOf, METHODS, emptyDraft, ifMatch, incomplete, newLine, type EditorDraft, type Invoice, type LineDraft, type Preview, type Validation } from './model';
 import { AmountField, euro, fromValue, type Amount } from './money';
 import { SdiErrors, TestBadge } from './invoice-page';
 import { FileCheck, LivePreview } from './preview';
 import { Failure, PageTitle } from './routes';
 import { DiscardInvoice } from './discard';
+import { DirectConfirm } from './direct-confirm';
 import { FinalizeDialog } from './send';
 
 const RATES = ['22.00', '10.00', '5.00', '4.00'] as const;
@@ -66,8 +68,12 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const navigate = useNavigate();
   const cache = useQueryClient();
   const rights = useRights();
-  const profile = useQuery({ queryKey: keys.profile(company), enabled: rights.profile, queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/company/profile')), staleTime: 60_000 });
-  const fiscal = rights.profile ? profile.data?.profile : undefined;
+  const { keys, api, live, session, check, invoiceAt } = useBilling(company);
+  const profile = useQuery({
+    queryKey: keys.profile(company), enabled: rights.profile && !live,
+    queryFn: async () => check(await unwrap(api.GET('/v1/company/profile'))), staleTime: 60_000,
+  });
+  const fiscal = rights.profile ? (session?.opened.fiscal ?? profile.data)?.profile : undefined;
   const profileReady = !rights.profile || !!fiscal;
   const accounts = fiscal?.bank_accounts ?? [];
   const iban = (accounts.find(account => account.default) ?? accounts[0])?.iban;
@@ -76,7 +82,8 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const forfettario = regime === 'RF19';
   const recharge = fiscal?.forfettario?.inps_recharge?.enabled === true;
   const absorbStamp = fiscal?.forfettario?.stamp_duty_policy === 'absorb';
-  const live = invoice?.livemode ?? selectedMode() === 'live';
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [draft, setDraft] = useState<EditorDraft>(() => (invoice ? draftOf(invoice, locale) : source ? copyOf(source, locale) : emptyDraft(locale)));
   // The version the form was read at (If-Match), and what it last saved: a newer version is someone else's change.
   const [base, setBase] = useState(invoice?.version);
@@ -103,7 +110,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
   const [failure, setFailure] = useState<{ text: string; items: string[] }>();
   const [busy, setBusy] = useState<'save' | 'finalize'>();
   const [notice, setNotice] = useState('');
-  const [finalizing, setFinalizing] = useState<Invoice>();
+  const [finalizing, setFinalizing] = useState<{ invoice: Invoice; preview?: Preview }>();
   const [checked, setChecked] = useState<{ key: string; result: Validation }>();
   // Not a <form>: the customer form opens inside it, and forms do not nest.
   const { form, focusFirstError } = useFocusFirstError<HTMLElement>();
@@ -191,13 +198,15 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
       const sent = JSON.stringify(bodyOf(draft));
       const patch = bodyOf(draft, { patch: true, iban });
       const saved = invoice
-        ? await unwrap(boundV1(company, 'test').PATCH('/v1/invoices/{id}', { params: { path: { id: invoice.id }, header: ifMatch(base ?? invoice.version) }, body: (keepLink ? { ...patch, customer: undefined } : patch) as never }))
-        : await unwrap(boundV1(company, 'test').POST('/v1/invoices', { body }));
+        ? await unwrap(api.PATCH('/v1/invoices/{id}', { params: { path: { id: invoice.id }, header: ifMatch(base ?? invoice.version) }, body: (keepLink ? { ...patch, customer: undefined } : patch) as never }))
+        : await unwrap(api.POST('/v1/invoices', { body }));
+      if (!mounted.current) return;
+      invoiceAt(saved, invoice?.id ?? saved.id);
       setBase(saved.version); setClean(sent); dirty.current = false;
       cache.setQueryData(keys.invoice(company, saved.id), saved);
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
       setNotice(t('invoices.editor.saved'));
-      if (!invoice) { onCreated?.(saved.id); leaving.current = true; void navigate({ to: '/fatture/$id', params: { id: saved.id }, replace: true }).finally(() => { leaving.current = false; }); }
+      if (!invoice) { onCreated?.(saved.id); leaving.current = true; void navigate({ to: live ? '/reale/fatture/$id' : '/fatture/$id', state: { workspaceCompany: company }, params: { id: saved.id }, replace: true }).finally(() => { leaving.current = false; }); }
       return saved;
     } catch (error) { refused(error); return undefined; }
     finally { setBusy(undefined); }
@@ -219,7 +228,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
       <Why summary={t('invoices.editor.regime.why')}><ul>{chips.map(chip => <li key={chip}>{t(chip === 'stamp' && absorbStamp ? 'invoices.editor.regime.explain.stampAbsorbed' : `invoices.editor.regime.explain.${chip}`)}</li>)}</ul></Why>
     </div>}
     {source && !invoice && <p className="next-step" role="status">{t('invoices.tools.copied')}</p>}
-    {rights.profile && profile.error && <Failure error={profile.error} retry={() => void profile.refetch()} />}
+    {rights.profile && !live && profile.error && <Failure error={profile.error} retry={() => void profile.refetch()} />}
     {invoice?.sdi && invoice.sdi.errors.length > 0 && <section className="next-step" aria-labelledby="sdi-fix-title"><h2 id="sdi-fix-title">{t(live ? 'invoices.editor.toFix' : 'invoices.editor.toFixTest')}</h2><SdiErrors errors={invoice.sdi.errors} /></section>}
     {apiSettings && <p className="field-hint">{t('invoices.editor.apiSettings')}</p>}
     {invoice?.derivation_stale && <p className="next-step" role="status">{t('invoices.editor.stale')}</p>}
@@ -282,13 +291,13 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
           <p id="invoice-notes-hint" className="field-hint">{t('invoices.editor.notesHint')}</p>
           {shown('notes') && <p id="invoice-notes-error" className="field-error">{shown('notes')}</p>}
         </div>
-        {invoice ? <ApiSnippet method="PATCH" path={`/v1/invoices/${invoice.id}`} headers={ifMatch(base ?? invoice.version)} body={bodyOf(draft, { patch: true, iban })} company={company} />
-          : <ApiSnippet method="POST" path="/v1/invoices" body={body} company={company} />}
+        {!live && (invoice ? <ApiSnippet method="PATCH" path={`/v1/invoices/${invoice.id}`} headers={ifMatch(base ?? invoice.version)} body={bodyOf(draft, { patch: true, iban })} company={company} />
+          : <ApiSnippet method="POST" path="/v1/invoices" body={body} company={company} />)}
         <div className="onboarding-actions">
           <Button type="button" variant="outline" onClick={() => void save()} disabled={busy !== undefined || !profileReady || customerDirty}>{busy === 'save' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Save data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.save')}</Button>
           <Button type="button" className="only-narrow" onClick={toPreview}>{t('invoices.editor.toPreview')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button>
         </div>
-        {invoice && (!invoice.number || rights.issue) && <DiscardInvoice company={company} invoice={invoice} disabled={dirty.current || !!busy || elsewhere} />}
+        {!live && invoice && (!invoice.number || rights.issue) && <DiscardInvoice company={company} invoice={invoice} disabled={dirty.current || !!busy || elsewhere} />}
       </section>
       <section className="editor-preview" aria-labelledby="preview-title">
         <h2 id="preview-title" ref={previewTitle} tabIndex={-1}>{t('invoices.preview.title')}</h2>
@@ -298,10 +307,12 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
         <div className="onboarding-actions preview-actions">
           {shownPreview && <strong className="money"><span>{t('invoices.totals.payable')}</span>{euro(shownPreview.totals.amount_payable, locale)}</strong>}
           <Button type="button" variant="outline" className="only-narrow" onClick={() => { setStep('edit'); requestAnimationFrame(() => editTitle.current?.focus()); }}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.backToEdit')}</Button>
-          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing(saved); })} disabled={busy !== undefined || !profileReady || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
+          {rights.issue && <Button type="button" onClick={() => void save('finalize').then(saved => { if (saved) setFinalizing({ invoice: saved, preview: shownPreview }); })} disabled={busy !== undefined || !profileReady || customerDirty || blocked || (ready && !shownPreview)}>{busy === 'finalize' ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Stamp data-icon="inline-start" aria-hidden="true" />}{t('invoices.editor.finalize')}</Button>}
         </div>
       </section>
     </div>
-    {finalizing && <FinalizeDialog company={company} invoice={finalizing} expected={shownPreview?.totals.document_total} onClose={() => setFinalizing(undefined)} />}
+    {finalizing && (live
+      ? <DirectConfirm company={company} invoice={finalizing.invoice} action="number" expected={finalizing.preview} onClose={() => setFinalizing(undefined)} />
+      : <FinalizeDialog company={company} invoice={finalizing.invoice} expected={finalizing.preview?.totals.document_total} onClose={() => setFinalizing(undefined)} />)}
   </div>;
 }

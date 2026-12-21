@@ -4,7 +4,8 @@ import { createPresetProfile, createSyntheticIdentifiers, derive, IT_RULE_PACKS 
 import { useItalian } from './italian';
 import { setConfig } from '../src/config';
 import { AmountField, formatAmount, parsePrice, parseQuantity, readAsThousands, settled, typed } from '../src/features/invoices/money';
-import { bodyOf, canCopy, copyOf, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice } from '../src/features/invoices/model';
+import { bodyOf, canCopy, copyOf, directKeys, keys, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice } from '../src/features/invoices/model';
+import { canConfirm, sameDecision, sameDocument } from '../src/features/invoices/direct-action';
 import { pollEvery } from '../src/features/invoices/routes';
 import { prefillOf, requestOf } from '../src/features/invoices/customers';
 import { curlOf } from '../src/features/invoices/api-snippet';
@@ -250,5 +251,63 @@ describe('the status timeline', () => {
     expect(scenarioOf('delayed')).toEqual({ outcome: 'RC', delay: 'PT2H' });
     expect(scenarioOf('RC')).toEqual({ outcome: 'RC' });
     expect(scenarioOf('NS')).toEqual({ outcome: 'NS', errors: ['00305'] });
+  });
+});
+
+describe('personal live confirmations', () => {
+  const draft = { ...storedDraft({
+    customer: { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: '01234567897',
+      address: { street: 'Via degli Esempi', postal_code: '20100', city: 'Milano', province: 'MI' },
+      delivery: { recipient_code: 'ABC1234' } },
+    lines: [{ description: 'Consulenza', unit_price: '1000.00' }],
+  }), livemode: true };
+  const canonical = { bytes: 1900, sha256: 'a'.repeat(64), created: draft.created, downloaded_at: null };
+  const numbered: Invoice = { ...draft, status: 'finalized', number: '1', version: 4, finalized_at: draft.created, artifacts: { canonical } };
+  it('only numbers a live draft and only submits a frozen, numbered file', () => {
+    expect(canConfirm(draft, 'number')).toBe(true);
+    expect(canConfirm(draft, 'send')).toBe(false);
+    expect(canConfirm(numbered, 'number')).toBe(false);
+    expect(canConfirm(numbered, 'send')).toBe(true);
+    expect(sameDecision(numbered, structuredClone(numbered), 'send')).toBe(true);
+    expect(canConfirm({ ...numbered, number: null }, 'send')).toBe(false);
+    expect(canConfirm({ ...numbered, artifacts: { canonical: null } }, 'send')).toBe(false);
+    expect(canConfirm({ ...numbered, artifacts: { canonical: { ...canonical, downloaded_at: numbered.created } } }, 'send')).toBe(false);
+  });
+  it('refuses submissions outside the direct, ordinary RF19 path', () => {
+    const blocked: Partial<Invoice>[] = [
+      { livemode: false }, { tax_regime: 'RF01' }, { document_type: 'TD24' }, { type: 'credit_note' },
+      { document_channel: 'paper_health' }, { delivery: { ...draft.delivery, channel: 'pa_office' } },
+      { sdi_blocked: true }, { derivation_stale: true }, { exported_at: draft.created },
+      { customer_tax_ids: {} }, { customer_tax_ids: { vat: { country: 'IT', id: VAT } } },
+      { customer_tax_ids: { tax_code: 'XXXTEST' } }, { delivery: { ...draft.delivery, recipient_code: 'RC00000' } },
+      { delivery: { ...draft.delivery, recipient_code: 'MC00000' } }, { fiscal_issuance: 'pending' },
+      { fiscal_issuance: 'issued' }, { fiscal_issuance: 'contested' },
+      ...[{ operator_alarm: true }, { phase: 'reconciling' }, { adapter: 'sandbox' }].map(patch =>
+        ({ sdi: { adapter: 'sdi-direct', ...patch } as Invoice['sdi'] })),
+    ];
+    for (const patch of blocked) {
+      expect(canConfirm({ ...draft, ...patch }, 'number')).toBe(false);
+      expect(canConfirm({ ...numbered, ...patch }, 'send')).toBe(false);
+    }
+    for (const status of ['rejected', 'submitted', 'submitting', 'not_delivered', 'delivered', 'voided', 'transmission_failed'] as const) {
+      expect(canConfirm({ ...numbered, status }, 'send')).toBe(false);
+    }
+  });
+  it('rejects a stale preview and a changed recipient, date, revision, file or amount', () => {
+    expect(sameDocument(draft, { ...draft, derivation_fingerprint: 'new' })).toBe(false);
+    const changed: Partial<Invoice>[] = [
+      { id: 'inv_another' }, { number: '2' }, { version: 5 }, { revision: 3 }, { date: '2026-12-09' }, { series: 'X' },
+      { delivery: { ...draft.delivery, recipient_code: 'NEW4321' } }, { customer_tax_ids: { tax_code: 'RSSMRA85T10A562S' } },
+      { artifacts: { canonical: { ...canonical, sha256: 'b'.repeat(64) } } },
+      { totals: { ...draft.totals, amount_payable: '57.00' } }, { totals: { ...draft.totals, document_total: '57.00' } },
+    ];
+    for (const patch of changed) expect(sameDecision(numbered, { ...numbered, ...patch }, 'send')).toBe(false);
+  });
+  it('keeps test and live caches disjoint for identical IDs, including previews and transmissions', () => {
+    const company = 'cmp_1';
+    for (const key of ['invoice', 'preview', 'transmissions', 'customer'] as const) {
+      expect(directKeys[key](company, 'same')).not.toEqual(keys[key](company, 'same'));
+      expect(directKeys[key](company, 'same')).not.toEqual(directKeys[key]('cmp_2', 'same'));
+    }
   });
 });

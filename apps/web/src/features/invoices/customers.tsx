@@ -8,13 +8,14 @@ import { useBlocker } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, LoaderCircle, PencilLine, Plus, Search, UserRound } from 'lucide-react';
 import { validateCodiceFiscale, validatePartitaIva } from '@openfatture/domain/identifiers';
+import { useBilling } from './billing';
 import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { ChoiceField, TextField, useFocusFirstError, Why } from '@/components/form-fields';
 import { ApiSnippet } from './api-snippet';
-import { keys, type Customer, type CustomerRequest } from './model';
+import type { Customer, CustomerRequest } from './model';
 import { markUnsaved } from '@/api';
 import { italianVat } from '../onboarding/draft';
 import { Pager, usePages } from './pagination';
@@ -136,6 +137,7 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
   const i18n = useI18n();
   const { t } = i18n;
   const cache = useQueryClient();
+  const { keys, api, live, customerAt } = useBilling(company);
   const [form, setForm] = useState<Form>(() => ({ ...(customer ? formOf(customer) : blank()), ...prefill }));
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -191,8 +193,9 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
     setBusy(true);
     try {
       const saved = customer
-        ? await unwrap(boundV1(company, 'test').PATCH('/v1/customers/{id}', { params: { path: { id: customer.id } }, body: requestOf(form, true) as never }))
-        : await unwrap(boundV1(company, 'test').POST('/v1/customers', { body: requestOf(form) }));
+        ? await unwrap(api.PATCH('/v1/customers/{id}', { params: { path: { id: customer.id } }, body: requestOf(form, true) as never }))
+        : await unwrap(api.POST('/v1/customers', { body: requestOf(form) }));
+      customerAt(saved, customer?.id ?? saved.id);
       await cache.invalidateQueries({ queryKey: keys.customers(company) });
       // A changed customer changes the invoice that names it: its preview is derived again.
       void cache.invalidateQueries({ queryKey: keys.previews(company) });
@@ -211,7 +214,7 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
   const types = TYPES.map(value => ({ value, label: t(`customers.types.${value}.label`), description: t(`customers.types.${value}.description`) }));
   const input = (field: Field, optional?: boolean): ReactNode => {
     const hint = field === 'vat_number' ? t('customers.hints.vatNumber') : field === 'tax_code' ? t(form.type === 'it_entity' ? 'customers.hints.taxCodeEntity' : 'customers.hints.taxCode')
-      : field === 'country' ? t('customers.hints.country') : field === 'recipient_code' ? t('customers.hints.recipientCode') : field === 'email' ? t('customers.hints.email') : optional ? t('onboarding.f.optional') : undefined;
+      : field === 'country' ? t('customers.hints.country') : field === 'recipient_code' ? t('customers.hints.recipientCode') : field === 'email' ? t(live ? 'direct.email' : 'customers.hints.email') : optional ? t('onboarding.f.optional') : undefined;
     const upper = ['vat_number', 'tax_code', 'country', 'province', 'recipient_code', 'tax_id'].includes(field);
     return <TextField key={field} name={field} label={t(LABELS[field])} hint={hint} value={form[field]} onChange={event => set(field, event.target.value)} error={shown(field)}
       autoComplete="off" spellCheck={upper ? false : undefined} autoCapitalize={upper ? 'characters' : undefined} inputMode={field === 'vat_number' || field === 'postal_code' ? 'numeric' : field === 'email' || field === 'pec' ? 'email' : undefined}
@@ -239,12 +242,12 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
         <ChoiceField name="delivery" legend={t('customers.delivery.legend')} value={form.delivery} onChange={value => set('delivery', value)} error={shown('delivery')}
           options={(['recipient_code', 'pec', 'none'] as const).map(value => ({ value, label: t(`customers.delivery.${value}`), description: t(`customers.delivery.${value}Hint`) }))} />
         {visible.filter(item => item.field === 'recipient_code' || item.field === 'pec').map(item => input(item.field))}
-        <Why summary={t('onboarding.why')} context={t('customers.delivery.legend')}><p>{t('customers.delivery.why')}</p><p>{t('customers.delivery.test')}</p></Why>
+        <Why summary={t('onboarding.why')} context={t('customers.delivery.legend')}><p>{t('customers.delivery.why')}</p>{!live && <p>{t('customers.delivery.test')}</p>}</Why>
       </>}
       {form.type === 'it_individual' && <p className="field-hint">{t('customers.delivery.individual')}</p>}
       {!italian(form.type) && <p className="field-hint">{t('customers.delivery.foreign')}</p>}
       {input('email', true)}
-      {!onRecipient && <ApiSnippet method={customer ? 'PATCH' : 'POST'} path={customer ? `/v1/customers/${customer.id}` : '/v1/customers'} body={requestOf(form, customer !== undefined)} company={company} />}
+      {!live && !onRecipient && <ApiSnippet method={customer ? 'PATCH' : 'POST'} path={customer ? `/v1/customers/${customer.id}` : '/v1/customers'} body={requestOf(form, customer !== undefined)} company={company} />}
     </>}
     <div className="onboarding-actions">
       <Button type="button" variant="outline" onClick={onCancel}>{t('common.cancel')}</Button>
@@ -264,6 +267,7 @@ function CustomerLine({ customer }: { customer: Customer }) {
 }
 
 function useCustomers(company: string, q: string, limit: number, enabled: boolean) {
+  const { keys, api, check } = useBilling(company);
   const name = q.trim();
   const [query, setQuery] = useState(name);
   useEffect(() => { const timer = setTimeout(() => setQuery(name), 250); return () => clearTimeout(timer); }, [name]);
@@ -272,7 +276,11 @@ function useCustomers(company: string, q: string, limit: number, enabled: boolea
   const params = { limit, cursor: pages.cursor, q: query || undefined };
   const list = useQuery({
     queryKey: [...keys.customers(company), params], enabled: enabled && !waiting,
-    queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/customers', { params: { query: params } })),
+    queryFn: async () => {
+      const result = await unwrap(api.GET('/v1/customers', { params: { query: params } }));
+      result.data.forEach(check);
+      return result;
+    },
   });
   return { list, pages, waiting };
 }
@@ -319,12 +327,13 @@ export function CustomerPicker({ company, chosen, onChoose, error, onDirty }: { 
   const { t } = useI18n();
   const [q, setQ] = useState('');
   const { customers, editCustomers } = useRights();
+  const { keys, api, customerAt } = useBilling(company);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
   const pasted = prefillOf(q).type;
   const { list, pages, waiting } = useCustomers(company, pasted ? '' : q, 8, customers && !chosen && !creating && !pasted);
-  const saved = useQuery({ queryKey: keys.customer(company, chosen?.id ?? ''), queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/customers/{id}', { params: { path: { id: chosen!.id! } } })), enabled: editing && chosen?.id !== undefined });
+  const saved = useQuery({ queryKey: keys.customer(company, chosen?.id ?? ''), queryFn: async () => customerAt(await unwrap(api.GET('/v1/customers/{id}', { params: { path: { id: chosen!.id! } } })), chosen!.id!), enabled: editing && chosen?.id !== undefined });
   // The view changes (chosen, searching, creating, editing): the focus moves to the control that continues from it.
   const root = useRef<HTMLDivElement>(null);
   const view = chosen ? (editing ? 'editing' : 'chosen') : creating ? 'creating' : 'search';

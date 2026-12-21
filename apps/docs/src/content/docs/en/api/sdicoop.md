@@ -25,6 +25,17 @@ On the hosted service, an owner in the flat-rate scheme (RF19) can select their 
 
 For the operator video call have your VAT registration certificate or a relevant registry extract and a photo ID ready. Find the certificate in the [Italian Revenue Agency’s private area](https://agenziaentrate.gov.it/portale/web/guest/area-riservata) using its [certificate guide](https://www1.agenziaentrate.gov.it/web_app_entrate/fisco_a_portata_di_click.html). Show the originals without sending copies, login details or API keys. Review the mandate for sending and receiving with the operator. Activation is a separate operator action. Your registered delivery address stays the same.
 
+## From test mode to your first live invoice
+
+The owner of a personal RF19 business can use this workflow once the operator activates the direct channel for that VAT number.
+
+1. Select the business and choose **Switch to live mode**. Check the supplier and VAT number, then choose **Open live invoices**. Refreshing or signing in again requires another explicit selection.
+2. Compare the year, series and next number with the last invoice issued, including invoices from any previous service. Resolve any uncertainty before numbering. Create the live customer and draft for a genuine transaction. Practice customers, numbers and invoices stay separate.
+3. For an ordinary `TD01` invoice, check the preview, totals and customer delivery address. Choose **Finalize…** and review the details before choosing **Assign number**. This reserves a real number. Transmission is still pending your decision.
+4. Choose **Review and send…**. Check the supplier, customer, delivery address, number, date and total. **Send to SdI** starts transmission. Track attempts and the receipt on that invoice.
+
+If the profile changes, return to verification. If the response is lost, reopen the same invoice and check the outcome before retrying. Avoid a duplicate send or a manual upload of the same XML. **Back to test mode** returns to the practice workspace and leaves live activity intact.
+
 ## Before the first send
 
 Have the operator verify the company, VAT number, tax code and mandate. Confirm the selected `cmp_…` and the live profile. The channel operator is the transmitter. Your company remains the supplier. Use the **customer’s** delivery details on outgoing invoices. The company’s own [receiving address](/docs/en/guides/self-hosting-and-sdi/) is separate.

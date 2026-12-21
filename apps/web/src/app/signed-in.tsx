@@ -8,7 +8,7 @@
  *    workspace until PR-57 retires it.
  *
  * 3. the invoice workspace (PR-40, behind `invoices.editor`): `/fatture` and `/clienti`, a chunk of its own. Every
- *    business data screen carries the test-mode banner. Credentials have their own mode and warning.
+ *    practice screen carries the test-mode banner. Direct dispatch requires a separate, explicit owner entry.
  */
 import './browser-validation';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -34,6 +34,8 @@ import { Rights, rightsFor, type Membership } from '@/features/access/rights';
 import { Denied, GrantLabel, Loading } from '@/features/access/shared';
 import { Inbox } from '@/features/access/inbox';
 import { Onboarding } from '@/features/onboarding/onboarding';
+import type { PersonalStatus } from '@/features/access/personal-status';
+import { DirectSession } from '@/features/invoices/billing';
 
 export type Me = components['schemas']['Me'];
 type ConsentStatus = components['schemas']['ConsentStatus'];
@@ -74,7 +76,7 @@ function Frame({ children, company, wide = false }: { children: ReactNode; compa
     <a className="skip-link" href="#signed-in-content">{t('common.skipToContent')}</a>
     <header className="public-header"><Brand workspace={!!company} /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => { if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void signOut(); }}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
     {isLocalPilot() && <p className="pilot-strip">{t('workspace.local')}</p>}
-    {company && <>
+    {company && !pathname.startsWith('/reale/') && <>
       {pathname === '/attivazione' ? null : pathname === '/sviluppatori' ? <section className="test-banner" aria-label={t('developers.keys')}>
         <strong>{t('developers.keys')}</strong> <span>{t('developers.warning')}</span>
       </section> : <section className="test-banner" aria-label={t('workspace.test.title')}>
@@ -82,7 +84,7 @@ function Frame({ children, company, wide = false }: { children: ReactNode; compa
         <span>{t(company.sandbox_only && pathname !== '/studio' ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span>
         {canReview(company) && pathname !== '/studio' && <Button asChild size="sm" variant="outline">
           <Link to="/attivazione" state={{ workspaceCompany: company.id }}>
-            <ShieldCheck data-icon="inline-start" aria-hidden="true" />{t('personalReview.entry')}
+            <ShieldCheck data-icon="inline-start" aria-hidden="true" />{t(company.live_status === 'active' ? 'direct.switch' : 'personalReview.entry')}
           </Link>
         </Button>}
       </section>}
@@ -129,12 +131,11 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   if (legacy.error) return <Failure error={legacy.error} retry={() => void legacy.refetch()} />;
   if (legacyUser) return legacyWorkspace;
   // There is no "first company" fallback for the live profile, even on a bookmarked URL.
-  if (location.pathname === '/attivazione') {
+  if (location.pathname === '/attivazione' || location.pathname.startsWith('/reale/')) {
     const company = companies.find(item => item.id === location.state.workspaceCompany);
-    if (!company || !canReview(company)) return <Frame><Denied missing={!company} /></Frame>;
-    return <Frame company={company} wide><Suspense fallback={<Loading />}>
-      <PersonalReview key={JSON.stringify([me.data.user?.subject, company.account, company.id, company.live_status])} company={company} />
-    </Suspense></Frame>;
+    if (!company || !canReview(company) || me.data.credential.type !== 'session' || !me.data.user?.subject) return <Frame><Denied missing={!company} /></Frame>;
+    return <PersonalArea key={JSON.stringify([me.data.user?.subject, company.account, company.id, company.live_status])}
+      subject={me.data.user.subject} owner={company} path={location.pathname} />;
   }
   const refresh = () => cache.invalidateQueries({ queryKey: ['v1', 'me'] });
   if (onboarding) return <Frame>{location.pathname === '/onboarding/start' && <Inbox />}<Onboarding me={me.data} step={location.pathname.split('/')[2] ?? 'start'} onCreated={refresh} /></Frame>;
@@ -147,10 +148,50 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   return <Waiting />;
 }
 
-/**
- * The selected company, by default the first: it is set before any child's first request, as `OpenFatture-Company`
- * with `OpenFatture-Mode: test` (§2.2; live mode comes with the activation, PR-50 and PR-55).
- */
+/** This capability is in memory only. History, URL and the shared API client never authorize live operations. */
+function PersonalArea({ owner, path, subject }: { owner: Membership; path: string; subject: string }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const cache = useQueryClient();
+  const [opened, setOpened] = useState<PersonalStatus>();
+  const inspection = path === '/attivazione';
+  const state = { workspaceCompany: owner.id };
+  useEffect(() => { if (inspection) setOpened(undefined); }, [inspection]);
+  useEffect(() => {
+    if (!opened) return;
+    return () => { cache.removeQueries({ queryKey: ['v1', owner.id, 'live', 'direct'] }); };
+  }, [opened, owner.id, cache]);
+  function enter(status: PersonalStatus) {
+    if (status.stage !== 'active' || owner.live_status !== 'active' || status.company.id !== owner.id) return;
+    setOpened(status);
+    void navigate({ to: '/reale/fatture', state });
+  }
+  if (inspection || !opened) return <Frame company={owner} wide><Suspense fallback={<Loading />}>
+    <PersonalReview company={owner} enter={enter} />
+  </Suspense></Frame>;
+  const screen = path.slice('/reale'.length);
+  const allowed = /^\/(?:clienti|fatture(?:\/(?:nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
+  return <Frame wide>
+    <DirectSession.Provider value={{ owner, opened, subject }}>
+      <Rights.Provider value={rightsFor(owner)}>
+        <section className="direct-bar" aria-label={t('direct.title')}>
+          <strong><ShieldCheck size={18} aria-hidden="true" />{t('direct.title')}</strong>
+          <span>{owner.display_name} · {opened.fiscal.profile.identity.vat_number}</span>
+          <Button size="sm" variant="outline" asChild><Link to="/" state={state}>{t('personalReview.back')}</Link></Button>
+        </section>
+        <nav className="workspace-nav direct-nav" aria-label={t('workspace.nav')}>
+          <Link to="/reale/fatture" state={state} aria-current={screen.startsWith('/fatture') ? 'page' : undefined}>{t('workspace.invoices')}</Link>
+          <Link to="/reale/clienti" state={state} aria-current={screen === '/clienti' ? 'page' : undefined}>{t('workspace.customers')}</Link>
+        </nav>
+        <Suspense fallback={<Loading />}>
+          {allowed ? <InvoiceRoutes company={owner.id} path={screen} /> : <Denied />}
+        </Suspense>
+      </Rights.Provider>
+    </DirectSession.Provider>
+  </Frame>;
+}
+
+/** Practice navigation always selects the test partition. */
 function useCompany(me: Me) {
   const companies = me.memberships?.companies ?? [];
   const { state } = useLocation();

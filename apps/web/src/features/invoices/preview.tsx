@@ -7,12 +7,13 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleDashed, FileCode2, LoaderCircle, XCircle } from 'lucide-react';
-import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
+import { useBilling } from './billing';
+import { unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Why } from '@/components/form-fields';
 import { formatAmount, euro } from './money';
-import { keys, METHODS, type Invoice, type Preview, type Validation } from './model';
+import { METHODS, type Invoice, type Preview, type Validation } from './model';
 
 type Document = Preview | Invoice;
 /** The VAT natures of a forfettario's invoices (Italy, EU), named in words. */
@@ -96,6 +97,7 @@ function useSettled<T>(value: T, delay = 400): T {
 
 /** The live preview of the form, with the editor's checks (customer, totals, numbering, SdI format). */
 export function LivePreview({ company, body, ready, validation, onPreview }: { company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview) => void }) {
+  const { api, keys, check: checkMode } = useBilling(company);
   const i18n = useI18n();
   const { t, locale } = i18n;
   const input = JSON.stringify(body);
@@ -104,7 +106,7 @@ export function LivePreview({ company, body, ready, validation, onPreview }: { c
   const current = ready && settled === input;
   const preview = useQuery({
     queryKey: [...keys.preview(company, settled), locale], enabled: current, retry: false,
-    queryFn: () => unwrap(boundV1(company, 'test').POST('/v1/invoices/preview', { body: JSON.parse(settled) })),
+    queryFn: async () => checkMode(await unwrap(api.POST('/v1/invoices/preview', { body: JSON.parse(settled) }))),
   });
   const loading = ready && (!current || preview.isFetching);
   const shown = current && !loading && !preview.error ? preview.data : undefined;
@@ -137,7 +139,8 @@ export function LivePreview({ company, body, ready, validation, onPreview }: { c
 export function FileCheck({ company, body, onChecked }: { company: string; body: unknown; onChecked: (validation: Validation) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
-  const validate = useMutation({ mutationFn: () => unwrap(boundV1(company, 'test').POST('/v1/invoices/validate', { body: body as never })) });
+  const { api, live, check } = useBilling(company);
+  const validate = useMutation({ mutationFn: async () => check(await unwrap(api.POST('/v1/invoices/validate', { body: body as never }))) });
   const result = validate.data;
   return <section className="file-check" aria-labelledby="file-check-title">
     <h3 id="file-check-title"><FileCode2 size={16} aria-hidden="true" /> {t('invoices.file.title')}</h3>
@@ -149,6 +152,6 @@ export function FileCheck({ company, body, onChecked }: { company: string; body:
       {result && (result.valid ? <p className="file-ok"><CheckCircle2 size={16} aria-hidden="true" /> {t('invoices.file.valid', { version: result.xsd_version ?? '', rules: result.rule_set ?? '' })}</p>
         : <div className="form-failure"><p>{t('invoices.file.invalid', { count: result.errors.length })}</p><ul>{result.errors.map((error, index) => <li key={index}>{error.sdi_code ? `${error.sdi_code}: ` : ''}{error.detail}</li>)}</ul></div>)}
     </div>
-    {result?.xml && <details className="xml-preview"><summary>{t('invoices.file.show')}</summary><p className="field-hint">{t('invoices.file.testFile')}</p><pre tabIndex={0} role="region" aria-label={t('invoices.file.title')}><code>{result.xml}</code></pre></details>}
+    {!live && result?.xml && <details className="xml-preview"><summary>{t('invoices.file.show')}</summary><p className="field-hint">{t('invoices.file.testFile')}</p><pre tabIndex={0} role="region" aria-label={t('invoices.file.title')}><code>{result.xml}</code></pre></details>}
   </section>;
 }
