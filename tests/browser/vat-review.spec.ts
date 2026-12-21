@@ -4,7 +4,7 @@ import { createServer, type IncomingHttpHeaders } from 'node:http';
 import { test, expect, type Page } from '@playwright/test';
 import { uploadForm, type Form } from '../../apps/api/src/review-files';
 import { accessible, chooseLanguage, inLanguage } from './support/language';
-import { personalPage } from './support/personal';
+import { config as personalConfig, personalPage } from './support/personal';
 import type { components } from '../../apps/web/src/api/v1-schema';
 
 const origin = 'https://test-private-inbox.s3.eu-south-1.amazonaws.com';
@@ -15,7 +15,8 @@ const data = (side: number) => ({
 const digest = (side: number) => createHash('sha256').update(data(side).buffer).digest('hex');
 async function open(page: Page, locale: 'it' | 'en' = 'it') {
   await chooseLanguage(page, locale);
-  const { owner, company, fiscal, control } = await personalPage(page, origin);
+  const { owner, company, fiscal, control } = await personalPage(page);
+  await page.route('**/config.json', route => route.fulfill({ json: { ...personalConfig, reviewUploadOrigin: origin } }));
   const reviews: { status: components['schemas']['VatReview']['status']; redirect: boolean; abort: boolean } = { status: 'none', redirect: false, abort: false };
   const writes: string[] = [], posts: string[] = [], sent: string[] = [];
   let signed: Form[] = [];

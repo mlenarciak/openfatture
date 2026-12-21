@@ -13,7 +13,7 @@ import { Header, Loading, Problem } from './shared';
 import { EvidenceForm } from './evidence-form';
 import './personal-review.css';
 
-/** Opening the review only reads the selected business. Files stay local until the owner submits. */
+/** Entered deliberately by a hosted owner. All network operations here are reads. */
 export default function PersonalReview({ company }: { company: Membership }) {
   const { t } = useI18n();
   const review = useQuery({
@@ -75,16 +75,17 @@ function Review({ status, refresh }: { status: PersonalStatus; refresh: () => vo
         {t(stage === 'active' ? 'personalReview.before' : stage === 'verified' ? 'personalReview.verifiedTitle'
           : stage === 'pending' ? 'personalReview.pendingTitle' : 'personalReview.steps')}
       </h2>
+      {stage === 'verified' && <p>{t('personalReview.mandateHint')}</p>}
       {review && <EvidenceForm status={status} review={review} refresh={refresh} onDirty={setDirty} />}
-      {!review && (stage === 'prepare' || stage === 'retry') && <>
+      {!review && stage === 'retry' && <p>{t('personalReview.collectionOff')}</p>}
+      {!review && stage === 'prepare' && <>
         <p>{t('personalReview.collectionOff')}</p>
-        {stage === 'prepare' && <div className="review-handoff">
+        <div className="review-handoff">
           <p>{t('personalReview.referenceHint')}</p>
           <Button onClick={download}><Download data-icon="inline-start" aria-hidden="true" />{t('personalReview.download')}</Button>
           {downloaded && <p role="status">{t('personalReview.downloaded')}</p>}
-        </div>}
+        </div>
       </>}
-      {stage === 'verified' && <p>{t('personalReview.mandateHint')}</p>}
       {stage === 'active' && <p>{t('personalReview.numbering')}</p>}
       <a href={`/docs/${locale}/api/sdicoop/`}>{t('personalReview.guide')} <ArrowUpRight size={14} aria-hidden="true" /></a>
     </section>

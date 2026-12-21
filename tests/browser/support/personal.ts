@@ -5,14 +5,14 @@ import { mockSession, NO_COMPANIES } from './session';
 
 const origin = `http://localhost:${process.env.E2E_WEB_PORT || 5173}`;
 const cognito = `http://127.0.0.1:${process.env.E2E_COGNITO_PORT || Number(process.env.E2E_API_PORT || 3001) + 5}`;
-const config = {
+export const config = {
   apiBaseUrl: '', apiV1BaseUrl: '/v1', features: { multiTenant: true },
   auth: { mode: 'cognito', domain: cognito, clientId: 'e2e-web-client', redirectUri: origin + '/auth/callback', logoutUri: origin + '/', signUpEndpoint: cognito + '/' },
 };
 
 /** Fully intercepted, including the purported live tenant. Never uses AWS credentials or an external endpoint. */
-export async function personalPage(page: Page, reviewUploadOrigin?: string) {
-  await page.route('**/config.json', route => route.fulfill({ json: { ...config, reviewUploadOrigin } }));
+export async function personalPage(page: Page) {
+  await page.route('**/config.json', route => route.fulfill({ json: config }));
   await mockSession(page, 'synthetic-browser-token', origin);
   const api = await mockInvoicesApi(page);
   const owner = { ...COMPANY };

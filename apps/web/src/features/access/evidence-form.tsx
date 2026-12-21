@@ -47,6 +47,7 @@ function problemKey(error: unknown): MessageKey {
 }
 
 type Props = { status: PersonalStatus; review: ReviewState; refresh: () => void; onDirty: (dirty: boolean) => void };
+/** Only this form writes. Opening the page or choosing a file never starts a transfer. */
 export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
   const { t, locale } = useI18n();
   const [proof, setProof] = useState<'manual' | 'certificate'>('certificate');
