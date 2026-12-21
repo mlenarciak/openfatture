@@ -4,10 +4,10 @@ import { fileSchema, verificationId, UPLOAD_LIFETIME, REVIEW_LIFETIME, type Revi
 import { companyItem, subject, type Company, type FiscalProfileRecord } from './entities.js';
 import { eligibleIdentity, directBindingKey } from './sdi-binding.js';
 import { LEGAL_VERSION } from './consents.js';
-import { keys, operatorPartition, operatorQueue } from './keys.js';
+import { keys, operatorQueue } from './keys.js';
 import { stampOf, tenantScope, type TenantScope } from './scope.js';
 import type { Repository } from './index.js';
-import type { UnitOfWork } from './unit-of-work.js';
+import { VAT_REVIEW_QUEUE, type UnitOfWork } from './unit-of-work.js';
 
 /** One versioned slot per company. The request id changes with every submission. No customer-chosen
  * paths, filenames, ID numbers, copies or manually entered VAT numbers are kept here. */
@@ -187,7 +187,7 @@ export async function expireReview(repository: Repository, target: ReviewTarget,
 export async function* queuedReviews(kv: KeyValueStore, repository: Repository, dueBefore?: Date) {
   let after: StartKey | undefined;
   do {
-    const page = await kv.query({ index: 'gsi2', pk: operatorPartition('verification'), limit: 50,
+    const page = await kv.query({ index: 'gsi2', pk: VAT_REVIEW_QUEUE, limit: 50,
       ...(after ? { after } : {}), ...(dueBefore ? { sk: { lt: new Date(dueBefore.getTime() + 1).toISOString() } } : {}) });
     for (const item of page.items) {
       const company = await repository.companyRecord(item.pk.split('#')[1] ?? '');

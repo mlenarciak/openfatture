@@ -134,7 +134,8 @@ const OUTBOX = /^(EVT|AUD)#/;
 const COMPANY_ITEMS = /^(META$|MEMBER#|INVITE#|VERIF#|BINDING#|KEY#)/;
 const ACCOUNT_ITEMS = new RegExp(`^(PROFILE$|${OPERATOR_SK}$|MEMBER#|CMP#|KEY#)`);
 /** AP20's operator queue of each company item that has one. */
-const OPERATOR_QUEUES: Record<string, string> = { VERIF: 'OPSQ#verification', BINDING: 'OPSQ#bindings' };
+export const VAT_REVIEW_QUEUE = 'OPSQ#verification';
+const OPERATOR_QUEUES: Record<string, string> = { VERIF: VAT_REVIEW_QUEUE, BINDING: 'OPSQ#bindings' };
 const KINDS = ['put', 'update', 'delete', 'check'] as const;
 /** A private, validated copy of an operation of exactly one kind: what was checked is what commits. */
 function single(op: WriteOp): WriteOp {

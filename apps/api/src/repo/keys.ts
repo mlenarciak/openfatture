@@ -139,8 +139,7 @@ export const gsi2 = (queue: WorkQueue, shard: number, sort: string, itemKey: Key
   if (!Number.isInteger(shard) || shard < 0 || shard >= WORK_SHARDS) throw new InvalidKeyError('Invalid shard');
   return { gsi2pk: `${queue}#${shard}`, gsi2sk: `${part(sort)}#${itemKey.pk}#${itemKey.sk}` };
 };
-export const operatorPartition = (kind: string) => `OPSQ#${slug(kind)}`;
-export const operatorQueue = (kind: string, created: string, itemKey: Key) => ({ gsi2pk: operatorPartition(kind), gsi2sk: `${part(created)}#${itemKey.pk}#${itemKey.sk}` });
+export const operatorQueue = (kind: string, created: string, itemKey: Key) => ({ gsi2pk: `OPSQ#${slug(kind)}`, gsi2sk: `${part(created)}#${itemKey.pk}#${itemKey.sk}` });
 /** A stable shard for an item, so retries land in the same queue partition. */
 export const shardOf = (itemKey: Key) => createHash('sha256').update(`${itemKey.pk}\u0000${itemKey.sk}`).digest()[0]! % WORK_SHARDS;
 /**
