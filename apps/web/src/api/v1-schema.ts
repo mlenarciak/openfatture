@@ -293,6 +293,50 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/company/vat_review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check the VAT review
+         * @description Live owner session only. Returns status and expiry for the selected personal RF19 business. No files or signed fields.
+         */
+        get: operations["getVatReview"];
+        put?: never;
+        /**
+         * Submit or withdraw the VAT review
+         * @description Submit only after all uploads complete. When can_withdraw is true, withdrawing cancels the request and asks storage to delete the evidence. A one-day lifecycle covers residual objects. Neither action can approve a review, authorize a mandate or activate invoice sending.
+         */
+        post: operations["updateVatReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/company/vat_review/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare private evidence uploads
+         * @description Live RF19 owner session, confirmed email and current legal acknowledgements required. Each exact file gets a ten-minute S3 POST form. Supply the returned fields and append the file last without API credentials. Six starts per company per UTC day. Never include a filename or file bytes in this API.
+         */
+        post: operations["prepareVatReviewUploads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/customers": {
         parameters: {
             query?: never;
@@ -7009,6 +7053,45 @@ export type components = {
             } | null;
         };
         /**
+         * @description Send descriptors only. Use either a certificate or an exact VAT number, plus two different ID sides.
+         * @example {
+         *       "profile_version": 1,
+         *       "proof": "manual",
+         *       "vat_number": "12345678903",
+         *       "acknowledge": true,
+         *       "files": [
+         *         {
+         *           "slot": "front",
+         *           "content_type": "image/jpeg",
+         *           "bytes": 20331,
+         *           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *         },
+         *         {
+         *           "slot": "back",
+         *           "content_type": "image/jpeg",
+         *           "bytes": 19732,
+         *           "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+         *         }
+         *       ]
+         *     }
+         */
+        PrepareVatReviewRequest: {
+            /** @constant */
+            acknowledge: true;
+            files: {
+                bytes: number;
+                /** @enum {string} */
+                content_type: "image/jpeg" | "image/png" | "application/pdf";
+                sha256: string;
+                /** @enum {string} */
+                slot: "front" | "back" | "certificate";
+            }[];
+            profile_version: number;
+            /** @enum {string} */
+            proof: "certificate" | "manual";
+            vat_number?: string;
+        };
+        /**
          * @description An RFC 9457 problem (`application/problem+json`).
          * @example {
          *       "type": "https://openfatture.com/docs/errors/authentication_required",
@@ -8053,6 +8136,17 @@ export type components = {
             scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read")[];
         };
         /**
+         * @example {
+         *       "id": "vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X",
+         *       "action": "submit"
+         *     }
+         */
+        UpdateVatReviewRequest: {
+            /** @enum {string} */
+            action: "submit" | "withdraw";
+            id: string;
+        };
+        /**
          * @description The answer of VIES, the EU VAT Information Exchange System.
          * @example {
          *       "object": "vat_lookup",
@@ -8110,6 +8204,67 @@ export type components = {
             country?: "AT" | "BE" | "BG" | "CY" | "CZ" | "DE" | "DK" | "EE" | "ES" | "FI" | "FR" | "GR" | "HR" | "HU" | "IE" | "IT" | "LT" | "LU" | "LV" | "MT" | "NL" | "PL" | "PT" | "RO" | "SE" | "SI" | "SK" | "XI" | "EL";
             /** @description The VAT number, with or without its country prefix; spaces are ignored. An Italian one must pass the partita IVA checksum first. */
             vat_number: string;
+        };
+        /**
+         * @description Owner only. A successful review does not activate SdI.
+         * @example {
+         *       "object": "vat_review",
+         *       "company": "cmp_01JZ8X2Q4M7N3P5R6S7T8V9W0X",
+         *       "profile_version": 1,
+         *       "enabled": true,
+         *       "can_withdraw": true,
+         *       "id": "vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X",
+         *       "status": "pending",
+         *       "expires_at": "2026-12-22T09:00:00.000Z"
+         *     }
+         */
+        VatReview: {
+            /** @description An unfinished or pending submission can still be discarded, including after a profile change or expiry. */
+            can_withdraw: boolean;
+            company: string;
+            enabled: boolean;
+            expires_at: string | null;
+            id?: string;
+            /** @constant */
+            object: "vat_review";
+            profile_version: number;
+            /** @enum {string} */
+            status: "none" | "uploading" | "pending" | "expired" | "changed" | "verified" | "rejected" | "withdrawn";
+        };
+        /**
+         * @description Private single-purpose forms. Do not log, persist, share or forward any field.
+         * @example {
+         *       "object": "vat_review_upload",
+         *       "company": "cmp_01JZ8X2Q4M7N3P5R6S7T8V9W0X",
+         *       "id": "vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X",
+         *       "expires_at": "2026-12-21T09:10:00.000Z",
+         *       "forms": [
+         *         {
+         *           "slot": "front",
+         *           "url": "https://storage.example.invalid/",
+         *           "fields": {
+         *             "key": "example"
+         *           }
+         *         }
+         *       ]
+         *     }
+         */
+        VatReviewUpload: {
+            company: string;
+            /** Format: date-time */
+            expires_at: string;
+            forms: {
+                fields: {
+                    [key: string]: string;
+                };
+                /** @enum {string} */
+                slot: "front" | "back" | "certificate";
+                /** Format: uri */
+                url: string;
+            }[];
+            id: string;
+            /** @constant */
+            object: "vat_review_upload";
         };
     };
     responses: never;
@@ -9143,6 +9298,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FiscalProfile"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getVatReview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current review. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VatReview"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateVatReview: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVatReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The current review. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VatReview"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    prepareVatReviewUploads: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareVatReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Private upload forms. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VatReviewUpload"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

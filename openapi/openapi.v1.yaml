@@ -7437,6 +7437,117 @@ components:
               accepted_version: "2026-12-07"
               accepted_at: "2026-12-07T10:15:00.000Z"
               up_to_date: true
+    VatReview:
+      type: object
+      properties:
+        object:
+          type: string
+          const: vat_review
+        company:
+          type: string
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        enabled:
+          type: boolean
+        can_withdraw:
+          type: boolean
+          description: An unfinished or pending submission can still be discarded, including after a profile change or expiry.
+        id:
+          type: string
+          pattern: ^vfy_[0-9A-HJKMNP-TV-Z]{26}$
+        status:
+          type: string
+          enum:
+            - none
+            - uploading
+            - pending
+            - expired
+            - changed
+            - verified
+            - rejected
+            - withdrawn
+        expires_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+      required:
+        - object
+        - company
+        - profile_version
+        - enabled
+        - can_withdraw
+        - status
+        - expires_at
+      description: Owner only. A successful review does not activate SdI.
+      examples:
+        - object: vat_review
+          company: cmp_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          profile_version: 1
+          enabled: true
+          can_withdraw: true
+          id: vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          status: pending
+          expires_at: "2026-12-22T09:00:00.000Z"
+    VatReviewUpload:
+      type: object
+      properties:
+        object:
+          type: string
+          const: vat_review_upload
+        company:
+          type: string
+        id:
+          type: string
+          pattern: ^vfy_[0-9A-HJKMNP-TV-Z]{26}$
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        forms:
+          type: array
+          items:
+            type: object
+            properties:
+              slot:
+                type: string
+                enum:
+                  - front
+                  - back
+                  - certificate
+              url:
+                type: string
+                format: uri
+              fields:
+                type: object
+                propertyNames:
+                  type: string
+                additionalProperties:
+                  type: string
+            required:
+              - slot
+              - url
+              - fields
+      required:
+        - object
+        - company
+        - id
+        - expires_at
+        - forms
+      description: Private single-purpose forms. Do not log, persist, share or forward any field.
+      examples:
+        - object: vat_review_upload
+          company: cmp_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          id: vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          expires_at: "2026-12-21T09:10:00.000Z"
+          forms:
+            - slot: front
+              url: https://storage.example.invalid/
+              fields:
+                key: example
     CompanyCreateRequest:
       oneOf:
         - type: object
@@ -12402,6 +12513,95 @@ components:
         - terms_version: "2026-12-07"
           privacy_version: "2026-12-07"
           onerous_clauses_version: "2026-12-07"
+    PrepareVatReviewRequest:
+      type: object
+      properties:
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        proof:
+          type: string
+          enum:
+            - certificate
+            - manual
+        vat_number:
+          type: string
+          pattern: ^[0-9]{11}$
+        files:
+          minItems: 2
+          maxItems: 3
+          type: array
+          items:
+            type: object
+            properties:
+              slot:
+                type: string
+                enum:
+                  - front
+                  - back
+                  - certificate
+              content_type:
+                type: string
+                enum:
+                  - image/jpeg
+                  - image/png
+                  - application/pdf
+              bytes:
+                type: integer
+                minimum: 1
+                maximum: 5242880
+              sha256:
+                type: string
+                pattern: ^[a-f0-9]{64}$
+            required:
+              - slot
+              - content_type
+              - bytes
+              - sha256
+            additionalProperties: false
+        acknowledge:
+          type: boolean
+          const: true
+      required:
+        - profile_version
+        - proof
+        - files
+        - acknowledge
+      additionalProperties: false
+      description: Send descriptors only. Use either a certificate or an exact VAT number, plus two different ID sides.
+      examples:
+        - profile_version: 1
+          proof: manual
+          vat_number: "12345678903"
+          acknowledge: true
+          files:
+            - slot: front
+              content_type: image/jpeg
+              bytes: 20331
+              sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            - slot: back
+              content_type: image/jpeg
+              bytes: 19732
+              sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    UpdateVatReviewRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          pattern: ^vfy_[0-9A-HJKMNP-TV-Z]{26}$
+        action:
+          type: string
+          enum:
+            - submit
+            - withdraw
+      required:
+        - id
+        - action
+      additionalProperties: false
+      examples:
+        - id: vfy_01JZ8X2Q4M7N3P5R6S7T8V9W0X
+          action: submit
   parameters:
     AcceptLanguage:
       name: Accept-Language
@@ -13681,6 +13881,146 @@ paths:
       responses:
         "204":
           description: The invitation was declined.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/company/vat_review:
+    get:
+      operationId: getVatReview
+      summary: Check the VAT review
+      tags:
+        - Companies
+      description: Live owner session only. Returns status and expiry for the selected personal RF19 business. No files or signed fields.
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Controlla la verifica della partita IVA
+      responses:
+        "200":
+          description: The current review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VatReview"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    post:
+      operationId: updateVatReview
+      summary: Submit or withdraw the VAT review
+      tags:
+        - Companies
+      description: Submit only after all uploads complete. When can_withdraw is true, withdrawing cancels the request and asks storage to delete the evidence. A one-day lifecycle covers residual objects. Neither action can approve a review, authorize a mandate or activate invoice sending.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateVatReviewRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Invia o ritira la richiesta di verifica
+      responses:
+        "200":
+          description: The current review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VatReview"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/company/vat_review/uploads:
+    post:
+      operationId: prepareVatReviewUploads
+      summary: Prepare private evidence uploads
+      tags:
+        - Companies
+      description: Live RF19 owner session, confirmed email and current legal acknowledgements required. Each exact file gets a ten-minute S3 POST form. Supply the returned fields and append the file last without API credentials. Six starts per company per UTC day. Never include a filename or file bytes in this API.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrepareVatReviewRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Prepara il caricamento riservato dei documenti
+      responses:
+        "200":
+          description: Private upload forms.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VatReviewUpload"
           headers:
             Request-Id:
               $ref: "#/components/headers/RequestId"

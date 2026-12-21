@@ -315,6 +315,16 @@ export class UnitOfWork {
    * own profile, the company's shared items (META, members, invitations) and the account item.
    */
   #checked(op: WriteOp & { check: Key }, zone: WriteZone, key: Key): Omit<Entry, 'label'> {
+    // A verified, inactive company has already claimed this VAT number. Activation may confirm
+    // only its own claim, in the same transaction. No other tenant's claim is observable.
+    if (zone === 'guard' && key.pk.startsWith('VATCLAIM#') && this.#scope.mode === 'live' && this.#actor.type === 'system'
+      && this.#actor.name === 'sdicoop-verification' && this.#administer === 'company') {
+      return { op: { ...op, when: when.and(when.eq('company', this.#scope.company), when.eq('owner', this.#scope.company), op.when!) } };
+    }
+    // The original operator path must never race or sidestep a document review.
+    if (zone === 'company' && sameKey(key, keys.verification(this.#scope, this.#scope.company))
+      && this.#scope.mode === 'live' && this.#actor.type === 'system' && this.#actor.name === 'sdicoop-verification'
+      && this.#administer === 'company' && isItemAbsent(op.when)) return { op };
     const readable = zone === 'mode' || (zone === 'profile' && key.sk === keys.profile(this.#scope).sk) || (zone === 'company' && SHARED.test(key.sk)) || (zone === 'account' && key.sk === 'PROFILE');
     if (!readable) throw new InvalidKeyError('A check reads only what the scope may read');
     return { op: sameKey(key, keys.company(this.#scope)) ? { ...op, when: when.and(this.#owned(), op.when!) } : op };
