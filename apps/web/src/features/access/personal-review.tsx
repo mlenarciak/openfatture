@@ -65,7 +65,7 @@ function Review({ status, refresh }: { status: PersonalStatus; refresh: () => vo
             <div><dt>{t('invoices.document.regime')}</dt><dd>{t('invoices.document.rf19')}</dd></div>
           </>}
         </dl>
-        <div><Button variant="outline" size="sm" onClick={() => { if (!dirty || window.confirm(t('personalReview.reset'))) refresh(); }}>
+        <div><Button variant="outline" size="sm" onClick={() => { if (!dirty || window.confirm(t('personalReview.leave'))) refresh(); }}>
           <RefreshCw data-icon="inline-start" aria-hidden="true" />{t('personalReview.refresh')}
         </Button></div>
       </CardContent>

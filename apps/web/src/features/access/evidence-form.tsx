@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useBlocker } from '@tanstack/react-router';
-import { AlertCircle, ArrowRight, CheckCircle2, FileText, IdCard, LoaderCircle, LockKeyhole, Upload, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileText, IdCard, LoaderCircle, LockKeyhole, X } from 'lucide-react';
 import { markUnsaved } from '@/api';
 import { V1ProblemError } from '@/api/v1-client';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { INTL_LOCALE, LocalizedError, ROME_TIME_ZONE, useI18n, type MessageKey } from '@/i18n';
+import { LocalizedError, useI18n, type MessageKey } from '@/i18n';
+import { Time } from './shared';
 import { changeReview, transferEvidence, type Evidence, type ReviewState, type Slot, type TransferStep } from './review-upload';
 import type { PersonalStatus } from './personal-status';
 
@@ -40,7 +40,6 @@ function problemKey(error: unknown): MessageKey {
     if (error.code === 'verified_email_required') return 'personalReview.emailRequired';
     if (error.code === 'legal_version_outdated') return 'personalReview.noticeChanged';
     if (error.status === 429) return 'errors.rateLimited';
-    if (error.status === 401 || error.status === 403 || error.status === 404) return 'personalReview.noAccess';
     if (error.status === 409) return 'personalReview.mismatch';
   }
   return 'personalReview.interrupted';
@@ -49,7 +48,7 @@ function problemKey(error: unknown): MessageKey {
 type Props = { status: PersonalStatus; review: ReviewState; refresh: () => void; onDirty: (dirty: boolean) => void };
 /** Only this form writes. Opening the page or choosing a file never starts a transfer. */
 export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [proof, setProof] = useState<'manual' | 'certificate'>('certificate');
   const [vat, setVat] = useState('');
   const [files, setFiles] = useState<Evidence>({});
@@ -72,9 +71,11 @@ export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     if (active.current) return;
-    const issue: MessageKey | undefined = !files.front || !files.back || (!manual && !files.certificate)
-      ? 'personalReview.missingFiles' : mismatch ? 'personalReview.numberMismatch' : !accepted ? 'personalReview.ackRequired' : undefined;
-    if (event && issue) { setError(issue); return; }
+    if (event) {
+      if (!files.front || !files.back || (!manual && !files.certificate)) return setError('personalReview.missingFiles');
+      if (mismatch) return setError('personalReview.numberMismatch');
+      if (!accepted) return setError('personalReview.ackRequired');
+    }
     const task = new AbortController();
     active.current = task;
     setError(undefined);
@@ -96,22 +97,16 @@ export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
       if (!task.signal.aborted) { active.current = null; setStep(undefined); }
     }
   };
-  const feedback = error && <Alert variant="destructive">
-    <AlertCircle aria-hidden="true" /><AlertTitle>{t('personalReview.problem')}</AlertTitle>
-    <AlertDescription>{t(error)}</AlertDescription>
-  </Alert>;
+  const feedback = error && <div role="alert" className="form-failure">{t(error)}</div>;
   if (review.can_withdraw || review.status === 'pending' || review.status === 'uploading') {
-    const date = review.expires_at && new Intl.DateTimeFormat(INTL_LOCALE[locale], {
-      dateStyle: 'medium', timeStyle: 'short', timeZone: ROME_TIME_ZONE,
-    }).format(new Date(review.expires_at));
     const pending = review.status === 'pending';
     return <div className="review-handoff">
       <p role="status">{t(pending ? 'personalReview.received' : review.status === 'uploading' ? 'personalReview.incomplete' : 'personalReview.obsolete')}</p>
-      {date && <p>{t('personalReview.until', { date })}</p>}
+      {review.expires_at && <p>{t('personalReview.until')} <Time value={review.expires_at} /></p>}
       {confirm ? <>
         <strong>{t('personalReview.confirmWithdraw')}</strong>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={busy} onClick={() => void submit()}>{t('personalReview.withdrawNow')}</Button>
+          <Button type="button" disabled={busy} onClick={() => void submit()}><span aria-live="polite">{t(busy ? 'personalReview.progress.withdraw' : 'personalReview.withdrawNow')}</span></Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm(false)}>{t('common.cancel')}</Button>
         </div></> : <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
         {t(pending ? 'personalReview.withdraw' : 'personalReview.restart')}
@@ -158,7 +153,7 @@ export function EvidenceForm({ status, review, refresh, onDirty }: Props) {
         </Field>
         {feedback}
         <Button type="submit" disabled={busy || (mismatch && vat.length === 11)}>
-          {busy ? <LoaderCircle aria-hidden="true" data-icon="inline-start" className="animate-spin" /> : <Upload data-icon="inline-start" aria-hidden="true" />}
+          {busy && <LoaderCircle aria-hidden="true" data-icon="inline-start" className="spin" />}
           <span aria-live="polite">{step ? t(`personalReview.progress.${step}`) : t('personalReview.submit')}</span>
           {!busy && <ArrowRight data-icon="inline-end" aria-hidden="true" />}
         </Button>

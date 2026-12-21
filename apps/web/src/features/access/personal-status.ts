@@ -38,12 +38,14 @@ export async function inspectPersonal(owner: Membership, signal?: AbortSignal) {
     unwrap(api.GET('/v1/company/profile', { params: { query: { mode: 'live' } }, signal })),
   ]);
   const status = personalStatus(owner, company, fiscal);
-  if (!status || (!getConfig().reviewUploadOrigin && status.stage !== 'pending') || company.live_status !== 'inactive' || !['prepare', 'retry', 'pending'].includes(status.stage)) return status ?? null;
+  const enabled = !!getConfig().reviewUploadOrigin;
+  if (!status || company.live_status !== 'inactive' ||
+      (status.stage !== 'pending' && (!enabled || !['prepare', 'retry'].includes(status.stage)))) return status ?? null;
   const review = await unwrap(api.GET('/v1/company/vat_review', { signal }));
   if (review.object !== 'vat_review' || review.company !== company.id || review.profile_version !== fiscal.version ||
       (review.status === 'pending' && status.stage !== 'pending') || review.status === 'verified') return null;
   if (review.can_withdraw && !review.id) return null;
-  if ((!review.enabled || !getConfig().reviewUploadOrigin) && !review.can_withdraw) return status;
+  if ((!review.enabled || !enabled) && !review.can_withdraw) return status;
   const retry = ['expired', 'changed', 'rejected'].includes(review.status);
   if (status.stage === 'pending' && !retry && review.status !== 'pending') return null;
   return { ...status, review, ...(retry ? { stage: 'retry' as const } : {}) };
