@@ -529,6 +529,8 @@
 /* The invoice workspace (PR-40): test-mode banner, navigation, editor, preview, status timeline, customers. */
 .test-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 24px; font-size: 13px; line-height: 1.6; background: var(--test-mode); color: var(--test-mode-foreground); border-block: 2px dashed var(--test-mode-foreground); }
 .test-banner>strong { text-transform: uppercase; letter-spacing: .6px; }
+.test-banner [data-slot=button] { white-space: normal; height: auto; min-height: 36px; text-align: center; margin-inline-start: auto; color: var(--foreground); }
+@media(max-width:760px){.test-banner [data-slot=button]{min-height:44px;margin-inline-start:0}}
 .workspace-nav { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 10px 24px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .workspace-nav a { padding: 6px 0; text-decoration: none; color: var(--muted-foreground); }
 .workspace-nav a:hover { color: var(--foreground); }

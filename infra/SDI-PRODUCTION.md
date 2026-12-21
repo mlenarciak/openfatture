@@ -67,6 +67,23 @@ The [Agenzia delle Entrate technical specification](https://agenziaentrate.gov.i
 
 Only after verification, add `sdiRecipientCode` under `context` in the profile. Use the exact uppercase assignment. The deploy guard records this as an owner-reviewed change. Reject `0000000` and `XXXXXXX`. This configuration supports one channel code. Keep the current registered receiving address in place until the business authorizes a cutover. Check the [Revenue Agency guide](https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html) before changing any registration.
 
+## Personal RF19 verification before activation
+
+The pilot procedure follows [the ownership checks](../docs/roadmap.md#48-sandbox-vs-live-vat-ownership-verification-and-live-activation-decisions-d-05-d-18) under §4.8. The service agreement identifies the channel. The specific business still needs evidence of control and a reviewed direct-channel mandate. Check which entity provides the service, which entity operates the channel and whether the applicable terms actually cover direct sending and receipt. Manual upload or Aruba terms alone do not describe that route.
+
+1. The signed-in owner selects the relevant activity and opens **Verifica per l’invio reale** on the test banner. The browser reads the live company and fiscal profile only on that page. It never submits a request. **Scarica il riferimento** saves a local JSON file containing two workspace IDs and a profile version. Confirm the full IDs independently with the owner. This file is an unsigned locator, so anyone could have created it.
+2. Transfer that reference privately into an operator-owned directory outside version control (directory mode 0700, file mode 0600). Keep the original and the checklist confidential. Never put these in a support ticket, commit, terminal history or log. From a clean checkout with the production AWS profile run the first command below. It checks the account, company, profile, version and eligibility, then creates a new, blank private file. Existing files are never replaced.
+3. During the operator video check compare the holder and live profile with the original VAT registration certificate or relevant company extract and a photo ID. Do not retain images, scans, full document numbers, screenshots or video. In the checklist use an internal operator ID, the type of proof (`certificato_attribuzione` or `visura`), ID type (`carta_identita`, `passaporto` or `patente`) and only its last four characters. Check the owner's role, existing employee permissions and live keys. Review sending and receiving separately from permission to issue a specific invoice. Record actual acceptance of the applicable mandate, its version and an opaque record reference. Use ISO timestamps with a time zone. Leave incomplete checks false and stop if any detail is disputed.
+4. After the human review run the second command. It validates the checklist structure, checks the live versions again and returns its SHA-256 digest. If anything changes, repeat the review. The output does not establish identity, validate a legal text or authorize activation. Keep the reviewed file in the protected evidence store. The existing binding process records a digest only.
+
+```sh
+npm run sdi:production -- prepare-personal --reference /secure/openfatture-reference.json --out /secure/checklist.json
+# Pause here for the independent review.
+npm run sdi:production -- check-personal --checklist /secure/checklist.json
+```
+
+Both operations only read AWS. Neither file is accepted by `binding`. The current direct adapter covers both sending and receiving. Stop if the mandate does not cover both. Before a separately authorized activation, use the reviewed versions and digest below. Keep the registered inbound destination unchanged unless the business requests a separate change.
+
 ## Company activation
 
 Use the correct production `acct_…` and `cmp_…`. Confirm authority to issue and receive, the live fiscal profile, VAT ownership and legal mandate. A dashboard user typing a VAT number never claims another company's deliveries.
