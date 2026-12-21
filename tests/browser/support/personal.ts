@@ -11,8 +11,8 @@ const config = {
 };
 
 /** Fully intercepted, including the purported live tenant. Never uses AWS credentials or an external endpoint. */
-export async function personalPage(page: Page) {
-  await page.route('**/config.json', route => route.fulfill({ json: config }));
+export async function personalPage(page: Page, reviewUploadOrigin?: string) {
+  await page.route('**/config.json', route => route.fulfill({ json: { ...config, reviewUploadOrigin } }));
   await mockSession(page, 'synthetic-browser-token', origin);
   const api = await mockInvoicesApi(page);
   const owner = { ...COMPANY };

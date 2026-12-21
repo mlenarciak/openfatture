@@ -10,18 +10,19 @@ import { saveBlob } from '@/lib/download';
 import { inspectPersonal, referenceFor, type PersonalStatus } from './personal-status';
 import type { Membership } from './rights';
 import { Header, Loading, Problem } from './shared';
+import { EvidenceForm } from './evidence-form';
 import './personal-review.css';
 
-/** Entered deliberately by a hosted owner. All network operations here are reads. */
+/** Opening the review only reads the selected business. Files stay local until the owner submits. */
 export default function PersonalReview({ company }: { company: Membership }) {
   const { t } = useI18n();
   const review = useQuery({
     queryKey: ['v1', company.id, 'live', 'personal-review', company.account, company.live_status],
     queryFn: ({ signal }) => inspectPersonal(company, signal),
-    refetchOnWindowFocus: true, refetchOnMount: 'always', retry: false, gcTime: 0,
+    refetchOnWindowFocus: false, refetchOnMount: 'always', retry: false, gcTime: 0,
   });
   return <div className="personal-review">
-    <Header title={t('personalReview.title')} description={t('personalReview.lead', { name: company.display_name })}>
+    <Header title={t(review.data?.review ? 'personalReview.uploadTitle' : 'personalReview.title')} description={t('personalReview.lead', { name: company.display_name })}>
       <Button variant="outline" asChild><Link to="/" state={{ workspaceCompany: company.id }}>
         <ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('personalReview.back')}
       </Link></Button>
@@ -37,7 +38,8 @@ export default function PersonalReview({ company }: { company: Membership }) {
 function Review({ status, refresh }: { status: PersonalStatus; refresh: () => void }) {
   const { t, locale } = useI18n();
   const [downloaded, setDownloaded] = useState(false);
-  const { stage, company, fiscal } = status;
+  const [dirty, setDirty] = useState(false);
+  const { stage, company, fiscal, review } = status;
   const { identity } = fiscal.profile;
   const name = identity.name.denomination ?? [identity.name.first_name, identity.name.last_name].join(' ');
   const details = stage !== 'unsupported' && stage !== 'blocked';
@@ -54,8 +56,8 @@ function Review({ status, refresh }: { status: PersonalStatus; refresh: () => vo
         <CardDescription>{t(`personalReview.note.${stage}`)}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <dl className="review-facts">
-          <div><dt>{t('developers.companyId')}</dt><dd><code>{company.id}</code></dd></div>
+        <dl className="review-facts" data-compact={!!review}>
+          {!review && <div><dt>{t('developers.companyId')}</dt><dd><code>{company.id}</code></dd></div>}
           {details && <>
             <div><dt>{t('personalReview.holder')}</dt><dd>{name}</dd></div>
             <div><dt>{t('personalReview.vat')}</dt><dd>{identity.vat_number}</dd></div>
@@ -63,29 +65,26 @@ function Review({ status, refresh }: { status: PersonalStatus; refresh: () => vo
             <div><dt>{t('invoices.document.regime')}</dt><dd>{t('invoices.document.rf19')}</dd></div>
           </>}
         </dl>
-        <div><Button variant="outline" size="sm" onClick={refresh}>
+        <div><Button variant="outline" size="sm" onClick={() => { if (!dirty || window.confirm(t('personalReview.reset'))) refresh(); }}>
           <RefreshCw data-icon="inline-start" aria-hidden="true" />{t('personalReview.refresh')}
         </Button></div>
       </CardContent>
     </Card>
     <section aria-labelledby="review-steps" className="review-steps">
-      <h2 id="review-steps"><ShieldCheck size={21} aria-hidden="true" />{t(stage === 'active' ? 'personalReview.before' : 'personalReview.steps')}</h2>
-      {stage === 'prepare' && <>
-        <ol>
-          <li><strong>{t('personalReview.proof')}</strong><p>{t('personalReview.proofHint')}</p>
-            <a href="https://agenziaentrate.gov.it/portale/web/guest/area-riservata" target="_blank" rel="noopener noreferrer">
-              {t('personalReview.ade')} <ArrowUpRight size={14} aria-hidden="true" /><span className="sr-only">{t('signup.newTab')}</span>
-            </a>
-          </li>
-          <li><strong>{t('personalReview.video')}</strong><p>{t('personalReview.videoHint')}</p></li>
-          <li><strong>{t('personalReview.mandate')}</strong><p>{t('personalReview.mandateHint')}</p></li>
-        </ol>
-        <div className="review-handoff">
+      <h2 id="review-steps"><ShieldCheck aria-hidden="true" size={21} />
+        {t(stage === 'active' ? 'personalReview.before' : stage === 'verified' ? 'personalReview.verifiedTitle'
+          : stage === 'pending' ? 'personalReview.pendingTitle' : 'personalReview.steps')}
+      </h2>
+      {review && <EvidenceForm status={status} review={review} refresh={refresh} onDirty={setDirty} />}
+      {!review && (stage === 'prepare' || stage === 'retry') && <>
+        <p>{t('personalReview.collectionOff')}</p>
+        {stage === 'prepare' && <div className="review-handoff">
           <p>{t('personalReview.referenceHint')}</p>
           <Button onClick={download}><Download data-icon="inline-start" aria-hidden="true" />{t('personalReview.download')}</Button>
           {downloaded && <p role="status">{t('personalReview.downloaded')}</p>}
-        </div>
+        </div>}
       </>}
+      {stage === 'verified' && <p>{t('personalReview.mandateHint')}</p>}
       {stage === 'active' && <p>{t('personalReview.numbering')}</p>}
       <a href={`/docs/${locale}/api/sdicoop/`}>{t('personalReview.guide')} <ArrowUpRight size={14} aria-hidden="true" /></a>
     </section>

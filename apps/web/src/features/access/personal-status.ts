@@ -1,11 +1,13 @@
 import { isSyntheticPartitaIva, SYNTHETIC_CF_SURNAME, validateCodiceFiscale, validatePartitaIva } from '@openfatture/domain/identifiers';
 import type { components } from '@/api/v1-schema';
 import { boundV1, unwrap } from '@/api/v1-client';
+import { getConfig } from '@/config';
+import type { ReviewState } from './review-upload';
 import type { Membership } from './rights';
 
 type Company = components['schemas']['Company'];
 type Profile = components['schemas']['FiscalProfile'];
-export type PersonalStatus = { company: Company; fiscal: Profile; stage: 'prepare' | 'pending' | 'active' | 'blocked' | 'unsupported' };
+export type PersonalStatus = { company: Company; fiscal: Profile; review?: ReviewState; stage: 'prepare' | 'verified' | 'retry' | 'pending' | 'active' | 'blocked' | 'unsupported' };
 
 export function personalStatus(owner: Membership, company: Company, fiscal: Profile): PersonalStatus | undefined {
   if (owner.role !== 'owner' || owner.sandbox_only !== false || company.sandbox_only !== false ||
@@ -20,7 +22,9 @@ export function personalStatus(owner: Membership, company: Company, fiscal: Prof
       tax_code.length !== 16 || !validateCodiceFiscale(tax_code).valid || tax_code.startsWith(SYNTHETIC_CF_SURNAME)) return result('blocked');
   const vat = company.vat_verification.state;
   const status = company.live_status;
-  if (status !== owner.live_status || status === 'suspended' || vat === 'rejected') return result('blocked');
+  if (status !== owner.live_status || status === 'suspended') return result('blocked');
+  if (status === 'inactive' && company.live_adapter === null && vat === 'verified') return result('verified');
+  if (status === 'inactive' && company.live_adapter === null && vat === 'rejected') return result('retry');
   if (status === 'active' && company.live_adapter === 'sdi-direct' && vat === 'verified') return result('active');
   if (status === 'inactive' && company.live_adapter === null && vat === 'unverified') return result('prepare');
   if (status === 'pending_provider' || vat === 'pending') return result('pending');
@@ -33,7 +37,16 @@ export async function inspectPersonal(owner: Membership, signal?: AbortSignal) {
     unwrap(api.GET('/v1/company', { signal })),
     unwrap(api.GET('/v1/company/profile', { params: { query: { mode: 'live' } }, signal })),
   ]);
-  return personalStatus(owner, company, fiscal) ?? null;
+  const status = personalStatus(owner, company, fiscal);
+  if (!status || (!getConfig().reviewUploadOrigin && status.stage !== 'pending') || company.live_status !== 'inactive' || !['prepare', 'retry', 'pending'].includes(status.stage)) return status ?? null;
+  const review = await unwrap(api.GET('/v1/company/vat_review', { signal }));
+  if (review.object !== 'vat_review' || review.company !== company.id || review.profile_version !== fiscal.version ||
+      (review.status === 'pending' && status.stage !== 'pending') || review.status === 'verified') return null;
+  if (review.can_withdraw && !review.id) return null;
+  if ((!review.enabled || !getConfig().reviewUploadOrigin) && !review.can_withdraw) return status;
+  const retry = ['expired', 'changed', 'rejected'].includes(review.status);
+  if (status.stage === 'pending' && !retry && review.status !== 'pending') return null;
+  return { ...status, review, ...(retry ? { stage: 'retry' as const } : {}) };
 }
 
 /** Deliberately omit the profile, tax IDs, name, contact details, account credentials and documents. */
