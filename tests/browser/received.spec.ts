@@ -67,8 +67,6 @@ async function setup(page: Page, en = false) {
   const title = en ? 'Supplier invoices' : 'Fatture ricevute';
   async function enter() {
     await page.goto('/');
-    await page.getByRole('link', { name: en ? 'Switch to live mode' : 'Passa alla modalità reale' }).click();
-    await page.getByRole('button', { name: en ? 'Open live invoices' : 'Apri le fatture reali' }).click();
     await expect(page.locator('.direct-bar')).toBeVisible();
   }
   async function inbox() {
@@ -112,11 +110,12 @@ for (const locale of ['it', 'en'] as const) {
     expect(reads.at(-1)).not.toContain('cursor');
     await expect(button).toHaveCount(0);
     await fits(page);
-    await page.getByRole('link', { name: en ? 'Back to test mode' : 'Torna alla modalità test' }).click();
+    await page.getByRole('link', { name: en ? 'Invoices' : 'Fatture', exact: true }).click();
     const calls = reads.length;
     await page.goBack();
-    await expect(page.getByRole('button', { name: en ? 'Open live invoices' : 'Apri le fatture reali' })).toBeVisible();
-    expect(reads.length).toBe(calls);
+    await expect(page.getByText(en ? 'No files received yet' : 'Ancora nessun file ricevuto')).toBeVisible();
+    expect(reads.length).toBeGreaterThan(calls);
+    await expect(page.locator('.test-banner')).toHaveCount(0);
   });
 }
 
@@ -178,7 +177,7 @@ test('a matched outgoing attempt exposes its signed notice without fetching the 
   expect(live.requests.every(r => r.method === 'GET' && !r.path.includes('/xml'))).toBe(true);
 });
 
-test('leaving the selected company before a link arrives cancels the download', async ({ page }) => {
+test('leaving the supplier screen before a link arrives cancels the download', async ({ page }) => {
   const { inbox, files, record } = await setup(page);
   let release!: () => void;
   const waiting = new Promise<void>(resolve => { release = resolve; });
@@ -194,8 +193,8 @@ test('leaving the selected company before a link arrives cancels the download', 
   const stopped = page.waitForEvent('requestfailed', req => req.url().endsWith(row.id + '/xml'));
   await page.getByRole('button', { name: /Scarica XML/ }).click();
   await linkRequested;
-  await page.getByRole('link', { name: 'Torna alla modalità test' }).click();
-  await expect(page.locator('.test-banner')).toBeVisible();
+  await page.getByRole('link', { name: 'Fatture', exact: true }).click();
+  await expect(page.locator('.invoice-filters')).toBeVisible();
   release();
   await stopped;
   await page.unrouteAll({ behavior: 'wait' });

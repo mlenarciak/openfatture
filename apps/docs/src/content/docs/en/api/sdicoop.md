@@ -48,12 +48,20 @@ For each signed form, verify the exact configured inbox origin. POST multipart f
 
 The owner of a personal RF19 business can use this workflow once the operator activates the direct channel for that VAT number.
 
-1. Select the business and choose **Switch to live mode**. Check the supplier and VAT number, then choose **Open live invoices**. Refreshing or signing in again requires another explicit selection.
+1. If you have more than one business, choose which one to invoice from. After activation, **Home** shows the yearly summary and recent invoices. Check the business and VAT number next to **SdI sending enabled**. The app checks your access each time you sign in.
 2. Compare the year, series and next number with the last invoice issued, including invoices from any previous service. Resolve any uncertainty before numbering. Create the live customer and draft for a genuine transaction. Practice customers, numbers and invoices stay separate.
 3. For an ordinary `TD01` invoice, check the preview, totals and customer delivery address. Choose **Finalize…** and review the details before choosing **Assign number**. This reserves a real number. Transmission is still pending your decision.
-4. Choose **Review and send…**. Check the supplier, customer, delivery address, number, date and total. **Send to SdI** starts transmission. Track attempts and the receipt on that invoice.
+4. Choose **Review and send…**. Check the supplier, customer, delivery address, number, date and total. **Send to SdI** starts transmission. Once you see **Sending**, choose **Go to invoice list** or close the browser. OpenFatture continues sending and receiving notices in the background.
 
-If the profile changes, return to verification. If the response is lost, reopen the same invoice and check the outcome before retrying. Avoid a duplicate send or a manual upload of the same XML. **Back to test mode** returns to the practice workspace and leaves live activity intact.
+## Your workspace after activation
+
+The same business opens with **SdI sending enabled** when you sign back in. Practice data stays separate. **Profile** lets you change settings for new invoices. Verified identity details remain locked. Use **Catalogue** for reusable lines and **Customers** for recipients. Manage access in **Team** and keys in **Developers**. **Studio** shows summaries for activated businesses you can access.
+
+## Track an invoice after sending
+
+**Awaiting outcome** means SdI has received the file. Delivery to the customer still needs confirmation. **Invoices** updates while the visible page has pending submissions and checks again when you return. Select **Refresh** to check immediately or **Filter invoices** to search by date or status. Open an invoice for the attempt history and any delivery, non-delivery or rejection notice.
+
+If the profile changes, return to verification. If the response is lost, reopen the same invoice and check the outcome before retrying. Avoid a duplicate send or a manual upload of the same XML.
 
 ## Before the first send
 
@@ -112,11 +120,11 @@ The response contains a private, five-minute `url` and `sha256`. Download with a
 
 ## Supplier invoices and notices in the app
 
-After opening live mode, choose **Supplier invoices**. The list shows files delivered to your VAT number in reverse chronological order, with the SdI ID and delivery time in Rome. Choose **Refresh** to return to the newest delivery. Expand **SHA-256 checksum** for comparison with the saved file. **Download XML** retrieves the supplier’s original file. An empty inbox can also mean that an earlier delivery address is still registered.
+With **SdI sending enabled**, choose **Supplier invoices**. The list shows files delivered to your VAT number in reverse chronological order, with the SdI ID and delivery time in Rome. Choose **Refresh** to return to the newest delivery. Expand **SHA-256 checksum** for comparison with the saved file. **Download XML** retrieves the supplier’s original file. An empty inbox can also mean that an earlier delivery address is still registered.
 
 For a notice about an invoice you sent, open **Invoices**, select that invoice and find the corresponding transmission attempt. **Download SdI notice** appears for a confirmed delivery, failed delivery or rejection with a matching signed notice. It retrieves the notice attached to that attempt. It cannot issue or resend a document.
 
-The browser checks the selected owner and business on each download. If access changes, recheck the selected business and reopen live mode. Keep the downloaded files private.
+The browser checks the selected owner and business on each download. If access changes, check the selected business and sign in again. Keep the downloaded files private.
 
 ## Read incoming invoices without writing
 

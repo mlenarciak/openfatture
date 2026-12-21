@@ -45,13 +45,13 @@ export function DocumentView({ document }: { document: Document }) {
     <h3>{t('invoices.document.lines')}</h3>
     <ul className="document-lines">
       {document.lines.map((line, index) => <li key={index} data-derived={line.derived || undefined}>
-        <span className="line-description"><span lang={line.derived ? 'it' : undefined}>{line.description}</span>{line.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</span>
+        <span className="line-description"><span lang={line.derived ? 'it' : undefined}>{line.description}</span> {line.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</span>
         <span className="line-figures">{t('invoices.document.figures', { quantity: rate(line.quantity ?? '1'), price: euro(line.unit_price.replace(/(\.\d\d)0+$/, '$1'), locale) })}</span>
         <strong className="money">{euro(line.amount, locale)}</strong>
         {line.derived && <Reasons document={document} pointers={[`/lines/${index}`, '/stamp_duty']} context={line.description} />}
       </li>)}
       {document.social_security.map((block, index) => <li key={`cassa-${index}`} data-derived>
-        <span className="line-description">{t(block.type === 'TC22' ? 'invoices.document.inps' : 'invoices.document.cassa', { rate: rate(block.rate) })}<em className="derived-tag">{t('invoices.document.automatic')}</em></span>
+        <span className="line-description">{t(block.type === 'TC22' ? 'invoices.document.inps' : 'invoices.document.cassa', { rate: rate(block.rate) })} <em className="derived-tag">{t('invoices.document.automatic')}</em></span>
         <span className="line-figures">{t('invoices.document.base', { base: euro(block.base, locale) })}</span>
         <strong className="money">{euro(block.amount, locale)}</strong>
         <Reasons document={document} pointers={[`/social_security/${index}`]} context={t(block.type === 'TC22' ? 'invoices.document.inps' : 'invoices.document.cassa', { rate: rate(block.rate) })} />
@@ -73,7 +73,7 @@ export function DocumentView({ document }: { document: Document }) {
     </dl>}
     {document.sdi_blocked && <p className="form-failure">{t('invoices.document.sdiBlocked')}</p>}
     {stamp.applies && <div className="document-note"><p>{t(!stamp.virtual ? 'invoices.document.stampPaper' : stamp.charged_to_customer ? 'invoices.document.stampCharged' : 'invoices.document.stampAbsorbed', { amount: euro(stamp.amount, locale) })}</p><Reasons document={document} pointers={['/stamp_duty']} context={t('invoices.totals.stamp')} /></div>}
-    {document.notes.length > 0 && <><h3>{t('invoices.document.notes')}</h3><ul className="document-notes">{document.notes.map((note, index) => <li key={index} data-derived={note.derived || undefined}><span lang={note.derived ? 'it' : undefined}>{note.text}</span>{note.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</li>)}</ul></>}
+    {document.notes.length > 0 && <><h3>{t('invoices.document.notes')}</h3><ul className="document-notes">{document.notes.map((note, index) => <li key={index} data-derived={note.derived || undefined}><span lang={note.derived ? 'it' : undefined}>{note.text}</span> {note.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</li>)}</ul></>}
     {document.warnings.length > 0 && <div className="document-warnings"><h3>{t('invoices.document.warnings')}</h3><ul>{document.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}</ul></div>}
     <Why summary={t('invoices.document.technical')}>
       <dl className="technical">

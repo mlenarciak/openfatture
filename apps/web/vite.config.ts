@@ -59,7 +59,12 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [{ name: 'controls', test: /node_modules[\\/]lucide-react[\\/]|[\\/]src[\\/]components[\\/]ui[\\/](button|input)\.tsx$/ }],
+          groups: [
+            { name: 'controls', test: /node_modules[\\/]lucide-react[\\/]|[\\/]src[\\/]components[\\/]ui[\\/](button|input)\.tsx$/ },
+            // Keep the related access screens together, without pulling their dependencies into the first load.
+            { name: 'management', includeDependenciesRecursively: false,
+              test: /[\\/]src[\\/]features[\\/](access[\\/](team|studio|dispatch|scopes)\.tsx?$|developers[\\/])/ },
+          ],
         },
       },
     },

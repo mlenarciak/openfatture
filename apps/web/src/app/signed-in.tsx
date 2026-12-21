@@ -8,9 +8,11 @@
  *    workspace until PR-57 retires it.
  *
  * 3. the invoice workspace (PR-40, behind `invoices.editor`): `/fatture` and `/clienti`, a chunk of its own. Every
- *    practice screen carries the test-mode banner. Direct dispatch requires a separate, explicit owner entry.
+ *    practice screen carries the test-mode banner. An activated RF19 owner enters the verified company workspace. Fiscal actions remain explicit.
  */
 import './browser-validation';
+import '@/features/access/personal-review.css';
+import '@/features/invoices/direct.css';
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -29,13 +31,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select';
 import { euro } from '@/features/invoices/money';
-import { keys, statusLabel } from '@/features/invoices/model';
+import { nextListRefresh, statusLabel } from '@/features/invoices/model';
 import { Rights, rightsFor, type Membership } from '@/features/access/rights';
 import { Denied, GrantLabel, Loading } from '@/features/access/shared';
 import { Inbox } from '@/features/access/inbox';
 import { Onboarding } from '@/features/onboarding/onboarding';
-import type { PersonalStatus } from '@/features/access/personal-status';
-import { DirectSession } from '@/features/invoices/billing';
+import { inspectPersonal } from '@/features/access/personal-status';
+import { DirectSession, entryKey, useBilling } from '@/features/invoices/billing';
 
 export type Me = components['schemas']['Me'];
 type ConsentStatus = components['schemas']['ConsentStatus'];
@@ -51,17 +53,18 @@ const canReview = (company?: Membership) => company?.role === 'owner' && !compan
   getConfig().auth.mode === 'cognito' && !isPublicDemo() && flag('invoices.editor');
 const WORKSPACE_PATH = /^\/(?:fatture|clienti|catalogo|profilo|studio|team|sviluppatori)(?:\/|$)/;
 
-function sections(company: Membership) {
+function sections(company: Membership, live = false) {
   const rights = rightsFor(company);
   return [
     { to: '/', key: 'home', visible: true },
-    { to: '/fatture', key: 'invoices', visible: rights.invoices },
-    { to: '/clienti', key: 'customers', visible: rights.customers },
-    { to: '/catalogo', key: 'products', visible: rights.products },
-    { to: '/profilo', key: 'profile', visible: rights.profile },
-    { to: '/team', key: 'team', visible: rights.manages },
-    { to: '/sviluppatori', key: 'developers', visible: rights.manages },
-    { to: '/studio', key: 'studio', visible: flag('multiTenant') },
+    { to: live ? '/reale/fatture' : '/fatture', key: 'invoices', visible: rights.invoices },
+    { to: '/reale/ricevute', key: 'received', visible: live },
+    { to: live ? '/reale/clienti' : '/clienti', key: 'customers', visible: rights.customers },
+    { to: live ? '/reale/catalogo' : '/catalogo', key: 'products', visible: rights.products },
+    { to: live ? '/reale/profilo' : '/profilo', key: 'profile', visible: rights.profile },
+    { to: live ? '/reale/team' : '/team', key: 'team', visible: rights.manages },
+    { to: live ? '/reale/sviluppatori' : '/sviluppatori', key: 'developers', visible: rights.manages },
+    { to: live ? '/reale/studio' : '/studio', key: 'studio', visible: flag('multiTenant') },
   ] as const;
 }
 
@@ -84,13 +87,13 @@ function Frame({ children, company, wide = false }: { children: ReactNode; compa
         <span>{t(company.sandbox_only && pathname !== '/studio' ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span>
         {canReview(company) && pathname !== '/studio' && <Button asChild size="sm" variant="outline">
           <Link to="/attivazione" state={{ workspaceCompany: company.id }}>
-            <ShieldCheck data-icon="inline-start" aria-hidden="true" />{t(company.live_status === 'active' ? 'direct.switch' : 'personalReview.entry')}
+            <ShieldCheck data-icon="inline-start" aria-hidden="true" />{t('personalReview.entry')}
           </Link>
         </Button>}
       </section>}
       {flag('invoices.editor') && <nav className="workspace-nav" aria-label={t('workspace.nav')}>{wide && pathname !== '/' && <strong className="current-company">{company.display_name}</strong>}{sections(company).filter(link => link.visible).map(link => {
         const current = link.to === '/' ? pathname === '/' : pathname.startsWith(link.to);
-        return <Link key={link.key} to={link.to} state={{ workspaceCompany: company.id }} aria-current={current ? 'page' : undefined}>{t(`workspace.${link.key}`)}</Link>;
+        return <Link key={link.key} to={link.to} state={{ workspaceCompany: company.id }} aria-current={current ? 'page' : undefined}>{t(link.key === 'received' ? 'received.title' : `workspace.${link.key}`)}</Link>;
       })}</nav>}
     </>}
     <main id="signed-in-content" className={wide ? 'signed-in-main wide' : 'signed-in-main'}>{children}</main>
@@ -130,17 +133,27 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   if (me.error) return <Failure error={me.error} retry={() => void me.refetch()} />;
   if (legacy.error) return <Failure error={legacy.error} retry={() => void legacy.refetch()} />;
   if (legacyUser) return legacyWorkspace;
-  // There is no "first company" fallback for the live profile, even on a bookmarked URL.
-  if (location.pathname === '/attivazione' || location.pathname.startsWith('/reale/')) {
-    const company = companies.find(item => item.id === location.state.workspaceCompany);
+  // Old practice bookmarks may lead to the list, never to a live draft, customer or invoice.
+  // Live deep links still require company state from a navigation within the workspace.
+  const path = location.pathname;
+  const scoped = path.startsWith('/reale/') || path === '/attivazione';
+  const entry = !scoped && !onboarding;
+  const selected = location.state.workspaceCompany;
+  const company = entry && !selected && companies.length === 1 ? companies[0] : companies.find(item => item.id === selected);
+  const direct = (item?: Membership) => item?.live_status === 'active' && canReview(item);
+  if (entry && !selected && companies.length > 1 && companies.some(direct)) return <ChooseBusiness me={me.data} />;
+  if (scoped || (entry && direct(company))) {
     if (!company || !canReview(company) || me.data.credential.type !== 'session' || !me.data.user?.subject) return <Frame><Denied missing={!company} /></Frame>;
-    return <PersonalArea key={JSON.stringify([me.data.user?.subject, company.account, company.id, company.live_status])}
-      subject={me.data.user.subject} owner={company} path={location.pathname} />;
+    if (company.live_status !== 'active') return <Frame company={company} wide><Suspense fallback={<Loading />}>
+      {path === '/attivazione' ? <PersonalReview company={company} /> : <Denied />}
+    </Suspense></Frame>;
+    return <PersonalArea key={JSON.stringify([me.data.user.subject, company.account, company.id])} me={me.data}
+      subject={me.data.user.subject} owner={company} path={path.startsWith('/reale/') ? path : WORKSPACE_PATH.test(path) || path === '/attivazione' ? '/reale/fatture' : '/'} />;
   }
   const refresh = () => cache.invalidateQueries({ queryKey: ['v1', 'me'] });
   if (onboarding) return <Frame>{location.pathname === '/onboarding/start' && <Inbox />}<Onboarding me={me.data} step={location.pathname.split('/')[2] ?? 'start'} onCreated={refresh} /></Frame>;
   // A stale history entry must never open the equivalent route in a different business.
-  if (location.state.workspaceCompany && !companies.some(item => item.id === location.state.workspaceCompany) && location.pathname !== '/studio' && companies.length) {
+  if (location.state.workspaceCompany && !companies.some(item => item.id === location.state.workspaceCompany) && companies.length) {
     return <Frame><Denied missing /></Frame>;
   }
   if (companies.length && flag('invoices.editor') && WORKSPACE_PATH.test(location.pathname)) return <Workspace me={me.data} path={location.pathname} />;
@@ -148,44 +161,65 @@ export function SignedIn({ legacyWorkspace }: { legacyWorkspace: ReactNode }) {
   return <Waiting />;
 }
 
-/** This capability is in memory only. History, URL and the shared API client never authorize live operations. */
-function PersonalArea({ owner, path, subject }: { owner: Membership; path: string; subject: string }) {
+function ChooseBusiness({ me }: { me: Me }) {
+  const { t } = useI18n();
+  const accounts = me.memberships?.accounts ?? [];
+  return <Frame><section className="company-home">
+    <h1>{t('home.switch')}</h1>
+    <ul className="invoice-list">{me.memberships?.companies.map(item => <li key={item.id}>
+      <Link to="/" className="invoice-row" state={{ workspaceCompany: item.id }}>
+        <strong>{item.display_name}</strong><span>{accounts.find(a => a.id === item.account)?.name}</span>
+        <code>…{item.id.slice(-6)}</code><GrantLabel grant={item} />
+      </Link>
+    </li>)}</ul>
+  </section></Frame>;
+}
+
+/** Rebuild the live workspace from the authenticated membership and verified fiscal profile.
+ * Keep the original snapshot while editing. Each critical action checks it again on the server. */
+function PersonalArea({ me, owner, path, subject }: { me: Me; owner: Membership; path: string; subject: string }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const cache = useQueryClient();
-  const [opened, setOpened] = useState<PersonalStatus>();
-  const inspection = path === '/attivazione';
   const state = { workspaceCompany: owner.id };
-  useEffect(() => { if (inspection) setOpened(undefined); }, [inspection]);
-  useEffect(() => {
-    if (!opened) return;
-    return () => { cache.removeQueries({ queryKey: ['v1', owner.id, 'live', 'direct'] }); };
-  }, [opened, owner.id, cache]);
-  function enter(status: PersonalStatus) {
-    if (status.stage !== 'active' || owner.live_status !== 'active' || status.company.id !== owner.id) return;
-    setOpened(status);
-    void navigate({ to: '/reale/fatture', state });
-  }
-  if (inspection || !opened) return <Frame company={owner} wide><Suspense fallback={<Loading />}>
-    <PersonalReview company={owner} enter={enter} />
-  </Suspense></Frame>;
-  const screen = path.slice('/reale'.length);
-  const allowed = /^\/(?:clienti|ricevute|fatture(?:\/(?:nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
+  const entry = useQuery({
+    queryKey: entryKey(owner, subject),
+    queryFn: ({ signal }) => inspectPersonal(owner, signal), gcTime: 0, retry: false,
+    refetchOnMount: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false,
+  });
+  useEffect(() => () => {
+    cache.removeQueries({ queryKey: ['v1', owner.id, 'live', 'direct'] });
+  }, [owner.id, cache]);
+  if (entry.error) return <Failure error={entry.error} retry={() => void entry.refetch()} />;
+  if (entry.isPaused || entry.isPending || entry.isFetching) return <Waiting />;
+  const opened = entry.data;
+  if (opened?.stage !== 'active') return <Frame><Denied /></Frame>;
+  const screen = path.startsWith('/reale/') ? path.slice('/reale'.length) : path;
+  const allowed = /^\/(?:clienti|ricevute|catalogo|profilo|fatture(?:\/(?:nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
   return <Frame wide>
     <DirectSession.Provider value={{ owner, opened, subject }}>
       <Rights.Provider value={rightsFor(owner)}>
         <section className="direct-bar" aria-label={t('direct.title')}>
           <strong><ShieldCheck size={18} aria-hidden="true" />{t('direct.title')}</strong>
           <span>{owner.display_name} · {opened.fiscal.profile.identity.vat_number}</span>
-          <Button size="sm" variant="outline" asChild><Link to="/" state={state}>{t('personalReview.back')}</Link></Button>
+          <Switcher me={me} company={owner} onSelect={id => {
+            if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void navigate({ to: '/', state: { workspaceCompany: id } });
+          }} />
         </section>
         <nav className="workspace-nav direct-nav" aria-label={t('workspace.nav')}>
-          <Link to="/reale/fatture" state={state} aria-current={screen.startsWith('/fatture') ? 'page' : undefined}>{t('workspace.invoices')}</Link>
-          <Link to="/reale/ricevute" state={state} aria-current={screen === '/ricevute' ? 'page' : undefined}>{t('received.title')}</Link>
-          <Link to="/reale/clienti" state={state} aria-current={screen === '/clienti' ? 'page' : undefined}>{t('workspace.customers')}</Link>
+          {sections(owner, true).filter(link => link.visible).map(link => {
+            const current = link.to === '/' ? screen === '/' : path === link.to || path.startsWith(link.to + '/');
+            return <Link key={link.key} to={link.to} state={state} aria-current={current ? 'page' : undefined}>
+              {t(link.key === 'received' ? 'received.title' : `workspace.${link.key}`)}
+            </Link>;
+          })}
         </nav>
         <Suspense fallback={<Loading />}>
-          {allowed ? <InvoiceRoutes company={owner.id} path={screen} /> : <Denied />}
+          {screen === '/' ? <Dashboard company={owner} />
+            : screen === '/studio' && flag('multiTenant') ? <Studio me={me} live />
+            : screen === '/team' ? <><Inbox /><Team me={me} company={owner} /></>
+            : screen === '/sviluppatori' ? <><p className="field-warning">{t('developers.warning')}</p><Developers me={me} company={owner} /></>
+              : allowed ? <InvoiceRoutes company={owner.id} path={screen} /> : <Denied />}
         </Suspense>
       </Rights.Provider>
     </DirectSession.Provider>
@@ -297,43 +331,68 @@ function Switcher({ me, company, onSelect }: { me: Me; company: Membership; onSe
 }
 
 function Home({ me }: { me: Me }) {
-  const { t, date, locale } = useI18n();
   const [company, setSelected] = useCompany(me);
+  return <Frame company={company} wide><Dashboard company={company}>
+    <Switcher me={me} company={company} onSelect={setSelected} />
+  </Dashboard></Frame>;
+}
+
+function Dashboard({ company, children }: { company: Membership; children?: ReactNode }) {
+  const { t, date, locale } = useI18n();
+  const { api, live, keys, check } = useBilling(company.id);
+  const target = live ? '/reale/fatture/$id' : '/fatture/$id';
+  const state = { workspaceCompany: company.id };
   const rights = rightsFor(company);
   const editor = flag('invoices.editor') && rights.invoices;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (leftWorkspace) heading.current?.focus(); leftWorkspace = false; }, []);
   const recent = useQuery({
-    queryKey: [...keys.lists(company.id), 'recent'], queryFn: () => unwrap(boundV1(company.id, 'test').GET('/v1/invoices', { params: { query: { limit: 3 } } })),
-    enabled: editor, refetchOnMount: 'always',
+    queryKey: [...keys.lists(company.id), 'recent'], enabled: editor,
+    queryFn: async ({ signal }) => {
+      const result = await unwrap(api.GET('/v1/invoices', { params: { query: { limit: 3 } }, signal }));
+      result.data.forEach(check);
+      return result;
+    },
+    refetchOnMount: 'always', refetchOnWindowFocus: live ? 'always' : true, refetchOnReconnect: live ? 'always' : true,
+    refetchInterval: live ? query => nextListRefresh(query.state) : false, refetchIntervalInBackground: false,
   });
   const summary = useQuery({
-    queryKey: [...keys.lists(company.id), 'summary'], queryFn: () => unwrap(boundV1(company.id, 'test').GET('/v1/invoices/summary')),
+    queryKey: [...keys.lists(company.id), 'summary'],
+    queryFn: async ({ signal }) => check(await unwrap(api.GET('/v1/invoices/summary', { signal }))),
     enabled: editor, refetchOnMount: 'always',
   });
   const year = summary.data;
+  // Refresh aggregate counts once when a recent invoice actually changes state.
+  const previous = useRef(recent.data);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = recent.data;
+    if (live && before && recent.data?.data.some(item => before.data.some(old => old.id === item.id && old.status !== item.status))) {
+      void summary.refetch();
+    }
+  }, [live, recent.data, summary.refetch]);
   const drafts = year?.by_status.find(item => item.status === 'draft')?.count ?? 0;
   const attention = year?.by_status.filter(item => item.status === 'rejected' || item.status === 'transmission_failed').reduce((count, item) => count + item.count, 0) ?? 0;
   const first = recent.isSuccess && !recent.data.data.length && !recent.data.has_more;
-  return <Frame company={company} wide><div className="company-home">
+  return <div className="company-home">
     <Inbox />
-    <Switcher me={me} company={company} onSelect={setSelected} />
+    {children}
     <div className="page-heading">
       <div className="company-heading">
         <span className="workspace-icon"><Building2 size={22} aria-hidden="true" /></span>
-        <div><h1 ref={heading} tabIndex={-1}>{company.display_name}</h1><div className="grant-label"><Badge variant="secondary">{company.sandbox_only ? t('home.sandbox') : t('home.testMode')}</Badge>
+        <div><h1 ref={heading} tabIndex={-1}>{company.display_name}</h1><div className="grant-label">{!live && <Badge variant="secondary">{company.sandbox_only ? t('home.sandbox') : t('home.testMode')}</Badge>}
           <GrantLabel grant={company} /></div></div>
       </div>
-      {editor && rights.draft && <Button asChild><Link to="/fatture/$id" params={{ id: 'nuova' }}><Plus data-icon="inline-start" aria-hidden="true" />{t(first ? 'onboarding.done.firstInvoice' : 'invoices.list.new')}</Link></Button>}
+      {editor && rights.draft && <Button asChild><Link to={target} state={state} params={{ id: 'nuova' }}><Plus data-icon="inline-start" aria-hidden="true" />{t(first && !live ? 'onboarding.done.firstInvoice' : 'invoices.list.new')}</Link></Button>}
     </div>
-    {!editor || first ? <p className="onboarding-lead">{t(company.sandbox_only ? 'home.sandboxLead' : 'home.testLead')}</p> : null}
+    {!editor || first ? <p className="onboarding-lead">{t(live ? 'direct.empty' : company.sandbox_only ? 'home.sandboxLead' : 'home.testLead')}</p> : null}
     {!rights.invoices && rights.send && <Suspense fallback={<Loading />}><Dispatch key={company.id} company={company} /></Suspense>}
     {editor && <>
       {(recent.error || summary.error) && <div role="alert" className="form-failure"><p>{t('common.loadFailed')}</p>
         <Button size="sm" variant="outline" onClick={() => { void recent.refetch(); void summary.refetch(); }}>{t('common.retry')}</Button>
       </div>}
       {year && <section className="year-summary" aria-labelledby="year-title">
-        <h2 id="year-title">{t('home.year', { year: String(year.year) })}</h2>
+        <h2 id="year-title">{t(live ? 'direct.year' : 'home.year', { year: String(year.year) })}</h2>
         {!year.complete && <p role="status" className="field-warning">{t('home.partial')}</p>}
         <dl>
           <div><dt>{t('home.amount')}</dt><dd className="money">{euro(year.document_total, locale)}</dd></div>
@@ -343,7 +402,7 @@ function Home({ me }: { me: Me }) {
         </dl>
         <p className="field-hint">{t('home.basis')}</p>
       </section>}
-      {recent.isPending ? <p role="status">{t('invoices.loading')}</p> : first && rights.draft ? <section aria-labelledby="checklist-title" className="checklist">
+      {recent.isPending ? <p role="status">{t('invoices.loading')}</p> : first && rights.draft && !live ? <section aria-labelledby="checklist-title" className="checklist">
         <h2 id="checklist-title">{t('home.checklist')}</h2>
         <ol>
           {rights.profile && <li><Check size={18} aria-hidden="true" /><div><strong><Link to="/profilo">{t('home.steps.profile.title')}</Link></strong>
@@ -354,12 +413,12 @@ function Home({ me }: { me: Me }) {
             <p>{t('home.steps.invoice.body')}</p></div></li>
         </ol>
       </section> : !!recent.data?.data.length && <section className="recent-invoices" aria-labelledby="recent-title">
-        <div className="page-heading"><h2 id="recent-title">{t('home.recent')}</h2><Link to="/fatture">{t('home.steps.invoice.list')}<ArrowRight size={15} aria-hidden="true" /></Link></div>
+        <div className="page-heading"><h2 id="recent-title">{t('home.recent')}</h2><Link to={live ? '/reale/fatture' : '/fatture'} state={state}>{t('home.steps.invoice.list')}<ArrowRight size={15} aria-hidden="true" /></Link></div>
         <ul className="invoice-list">{recent.data.data.map(item => <li key={item.id}>
-          <Link className="invoice-row" to="/fatture/$id" params={{ id: item.id }}>
-            <strong>{item.customer_name}</strong><span>{item.number ? t('invoices.number', { number: item.number }) : t(statusLabel(item.status, false))}</span>
+          <Link className="invoice-row" to={target} state={state} params={{ id: item.id }}>
+            <strong>{item.customer_name}</strong><span>{item.number ? t('invoices.number', { number: item.number }) : t(statusLabel(item.status, live))}</span>
             <span>{date(item.date, 'long')}</span><span className="money">{euro(item.totals.document_total, locale)}</span>
-            {item.number && <Badge variant="secondary">{t(statusLabel(item.status, false))}</Badge>}
+            {item.number && <Badge variant="secondary" data-outcome={live ? item.status : undefined}>{t(statusLabel(item.status, live))}</Badge>}
           </Link>
         </li>)}</ul>
       </section>}
@@ -368,5 +427,5 @@ function Home({ me }: { me: Me }) {
       <Link to="/onboarding/$step" params={{ step: 'start' }} className="add-company"><Plus size={16} aria-hidden="true" />{t('home.add')}</Link>
       <a href={`/docs/${locale}/guides/forfettario/`}>{t('public.workflow.guide')} <ArrowRight size={15} aria-hidden="true" /></a>
     </div>
-  </div></Frame>;
+  </div>;
 }

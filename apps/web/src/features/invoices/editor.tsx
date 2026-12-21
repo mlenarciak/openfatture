@@ -256,10 +256,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
                 {[...RATES, ...(line.vat && !(RATES as readonly string[]).includes(line.vat) ? [line.vat] : [])].map(rate => <NativeSelectOption key={rate} value={rate}>{t('invoices.editor.line.rate', { rate: Number(rate) })}</NativeSelectOption>)}
               </NativeSelect></div>}
             <div className="line-actions wide">
-              {forfettario && !live && draft.lines.length === 1 && fiscal && !customerDirty && draft.customer && line.description.trim()
+              {forfettario && draft.lines.length === 1 && fiscal && !customerDirty && draft.customer && line.description.trim()
                 && !errors[`${line.key}:quantity`] && (!body.type || body.type === 'invoice') &&
                 <CalculatePrice company={company} key={checkKey} body={body} apply={price => setLine(line.key, { price: fromValue(price, locale, 'price') }, `${line.key}:price`)} />}
-              {rights.editProducts && forfettario && !live && <SaveLine key={catalogueVersion} company={company} line={line} label={lineLabel(index)} />}
+              {rights.editProducts && forfettario && <SaveLine key={catalogueVersion} company={company} line={line} label={lineLabel(index)} />}
               {draft.lines.length > 1 && <Button type="button" variant="ghost" size="sm" className="remove-line" onClick={() => { change(current => ({ ...current, lines: current.lines.filter(item => item.key !== line.key) })); addLine.current?.focus(); }}><Trash2 data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.line.remove')}<span className="sr-only"> {lineLabel(index)}</span></Button>}
             </div>
           </fieldset>)}
@@ -267,7 +267,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
             <Button ref={addLine} type="button" variant="outline" onClick={() => insertLine(newLine(locale))}>
               <Plus data-icon="inline-start" aria-hidden="true" />{t('invoices.editor.line.add')}
             </Button>
-            {rights.products && (forfettario || !rights.profile) && !live && <Catalogue company={company} insert={line => insertLine(line, true)} onChange={() => setCatalogueVersion(value => value + 1)} />}
+            {rights.products && (forfettario || !rights.profile) && <Catalogue company={company} insert={line => insertLine(line, true)} onChange={() => setCatalogueVersion(value => value + 1)} />}
           </div>
           {forfettario && <p className="field-hint">{t('invoices.editor.noVatHint')}</p>}
         </section>

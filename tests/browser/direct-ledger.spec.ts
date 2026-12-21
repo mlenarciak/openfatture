@@ -8,7 +8,7 @@ const authorization = 'Bearer user:owner';
 async function connect(page: Page, api: string) {
   const writes: { method: string; path: string; mode: string }[] = [];
   await hostedOwner(page);
-  await page.route(/\/v1\/(?:company|me|invoices|customers)(?:[/?]|$)/, async route => {
+  await page.route(/\/v1\/(?:company|me|invoices|customers|products)(?:[/?]|$)/, async route => {
     const current = route.request();
     const { pathname, search } = new URL(current.url());
     if (pathname === '/v1/me/consents') return route.fallback();
@@ -57,10 +57,15 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     const path = '/v1/invoices/' + draft.id;
     const writes = await connect(page, api);
     await page.goto('/');
-    await page.getByRole('link', { name: 'Passa alla modalità reale' }).click();
-    await page.getByRole('button', { name: 'Apri le fatture reali' }).click();
+    await expect(page.locator('.direct-bar')).toContainText('Invio SdI attivo');
     await page.locator('.invoice-row').click();
     await expect(page.locator('.editor-preview')).toContainText('Cliente Esempio');
+    await page.getByRole('button', { name: 'Calcola dal totale' }).click();
+    const calculator = page.getByRole('dialog');
+    await calculator.getByLabel('Totale del documento (euro)').fill('1042');
+    await calculator.getByRole('button', { name: 'Calcola il prezzo' }).click();
+    await expect(calculator.getByRole('button', { name: 'Usa questo prezzo' })).toBeVisible();
+    await calculator.getByRole('button', { name: 'Annulla' }).click();
     await page.getByRole('button', { name: 'Finalizza…' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText('ABC1234');
@@ -78,12 +83,89 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     const queued = await (await request.get(api + path, { headers })).json();
     expect(queued).toMatchObject({ livemode: true, status: 'submitting', sdi: { adapter: 'sdi-direct', attempts: 1, phase: 'queued' } });
     await expect(page.locator('.attempts')).toBeVisible();
+    await expect(page.locator('.status-summary')).toContainText('Puoi chiudere');
+    await page.getByRole('link', { name: 'Vai all’elenco fatture' }).click();
+    await expect(page.locator('.invoice-row')).toContainText('In invio');
+    await page.reload();
+    await expect(page.locator('.invoice-row')).toContainText('In invio');
     expect(writes.filter(item => item.path.startsWith(path))).toEqual([
       { method: 'PATCH', path, mode: 'live' },
       { method: 'POST', path: path + '/finalize', mode: 'live' },
       { method: 'POST', path: path + '/send', mode: 'live' },
     ]);
     expect((await request.get(api + path, { headers: { ...headers, 'openfatture-mode': 'test' } })).status()).toBe(404);
+    await page.unrouteAll({ behavior: 'wait' });
+  }, '--active');
+});
+
+test('production navigation, profile edits, catalogue and studio use the live ledger only', async ({ request, page }) => {
+  test.setTimeout(75_000);
+  await withLocalApi('personal', async (api, company) => {
+    const headers = { authorization, 'openfatture-company': company, 'openfatture-mode': 'live' };
+    const get = async (path: string, mode = 'live') => {
+      const response = await request.get(api + '/v1/' + path, { headers: { ...headers, 'openfatture-mode': mode } });
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const practice = await get('company/profile', 'test');
+    const before = await get('company/profile');
+    const writes = await connect(page, api);
+    const modes: (string | undefined)[] = [];
+    page.on('request', request => {
+      if (/^\/v1\/(company|products|invoices|customers)(\/|$)/.test(new URL(request.url()).pathname)) {
+        modes.push(request.headers()['openfatture-mode']);
+      }
+    });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/');
+    const nav = page.locator('.direct-nav');
+    await expect(nav.getByRole('link')).toHaveText([
+      'Inizio', 'Fatture', 'Fatture ricevute', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
+    ]);
+    await expect(page.locator('.year-summary')).toContainText('Riepilogo');
+    await fits(page);
+    const open = async (name: string) => {
+      await nav.getByRole('link', { name, exact: true }).click();
+      await expect(nav.locator('a[aria-current=page]')).toHaveText(name);
+      await expect(page.locator('.test-banner')).toHaveCount(0);
+    };
+    await open('Profilo');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Profilo fiscale', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Modifica il profilo' }).click();
+    await expect(page.getByLabel('Partita IVA', { exact: true })).not.toBeEditable();
+    await page.getByRole('radio', { name: 'La pago io' }).check();
+    const update = page.waitForRequest(r => r.method() === 'PATCH' && r.url().includes('/v1/company/profile'));
+    await page.getByRole('button', { name: 'Salva le modifiche' }).click();
+    const saved = await update;
+    expect(new URL(saved.url()).searchParams.get('mode')).toBe('live');
+    expect(saved.headers()['if-match']).toBe('"' + before.version + '"');
+    expect(saved.postDataJSON()).toEqual({ forfettario: { stamp_duty_policy: 'absorb' } });
+    await expect(page.getByText('Profilo fiscale aggiornato.')).toBeVisible();
+    expect((await get('company/profile')).profile.forfettario.stamp_duty_policy).toBe('absorb');
+    expect(await get('company/profile', 'test')).toEqual(practice);
+    await open('Catalogo');
+    await page.getByRole('button', { name: 'Nuova voce' }).click();
+    await page.getByLabel('Descrizione', { exact: true }).fill('Prestazione di esempio');
+    await page.getByLabel('Prezzo unitario (euro)').fill('90');
+    await page.getByRole('button', { name: 'Nuova voce' }).click();
+    await expect(page.locator('.catalogue-page strong').filter({ hasText: 'Prestazione di esempio' })).toBeVisible();
+    expect((await get('products')).data).toMatchObject([{ livemode: true, name: 'Prestazione di esempio' }]);
+    expect((await get('products', 'test')).data).toEqual([]);
+    await open('Studio');
+    await expect(page.locator('.studio-row dl')).toBeVisible();
+    await fits(page);
+    await open('Inizio');
+    await page.getByRole('link', { name: 'Nuova fattura' }).click();
+    await page.getByRole('button', { name: 'Dal listino' }).click();
+    await page.getByRole('button', { name: /Inserisci.*Prestazione/ }).click();
+    await expect(page.getByLabel('Descrizione', { exact: true })).toHaveValue('Prestazione di esempio');
+    expect(modes.length).toBeGreaterThan(5);
+    expect(new Set(modes)).toEqual(new Set(['live']));
+    expect(writes).toEqual([
+      { method: 'PATCH', path: '/v1/company/profile', mode: 'live' },
+      { method: 'POST', path: '/v1/products', mode: 'live' },
+    ]);
     await page.unrouteAll({ behavior: 'wait' });
   }, '--active');
 });

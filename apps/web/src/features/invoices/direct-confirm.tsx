@@ -10,7 +10,6 @@ import { assertCurrent, useBilling } from './billing';
 import { canConfirm, sameDecision, sameDocument, type DirectAction } from './direct-action';
 import { ifMatch, type Invoice, type Preview } from './model';
 import { euro } from './money';
-import './direct.css';
 
 export function DirectSend({ company, invoice }: { company: string; invoice: Invoice }) {
   const { t } = useI18n();

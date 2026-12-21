@@ -3,51 +3,58 @@ import { useBlocker } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, Pencil, Save } from 'lucide-react';
 import { markUnsaved } from '@/api';
-import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
+import { unwrap, V1ProblemError } from '@/api/v1-client';
 import { Button } from '@/components/ui/button';
-import { errorMessage, useI18n } from '@/i18n';
+import { errorMessage, LocalizedError, useI18n } from '@/i18n';
 import { fieldOf, healthCassa, identityErrors, IDENTITY_FIELDS, invoicingErrors, INVOICING_FIELDS, withAnswer, type PathFField } from '../onboarding/draft';
 import { IdentityFields, InvoicingFields, ProfileDetails, useScreenErrors } from '../onboarding/onboarding';
 import { bankLocked, profileAnswers, profilePatch } from '../onboarding/profile-model';
-import { ifMatch, keys, type Profile } from './model';
+import { assertCurrent, entryKey, useBilling } from './billing';
+import { personalStatus } from '../access/personal-status';
+import { ifMatch, type Profile } from './model';
 import { Failure, PageTitle, Pending } from './routes';
 
-/** This page always addresses the test copy, including when another mode becomes available. */
+/** Use the verified entry snapshot in production, including its ETag and company. */
 export function ProfilePage({ company, writable }: { company: string; writable: boolean }) {
   const { t, locale } = useI18n();
   const cache = useQueryClient();
+  const { api, keys, live, session, mode, check } = useBilling(company);
   const [editing, setEditing] = useState<Profile>();
   const [saved, setSaved] = useState(false);
   const edit = useRef<HTMLButtonElement>(null);
   const profile = useQuery({
-    queryKey: keys.profile(company), queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/company/profile', { params: { query: { mode: 'test' } } })),
+    queryKey: keys.profile(company), enabled: !live,
+    queryFn: async () => check(await unwrap(api.GET('/v1/company/profile', { params: { query: { mode } } }))),
     refetchOnWindowFocus: !editing,
   });
-  const title = t('profile.title');
+  const current = session?.opened.fiscal ?? profile.data;
+  const title = t(live ? 'direct.profile' : 'profile.title');
   function close(updated?: Profile) {
     if (updated) {
-      cache.setQueryData(keys.profile(company), updated);
+      if (session) cache.setQueryData(entryKey(session.owner, session.subject), { ...session.opened, fiscal: updated });
+      else cache.setQueryData(keys.profile(company), updated);
       void cache.invalidateQueries({ queryKey: keys.previews(company) });
       void cache.invalidateQueries({ queryKey: keys.invoices(company) });
-    } else void profile.refetch();
+    } else if (session) void cache.invalidateQueries({ queryKey: entryKey(session.owner, session.subject) });
+    else void profile.refetch();
     setSaved(Boolean(updated));
     setEditing(undefined);
     requestAnimationFrame(() => edit.current?.focus());
   }
   return <div className="invoice-page profile-page">
     <PageTitle text={title}>{title}</PageTitle>
-    <p className="onboarding-lead">{t('profile.lead')}</p>
+    <p className="onboarding-lead">{t(live ? 'direct.profileLead' : 'profile.lead')}</p>
     {editing ? <ProfileEditor company={company} snapshot={editing} close={close} />
-      : profile.isPending ? <Pending /> : profile.error ? <Failure error={profile.error} retry={() => void profile.refetch()} />
-        : profile.data.profile.tax_regime !== 'RF19' || profile.data.livemode ? <p>{t('profile.unsupported')}</p>
+      : profile.error ? <Failure error={profile.error} retry={() => void profile.refetch()} /> : !current ? <Pending />
+        : current.profile.tax_regime !== 'RF19' || current.livemode !== live || current.company !== company ? <p>{t('profile.unsupported')}</p>
           : <>
             <div className="page-heading">
-              {writable ? <Button ref={edit} onClick={() => { setEditing(profile.data); setSaved(false); }}><Pencil data-icon="inline-start" aria-hidden="true" />{t('profile.edit')}</Button>
+              {writable ? <Button ref={edit} onClick={() => { setEditing(current); setSaved(false); }}><Pencil data-icon="inline-start" aria-hidden="true" />{t('profile.edit')}</Button>
                 : <p>{t('profile.readOnly')}</p>}
               <a className="link-button" href={`/docs/${locale}/guides/forfettario/`}>{t('public.workflow.guide')}</a>
             </div>
-            <p className="form-status-text" role="status">{saved && t('profile.saved')}</p>
-            <ProfileDetails answers={profileAnswers(profile.data.profile)} />
+            <p className="form-status-text" role="status">{saved && t(live ? 'direct.profileSaved' : 'profile.saved')}</p>
+            <ProfileDetails answers={profileAnswers(current.profile)} />
           </>}
   </div>;
 }
@@ -55,6 +62,9 @@ export function ProfilePage({ company, writable }: { company: string; writable: 
 function ProfileEditor({ company, snapshot, close }: { company: string; snapshot: Profile; close: (updated?: Profile) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
+  const { api, session, mode, check: inMode } = useBilling(company);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const [answers, setAnswers] = useState(() => profileAnswers(snapshot.profile));
   const [server, setServer] = useState<Partial<Record<PathFField, string>>>({});
   const [failure, setFailure] = useState<Error>();
@@ -78,10 +88,20 @@ function ProfileEditor({ company, snapshot, close }: { company: string; snapshot
     if (!conflict) setFailure(undefined);
   }
   async function save(event: FormEvent) {
-    if (!check(event) || busy || conflict || !dirty) return;
+    if (!check(event) || busy || pending.current || conflict || !dirty) return;
+    const { signal } = pending.current = new AbortController();
     setBusy(true); setServer({}); setFailure(undefined);
     try {
-      const updated = await unwrap(boundV1(company, 'test').PATCH('/v1/company/profile', { params: { query: { mode: 'test' }, header: ifMatch(snapshot.version) }, body: patch }));
+      if (session) await assertCurrent(session, signal);
+      signal.throwIfAborted();
+      const updated = inMode(await unwrap(api.PATCH('/v1/company/profile', {
+        params: { query: { mode }, header: ifMatch(snapshot.version) }, body: patch, signal,
+      })));
+      if (signal.aborted) return;
+      if (updated.company !== company || updated.version < snapshot.version ||
+          (session && personalStatus(session.owner, session.opened.company, updated)?.stage !== 'active')) {
+        throw new LocalizedError('direct.changed');
+      }
       close(updated);
     } catch (error) {
       const issues = error instanceof V1ProblemError ? error.problem.errors ?? [] : [];
@@ -92,7 +112,7 @@ function ProfileEditor({ company, snapshot, close }: { company: string; snapshot
       setServer(Object.fromEntries(fields));
       if (fields.length) focusFirstError();
       else setFailure(error as Error);
-    } finally { setBusy(false); }
+    } finally { pending.current = null; setBusy(false); }
   }
   return <form ref={form} noValidate onSubmit={event => void save(event)}>
     <h2 tabIndex={-1} ref={heading}>{t('profile.edit')}</h2>

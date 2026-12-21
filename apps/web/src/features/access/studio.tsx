@@ -3,13 +3,13 @@ import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Plus, RefreshCw } from 'lucide-react';
 import { boundV1, unwrap } from '@/api/v1-client';
-import { useI18n } from '@/i18n';
+import { LocalizedError, useI18n } from '@/i18n';
 import { TextField } from '@/components/form-fields';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { euro } from '../invoices/money';
-import { keys } from '../invoices/model';
+import { directKeys, keys } from '../invoices/model';
 import { rightsFor, type Membership, type Me } from './rights';
 import { Header } from './shared';
 import { Inbox } from './inbox';
@@ -19,13 +19,19 @@ const pageSize = 8;
 /** At most one page of summary requests. Each is bound to the same company as its cache key even
  * across a navigation, a language switch or a late retry. The global workspace selection is untouched.
  */
-function Figures({ company }: { company: Membership }) {
+function Figures({ company, live }: { company: Membership; live: boolean }) {
   const { t, locale } = useI18n();
-  const enabled = rightsFor(company).invoices;
+  const activated = company.live_status === 'active' && !company.sandbox_only;
+  const enabled = rightsFor(company).invoices && live === activated;
   const summary = useQuery({
-    queryKey: [...keys.lists(company.id), 'summary'], enabled, retry: false,
-    queryFn: ({ signal }) => unwrap(boundV1(company.id, 'test').GET('/v1/invoices/summary', { signal })),
+    queryKey: [...(live ? directKeys : keys).lists(company.id), 'summary'], enabled, retry: false, refetchOnMount: 'always',
+    queryFn: async ({ signal }) => {
+      const year = await unwrap(boundV1(company.id, live ? 'live' : 'test').GET('/v1/invoices/summary', { signal }));
+      if (year.livemode !== live) throw new LocalizedError('personalReview.mismatch');
+      return year;
+    },
   });
+  if (live !== activated) return <p className="studio-note">{t(activated ? 'direct.title' : 'direct.inactive')}</p>;
   if (!enabled) return <p className="studio-note">{t('access.noInvoices')}</p>;
   if (summary.error) return <div className="studio-note" role="alert">{t('common.loadFailed')} <Button variant="outline" size="sm" onClick={() => void summary.refetch()}>{t('common.retry')}</Button></div>;
   if (!summary.data) return <p className="studio-note" role="status">{t('invoices.loading')}</p>;
@@ -41,7 +47,7 @@ function Figures({ company }: { company: Membership }) {
   </dl>;
 }
 
-export function Studio({ me }: { me: Me }) {
+export function Studio({ me, live = false }: { me: Me; live?: boolean }) {
   const { t, locale } = useI18n();
   const cache = useQueryClient();
   const [query, setQuery] = useState('');
@@ -61,11 +67,11 @@ export function Studio({ me }: { me: Me }) {
     try {
       await cache.invalidateQueries({ queryKey: ['v1', 'me'] });
       await Promise.all(visible.filter(item => rightsFor(item).invoices).map(item =>
-        cache.invalidateQueries({ queryKey: [...keys.lists(item.id), 'summary'] })));
+        cache.invalidateQueries({ queryKey: [...(live ? directKeys : keys).lists(item.id), 'summary'] })));
     } finally { setBusy(false); }
   }
   return <div className="access-page">
-    <Header title={t('access.studio')} description={t('access.studioLead')}>
+    <Header title={t('access.studio')} description={t(live ? 'direct.studio' : 'access.studioLead')}>
       <Button asChild><Link to="/onboarding/$step" params={{ step: 'start' }}><Plus data-icon="inline-start" aria-hidden="true" />{t('home.add')}</Link></Button>
     </Header>
     <section className="studio" aria-label={t('access.studio')}>
@@ -98,7 +104,7 @@ export function Studio({ me }: { me: Me }) {
             <code title={company.id}>…{company.id.slice(-6)}</code>
           </div></div>
         </div>
-        <Figures company={company} />
+        <Figures company={company} live={live} />
         <Button asChild variant="outline" size="sm"><Link to="/" state={{ workspaceCompany: company.id }}>
           {t('access.open')}<span className="sr-only"> {company.display_name}</span><ArrowUpRight data-icon="inline-end" aria-hidden="true" />
         </Link></Button>

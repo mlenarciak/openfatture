@@ -3,7 +3,8 @@ import { useMutation } from '@tanstack/react-query';
 import { Calculator, LoaderCircle } from 'lucide-react';
 import { parseLocalizedDecimal } from '@openfatture/domain/money';
 import type { components } from '@/api/v1-schema';
-import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
+import { useBilling } from './billing';
+import { unwrap, V1ProblemError } from '@/api/v1-client';
 import { TextField } from '@/components/form-fields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -37,11 +38,12 @@ function Calculation({ company, body, apply }: Props) {
   const [submitted, setSubmitted] = useState(false);
   const target = parseLocalizedDecimal(text, 'amount', locale);
   const total = target.ok && !target.value.startsWith('-') && target.value !== '0.00' ? target.value : undefined;
+  const { api, check } = useBilling(company);
   const solve = useMutation({
-    mutationFn: (target_total: string) => unwrap(boundV1(company, 'test').POST('/v1/invoices/preview', {
+    mutationFn: async (target_total: string) => check(await unwrap(api.POST('/v1/invoices/preview', {
       // The input schema needs a price even though the solver replaces it.
       body: { ...body, target_total, lines: [{ ...body.lines[0]!, unit_price: '0.00' }] },
-    })),
+    }))),
   });
   const result = solve.data;
   const price = result?.target_total?.unit_price;

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Download, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Download, RefreshCw, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,10 +11,9 @@ import { inspectPersonal, referenceFor, type PersonalStatus } from './personal-s
 import type { Membership } from './rights';
 import { Header, Loading, Problem } from './shared';
 import { EvidenceForm } from './evidence-form';
-import './personal-review.css';
 
 /** Entered deliberately by a hosted owner. All network operations here are reads. */
-export default function PersonalReview({ company, enter }: { company: Membership; enter: (status: PersonalStatus) => void }) {
+export default function PersonalReview({ company }: { company: Membership }) {
   const { t } = useI18n();
   const review = useQuery({
     queryKey: ['v1', company.id, 'live', 'personal-review', company.account, company.live_status],
@@ -31,11 +30,11 @@ export default function PersonalReview({ company, enter }: { company: Membership
       : review.isFetching || review.isPending ? <Loading />
         : review.error ? <Problem error={review.error} retry={() => void review.refetch()} />
           : !review.data ? <p role="alert" className="form-failure">{t('personalReview.mismatch')}</p>
-            : <Review status={review.data} refresh={() => void review.refetch()} enter={enter} />}
+            : <Review status={review.data} refresh={() => void review.refetch()} />}
   </div>;
 }
 
-function Review({ status, refresh, enter }: { status: PersonalStatus; refresh: () => void; enter: (status: PersonalStatus) => void }) {
+function Review({ status, refresh }: { status: PersonalStatus; refresh: () => void }) {
   const { t, locale } = useI18n();
   const [downloaded, setDownloaded] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -72,7 +71,7 @@ function Review({ status, refresh, enter }: { status: PersonalStatus; refresh: (
     </Card>
     <section aria-labelledby="review-steps" className="review-steps">
       <h2 id="review-steps"><ShieldCheck aria-hidden="true" size={21} />
-        {t(stage === 'active' ? 'personalReview.before' : stage === 'verified' ? 'personalReview.verifiedTitle'
+        {t(stage === 'verified' ? 'personalReview.verifiedTitle'
           : stage === 'pending' ? 'personalReview.pendingTitle' : 'personalReview.steps')}
       </h2>
       {stage === 'verified' && <p>{t('personalReview.mandateHint')}</p>}
@@ -85,11 +84,6 @@ function Review({ status, refresh, enter }: { status: PersonalStatus; refresh: (
           <Button onClick={download}><Download data-icon="inline-start" aria-hidden="true" />{t('personalReview.download')}</Button>
           {downloaded && <p role="status">{t('personalReview.downloaded')}</p>}
         </div>
-      </>}
-      {stage === 'active' && <>
-        <p>{t('personalReview.numbering')}</p>
-        <p>{t('direct.entryNote')}</p>
-        <div><Button onClick={() => enter(status)}>{t('direct.enter')}<ArrowRight data-icon="inline-end" aria-hidden="true" /></Button></div>
       </>}
       <a href={`/docs/${locale}/api/sdicoop/`}>{t('personalReview.guide')} <ArrowUpRight size={14} aria-hidden="true" /></a>
     </section>

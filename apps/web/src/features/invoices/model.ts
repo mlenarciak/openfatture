@@ -43,6 +43,12 @@ export const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 
 /** Statuses while the transmission is open: the page polls the invoice. */
 export const IN_FLIGHT: readonly Status[] = ['submitting', 'submitted'];
+
+/** One read per visible page. The receipt consumer keeps running without a browser. */
+export function nextListRefresh(state: { data?: { data: InvoiceListItem[] }; error: unknown; dataUpdateCount: number }) {
+  if (state.error || !state.data?.data.some(item => IN_FLIGHT.includes(item.status))) return false;
+  return state.dataUpdateCount < 5 ? 5000 : 30_000;
+}
 /** Statuses after a send (§3.8): the invoice page shows the timeline. */
 export const SENT: readonly Status[] = ['submitting', 'submitted', 'delivered', 'not_delivered', 'rejected', 'transmission_failed'];
 export const STATUSES: readonly Status[] = ['draft', 'finalized', 'voided', ...SENT];

@@ -104,7 +104,7 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
       return json(route, saved, parts[1] ? 200 : 201);
     }
     if (parts[0] !== 'invoices') return route.fallback();
-    if (parts[1] === 'summary') return json(route, { object: 'invoice_summary', year: Number(TODAY.slice(0, 4)), count: 0, document_total: '0.00', complete: true, by_status: [] });
+    if (parts[1] === 'summary') return json(route, { object: 'invoice_summary', livemode, year: Number(TODAY.slice(0, 4)), count: 0, document_total: '0.00', complete: true, by_status: [] });
     if (parts[1] === 'preview' || parts[1] === 'validate') {
       const { result, document } = derived(body!, locale);
       if (parts[1] === 'validate') return json(route, { object: 'invoice_validation', livemode, valid: !!document, errors: result.errors.map(error => ({ pointer: error.pointer, code: error.code, detail: error.code })), warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4', xml: `<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica versione="FPR12">\n  <Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale>\n  <ImportoTotaleDocumento>${document?.totals.document_total}</ImportoTotaleDocumento>\n</p:FatturaElettronica>` });
