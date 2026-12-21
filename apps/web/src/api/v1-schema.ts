@@ -501,6 +501,46 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/invoices/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an invoice PDF
+         * @description A courtesy copy of a numbered invoice, including its current SdI status. Uses the stored invoice and historical XML. Test documents are watermarked on every page. This read never marks XML exported, changes a number, sends or emails. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.
+         */
+        get: operations["retrieveInvoicePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}/proforma.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download an unnumbered pro forma PDF
+         * @description An unnumbered, non-fiscal pro forma for a saved draft. Save the draft again if derivation_stale is true. Test documents are watermarked on every page. This read never marks XML exported, changes a number, sends or emails. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.
+         */
+        get: operations["retrieveInvoiceProforma"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoices/{id}/reopen": {
         parameters: {
             query?: never;
@@ -4645,7 +4685,7 @@ export type components = {
                     bytes: number;
                     /** Format: date-time */
                     created: string;
-                    /** @description Live mode: when this file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode. */
+                    /** @description Live mode: when this XML was first downloaded. A PDF download leaves this field unchanged. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode. */
                     downloaded_at: string | null;
                     sha256: string;
                 } | null;
@@ -4688,7 +4728,7 @@ export type components = {
             document_channel: "sdi" | "paper_health";
             /** @enum {string} */
             document_type: "TD01" | "TD24" | "TD04" | "TD05";
-            /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
+            /** @description Live mode: when the XML of this invoice was first downloaded. A PDF download leaves this field unchanged. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
             exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
             finalized_at: string | null;
@@ -5497,7 +5537,7 @@ export type components = {
             date: string;
             /** @enum {string} */
             document_type: "TD01" | "TD24" | "TD04" | "TD05";
-            /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
+            /** @description Live mode: when the XML of this invoice was first downloaded. A PDF download leaves this field unchanged. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
             exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
             finalized_at: string | null;
@@ -5852,6 +5892,29 @@ export type components = {
          */
         InvoicePatchRequest: {
             [key: string]: unknown;
+        };
+        /**
+         * @description One private PDF link. Fetch it without credentials within five minutes. Never log the URL.
+         * @example {
+         *       "object": "artifact_link",
+         *       "artifact": "pdf",
+         *       "file_name": "FV-2026-7.pdf",
+         *       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "url": "https://storage.example.invalid/document.pdf",
+         *       "expires_at": "2026-12-11T09:23:00.000Z"
+         *     }
+         */
+        InvoicePdfLink: {
+            /** @enum {string} */
+            artifact: "pdf" | "proforma";
+            /** Format: date-time */
+            expires_at: string;
+            file_name: string;
+            /** @constant */
+            object: "artifact_link";
+            sha256: string;
+            /** Format: uri */
+            url: string;
         };
         /**
          * @description The invoice derived as it would be stored, with the company's profile. Nothing is stored or numbered.
@@ -8298,8 +8361,8 @@ export type components = {
         Link: string;
         /** @description The URL of the resource created (or replayed); on a redirect, where to go. */
         Location: string;
-        /** @description Which file of the invoice the response gives (plan §3.7, FISC-05): `canonical`, the render made at finalize; `prepared` (the bytes of a transmission attempt) and `fiscal_original` (the file SdI accepted) come with sending. */
-        OpenFattureArtifact: "canonical" | "prepared" | "fiscal_original";
+        /** @description The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. Transmission files use `prepared` or `fiscal_original`. */
+        OpenFattureArtifact: "canonical" | "prepared" | "fiscal_original" | "pdf" | "proforma";
         /** @description The API version that served the request. */
         OpenFattureVersion: string;
         /** @description The request ID (`req_…`); quote it to support. A problem generated by the API gateway itself (WAF block, throttle, unrouted path) carries the gateway request ID in `x-amzn-RequestId` and in `request_id` instead. */
@@ -10194,6 +10257,140 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Invoice"];
                 };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveInvoicePdf: {
+        parameters: {
+            query?: {
+                /** @description Use false for a five-minute link as JSON when hosted. */
+                redirect?: "true" | "false";
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A private download link, or the PDF itself without object storage. */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Artifact": components["headers"]["OpenFattureArtifact"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePdfLink"];
+                    "application/pdf": string;
+                };
+            };
+            /** @description Download the PDF using the temporary URL in Location. */
+            302: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Artifact": components["headers"]["OpenFattureArtifact"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveInvoiceProforma: {
+        parameters: {
+            query?: {
+                /** @description Use false for a five-minute link as JSON when hosted. */
+                redirect?: "true" | "false";
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A private download link, or the PDF itself without object storage. */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Artifact": components["headers"]["OpenFattureArtifact"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePdfLink"];
+                    "application/pdf": string;
+                };
+            };
+            /** @description Download the PDF using the temporary URL in Location. */
+            302: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Artifact": components["headers"]["OpenFattureArtifact"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
             default: {

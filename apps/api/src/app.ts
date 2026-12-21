@@ -12,7 +12,7 @@ import { DynamoStore, LocalStore, type Membership, type Store } from './store.js
 import { consentIpHasher, type IpHasher } from './consent-ip.js';
 import { dynamoConsents, MemoryConsents, type ConsentStore } from './repo/consents.js';
 import { draftInvoiceXml } from './xml.js';
-import { artifactsFromEnv, s3Artifacts, type ArtifactStore } from './artifacts.js';
+import { artifactsFromEnv, s3Artifacts, type ArtifactStore, type FiscalArchive } from './artifacts.js';
 import { isSessionPath, isV1Path, sessionCors, stampV1, V1_CORS, v1Routes } from './v1/index.js';
 import type { ResolveApiKey, VerifySession } from './v1/auth.js';
 import { requestId } from './v1/context.js';
@@ -55,7 +55,7 @@ export type AppOptions = {
   /** Where finalized invoices' XML is stored (default: the Workspace bucket when WORKSPACE_BUCKET is set, otherwise memory; src/artifacts.ts). */
   artifacts?: ArtifactStore;
   reviewFiles?: ReviewFiles;
-  fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>;
+  fiscalArchive?: FiscalArchive;
   /** Runs a job `send` committed, in process (src/server.ts, PR-35); hosted, the stream router queues it for the provider worker. */
   dispatchJob?: (key: Key) => void;
   /** Registers the OpenAPI generator before the routes (npm run openapi:gen); never bundled into the Lambda. */

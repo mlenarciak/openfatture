@@ -5,9 +5,9 @@
  */
 import { z } from 'zod';
 import { civilDateSchema } from '@openfatture/domain';
-import { renderInvoice, ruleSourceOn, validateInvoiceXml, type RenderIssue, type ValidateOptions, type ValidationReport } from '@openfatture/fatturapa';
+import { MAX_INVOICE_FILE_BYTES, renderInvoice, ruleSourceOn, validateInvoiceXml, type RenderIssue, type ValidateOptions, type ValidationReport } from '@openfatture/fatturapa';
 import { referenceSource, schemaIds } from '@openfatture/fatturapa/references';
-import { MAX_REPORTED_ISSUES, WORKER_OPERATIONS, type RenderCheckRequest, type WorkerReport, type WorkerResponse } from './contract.js';
+import { MAX_PDF_BYTES, PDF_STATES, type PdfRequest, MAX_REPORTED_ISSUES, WORKER_OPERATIONS, type RenderCheckRequest, type WorkerReport, type WorkerResponse } from './contract.js';
 
 const checked = { schemas: z.array(z.enum(schemaIds)).min(1).max(schemaIds.length), reception_date: civilDateSchema };
 /** Defence in depth: only the API can invoke the worker, but a malformed request is refused, never half-processed. */
@@ -18,7 +18,13 @@ const requestSchema = z.discriminatedUnion('op', [
   })
     .refine(request => (request.xml === undefined) !== (request.xml_base64 === undefined)),
   z.object({ op: z.literal('render_check'), invoice: z.record(z.string(), z.unknown()), issuer: z.record(z.string(), z.unknown()), number: z.string().max(64), mode: z.enum(['test', 'live']), ...checked }),
-  z.object({ op: z.enum(['parse', 'unwrap', 'pdf']) }),
+  z.strictObject({
+    op: z.literal('pdf'), updated: z.iso.datetime(), invoice: z.record(z.string(), z.unknown()), mode: z.enum(['test', 'live']), locale: z.enum(['it', 'en']),
+    status: z.enum(['draft', ...PDF_STATES]), issuer: z.record(z.string(), z.unknown()).optional(),
+    xml: z.string().min(1).max(MAX_INVOICE_FILE_BYTES).optional(), number: z.string().min(1).max(64).optional(),
+  }).refine(request => request.status === 'draft'
+    ? !!request.issuer && !request.xml && !request.number : !!request.xml && !!request.number && !request.issuer),
+  z.object({ op: z.enum(['parse', 'unwrap']) }),
 ]);
 
 const opOf = (event: unknown) => {
@@ -65,6 +71,12 @@ export async function handle(event: unknown): Promise<WorkerResponse> {
       return { ok: true, op: 'validate', report: await validate(xml, options) };
     }
     case 'render_check': return renderCheck(request as unknown as RenderCheckRequest);
+    case 'pdf': {
+      const { renderPdf } = await import('../pdf/render.js');
+      const bytes = await renderPdf(request as unknown as PdfRequest);
+      if (bytes.length > MAX_PDF_BYTES) return { ok: false, op: 'pdf', error: 'pdf_too_large' };
+      return { ok: true, op: 'pdf', base64: bytes.toString('base64') };
+    }
     default: return { ok: false, op: request.op, error: 'not_implemented' };
   }
 }

@@ -24,7 +24,7 @@ export async function readArtifact(response) {
     }
     return { url: link.url, expiresAt: link.expires_at };
   }
-  if (type === 'application/xml' || type === 'text/xml') {
+  if (type === 'application/pdf' || type === 'application/xml' || type === 'text/xml') {
     return { file: await response.blob() };
   }
   throw new Error('Unexpected content type');

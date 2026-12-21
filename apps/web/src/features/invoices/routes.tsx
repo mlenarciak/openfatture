@@ -15,6 +15,7 @@ import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { CataloguePage } from './catalogue';
 import { CustomersPage } from './customers';
+import { PdfDownload } from './download';
 import { ReceivedFiles } from './received';
 import { ProfilePage } from './profile-page';
 import { Editor } from './editor';
@@ -170,7 +171,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   const next = list.data?.next_cursor;
   const title = t('invoices.list.title');
   // The status is inside the link, so the link's name says it; a voided invoice has no number and is not a draft.
-  const row = (item: InvoiceListItem) => <li key={item.id}>
+  const row = (item: InvoiceListItem) => <li key={item.id} className="invoice-entry">
     <Link to={target} state={{ workspaceCompany: company }} params={{ id: item.id }} className="invoice-row">
       <strong>{item.number ? t('invoices.number', { number: item.number }) : t(item.status === 'voided' ? 'invoices.status.voided' : 'invoices.list.draft')}</strong>
       <span>{item.customer_name}</span>
@@ -178,6 +179,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
       <span className="money">{euro(item.totals.document_total, locale)}</span>
       <StatusBadge status={item.status} livemode={item.livemode} />
     </Link>
+    <PdfDownload company={company} invoice={item} customer={item.customer_name} />
   </li>;
   const filters = <div className="invoice-filters">
       <div className="text-field">

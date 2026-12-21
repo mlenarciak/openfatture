@@ -125,7 +125,7 @@ const lifecycle = {
   revision: z.int().min(1).describe('Increases when a finalized invoice is reopened (FISC-09).'),
   created: timestamp, updated: timestamp,
   finalized_at: timestamp.nullable().describe('When it was last finalized; null on a draft never finalized.'),
-  exported_at: timestamp.nullable().describe('Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode.'),
+  exported_at: timestamp.nullable().describe('Live mode: when the XML of this invoice was first downloaded. A PDF download leaves this field unchanged. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode.'),
 };
 export const invoiceSchema = z.object({
   ...lifecycle, fiscal_issuance: fiscalIssuance, sdi: invoiceSdiSchema.nullable().describe('Null until the invoice is sent.'), ...invoiceDocumentShape, ...explained,
@@ -133,7 +133,7 @@ export const invoiceSchema = z.object({
   artifacts: z.object({
     canonical: z.object({
       sha256: z.string(), bytes: z.int(), created: timestamp,
-      downloaded_at: timestamp.nullable().describe('Live mode: when this file was first downloaded. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode.'),
+      downloaded_at: timestamp.nullable().describe('Live mode: when this XML was first downloaded. A PDF download leaves this field unchanged. Its holder may have sent it to SdI, so from then on the invoice never voids (`409 invoice_exported`), keeps its date, and reopens only after SdI rejected the file (`reason: sdi_rejected`). A file rendered again after such a reopen starts at null. Always null in test mode.'),
     }).nullable().describe('The canonical render of the finalized invoice (FISC-05): `GET /v1/invoices/{id}/xml`.'),
   }),
 }).meta({

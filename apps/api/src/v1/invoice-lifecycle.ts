@@ -3,7 +3,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type Party, type SeriesContext } from '@openfatture/domain';
 import { TransactionConflictError, when, type Key } from '@openfatture/storage';
-import { retainedUntil, type ArtifactStore } from '../artifacts.js';
+import { retainedUntil, type ArtifactStore, type FiscalArchive } from '../artifacts.js';
 import {
   counterDateOps, counterKey, counterSchema, documentOf, entityOf, formatNumber, INVOICE_STATUSES, TRANSMISSION_STATUSES, invoiceIndexOps, invoiceItem, invoiceListQuery, invoiceRecordSchema, releaseNumberOps, takeNumberOps,
   UnitOfWorkConflict, type InvoiceRecord, type InvoiceStatus, type Numbering, type Series, type TenantScope,
@@ -37,6 +37,7 @@ export interface LifecycleHelpers {
 export interface LifecycleOptions extends InvoiceOptions {
   readonly directSdi?: boolean;
   readonly artifacts: ArtifactStore;
+  readonly fiscalArchive?: FiscalArchive;
   /** Runs a job the API just committed (local and self-hosted runs: the provider worker in process); hosted, the stream router queues it. */
   readonly dispatchJob?: (key: Key) => void;
 }

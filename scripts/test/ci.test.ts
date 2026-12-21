@@ -22,7 +22,9 @@ test('CI installs without lifecycle scripts and every locked install script is a
   for (const [name, text] of workflows) {
     for (const [command] of text.matchAll(/npm (?:ci|install)\b.*$/gm)) assert.match(command, /--ignore-scripts/, `${name}: ${command}`);
   }
-  assert.deepEqual(unlistedInstallScripts(JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8')), allowlist), []);
+  for (const lockfile of ['package-lock.json', 'apps/fatturapa-worker/pdf/package-lock.json']) {
+    assert.deepEqual(unlistedInstallScripts(JSON.parse(readFileSync(path.join(root, lockfile), 'utf8')), allowlist), []);
+  }
   const lock = { packages: { 'node_modules/esbuild': { hasInstallScript: true, version: '1' }, 'node_modules/@scope/native': { hasInstallScript: true, version: '2' }, 'node_modules/plain': { version: '3' } } };
   assert.deepEqual(unlistedInstallScripts(lock, allowlist), ['@scope/native@2 (node_modules/@scope/native)']);
 });

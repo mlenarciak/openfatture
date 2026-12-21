@@ -1,8 +1,8 @@
 /**
  * Artifacts in the `Workspace` bucket (plan §3.7 FISC-05, §4.9; PR-11): the canonical render of a finalized invoice,
  * content-addressed (`renders/<company>/<sha256>.xml`, test mode under `test/`), written with the bucket's default
- * encryption (the DataKey) and read only through a short-lived presigned URL that downloads it as an attachment and
- * keeps it out of caches (SEC-04). The API's role may put and get under those two prefixes only
+ * encryption (the DataKey). The worker can draw a PDF from the exact stored XML. Hosted downloads are private
+ * five-minute attachments (SEC-04). Access is scoped to the XML render and PDF download prefixes
  * (infra/src/application-stack.ts). The bucket's lifecycle (infra/src/data-stack.ts) expires `test/` after 90 days and
  * `renders/` after 400: the download checks the object first (`exists`).
  *
@@ -11,7 +11,7 @@
  * dependency would move that owner-gated asset for no reason.
  */
 import { createHash, createHmac } from 'node:crypto';
-import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 
 export interface StoredArtifact { readonly key: string; readonly sha256: string; readonly bytes: number }
 export interface ArtifactStore {
@@ -19,11 +19,16 @@ export interface ArtifactStore {
   putRender(input: { company: string; livemode: boolean; xml: string }): Promise<StoredArtifact>;
   /** A URL that downloads the object as `fileName`, valid for `expiresIn` seconds; `undefined` when the store serves no URLs (memory). */
   downloadUrl(key: string, fileName: string, expiresIn: number): Promise<string | undefined>;
-  /** The object's bytes, for a store without URLs (local runs, tests). */
+  /** Stores an on-demand PDF for a hosted download. Local callers send the bytes directly. */
+  putPdf?(input: { company: string; livemode: boolean; bytes: Buffer }): Promise<StoredArtifact>;
+  /** Read an XML render for internal processing, or for a local XML download. */
   read(key: string): Promise<string | undefined>;
   /** Whether the object is still kept (the bucket's lifecycle expires renders). */
   exists(key: string): Promise<boolean>;
 }
+
+/** Read access only. Older self-hosted archives may serve links only. */
+export type FiscalArchive = Pick<ArtifactStore, 'downloadUrl' | 'exists'> & Partial<Pick<ArtifactStore, 'read'>>;
 
 const sha256 = (text: string | Buffer) => createHash('sha256').update(text).digest('hex');
 /** Days the bucket keeps a render (infra/src/data-stack.ts `WORKSPACE_EXPIRY_DAYS`, asserted equal in infra/test/storage.test.ts). */
@@ -34,6 +39,12 @@ export const retainedUntil = (key: string, created: string) => new Date(Date.par
 export const renderKey = (company: string, livemode: boolean, digest: string) => {
   if (!/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/.test(company) || !/^[0-9a-f]{64}$/.test(digest)) throw new RangeError('Invalid artifact key component');
   return `${livemode ? '' : 'test/'}renders/${company}/${digest}.xml`;
+};
+
+/** PDFs have their own namespace. A link can never hand out the canonical XML. */
+export const pdfKey = (company: string, livemode: boolean, digest: string) => {
+  if (!/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/.test(company) || !/^[0-9a-f]{64}$/.test(digest)) throw new RangeError('Invalid PDF key component');
+  return `${livemode ? '' : 'test/'}downloads/pdf/${company}/${digest}.pdf`;
 };
 
 /** An artifact store in memory: no URLs, the API serves the bytes itself. */
@@ -100,7 +111,25 @@ export function s3Artifacts(bucket: string, client = new S3Client(WORKSPACE_CLIE
         query: { 'response-content-disposition': `attachment; filename="${fileName.replace(/[^A-Za-z0-9._-]/g, '_')}"`, 'response-content-type': 'application/octet-stream', 'response-cache-control': 'private, no-store' },
       });
     },
-    async read() { return undefined; },
+    async putPdf({ company, livemode, bytes }) {
+      const digest = sha256(bytes);
+      const key = pdfKey(company, livemode, digest);
+      await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: 'application/pdf',
+        ContentDisposition: 'attachment', CacheControl: 'private, no-store', ChecksumSHA256: Buffer.from(digest, 'hex').toString('base64') }));
+      return { key, sha256: digest, bytes: bytes.length };
+    },
+    async read(key) {
+      // Only server-built company-scoped XML keys. No arbitrary object paths, even from a stored record.
+      if (!/^(?:(?:test\/)?renders|sdi\/(?:issued|rejected))\/cmp_[0-9A-HJKMNP-TV-Z]{26}\/[a-f0-9]{64}\.xml$/.test(key)) throw new RangeError('Invalid PDF source');
+      const { Body, ContentLength } = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!Body || !ContentLength || ContentLength > 5 * 1024 * 1024) {
+        if (Body && 'destroy' in Body) Body.destroy();
+        throw new Error('Invalid XML source length');
+      }
+      const bytes = await Body.transformToByteArray();
+      if (bytes.length !== ContentLength) throw new Error('Incomplete XML source');
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    },
     async exists(key) {
       try {
         await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));

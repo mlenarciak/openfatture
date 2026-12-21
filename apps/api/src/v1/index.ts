@@ -3,7 +3,7 @@ import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompi
 import { z } from 'zod';
 import { codeLists, domainIssueMessage, isDomainIssueCode, type CodeListId } from '@openfatture/domain';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
-import { MemoryArtifacts, type ArtifactStore } from '../artifacts.js';
+import { MemoryArtifacts, type ArtifactStore, type FiscalArchive } from '../artifacts.js';
 import { InvalidCursorError } from '../repo/cursor.js';
 import type { Storage } from '../repo/index.js';
 import type { Key } from '@openfatture/storage';
@@ -36,7 +36,7 @@ declare module 'fastify' {
 export interface V1Options {
   reviewFiles?: ReviewFiles;
   directSdi?: boolean;
-  fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>;
+  fiscalArchive?: FiscalArchive;
   verifySession: VerifySession;
   sendInvitation?: InvitationMailer;
   resolveApiKey?: ResolveApiKey;
@@ -385,5 +385,5 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   lookupRoutes(app, options.vies ?? viesClient());
   // Invoices: drafts, validate and preview (PR-31a); finalize, reopen, void, the XML and the summary (PR-31b).
   sdiRoutes(app, options);
-  invoiceRoutes(app, { directSdi: options.directSdi === true, storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts(), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
+  invoiceRoutes(app, { fiscalArchive: options.fiscalArchive, directSdi: options.directSdi === true, storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts(), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
 }

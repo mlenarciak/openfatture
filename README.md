@@ -25,6 +25,8 @@ npm run deps:install-scripts -- --rebuild
 npm run dev:pilot
 ```
 
+The rebuild step also installs the FatturaPA worker’s separately locked PDF renderer with lifecycle scripts disabled. Install Poppler (`poppler-utils` on Debian) to run the independent PDF text checks locally.
+
 Open [the local app](http://localhost:5173) and choose a route.
 
 - **App walkthrough** — Start with no companies. Follow [La prima fattura in regime forfettario](http://localhost:5173/docs/it/guides/forfettario/) or [Your first flat-rate invoice](http://localhost:5173/docs/en/guides/forfettario/). Check the €1,042.00 total, save a draft, simulate a rejection, correct it and download the XML.

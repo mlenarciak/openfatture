@@ -112,6 +112,9 @@ it.each(['it', 'en'])('%s docs — use the API guide from profile settings throu
     await drain();
     expect((await get(url)).status).toBe('delivered');
     expect((await get(url + '/transmissions')).data.map((attempt: { state: string }) => attempt.state)).toEqual(['rejected', 'delivered']);
+    const pdf = await call('GET', url + '/pdf?redirect=false');
+    const copy = await readArtifact(new Response(new Uint8Array(pdf.rawPayload), { headers: { 'Content-Type': String(pdf.headers['content-type']) } }));
+    expect(await copy.file.slice(0, 5).text()).toBe('%PDF-');
     const download = await call('GET', url + '/xml?redirect=false');
     const { file } = await readArtifact(new Response(download.body, { headers: { 'Content-Type': String(download.headers['content-type']) } }));
     const xml = await file.text();

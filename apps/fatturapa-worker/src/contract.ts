@@ -5,8 +5,8 @@
  *
  * - `validate`: L0 (the XSD, by libxml2 WebAssembly) and L1/L2 (the SdI-equivalent checks) of a file;
  * - `render_check`: render a derived invoice and validate the result, for previews and finalize;
- * - `parse`, `unwrap`, `pdf`: reserved for PR-23 (parser), PR-42 (p7m and XAdES unwrap) and PR-38 (PDF). They
- *   answer `not_implemented` until then.
+ * - `pdf`: draw a courtesy copy from a verified canonical render, or a pro forma from a saved draft;
+ * - `parse` and `unwrap` are reserved for later. They answer `not_implemented` until then.
  *
  * Every payload stays under the 6 MB synchronous-invoke limit: the API forwards the file in the encoding it received
  * it in (text or base64), so the request is never larger than the API's own event, and a report lists at most
@@ -38,7 +38,18 @@ export type ValidateRequest = Checked & {
 };
 /** `invoice` is a derived invoice (`derive()`); the worker trusts it, since only the API can invoke it. */
 export type RenderCheckRequest = Checked & { readonly op: 'render_check'; readonly invoice: Invoice; readonly issuer: RenderIssuer; readonly number: string; readonly mode: 'test' | 'live' };
-export type WorkerRequest = ValidateRequest | RenderCheckRequest | { readonly op: 'parse' | 'unwrap' | 'pdf' };
+/** The API checks the stored render's tenant, size and digest. A pro forma never carries a number.
+ * Only the saved, derived fields needed for display cross this boundary. */
+export type PdfInvoice = Pick<Invoice, 'date' | 'type' | 'document_type' | 'customer_details' | 'customer_tax_ids' |
+  'tax_regime' | 'lines' | 'altri_dati_gestionali' | 'social_security' | 'withholding_taxes' | 'stamp_duty' | 'notes' | 'vat_summary' |
+  'totals' | 'payment' | 'delivery' | 'related_document' | 'references' | 'document_channel'>;
+export const PDF_STATES = ['finalized', 'submitting', 'submitted', 'delivered', 'not_delivered', 'rejected', 'transmission_failed'] as const;
+export type PdfRequest = { readonly op: 'pdf'; readonly updated: string; readonly invoice: PdfInvoice; readonly mode: 'live' | 'test'; readonly locale: 'it' | 'en' } & (
+  | { readonly status: 'draft'; readonly issuer: RenderIssuer }
+  | { readonly status: typeof PDF_STATES[number]; readonly number: string; readonly xml: string }
+);
+export const MAX_PDF_BYTES = 4 * 1024 * 1024; // 5.34 MiB base64, below the synchronous response limit.
+export type WorkerRequest = ValidateRequest | RenderCheckRequest | PdfRequest | { readonly op: 'parse' | 'unwrap' };
 
 export interface WorkerReport {
   readonly format?: InvoiceFormat;
@@ -52,6 +63,8 @@ export interface WorkerReport {
 }
 
 export type WorkerResponse =
+  | { readonly ok: true; readonly op: 'pdf'; readonly base64: string }
+  | { readonly ok: false; readonly op: 'pdf'; readonly error: 'pdf_too_large' }
   | { readonly ok: true; readonly op: 'validate'; readonly report: WorkerReport }
   | { readonly ok: true; readonly op: 'render_check'; readonly xml: string; readonly report: WorkerReport; readonly warnings: readonly RenderIssue[]; readonly changes: readonly RenderChange[] }
   /** The renderer refused the invoice: nothing was rendered. */

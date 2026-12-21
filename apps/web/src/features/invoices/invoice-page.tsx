@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { ApiSnippet } from './api-snippet';
 import { useBilling } from './billing';
 import { ordinary } from './direct-action';
+import { PdfDownload } from './download';
 import { ReceiptDownload } from './received';
 import { DirectSend } from './direct-confirm';
 import { DiscardInvoice } from './discard';
@@ -181,7 +182,11 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
     (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
   return <div className="invoice-page invoice-detail">
     {!invoice.livemode && <strong className="print-note">{t('invoices.tools.watermark')}</strong>}
-    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><StatusBadge status={invoice.status} livemode={invoice.livemode} abroad={abroad(invoice)} /></div>
+    <div className="page-heading">
+      <PageTitle text={title}>{title}</PageTitle>
+      <StatusBadge status={invoice.status} livemode={invoice.livemode} abroad={abroad(invoice)} />
+      {!invoice.derivation_stale && !alarm && !reopening && <PdfDownload company={company} invoice={invoice} />}
+    </div>
     <div className="status-summary">
       <p role="status">{!live && <strong>{t(statusLabel(invoice.status, false, abroad(invoice)))}. </strong>}
         {t(invoice.status === 'draft' && invoice.number ? 'invoices.explain.held' : explainKey)}

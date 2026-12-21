@@ -200,3 +200,47 @@ test('leaving the supplier screen before a link arrives cancels the download', a
   await page.unrouteAll({ behavior: 'wait' });
   expect(files).toEqual([]);
 });
+
+for (const en of [false, true]) {
+  test('invoice PDF uses a scoped five-minute download without forwarding credentials, ' + (en ? 'EN' : 'IT'), async ({ page }) => {
+    await page.setViewportSize({ width: en ? 1250 : 360, height: 900 });
+    const { enter, live, record, reads, files, status } = await setup(page, en);
+    const item = seedInvoice(live, 'delivered');
+    const name = 'FV-2026-1.pdf';
+    const prefix = 'downloads/pdf/' + COMPANY.id + '/';
+    await page.route('**/v1/invoices/' + item.id + '/pdf**', async r => {
+      expect(record(r).search).toBe('?redirect=false');
+      expect(await r.request().headerValue('if-match')).toBe('"' + item.version + '"');
+      const now = new Date();
+      const url = presignGet({
+        bucket, key: (status.wrongMode ? 'test/' : '') + prefix + row.sha256 + '.pdf',
+        region: 'eu-south-1', credentials: { accessKeyId: 'test', secretAccessKey: 'fixture' }, expiresIn: 300, now,
+        query: { 'response-content-disposition': 'attachment; filename="' + name + '"',
+          'response-content-type': 'application/octet-stream', 'response-cache-control': 'private, no-store' },
+      });
+      return r.fulfill({ json: { object: 'artifact_link', url, file_name: name, artifact: 'pdf', sha256: row.sha256,
+        expires_at: new Date(+now + 300_000).toISOString() } });
+    });
+    await enter();
+    await page.locator('a[href="/reale/fatture"]').first().click();
+    const button = page.getByRole('button', { name: en ? /^Download PDF · 1/ : /^Scarica PDF · 1/ });
+    await expect(button).toBeVisible();
+    await fits(page);
+    expect(reads).toEqual([]);
+    status.wrongMode = true;
+    await button.click();
+    await expect(page.locator('.invoice-entry [role=alert]')).toBeVisible();
+    expect(files).toEqual([]);
+    status.wrongMode = false;
+    const download = page.waitForEvent('download', { timeout: 12_000 });
+    await button.press('Enter');
+    const result = await download;
+    expect(result.suggestedFilename()).toBe(name);
+    await result.delete();
+    expect(files).toEqual(['/' + prefix + row.sha256 + '.pdf']);
+    await expect(page).toHaveURL(/\/reale\/fatture$/);
+    expect(await page.content()).not.toContain('X-Amz-Signature');
+    expect(live.requests.every(r => r.method === 'GET' && !r.path.includes('/xml'))).toBe(true);
+    await accessible(page, 'PDF downloads in the live invoice list');
+  });
+}
