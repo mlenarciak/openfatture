@@ -3,7 +3,6 @@
  * input it sends (`POST /v1/invoices`, a JSON Merge Patch for `PATCH`, the same body for preview and validate).
  */
 import type { components } from '@/api/v1-schema';
-import { selectedMode } from '@/api';
 import type { Locale, MessageKey } from '@/i18n';
 import { fromValue, typed, type Amount } from './money';
 
@@ -21,19 +20,23 @@ export type Party = Invoice['customer_details'];
 type CreateRequest = components['schemas']['InvoiceCreateRequest'];
 
 /** Query keys: per company and mode, so a switch never shows another company's (or mode's) invoices. */
-const scope = (company: string) => ['v1', company, selectedMode() ?? 'test'] as const;
-export const keys = {
-  invoices: (company: string) => [...scope(company), 'invoices'] as const,
-  lists: (company: string) => [...scope(company), 'invoices', 'lists'] as const,
-  invoice: (company: string, id: string) => [...scope(company), 'invoices', id] as const,
-  transmissions: (company: string, id: string) => [...scope(company), 'invoices', id, 'transmissions'] as const,
-  products: (company: string) => [...scope(company), 'products'] as const,
-  customers: (company: string) => [...scope(company), 'customers'] as const,
-  customer: (company: string, id: string) => [...scope(company), 'customers', 'one', id] as const,
-  profile: (company: string) => [...scope(company), 'profile'] as const,
-  previews: (company: string) => [...scope(company), 'preview'] as const,
-  preview: (company: string, body: string) => [...scope(company), 'preview', body] as const,
-};
+function partitionKeys(mode: 'test' | 'live') {
+  const scope = (company: string) => mode === 'live' ? ['v1', company, 'live', 'direct'] as const : ['v1', company, 'test'] as const;
+  return {
+    invoices: (company: string) => [...scope(company), 'invoices'] as const,
+    lists: (company: string) => [...scope(company), 'invoices', 'lists'] as const,
+    invoice: (company: string, id: string) => [...scope(company), 'invoices', id] as const,
+    transmissions: (company: string, id: string) => [...scope(company), 'invoices', id, 'transmissions'] as const,
+    products: (company: string) => [...scope(company), 'products'] as const,
+    customers: (company: string) => [...scope(company), 'customers'] as const,
+    customer: (company: string, id: string) => [...scope(company), 'customers', 'one', id] as const,
+    profile: (company: string) => [...scope(company), 'profile'] as const,
+    previews: (company: string) => [...scope(company), 'preview'] as const,
+    preview: (company: string, body: string) => [...scope(company), 'preview', body] as const,
+  };
+}
+export const keys = partitionKeys('test');
+export const directKeys = partitionKeys('live');
 /** `If-Match` for a write after reading `version` (the API's `ETag`). */
 export const ifMatch = (version: number) => ({ 'If-Match': `"${version}"` });
 

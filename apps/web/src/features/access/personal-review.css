@@ -1,7 +1,7 @@
 .personal-review { display: grid; gap: 24px; max-width: 1050px; margin: auto; overflow-wrap: anywhere; }
 .review-grid { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap: clamp(24px, 5vw, 64px); align-items: start; }
 .review-grid h2 { display: flex; align-items: center; gap: 9px; font-size: 19px; line-height: 1.35; margin: 0; }
-.review-grid h2 svg { color: var(--primary); flex: none; }
+.review-grid h2 svg { color: var(--text-accent); flex: none; }
 .review-facts, .review-facts dd, .review-steps p { margin: 0; }
 .review-facts div { padding: 11px 0; border-top: 1px solid var(--border); }
 .review-facts dt { color: var(--muted-foreground); font-size: 13px; margin-bottom: 4px; }

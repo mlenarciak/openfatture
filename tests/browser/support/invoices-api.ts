@@ -38,7 +38,10 @@ const NEXT: Partial<Record<Attempt['state'], (attempt: Attempt) => Attempt['stat
   submitted: attempt => (attempt.outcome === 'RC' ? 'delivered' : attempt.outcome === 'MC' ? 'not_delivered' : 'rejected'),
 };
 
-export async function mockInvoicesApi(target: Page | BrowserContext, options: { seed?: (api: InvoicesApi) => void; role?: 'owner' | 'viewer' } = {}): Promise<InvoicesApi> {
+export async function mockInvoicesApi(target: Page | BrowserContext, options: { seed?: (api: InvoicesApi) => void; role?: 'owner' | 'viewer'; direct?: boolean } = {}): Promise<InvoicesApi> {
+  // The direct fixture intercepts only live requests, with an independent, in-memory store.
+  const livemode = options.direct === true;
+  const adapter = livemode ? 'sdi-direct' : 'sandbox';
   const api: InvoicesApi = { customers: [], invoices: [], requests: [] };
   options.seed?.(api);
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: status >= 400 ? 'application/problem+json' : 'application/json', body: JSON.stringify(body) });
@@ -54,7 +57,7 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
     if (!stored.attempts.length) return null;
     const best = stored.attempts.at(-1)!;
     return {
-      phase: best.state === 'queued' || best.state === 'in_flight' ? best.state : null, scheduled_for: null, best_attempt: best.number, attempts: stored.attempts.length, adapter: 'sandbox',
+      phase: best.state === 'queued' || best.state === 'in_flight' ? best.state : null, scheduled_for: null, best_attempt: best.number, attempts: stored.attempts.length, adapter,
       file_name: `IT${'0'.repeat(11)}_0000${best.number}.xml`, sdi_id: best.state === 'queued' || best.state === 'in_flight' || best.state === 'failed' ? null : `9000${best.number}`,
       delivered_at: best.state === 'delivered' ? now() : null, available_at: best.state === 'not_delivered' ? TODAY : null,
       errors: best.state === 'rejected' ? [{ ...SDI_ERROR, ...SDI_TEXT[locale] }] : [], issues: best.state === 'failed' ? [{ code: 'test_scenario', message: locale === 'it' ? 'Trasmissione non riuscita, simulata dalla sandbox.' : 'Transmission failed, simulated by the sandbox.' }] : [],
@@ -65,7 +68,7 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
     const { document } = derived(stored.input, locale);
     const finalized = stored.status !== 'draft';
     return {
-      object: 'invoice', id: stored.id, livemode: false, status: stored.status, number: stored.number, version: stored.version, revision: stored.revision, created: stored.created, updated: now(),
+      object: 'invoice', id: stored.id, livemode, status: stored.status, number: stored.number, version: stored.version, revision: stored.revision, created: stored.created, updated: now(),
       finalized_at: stored.finalized_at, exported_at: null, fiscal_issuance: ['delivered', 'not_delivered'].includes(stored.status) ? 'issued' : ['submitting', 'submitted'].includes(stored.status) ? 'pending' : 'not_issued',
       sdi: sdiOf(stored, locale), ...document, derivation_stale: false, artifacts: { canonical: finalized ? { sha256: 'a'.repeat(64), bytes: 2048, created: stored.finalized_at, downloaded_at: null } : null },
     };
@@ -79,7 +82,10 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
   const handler = async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (livemode && (request.headers()['openfatture-mode'] !== 'live' || !/^\/v1\/(customers|invoices)(\/|$)/.test(url.pathname))) return route.fallback();
     const method = request.method();
+    if (livemode && request.headers()['openfatture-company'] !== COMPANY.id) return problem(route, 403, 'wrong_company', 'Unexpected company');
+
     const locale = (await request.headerValue('accept-language')) === 'en' ? 'en' : 'it';
     const body = request.postData() ? request.postDataJSON() as Record<string, unknown> : undefined;
     const parts = url.pathname.replace(/^\/v1\//, '').split('/');
@@ -87,13 +93,13 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
     if (url.pathname === '/v1/me/consents') return json(route, consentStatus(true));
     if (url.pathname === '/v1/me/invitations') return json(route, { object: 'invitation_inbox', data: [] });
     if (url.pathname === '/v1/me') return json(route, options.role ? { ...ME, memberships: { accounts: [], companies: [{ ...COMPANY, role: options.role }] } } : ME);
-    if (url.pathname === '/v1/company/profile') return json(route, { object: 'fiscal_profile', company: COMPANY.id, livemode: false, pending_cockpit_cards: [], profile });
+    if (url.pathname === '/v1/company/profile') return json(route, { object: 'fiscal_profile', company: COMPANY.id, livemode, pending_cockpit_cards: [], profile });
     if (url.pathname === '/v1/lookups/vat') return json(route, { object: 'vat_lookup', country: 'IT', vat_number: body!.vat_number, result: 'valid', name: 'CLIENTE SINTETICO SRL', address: 'VIA DEGLI ESEMPI 3\n20100 MILANO MI', message: null, checked_at: now(), cached: false, source_url: 'https://ec.europa.eu/taxation_customs/vies/' });
     if (parts[0] === 'customers') {
       if (method === 'GET' && parts[1]) { const found = api.customers.find(item => item.id === parts[1]); return found ? json(route, found) : problem(route, 404, 'resource_not_found', 'Not found'); }
       if (method === 'GET') { const q = (url.searchParams.get('q') ?? '').toLowerCase(); return json(route, { object: 'list', data: api.customers.filter(item => String(item.name ?? `${item.first_name} ${item.last_name}`).toLowerCase().startsWith(q)), has_more: false, next_cursor: null }); }
       // A PATCH is a JSON Merge Patch, as the API's: objects merge, `null` removes.
-      const saved = mergePatch({ object: 'customer', id: parts[1] ?? id('cus'), livemode: false, client_reference_id: null, created: now(), updated: now(), ...(parts[1] ? api.customers.find(item => item.id === parts[1]) : {}) }, body) as Record<string, unknown>;
+      const saved = mergePatch({ object: 'customer', id: parts[1] ?? id('cus'), livemode, client_reference_id: null, created: now(), updated: now(), ...(parts[1] ? api.customers.find(item => item.id === parts[1]) : {}) }, body) as Record<string, unknown>;
       api.customers = [...api.customers.filter(item => item.id !== saved.id), saved];
       return json(route, saved, parts[1] ? 200 : 201);
     }
@@ -101,8 +107,8 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
     if (parts[1] === 'summary') return json(route, { object: 'invoice_summary', year: Number(TODAY.slice(0, 4)), count: 0, document_total: '0.00', complete: true, by_status: [] });
     if (parts[1] === 'preview' || parts[1] === 'validate') {
       const { result, document } = derived(body!, locale);
-      if (parts[1] === 'validate') return json(route, { object: 'invoice_validation', livemode: false, valid: !!document, errors: result.errors.map(error => ({ pointer: error.pointer, code: error.code, detail: error.code })), warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4', xml: `<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica versione="FPR12">\n  <Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale>\n  <ImportoTotaleDocumento>${document?.totals.document_total}</ImportoTotaleDocumento>\n</p:FatturaElettronica>` });
-      return document ? json(route, { object: 'invoice_preview', livemode: false, ...document }) : refused(route, result.errors);
+      if (parts[1] === 'validate') return json(route, { object: 'invoice_validation', livemode, valid: !!document, errors: result.errors.map(error => ({ pointer: error.pointer, code: error.code, detail: error.code })), warnings: [], xsd_version: '1.2.3', rule_set: 'sdi-1.8.4', xml: `<?xml version="1.0" encoding="UTF-8"?>\n<p:FatturaElettronica versione="FPR12">\n  <Causale>DOCUMENTO DI PROVA - NON VALIDO AI FINI FISCALI</Causale>\n  <ImportoTotaleDocumento>${document?.totals.document_total}</ImportoTotaleDocumento>\n</p:FatturaElettronica>` });
+      return document ? json(route, { object: 'invoice_preview', livemode, ...document }) : refused(route, result.errors);
     }
     if (!parts[1]) {
       if (method === 'GET') return json(route, { object: 'list', data: api.invoices.map(stored => { const full = present(stored, locale) as Record<string, any>; return { ...full, customer_name: full.customer_details.name ?? `${full.customer_details.first_name} ${full.customer_details.last_name}`, series: null, client_reference_id: null }; }), has_more: false, next_cursor: null });
@@ -121,7 +127,7 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
       if (best && next && !stored.frozen) { best.state = next(best); stored.status = STATUS[best.state]; stored.version += 1; }
       return json(route, present(stored, locale));
     }
-    if (action === 'transmissions') return json(route, { object: 'list', has_more: false, next_cursor: null, data: stored.attempts.map(attempt => ({ object: 'transmission', invoice: stored.id, number: attempt.number, livemode: false, adapter: 'sandbox', state: attempt.state, file_name: `IT${'0'.repeat(11)}_0000${attempt.number}.xml`, sdi_id: attempt.state === 'failed' ? null : `9000${attempt.number}`, provider_state: null, prepared: null, test_scenario: attempt.test_scenario, retry_at: null, defer_reason: null, delivered_at: null, available_at: null, errors: attempt.state === 'rejected' ? [{ ...SDI_ERROR, ...SDI_TEXT[locale] }] : [], issues: [], notifications: [], operator_alarm: false, hash_mismatch: false, created: attempt.created, updated: attempt.created })) });
+    if (action === 'transmissions') return json(route, { object: 'list', has_more: false, next_cursor: null, data: stored.attempts.map(attempt => ({ object: 'transmission', invoice: stored.id, number: attempt.number, livemode, adapter, state: attempt.state, file_name: `IT${'0'.repeat(11)}_0000${attempt.number}.xml`, sdi_id: attempt.state === 'failed' ? null : `9000${attempt.number}`, provider_state: null, prepared: null, test_scenario: attempt.test_scenario, retry_at: null, defer_reason: null, delivered_at: null, available_at: null, errors: attempt.state === 'rejected' ? [{ ...SDI_ERROR, ...SDI_TEXT[locale] }] : [], issues: [], notifications: [], operator_alarm: false, hash_mismatch: false, created: attempt.created, updated: attempt.created })) });
     if (action === 'xml') return json(route, { object: 'artifact_link', artifact: 'canonical', url: `${url.origin}/__e2e/files/${stored.id}.xml`, file_name: `FV-${stored.number}.xml`, expires_at: new Date(Date.now() + 300_000).toISOString() });
     if (request.headers()['if-match'] && request.headers()['if-match'] !== `"${stored.version}"`) return problem(route, 412, 'precondition_failed', 'precondition_failed');
     if (!action && method === 'PATCH') {
@@ -148,7 +154,7 @@ export async function mockInvoicesApi(target: Page | BrowserContext, options: { 
       const auto = party?.delivery?.recipient_code === 'MC00000' ? 'MC' : party?.delivery?.recipient_code || party?.delivery?.pec ? 'RC' : 'MC';
       stored.attempts.push({ number: stored.attempts.length + 1, state: 'queued', outcome: scenario?.outcome ?? auto, test_scenario: scenario ?? null, created: now() });
       stored.status = 'submitting'; stored.version += 1;
-      return json(route, { object: 'invoice_send', invoice: stored.id, livemode: false, status: stored.status, transmission: { number: stored.attempts.length, state: 'queued' } });
+      return json(route, { object: 'invoice_send', invoice: stored.id, livemode, status: stored.status, transmission: { number: stored.attempts.length, state: 'queued' } });
     }
     return route.fallback();
   };

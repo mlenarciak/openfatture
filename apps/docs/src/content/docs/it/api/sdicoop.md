@@ -44,6 +44,17 @@ Invia a OpenFatture solo i descrittori dei file. Per ciascuno indica il lato o c
 
 Per ogni modulo firmato controlla che l’origine coincida con quella configurata. Usa POST multipart senza modificare i campi e aggiungi il file per ultimo con un nome generico. Escludi cookie, credenziali e intestazioni di OpenFatture. Rifiuta i reindirizzamenti. Quando `can_withdraw` è vero, puoi scartare i file anche dopo una modifica del profilo. Se il caricamento si interrompe, rileggi lo stato e ritira la richiesta incompleta prima di ricominciare. Se la richiesta è scaduta, è stata respinta o i dati sono cambiati, ripresenta i documenti. Dopo l’approvazione occorre attivare il canale separatamente.
 
+## Dalla modalità test alla prima fattura reale
+
+Se il gestore ha attivato il canale diretto per la tua partita IVA personale RF19, puoi procedere come titolare.
+
+1. Seleziona l’attività, scegli **Passa alla modalità reale** e controlla che intestatario e partita IVA siano quelli corretti. Seleziona **Apri le fatture reali**. A ogni nuovo accesso o ricarica occorre confermare di nuovo la scelta.
+2. Verifica anno, serie e prossimo numero rispetto all’ultima fattura emessa, anche se usavi un altro servizio. Se ci sono dubbi fermati prima della numerazione. Crea il cliente e la bozza reale per un’operazione effettiva. Clienti, numeri e documenti di prova rimangono separati.
+3. Per una fattura ordinaria `TD01` controlla anteprima, importi e recapito del cliente. Scegli **Finalizza…**, poi **Assegna il numero** dopo la verifica. Il numero è reale. Il documento è ancora da trasmettere.
+4. Scegli **Controlla e invia…**. Ricontrolla emittente, cliente, recapito, numero, data e importo. Solo **Invia allo SdI** avvia la trasmissione. Segui i tentativi e la ricevuta nella stessa fattura.
+
+Se il profilo cambia, torna alla verifica. Se manca la risposta, riapri la stessa fattura e fai controllare l’esito prima di riprovare. Evita un secondo invio o un caricamento manuale dello stesso XML. **Torna alla modalità test** riporta all’ambiente di prova e lascia intatte le operazioni reali.
+
 ## Prima del primo invio
 
 Chiedi al gestore di verificare azienda, partita IVA, codice fiscale e mandato. Controlla l’ID `cmp_…` e il profilo live selezionati. Il gestore del canale figura come trasmittente. La tua azienda resta il cedente o prestatore. Sulle fatture attive usa i dati di recapito **del cliente**. L’[indirizzo per ricevere](/docs/it/guides/self-hosting-and-sdi/) le fatture della tua azienda ha una funzione distinta.

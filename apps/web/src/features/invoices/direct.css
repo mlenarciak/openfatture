@@ -1,0 +1,13 @@
+.direct-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 18px; border: 1px solid var(--text-accent); background: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
+.direct-bar strong { display: inline-flex; gap: 8px; align-items: center; color: var(--text-accent); }
+.direct-bar a { margin-inline-start: auto; }
+.direct-nav.workspace-nav { padding-inline: 0; justify-content: flex-start; margin-bottom: 24px; }
+.direct-nav.workspace-nav a:last-child { margin-inline-start: 0; }
+.direct-confirm .review-facts { margin: 0; overflow-wrap: anywhere; }
+.direct-confirm .review-facts div { padding: 7px 0; }
+.direct-confirm .dialog-actions [data-slot=button], .direct-bar [data-slot=button] { white-space: normal; height: auto; text-align: center; min-height: 40px; }
+@media(max-width:640px) {
+  .direct-bar { display: grid; justify-items: start; gap: 8px; }
+  .direct-bar a { margin-inline-start: 0; }
+  .direct-confirm .dialog-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+}

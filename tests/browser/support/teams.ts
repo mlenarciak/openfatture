@@ -45,23 +45,27 @@ function fixture(request: APIRequestContext, api: string, company: string) {
   return { post, sandbox, join, browser, api, company };
 }
 
+export async function withLocalApi(name: 'teams' | 'personal', use: (api: string, company: string) => Promise<void>, ...args: string[]) {
+  const server = spawn(process.execPath, ['--import', 'tsx', 'tests/browser/support/' + name + '-api.ts', ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const output = createInterface({ input: server.stdout });
+  try {
+    const [line] = await once(output, 'line') as [string];
+    const { api, company } = JSON.parse(line) as { api: string; company: string };
+    expect(api).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    await use(api, company);
+  } finally {
+    output.close();
+    if (server.exitCode === null && server.signalCode === null) {
+      const stopped = once(server, 'exit');
+      server.kill('SIGTERM');
+      await stopped;
+    }
+  }
+}
+
 export const test = base.extend<{ team: ReturnType<typeof fixture> }>({
   team: async ({ request }, use) => {
-    const server = spawn(process.execPath, ['--import', 'tsx', 'tests/browser/support/teams-api.ts'], { stdio: ['ignore', 'pipe', 'inherit'] });
-    const output = createInterface({ input: server.stdout });
-    try {
-      const [line] = await once(output, 'line') as [string];
-      const { api, company } = JSON.parse(line) as { api: string; company: string };
-      expect(api).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-      await use(fixture(request, api, company));
-    } finally {
-      output.close();
-      if (server.exitCode === null && server.signalCode === null) {
-        const stopped = once(server, 'exit');
-        server.kill('SIGTERM');
-        await stopped;
-      }
-    }
+    await withLocalApi('teams', (api, company) => use(fixture(request, api, company)));
   },
 });
 

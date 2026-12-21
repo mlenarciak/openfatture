@@ -10,11 +10,17 @@ export const config = {
   auth: { mode: 'cognito', domain: cognito, clientId: 'e2e-web-client', redirectUri: origin + '/auth/callback', logoutUri: origin + '/', signUpEndpoint: cognito + '/' },
 };
 
-/** Fully intercepted, including the purported live tenant. Never uses AWS credentials or an external endpoint. */
-export async function personalPage(page: Page) {
+export async function hostedOwner(page: Page) {
   await page.route('**/config.json', route => route.fulfill({ json: config }));
   await mockSession(page, 'synthetic-browser-token', origin);
+  await page.route('**/api/companies', route => route.fulfill({ json: [] }));
+}
+
+/** Fully intercepted, including the purported live tenant. Never uses AWS credentials or an external endpoint. */
+export async function personalPage(page: Page) {
+  await hostedOwner(page);
   const api = await mockInvoicesApi(page);
+  const live = await mockInvoicesApi(page, { direct: true });
   const owner = { ...COMPANY };
   const company = { ...COMPANY, object: 'company', vat_verification: { state: 'unverified' }, live_adapter: null as string | null };
   // Match the structurally valid but fictitious live issuer fixture used by the direct adapter tests.
@@ -23,8 +29,8 @@ export async function personalPage(page: Page) {
     vat_number: '12345678903', tax_code: 'RSSMRA85T10A562S' } };
   const fiscal = { object: 'fiscal_profile', company: owner.id, livemode: true, profile, version: 3 };
   const reads: { method: string; path: string; mode: string; company: string }[] = [];
-  const control = { denied: false };
-  await page.route('**/v1/me', route => route.fulfill({ json: { ...NO_COMPANIES, memberships: { companies: [owner], accounts: [] } } }));
+  const control = { denied: false, subject: NO_COMPANIES.user.subject };
+  await page.route('**/v1/me', route => route.fulfill({ json: { ...NO_COMPANIES, user: { subject: control.subject }, memberships: { companies: [owner], accounts: [] } } }));
   await page.route(/\/v1\/company(?:[/?]|$)/, async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -33,5 +39,5 @@ export async function personalPage(page: Page) {
     if (control.denied) return route.fulfill({ status: 401, json: {} });
     return route.fulfill({ json: url.pathname.endsWith('/profile') ? fiscal : company });
   });
-  return { owner, company, fiscal, api, reads, control };
+  return { owner, company, fiscal, api, live, reads, control };
 }
