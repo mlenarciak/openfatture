@@ -64,7 +64,19 @@ Read [GET /v1/invoices/{id}/transmissions](/docs/en/api/operations/list-invoice-
 
 See the [simulator walkthrough](/docs/en/api/sandbox/) and [SdI rejection reference](/docs/en/reference/scarti/) to reproduce a specific rejection.
 
-## Download the document
+## Download a PDF
+
+Use [GET /v1/invoices/{id}/pdf](/docs/en/api/operations/retrieve-invoice-pdf/) for a numbered document, including one awaiting a receipt. The courtesy copy shows the original parties and SdI status at download time. The XML remains the fiscal original. For a saved draft use [GET /v1/invoices/{id}/proforma.pdf](/docs/en/api/operations/retrieve-invoice-proforma/). The pro forma omits the number even on a reopened draft.
+
+Both reads require `invoices:read`. Neither assigns a number, marks XML as exported, contacts the customer or submits anything to SdI. Test PDFs have a TEST label on every page. Set `Accept-Language: en` for English and `If-Match: "2"` to require version 2.
+
+1. Request `?redirect=false` with normal API headers. Hosted storage returns `application/json` and an `artifact_link` with artifact `pdf` or `proforma`. A local instance without object storage returns `application/pdf` directly.
+2. Fetch `url` promptly with a new GET without credentials, cookies or OpenFatture headers. Keep this private five-minute link out of logs. Without `redirect=false`, hosted storage returns the link in the `Location` header of a `302`.
+3. Save the bytes using `file_name` and check `sha256` when you receive a link. Request a fresh PDF to capture a later status.
+
+The `readArtifact` helper below also handles PDFs. In a browser open the link in a separate navigation. On `412`, reread the invoice. For `422` with `draft_stale`, review and save the draft again. Voided documents have no PDF. If the original XML is unavailable after the working copy expires, the service returns `410 artifact_unavailable`.
+
+## Download the XML file
 
 Request [GET /v1/invoices/{id}/xml?redirect=false](/docs/en/api/operations/retrieve-invoice-xml/) with normal API headers. `OpenFatture-Artifact: canonical` identifies the file rendered at finalization. Check the content type before choosing how to read it.
 
@@ -82,7 +94,7 @@ async function readArtifact(response) {
     }
     return { url: link.url, expiresAt: link.expires_at };
   }
-  if (type === 'application/xml' || type === 'text/xml') {
+  if (type === 'application/pdf' || type === 'application/xml' || type === 'text/xml') {
     return { file: await response.blob() };
   }
   throw new Error('Unexpected content type');
@@ -91,7 +103,7 @@ async function readArtifact(response) {
 
 - **Locally** the response contains the XML file directly, even with `redirect=false`. Save the blob. Look for `DOCUMENTO DI PROVA` in the file.
 - **With object storage** the response is a JSON `ArtifactLink`. Open the temporary URL returned by the trusted API in a separate navigation without forwarding tokens or headers. The link expires in five minutes. Keep it out of logs. Omitting `redirect=false` gives a `302` redirect on the hosted setup.
-- A draft or voided invoice has no downloadable file. An expired copy may return `410 artifact_unavailable`. The service does not provide legal archiving. The first download of a live document binds the number. Keep this exercise in test mode.
+- XML downloads are unavailable for drafts and voided invoices. An expired copy may return `410 artifact_unavailable`. The service does not provide legal archiving. The first XML download of a live document binds the number. Keep this exercise in test mode.
 
 ## Check a standalone file
 

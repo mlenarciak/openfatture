@@ -163,6 +163,8 @@ const ROUTES: Partial<Record<Action, Route | Route[]>> = {
     { mode: 'live', ok: 200, request: ({ headers }) => ({ url: '/v1/invoices', headers: headers('live') }) }, invoiceById.read,
     { mode: 'test', ok: 200, request: ({ headers }) => ({ method: 'POST', url: '/v1/invoices/preview', headers: headers('test'), payload: INVOICE }) },
     { mode: 'live', ok: 200, request: ({ headers }) => ({ method: 'POST', url: '/v1/invoices/validate', headers: headers('live'), payload: INVOICE }) },
+    { mode: 'test', ok: 200, request: async ({ headers, finalized }) => ({ url: '/v1/invoices/' + await finalized('test') + '/pdf', headers: headers('test') }) },
+    { mode: 'live', ok: 200, request: async ({ headers, seed }) => ({ url: '/v1/invoices/' + await seed('/v1/invoices', 'live') + '/proforma.pdf', headers: headers('live') }) },
     // PR-31b: the XML of a finalized invoice and the yearly summary.
     { mode: 'test', ok: 200, request: async ({ headers, finalized }) => ({ url: `/v1/invoices/${await finalized('test')}/xml`, headers: headers('test') }) },
     { mode: 'live', ok: 200, request: ({ headers }) => ({ url: '/v1/invoices/summary?year=2026', headers: headers('live') }) },

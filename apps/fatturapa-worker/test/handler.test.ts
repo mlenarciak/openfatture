@@ -46,7 +46,7 @@ describe('validate', () => {
     expect(await handle({ op: 'validate', xml: '<a/>', schemas: ['fatturapa-9'], reception_date: '2026-12-07' })).toEqual({ ok: false, op: 'validate', error: 'invalid_request' });
     expect(await handle({ op: 'scan' })).toEqual({ ok: false, op: 'unknown', error: 'invalid_request' });
     expect(await handle(null)).toEqual({ ok: false, op: 'unknown', error: 'invalid_request' });
-    for (const op of ['parse', 'unwrap', 'pdf']) expect(await handle({ op })).toEqual({ ok: false, op, error: 'not_implemented' });
+    for (const op of ['parse', 'unwrap']) expect(await handle({ op })).toEqual({ ok: false, op, error: 'not_implemented' });
   });
 });
 
@@ -87,7 +87,13 @@ describe('the Lambda bundle', () => {
       expect(await handler({ op: 'validate', xml, schemas: ['fatturapa-1.2.4'], simplified_schemas: ['fsm-1.0.3'], reception_date: '2027-01-11' })).toMatchObject({
         ok: true, report: { valid: true, format: 'FSM10', schemas: [{ schema: 'fsm-1.0.3', valid: true }], issues: [] },
       });
-      expect(await handler({ op: 'pdf' })).toEqual({ ok: false, op: 'pdf', error: 'not_implemented' });
+      expect(await handler({ op: 'pdf' })).toEqual({ ok: false, op: 'pdf', error: 'invalid_request' });
+      const issuer = createPresetProfile('srl');
+      const customer = { type: 'it_business', name: 'Cliente Sandbox SRL', vat_number: createSyntheticIdentifiers(77).partitaIva(),
+        address: { street: 'Via di Prova', postal_code: '20121', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'SBX0000' } };
+      const { invoice } = derive({ customer, date: '2026-12-07', lines: [{ description: 'Consulenza', unit_price: '100.00' }] }, { profile: issuer, rules: IT_RULE_PACKS, today: '2026-12-07' });
+      expect(await handler({ op: 'pdf', locale: 'it', status: 'draft', mode: 'test', updated: '2026-12-07T10:00:00Z', invoice, issuer }))
+        .toMatchObject({ ok: true, op: 'pdf', base64: expect.stringMatching(/^JVBERi0/) });
       await expect(handler({ op: 'render_check', invoice: {}, issuer: {}, number: '1', mode: 'test', ...checked })).rejects.toThrow(/^fatturapa-worker failed \(TypeError\)$/);
     } finally {
       rmSync(outdir, { recursive: true, force: true });

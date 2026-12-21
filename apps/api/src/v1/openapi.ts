@@ -109,7 +109,7 @@ export function finishDocument(document: Record<string, any>) {
     IdempotentReplayed: { description: '`true` when the response replays an earlier request with the same `Idempotency-Key`.', schema: { type: 'string', enum: ['true'] } },
     Link: { description: 'The next page, as `<…>; rel="next"` (RFC 8288); absent on the last page.', schema: { type: 'string' } },
     ETag: { description: 'The version of the resource (`"<version>"`), for `If-Match`.', schema: { type: 'string' } },
-    OpenFattureArtifact: { description: 'Which file of the invoice the response gives (plan §3.7, FISC-05): `canonical`, the render made at finalize; `prepared` (the bytes of a transmission attempt) and `fiscal_original` (the file SdI accepted) come with sending.', schema: { type: 'string', enum: ['canonical', 'prepared', 'fiscal_original'] } },
+    OpenFattureArtifact: { description: 'The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. Transmission files use `prepared` or `fiscal_original`.', schema: { type: 'string', enum: ['canonical', 'prepared', 'fiscal_original', 'pdf', 'proforma'] } },
     ContentDisposition: { description: '`attachment; filename="…"`: a file to save, never to display.', schema: { type: 'string' } },
   };
   const operations = Object.values<Record<string, Operation>>(document.paths ?? {}).flatMap(item => Object.values(item));

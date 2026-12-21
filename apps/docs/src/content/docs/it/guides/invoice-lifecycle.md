@@ -63,7 +63,7 @@ Usa la [guida agli scarti SdI](/docs/it/reference/scarti/) per trovare il campo 
 | È stato assegnato un numero successivo | L’annullamento viene rifiutato con `void_not_highest`. Riapri se occorre una correzione. |
 | Almeno un tentativo di invio | L’annullamento è bloccato anche dopo uno scarto. Correggi secondo l’esito. |
 
-I comandi dipendono da ruolo, modalità e stato. In modalità live il primo download del file ha vincoli ulteriori e impedisce di liberare il numero. Per una fattura già consegnata, **Usa come modello** crea un nuovo documento indipendente. Non rettifica quello precedente. Le note di credito collegate non sono disponibili in questo percorso.
+I comandi dipendono da ruolo, modalità e stato. In modalità live il primo download dell’XML ha vincoli ulteriori e impedisce di liberare il numero. Puoi scaricare il PDF di cortesia senza vincolare il numero. Per una fattura già consegnata, **Usa come modello** crea un nuovo documento indipendente. Non rettifica quello precedente. Le note di credito collegate non sono disponibili in questo percorso.
 
 ## Dove finiscono gli importi
 

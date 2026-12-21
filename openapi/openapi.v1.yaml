@@ -7548,6 +7548,44 @@ components:
               url: https://storage.example.invalid/
               fields:
                 key: example
+    InvoicePdfLink:
+      type: object
+      properties:
+        object:
+          type: string
+          const: artifact_link
+        artifact:
+          type: string
+          enum:
+            - pdf
+            - proforma
+        file_name:
+          type: string
+        url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      required:
+        - object
+        - artifact
+        - file_name
+        - url
+        - expires_at
+        - sha256
+      description: One private PDF link. Fetch it without credentials within five minutes. Never log the URL.
+      examples:
+        - object: artifact_link
+          artifact: pdf
+          file_name: FV-2026-7.pdf
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          url: https://storage.example.invalid/document.pdf
+          expires_at: "2026-12-11T09:23:00.000Z"
     CompanyCreateRequest:
       oneOf:
         - type: object
@@ -12711,13 +12749,15 @@ components:
       schema:
         type: string
     OpenFattureArtifact:
-      description: "Which file of the invoice the response gives (plan §3.7, FISC-05): `canonical`, the render made at finalize; `prepared` (the bytes of a transmission attempt) and `fiscal_original` (the file SdI accepted) come with sending."
+      description: The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. Transmission files use `prepared` or `fiscal_original`.
       schema:
         type: string
         enum:
           - canonical
           - prepared
           - fiscal_original
+          - pdf
+          - proforma
     ContentDisposition:
       description: '`attachment; filename="…"`: a file to save, never to display.'
       schema:
@@ -16620,6 +16660,176 @@ paths:
               $ref: "#/components/headers/RequestId"
             OpenFatture-Version:
               $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/pdf:
+    get:
+      operationId: retrieveInvoicePdf
+      summary: Download an invoice PDF
+      tags:
+        - Invoices
+      description: A courtesy copy of a numbered invoice, including its current SdI status. Uses the stored invoice and historical XML. Test documents are watermarked on every page. This read leaves `exported_at`, `artifacts.canonical.downloaded_at` and numbering unchanged. It never submits to SdI or emails a customer. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: redirect
+          required: false
+          description: Use false for a five-minute link as JSON when hosted.
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica la fattura in PDF
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: A private download link, or the PDF itself without object storage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoicePdfLink"
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+            Content-Disposition:
+              $ref: "#/components/headers/ContentDisposition"
+        "302":
+          description: Download the PDF using the temporary URL in Location.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            Location:
+              $ref: "#/components/headers/Location"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/invoices/{id}/proforma.pdf:
+    get:
+      operationId: retrieveInvoiceProforma
+      summary: Download an unnumbered pro forma PDF
+      tags:
+        - Invoices
+      description: An unnumbered, non-fiscal pro forma for a saved draft. Save the draft again if derivation_stale is true. Test documents are watermarked on every page. This read leaves `exported_at`, `artifacts.canonical.downloaded_at` and numbering unchanged. It never submits to SdI or emails a customer. Pass If-Match to require a specific version. Hosted, follow the 302 without forwarding credentials, or request the link as JSON with redirect=false. Local stores stream application/pdf.
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: redirect
+          required: false
+          description: Use false for a five-minute link as JSON when hosted.
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: The invoice ID (`inv_…`).
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica la pro forma in PDF
+      x-openfatture-scopes:
+        - invoices:read
+      responses:
+        "200":
+          description: A private download link, or the PDF itself without object storage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoicePdfLink"
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+            Content-Disposition:
+              $ref: "#/components/headers/ContentDisposition"
+        "302":
+          description: Download the PDF using the temporary URL in Location.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            Location:
+              $ref: "#/components/headers/Location"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
         default:
           description: A problem (RFC 9457). See the `code` and the docs page at `type`.
           content:

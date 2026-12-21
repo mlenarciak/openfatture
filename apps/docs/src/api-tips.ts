@@ -262,6 +262,14 @@ const notes: Record<string, [string, string]> = {
     'Libera solo l’ultimo numero della serie per l’anno, senza invii precedenti né esportazione live. Il documento annullato resta consultabile.',
     'Releases only the highest number in the series for the year, with no prior transmission or live export. The voided document remains readable.',
   ],
+  retrieveInvoicePdf: [
+    'Scarica la copia di cortesia di un documento numerato. Controlla lo stato SdI sulla copia. Il download lascia invariati l’invio e le regole per lo scaricamento dell’XML.',
+    'Download a numbered document as a courtesy copy with its current SdI status. Downloading leaves transmission and XML export unchanged.',
+  ],
+  retrieveInvoiceProforma: [
+    'Salva la bozza prima di richiedere la pro forma senza numero. Se i dati della bozza sono cambiati, ricontrolla importi e destinatario e salva di nuovo.',
+    'Save the draft before requesting the unnumbered pro forma. Review amounts and the recipient before saving a stale draft again.',
+  ],
   retrieveInvoiceXml: [
     'Con redirect=false leggi il Content-Type. In locale puoi ricevere direttamente XML, sul servizio ospitato un URL temporaneo in JSON.',
     'With redirect=false check Content-Type. Locally you may receive XML directly. Hosted storage returns a temporary URL in JSON.',

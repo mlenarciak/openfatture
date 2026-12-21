@@ -1,57 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileText, LoaderCircle, RefreshCw } from 'lucide-react';
+import { FileText, RefreshCw } from 'lucide-react';
 import { unwrap } from '@/api/v1-client';
 import { Button } from '@/components/ui/button';
 import { INTL_LOCALE, LocalizedError, ROME_TIME_ZONE, useI18n } from '@/i18n';
 import { assertCurrent, useBilling } from './billing';
 import type { Transmission } from './model';
 import { Pager, usePages } from './pagination';
-import { archiveUrl, receiptFile, receivedFile, type SdIFile } from './received-file';
+import { PrivateDownload } from './download';
+import { receiptFile, receivedFile } from './received-file';
 import { Failure, PageTitle, Pending } from './routes';
-
-/** Signed URLs are one-click capabilities. Never put them in the query cache, markup or errors. */
-function PrivateDownload({ company, file }: { company: string; file: SdIFile }) {
-  const { t } = useI18n();
-  const { api, session } = useBilling(company);
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
-  const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
-  if (!session) return null;
-  const label = t(file.kind === 'received' ? 'received.file' : 'received.notice');
-  const name = file.kind === 'received' ? file.row.file_name : file.name;
-  async function download() {
-    if (!session || pending.current) return;
-    const controller = pending.current = new AbortController();
-    const { signal } = controller;
-    setState('busy');
-    try {
-      await assertCurrent(session, signal);
-      const link = file.kind === 'received'
-        ? await unwrap(api.GET('/v1/received_invoices/{id}/xml', { params: { path: { id: file.row.id } }, signal }))
-        : await unwrap(api.GET('/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', {
-          params: { path: { id: file.attempt.invoice, attempt: file.attempt.number, kind: 'receipt' } }, signal,
-        }));
-      if (signal.aborted) return;
-      const url = archiveUrl(company, file, link, Date.now());
-      if (!url) { setState('failed'); return; }
-      const a = document.createElement('a');
-      a.rel = 'noreferrer noopener';
-      a.referrerPolicy = 'no-referrer';
-      a.download = name;
-      a.href = url.href;
-      a.click();
-      setState('idle');
-    } catch { if (!signal.aborted) setState('failed'); }
-    finally { pending.current = null; }
-  }
-  return <div className="private-download">
-    <Button size="sm" variant="outline" type="button" aria-label={label + ' · ' + name} disabled={state === 'busy'} onClick={() => void download()}>
-      {state === 'busy' ? <LoaderCircle aria-hidden="true" className="spin" /> : <Download aria-hidden="true" />}{label}
-    </Button>
-    {state === 'failed' && <p role="alert">{t('received.failure')}</p>}
-  </div>;
-}
 
 export function ReceiptDownload({ company, attempt }: { company: string; attempt: Transmission }) {
   const file = receiptFile(attempt);

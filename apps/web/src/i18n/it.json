@@ -1837,6 +1837,12 @@
       "leadFailed": "Il file non è arrivato allo SdI. Se l’errore è nel contenuto, riaprila, correggila e inviala di nuovo: tiene il suo numero e la sua data."
     },
     "download": {
+      "pdf": "Scarica PDF",
+      "short": "PDF",
+      "proforma": "Scarica pro forma",
+      "changed": "La fattura è cambiata. Aggiorna la pagina e riprova.",
+      "stale": "Apri la bozza, controlla i dati e salvala di nuovo.",
+      "pdfFailed": "Impossibile scaricare il PDF. Riprova tra poco.",
       "button": "Scarica il file XML",
       "test": "File XML di prova senza valore fiscale. Non caricarlo sul portale dell’Agenzia delle Entrate e non inviarlo al cliente.",
       "live": "Attenzione: dopo il primo download la fattura non si può più annullare né riaprire, salvo uno scarto dello SdI.",

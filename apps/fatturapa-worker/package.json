@@ -6,7 +6,7 @@
   "sideEffects": false,
   "exports": {
     "./contract": "./src/contract.ts",
-    "./handler": "./src/handler.ts",
+    "./handler": { "types": "./src/public-handler.d.ts", "default": "./src/handler.ts" },
     "./bundle": "./src/bundle.ts"
   },
   "scripts": {
