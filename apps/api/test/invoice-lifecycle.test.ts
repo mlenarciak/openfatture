@@ -516,17 +516,23 @@ describe('read-only PDF downloads', () => {
       expires_at: new Date(NOW.getTime() + 300_000).toISOString() });
     const proforma = await get(stale.id + '/proforma.pdf?redirect=false');
     expect(proforma.json()).toMatchObject({ artifact: 'proforma', file_name: 'TEST-Pro-forma-' + stale.id.slice(-8) + '.pdf' });
+    const draftDownload = await get(stale.id + '/proforma.pdf');
+    expect(draftDownload.statusCode).toBe(302);
+    expect(draftDownload.headers).toMatchObject({
+      location: proforma.json().url, 'openfatture-artifact': 'proforma', 'cache-control': 'private, no-store',
+    });
+    expect(saved[1].equals(saved[2])).toBe(true);
     const change = await h.send({ method: 'PATCH', url: '/v1/company/profile', headers: h.headers(), payload: { seat: { street_number: '972' } } });
     expect(change.statusCode, change.body).toBe(200);
     expect(problem(await get(stale.id + '/proforma.pdf'), 'validation_failed').errors[0].code).toBe('draft_stale');
     const redirected = await get(id + '/pdf');
     expect(redirected.statusCode).toBe(302);
     expect(redirected.headers).toMatchObject({ location: url, 'openfatture-artifact': 'pdf', 'cache-control': 'private, no-store' });
-    expect(saved[0].equals(saved[2])).toBe(true);
+    expect(saved[0].equals(saved[3])).toBe(true);
     const key = 'test/renders/' + h.company.id + '/' + numbered.artifacts.canonical.sha256 + '.xml';
     memory.objects.set(key, memory.objects.get(key)!.replace('Consulenza', 'xxxxxxxxxx'));
     problem(await get(id + '/pdf'), 'internal_error');
-    expect(saved).toHaveLength(3);
+    expect(saved).toHaveLength(4);
   });
 
   it('does not release an outdated PDF if an edit races the worker', async () => {
