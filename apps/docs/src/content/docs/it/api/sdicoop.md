@@ -110,6 +110,14 @@ Dopo una RC, MC o NS verificata usa [GET /v1/invoices/{id}/transmissions/{attemp
 
 La risposta contiene un `url` privato valido cinque minuti e l’impronta `sha256`. Scarica con una GET separata senza credenziali. Evita di salvare nei log il link o il contenuto. A scadenza chiedi un nuovo link. Prima dell’importazione verifica l’impronta. In attesa dell’esito verificato la richiesta può restituire `404`.
 
+## Fatture ricevute e notifiche nell’app
+
+In modalità reale scegli **Fatture ricevute**. L’elenco mostra i file recapitati alla tua partita IVA dal più recente, con l’ID SdI e l’ora italiana di ricezione. **Aggiorna** torna ai file più recenti. Apri **Impronta SHA-256** per confrontarla con quella del file salvato. **Scarica XML** recupera il file originale del fornitore. Se l’elenco è vuoto, controlla anche se risulta ancora registrato il recapito precedente.
+
+Per una notifica relativa a una fattura inviata, apri **Fatture**, scegli il documento e individua il tentativo di trasmissione. **Scarica notifica SdI** compare dopo una consegna, una mancata consegna o uno scarto con notifica firmata corrispondente. Scarica la notifica di quel tentativo senza emettere o inviare di nuovo la fattura.
+
+Prima di ogni download l’app verifica il titolare e l’attività selezionata. Se cambiano le autorizzazioni, ricontrolla l’attività e riapri la modalità reale. Custodisci i file scaricati in un luogo riservato.
+
 ## Leggere le fatture passive senza modificare i dati
 
 Il gestore deve verificare il codice destinatario B2B di sette caratteri assegnato al canale. OpenFatture verifica che i metadati della consegna riportino quel codice e che la partita IVA del cessionario corrisponda a una sola azienda verificata. I file relativi ad acquirenti sconosciuti, i dati discordanti e i formati non gestiti restano in attesa di verifica senza apparire negli elenchi aziendali. Il flusso supporta XML ordinari FPR12. Sono esclusi P7M, ZIP, fatture semplificate ed esiti specifici della PA.

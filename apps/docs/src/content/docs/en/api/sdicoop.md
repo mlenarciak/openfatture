@@ -110,6 +110,14 @@ After a verified RC, MC or NS use [GET /v1/invoices/{id}/transmissions/{attempt}
 
 The response contains a private, five-minute `url` and `sha256`. Download with a separate GET without credentials. Keep the link and file contents out of logs. Request a fresh link on expiry and compare the digest before importing. A file can return `404` while awaiting a verified outcome.
 
+## Supplier invoices and notices in the app
+
+After opening live mode, choose **Supplier invoices**. The list shows files delivered to your VAT number in reverse chronological order, with the SdI ID and delivery time in Rome. Choose **Refresh** to return to the newest delivery. Expand **SHA-256 checksum** for comparison with the saved file. **Download XML** retrieves the supplier’s original file. An empty inbox can also mean that an earlier delivery address is still registered.
+
+For a notice about an invoice you sent, open **Invoices**, select that invoice and find the corresponding transmission attempt. **Download SdI notice** appears for a confirmed delivery, failed delivery or rejection with a matching signed notice. It retrieves the notice attached to that attempt. It cannot issue or resend a document.
+
+The browser checks the selected owner and business on each download. If access changes, recheck the selected business and reopen live mode. Keep the downloaded files private.
+
 ## Read incoming invoices without writing
 
 The operator must verify the assigned seven-character B2B channel code. OpenFatture matches the delivery metadata to that code and the buyer VAT number to one verified company. Unknown buyers, mismatches and unsupported containers stay out of tenant lists for operator review. This workflow supports ordinary FPR12 XML. It excludes P7M, ZIP, simplified invoices and PA-specific outcomes.

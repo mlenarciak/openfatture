@@ -15,6 +15,7 @@ import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { CataloguePage } from './catalogue';
 import { CustomersPage } from './customers';
+import { ReceivedFiles } from './received';
 import { ProfilePage } from './profile-page';
 import { Editor } from './editor';
 import { InvoiceDetail, StatusBadge, TestBadge } from './invoice-page';
@@ -52,7 +53,7 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
   const rights = useRights();
   const root = useRef<HTMLDivElement>(null);
   const [area, id] = path.split('/').filter(Boolean);
-  const page = area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
+  const page = area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
   const shown = useRef<string>(undefined);
   const current = page === 'invoice' ? `invoice:${id}` : page;
   useEffect(() => {
@@ -63,7 +64,8 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
     root.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
-    {page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} />
+    {page === 'received' ? <ReceivedFiles company={company} />
+      : page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} />
       : page === 'products' ? <CataloguePage company={company} />
         : page === 'customers' ? <CustomersPage company={company} writable={rights.editCustomers} />
           : page === 'invoice' ? <InvoiceRoute company={company} writable={rights.draft} id={id === 'nuova' ? undefined : id!} />

@@ -1218,6 +1218,18 @@
       "nameLocked": "The earlier request may already have created the account with this name: we repeat it as it was, without creating a duplicate."
     }
   },
+  "received": {
+    "title": "Supplier invoices",
+    "lead": "Files delivered to this VAT number by SdI, newest first. One XML file can contain multiple invoices.",
+    "empty": "No files received yet",
+    "help": "Check the delivery address in the AdE e-invoicing portal. Delivery and rejection notices for invoices you send appear on the original invoice.",
+    "refresh": "Refresh",
+    "identifier": "SdI ID {id}",
+    "file": "Download XML",
+    "notice": "Download SdI notice",
+    "checksum": "SHA-256 checksum",
+    "failure": "This private file could not be downloaded. Check your access and try again."
+  },
   "direct": {
     "switch": "Switch to live mode",
     "entryNote": "Enter only to work with real records. You can create customers and save drafts here. Numbering and sending each require a separate confirmation.",

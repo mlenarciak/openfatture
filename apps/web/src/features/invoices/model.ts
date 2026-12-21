@@ -26,6 +26,7 @@ function partitionKeys(mode: 'test' | 'live') {
     invoices: (company: string) => [...scope(company), 'invoices'] as const,
     lists: (company: string) => [...scope(company), 'invoices', 'lists'] as const,
     invoice: (company: string, id: string) => [...scope(company), 'invoices', id] as const,
+    received: (company: string) => [...scope(company), 'received'] as const,
     transmissions: (company: string, id: string) => [...scope(company), 'invoices', id, 'transmissions'] as const,
     products: (company: string) => [...scope(company), 'products'] as const,
     customers: (company: string) => [...scope(company), 'customers'] as const,
@@ -61,10 +62,10 @@ export function statusLabel(status: string, livemode: boolean, abroad = false): 
  * The XML link the API hands over, opened only when it is this origin's or the shape `presignGet` gives: a signed
  * https link on an S3 bucket's regional host (`<bucket>.s3.<region>.amazonaws.com`), with no port or user info.
  */
-export function downloadable(link: string, here: string): URL | undefined {
+export function downloadable(link: string, here?: string): URL | undefined {
   try {
     const url = new URL(link, here);
-    if (url.origin === new URL(here).origin) return url;
+    if (here && url.origin === new URL(here).origin) return url;
     const storage = url.protocol === 'https:' && /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\.s3\.[a-z]{2}(-[a-z]+)+-\d\.amazonaws\.com$/.test(url.hostname);
     return storage && !url.port && !url.username && !url.password && url.searchParams.has('X-Amz-Signature') ? url : undefined;
   } catch { return undefined; }

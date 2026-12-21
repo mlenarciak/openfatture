@@ -1218,6 +1218,18 @@
       "nameLocked": "La richiesta precedente potrebbe aver già creato l’account con questo nome: la ripetiamo così, senza creare un doppione."
     }
   },
+  "received": {
+    "title": "Fatture ricevute",
+    "lead": "File recapitati dallo SdI a questa partita IVA, dal più recente. Un file XML può contenere più fatture.",
+    "empty": "Ancora nessun file ricevuto",
+    "help": "Controlla il recapito in Fatture e Corrispettivi. Le notifiche di consegna o scarto delle fatture che invii sono nella fattura di origine.",
+    "refresh": "Aggiorna",
+    "identifier": "ID SdI {id}",
+    "file": "Scarica XML",
+    "notice": "Scarica notifica SdI",
+    "checksum": "Impronta SHA-256",
+    "failure": "Impossibile scaricare il file riservato. Controlla le autorizzazioni e riprova."
+  },
   "direct": {
     "switch": "Passa alla modalità reale",
     "entryNote": "Apri solo se vuoi lavorare su dati reali. Qui potrai creare clienti, salvare bozze e, con due conferme distinte, numerare e inviare le fatture.",

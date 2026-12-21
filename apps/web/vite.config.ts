@@ -54,5 +54,15 @@ export default defineConfig({
     { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
     { find: /^cn$/, replacement: fileURLToPath(new URL('./cn.mjs', import.meta.url)) },
   ] },
+  // One shared set of app icons and controls avoids separate requests and repeated module headers.
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'controls', test: /node_modules[\\/]lucide-react[\\/]|[\\/]src[\\/]components[\\/]ui[\\/](button|input)\.tsx$/ }],
+        },
+      },
+    },
+  },
   server: { port: webPort, strictPort: true, proxy: { '/api': api, '/v1': api, '/health': api, '^/docs(/|$)': docs } },
 });

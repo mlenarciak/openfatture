@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { ApiSnippet } from './api-snippet';
 import { useBilling } from './billing';
 import { ordinary } from './direct-action';
+import { ReceiptDownload } from './received';
 import { DirectSend } from './direct-confirm';
 import { DiscardInvoice } from './discard';
 import { canCopy, downloadable, ifMatch, IN_FLIGHT, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
@@ -88,7 +89,7 @@ function Timeline({ invoice }: { invoice: Invoice }) {
   </section>;
 }
 
-function Attempts({ attempts, livemode }: { attempts: Transmission[]; livemode: boolean }) {
+function Attempts({ attempts, livemode, company }: { attempts: Transmission[]; livemode: boolean; company: string }) {
   const { t } = useI18n();
   return <section aria-labelledby="attempts-title" className="attempts">
     <h2 id="attempts-title">{t('invoices.attempts.title')}</h2>
@@ -98,6 +99,7 @@ function Attempts({ attempts, livemode }: { attempts: Transmission[]; livemode: 
         {attempt.file_name && <><dt>{t('invoices.attempts.file')}</dt><dd>{attempt.file_name}</dd></>}
         {attempt.sdi_id && <><dt>{t('invoices.attempts.sdiId')}</dt><dd>{attempt.sdi_id}</dd></>}
       </dl>
+      {livemode && <ReceiptDownload company={company} attempt={attempt} />}
       {attempt.errors.length > 0 && <SdiErrors errors={attempt.errors} />}
       {attempt.issues.length > 0 && <ul className="sdi-errors">{attempt.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}
     </li>)}</ol>
@@ -209,7 +211,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
           </Button>}
         </div>
         {sent && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
-        {sent && attempts.data && attempts.data.data.length > 0 && <Attempts attempts={attempts.data.data} livemode={invoice.livemode} />}
+        {sent && (!live || !attempts.error) && attempts.data && attempts.data.data.length > 0 && <Attempts company={company} attempts={attempts.data.data} livemode={invoice.livemode} />}
         {!live && <ApiSnippet method="GET" path={`/v1/invoices/${invoice.id}`} company={company} />}
         {!live && (invoice.number ? issue : draft) && <DiscardInvoice company={company} invoice={invoice} disabled={reopening} />}
       </div>

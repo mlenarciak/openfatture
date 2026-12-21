@@ -170,7 +170,7 @@ function PersonalArea({ owner, path, subject }: { owner: Membership; path: strin
     <PersonalReview company={owner} enter={enter} />
   </Suspense></Frame>;
   const screen = path.slice('/reale'.length);
-  const allowed = /^\/(?:clienti|fatture(?:\/(?:nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
+  const allowed = /^\/(?:clienti|ricevute|fatture(?:\/(?:nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
   return <Frame wide>
     <DirectSession.Provider value={{ owner, opened, subject }}>
       <Rights.Provider value={rightsFor(owner)}>
@@ -181,6 +181,7 @@ function PersonalArea({ owner, path, subject }: { owner: Membership; path: strin
         </section>
         <nav className="workspace-nav direct-nav" aria-label={t('workspace.nav')}>
           <Link to="/reale/fatture" state={state} aria-current={screen.startsWith('/fatture') ? 'page' : undefined}>{t('workspace.invoices')}</Link>
+          <Link to="/reale/ricevute" state={state} aria-current={screen === '/ricevute' ? 'page' : undefined}>{t('received.title')}</Link>
           <Link to="/reale/clienti" state={state} aria-current={screen === '/clienti' ? 'page' : undefined}>{t('workspace.customers')}</Link>
         </nav>
         <Suspense fallback={<Loading />}>

@@ -11,3 +11,14 @@
   .direct-bar a { margin-inline-start: 0; }
   .direct-confirm .dialog-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
+.received-files .invoice-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 18px; }
+.received-files li>svg { color: var(--text-accent); margin-top: 2px; }
+.received-files li p, .received-files details { font-size: 14px; margin: 4px 0 0; color: var(--muted-foreground); }
+.received-files summary { cursor: pointer; color: var(--text-accent); width: fit-content; }
+.received-files code { display: block; font-size: 13px; padding-top: 5px; user-select: all; }
+.private-download { max-width: 22ch; }
+.private-download [role=alert] { font-size: 14px; color: var(--destructive); }
+@media(max-width:640px) {
+  .received-files .invoice-list li { grid-template-columns: auto minmax(0, 1fr); padding: 14px; gap: 10px; }
+  .received-files .private-download { grid-column: 2; }
+}
