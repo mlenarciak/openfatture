@@ -7,6 +7,7 @@ import { directKeys, keys, type Customer, type Invoice } from './model';
 
 type Session = { subject: string; owner: Membership; opened: PersonalStatus };
 export const DirectSession = createContext<Session | undefined>(undefined);
+export const entryKey = (owner: Membership, subject: string) => ['v1', owner.id, 'live', 'direct', 'entry', subject, owner.account] as const;
 
 /** Recheck the authorization and profile from the server at the last human decision. */
 export async function assertCurrent({ subject, owner, opened }: Session, signal: AbortSignal) {
@@ -43,5 +44,5 @@ export function useBilling(company: string) {
     if (!record.id || record.id !== id) throw new LocalizedError('direct.changed');
     return check(record);
   };
-  return { session, live, mode, api, keys: live ? directKeys : keys, check, invoiceAt: recordAt<Invoice>, customerAt: recordAt<Customer> };
+  return { session, live, mode, api, keys: live ? directKeys : keys, check, invoiceAt: recordAt<Invoice>, customerAt: recordAt<Customer> } as const;
 }

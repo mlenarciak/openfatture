@@ -48,12 +48,20 @@ Per ogni modulo firmato controlla che l’origine coincida con quella configurat
 
 Se il gestore ha attivato il canale diretto per la tua partita IVA personale RF19, puoi procedere come titolare.
 
-1. Seleziona l’attività, scegli **Passa alla modalità reale** e controlla che intestatario e partita IVA siano quelli corretti. Seleziona **Apri le fatture reali**. A ogni nuovo accesso o ricarica occorre confermare di nuovo la scelta.
+1. Se gestisci più attività, seleziona quella da cui fatturare. Dopo l’attivazione, **Inizio** mostra il riepilogo dell’anno e le ultime fatture. Nella barra **Invio SdI attivo** controlla intestatario e partita IVA. A ogni accesso l’app ricontrolla le autorizzazioni.
 2. Verifica anno, serie e prossimo numero rispetto all’ultima fattura emessa, anche se usavi un altro servizio. Se ci sono dubbi fermati prima della numerazione. Crea il cliente e la bozza reale per un’operazione effettiva. Clienti, numeri e documenti di prova rimangono separati.
 3. Per una fattura ordinaria `TD01` controlla anteprima, importi e recapito del cliente. Scegli **Finalizza…**, poi **Assegna il numero** dopo la verifica. Il numero è reale. Il documento è ancora da trasmettere.
-4. Scegli **Controlla e invia…**. Ricontrolla emittente, cliente, recapito, numero, data e importo. Solo **Invia allo SdI** avvia la trasmissione. Segui i tentativi e la ricevuta nella stessa fattura.
+4. Scegli **Controlla e invia…**. Ricontrolla emittente, cliente, recapito, numero, data e importo. Solo **Invia allo SdI** avvia la trasmissione. Quando compare **In invio**, puoi scegliere **Vai all’elenco fatture** o chiudere il browser. OpenFatture prosegue l’invio e riceve le notifiche in background.
 
-Se il profilo cambia, torna alla verifica. Se manca la risposta, riapri la stessa fattura e fai controllare l’esito prima di riprovare. Evita un secondo invio o un caricamento manuale dello stesso XML. **Torna alla modalità test** riporta all’ambiente di prova e lascia intatte le operazioni reali.
+## L’attività dopo l’attivazione
+
+Ritrovi l’attività con **Invio SdI attivo** anche al prossimo accesso. I dati di prova restano separati. **Profilo** permette di aggiornare le impostazioni delle nuove fatture. I dati identificativi verificati restano bloccati. **Catalogo** raccoglie le voci da riutilizzare e **Clienti** i destinatari. Puoi gestire gli accessi in **Persone** e le chiavi in **Sviluppatori**. **Studio** mostra i riepiloghi delle attività abilitate a cui hai accesso.
+
+## Seguire l’esito di un invio
+
+**In attesa di esito** indica che lo SdI ha ricevuto il file. La consegna al cliente è ancora da confermare. L’elenco **Fatture** si aggiorna mentre ci sono invii in corso nella pagina visibile e ricontrolla lo stato quando torni. Puoi anche scegliere **Aggiorna** oppure **Filtra fatture** per cercare per data o stato. Apri la fattura per consultare i tentativi e l’eventuale notifica di consegna, mancata consegna o scarto.
+
+Se il profilo cambia, torna alla verifica. Se manca la risposta, riapri la stessa fattura e fai controllare l’esito prima di riprovare. Evita un secondo invio o un caricamento manuale dello stesso XML.
 
 ## Prima del primo invio
 
@@ -109,6 +117,14 @@ Consulta la [guida dell’Agenzia delle Entrate sui controlli e sul recapito](ht
 Dopo una RC, MC o NS verificata usa [GET /v1/invoices/{id}/transmissions/{attempt}/files/{kind}](/docs/it/api/operations/download-transmission-file/). Indica il numero del tentativo. Scegli `invoice` per il file trasmesso o `receipt` per l’esito firmato. Il campo `artifact` vale `rejected` per una fattura scartata. L’XML preparato per lo SdI può differire dall’esportazione canonica nei dati del trasmittente.
 
 La risposta contiene un `url` privato valido cinque minuti e l’impronta `sha256`. Scarica con una GET separata senza credenziali. Evita di salvare nei log il link o il contenuto. A scadenza chiedi un nuovo link. Prima dell’importazione verifica l’impronta. In attesa dell’esito verificato la richiesta può restituire `404`.
+
+## Fatture ricevute e notifiche nell’app
+
+Con **Invio SdI attivo** scegli **Fatture ricevute**. L’elenco mostra i file recapitati alla tua partita IVA dal più recente, con l’ID SdI e l’ora italiana di ricezione. **Aggiorna** torna ai file più recenti. Apri **Impronta SHA-256** per confrontarla con quella del file salvato. **Scarica XML** recupera il file originale del fornitore. Se l’elenco è vuoto, controlla anche se risulta ancora registrato il recapito precedente.
+
+Per una notifica relativa a una fattura inviata, apri **Fatture**, scegli il documento e individua il tentativo di trasmissione. **Scarica notifica SdI** compare dopo una consegna, una mancata consegna o uno scarto con notifica firmata corrispondente. Scarica la notifica di quel tentativo senza emettere o inviare di nuovo la fattura.
+
+Prima di ogni download l’app verifica il titolare e l’attività selezionata. Se cambiano le autorizzazioni, ricontrolla l’attività e accedi di nuovo. Custodisci i file scaricati in un luogo riservato.
 
 ## Leggere le fatture passive senza modificare i dati
 

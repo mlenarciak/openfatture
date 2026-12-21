@@ -8,20 +8,21 @@ import { Link, useLocation } from '@tanstack/react-router';
 import { useQuery, type Query } from '@tanstack/react-query';
 import { DirectSession, useBilling } from './billing';
 import { ordinary } from './direct-action';
-import { FilePlus2, LoaderCircle } from 'lucide-react';
+import { FilePlus2, LoaderCircle, RefreshCw } from 'lucide-react';
 import { unwrap } from '@/api/v1-client';
 import { errorMessage, getI18n, useI18n } from '@/i18n';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { CataloguePage } from './catalogue';
 import { CustomersPage } from './customers';
+import { ReceivedFiles } from './received';
 import { ProfilePage } from './profile-page';
 import { Editor } from './editor';
 import { InvoiceDetail, StatusBadge, TestBadge } from './invoice-page';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { TextField } from '@/components/form-fields';
 import { Pager, usePages } from './pagination';
-import { canCopy, IN_FLIGHT, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
+import { canCopy, IN_FLIGHT, nextListRefresh, STATUSES, statusLabel, type Invoice, type InvoiceListItem, type Status } from './model';
 import { euro } from './money';
 
 /** A page's title: the page names the tab after it (WCAG 2.4.2), marked as a test in test mode; InvoiceRoutes moves focus to it on a new page. */
@@ -52,7 +53,7 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
   const rights = useRights();
   const root = useRef<HTMLDivElement>(null);
   const [area, id] = path.split('/').filter(Boolean);
-  const page = area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
+  const page = area === 'ricevute' ? 'received' : area === 'catalogo' ? 'products' : area === 'profilo' ? 'profile' : area === 'clienti' ? 'customers' : id ? 'invoice' : 'list';
   const shown = useRef<string>(undefined);
   const current = page === 'invoice' ? `invoice:${id}` : page;
   useEffect(() => {
@@ -63,7 +64,8 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
     root.current?.querySelector<HTMLElement>('h1')?.focus();
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
-    {page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} />
+    {page === 'received' ? <ReceivedFiles company={company} />
+      : page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} />
       : page === 'products' ? <CataloguePage company={company} />
         : page === 'customers' ? <CustomersPage company={company} writable={rights.editCustomers} />
           : page === 'invoice' ? <InvoiceRoute company={company} writable={rights.draft} id={id === 'nuova' ? undefined : id!} />
@@ -155,12 +157,14 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   const query = { limit: 25, cursor: pages.cursor, status: status || undefined, date_from: from || undefined, date_to: to || undefined };
   const list = useQuery({
     queryKey: [...keys.lists(company), query], enabled: !invalid,
-    queryFn: async () => {
-      const result = await unwrap(api.GET('/v1/invoices', { params: { query } }));
+    queryFn: async ({ signal }) => {
+      const result = await unwrap(api.GET('/v1/invoices', { params: { query }, signal }));
       result.data.forEach(check);
       return result;
     },
-    refetchOnMount: 'always',
+    refetchOnMount: 'always', refetchOnWindowFocus: live ? 'always' : true, refetchOnReconnect: live ? 'always' : true,
+    refetchInterval: live ? query => nextListRefresh(query.state) : false,
+    refetchIntervalInBackground: false,
   });
   const filtered = !!(status || from || to);
   const next = list.data?.next_cursor;
@@ -175,10 +179,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
       <StatusBadge status={item.status} livemode={item.livemode} />
     </Link>
   </li>;
-  return <div className="invoice-page">
-    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>{writable && <Button asChild><Link to={target} state={{ workspaceCompany: company }} params={{ id: 'nuova' }}><FilePlus2 data-icon="inline-start" aria-hidden="true" />{t('invoices.list.new')}</Link></Button>}</div>
-    <p className="onboarding-lead">{t('invoices.list.lead')}</p>
-    <div className="invoice-filters">
+  const filters = <div className="invoice-filters">
       <div className="text-field">
         <label htmlFor="invoice-status">{t('invoices.list.status')}</label>
         <NativeSelect id="invoice-status" value={status} onChange={event => setStatus(event.target.value as Status | '')}>
@@ -189,7 +190,21 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
       <TextField type="date" label={t('invoices.list.from')} value={from} onChange={event => setFrom(event.target.value)} />
       <TextField type="date" label={t('invoices.list.to')} value={to} onChange={event => setTo(event.target.value)} error={invalid ? t('invoices.list.invalidDates') : undefined} />
       <Button variant="outline" disabled={!filtered && pages.index === 1} onClick={() => { setStatus(''); setFrom(''); setTo(''); pages.reset(); }}>{t('invoices.list.clear')}</Button>
+    </div>;
+  return <div className="invoice-page">
+    <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>
+      <div className="flex flex-wrap gap-2">
+        {live && <Button variant="outline" disabled={invalid || list.isFetching} onClick={() => void list.refetch()}>
+          <RefreshCw aria-hidden="true" size={16} />{t('received.refresh')}
+        </Button>}
+        {writable && <Button asChild><Link to={target} state={{ workspaceCompany: company }} params={{ id: 'nuova' }}><FilePlus2 data-icon="inline-start" aria-hidden="true" />{t('invoices.list.new')}</Link></Button>}
+      </div>
     </div>
+    <p className="onboarding-lead">{t(live ? 'direct.list' : 'invoices.list.lead')}</p>
+    {live ? <details className="invoice-filter-panel">
+      <summary>{t(filtered ? 'direct.filtersActive' : 'direct.filters')}</summary>
+      {filters}
+    </details> : filters}
     <div ref={pages.top} tabIndex={-1} aria-busy={list.isFetching} className="list-results">
       {!invalid && (list.isPending ? <Pending /> : list.error ? <Failure error={list.error} retry={() => void list.refetch()} />
         : list.data.data.length ? <ul className="invoice-list">{list.data.data.map(row)}</ul>

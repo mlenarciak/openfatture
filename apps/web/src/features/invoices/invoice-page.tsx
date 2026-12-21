@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { ApiSnippet } from './api-snippet';
 import { useBilling } from './billing';
 import { ordinary } from './direct-action';
+import { ReceiptDownload } from './received';
 import { DirectSend } from './direct-confirm';
 import { DiscardInvoice } from './discard';
 import { canCopy, downloadable, ifMatch, IN_FLIGHT, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
@@ -33,7 +34,7 @@ export function TestBadge() {
 /** A status in words, with a TEST badge in test mode: never colour alone (ux-benchmark §7.11). */
 export function StatusBadge({ status, livemode, abroad }: { status: Status; livemode: boolean; abroad?: boolean }) {
   const { t } = useI18n();
-  return <span className="status-badges"><Badge variant={status === 'draft' ? 'outline' : 'secondary'} data-failed={status === 'rejected' || status === 'transmission_failed' || undefined}>{t(statusLabel(status, livemode, abroad))}</Badge>{!livemode && <TestBadge />}</span>;
+  return <span className="status-badges"><Badge variant={status === 'draft' ? 'outline' : 'secondary'} data-outcome={livemode ? status : undefined} data-failed={status === 'rejected' || status === 'transmission_failed' || undefined}>{t(statusLabel(status, livemode, abroad))}</Badge>{!livemode && <TestBadge />}</span>;
 }
 
 /** SdI's errors on a file: the code, its official description (Italian), what it means and how to fix it, and where. */
@@ -88,7 +89,7 @@ function Timeline({ invoice }: { invoice: Invoice }) {
   </section>;
 }
 
-function Attempts({ attempts, livemode }: { attempts: Transmission[]; livemode: boolean }) {
+function Attempts({ attempts, livemode, company }: { attempts: Transmission[]; livemode: boolean; company: string }) {
   const { t } = useI18n();
   return <section aria-labelledby="attempts-title" className="attempts">
     <h2 id="attempts-title">{t('invoices.attempts.title')}</h2>
@@ -98,6 +99,7 @@ function Attempts({ attempts, livemode }: { attempts: Transmission[]; livemode: 
         {attempt.file_name && <><dt>{t('invoices.attempts.file')}</dt><dd>{attempt.file_name}</dd></>}
         {attempt.sdi_id && <><dt>{t('invoices.attempts.sdiId')}</dt><dd>{attempt.sdi_id}</dd></>}
       </dl>
+      {livemode && <ReceiptDownload company={company} attempt={attempt} />}
       {attempt.errors.length > 0 && <SdiErrors errors={attempt.errors} />}
       {attempt.issues.length > 0 && <ul className="sdi-errors">{attempt.issues.map((issue, index) => <li key={index}>{issue.message}</li>)}</ul>}
     </li>)}</ol>
@@ -180,7 +182,15 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
   return <div className="invoice-page invoice-detail">
     {!invoice.livemode && <strong className="print-note">{t('invoices.tools.watermark')}</strong>}
     <div className="page-heading"><PageTitle text={title}>{title}</PageTitle><StatusBadge status={invoice.status} livemode={invoice.livemode} abroad={abroad(invoice)} /></div>
-    <p role="status" className="status-summary"><strong>{t(statusLabel(invoice.status, invoice.livemode, abroad(invoice)))}.</strong> {t(invoice.status === 'draft' && invoice.number ? 'invoices.explain.held' : explainKey)}{IN_FLIGHT.includes(invoice.status) && <> {refresh ?? t('invoices.explain.polling')}</>}</p>
+    <div className="status-summary">
+      <p role="status">{!live && <strong>{t(statusLabel(invoice.status, false, abroad(invoice)))}. </strong>}
+        {t(invoice.status === 'draft' && invoice.number ? 'invoices.explain.held' : explainKey)}
+        {IN_FLIGHT.includes(invoice.status) && <> {refresh ?? t(live ? 'direct.background' : 'invoices.explain.polling')}</>}
+      </p>
+      {live && IN_FLIGHT.includes(invoice.status) && <Button asChild size="sm" variant="outline">
+        <Link to="/reale/fatture" state={{ workspaceCompany: company }}>{t('direct.toList')}</Link>
+      </Button>}
+    </div>
     <div className="invoice-columns">
       <div className="invoice-history">
         {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
@@ -209,7 +219,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
           </Button>}
         </div>
         {sent && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
-        {sent && attempts.data && attempts.data.data.length > 0 && <Attempts attempts={attempts.data.data} livemode={invoice.livemode} />}
+        {sent && (!live || !attempts.error) && attempts.data && attempts.data.data.length > 0 && <Attempts company={company} attempts={attempts.data.data} livemode={invoice.livemode} />}
         {!live && <ApiSnippet method="GET" path={`/v1/invoices/${invoice.id}`} company={company} />}
         {!live && (invoice.number ? issue : draft) && <DiscardInvoice company={company} invoice={invoice} disabled={reopening} />}
       </div>

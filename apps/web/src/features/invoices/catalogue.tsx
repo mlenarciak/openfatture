@@ -2,13 +2,14 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, BookmarkPlus, Check, LoaderCircle, Pencil, Plus } from 'lucide-react';
 import type { components } from '@/api/v1-schema';
-import { boundV1, unwrap } from '@/api/v1-client';
+import { unwrap } from '@/api/v1-client';
 import { TextField } from '@/components/form-fields';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { errorMessage, useI18n } from '@/i18n';
-import { keys, newLine, type LineDraft } from './model';
+import { useBilling } from './billing';
+import { newLine, type LineDraft } from './model';
 import { AmountField, formatAmount, fromValue } from './money';
 import { Pager, usePages } from './pagination';
 import { Failure, PageTitle, Pending } from './routes';
@@ -20,6 +21,7 @@ export function SaveLine({ company, line, label }: { company: string; line: Line
   const i18n = useI18n();
   const { t } = i18n;
   const cache = useQueryClient();
+  const { api, keys, check } = useBilling(company);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState('');
   const [failure, setFailure] = useState('');
@@ -32,7 +34,7 @@ export function SaveLine({ company, line, label }: { company: string; line: Line
     if (!price || saving || done) return;
     setSaving(true); setFailure('');
     try {
-      await unwrap(boundV1(company, 'test').POST('/v1/products', { body: { name, unit_price: price } }));
+      check(await unwrap(api.POST('/v1/products', { body: { name, unit_price: price } })));
       void cache.invalidateQueries({ queryKey: keys.products(company) });
       setSaved(key);
     } catch (error) { setFailure(errorMessage(error, i18n)); }
@@ -56,6 +58,7 @@ export function CataloguePage({ company }: { company: string }) {
 export function Catalogue({ company, insert, onChange }: { company: string; insert?: (line: LineDraft) => void; onChange?: () => void }) {
   const { t, locale } = useI18n();
   const { editProducts } = useRights();
+  const { api, keys, live, check } = useBilling(company);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Product | 'new'>();
   const [notice, setNotice] = useState('');
@@ -65,14 +68,18 @@ export function Catalogue({ company, insert, onChange }: { company: string; inse
   const inserted = useRef(false);
   const products = useQuery({
     queryKey: [...keys.products(company), pages.cursor], enabled: !insert || open,
-    queryFn: () => unwrap(boundV1(company, 'test').GET('/v1/products', { params: { query: { limit: 8, cursor: pages.cursor } } })),
+    queryFn: async ({ signal }) => {
+      const result = await unwrap(api.GET('/v1/products', { params: { query: { limit: 8, cursor: pages.cursor } }, signal }));
+      result.data.forEach(check);
+      return result;
+    },
   });
   const choose = (item: Product) => {
     inserted.current = true;
     setOpen(false);
     insert?.({ ...newLine(locale), description: item.name, price: fromValue(item.unit_price, locale, 'price') });
   };
-  const title = t(editing === 'new' ? 'catalogue.add' : editing ? 'catalogue.edit' : 'catalogue.title');
+  const title = t(editing === 'new' ? 'catalogue.add' : editing ? 'catalogue.edit' : live ? 'workspace.products' : 'catalogue.title');
   const content = editing ? <ProductEditor company={company} item={editing === 'new' ? undefined : editing} onBusy={value => { busy.current = value; }} onClose={message => {
     if (message) { onChange?.(); void cache.invalidateQueries({ queryKey: keys.products(company) }); }
     setEditing(undefined); setNotice(message ?? '');
@@ -121,6 +128,7 @@ export function Catalogue({ company, insert, onChange }: { company: string; inse
 function ProductEditor({ company, item, onBusy, onClose }: { company: string; item?: Product; onBusy: (busy: boolean) => void; onClose: (message?: string) => void }) {
   const i18n = useI18n();
   const { t, locale } = i18n;
+  const { api, check } = useBilling(company);
   const [name, setName] = useState(item?.name ?? '');
   const [price, setPrice] = useState(() => fromValue(item?.unit_price, locale, 'price'));
   const [busy, setBusy] = useState(false);
@@ -132,15 +140,15 @@ function ProductEditor({ company, item, onBusy, onClose }: { company: string; it
     setBusy(true); onBusy(true); setFailure('');
     try {
       if (!item) {
-        await unwrap(boundV1(company, 'test').POST('/v1/products', { body: { name: name.trim(), unit_price: price.value! } }));
+        check(await unwrap(api.POST('/v1/products', { body: { name: name.trim(), unit_price: price.value! } })));
         onClose(t('catalogue.saved'));
         return;
       }
       const params = { path: { id: item.id } };
-      if (deleting) await unwrap(boundV1(company, 'test').DELETE('/v1/products/{id}', { params }));
+      if (deleting) await unwrap(api.DELETE('/v1/products/{id}', { params }));
       else {
         const body = { ...(name.trim() !== item.name ? { name: name.trim() } : {}), ...(price.value !== item.unit_price ? { unit_price: price.value } : {}) };
-        await unwrap(boundV1(company, 'test').PATCH('/v1/products/{id}', { params, body }));
+        check(await unwrap(api.PATCH('/v1/products/{id}', { params, body })));
       }
       onClose(t(deleting ? 'catalogue.removed' : 'catalogue.updated'));
     } catch (error) { setFailure(errorMessage(error, i18n)); }
