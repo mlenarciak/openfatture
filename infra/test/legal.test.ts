@@ -8,7 +8,7 @@ import { App, aws_lambda as lambda } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { createSyntheticIdentifiers } from '../../packages/domain/src/index.js';
 import { buildOpenfattureApp } from '../src/build-app.js';
-import { changedPublishedVersions, CONTROLLER_FIELDS, defaultLegalDirectory, futureLegalVersions, LEGAL_DOCUMENTS, LEGAL_LOCALES, legalDigest, legalDigestProblems, legalProblems } from '../src/legal.js';
+import { assertReviewNotice, changedPublishedVersions, CONTROLLER_FIELDS, defaultLegalDirectory, futureLegalVersions, LEGAL_DOCUMENTS, LEGAL_LOCALES, legalDigest, legalDigestProblems, legalProblems } from '../src/legal.js';
 import { spaRouterCode } from '../src/spa-router.js';
 import { approvalClass, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { synthProfile } from './support/synth-profile.js';
@@ -165,4 +165,55 @@ test('App: the IP-hash key of acceptance records is a retained, generated secret
   const statements = readers[0]!.Properties.PolicyDocument.Statement.filter((statement: { Resource: unknown }) => JSON.stringify(statement.Resource) === JSON.stringify({ Ref: secret }));
   assert.deepEqual(statements.map((statement: { Action: string[] }) => [...statement.Action].sort()), [['secretsmanager:DescribeSecret', 'secretsmanager:GetSecretValue']]);
   assert.ok(readers[0]!.Properties.Roles.some((role: { Ref: string }) => /^ApiServiceRole/.test(role.Ref)), 'the API role');
+});
+
+test('a verification notice must be current, complete in both languages and explicitly reviewed', () => {
+  const withNotice = (manifest: any, directory: string) => {
+    manifest.documents.privacy.version = '2026-12-10';
+    for (const locale of LEGAL_LOCALES) {
+      const file = 'privacy.' + locale + '.md';
+      const original = path.join(directory, file);
+      writeFileSync(original, readFileSync(original, 'utf8') + '\n' + readFileSync(path.join(directory, 'vat-review', file), 'utf8'));
+    }
+  };
+  assert.doesNotThrow(() => assertReviewNotice(readyLegal(withNotice)));
+  for (const patch of [{ reviewed: false }, { version: '2026-12-07' }, { version: '2999-01-01' }]) {
+    const dir = readyLegal((manifest, path) => { withNotice(manifest, path); Object.assign(manifest.documents.privacy, patch); });
+    assert.throws(() => assertReviewNotice(dir), /reviewed/);
+  }
+  assert.throws(() => assertReviewNotice(readyLegal(withNotice, true)), /reviewed/);
+  assert.throws(() => assertReviewNotice(readyLegal(m => { m.documents.privacy.version = '2026-12-10'; })), /reviewed/);
+});
+
+test('private review collection defaults off, requires a privacy contact, and keeps other gated context intact', () => {
+  assert.throws(() => synthProfile(undefined, { context: { reviewUploads: 'yes' } }), /reviewUploads must/);
+  assert.throws(() => synthProfile(undefined, { context: { reviewUploads: true } }), /privacy contact/);
+  const stack = 'Openfatture-dev-App';
+  const off = devApp({});
+  assert.doesNotMatch(JSON.stringify(off[stack]), /VAT_REVIEW_BUCKET|VatReviewInbox/);
+  const on = devApp({ reviewUploads: 'true', signupGate: 'invite' });
+  const app = Template.fromJSON(on[stack] as Record<string, unknown>);
+  app.hasResource('AWS::S3::Bucket', {
+    DeletionPolicy: 'Retain', Properties: {
+      OwnershipControls: { Rules: [{ ObjectOwnership: 'BucketOwnerEnforced' }] },
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true },
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' } }] },
+      LifecycleConfiguration: { Rules: [Match.objectLike({ Status: 'Enabled', ExpirationInDays: 1 })] },
+      CorsConfiguration: { CorsRules: [Match.objectLike({ AllowedMethods: ['POST'], AllowedOrigins: ['https://fatture.example.it'] })] },
+      VersioningConfiguration: Match.absent(),
+    },
+  });
+  const resources = on[stack]!.Resources!;
+  const statements = Object.values(resources).filter(r => r.Type === 'AWS::IAM::Policy').flatMap(r => (r.Properties?.PolicyDocument as any).Statement)
+    .filter(s => JSON.stringify(s.Resource).includes('VatReviewInbox'));
+  assert.deepEqual(statements.flatMap(s => s.Action).sort(), ['s3:DeleteObject', 's3:ListBucket', 's3:PutObject']);
+  assert.ok(statements.every(s => JSON.stringify(s.Resource).includes('proof/*') || s.Condition?.StringLike?.['s3:prefix'] === 'proof/vfy_*/'));
+  assert.equal(statements.find(s => s.Action === 's3:PutObject').Condition.StringEquals['s3:x-amz-server-side-encryption'], 'AES256');
+  assert.match(JSON.stringify(on[stack]), /VAT_REVIEW_BUCKET/);
+  const dependsOnInbox = (type: string) => Object.values(resources).some(r => r.Type === type && JSON.stringify(r.Properties).includes('VatReviewInbox'));
+  assert.ok(dependsOnInbox('Custom::CDKBucketDeployment'), 'the runtime configuration pins the inbox');
+  assert.ok(dependsOnInbox('AWS::CloudFront::ResponseHeadersPolicy'), 'the browser CSP allows only the configured inbox');
+  assert.deepEqual(on[stack]!.Metadata, { 'OpenFatture::GatedContext': { reviewUploads: true } });
+  const report = runPreflight({ stacks: Object.keys(on).map(name => ({ name, before: off[name]!, after: on[name]! })), domainName: 'fatture.example.it' });
+  assert.equal(approvalClass(report), 'owner');
 });

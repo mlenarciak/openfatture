@@ -52,7 +52,7 @@ export function checkTarget(reference: Reference, scope: TenantScope, company: C
 }
 
 // Keep private inputs and outputs out of checkouts (including linked worktrees). Never follow links or replace a file.
-function privatePath(file: string) {
+export function privatePath(file: string) {
   const dir = dirname(file);
   ensure(isAbsolute(file) && resolve(file) === file && realpathSync(dir) === dir, 'Use an absolute, physical path');
   const stat = lstatSync(dir);

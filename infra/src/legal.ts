@@ -124,6 +124,21 @@ export function legalProblems(directory = defaultLegalDirectory): string[] {
   return [...problems];
 }
 
+/** A missing controller or outdated evidence notice would leave an ID holder without a point of contact.
+ * This check is independent of the invitation gate. No document is automatically marked reviewed. */
+export function assertReviewNotice(directory = defaultLegalDirectory): void {
+  const manifest = readManifest(directory);
+  const privacy = manifest.documents?.privacy;
+  if (CONTROLLER_FIELDS.some(field => !filled(manifest.controller?.[field], field))
+      || !privacy || privacy.reviewed !== true || typeof privacy.version !== 'string'
+      || !LEGAL_VERSION.test(privacy.version) || privacy.version > todayInRome()
+      || privacy.sha256 !== legalDigest(directory, 'privacy') || privacy.version <= '2026-12-07'
+      || !LEGAL_LOCALES.every(locale => readFileSync(path.join(directory, 'privacy.' + locale + '.md'), 'utf8')
+        .includes(locale === 'it' ? 'Verifica della titolarità' : 'Ownership verification'))) {
+    throw new Error('reviewUploads needs a reviewed, current bilingual verification notice, controller details and privacy contact');
+  }
+}
+
 /** Throws unless sign-up may open on the texts in `directory`. */
 export function assertLegalReady(directory = defaultLegalDirectory): void {
   const problems = legalProblems(directory);
