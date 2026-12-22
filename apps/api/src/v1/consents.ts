@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import legal from '../../../../legal/legal.json';
+import legal from '../../../../legal/legal.json' with { type: 'json' };
 import type { IpHasher } from '../consent-ip.js';
 import { CONSENT_DOCUMENTS, LEGAL_VERSION, type ConsentDocument, type ConsentRecord, type ConsentStore } from '../repo/consents.js';
 import { fill, type Locale } from './errors/catalog.js';
