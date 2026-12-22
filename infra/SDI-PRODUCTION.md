@@ -169,6 +169,42 @@ The command verifies the bucket owner, object checksums, linked digests, channel
 
 Preserve each original. Review unfamiliar metadata in a restricted, offline viewer with external resource loading disabled. Add a synthetic regression case before updating the parser. For recovery use the exact captured bytes, channel, peer and original timestamp. Only a reviewed recovery through normal validation and deduplication can apply an outcome. Never send a held key to the receipt queue, edit the original, copy raw data to logs or tickets, invent a receipt or resubmit the invoice.
 
+### Recover one signed notification
+
+Use this procedure for a `decodable` hold on `TrasmissioneFatture` when the original live submission still shows `submitted`. It supports delivery (RC), non-delivery (MC) and rejection (NS). An incoming invoice, a missing submission ID, a PA notification, a signature failure or an inconsistent association needs separate investigation.
+
+1. Work from a reviewed checkout in the production operator session. Use the UTC timestamp printed by `held`, including milliseconds. This is the time the gateway saved the request. The signed XML carries the fiscal event time, which can be earlier.
+2. Cross-check the original transmission and expected outcome in the restricted records. Create a private JSON file outside the repository, owned by the operator with mode `0600` or `0400`. Use the live account and company IDs, the decimal SdI ID as a string, and the lowercase SHA-256 of the **original invoice XML**. The following example is synthetic.
+
+```json
+{
+  "account": "acct_AAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "company": "cmp_BBBBBBBBBBBBBBBBBBBBBBBBBB",
+  "receivedAt": "2027-01-02T03:04:05.678Z",
+  "sdiId": "123456789012",
+  "invoiceSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "outcome": "RC"
+}
+```
+
+3. Preview the recovery. This reads the deployed configuration, protected inbox, claim pointers and live attempt. It runs the current parser and consumer checks in memory and invokes the production signature verifier. It never writes to the inbox, queue or ledger. The review file cannot supply XML, a peer, an object key, a destination or a replacement timestamp for the manifest.
+
+```sh
+npm run sdi:production -- preview-receipt --review /secure/receipt.json
+```
+
+4. If the result is `already_applied`, stop. For `ready`, review the single outcome and use its full preview digest only after approval. The command repeats validation and checks that the capture, signed receipt, destination and attempt version still match.
+
+```sh
+npm run sdi:production -- recover-receipt --review /secure/receipt.json --confirm "$PREVIEW_DIGEST"
+```
+
+5. A `queued` result means the normal receipt worker has work to do. Verify the signed notification, outcome and original attempt in the workspace. Check the worker and dead-letter queue. Repeat the preview to confirm `already_applied`. Keep the raw request, arrival record and hold intact. If a handoff times out, check the worker and attempt before retrying. The command verifies each immutable write by reading the bytes back and queues only the normal v2 manifest key. A conflicting first writer stops recovery. The worker deduplicates delivery and archives the signed file.
+
+Preview requires the existing channel health reads, inbox list/read and KMS decryption, ledger reads and invocation of the signature verifier. Recovery also needs conditional object creation under the decoded notification prefix, use of the inbox KMS key for encryption and permission to send to the receipt queue. This procedure grants no permissions and requires neither the client key nor access to the SdI sender.
+
+### Reconciliation and incident checks
+
 - **Intake** writes verified deliveries as hashed attachments and a v2 manifest, then enqueues only the manifest key. A replay can enqueue the same key. The consumer checks the manifest, environment, operation, peer, content digests, XSD and receipt signature before reconciliation.
 - **Outgoing** jobs reserve a unique transmitter filename and finish their database job before one network call. `dispatch_started` with `reconciling` means SdI might have received the file. A timed-out process, failed response or operator alarm requires review. Never reset a job or reissue the file based on a timeout. Compare the archived bytes, SHA-256, filename and SdI ID against the authenticated portal. A valid receipt can resolve uncertainty even before the immediate SOAP response arrives.
 - **Receipts** bind both directions of the filename and SdI ID relationship. A replay of the same outcome does not create another notification. Contradictions, including the same ID with different bytes, require investigation. Do not apply a manual status overwrite.
