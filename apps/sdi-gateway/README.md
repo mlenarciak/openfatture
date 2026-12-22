@@ -60,7 +60,11 @@ The TEST manifest explicitly records quarantine. In production the v2 manifest u
 
 ## Production notification headers
 
-After the pinned peer check, `/prod/TrasmissioneFatture` can skip optional, namespace-qualified metadata as described in [SOAP 1.1 §4.2](https://www.w3.org/TR/2000/NOTE-SOAP-20000508/). Each entry must be flat. The receiver accepts up to eight entries and eight attributes per entry. A text or attribute value may occupy up to 8,192 UTF-8 bytes. The aggregate budget for names, local namespace declarations, values and decoded text is 32 KiB. An explicit `mustUnderstand` has to be qualified by the SOAP 1.1 envelope namespace and equal to `0`. Other attributes must be unqualified. The Wily block still requires its exact namespace and a single `CorID` alongside any optional flag.
+After the pinned peer check, `/prod/TrasmissioneFatture` can skip optional, namespace-qualified metadata as described in [SOAP 1.1 §4.2](https://www.w3.org/TR/2000/NOTE-SOAP-20000508/). Each entry must be flat. The receiver accepts up to eight entries and eight attributes per entry. A text or attribute value may occupy up to 8,192 UTF-8 bytes. The aggregate budget for names, local namespace declarations, values and decoded text is 32 KiB. An explicit `mustUnderstand` has to be qualified by the SOAP 1.1 envelope namespace and equal to `0`. Other attributes must be unqualified.
+
+On this endpoint, `WSCorIDSOAPHeader` uses either `http://www.wilytech.com/` or `http://www.ca.com/apm`. Both namespaces are reserved for this exact block. It requires a single unqualified `CorID` alongside any optional flag, with no children or non-whitespace text. A trace never substitutes for the signed receipt.
+
+**Italiano.** Per le notifiche di produzione, il blocco `WSCorIDSOAPHeader` può usare uno dei due namespace esatti indicati sopra. Il valore `CorID` serve solo al tracciamento. La firma della ricevuta e il collegamento al file inviato vengono verificati separatamente.
 
 The receiver refuses processing directives, routing, security and attachment blocks, nested data and reserved envelope or operation names. The HTTP action and single matching WSDL body determine the operation. Only the encrypted wire copy keeps the metadata. Retries with different traces keep one manifest identity. Decoded notifications get HTTP 202 after storage and queue handoff. Unreadable ones follow the recovery procedure below. TEST and `RicezioneFatture` keep the single tracing exception documented below.
 

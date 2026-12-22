@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createGateway } from '../src/gateway.js';
 import { OPERATIONS } from '../src/soap.js';
@@ -8,6 +9,7 @@ const config = { environment: 'prod' as const, providerContext: 'operator', trus
 const clock = () => new Date('2027-01-02T03:04:05Z');
 const verified = { verifiedByIngress: true, certificatePem: nextPeer };
 const trace = '<WSCorIDSOAPHeader xmlns="http://www.wilytech.com/" CorID="private-trace"/>';
+const apm = '<WSCorIDSOAPHeader xmlns="http://www.ca.com/apm" CorID="private-apm"/>';
 const extension = '<t:Trace xmlns:t="urn:trace" token="private-token" s:mustUnderstand="0">private-data</t:Trace>';
 function notification(header: string, index = 0, mtom = false) {
   const service = 'TrasmissioneFatture';
@@ -41,14 +43,16 @@ describe('optional metadata on authenticated production notifications', () => {
       const plain = notification('', index);
       expect((await handle(plain)).statusCode).toBe(500);
       const alternate = trace.replace('/>', ' xmlns:env="' + SOAP_NS + '" env:mustUnderstand="0"/>');
-      for (const delivery of [notification(extension + trace, index, true), notification(trace + alternate, index)]) {
+      for (const delivery of [notification(extension + trace, index, true), notification(trace + alternate, index),
+        notification(apm, index), notification(apm.replace('/>', ' s:mustUnderstand="0"/>'), index, true)]) {
         const response = await handle(delivery);
         expect(response).toMatchObject({ statusCode: 202, body: '' });
         expect([...store.objects.values()].some(value => value.equals(delivery.body))).toBe(true);
       }
-      expect(keys).toHaveLength(3);
+      expect(keys).toHaveLength(5);
       expect(new Set(keys).size).toBe(1);
-      expect([...store.objects.keys()].filter(key => key.includes('/raw/'))).toHaveLength(3);
+      expect([...store.objects.keys()].filter(key => key.includes('/raw/'))).toHaveLength(5);
+      expect([...store.objects.keys()].some(key => key.includes('/held/'))).toBe(false);
       const manifest = store.objects.get(keys[0]!)!.toString();
       expect(manifest).not.toContain('private-');
       expect(JSON.parse(manifest)).toMatchObject({ environment: 'prod', providerContext: 'operator', operation, peerSha256: nextPeerPin,
@@ -56,6 +60,34 @@ describe('optional metadata on authenticated production notifications', () => {
       expect([...store.objects.values()].some(value => value.equals(file))).toBe(true);
     },
   );
+
+  it('accepts a single CA APM trace on a first production receipt only after peer checks', async () => {
+    const store = new MemoryInbox(), enqueue = vi.fn();
+    const handle = createGateway(store, config, clock, enqueue);
+    const input = notification(apm);
+    expect((await handle({ ...input, peer: request().peer })).statusCode).toBe(403);
+    const test = createGateway(store, { providerContext: 'test', trustedPeerSha256: [peerPin] }, clock);
+    expect((await test(request('TrasmissioneFatture', 0, input.body.toString()))).statusCode).toBe(500);
+    expect(store.calls).toBe(0);
+    const inbound = request('RicezioneFatture', 0, soap().replace('<s:Body>', '<s:Header>' + apm + '</s:Header><s:Body>'));
+    expect((await handle({ ...inbound, path: '/prod/RicezioneFatture', peer: verified })).statusCode).toBe(500);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect((await handle(input)).statusCode).toBe(202);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
+    const identity = {
+      service: 'TrasmissioneFatture', operation: 'RicevutaConsegna', identificativoSdI: '123456789012',
+      attachments: [{ role: 'file', name, sha256: hash(file), size: file.length }],
+    };
+    const prefix = 'prod/operator/TrasmissioneFatture/RicevutaConsegna/' + hash(JSON.stringify(identity));
+    const key = prefix + '/manifest.json';
+    expect(enqueue).toHaveBeenCalledWith(key);
+    expect(store.objects.get(prefix + '/attachments/file-' + hash(file) + '.bin')).toEqual(file);
+    expect([...store.objects.entries()].filter(([k, bytes]) => !k.includes('/raw/') && bytes.includes('private-apm'))).toHaveLength(0);
+    expect(store.objects.get(key)!.toString()).toBe(JSON.stringify({
+      schemaVersion: 2, environment: 'prod', providerContext: 'operator', ...identity, peerSha256: nextPeerPin, receivedAt: clock().toISOString(),
+    }));
+  });
 
   it('keeps strict parsing and isolates malformed notices from incoming invoices, TEST and untrusted peers', async () => {
     const store = new MemoryInbox(), enqueue = vi.fn();
@@ -90,6 +122,15 @@ describe('optional metadata on authenticated production notifications', () => {
     ['attribute routing', '<T xmlns="urn:t" href="cid:file@test"/>'],
     ['unqualified', '<Trace/>'],
     ['spoofed trace', trace.replace('www.wilytech.com', 'other.invalid')],
+    ['nearby APM namespace', apm.replace('/apm', '/apm/')],
+    ['other APM block', apm.replace('WSCorIDSOAPHeader', 'Trace')],
+    ['missing APM correlation', apm.replace(' CorID="private-apm"', '')],
+    ['extra APM attribute', apm.replace('/>', ' data="x"/>')],
+    ['mandatory APM', apm.replace('/>', ' s:mustUnderstand="1"/>')],
+    ['APM actor', apm.replace('/>', ' s:actor="urn:proxy"/>')],
+    ['APM nested content', apm.replace('/>', '><s:Body/></WSCorIDSOAPHeader>')],
+    ['APM text', apm.replace('/>', '>trace</WSCorIDSOAPHeader>')],
+    ['oversized APM correlation', apm.replace('private-apm', 'è'.repeat(4097))],
     ['extra trace attributes', trace.replace('/>', ' extra="x"/>')],
     ['nested', '<T xmlns="urn:t"><s:Body/></T>'],
     ['body', '<s:Body/>'],
