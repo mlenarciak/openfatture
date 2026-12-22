@@ -66,6 +66,9 @@ function parseEnvelope(data: Buffer): Element {
 }
 function noAttributes(node: Element) { if (node.attributes.size) clientError('Unexpected SOAP attribute'); }
 const WILY_NS = 'http://www.wilytech.com/';
+// SdI production notifications can carry the same correlation block under CA APM.
+// Reserve both exact namespaces so a different block cannot pass as generic metadata.
+const notificationTraceNamespaces = new Set([WILY_NS, 'http://www.ca.com/apm']);
 const WILY_BLOCK = 'WSCorIDSOAPHeader';
 function checkCorrelation(block: Element, optionalFlag = false) {
   const correlation = block.attributes.get('CorID');
@@ -126,8 +129,9 @@ function checkNotificationHeader(header: Element): void {
         clientError('Unsupported SOAP header attribute');
       } else if (Buffer.byteLength(value) > 8192) clientError('SOAP header exceeds limit');
     }
-    if (block.namespace === WILY_NS || block.local === WILY_BLOCK) {
-      if (block.namespace !== WILY_NS || block.local !== WILY_BLOCK) clientError('Invalid SOAP header namespace');
+    const traceNamespace = notificationTraceNamespaces.has(block.namespace);
+    if (traceNamespace || block.local === WILY_BLOCK) {
+      if (!traceNamespace || block.local !== WILY_BLOCK) clientError('Invalid SOAP header namespace');
       checkCorrelation(block, optionalFlag);
     }
   }

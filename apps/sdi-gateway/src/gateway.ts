@@ -1,8 +1,11 @@
 import { createHash, X509Certificate } from 'node:crypto';
 import { parsePeerPins, peerPinActive, splitPeerPinList, summarizePeerPins, type PeerPinSummary } from './peer-pins.js';
 import { acknowledgement, decodeSoap } from './soap.js';
-import { captureArrival } from './intake.js';
-import { GatewayError, MAX_WIRE_BYTES, SOAP_NS, type GatewayConfig, type GatewayRequest, type GatewayResponse, type InboxStore, type ScheduleReceipt, type Service, type TrustedPeer } from './types.js';
+import { captureArrival, type Arrival } from './intake.js';
+import {
+  GatewayError, MAX_WIRE_BYTES, SOAP_NS, type GatewayConfig, type GatewayRequest, type GatewayResponse,
+  type ImmutableObject, type InboxStore, type Receipt, type ScheduleReceipt, type Service, type TrustedPeer,
+} from './types.js';
 const sha256 = (value: Buffer | string) => createHash('sha256').update(value).digest('hex');
 const responseHeaders = { 'content-type': 'text/xml; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
 // Both held arrivals and failed writes must wake the existing ingress alarm.
@@ -97,6 +100,27 @@ export function decodeTransport(service: Service, body: Buffer, headers: Gateway
   if (headers['content-encoding'] && headers['content-encoding'].toLowerCase() !== 'identity') throw new GatewayError(415, 'Client', 'Compressed SOAP is unsupported');
   return decodeSoap(service, body, headers, environment);
 }
+
+type Provenance = Pick<Arrival, 'environment' | 'providerContext' | 'peerSha256' | 'receivedAt'>
+  | { environment: 'test'; providerContext: string };
+
+/** One canonical representation for live intake and reviewed recovery. No storage or queue access. */
+export function receiptObjects(receipt: Receipt, source: Provenance) {
+  const { providerContext } = source;
+  const attachments = receipt.attachments.map(({ role, name, data }) => ({ role, name, sha256: sha256(data), size: data.length }));
+  const identity = { service: receipt.service, operation: receipt.operation, identificativoSdI: BigInt(receipt.identificativoSdI).toString(), attachments };
+  const digest = sha256(JSON.stringify(identity));
+  const prefix = `${source.environment}/${providerContext}/${receipt.service}/${receipt.operation}/${digest}`;
+  const parts: ImmutableObject[] = attachments.map(({ role, sha256: hash }, i) => ({
+    key: `${prefix}/attachments/${role}-${hash}.bin`, data: receipt.attachments[i]!.data, contentType: 'application/octet-stream',
+  }));
+  const record = source.environment === 'prod'
+    ? { schemaVersion: 2, environment: 'prod', providerContext, ...identity, peerSha256: source.peerSha256, receivedAt: source.receivedAt }
+    : { schemaVersion: 1, environment: 'test', providerContext, ...identity, fiscalValidation: 'not-performed', applicationProcessing: 'quarantined' };
+  const manifest: ImmutableObject = { key: `${prefix}/manifest.json`, data: Buffer.from(JSON.stringify(record)), contentType: 'application/json' };
+  return { prefix, parts, manifest };
+}
+
 export function createGateway(store: InboxStore, config: GatewayConfig, now: () => Date = () => new Date(), schedule?: ScheduleReceipt) {
   const prod = config.environment === 'prod';
   if (prod && (!schedule || !config.trustedPeerSha256.length)) throw new Error('Production needs an authenticated caller and a durable receipt queue');
@@ -140,22 +164,17 @@ export function createGateway(store: InboxStore, config: GatewayConfig, now: () 
         if (oneWay) return { statusCode: 202, headers: responseHeaders, body: '' };
         return soapFault(error instanceof GatewayError ? error : new GatewayError(500, 'Server', 'Invalid SOAP request'));
       }
-      const attachments = receipt.attachments.map(attachment => ({ role: attachment.role, name: attachment.name, sha256: sha256(attachment.data), size: attachment.data.length }));
-      const identity = { service: receipt.service, operation: receipt.operation, identificativoSdI: BigInt(receipt.identificativoSdI).toString(), attachments };
-      const digest = sha256(JSON.stringify(identity));
-      const prefix = `${prod ? 'prod' : 'test'}/${config.providerContext}/${receipt.service}/${receipt.operation}/${digest}`;
+      const { prefix, parts, manifest } = receiptObjects(receipt, prod
+        ? { environment: 'prod', providerContext: config.providerContext, peerSha256: peer, receivedAt }
+        : { environment: 'test', providerContext: config.providerContext });
       // A retry can use different MIME boundaries: preserve each raw wire representation and deduplicate decoded content.
       if (!capture) await store.putImmutable({ key: `${prefix}/raw/${sha256(request.body)}.bin`, data: request.body, contentType: 'application/octet-stream' });
-      for (let index = 0; index < receipt.attachments.length; index++) await store.putImmutable({ key: `${prefix}/attachments/${attachments[index]!.role}-${attachments[index]!.sha256}.bin`, data: receipt.attachments[index]!.data, contentType: 'application/octet-stream' });
+      for (const part of parts) await store.putImmutable(part);
       // The manifest is the completion marker and is never written until every input object is durable.
-      const manifest = prod
-        ? { schemaVersion: 2, environment: 'prod', providerContext: config.providerContext, ...identity, peerSha256: peer, receivedAt }
-        : { schemaVersion: 1, environment: 'test', providerContext: config.providerContext, ...identity, fiscalValidation: 'not-performed', applicationProcessing: 'quarantined' };
-      const key = `${prefix}/manifest.json`;
-      await store.putImmutable({ key, data: Buffer.from(JSON.stringify(manifest)), contentType: 'application/json' });
+      await store.putImmutable(manifest);
       // Requeue even on an immutable-object replay. The first upload could have succeeded just before a crash.
       // The consumer checks the stored manifest and commits the business outcome at most once.
-      if (schedule) await schedule(key);
+      if (schedule) await schedule(manifest.key);
       const ack = acknowledgement(receipt);
       return { ...ack, headers: responseHeaders };
     } catch (error) {
