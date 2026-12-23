@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { renderInvoice } from '@openfatture/fatturapa/render';
-import { deriveCase, GOLDEN_CASES, type GoldenCase } from '../../../packages/fatturapa/test/fixtures/cases.js';
+import { deliveryCase, deriveCase, GOLDEN_CASES, type GoldenCase } from '../../../packages/fatturapa/test/fixtures/cases.js';
 import { handle } from '../src/handler.js';
 import type { PdfRequest } from '../src/contract.js';
 
@@ -60,6 +60,18 @@ describe('printable invoice copies', () => {
 
   // Exercise an independent PDF reader in CI. A minimal developer install can run the rest without Poppler.
   describe.runIf(process.env.CI === 'true' || spawnSync('pdftotext', ['-v']).status === 0)('extracted page content', () => {
+    it('prints the DDT partition in both languages', async () => {
+      const row = make(deliveryCase());
+      for (const locale of ['it', 'en'] as const) {
+        const printed = (await pages({ ...row, locale })).join(' ');
+        const label = locale === 'it' ? 'DDT n. ' : 'DDT no. ';
+        expect(printed).toContain(label + 'DDT & 61');
+        expect(printed).toContain(label + 'DDT/62');
+        expect(printed).toContain((locale === 'it' ? 'righe ' : 'lines ') + '1, 2');
+        expect(printed).toContain((locale === 'it' ? 'riga ' : 'line ') + '3');
+      }
+    });
+
     it('distinguishes commercial terms from a payment request and carries the validity on every page', async () => {
       const source = named('srl-full');
       const { updated, invoice, op } = make(source);

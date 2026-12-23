@@ -6066,6 +6066,18 @@ export type components = {
                         date?: string;
                         id: string;
                     };
+                    /** @description DDT for a deferred goods sale. Preview and XML checks also accept these references without consuming quantities. */
+                    delivery_notes?: {
+                        /**
+                         * Format: date
+                         * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                         * @example 2026-12-01
+                         */
+                        date: string;
+                        /** @description One-based invoice line numbers in ascending order. Include all lines even for a single DDT. */
+                        lines: number[];
+                        number: string;
+                    }[];
                     purchase_order?: {
                         /**
                          * @description CIG.
@@ -10258,6 +10270,18 @@ export type components = {
                     date?: string;
                     id: string;
                 };
+                /** @description DDT for a deferred goods sale. Preview and XML checks also accept these references without consuming quantities. */
+                delivery_notes?: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    date: string;
+                    /** @description One-based invoice line numbers in ascending order. Include all lines even for a single DDT. */
+                    lines: number[];
+                    number: string;
+                }[];
                 purchase_order?: {
                     /**
                      * @description CIG.

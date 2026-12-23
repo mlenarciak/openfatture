@@ -87,6 +87,23 @@ RF18 means “Other”. This workflow requires N4. Use NB1 only when insurance t
 }
 ```
 
+## Check a deferred delivery before billing
+
+For goods supplied to one buyer in one month, first confirm the transaction and the invoice date with your accountant. See the [Agenzia guide for TD24](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=26). For a three-line TD24 dated 7 December 2026 use this `references` object in the [preview](/docs/en/api/operations/preview-invoice/).
+
+```json
+{
+  "delivery_notes": [
+    { "number": "A/101", "date": "2026-12-01", "lines": [1, 2] },
+    { "number": "A/102", "date": "2026-12-07", "lines": [3] }
+  ]
+}
+```
+
+Give every invoice line exactly once. Use ascending one-based line numbers for each DDT. This check supports up to 20 distinct delivery notes dated in the same month, no later than the invoice, without automatically added lines. A single DDT that covers the whole invoice still needs the complete list in JSON. The XML omits that redundant list as specified by [FatturaPA, section 2.1.8](https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.3/Rappresentazione-tabellare-fattura-ordinaria.pdf#page=4).
+
+The preview and XML checks consume no quantities. Supplying this block directly to create or patch a draft returns `422`. The free-form `fatturapa_overrides.DatiDDT` path remains disabled. A documented service without a DDT is a separate case.
+
 ## Before switching
 
 1. Have the accountant confirm the classification, dates, stamp treatment and [document codes](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6). The software supports a limited set of combinations. Hold unsupported cases separately, including self-billing with reversed roles.

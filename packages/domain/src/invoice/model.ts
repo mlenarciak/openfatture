@@ -152,8 +152,18 @@ const documentReference = z.strictObject({
   cig: normalizedIdentifierSchema('invalid_cig', value => (/^[A-Z0-9]{1,15}$/.test(value) ? undefined : 'format'), 'CIG.', 'ABC1234567').optional(),
   cup: normalizedIdentifierSchema('invalid_cup', value => (/^[A-Z0-9]{1,15}$/.test(value) ? undefined : 'format'), 'CUP.', 'A12B34567890123').optional(),
 });
-/** Typed blocks for DatiOrdineAcquisto, DatiContratto and DatiConvenzione. */
-export const referencesSchema = z.strictObject({ purchase_order: documentReference.optional(), contract: documentReference.optional(), agreement: documentReference.optional() });
+/** The commercial workflow supplies one explicit partition of the printed TD24 lines. */
+export const deliveryReferenceSchema = z.strictObject({
+  number: z.string().regex(/^[\x20-\x7e]{1,20}$/).refine(value => value.trim() === value),
+  date: civilDateSchema,
+  lines: z.array(z.number().int().min(1).max(INVOICE_LIMITS.max_lines)).min(1).max(INVOICE_LIMITS.max_lines)
+    .describe('One-based invoice line numbers in ascending order. Include all lines even for a single DDT.'),
+});
+export const deliveryReferencesSchema = z.array(deliveryReferenceSchema).min(1).max(20);
+export const referencesSchema = z.strictObject({
+  purchase_order: documentReference.optional(), contract: documentReference.optional(), agreement: documentReference.optional(),
+  delivery_notes: deliveryReferencesSchema.optional().describe('DDT for a deferred goods sale. Preview and XML checks also accept these references without consuming quantities.'),
+});
 
 /** The document a credit or debit note corrects (DatiFattureCollegate). */
 export const relatedDocumentSchema = z.strictObject({

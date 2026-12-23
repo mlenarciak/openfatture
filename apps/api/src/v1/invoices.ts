@@ -287,6 +287,10 @@ export function invoiceRoutes(app: FastifyInstance, options: LifecycleOptions) {
     const [scope, buyer] = await Promise.all([scopeOf(access), customerRecordOf(access.scope, raw)]);
     const result = deriveInput(raw, scope, buyer?.party);
     if (!result.invoice || result.errors.length > 0) throw invalid(result.errors, locale, raw, result.invoice);
+    if (result.invoice.references?.delivery_notes) {
+      throw new ProblemError('validation_failed', { errors: [{ code: 'delivery_notes.requires_consolidation', pointer: '/references/delivery_notes',
+        detail: locale === 'it' ? 'Riserva le quantità con il riepilogo dei DDT prima di creare la bozza.' : 'Reserve quantities through delivery note consolidation before creating the draft.' }] });
+    }
     if (adjustment) checkAdjustment(requireOriginal(adjustment.original, scope.profile), result.invoice, adjustment.type, locale);
     const refused = await refusals(access.scope, raw, result.invoice, locale, !!adjustment || historical);
     if (refused.length > 0) throw new ProblemError('validation_failed', { errors: refused });

@@ -25,7 +25,7 @@
  * - A `paper_health` document (outside SdI) and a public-administration customer (FPA12, v1.1) are refused.
  */
 import {
-  checkOperationRegime, DOMAIN_ISSUES, FATTURAPA_TEXT_FIELDS, isInvoiceRegimeAllowed, sanitizeText, summaryReferenceKey, type RegimeProfile,
+  checkOperationRegime, deliveryReferenceProblem, DOMAIN_ISSUES, FATTURAPA_TEXT_FIELDS, isInvoiceRegimeAllowed, sanitizeText, summaryReferenceKey, type RegimeProfile,
   type BilingualText, type DomainIssueCode, type Invoice, type InvoiceCriticalProfile, type Party, type SanitizeChange, type TextFieldSpec,
 } from '@openfatture/domain';
 import { TEST_MODE_CAUSALE } from './test-mode.js';
@@ -37,7 +37,7 @@ export const SISTEMA_EMITTENTE = 'OPENFATT';
 
 export type RenderIssueCode =
   | 'render.sdi_blocked' | 'render.public_administration' | 'render.overrides_pending' | 'render.number_invalid' | 'render.mode_invalid'
-  | 'render.regime_mismatch' | 'render.transmission_invalid' | 'render.value_out_of_range' | 'render.payment_omitted' | 'render.altri_dati_line_specific';
+  | 'render.delivery_notes' | 'render.regime_mismatch' | 'render.transmission_invalid' | 'render.value_out_of_range' | 'render.payment_omitted' | 'render.altri_dati_line_specific';
 
 const XSD_URL = 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Schema_VFPR12_v1.2.4.xsd';
 const ELENCO_CONTROLLI_URL = 'https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Elenco-Controlli-versione-2.1.pdf';
@@ -52,6 +52,7 @@ const msg = (it: string, en: string, extra: { sdi_code?: string; source_url?: st
 
 /** IT/EN messages of the renderer's own issues; the sanitiser's and the identifier issues use `DOMAIN_ISSUES`. */
 export const RENDER_ISSUES: Readonly<Record<RenderIssueCode, RenderIssueDefinition>> = Object.freeze({
+  'render.delivery_notes': { message: DOMAIN_ISSUES.invalid_delivery_notes.message },
   'render.sdi_blocked': msg('Questo documento non passa dallo SdI (prestazione sanitaria a un privato): si emette solo in PDF.', 'This document does not go through SdI (a health service to a private person): it is issued as a PDF only.'),
   'render.public_administration': msg('Le fatture verso la pubblica amministrazione (FPA12) non sono ancora disponibili.', 'Invoices to public administrations (FPA12) are not available yet.'),
   'render.overrides_pending': msg('I blocchi FatturaPA personalizzati (fatturapa_overrides) non sono ancora supportati: toglili.', 'Custom FatturaPA blocks (fatturapa_overrides) are not supported yet: remove them.'),
@@ -359,6 +360,27 @@ function documentReference(r: Renderer, name: string, key: string, reference: { 
   ]);
 }
 
+function deliveryReferences(r: Renderer, invoice: Invoice): XmlElement[] {
+  const notes = invoice.references?.delivery_notes;
+  const invalid = deliveryReferenceProblem(notes, invoice.document_type, invoice.date, invoice.lines);
+  if (invalid) {
+    r.issue('render.delivery_notes', 'error', 'invoice', invalid, `${B}/DatiGenerali/DatiDDT`);
+    return [];
+  }
+  return (notes ?? []).map((note, i) => {
+    const path = `${B}/DatiGenerali/DatiDDT[${i + 1}]`;
+    const pointer = `/references/delivery_notes/${i}`;
+    r.map(path, 'invoice', pointer);
+    return el('DatiDDT', [
+      r.leaf('NumeroDDT', note.number, 'invoice', `${pointer}/number`, `${path}/NumeroDDT`),
+      r.leaf('DataDDT', note.date, 'invoice', `${pointer}/date`, `${path}/DataDDT`),
+      // Per FatturaPA 2.1.8.3 omit these elements when the DDT covers the entire invoice.
+      note.lines.length === invoice.lines.length ? [] : note.lines.map((value, j) =>
+        r.leaf('RiferimentoNumeroLinea', String(value), 'invoice', `${pointer}/lines/${j}`, `${path}/RiferimentoNumeroLinea[${j + 1}]`)),
+    ]);
+  });
+}
+
 type AltroDato = NonNullable<Invoice['altri_dati_gestionali']>[number];
 
 /** The document-level AltriDatiGestionali of line `index`: the line-specific types on their lines, the others on line 1. */
@@ -568,6 +590,7 @@ export function renderInvoice(input: RenderInput): RenderResult {
           r.leaf('IdDocumento', invoice.related_document.number, 'invoice', '/related_document/number', `${B}/DatiGenerali/DatiFattureCollegate[1]/IdDocumento`),
           r.leaf('Data', invoice.related_document.date, 'invoice', '/related_document/date', `${B}/DatiGenerali/DatiFattureCollegate[1]/Data`),
         ]) : undefined,
+        deliveryReferences(r, invoice),
       ]),
       el('DatiBeniServizi', [invoice.lines.map((_line, index) => lineElement(r, invoice, index)), riepilogo(r, invoice)]),
       pagamento(r, invoice),

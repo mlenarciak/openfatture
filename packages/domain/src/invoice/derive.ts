@@ -49,6 +49,7 @@ import { euServicesSettings, isEuBusiness, isForfettarioEuServices } from './adv
 import { cassaGroups, decideWithholding, duplicateWithholdingTypes, hasFees, isFeeLine, isReverseCharge, reaRequired, reverseChargeSplitPayment, withholdingTaxes, withholdingTypeCheck, type CassaGroup } from './derive-rf01.js';
 import { defaultApplied, type DefaultApplied, type DefaultAppliedSetting, type DerivationRuleId } from './explain.js';
 import { invoiceIssue, schemaIssue, type InvoiceIssue, type InvoiceIssueExtra } from './issues.js';
+import { deliveryReferenceProblem } from './delivery-references.js';
 import { checkOperationRegime } from './operation-regime.js';
 import {
   derivedLineKinds, DOCUMENT_TYPES_BY_TYPE, INVOICE_LIMITS, INVOICE_OUTPUT_FIELDS, invoiceInputSchema, invoiceToInput, noteText,
@@ -835,6 +836,9 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
       notes.push({ text, derived: false, causale: splitCausale(sanitized.value) });
     }
   }
+
+  const invalidDelivery = deliveryReferenceProblem(input.references?.delivery_notes, document_type, date, allLines);
+  if (invalidDelivery) run.error('invalid_delivery_notes', invalidDelivery);
 
   // Verbatim FatturaPA blocks are typed with the renderer (PR-13): until then they are refused.
   for (const [key, value] of Object.entries(input.fatturapa_overrides ?? {})) if (value !== undefined) run.error('derivation.feature_pending', `/fatturapa_overrides/${key}`, { feature: 'fatturapa_overrides', planned_in: 'PR-13' });
