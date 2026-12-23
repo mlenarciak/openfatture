@@ -26,8 +26,12 @@ const { id, label, placeholder, choose, options, total, noun } = Astro.props;
     const select = controls.querySelector('select')!;
     const count = controls.querySelector('[data-matches]')!;
     const normalize = (value: string) => value.toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+    const ids = new Set(Array.from(container.querySelectorAll<HTMLElement>('li[data-operation]'), row => normalize(row.dataset.operation!)));
     const filter = () => {
-      const words = normalize(input.value).trim().split(/\s+/);
+      const query = normalize(input.value).trim();
+      const words = query.split(/\s+/);
+      // A pasted operation ID should open just that operation, even when newer endpoints share a prefix.
+      const exact = ids.has(query);
       let result = 0;
       for (const section of container.querySelectorAll('section')) {
         let found = false;
@@ -35,7 +39,7 @@ const { id, label, placeholder, choose, options, total, noun } = Astro.props;
         for (const row of section.querySelectorAll('li')) {
           const content = normalize([row.dataset.operation, row.dataset.search, row.textContent, heading].join(' '));
           row.hidden = (!!select.value && (row.dataset.method ?? row.dataset.coverage) !== select.value) ||
-            !words.every(word => content.includes(word));
+            (exact ? normalize(row.dataset.operation ?? '') !== query : !words.every(word => content.includes(word)));
           if (!row.hidden) { found = true; result++; }
         }
         section.hidden = !found;
