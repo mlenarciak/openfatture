@@ -75,6 +75,32 @@ In **Invoices → Follow-up** inspect the file, SdI ID, current attempt and elap
 
 For an ambiguous handoff, check the original identifier and receipt before taking any further action. Neither acknowledgment nor webhook replay resends an invoice.
 
+## Tell the customer about an MC
+
+An MC means the issued invoice is available in the customer’s reserved area. Inform the customer promptly outside SdI. A direct copy can accompany the explanation. Follow the [Agenzia delle Entrate instructions for failed delivery](https://agenziaentrate.gov.it/portale/documents/20143/4838631/Schema-provvedimento-FE_testo%2Bcoordinato-def.pdf/f4d6c274-8719-aaa2-64b9-75b324f0111a#page=4). Keep the evidence of this separate contact. Avoid sending the invoice to SdI again.
+
+In **Invoices → Follow-up**, `customer_notice` marks an outstanding contact. Acknowledgment assigns the work. Preparing a [courtesy copy](/docs/en/api/communications/) leaves it outstanding. After informing the buyer, record the contact against that exact attempt.
+
+1. With `invoices:read` and `communications:read`, [read the journal](/docs/en/api/operations/list-customer-notices/) at `GET /v1/invoices/{id}/transmissions/{attempt}/customer_notices`. Use the numeric attempt. Check `sdi_id`, availability date, company, invoice and mode. Contact history is newest first. Follow all cursors.
+2. With `invoices:read`, `communications:write` and `transmissions:write`, [POST to the same path](/docs/en/api/operations/record-customer-notice/) only for `status: "needed"`. Copy `version`, `previous_sha256` and `review_sha256` from the latest header. Use a date between the availability date and today in Rome. Replace both example hashes. The evidence digest is for the contact record held privately. Neither the invoice nor the SdI receipt shows that the customer was informed.
+
+```json
+{
+  "action": "record",
+  "method": "pec",
+  "notified_on": "2026-12-07",
+  "availability_explained": true,
+  "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "version": 0,
+  "previous_sha256": null,
+  "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "reason": null
+}
+```
+
+3. The first write returns 201. An identical retry by the same caller at that position returns 200. For 409, refresh and check the contact history before making a decision. A report clears this contact task and leaves `not_delivered` in the invoice and monthly report. `reported` is a first-party declaration. OpenFatture sends no message and does not verify delivery.
+4. To correct a mistake, read the current header, set `action` to `withdraw`, `method`, `notified_on` and `evidence_sha256` to `null`, `availability_explained` to `false` and `reason` to `wrong_recipient`, `not_reached` or `incorrect_record`. This reopens the task and retains the original declaration. If `status` is `unavailable`, review the receipt with the operator before any further action. A conflicting notification always takes priority.
+
 ## Before the first send
 
 Have the operator verify the company, VAT number, tax code and mandate. Confirm the selected `cmp_…` and the live profile. The channel operator is the transmitter. Your company remains the supplier. Use the **customer’s** delivery details on outgoing invoices. The company’s own [receiving address](/docs/en/guides/self-hosting-and-sdi/) is separate.

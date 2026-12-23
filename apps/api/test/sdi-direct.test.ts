@@ -623,3 +623,34 @@ it.runIf(endpoint)('fences follow-up against live receipt recovery on DynamoDB L
   try { await reviewLostReply(new DynamoKV({ table: local.table, client: local.client })); }
   finally { await local.drop(); }
 }, 30_000);
+
+it('reports separate customer contact after a direct MC and never resends, including a duplicate archived receipt', async () => {
+  const t = await setup();
+  await dispatch(t.ledger, await t.queue(), t.ports);
+  const delivery = receipt('MC', t.files[0]!);
+  expect(await t.consume(delivery)).toBe('applied');
+  const source = await t.get();
+  const url = '/v1/invoices/' + t.id + '/transmissions/1/customer_notices';
+  const get = (url: string) => t.call({ url, headers: t.headers });
+  const result = await get(url);
+  expect(result.statusCode, result.body).toBe(200);
+  expect(result.json()).toMatchObject({ status: 'needed', livemode: true, invoice: t.id, available_at: '2026-12-07',
+    sdi_id: accepted.identificativoSdI, version: 0, review_sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  const page = '/v1/transmission_exceptions/summary';
+  expect((await get(page)).json().page.customer_notice).toBe(1);
+  const post = (evidence_sha256: string) => t.call({ method: 'POST', headers: t.headers, url, payload: {
+    availability_explained: true, action: 'record', notified_on: result.json().available_at, method: 'pec', reason: null,
+    review_sha256: result.json().review_sha256, evidence_sha256, version: 0, previous_sha256: null,
+  } });
+  expect((await post(hash(t.files[0]!.data))).statusCode).toBe(422);
+  const transmissions = (await get('/v1/invoices/' + t.id + '/transmissions')).json().data;
+  expect((await post(transmissions[0].evidence.files.receipt.sha256)).statusCode).toBe(422);
+  const saved = await post(hash('synthetic contact evidence'));
+  expect(saved.statusCode, saved.body).toBe(201);
+  expect(await t.consume(delivery)).toBe('duplicate');
+  expect((await get(url)).json()).toMatchObject({ status: 'reported', data: [saved.json()] });
+  expect((await get(page)).json().page.customer_notice).toBe(0);
+  expect(await t.get()).toEqual(source);
+  expect(t.submit).toHaveBeenCalledTimes(1);
+  expect((await t.send()).statusCode).not.toBe(200);
+});

@@ -81,7 +81,7 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/exports', '/v1/exports/{id}',
       '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoice_imports', '/v1/invoice_imports/{id}', '/v1/invoice_imports/{id}/credit_basis', '/v1/invoice_imports/{id}/credit_note', '/v1/invoice_imports/{id}/credit_reviews', '/v1/invoice_imports/{id}/files/{index}', '/v1/invoice_submissions/preview', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
       '/v1/invoices/{id}/communications', '/v1/invoices/{id}/communications/preview', '/v1/invoices/{id}/communications/{message}/draft', '/v1/invoices/{id}/communications/{message}/observations',
-      '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/payments', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/live_workspace', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox',
+      '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/payments', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/customer_notices', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/live_workspace', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox',
       '/v1/numbering_openings', '/v1/numbering_openings/{id}', '/v1/numbering_openings/{id}/approve', '/v1/numbering_series',
       '/v1/open_items', '/v1/open_items/{id}', '/v1/open_items/{id}/holds', '/v1/period_exports', '/v1/period_exports/{id}',
       '/v1/preservation', '/v1/preservation/items/{id}', '/v1/preservation/items/{id}/observations', '/v1/preservation/policies', '/v1/preservation/records',
@@ -102,6 +102,8 @@ describe('the committed /v1 OpenAPI document', () => {
       'get /v1/invoice_imports/{id}': ['exports:read'], 'get /v1/invoice_imports/{id}/files/{index}': ['exports:read'],
       'post /v1/exports': ['exports:read'], 'get /v1/exports/{id}': ['exports:read'],
       'post /v1/invoice_submissions/preview': ['invoices:read', 'invoice_submissions:read'],
+      'get /v1/invoices/{id}/transmissions/{attempt}/customer_notices': ['invoices:read', 'communications:read'],
+      'post /v1/invoices/{id}/transmissions/{attempt}/customer_notices': ['invoices:read', 'communications:write', 'transmissions:write'],
       'get /v1/transmission_exceptions/summary': ['invoices:read'],
       'get /v1/transmission_exceptions': ['invoices:read'], 'get /v1/transmission_exceptions/{id}': ['invoices:read'],
       'post /v1/transmission_exceptions/{id}/acknowledge': ['invoices:read', 'transmissions:write'],
@@ -204,7 +206,7 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
     expect(Object.keys(document.components.schemas).sort()).toEqual([
       'AccessEventList', 'AccessReport', 'ApiKey', 'ApiKeyCreateRequest', 'ApiKeyIssued', 'ApiKeyList', 'ApiKeyRollRequest', 'AppInstallation', 'AppInstallationList', 'AppInstallationRequest', 'ArtifactLink', 'CodeList', 'CollectionHold', 'CollectionHoldRequest',
-      'Communication', 'CommunicationDraft', 'CommunicationList', 'CommunicationObservationRequest', 'CommunicationPrepareRequest', 'CommunicationPreview', 'CommunicationPreviewRequest', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyMember', 'CompanyMemberList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'CreateNumberingSeriesRequest', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
+      'Communication', 'CommunicationDraft', 'CommunicationList', 'CommunicationObservationRequest', 'CommunicationPrepareRequest', 'CommunicationPreview', 'CommunicationPreviewRequest', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyMember', 'CompanyMemberList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'CreateNumberingSeriesRequest', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerNotice', 'CustomerNoticeList', 'CustomerNoticeRequest', 'CustomerPatchRequest', 'DeletedObject',
       'Event', 'EventList',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
       'HistoricalCreditBasis', 'HistoricalCreditRequest', 'HistoricalCreditReview', 'HistoricalCreditReviewList', 'HistoricalCreditReviewRequest',

@@ -6280,6 +6280,10 @@ components:
               type: integer
               minimum: 0
               maximum: 9007199254740991
+            customer_notice:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
           required:
             - invoices_examined
             - open
@@ -6316,6 +6320,7 @@ components:
             outcome_overdue: 0
             provider_refused: 0
             rejected: 1
+            customer_notice: 0
     PreservationRecord:
       type: object
       properties:
@@ -9663,6 +9668,264 @@ components:
           series: FV
           next_number: null
           last_date: null
+    CustomerNotice:
+      type: object
+      properties:
+        object:
+          type: string
+          const: customer_notice
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        invoice:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 9999
+        invoice_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        attempt_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        action:
+          type: string
+          enum:
+            - record
+            - withdraw
+        method:
+          anyOf:
+            - type: string
+              enum:
+                - email
+                - pec
+                - paper
+                - phone
+                - other
+            - type: "null"
+        notified_on:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - wrong_recipient
+                - not_reached
+                - incorrect_record
+            - type: "null"
+        evidence_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+          description: Digest of privately retained contact evidence. Never upload an address, message, receipt or customer details.
+        availability_explained:
+          type: boolean
+          description: True only after explaining where the buyer can access the original.
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 999999999999
+        available_at:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        sdi_id:
+          type: string
+          minLength: 1
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[0-9A-Za-z_-]{1,128}$
+          required:
+            - type
+            - id
+        record_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - company
+        - livemode
+        - invoice
+        - attempt
+        - invoice_version
+        - attempt_version
+        - action
+        - method
+        - notified_on
+        - reason
+        - evidence_sha256
+        - availability_explained
+        - review_sha256
+        - previous_sha256
+        - version
+        - available_at
+        - sdi_id
+        - created
+        - actor
+        - record_sha256
+      description: First-party record only. Neither external delivery proof nor a change to the original SdI outcome.
+      examples:
+        - object: customer_notice
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          invoice_version: 6
+          attempt_version: 3
+          attempt: 1
+          action: record
+          method: email
+          notified_on: "2026-12-07"
+          reason: null
+          evidence_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          availability_explained: true
+          review_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          previous_sha256: null
+          version: 1
+          available_at: "2026-12-07"
+          sdi_id: "18200"
+          created: "2026-12-07T10:00:00.000Z"
+          actor:
+            type: user
+            id: operator
+          record_sha256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+    CustomerNoticeList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: customer_notice_list
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        invoice:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 9999
+        invoice_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        attempt_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        sdi_id:
+          type:
+            - string
+            - "null"
+        available_at:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        status:
+          type: string
+          enum:
+            - needed
+            - reported
+            - unavailable
+          description: Reported means someone recorded the contact for this exact MC. Unavailable preserves the journal after the source changed.
+        version:
+          type: integer
+          minimum: 0
+          maximum: 999999999999
+        previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        review_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerNotice"
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - company
+        - livemode
+        - invoice
+        - attempt
+        - invoice_version
+        - attempt_version
+        - sdi_id
+        - available_at
+        - status
+        - version
+        - previous_sha256
+        - review_sha256
+        - data
+        - has_more
+        - next_cursor
+      examples:
+        - object: customer_notice_list
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          invoice_version: 6
+          attempt_version: 3
+          attempt: 1
+          sdi_id: "18200"
+          available_at: "2026-12-07"
+          status: needed
+          version: 0
+          previous_sha256: null
+          review_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          data: []
+          has_more: false
+          next_cursor: null
     TransmissionException:
       type: object
       properties:
@@ -9740,6 +10003,7 @@ components:
                 - outcome_overdue
                 - provider_refused
                 - rejected
+                - customer_notice
             - type: "null"
         since:
           type: string
@@ -9774,6 +10038,11 @@ components:
         receipt_link_available:
           type: boolean
           description: This direct attempt has a receipt reference eligible for the authenticated download route.
+        customer_notice_version:
+          description: MC contact journal head, including zero before any contact report. An acknowledged case still requires contact.
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
         acknowledgment:
           anyOf:
             - type: object
@@ -9805,6 +10074,7 @@ components:
                     - outcome_overdue
                     - provider_refused
                     - rejected
+                    - customer_notice
                 invoice_version:
                   type: integer
                   exclusiveMinimum: 0
@@ -20363,6 +20633,83 @@ components:
         - series: FV
           filing_status: unverified
           xml: <FatturaElettronica versione="FPR12"/>
+    CustomerNoticeRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - record
+            - withdraw
+        method:
+          anyOf:
+            - type: string
+              enum:
+                - email
+                - pec
+                - paper
+                - phone
+                - other
+            - type: "null"
+        notified_on:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - wrong_recipient
+                - not_reached
+                - incorrect_record
+            - type: "null"
+        evidence_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+          description: Digest of privately retained contact evidence. Never upload an address, message, receipt or customer details.
+        availability_explained:
+          type: boolean
+          description: True only after explaining where the buyer can access the original.
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        previous_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        version:
+          type: integer
+          minimum: 0
+          maximum: 999999999998
+          description: Previous journal version, zero for the first report.
+      required:
+        - action
+        - method
+        - notified_on
+        - reason
+        - evidence_sha256
+        - availability_explained
+        - review_sha256
+        - previous_sha256
+        - version
+      additionalProperties: false
+      examples:
+        - action: record
+          method: email
+          notified_on: "2026-12-07"
+          reason: null
+          evidence_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          availability_explained: true
+          review_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          previous_sha256: null
+          version: 0
     WebhookEndpointCreateRequest:
       type: object
       properties:
@@ -27387,6 +27734,171 @@ paths:
         exercise:
           en: Use marked test XML. Check the supplier, history, numbering and hashes. Preview cannot release an external document.
           it: Usa XML con indicatore di test. Controlla fornitore, storico, numerazione e hash. L’anteprima non invia il documento esterno.
+  /v1/invoices/{id}/transmissions/{attempt}/customer_notices:
+    get:
+      operationId: listCustomerNotices
+      summary: Review customer contact after MC
+      tags:
+        - Invoices
+      description: For a delivery failure notice (MC), check whether somebody reported telling the customer where the original is available. The list is newest first. The review digest and previous digest refer to the current head. Start over when it changes.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,3}$
+          in: path
+          name: attempt
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Controlla gli avvisi al cliente dopo una mancata consegna
+      x-openfatture-scopes:
+        - invoices:read
+        - communications:read
+      x-openfatture-default-sort: version desc
+      responses:
+        "200":
+          description: The MC follow-up and contact history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerNoticeList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Simulate MC, follow the exact attempt and compare the latest journal version before recording a contact.
+          it: Simula una mancata consegna, apri il tentativo corretto e confronta l’ultima versione prima di registrare un avviso.
+    post:
+      operationId: recordCustomerNotice
+      summary: Record or withdraw an MC contact report
+      tags:
+        - Invoices
+      description: Record a separate customer contact for the exact issued MC invoice and attempt. Record requires the channel, contact date, digest of separate evidence and confirmation of explaining availability. Withdraw requires a reason. Do not send customer details. No message is sent. Neither operation changes the fiscal outcome, the receivable or the receipt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerNoticeRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - schema:
+            type: string
+            pattern: ^[1-9][0-9]{0,3}$
+          in: path
+          name: attempt
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Registra o ritira la dichiarazione di avviso al cliente
+      x-openfatture-scopes:
+        - invoices:read
+        - communications:write
+        - transmissions:write
+      responses:
+        "200":
+          description: Same actor and same report at the same position.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerNotice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Contact report recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerNotice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Use the digest of synthetic evidence. Record, retry and withdraw an MC contact report. The issued invoice stays unchanged.
+          it: Usa l’impronta di una prova fittizia. Registra, ripeti e ritira la dichiarazione dopo una mancata consegna. La fattura emessa resta invariata.
   /v1/transmission_exceptions/summary:
     get:
       operationId: getTransmissionExceptionSummary
@@ -27463,7 +27975,7 @@ paths:
       summary: List transmission exceptions
       tags:
         - Invoices
-      description: Active follow-up, including acknowledged cases. Includes earlier invoices without a migration. Alerts after 30 minutes awaiting submission or five days awaiting outcome are operational reminders. Follow every next_cursor.
+      description: Active follow-up, including acknowledged cases. Includes earlier invoices and MC cases awaiting a separate customer contact report. An acknowledgment alone keeps an MC open. Alerts after 30 minutes awaiting submission or five days awaiting outcome are operational reminders. Follow every next_cursor.
       parameters:
         - schema:
             default: 25
@@ -27495,6 +28007,7 @@ paths:
               - outcome_overdue
               - provider_refused
               - rejected
+              - customer_notice
           in: query
           name: reason
           required: false

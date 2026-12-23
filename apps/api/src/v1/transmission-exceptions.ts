@@ -10,6 +10,7 @@ import {
 } from '../repo/index.js';
 import { companyAccess } from './auth.js';
 import { requirePermission } from './authz.js';
+import { inspectNotice } from './customer-notices-store.js';
 import { ProblemError } from './errors/problem.js';
 import { casePaging, caseSummary, summaryHeaders } from './review-summary.js';
 import { json, problemResponses } from './schemas.js';
@@ -18,7 +19,7 @@ const MINUTE = 60_000;
 // Operational thresholds for human follow-up, independent of any tax or statutory deadlines.
 export const SUBMISSION_DELAY = 30 * MINUTE;
 export const OUTCOME_DELAY = 5 * 24 * 60 * MINUTE;
-const reason = z.enum(['evidence_conflict', 'unknown_outcome', 'submission_overdue', 'outcome_overdue', 'provider_refused', 'rejected']);
+const reason = z.enum(['evidence_conflict', 'unknown_outcome', 'submission_overdue', 'outcome_overdue', 'provider_refused', 'rejected', 'customer_notice']);
 type Reason = z.output<typeof reason>;
 
 export function reasonFor(invoice: InvoiceRecord, now: number): Reason | undefined {
@@ -27,6 +28,7 @@ export function reasonFor(invoice: InvoiceRecord, now: number): Reason | undefin
   if (invoice.fiscal_issuance === 'contested') return 'evidence_conflict';
   if (sdi.phase === 'reconciling' || sdi.uncertain) return 'unknown_outcome';
   if (sdi.operator_alarm) return 'evidence_conflict';
+  if (status === 'not_delivered') return 'customer_notice';
   if (status === 'rejected') return 'rejected';
   if (status === 'transmission_failed') return 'provider_refused';
   const entered = Date.parse(sdi.status_at);
@@ -54,6 +56,7 @@ const summary = z.object({
   operator_alarm: z.boolean(), file_name: z.string().nullable(), sdi_id: z.string().nullable(),
   notifications: z.array(z.object({ type: z.string(), file_name: z.string() })),
   receipt_link_available: z.boolean().describe('This direct attempt has a receipt reference eligible for the authenticated download route.'),
+  customer_notice_version: z.int().nonnegative().optional().describe('MC contact journal head, including zero before any contact report. An acknowledged case still requires contact.'),
   acknowledgment: ack.nullable().describe('Latest acknowledgment, including a previous version if the evidence changed.'),
 });
 type Case = z.output<typeof summary>;
@@ -105,10 +108,16 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
       const stored = transmissionOf(tx);
       const detail = stored.attempt;
       if (detail.invoice_id !== invoice || detail.number !== attempt) throw missing();
+      const best = record.sdi?.best_attempt === attempt;
+      let active = best ? reasonFor(record, now) : undefined;
+      const contact = active === 'customer_notice' && detail.state === 'not_delivered'
+        ? await inspectNotice(repo, scope, record, stored) : undefined;
+      if (active === 'customer_notice') {
+        if (!contact || contact.status === 'unavailable') active = 'evidence_conflict';
+        else if (contact.status === 'reported') active = undefined;
+      }
       // The worker writes the attempt and summary together. A racing receipt cannot produce a mixed snapshot.
       if ((await repo.entity(scope, 'INV', invoice))?.version !== row.version) continue;
-      const best = record.sdi?.best_attempt === attempt;
-      const active = best ? reasonFor(record, now) : undefined;
       const acknowledgment = saved ? ack.parse(saved) : null;
       const same = acknowledgment && acknowledgment.reason === active && acknowledgment.invoice_version === record.version
         && acknowledgment.attempt_version === stored.version;
@@ -122,7 +131,7 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
         file_name: detail.file_name ?? null, sdi_id: detail.sdi_id ?? null,
         notifications: detail.notifications.map(({ type, file_name }) => ({ type, file_name })),
         receipt_link_available: scope.mode === 'live' && !!archivePair(detail),
-        acknowledgment,
+        ...(contact && { customer_notice_version: contact.version }), acknowledgment,
       };
     }
     throw raced();
@@ -145,12 +154,16 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
       keep: item => isTransmissionInvoice(scope, item),
     });
     const page = { invoices_examined: result.items.length, open: 0, acknowledged: 0,
-      evidence_conflict: 0, unknown_outcome: 0, submission_overdue: 0, outcome_overdue: 0, provider_refused: 0, rejected: 0 };
+      evidence_conflict: 0, unknown_outcome: 0, submission_overdue: 0, outcome_overdue: 0, provider_refused: 0, rejected: 0, customer_notice: 0 };
     const active = result.items.map(item => entityOf(invoiceRecordSchema, item)).filter(row => reasonFor(row, now.getTime()));
     for (let i = 0; i < active.length; i += 8) {
       await Promise.all(active.slice(i, i + 8).map(async record => {
         const row = await read(scope, idOf(record.id, record.sdi!.best_attempt), now.getTime());
-        if (row.invoice_version !== record.version || !row.reason || row.state === 'clear') throw raced();
+        if (row.invoice_version !== record.version) throw raced();
+        if (!row.reason || row.state === 'clear') {
+          if (record.status === 'not_delivered' && row.customer_notice_version) return;
+          throw raced();
+        }
         page[row.reason]++;
         page[row.state]++;
       }));
@@ -163,7 +176,7 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
   api.get('/transmission_exceptions', {
     schema: {
       ...spec('listTransmissionExceptions', 'List transmission exceptions', 'Elenca le anomalie di invio',
-        'Active follow-up, including acknowledged cases. Includes earlier invoices without a migration. Alerts after 30 minutes awaiting submission or five days awaiting outcome are operational reminders. Follow every next_cursor.'),
+        'Active follow-up, including acknowledged cases. Includes earlier invoices and MC cases awaiting a separate customer contact report. An acknowledgment alone keeps an MC open. Alerts after 30 minutes awaiting submission or five days awaiting outcome are operational reminders. Follow every next_cursor.'),
       querystring: listQuerySchema.extend({ invoice: z.string().regex(INVOICE_ID).optional(), reason: reason.optional() }),
       'x-openfatture-default-sort': 'invoice desc', 'x-openfatture-response-headers': { 200: ['Link'] },
       response: { 200: json('Unresolved cases for this company and mode.', list), ...problemResponses },
@@ -180,7 +193,7 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
       keep: item => {
         if (!isTransmissionInvoice(scope, item)) return false;
         const why = reasonFor(entityOf(invoiceRecordSchema, item), now);
-        return !!why && (!filters.reason || why === filters.reason);
+        return !!why && (!filters.reason || why === filters.reason || (why === 'customer_notice' && filters.reason === 'evidence_conflict'));
       },
     });
     const data: Case[] = [];
@@ -234,6 +247,8 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
       const prior = current.acknowledgment;
       unit.check(keys.entity(scope, 'INV', current.invoice), when.eq('version', invoice_version));
       unit.check(keys.transmission(scope, current.invoice, current.attempt), when.eq('version', attempt_version));
+      if (current.customer_notice_version !== undefined) unit.check(keys.customerNoticeHead(scope, current.invoice, current.attempt),
+        current.customer_notice_version ? when.eq('version', current.customer_notice_version) : when.itemAbsent, 'contact');
       unit.put({ ...keyOf(scope, id), tenant: stampOf(scope), ...acknowledgment }, {
         when: prior ? when.and(when.eq('invoice_version', prior.invoice_version), when.eq('attempt_version', prior.attempt_version),
           when.eq('reason', prior.reason)) : when.itemAbsent,

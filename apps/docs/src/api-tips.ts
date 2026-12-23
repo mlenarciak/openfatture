@@ -302,6 +302,14 @@ const notes: Record<string, [string, string]> = {
     'Per contare i casi somma quelli da prendere in carico e quelli già assegnati. I motivi descrivono gli stessi casi. Segui tutti i cursori.',
     'Count open and acknowledged cases once. The reason counts describe the same cases. Follow every cursor.',
   ],
+  listCustomerNotices: [
+    'Usa il numero del tentativo con mancata consegna. Tieni separati l’avviso al cliente e la presa in carico del caso.',
+    'Use the attempt with the MC notice. Taking responsibility for a case is separate from reporting customer contact.',
+  ],
+  recordCustomerNotice: [
+    'Conserva la prova in privato. Passa soltanto l’impronta e i dati del controllo. La dichiarazione non invia messaggi.',
+    'Keep the evidence private. Submit only its digest and the review details. Recording contact sends no message.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

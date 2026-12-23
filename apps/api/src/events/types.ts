@@ -10,7 +10,7 @@ export const EVENT_TYPES = [
   'self_invoice.created', 'self_invoice.finalized', 'self_invoice.submitted', 'self_invoice.delivered', 'self_invoice.rejected',
   'app_installation.created', 'app_installation.revoked',
   'received_invoice.created', 'received_invoice.updated', 'received_invoice.reviewed', 'purchase.created', 'purchase.classified',
-  'sdi_notification.received', 'transmission_exception.acknowledged',
+  'sdi_notification.received', 'transmission_exception.acknowledged', 'customer_notice.recorded', 'customer_notice.withdrawn',
   'customer.created', 'customer.updated', 'customer.deleted',
   'historical_credit.reviewed',
   'preservation.policy', 'preservation.observed',

@@ -38,7 +38,7 @@ Read a single business and mode at a time. These GET requests return counts with
 | Request | Scope | Count |
 | --- | --- | --- |
 | [GET /v1/purchase_inbox/summary](/docs/en/api/operations/get-purchase-inbox-summary/) | `received_invoices:read` | `pending` and `held` concern document reviews. `unclassified` and `reopened` concern approved purchases. |
-| [GET /v1/transmission_exceptions/summary](/docs/en/api/operations/get-transmission-exception-summary/) | `invoices:read` | `open` cases await assignment. `acknowledged` cases already have an owner. The six reasons count those same unresolved cases. |
+| [GET /v1/transmission_exceptions/summary](/docs/en/api/operations/get-transmission-exception-summary/) | `invoices:read` | `open` cases await assignment. `acknowledged` cases already have an owner. The reasons count those same unresolved cases, including outstanding customer notices after MC. |
 
 Each response covers a **page**. Supplier files can have several bodies or a single file-wide review. `missing_metadata` counts files without a reference. If `incomplete_files` is positive, check the [supplier inbox](/docs/en/api/purchases/) for additional bodies. The transmission count examines only invoices with transmission history, one current attempt per invoice. A page may contain zero exceptions and still have a successor.
 

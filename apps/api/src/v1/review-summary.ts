@@ -25,11 +25,11 @@ export const caseSummary = z.object({
   page: z.object({
     invoices_examined: count, open: count, acknowledged: count,
     evidence_conflict: count, unknown_outcome: count, submission_overdue: count,
-    outcome_overdue: count, provider_refused: count, rejected: count,
+    outcome_overdue: count, provider_refused: count, rejected: count, customer_notice: count.optional(),
   }).describe('Unresolved cases by ownership and by current reason on this page. Each case contributes to one count in each group.'),
 }).meta({ id: 'TransmissionExceptionSummary', examples: [{ object: 'transmission_exception_summary', ...example,
   page: { invoices_examined: 20, open: 1, acknowledged: 1, evidence_conflict: 0, unknown_outcome: 1,
-    submission_overdue: 0, outcome_overdue: 0, provider_refused: 0, rejected: 1 } }] });
+    submission_overdue: 0, outcome_overdue: 0, provider_refused: 0, rejected: 1, customer_notice: 0 } }] });
 
 export function summaryHeaders(request: FastifyRequest, reply: FastifyReply, limit: number, cursor: string | null) {
   reply.header('Cache-Control', 'private, no-store');

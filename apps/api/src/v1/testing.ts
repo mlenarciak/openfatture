@@ -540,6 +540,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Simula uno scarto. Verifica il conteggio, prendi in carico il caso e confronta i conteggi per motivo e assegnazione.',
     },
   },
+  {
+    ids: ['listCustomerNotices'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Simulate MC, follow the exact attempt and compare the latest journal version before recording a contact.',
+      it: 'Simula una mancata consegna, apri il tentativo corretto e confronta l’ultima versione prima di registrare un avviso.',
+    },
+  },
+  {
+    ids: ['recordCustomerNotice'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Use the digest of synthetic evidence. Record, retry and withdraw an MC contact report. The issued invoice stays unchanged.',
+      it: 'Usa l’impronta di una prova fittizia. Registra, ripeti e ritira la dichiarazione dopo una mancata consegna. La fattura emessa resta invariata.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -47,7 +47,7 @@ async function pages(store?: KeyValueStore) {
   expect(sales.json()).toEqual({ object: 'transmission_exception_summary', company: t.company.id, livemode: false,
     observed_at: expect.any(String), has_more: false, next_cursor: null,
     page: { invoices_examined: 2, open: 1, acknowledged: 0, rejected: 1, provider_refused: 0, submission_overdue: 0,
-      outcome_overdue: 0, evidence_conflict: 0, unknown_outcome: 0 } });
+      outcome_overdue: 0, evidence_conflict: 0, unknown_outcome: 0, customer_notice: 0 } });
   const [active] = (await t.get(cases)).json().data;
   expect(active.invoice).toBe(id);
   expect((await t.post(cases + '/' + active.id + '/acknowledge',
