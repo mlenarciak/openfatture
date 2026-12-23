@@ -2029,7 +2029,8 @@
     "tabs": {
       "members": "Persone",
       "pending": "Inviti in attesa",
-      "history": "Attività recenti"
+      "history": "Attività recenti",
+      "batch": "Inviti di gruppo"
     },
     "invite": "Invita una persona",
     "email": "Email di lavoro",
@@ -2862,6 +2863,52 @@
       "invalid": "Scegli una data e un’ora valide. Evita l’ora ripetuta o saltata al cambio dell’ora.",
       "renew": "L’accesso è scaduto. Scegli una data futura per rinnovarlo o seleziona un accesso senza scadenza.",
       "past": "Scegli una scadenza futura."
+    }
+  },
+  "batch": {
+    "title": "Invita un gruppo",
+    "lead": "Ogni persona riceve lo stesso ruolo in tutte le attività selezionate. Per amministratori e titolari procedi una persona alla volta.",
+    "addresses": "Email di lavoro",
+    "format": "Un indirizzo per riga. Puoi creare fino a 20 inviti in totale. Due persone per tre attività richiedono sei inviti.",
+    "businesses": "Attività da condividere",
+    "both": "Test e produzione",
+    "search": "Cerca un’attività per nome o ID",
+    "review": "Verifica gli inviti",
+    "preview": "Anteprima degli inviti",
+    "loading": "Controllo degli accessi…",
+    "inbox": "Inviti solo nell’app.",
+    "mail": "Richiesta anche una notifica email per ogni invito.",
+    "caution": "Il controllo confronta le email disponibili. Alcuni accessi precedenti possono essere senza email. Se esci da questa pagina interrompi le richieste successive. Gli inviti già creati restano validi.",
+    "summary": "Pronti per la creazione · {remaining} su {total}",
+    "confirm": "Ho controllato gli indirizzi, le attività, gli ambienti, i permessi e la scadenza.",
+    "result": "Esito degli inviti",
+    "stop": "Interrompi dopo questa richiesta",
+    "back": "Modifica selezione",
+    "create": "Crea inviti ({number})",
+    "reset": "Nuovo gruppo",
+    "done": "Controlla l’esito di ogni indirizzo. Prima di riprovare consulta inviti in attesa e attività recenti in ciascuna azienda. Per le email affidate al servizio manca ancora la conferma di consegna.",
+    "error": {
+      "business": "Seleziona almeno un’attività che amministri. Aggiorna se i permessi sono cambiati.",
+      "email": "Inserisci indirizzi email validi, uno per riga.",
+      "duplicate": "Rimuovi gli indirizzi duplicati. Maiuscole e minuscole sono equivalenti.",
+      "self": "Rimuovi il tuo indirizzo.",
+      "many": "Riduci il numero di indirizzi o attività. Il limite è di 20 inviti per gruppo.",
+      "permissions": "Scegli un ruolo e permessi validi.",
+      "changed": "Sono cambiati l’account, l’accesso, la scadenza o i dati dell’azienda. Aggiorna e verifica di nuovo la selezione."
+    },
+    "status": {
+      "ready": "Pronto",
+      "existing": "Già in elenco, escluso",
+      "pending": "Invito già in attesa",
+      "in_app": "Creato nell’app",
+      "submitted": "Creato, email affidata al servizio",
+      "unavailable": "Creato, email non disponibile",
+      "uncertain": "Esito incerto. Controlla gli inviti in attesa.",
+      "rate_limited": "Limite raggiunto. Controlla la quota dell’azienda.",
+      "denied": "Verifica dei permessi non riuscita",
+      "stopped": "Interrotto prima della creazione",
+      "changed": "Selezione cambiata. Verifica di nuovo.",
+      "failed": "Controllo o richiesta non riusciti"
     }
   },
   "developers": {

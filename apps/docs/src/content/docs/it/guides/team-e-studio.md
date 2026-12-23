@@ -42,6 +42,16 @@ I ruoli aziendali standard possono consultare sia le fatture attive sia i file r
 
 Solo le aziende verificate e abilitate possono inviare fatture reali dall’API ospitata. Una sandbox per sviluppatori ha solo dati di prova. Per limitare un’integrazione a un ambiente, usa una [chiave API con permessi specifici](/docs/it/api/keys/).
 
+### Invita un gruppo
+
+Apri **Persone → Inviti di gruppo**. Inserisci un indirizzo email per riga. Puoi scegliere solo le attività che amministri. Seleziona le attività, un ruolo, gli eventuali permessi per i collaboratori e la scadenza. Ogni indirizzo riceve un invito separato per ciascuna attività selezionata. Crea gruppi distinti se gli incarichi sono diversi. All’inizio sono selezionati i permessi di lettura per attività, clienti, catalogo e fatture. Puoi scegliere fatturazione, singoli permessi per i collaboratori, commercialista o lettore. Gestisci amministratori e titolari una persona alla volta.
+
+Per esempio, per invitare due commercialisti in tre attività seleziona le tre attività e inserisci i due indirizzi. L’anteprima mostra sei righe. Controlla l’ID di ogni azienda e gli ambienti inclusi. Una può avere solo dati di prova, un’altra consentire operazioni in produzione. Gli inviti vengono creati nell’app. Per inviare anche le email seleziona l’opzione. Ogni gruppo può contenere fino a 20 righe. Ogni azienda ha inoltre un limite di 20 inviti complessivi al giorno, calcolato in UTC.
+
+L’anteprima legge le email disponibili, inclusi gli accessi scaduti e gli inviti in attesa. Alcuni accessi precedenti e ruoli dell’account possono essere privi di email. Verificali a parte. Dopo una modifica ripeti il controllo. L’accettazione non può sovrascrivere un accesso esistente. Alla conferma l’app ricontrolla gli elenchi, la sessione e i permessi. Ogni riga è indipendente.
+
+Puoi interrompere il gruppo dopo la richiesta in corso. Se esci dalla pagina, le richieste successive si fermano. Gli inviti completati restano validi. Se un esito è incerto, controlla **Inviti in attesa**, **Persone** e il registro delle modifiche dell’azienda prima di riprovare. La presa in carico dell’email e la consegna sono due passaggi distinti.
+
 ### Incarichi a termine per collaboratori e commercialisti
 
 Scegli **Durata dell’accesso → Imposta una scadenza** per dare un incarico a termine. Inserisci data e ora di Roma anche se il browser usa un altro fuso orario. Controlla l’orario mostrato prima di salvare. Se l’ora si ripete o viene saltata al cambio dell’ora, scegline un’altra. Per includere tutta la giornata, scegli la mezzanotte all’inizio del giorno seguente.

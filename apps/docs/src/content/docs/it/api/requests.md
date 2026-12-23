@@ -82,6 +82,12 @@ Il destinatario ha fino a sette giorni per accedere, consultare [i propri inviti
 
 Prima di modificare un ruolo controlla [i membri](/docs/it/api/operations/list-members/) e l’elenco `account_access` dei permessi ereditati. Solo il titolare può assegnare o modificare i ruoli di amministratore e titolare. Per aggiungere un altro titolare, invitalo con un ruolo inferiore e [promuovilo](/docs/it/api/operations/update-member/) dopo l’accettazione. Una rimozione vale solo per quell’attività.
 
+### Più inviti
+
+La pagina dei gruppi usa le operazioni esistenti per singola azienda. Per automatizzare con chiavi di gestione usa una credenziale autorizzata per azienda, con `members:read`, `members:invite` e una delega che copra i ruoli proposti. Leggi tutte le pagine di [membri](/docs/it/api/operations/list-members/) e [inviti in attesa](/docs/it/api/operations/list-invitations/). Confronta le email normalizzate e controlla a parte le righe senza email. Escludi accessi esistenti e inviti in attesa. Conferma l’elenco dei destinatari e invia [una richiesta](/docs/it/api/operations/invite-member/) per ogni coppia rimasta.
+
+Registra `invitation.id` e `delivery` per ogni esito. Se ricevi `invitation_pending` esiste già un invito. Con `429` fermati per l’azienda interessata e rispetta `Retry-After`. Se perdi la risposta consulta entrambi gli elenchi prima di riprovare. Le richieste sono indipendenti. Per interrompere il processo revoca tramite ID i singoli inviti ancora in attesa che vuoi annullare. Se l’invito è già stato accettato controlla a parte l’accesso del membro.
+
 ### Accesso temporaneo all’attività
 
 Per un incarico a termine aggiungi `"access_expires_at": "2030-07-01T00:00:00+02:00"` all’invito. Indica una data futura con fuso orario. L’API restituisce l’ora UTC. Nell’esempio l’accesso termina alla mezzanotte tra il 30 giugno e il 1° luglio a Roma. Se ometti il campo, l’accesso resta valido senza scadenza. Puoi indicare un termine per `member`, `accountant`, `viewer` o `approver`. Titolari e amministratori devono avere accesso senza scadenza.

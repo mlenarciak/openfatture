@@ -42,6 +42,16 @@ Standard company roles can consult both outgoing invoices and incoming files. Fo
 
 The hosted API can send real invoices only for verified, enabled companies. A developer sandbox has test data only. Give a service a [scoped API key](/docs/en/api/keys/) when you want access to one environment.
 
+### Invite a group
+
+Open **Team → Group invitations**. Enter one email address per line. Only businesses you manage can be selected. Choose the businesses, one role, any employee permissions and the end date. Each address receives a separate invitation to every selected business. Choose a smaller group when the assignments differ. The app starts with read access to company, customers, catalogue and invoices. You can assign billing, a narrower employee role, an accountant or a viewer. Handle administrator and owner changes individually.
+
+For example, add two accountants to three businesses by selecting those three and entering two addresses. The preview has six rows. Check each business ID and which environments it covers. One business can be a sandbox while the next allows work in production. In-app invitations are the default. Request email explicitly if useful. The browser allows 20 rows per review. Each company also has its own 20-per-UTC-day quota across all invitations.
+
+Preview is read-only. The app checks available member emails, including expired grants, and pending invitations. Some older memberships and account roles lack email. Check those separately. Review again after any change. Acceptance cannot overwrite existing access. At confirmation the app rechecks the directories, session and authority. Each row is independent.
+
+You can stop after the current request. Leaving the page stops the remaining requests. Completed invitations remain active. If an outcome is uncertain, check **Pending invitations**, **People** and **Activity** for that business before starting again. Email submission and final delivery are distinct.
+
 ### Temporary staff and accountants
 
 Use **Access duration → Set an end date** to give someone a fixed assignment. Enter the date and time in Rome even when your browser is in another time zone. Review the displayed instant before saving. Choose another time if the clock skips or repeats an hour. To include a whole working day, choose midnight at the start of the following day.
