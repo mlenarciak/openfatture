@@ -1,4 +1,4 @@
-import { TEST_MODE_CAUSALE } from '@openfatture/fatturapa';
+import { TEST_MODE_CAUSALE } from '@openfatture/fatturapa/test-mode';
 import { ProblemError } from './errors/problem.js';
 
 /** Test only. No names, addresses, contact fields or bank details from the profile. */
