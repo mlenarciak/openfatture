@@ -36,12 +36,13 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/api_keys', '/v1/api_keys/{key}', '/v1/api_keys/{key}/roll',
       '/v1/companies', '/v1/companies/{company}/access_events', '/v1/companies/{company}/invitations', '/v1/companies/{company}/invitations/{invitation}', '/v1/companies/{company}/members', '/v1/companies/{company}/members/{subject}', '/v1/companies/{id}', '/v1/company', '/v1/company/profile', '/v1/company/profile/test/reset_from_live', '/v1/company/vat_review', '/v1/company/vat_review/uploads', '/v1/customers', '/v1/customers/{id}',
       '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
-      '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox', '/v1/products', '/v1/products/{id}',
+      '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox', '/v1/numbering_series', '/v1/products', '/v1/products/{id}',
       '/v1/received_invoices', '/v1/received_invoices/{id}/xml', '/v1/session', '/v1/session/logout', '/v1/session/refresh', '/v1/test_helpers/invoices/{id}/sdi_notifications',
     ]);
     // The least scope a key needs, as the authorization matrix checks it (src/v1/authz.ts, where a write scope of
     // customers or products also reads them).
     const scopes: Record<string, string[]> = {
+      'get /v1/numbering_series': ['invoices:read'], 'post /v1/numbering_series': ['company:write'],
       'get /v1/received_invoices': ['received_invoices:read'], 'get /v1/received_invoices/{id}/xml': ['received_invoices:read'],
       'get /v1/invoices/{id}/transmissions/{attempt}/files/{kind}': ['invoices:read'],
       'get /v1/api_keys': ['keys:read'], 'post /v1/api_keys': ['keys:create'], 'get /v1/api_keys/{key}': ['keys:read'],
@@ -56,7 +57,9 @@ describe('the committed /v1 OpenAPI document', () => {
       'post /v1/products': ['products:write'], 'get /v1/products': ['products:read'], 'get /v1/products/{id}': ['products:read'], 'patch /v1/products/{id}': ['products:write'], 'delete /v1/products/{id}': ['products:write'],
       'post /v1/invoices': ['invoices:write'], 'get /v1/invoices': ['invoices:read'], 'get /v1/invoices/{id}': ['invoices:read'], 'patch /v1/invoices/{id}': ['invoices:write'], 'delete /v1/invoices/{id}': ['invoices:write'],
       'post /v1/invoices/preview': ['invoices:read'], 'post /v1/invoices/validate': ['invoices:read'],
+      'post /v1/invoices/{id}/credit_note': ['invoices:write', 'invoices:send'], 'post /v1/invoices/{id}/debit_note': ['invoices:write', 'invoices:send'],
       'post /v1/invoices/{id}/finalize': ['invoices:issue'], 'post /v1/invoices/{id}/reopen': ['invoices:issue'], 'post /v1/invoices/{id}/void': ['invoices:issue'],
+      'get /v1/invoices/{id}/pdf': ['invoices:read'], 'get /v1/invoices/{id}/proforma.pdf': ['invoices:read'],
       'get /v1/invoices/{id}/xml': ['invoices:read'], 'get /v1/invoices/summary': ['invoices:read'],
       'post /v1/invoices/{id}/send': ['invoices:send'], 'get /v1/invoices/{id}/transmissions': ['invoices:read'], 'post /v1/test_helpers/invoices/{id}/sdi_notifications': ['invoices:send'],
     };
@@ -64,7 +67,7 @@ describe('the committed /v1 OpenAPI document', () => {
       expect(operation['x-openfatture-scopes'], `${method} ${path}`).toEqual(scopes[`${method} ${path}`] ?? []);
       expect(operation.responses.default.content['application/problem+json'].schema.$ref).toBe('#/components/schemas/Problem');
       // The company routes and /v1/me carry their Italian summary (PR-25).
-      if (/^\/v1\/(compan|customers|products|lookups|invoices)/.test(path) || path === '/v1/me') expect(operation['x-i18n']?.it?.summary, `${method} ${path}`).toMatch(/\S/);
+      if (/^\/v1\/(compan|customers|products|lookups|invoices|numbering_series)/.test(path) || path === '/v1/me') expect(operation['x-i18n']?.it?.summary, `${method} ${path}`).toMatch(/\S/);
     }
     for (const [method, path] of [['get', '/v1/company'], ['patch', '/v1/company/profile'], ['post', '/v1/company/profile/test/reset_from_live'], ['post', '/v1/customers'], ['delete', '/v1/products/{id}'], ['patch', '/v1/invoices/{id}']]) {
       expect(document.paths[path][method].parameters).toEqual(expect.arrayContaining([{ $ref: '#/components/parameters/OpenFattureCompany' }, { $ref: '#/components/parameters/OpenFattureMode' }]));
@@ -93,10 +96,10 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(document.paths['/v1/me'].get.responses['200'].headers['Set-Cookie']).toBeUndefined();
     expect(document.paths['/v1/session/refresh'].post.responses['401'].headers['Set-Cookie']).toEqual({ $ref: '#/components/headers/SetSessionCookie' });
     expect(Object.keys(document.components.schemas).sort()).toEqual([
-      'AccessEventList', 'ApiKey', 'ApiKeyCreateRequest', 'ApiKeyIssued', 'ApiKeyList', 'ApiKeyRollRequest', 'ArtifactLink', 'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyMember', 'CompanyMemberList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
+      'AccessEventList', 'ApiKey', 'ApiKeyCreateRequest', 'ApiKeyIssued', 'ApiKeyList', 'ApiKeyRollRequest', 'ArtifactLink', 'CodeList', 'Company', 'CompanyCreateRequest', 'CompanyList', 'CompanyMember', 'CompanyMemberList', 'CompanyPatchRequest', 'ConsentRequest', 'ConsentStatus', 'CreateNumberingSeriesRequest', 'Customer', 'CustomerCreateRequest', 'CustomerList', 'CustomerPatchRequest', 'DeletedObject',
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
-      'InvitationCreated', 'InvitationInbox', 'InviteMemberRequest', 'Invoice', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
-      'Me', 'PrepareVatReviewRequest', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
+      'InvitationCreated', 'InvitationInbox', 'InviteMemberRequest', 'Invoice', 'InvoiceAdjustmentRequest', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePdfLink', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
+      'Me', 'NumberingSeries', 'NumberingSeriesList', 'PrepareVatReviewRequest', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'ReceivedInvoice', 'ReceivedInvoiceList', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
     ]);
     // Invoice writes: If-Match in, ETag out (PR-31).
@@ -112,7 +115,16 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(xml['200'].content).sort()).toEqual(['application/json', 'application/xml']);
     expect(xml['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/ArtifactLink' });
     expect(document.paths['/v1/invoices/{id}/xml'].get.parameters).toContainEqual(expect.objectContaining({ in: 'query', name: 'redirect', schema: expect.objectContaining({ enum: ['true', 'false'] }) }));
-    expect(document.components.headers.OpenFattureArtifact.schema.enum).toEqual(['canonical', 'prepared', 'fiscal_original']);
+    expect(document.components.headers.OpenFattureArtifact.schema.enum).toEqual(['canonical', 'prepared', 'fiscal_original', 'pdf', 'proforma']);
+    for (const suffix of ['pdf', 'proforma.pdf']) {
+      const copy = document.paths['/v1/invoices/{id}/' + suffix].get;
+      expect(copy.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });
+      expect(copy.parameters).toContainEqual(expect.objectContaining({ in: 'query', name: 'redirect' }));
+      expect(Object.keys(copy.responses['302'].headers)).toEqual(expect.arrayContaining(['Location', 'OpenFatture-Artifact']));
+      expect(copy.responses['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/InvoicePdfLink' });
+      expect(copy.responses['200'].content['application/pdf'].schema.format).toBe('binary');
+      expect(copy.responses['200'].headers['Content-Language']).toBeDefined();
+    }
     for (const resource of ['/v1/company/vat_review', '/v1/company/vat_review/uploads']) {
       for (const operation of Object.values<any>(document.paths[resource])) expect(operation.security).toEqual([{ session: [] }]);
     }

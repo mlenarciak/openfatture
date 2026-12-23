@@ -48,7 +48,7 @@ export function custody(run: CliRunner, profile: Profile, app: Outputs) {
   return { arn, versions: versions.map(v => String(v.VersionId)), ready: versions.some(v => v.VersionStages?.includes('AWSCURRENT')) };
 }
 
-export function receiverHealth(run: CliRunner, profile: Profile, ingress: Outputs, app: Outputs) {
+function checkedReceiver(run: CliRunner, profile: Profile, ingress: Outputs, app: Outputs) {
   const json = (...args: string[]) => JSON.parse(run(args));
   const resources: { ResourceType: string; LogicalResourceId: string; PhysicalResourceId: string }[] =
     json('cloudformation', 'list-stack-resources', '--stack-name', INGRESS).StackResourceSummaries;
@@ -78,6 +78,7 @@ export function receiverHealth(run: CliRunner, profile: Profile, ingress: Output
   const task = json('ecs', 'describe-task-definition', '--task-definition', service.taskDefinition).taskDefinition.containerDefinitions[0];
   const env = Object.fromEntries(task.environment.map((v: {name: string; value: string}) => [v.name, v.value]));
   ensure(env.SDI_ENVIRONMENT === 'prod' && env.SDI_PROXY_MODE === 'alb' && env.SDI_PROD_PEER_SHA256 === profile.context.sdiProdPeerSha256 &&
+    env.SDI_PROVIDER_CONTEXT === profile.context.sdiProviderContext &&
     env.SDI_ARTIFACTS_BUCKET === ingress.ProductionInboxBucket && env.SDI_RECEIPT_QUEUE === ingress.ProductionReceiptsQueue &&
     !env.SDI_TEST_PEER_SHA256, 'Deployed gateway differs from the production profile');
   const health = json('elbv2', 'describe-target-health', '--target-group-arn', target).TargetHealthDescriptions;
@@ -86,6 +87,7 @@ export function receiverHealth(run: CliRunner, profile: Profile, ingress: Output
   const receipt = consumer.Environment?.Variables;
   ensure(consumer.State === 'Active' && consumer.LastUpdateStatus === 'Successful' && consumer.Handler === 'index.receiptHandler' &&
     receipt?.SDI_PROD_PEER_SHA256 === profile.context.sdiProdPeerSha256 && receipt.SDI_RECIPIENT_CODE === profile.context.sdiRecipientCode &&
+    receipt.SDI_PROVIDER_CONTEXT === profile.context.sdiProviderContext && receipt.SDI_STAGE === 'prod' &&
     receipt.SDI_INBOX_BUCKET === ingress.ProductionInboxBucket && receipt.SDI_SIGNATURE_FUNCTION === app.SdiSignatureFunctionName,
     'Receipt worker config or channel differs from the profile');
   const attrs = (url: string) => json('sqs', 'get-queue-attributes', '--queue-url', url, '--attribute-names',
@@ -94,8 +96,28 @@ export function receiverHealth(run: CliRunner, profile: Profile, ingress: Output
     '--event-source-arn', attrs(ingress.ProductionReceiptsQueue).QueueArn).EventSourceMappings;
   ensure(mappings?.length === 1 && mappings[0].State === 'Enabled', 'Receipt queue mapping is disabled');
   const dead = attrs(ingress.ProductionDeadLettersQueue);
-  return { healthy: 2, peerVerification: true, queueEnabled: true, recipientConfigured: !!receipt.SDI_RECIPIENT_CODE,
+  const summary = { healthy: 2, peerVerification: true, queueEnabled: true, recipientConfigured: !!receipt.SDI_RECIPIENT_CODE,
     deadLetters: Number(dead.ApproximateNumberOfMessages) + Number(dead.ApproximateNumberOfMessagesNotVisible) };
+  return { summary, physical, kmsKey: env.SDI_KMS_KEY_ID as string, table: receipt.TABLE_NAME as string };
+}
+
+export function receiverHealth(run: CliRunner, profile: Profile, ingress: Outputs, app: Outputs) {
+  return checkedReceiver(run, profile, ingress, app).summary;
+}
+
+/** Recovery can only use the production receiver's own resources and active consumer. */
+export function recoveryTargets(run: CliRunner, profile: Profile, ingress: Outputs, app: Outputs, ledgerTable: string) {
+  const { summary, physical, kmsKey, table } = checkedReceiver(run, profile, ingress, app);
+  const bucket = physical('S3::Bucket', 'ProductionInbox');
+  const queue = physical('SQS::Queue', 'ProductionReceipts');
+  const verifier = app.SdiSignatureFunctionName;
+  ensure(summary.deadLetters === 0 && table === ledgerTable, 'Review dead letters and the deployed ledger before recovery');
+  ensure(ingress.ProductionInboxBucket === bucket && queue === ingress.ProductionReceiptsQueue &&
+    queue.startsWith(`https://sqs.${REGION}.amazonaws.com/${profile.account}/`) &&
+    kmsKey === `arn:aws:kms:${REGION}:${profile.account}:key/${physical('KMS::Key', 'ProductionInboxKey')}`,
+    'Unexpected production recovery destination');
+  ensure(/^Openfatture-prod-App-SdiSignature[A-Za-z0-9_-]+$/.test(verifier), 'Unexpected signature verifier');
+  return { bucket, queue, kmsKey, verifier };
 }
 
 /** A fixed set of read-only probes. Nothing here accepts invoice input or calls RiceviFile. */

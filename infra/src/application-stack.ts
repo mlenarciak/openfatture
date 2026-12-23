@@ -26,9 +26,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const API_TABLE_ACTIONS = ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:ConditionCheckItem'] as const;
 /** The indexes the API queries: the per-company lists of GSI1 (§4.5 AP2-AP7), never the global work queues of GSI2. */
 export const API_INDEXES = ['gsi1'] as const;
-/** The API's Workspace actions and prefixes (PR-31b): canonical renders, live and test (plan §4.9: test under `test/`). */
+/** The API's Workspace actions and prefixes (PR-31b): canonical renders and PDF downloads, live and test (plan §4.9: test under `test/`). */
 export const API_RENDER_ACTIONS = ['s3:PutObject', 's3:GetObject'] as const;
-export const API_RENDER_PREFIXES = ['renders/', 'test/renders/'] as const;
+export const API_RENDER_PREFIXES = ['renders/', 'test/renders/', 'downloads/pdf/', 'test/downloads/pdf/'] as const;
 /** Powerful browser features the app never uses (it uses the clipboard, which stays allowed for itself). */
 export const PERMISSIONS_POLICY = 'accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), browsing-topics=()';
 /**
@@ -281,8 +281,8 @@ export class ApplicationStack extends Stack {
       }));
     }
     data.encryptionKey.grant(apiFunction, 'kms:Decrypt', 'kms:DescribeKey', 'kms:Encrypt', 'kms:ReEncrypt*', 'kms:GenerateDataKey*');
-    // The canonical render of a finalized invoice (PR-31b, FISC-05): written once under its content address and read
-    // only to presign a download, under the two render prefixes of Workspace and nothing else (no list, no delete).
+    // Only the canonical renders and generated PDF attachments in Workspace. The API can read an XML for
+    // the isolated renderer and sign a private PDF download. It cannot list, delete or access unrelated exports.
     // The objects use the DataKey the role already holds; the bucket's name and ARN are Data exports since PR-11.
     iam.Grant.addToPrincipal({ grantee: apiFunction, actions: [...API_RENDER_ACTIONS], resourceArns: API_RENDER_PREFIXES.map(prefix => data.workspace.arnForObjects(`${prefix}*`)) });
     // The API invokes the fatturapa worker (no data access, SEC-12) for /v1/fatturapa/* and, later, renders and imports.

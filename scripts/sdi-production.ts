@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { S3Client } from '@aws-sdk/client-s3';
+import { SQSClient } from '@aws-sdk/client-sqs';
+import { SdiLedger } from '../apps/api/src/repo/sdi-direct.js';
 import { reviewInbox } from '../apps/api/src/review-files.js';
 import { askReviewer, decideCase, download, expireCases, listCases } from './sdi-production/vat-review.js';
 import { SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
@@ -16,15 +18,20 @@ import { checkProductionTls } from '../apps/api/src/sdi/transport.js';
 import { PROTECTED_RESOURCES } from '../infra/src/protected.js';
 import { askTerminal } from './deploy-prod.js';
 import { awsCli, awsReader } from './deploy/aws.js';
-import { custody, production, receiverHealth, REGION, workerHealth, type Profile } from './sdi-production/channel.js';
+import { custody, production, receiverHealth, recoveryTargets, REGION, workerHealth, type Profile } from './sdi-production/channel.js';
 import { checkedIdentity, ensure, initializeEmptySecret, OperatorError, privateText } from './sdi-production/identity.js';
 import { checkTarget, readChecklist, readReference, writeChecklist } from './sdi-production/personal.js';
+import { inspectHeld } from './sdi-production/held.js';
+import { receiptReview, recoverReceipt } from './sdi-production/recovery.js';
 
 const help = [
   'npm run sdi:production -- status',
   'npm run sdi:production -- tls-local --certificate /path/client.pem --private-key /path/client.key',
   'npm run sdi:production -- bootstrap --certificate /path/client.pem --private-key /path/client.key',
   'npm run sdi:production -- verify',
+  'npm run sdi:production -- held --day YYYY-MM-DD  (read-only, UTC)',
+  'npm run sdi:production -- preview-receipt --review /secure/receipt.json',
+  'npm run sdi:production -- recover-receipt --review /secure/receipt.json --confirm <preview-digest>',
   'npm run sdi:production -- company --account acct_… --company cmp_…',
   'npm run sdi:production -- list-reviews --out /secure/empty-directory',
   'npm run sdi:production -- review-vat --reference /secure/case.json --out /secure/proposal.json',
@@ -32,7 +39,7 @@ const help = [
   'npm run sdi:production -- prepare-personal --reference /secure/reference.json --out /secure/checklist.json',
   'npm run sdi:production -- check-personal --checklist /secure/checklist.json',
   'npm run sdi:production -- binding --review /path/review.json',
-  'AWS writes require bootstrap, review-vat, expire-reviews or binding. Only binding changes the SdI mandate. See infra/SDI-PRODUCTION.md.',
+  'AWS writes require recover-receipt, bootstrap, review-vat, expire-reviews or binding. Only binding changes the SdI mandate. See infra/SDI-PRODUCTION.md.',
 ].join('\n');
 
 export const bindingReview = z.strictObject({
@@ -47,17 +54,20 @@ export function argumentsFor(argv: string[]) {
   const { positionals, values } = parseArgs({ args: argv, strict: true, allowPositionals: true, options: {
     certificate: { type: 'string' }, 'private-key': { type: 'string' }, account: { type: 'string' },
     reference: { type: 'string' }, out: { type: 'string' }, checklist: { type: 'string' },
-    company: { type: 'string' }, review: { type: 'string' }, help: { type: 'boolean' },
+    confirm: { type: 'string' },
+    company: { type: 'string' }, review: { type: 'string' }, day: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) return { command: 'help' as const, values };
   const command = positionals[0] ?? 'status';
   const required = new Map([
-    ['status', []], ['verify', []], ['company', ['account', 'company']], ['binding', ['review']],
+    ['preview-receipt', ['review']], ['recover-receipt', ['review', 'confirm']],
+    ['status', []], ['verify', []], ['held', ['day']], ['company', ['account', 'company']], ['binding', ['review']],
     ['list-reviews', ['out']], ['review-vat', ['reference', 'out']], ['expire-reviews', []],
     ['prepare-personal', ['reference', 'out']], ['check-personal', ['checklist']],
     ['bootstrap', ['certificate', 'private-key']], ['tls-local', ['certificate', 'private-key']],
   ]).get(command);
   ensure(positionals.length <= 1 && required && required.length === Object.keys(values).length && required.every(key => Object.hasOwn(values, key)), help);
+  if (command === 'recover-receipt') ensure(/^[a-f0-9]{64}$/.test(values.confirm!), 'Expected the exact preview digest');
   return { command, values };
 }
 
@@ -78,6 +88,12 @@ async function main(args: string[]) {
   const run = awsCli(REGION, 'aws');
   const { app, ingress, status } = production(run, profile);
   const sdk = { region: REGION, maxAttempts: 1 };
+  if (command === 'held') {
+    ensure(status.receiver && ingress.ProductionInboxBucket, 'Production receiver is unavailable');
+    const client = new S3Client(sdk);
+    try { return console.log(JSON.stringify(await inspectHeld(client, profile, ingress.ProductionInboxBucket, values.day!))); }
+    finally { client.destroy(); }
+  }
   if (command === 'status') {
     const credentials = status.sender && custody(run, profile, app).ready;
     return console.log(JSON.stringify({ ...status, clientInstalled: credentials }));
@@ -103,10 +119,12 @@ async function main(args: string[]) {
     ensure(result.deadLetters === 0, 'Inspect pending production dead letters before redrive');
     return;
   }
+  const recovery = command === 'preview-receipt' || command === 'recover-receipt'
+    ? receiptReview.parse(JSON.parse(privateText(values.review!))) : undefined;
   const review = command === 'binding' ? bindingReview.parse(JSON.parse(privateText(values.review!))) : undefined;
   const checklist = command === 'check-personal' ? readChecklist(values.checklist!) : undefined;
   const reference = command === 'prepare-personal' ? readReference(values.reference!) : checklist?.reference;
-  const target = reference ?? review ?? values;
+  const target = reference ?? review ?? recovery ?? values;
   const documentCommand = ['list-reviews', 'review-vat', 'expire-reviews'].includes(command);
   const scope = documentCommand ? undefined : tenantScope({ account: target.account!, company: target.company!, mode: 'live' });
   const logical = PROTECTED_RESOURCES.find(r => r.id === 'Ledger')!.deployedLogicalId!;
@@ -116,6 +134,15 @@ async function main(args: string[]) {
   const kv = new DynamoKV({ client, table });
   const repo = new Repository(kv);
   try {
+    if (recovery) {
+      ensure(status.receiver && status.receipts, 'Production receipt processing is unavailable');
+      const target = recoveryTargets(run, profile, ingress, app, table);
+      const s3 = new S3Client(sdk), lambda = new LambdaClient(sdk), sqs = new SQSClient(sdk);
+      try {
+        const result = await recoverReceipt(profile, target, recovery, { s3, lambda, sqs, kv, ledger: new SdiLedger(kv) }, values.confirm);
+        return console.log(JSON.stringify(result));
+      } finally { s3.destroy(); lambda.destroy(); sqs.destroy(); }
+    }
     if (!scope) {
       const bucket = app.VatReviewInboxName;
       ensure(profile.context.reviewUploads === true && bucket && /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket),

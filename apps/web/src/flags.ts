@@ -17,8 +17,8 @@ export const FLAG_DEFAULTS = {
   publicDemo: false,
   /** Onboarding Path O, sole traders and professionals in the standard regime (PR-32): an "in arrivo" card until then. */
   'onboarding.pathO': false,
-  /** Onboarding Path S, companies, studi associati and entities (PR-32): an "in arrivo" card until then. */
-  'onboarding.pathS': false,
+  /** Onboarding Path S supports Italian S.r.l. and S.r.l.s. workspaces. */
+  'onboarding.pathS': true,
   /** Developer onboarding creates synthetic sandboxes. Credentials are issued separately in Developers. */
   'onboarding.pathD': true,
   /**

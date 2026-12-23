@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createPresetProfile } from '@openfatture/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handle } from '@openfatture/fatturapa-worker/handler';
 import { assertEnvironment, buildReceipt, SDI_PRODUCTION_URL, sdiError } from '@openfatture/providers';
@@ -48,20 +49,26 @@ function receipt(type: keyof typeof names, file: { name: string; data: Buffer },
   });
   return envelope(names[type], [{ role: 'file', name: built.file_name, data: Buffer.from(built.xml) }], id);
 }
-async function setup<K extends KeyValueStore = MemoryKV>(activate = true, database?: K) {
+async function setup<K extends KeyValueStore = MemoryKV>(activate = true, database?: K, srlDocument?: object) {
   const kv = (database ?? new MemoryKV()) as K;
   const ledger = new SdiLedger(kv);
   const artifacts = new MemoryArtifacts();
   const jobs: Key[] = [];
-  const t = harness(kv, { worker: handle, artifacts, directSdi: true,
-    fiscalArchive: { exists: async () => true, downloadUrl: async k => 'https://storage.example.invalid/' + k },
+  const archive = new Map<string, string>();
+  let now = NOW;
+  const t = harness(kv, { worker: handle, artifacts, directSdi: true, now: () => now,
+    fiscalArchive: { exists: async () => true, read: async k => archive.get(k), downloadUrl: async k => 'https://storage.example.invalid/' + k },
     dispatchJob: key => jobs.push(key) });
   apps.push(t.app);
   const identity = { ...pathF().profile.identity, vat_number: vat, tax_code: taxCode };
-  const company = await t.create('owner', pathF({ profile: { identity } }));
+  const srl = createPresetProfile('srl');
+  const company = await t.create('owner', srlDocument ? { profile: {
+    ...srl, identity: { ...srl.identity, vat_number: vat, tax_code: vat },
+    ordinario: { ...srl.ordinario, additional_tax_regimes: ['RF11', 'RF18'] },
+  } } : pathF({ profile: { identity } }));
   const scope = tenantScope({ account: company.account, company: company.id, mode: 'live' });
   const bind = async (action: 'activate' | 'suspend' | 'resume') => changeDirectBinding(t.repository, scope, {
-    action, vat, taxCode, evidenceSha256: 'a'.repeat(64),
+    action, vat, taxCode: srlDocument ? vat : taxCode, evidenceSha256: 'a'.repeat(64),
     companyVersion: (await t.repository.company(scope))!.version, profileVersion: (await t.repository.profile(scope))!.version,
   }, NOW);
   if (activate) await bind('activate');
@@ -71,7 +78,7 @@ async function setup<K extends KeyValueStore = MemoryKV>(activate = true, databa
       customer: { type: 'it_business', name: 'Cliente Esempio', vat_number: transmitter,
         address: { street: 'Via Esempio', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' },
         delivery: { recipient_code: 'ABC1234' } },
-      lines: [{ description: 'Consulenza', unit_price: '1000.00' }],
+      lines: [{ description: 'Consulenza', unit_price: '1000.00' }], ...srlDocument,
     } });
     expect(response.statusCode, response.body).toBe(201);
     return response.json().id as string;
@@ -92,10 +99,71 @@ async function setup<K extends KeyValueStore = MemoryKV>(activate = true, databa
     prepare: async (name, data) => async () => { files.push({ name, data: Buffer.from(data) }); return submit(); },
   };
   const consume = (e: ReturnType<typeof envelope>) => consumeReceipt(ledger, e.key, e.ports);
-  return { ...t, createCompany: t.create, scope, headers, id, jobs, files, submit, ports, ledger, bind, send, get, queue, create, consume };
+  const expireWorkingCopy = () => { artifacts.objects.clear(); now = new Date(+NOW + 401 * 86_400_000); };
+  return { ...t, createCompany: t.create, scope, headers, id, jobs, files, submit, ports, ledger, bind, send, get, queue, create, consume, archive, expireWorkingCopy };
 }
 
 describe('direct SdICoop production boundary, in-memory transport only', () => {
+  const margin = { operation_regime: 'RF11', lines: [
+    { description: 'Quota viaggio', unit_price: '600.50', vat: { rate: '0.00', nature: 'N5', legal_reference: 'Art. 74-ter' } },
+  ] };
+  it.each([
+    ['RF01', 'TD02', { document_type: 'TD02' }, '1220.00', '<Imposta>220.00</Imposta>'],
+    ['RF11', 'TD01', margin, '600.50', '<Natura>N5</Natura>'],
+    ['RF18', 'TD01', { operation_regime: 'RF18', altri_dati_gestionali: [{ type: 'NB1' }], lines: [
+      { description: 'Copertura', unit_price: '120.00', vat: { rate: '0.00', nature: 'N4', legal_reference: 'Art. 10' } },
+    ] }, '120.00', '<TipoDato>NB1</TipoDato>'],
+  ] as const)('checks the %s S.r.l. document before and after direct XML preparation', async (regime, type, body, total, xml) => {
+    const t = await setup(true, undefined, body);
+    expect(await t.get()).toMatchObject({ tax_regime: regime, document_type: type, totals: { document_total: total } });
+    const job = await t.queue();
+    await dispatch(t.ledger, job, t.ports);
+    expect(t.submit).toHaveBeenCalledTimes(1);
+    const file = t.files[0]!;
+    const out = file.data.toString();
+    expect(out).toContain('<RegimeFiscale>' + regime + '</RegimeFiscale>');
+    expect(out).toContain('<TipoDocumento>' + type + '</TipoDocumento>');
+    expect(out).toContain('<CodiceFiscale>' + vat + '</CodiceFiscale>');
+    expect(out).toContain('<IscrizioneREA>');
+    expect(out).toContain(xml);
+    expect(await t.consume(receipt('RC', file))).toBe('applied');
+    expect(await t.get()).toMatchObject({ status: 'delivered', fiscal_issuance: 'issued' });
+  });
+
+  it('submits a correction with the original number, date and activity in a distinct prepared file', async () => {
+    const t = await setup(true, undefined, margin);
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    expect(await t.consume(receipt('RC', t.files[0]!))).toBe('applied');
+    const original = await t.get();
+    const response = await t.call({ method: 'POST', url: '/v1/invoices/' + t.id + '/credit_note', headers: t.headers, payload: { client_reference_id: 'adj-1' } });
+    expect(response.statusCode, response.body).toBe(201);
+    expect(response.json()).toMatchObject({ origin_invoice: t.id, related_document: { sdi_id: accepted.identificativoSdI } });
+    const newId = '432123456788';
+    t.submit.mockResolvedValueOnce({ ...accepted, identificativoSdI: newId });
+    const job = await t.queue(response.json().id);
+    await Promise.all([dispatch(t.ledger, job, t.ports), dispatch(t.ledger, job, t.ports)]);
+    expect(t.submit).toHaveBeenCalledTimes(2);
+    const file = t.files[1]!;
+    expect(file.name).not.toBe(t.files[0]!.name);
+    const xml = file.data.toString();
+    expect(xml).toContain('<TipoDocumento>TD04</TipoDocumento>');
+    expect(xml).toContain('<RegimeFiscale>RF11</RegimeFiscale>');
+    expect(xml).toContain('<IdDocumento>' + original.number + '</IdDocumento>');
+    expect(await t.consume(receipt('MC', file, hash(file.data), newId))).toBe('applied');
+    expect((await t.call({ url: '/v1/invoices/' + response.json().id, headers: t.headers })).json()).toMatchObject({ status: 'not_delivered', fiscal_issuance: 'issued' });
+    expect((await t.get()).version).toBe(original.version);
+  });
+
+  it('stops at the direct sender when a queued activity was revoked after finalization', async () => {
+    const t = await setup(true, undefined, margin);
+    const job = await t.queue();
+    const response = await t.call({ method: 'PATCH', url: '/v1/company/profile', headers: t.headers, payload: { ordinario: { additional_tax_regimes: ['RF18'] } } });
+    expect(response.statusCode, response.body).toBe(200);
+    await dispatch(t.ledger, job, t.ports);
+    expect(t.submit).not.toHaveBeenCalled();
+    expect(await t.get()).toMatchObject({ status: 'transmission_failed' });
+  });
+
   it('only allows the exact service in enabled production live mode', () => {
     const options = { host: SDI_PRODUCTION_URL, flags: { sdi_direct: true }, mode: 'live', stage: 'prod' } as const;
     expect(assertEnvironment(options)).toBe('sdi_production');
@@ -128,6 +196,30 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
     expect(exact).toMatchObject({ sha256: hash(file.data), artifact: type === 'NS' ? 'rejected' : 'fiscal_original' });
     expect((await t.call({ method: 'GET', url: url.replace('/1/', '/2/') + 'invoice', headers: t.headers })).statusCode).toBe(404);
     await dispatch(t.ledger, key, t.ports);
+    expect(t.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['RC', 'MC', 'NS'] as const)('downloads while pending and uses only the reconciled %s file after working copy expiry', async type => {
+    const t = await setup();
+    await dispatch(t.ledger, await t.queue(), t.ports);
+    const getPdf = () => t.call({ method: 'GET', url: '/v1/invoices/' + t.id + '/pdf', headers: t.headers });
+    const first = await getPdf();
+    expect(first.headers['content-type']).toBe('application/pdf');
+    expect(await t.get()).toMatchObject({ status: 'submitted', sdi: { attempts: 1 }, artifacts: { canonical: { downloaded_at: null } } });
+    const file = t.files[0]!;
+    expect(await t.consume(receipt(type, file))).toBe('applied');
+    const before = await getPdf();
+    expect(before.statusCode).toBe(200);
+    expect(before.rawPayload.equals(first.rawPayload)).toBe(false);
+    t.expireWorkingCopy();
+    const prefix = 'sdi/' + (type === 'NS' ? 'rejected' : 'issued') + '/' + t.scope.company + '/';
+    const key = prefix + hash(file.data) + '.xml';
+    t.archive.set(key, '<different/>');
+    expect((await getPdf()).statusCode).toBe(500);
+    t.archive.set(key, file.data.toString());
+    const after = await getPdf();
+    expect(after.statusCode).toBe(200);
+    expect(after.rawPayload.equals(before.rawPayload)).toBe(true);
     expect(t.submit).toHaveBeenCalledTimes(1);
   });
 

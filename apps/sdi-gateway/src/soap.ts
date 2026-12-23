@@ -12,7 +12,10 @@ export const OPERATIONS: Record<Service, readonly Operation[]> = {
     ['RicevutaConsegna', 'ricevutaConsegna'], ['NotificaMancataConsegna', 'notificaMancataConsegna'], ['NotificaScarto', 'notificaScarto'], ['NotificaEsito', 'notificaEsito'], ['NotificaDecorrenzaTermini', 'notificaDecorrenzaTermini'], ['AttestazioneTrasmissioneFattura', 'attestazioneTrasmissioneFattura'],
   ].map(([name, element]) => ({ name: name!, element: element!, action: `http://www.fatturapa.it/TrasmissioneFatture/${name}`, namespace: TRANSMIT_NS, metadata: false })),
 };
-type Element = { local: string; namespace: string; attributes: Map<string, string>; children: Element[]; text: string };
+type Element = {
+  local: string; namespace: string; attributes: Map<string, string>; children: Element[]; text: string;
+  namespaces: ReadonlyMap<string, string>; markupBytes: number;
+};
 function decodeEntities(value: string): string {
   if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(value)) clientError('Undeclared XML entity');
   return value.replace(/&([^;]+);/g, (_, entity: string) => {
@@ -39,16 +42,18 @@ function parseEnvelope(data: Buffer): Element {
     const keys = Object.keys(raw).filter(key => key !== ':@'); if (keys.length !== 1) clientError('Malformed XML element');
     const qualified = keys[0]!; const match = /^(?:([A-Za-z_][A-Za-z0-9_.-]*):)?([A-Za-z_][A-Za-z0-9_.-]*)$/.exec(qualified); if (!match) clientError('Unsupported XML element');
     const namespaces = new Map(parent); const attributes = new Map<string, string>();
+    let markupBytes = Buffer.byteLength(qualified);
     for (const [key, value] of Object.entries((raw[':@'] ?? {}) as Record<string, unknown>)) {
       if (typeof value !== 'string' || !key.startsWith('@_')) clientError('Invalid XML attribute');
       const name = key.slice(2); const text = decodeEntities(value);
+      markupBytes += Buffer.byteLength(name) + Buffer.byteLength(value);
       if (name === 'xmlns') namespaces.set('', text);
       else if (name.startsWith('xmlns:')) { const prefix = name.slice(6); if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(prefix) || prefix === 'xmlns' || prefix === 'xml' && text !== 'http://www.w3.org/XML/1998/namespace') clientError('Invalid XML namespace'); namespaces.set(prefix, text); }
       else attributes.set(name, text);
     }
     const prefix = match[1] ?? ''; if (prefix && !namespaces.has(prefix)) clientError('Undeclared namespace');
     const namespace = namespaces.get(prefix) ?? ''; const content = raw[qualified]; if (!Array.isArray(content)) clientError('Invalid XML content');
-    const node: Element = { local: match[2]!, namespace, attributes, children: [], text: '' };
+    const node: Element = { local: match[2]!, namespace, attributes, namespaces, markupBytes, children: [], text: '' };
     for (const child of content as Record<string, unknown>[]) {
       if (Object.hasOwn(child, '#text')) { if (typeof child['#text'] !== 'string') clientError('Invalid XML text'); node.text += decodeEntities(child['#text']); }
       else if (Object.hasOwn(child, '#cdata')) { const value = child['#cdata']; if (!Array.isArray(value) || value.some(part => typeof part['#text'] !== 'string')) clientError('Invalid CDATA'); node.text += value.map(part => part['#text']).join(''); }
@@ -60,19 +65,75 @@ function parseEnvelope(data: Buffer): Element {
   return build(ordered[0]!, new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]), 0);
 }
 function noAttributes(node: Element) { if (node.attributes.size) clientError('Unexpected SOAP attribute'); }
-/** A tracing block seen on SdI TEST notifications. It has no part in routing, authentication or receipt identity. */
+const WILY_NS = 'http://www.wilytech.com/';
+// SdI production notifications can carry the same correlation block under CA APM.
+// Reserve both exact namespaces so a different block cannot pass as generic metadata.
+const notificationTraceNamespaces = new Set([WILY_NS, 'http://www.ca.com/apm']);
+const WILY_BLOCK = 'WSCorIDSOAPHeader';
+function checkCorrelation(block: Element, optionalFlag = false) {
+  const correlation = block.attributes.get('CorID');
+  if (block.children.length || block.text.trim() || block.attributes.size !== (optionalFlag ? 2 : 1)
+      || correlation === undefined || Buffer.byteLength(correlation) > 8192) {
+    clientError('Invalid SOAP correlation header');
+  }
+}
+
+/** TEST and inbound invoices keep the original single, exact tracing exception. */
 function checkHeader(header: Element): void {
   noAttributes(header);
   if (header.text.trim()) clientError('SOAP header text is unsupported');
   if (header.children.length === 0) return;
   const [block] = header.children;
-  if (header.children.length !== 1 || block?.namespace !== 'http://www.wilytech.com/' || block.local !== 'WSCorIDSOAPHeader') {
+  if (header.children.length !== 1 || block?.namespace !== WILY_NS || block.local !== WILY_BLOCK) {
     clientError('Unsupported SOAP header block');
   }
-  // Only an unqualified CorID. In particular never ignore mustUnderstand, actor, or a nested operation.
-  const correlation = block.attributes.get('CorID');
-  if (block.children.length || block.text.trim() || block.attributes.size !== 1 || correlation === undefined || Buffer.byteLength(correlation) > 8192) {
-    clientError('Invalid SOAP correlation header');
+  checkCorrelation(block);
+}
+
+const reservedBlocks = new Set([
+  'Envelope', 'Header', 'Body', 'Fault', 'Include', 'Security', 'Signature', 'EncryptedData',
+  'Action', 'To', 'ReplyTo', 'FaultTo', 'From', 'RelatesTo', 'Address',
+  'IdentificativoSdI', 'NomeFile', 'File', 'NomeFileMetadati', 'Metadati',
+  ...Object.values(OPERATIONS).flat().flatMap(operation => [operation.name, operation.element]),
+]);
+const reservedNamespaces = new Set([SOAP_NS, RECEIVE_NS, TRANSMIT_NS, 'http://www.w3.org/2003/05/soap-envelope',
+  'http://www.w3.org/2004/08/xop/include', 'http://www.w3.org/XML/1998/namespace', 'http://www.w3.org/2000/xmlns/']);
+
+/**
+ * SOAP 1.1 §4.2.3 permits a receiver to skip optional extension entries. Only do this
+ * for flat, bounded metadata on pinned production notifications. Never use an entry
+ * to select an action, peer, destination, attachment or business identity.
+ */
+function checkNotificationHeader(header: Element): void {
+  if (header.attributes.size || header.text.trim()) clientError('Invalid SOAP header structure');
+  let bytes = header.markupBytes + Buffer.byteLength(header.text);
+  if (header.children.length > 8 || bytes > 32_768) clientError('SOAP header exceeds limit');
+  for (const block of header.children) {
+    const textBytes = Buffer.byteLength(block.text);
+    bytes += block.markupBytes + textBytes;
+    if (bytes > 32_768 || block.attributes.size > 8 || textBytes > 8192 || Buffer.byteLength(block.namespace) > 1024) {
+      clientError('SOAP header exceeds limit');
+    }
+    if (!block.namespace || /\s/.test(block.namespace) || reservedNamespaces.has(block.namespace)
+        || /addressing|wssecurity|ws-security|xmldsig|xmlenc|secext/i.test(block.namespace)) clientError('Invalid SOAP header namespace');
+    if (block.children.length || reservedBlocks.has(block.local)) clientError('Invalid SOAP header structure');
+    let optionalFlag = false;
+    for (const [name, value] of block.attributes) {
+      const match = /^(?:([A-Za-z_][A-Za-z0-9_.-]*):)?([A-Za-z_][A-Za-z0-9_.-]*)$/.exec(name);
+      if (!match) clientError('Invalid SOAP header structure');
+      const [, prefix, local] = match;
+      if (local === 'mustUnderstand') {
+        if (optionalFlag || !prefix || block.namespaces.get(prefix) !== SOAP_NS || value !== '0') clientError('Unsupported SOAP header requirement');
+        optionalFlag = true;
+      } else if (prefix || /^(?:actor|role|relay|encodingStyle|href|mustUnderstand)$/i.test(local!)) {
+        clientError('Unsupported SOAP header attribute');
+      } else if (Buffer.byteLength(value) > 8192) clientError('SOAP header exceeds limit');
+    }
+    const traceNamespace = notificationTraceNamespaces.has(block.namespace);
+    if (traceNamespace || block.local === WILY_BLOCK) {
+      if (!traceNamespace || block.local !== WILY_BLOCK) clientError('Invalid SOAP header namespace');
+      checkCorrelation(block, optionalFlag);
+    }
   }
 }
 function scalar(node: Element, trim = true): string { noAttributes(node); if (node.children.length) clientError('Expected scalar SOAP field'); return trim ? node.text.trim() : node.text; }
@@ -88,7 +149,7 @@ function binary(node: Element, attachments: Map<string, Buffer>, used: Set<strin
   if (!data || used.has(id) || data.length === 0 || data.length > maximum) clientError('Missing, reused or oversized MTOM attachment');
   used.add(id); return data;
 }
-export function decodeSoap(service: Service, raw: Buffer, headers: Record<string, string | undefined>): Receipt {
+export function decodeSoap(service: Service, raw: Buffer, headers: Record<string, string | undefined>, environment: 'prod' | 'test' = 'test'): Receipt {
   const actionHeader = headers.soapaction?.trim();
   const action = actionHeader?.startsWith('"') && actionHeader.endsWith('"') ? actionHeader.slice(1, -1) : actionHeader;
   const operation = OPERATIONS[service].find(operation => operation.action === action); if (!operation) clientError('Unsupported SOAPAction');
@@ -100,7 +161,11 @@ export function decodeSoap(service: Service, raw: Buffer, headers: Record<string
   const envelope = parseEnvelope(xml); noAttributes(envelope);
   if (envelope.namespace !== SOAP_NS || envelope.local !== 'Envelope' || envelope.text.trim()) clientError('SOAP 1.1 Envelope required');
   const children = envelope.children;
-  if (children.length === 2 && children[0]!.local === 'Header' && children[0]!.namespace === SOAP_NS) checkHeader(children.shift()!);
+  if (children.length === 2 && children[0]!.local === 'Header' && children[0]!.namespace === SOAP_NS) {
+    const header = children.shift()!;
+    if (environment === 'prod' && service === 'TrasmissioneFatture') checkNotificationHeader(header);
+    else checkHeader(header);
+  }
   if (children.length !== 1 || children[0]!.local !== 'Body' || children[0]!.namespace !== SOAP_NS) clientError('Expected one SOAP Body');
   const body = children[0]!; noAttributes(body); if (body.text.trim() || body.children.length !== 1) clientError('Expected one SOAP operation');
   const request = body.children[0]!; noAttributes(request);

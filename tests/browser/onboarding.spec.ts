@@ -119,7 +119,7 @@ test('an invited forfettario signs up, confirms the email, accepts the texts and
   await expect(page.getByRole('heading', { level: 1, name: 'Chi emette le fatture?' })).toBeVisible();
   await expect(page).toHaveURL(`${origin}/onboarding/start`);
   expect(api.consents).toHaveLength(1);
-  await expect(page.getByRole('radio', { name: /^Società, studio associato o ente/ })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: /^Società a responsabilità limitata/ })).toBeEnabled();
   await accessible(page, 'fork');
   await answerPathF(page);
   // A reload keeps every answer (the draft is in this tab's sessionStorage).

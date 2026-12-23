@@ -86,6 +86,7 @@ export const keys = Object.freeze({
   delivery: (scope: TenantScope, endpoint: string, event: string): Key => ({ pk: partition(scope), sk: `DLV#${id(endpoint)}#${id(event)}` }),
   job: (scope: TenantScope, kind: string, jobId: string): Key => ({ pk: partition(scope), sk: `JOB#${slug(kind)}#${id(jobId)}` }),
   /** `series` is the numbering series' ID (`ser_…`). */
+  seriesCode: (scope: TenantScope, code: string): Key => ({ pk: partition(scope), sk: `UNQ#SER#${sha256(code)}` }),
   seriesCounter: (scope: TenantScope, series: string, fiscalYear: number): Key => ({ pk: partition(scope), sk: `SERCTR#${id(series)}#${year(fiscalYear)}` }),
   purchaseCounter: (scope: TenantScope, fiscalYear: number): Key => ({ pk: partition(scope), sk: `RINCTR#${year(fiscalYear)}` }),
   sandboxClock: (scope: TenantScope): Key => {
@@ -94,6 +95,7 @@ export const keys = Object.freeze({
   },
   /** Guard items (§4.5, ADR-0006 point 6): uniqueness is a conditional put in the same transaction, never an index. */
   uniqueReference: (scope: TenantScope, type: 'CUS' | 'INV' | 'SINV', reference: string): Key => ({ pk: partition(scope), sk: `UNQ#${type}REF#${sha256(reference)}` }),
+  creditBalance: (scope: TenantScope, invoice: string): Key => ({ pk: partition(scope), sk: `CREDIT#${id(invoice)}` }),
   numberGuard: (scope: TenantScope, series: string, fiscalYear: number, number: number): Key => ({ pk: partition(scope), sk: `NUM#${id(series)}#${year(fiscalYear)}#${documentNumber(number)}` }),
   /** Materialised indexes: invoices of a customer (AP3) and customers by VAT number, non-unique (AP9). */
   customerInvoice: (scope: TenantScope, customer: string, date: string, invoice: string): Key => ({ pk: partition(scope), sk: `XCI#${id(customer)}#${civilDate(date)}#${id(invoice)}` }),

@@ -198,6 +198,22 @@ const notes: Record<string, [string, string]> = {
     'VIES può essere indisponibile. Consenti sempre la compilazione manuale. Nel pilot locale il servizio esterno è disattivato.',
     'VIES may be unavailable. Always allow manual input. The local pilot disables the external service.',
   ],
+  listNumberingSeries: [
+    'Indica year per leggere un esercizio. Il numero mostrato è indicativo. Solo la finalizzazione lo assegna.',
+    'Use year to inspect a calendar year. Only finalization assigns the suggested next number.',
+  ],
+  createNumberingSeries: [
+    'Verifica il prossimo progressivo e la data di passaggio prima di aprire il sezionale. Mantieni gli zeri iniziali nel codice.',
+    'Reconcile the next sequence and handover date before opening a register. Keep leading zeros in the code.',
+  ],
+  createCreditNote: [
+    'Usa l’ID della fattura emessa e un riferimento nuovo. Per uno storno parziale indica righe di importo positivo.',
+    'Use the issued invoice ID and a new external reference. For a partial refund provide positive replacement lines.',
+  ],
+  createDebitNote: [
+    'Indica la maggiorazione con le sue righe. Verifica la nuova bozza prima di numerarla.',
+    'Supply lines for the extra amount. Review the new draft before assigning its own number.',
+  ],
   createInvoice: [
     'Salva una bozza senza numero. Assegna un client_reference_id stabile per ritrovarla se perdi la risposta.',
     'Saves an unnumbered draft. Assign a stable client_reference_id to find it again after a lost response.',
@@ -227,8 +243,8 @@ const notes: Record<string, [string, string]> = {
     'Checks the document and XML without assigning a number. HTTP 200 can contain valid set to false.',
   ],
   finalizeInvoice: [
-    'Usa If-Match e expected_total per confermare la versione e l’importo. Il risultato ha un numero, senza avviare un invio.',
-    'Use If-Match and expected_total to confirm the version and total. This allocates a number without starting a transmission.',
+    'Usa If-Match, expected_review_hash ed expected_total per confermare versione, calcolo e importo. Il risultato ha un numero, senza avviare un invio.',
+    'Use If-Match, expected_review_hash and expected_total to confirm the version, calculation and total. This allocates a number without starting a transmission.',
   ],
   sendInvoice: [
     'L’invio è asincrono. Una risposta submitting richiede una lettura successiva. La modalità test usa il simulatore. Per un invio live servono azienda verificata e canale SdICoop attivo.',
@@ -261,6 +277,14 @@ const notes: Record<string, [string, string]> = {
   voidInvoice: [
     'Libera solo l’ultimo numero della serie per l’anno, senza invii precedenti né esportazione live. Il documento annullato resta consultabile.',
     'Releases only the highest number in the series for the year, with no prior transmission or live export. The voided document remains readable.',
+  ],
+  retrieveInvoicePdf: [
+    'Scarica la copia di cortesia di un documento numerato. Controlla lo stato SdI sulla copia. Il download lascia invariati l’invio e le regole per lo scaricamento dell’XML.',
+    'Download a numbered document as a courtesy copy with its current SdI status. Downloading leaves transmission and XML export unchanged.',
+  ],
+  retrieveInvoiceProforma: [
+    'Salva la bozza prima di richiedere la pro forma senza numero. Se i dati della bozza sono cambiati, ricontrolla importi e destinatario e salva di nuovo.',
+    'Save the draft before requesting the unnumbered pro forma. Review amounts and the recipient before saving a stale draft again.',
   ],
   retrieveInvoiceXml: [
     'Con redirect=false leggi il Content-Type. In locale puoi ricevere direttamente XML, sul servizio ospitato un URL temporaneo in JSON.',

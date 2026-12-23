@@ -72,6 +72,8 @@ Apri **Finalizza…** e verifica di nuovo destinatario e totale. La finalizzazio
 - **Consegnata**. Seleziona l’esito di consegna e **Finalizza e invia la prova**. Attendi che la cronologia riporti la consegna. L’accodamento è solo il primo passaggio.
 - **Scartata**. Simula lo scarto, leggi la notifica, scegli **Correggi e reinvia** e modifica la riga di prova. Ricontrolla il file e il totale, poi seleziona la consegna e **Finalizza e invia di nuovo la prova**. Al termine ritrovi il numero 7 e due tentativi nella cronologia.
 
+In **Fatture** scegli **PDF** sulla riga oppure apri il documento e scegli **Scarica PDF**. Puoi scaricare la copia di cortesia anche mentre attendi l’esito. Per una pro forma senza numero salva la bozza e scegli **Scarica pro forma**. I documenti di prova sono contrassegnati su tutte le pagine.
+
 Usa **Scarica il file XML** sul documento finalizzato. Cerca `DOCUMENTO DI PROVA`, `<Numero>7</Numero>` e `<ImportoTotaleDocumento>1042.00</ImportoTotaleDocumento>`. **Stampa riepilogo** produce una vista di cortesia per la prova. Per capire quando si può ancora eliminare una bozza o liberare un numero, consulta il [ciclo della fattura](/docs/it/guides/invoice-lifecycle/).
 
 ## 5. Prepara la prossima fattura

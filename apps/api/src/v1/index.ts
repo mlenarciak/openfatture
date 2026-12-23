@@ -3,7 +3,7 @@ import { hasZodFastifySchemaValidationErrors, serializerCompiler, validatorCompi
 import { z } from 'zod';
 import { codeLists, domainIssueMessage, isDomainIssueCode, type CodeListId } from '@openfatture/domain';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
-import { MemoryArtifacts, type ArtifactStore } from '../artifacts.js';
+import { MemoryArtifacts, type ArtifactStore, type FiscalArchive } from '../artifacts.js';
 import { InvalidCursorError } from '../repo/cursor.js';
 import type { Storage } from '../repo/index.js';
 import type { Key } from '@openfatture/storage';
@@ -15,10 +15,12 @@ import { hasItemDetail, itemDetail, MAX_PROBLEM_ITEMS, ProblemError, sendProblem
 import { catalogueRoutes } from './customers.js';
 import { lookupRoutes } from './lookups.js';
 import { productRoutes } from './products.js';
+import { numberingRoutes } from './numbering.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { sdiRoutes } from './sdi.js';
 import { invoiceRoutes } from './invoices.js';
+import { invoicePdfRoutes } from './invoice-pdf.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
 import { apiKeyRoutes } from './api-keys.js';
 import { teamRoutes } from './team.js';
@@ -37,7 +39,7 @@ export interface V1Options {
   reviewFiles?: ReviewFiles;
   identityCheck?: import('../identity-check.js').IdentityService;
   directSdi?: boolean;
-  fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>;
+  fiscalArchive?: FiscalArchive;
   verifySession: VerifySession;
   sendInvitation?: InvitationMailer;
   resolveApiKey?: ResolveApiKey;
@@ -382,9 +384,17 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  numberingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   lookupRoutes(app, options.vies ?? viesClient());
   // Invoices: drafts, validate and preview (PR-31a); finalize, reopen, void, the XML and the summary (PR-31b).
   sdiRoutes(app, options);
-  invoiceRoutes(app, { directSdi: options.directSdi === true, storage: options.storage, now: options.now ?? (() => new Date()), worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts(), ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}) });
+  const invoices = {
+    directSdi: options.directSdi === true, storage: options.storage, now: options.now ?? (() => new Date()),
+    worker: options.fatturapaWorker, artifacts: options.artifacts ?? new MemoryArtifacts(),
+    ...(options.dispatchJob ? { dispatchJob: options.dispatchJob } : {}),
+  };
+  // Keep the PDF link schema and the archive reader local to HTTP route registration.
+  const readers = invoiceRoutes(app, invoices);
+  invoicePdfRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, readers);
 }

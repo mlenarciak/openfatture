@@ -11,7 +11,7 @@ import { storedApiKeys, type Principal } from '../../src/v1/auth.js';
 import { ulid } from '../../src/v1/context.js';
 import { viesClient, type ViesClient } from '../../src/vies.js';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
-import type { ArtifactStore } from '../../src/artifacts.js';
+import type { ArtifactStore, FiscalArchive } from '../../src/artifacts.js';
 
 /** The clock of the /v1 company tests: a Monday in December 2026, Europe/Rome. */
 export const NOW = new Date('2026-12-07T10:00:00.000Z');
@@ -43,7 +43,7 @@ type KeyPrincipal = Extract<Principal, { type: 'api_key' }>;
 /** A `/v1` app on MemoryKV (or `store`), with sessions `Bearer user:<sub>` and API keys registered by `key()`. */
 /** A VIES client that never reaches the network: every lookup is `unavailable` unless a test passes its own. */
 export const offlineVies = () => viesClient({ fetch: async () => { throw new Error('no network in tests'); } });
-export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { identityCheck?: import('../../src/identity-check.js').IdentityService; reviewFiles?: import('../../src/review-files.js').ReviewFiles; fiscalArchive?: Pick<ArtifactStore, 'downloadUrl' | 'exists'>; directSdi?: boolean; sendInvitation?: InvitationMailer; session?: SessionOptions; vies?: ViesClient; worker?: FatturapaWorker; artifacts?: ArtifactStore; now?: Date | (() => Date); dispatchJob?: (key: Key) => void } = {}) {
+export function harness<K extends KeyValueStore = MemoryKV>(store?: K, options: { identityCheck?: import('../../src/identity-check.js').IdentityService; reviewFiles?: import('../../src/review-files.js').ReviewFiles; fiscalArchive?: FiscalArchive; directSdi?: boolean; sendInvitation?: InvitationMailer; session?: SessionOptions; vies?: ViesClient; worker?: FatturapaWorker; artifacts?: ArtifactStore; now?: Date | (() => Date); dispatchJob?: (key: Key) => void } = {}) {
   const clock = typeof options.now === 'function' ? options.now : () => (options.now as Date | undefined) ?? NOW;
   const kv = store ?? new MemoryKV({ clock: () => clock().getTime() });
   const repository = new Repository(kv, { clock: () => clock().getTime() });

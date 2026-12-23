@@ -1,9 +1,5 @@
-/**
- * Onboarding (plan §2.1.2, PR-30): the fork \"Chi emette le fatture?\", Path F in two screens and a summary, and Path D
- * (developer sandboxes, with a handoff to Developers). Paths O and S are \"in arrivo\" cards behind
- * `onboarding.pathO/S` (PR-32). Every fiscal default is explained where it is set, in a \"Perché?\" drawer.
- */
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+/** Choose an individual, limited company or developer workspace. */
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, Check, LoaderCircle } from 'lucide-react';
@@ -18,11 +14,12 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { CheckField, ChoiceField, TextField, useFocusFirstError, Why } from '@/components/form-fields';
 import {
   cassaRate, cassaRateApplies, clearDraft, uncertain, fieldOf, healthCassa, idempotencyKey, identityErrors, IDENTITY_FIELDS, invoicingErrors, INVOICING_FIELDS, loadDraft,
-  emptyAnswers, italianVat, nameMismatch, pathFRequest, PRESETS, rechargeApplies, resumeAt, saveDraft, screenOf, withAnswer, type Draft, type PathFAnswers, type PathFField, type Preset,
+  emptyAnswers, italianVat, nameMismatch, pathFRequest, PRESETS, rechargeApplies, resumeAt, saveDraft, screenOf, withAnswer, type CompanyCreateRequest, type Draft, type PathFAnswers, type PathFField, type Preset,
 } from './draft';
 import type { Me } from '@/app/signed-in';
 
-export const STEPS = ['start', 'identity', 'invoicing', 'summary', 'done', 'developer', 'sandboxes'] as const;
+const CompanyWizard = lazy(() => import('./company'));
+export const STEPS = ['start', 'identity', 'invoicing', 'summary', 'company', 'billing', 'review', 'done', 'developer', 'sandboxes'] as const;
 export type Step = (typeof STEPS)[number];
 /** Where waitlist requests go (the product domain's mailbox; roadmap §2.1.2 side doors). */
 export const WAITLIST = 'pilota@openfatture.com';
@@ -48,7 +45,7 @@ function useDraft(me: Me) {
 }
 
 /** A step's title; Onboarding moves focus to it when the step changes, so a screen reader starts there (UX-11). */
-const StepTitle = ({ children }: { children: ReactNode }) => <h1 tabIndex={-1}>{children}</h1>;
+export const StepTitle = ({ children }: { children: ReactNode }) => <h1 tabIndex={-1}>{children}</h1>;
 
 export function Onboarding({ me, step: requested, onCreated }: { me: Me; step: string; onCreated: () => Promise<unknown> }) {
   const navigate = useNavigate();
@@ -61,6 +58,7 @@ export function Onboarding({ me, step: requested, onCreated }: { me: Me; step: s
   const step: Step = (STEPS as readonly string[]).includes(requested) ? requested as Step : 'start';
   const resume = resumeAt(draft.f);
   const defaults = emptyAnswers(sessionEmail());
+  const resumeCompany = flag('onboarding.pathS') && draft.last === 'S' && draft.s;
   const started = [...IDENTITY_FIELDS, ...INVOICING_FIELDS].some(field => draft.f[field] !== defaults[field]);
   const finished = step === 'done' && company === undefined;
   const outOfOrder = (step === 'summary' && resume !== 'summary') || (step === 'invoicing' && resume === 'identity');
@@ -92,21 +90,30 @@ export function Onboarding({ me, step: requested, onCreated }: { me: Me; step: s
   const go = (next: Step) => void navigate({ to: '/onboarding/$step', params: { step: next } });
   const set = (field: PathFField, value: string) => {
     const changed = withAnswer(draft.f, field, value);
-    update(current => ({ ...current, f: changed }));
+    update(current => ({ ...current, f: changed, last: 'F' }));
     setServerIssues(current => Object.fromEntries(Object.entries(current).filter(([key]) => changed[key as PathFField] === draft.f[key as PathFField])));
   };
   const screen = { answers: draft.f, set, serverIssues };
   // After the creation, Back lands on Done, never on an emptied summary that could create a second company.
-  const current: Step = company !== undefined && (step === 'identity' || step === 'invoicing' || step === 'summary') ? 'done' : step;
+  const current: Step = company !== undefined && (step === 'identity' || step === 'invoicing' || step === 'summary' || step === 'company' || step === 'billing' || step === 'review') ? 'done' : step;
+  const choose = (path: 'D' | 'F' | 'S') => {
+    if (path !== 'D') update(current => ({ ...current, last: path }));
+    go(path === 'D' ? 'developer' : path === 'S' ? 'company' : 'identity');
+  };
+  const complete = async (id: string) => { selectCompany(id); setCompany(id); reset(); await onCreated(); go('done'); };
+  const srl = (current === 'company' || current === 'billing' || current === 'review') && (flag('onboarding.pathS')
+    ? <Suspense fallback={<p role="status">{t('common.loadingWorkspaceEllipsis')}</p>}><CompanyWizard step={current} me={me} draft={draft} update={update} go={go} onCreated={complete} /></Suspense>
+    : <Fork onChoose={choose} />);
   const screens: Record<Step, ReactNode> = {
-    start: <Fork onChoose={path => go(path === 'F' ? 'identity' : 'developer')} resume={started ? () => go(resume) : undefined}
+    start: <Fork onChoose={choose} resume={resumeCompany ? () => go('review') : started ? () => go(resume) : undefined}
       discard={() => { if (window.confirm(t('onboarding.f.discardConfirm'))) { reset(); setServerIssues({}); } }} />,
     identity: <IdentityScreen {...screen} onBack={() => go('start')} onNext={() => go('invoicing')} />,
     invoicing: <InvoicingScreen {...screen} onBack={() => go('identity')} onNext={() => go('summary')} />,
-    summary: <Summary me={me} draft={draft} update={update} go={go} onFix={field => { fix.current = field; go(screenOf(field)); }} onRefused={setServerIssues} onCreated={async created => { selectCompany(created); setCompany(created); reset(); await onCreated(); go('done'); }} />,
+    summary: <Summary me={me} draft={draft} update={update} go={go} onFix={field => { fix.current = field; go(screenOf(field)); }} onRefused={setServerIssues} onCreated={complete} />,
+    company: srl, billing: srl, review: srl,
     done: <Done company={company} />,
-    developer: flag('onboarding.pathD') ? <Developer me={me} draft={draft} update={update} onBack={() => go('start')} onDone={async created => { setSandboxes(created); await onCreated(); go('sandboxes'); }} /> : <Fork onChoose={() => go('identity')} />,
-    sandboxes: flag('onboarding.pathD') && sandboxes.length > 0 ? <Sandboxes created={sandboxes} /> : <Fork onChoose={path => go(path === 'F' ? 'identity' : 'developer')} />,
+    developer: flag('onboarding.pathD') ? <Developer me={me} draft={draft} update={update} onBack={() => go('start')} onDone={async created => { setSandboxes(created); await onCreated(); go('sandboxes'); }} /> : <Fork onChoose={choose} />,
+    sandboxes: flag('onboarding.pathD') && sandboxes.length > 0 ? <Sandboxes created={sandboxes} /> : <Fork onChoose={choose} />,
   };
   return <div ref={root} className="onboarding" data-step={current}>
     {!stored && <p className="form-failure" role="alert">{t('onboarding.f.noStorage')}</p>}
@@ -114,7 +121,7 @@ export function Onboarding({ me, step: requested, onCreated }: { me: Me; step: s
   </div>;
 }
 
-function Actions({ onBack, next, busy = false, nextLabel }: { onBack?: () => void; next: string; busy?: boolean; nextLabel?: ReactNode }) {
+export function Actions({ onBack, next, busy = false, nextLabel }: { onBack?: () => void; next: string; busy?: boolean; nextLabel?: ReactNode }) {
   const { t } = useI18n();
   return <div className="onboarding-actions">
     {onBack && <Button type="button" variant="outline" disabled={busy} onClick={onBack}><ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('onboarding.back')}</Button>}
@@ -122,7 +129,7 @@ function Actions({ onBack, next, busy = false, nextLabel }: { onBack?: () => voi
   </div>;
 }
 
-function Progress({ index }: { index: 1 | 2 | 3 }) {
+export function Progress({ index }: { index: 1 | 2 | 3 }) {
   const { t } = useI18n();
   return <div className="onboarding-progress">
     <span className="sr-only">{t('onboarding.f.progress', { index, total: 3 })}</span>
@@ -135,7 +142,7 @@ function Progress({ index }: { index: 1 | 2 | 3 }) {
 
 // --- The fork -------------------------------------------------------------------------------------------------------
 
-function Fork({ onChoose, resume, discard }: { onChoose: (path: 'F' | 'D') => void; resume?: () => void; discard?: () => void }) {
+function Fork({ onChoose, resume, discard }: { onChoose: (path: 'F' | 'D' | 'S') => void; resume?: () => void; discard?: () => void }) {
   const { t, locale } = useI18n();
   const [path, setPath] = useState<'F' | 'O' | 'S' | 'D' | ''>('');
   const [error, setError] = useState(false);
@@ -149,7 +156,7 @@ function Fork({ onChoose, resume, discard }: { onChoose: (path: 'F' | 'D') => vo
   ];
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (path === 'F' || path === 'D') onChoose(path);
+    if (path === 'F' || path === 'D' || (path === 'S' && flag('onboarding.pathS'))) onChoose(path);
     else { setError(true); focusFirstError(); }
   }
   return <form ref={form} noValidate onSubmit={submit}>
@@ -164,8 +171,8 @@ function Fork({ onChoose, resume, discard }: { onChoose: (path: 'F' | 'D') => vo
       </div>
     </section> : <section className="setup-tip" aria-labelledby="prep-title">
       <h2 id="prep-title">{t('onboarding.fork.prepare')}</h2>
-      <p>{t('onboarding.fork.ready')}</p>
-      <a href={`/docs/${locale}/guides/forfettario/`} target="_blank" rel="noopener">{t('onboarding.fork.guide')} <span className="sr-only">{t('signup.newTab')}</span></a>
+      <p>{t(path === 'S' ? 'srl.ready' : 'onboarding.fork.ready')}</p>
+      <a href={`/docs/${locale}/${path === 'S' ? 'guides/srl' : 'guides/forfettario'}/`} target="_blank" rel="noopener">{t(path === 'S' ? 'srl.companyGuide' : 'onboarding.fork.guide')} <span className="sr-only">{t('signup.newTab')}</span></a>
     </section>}
     {error && <p className="form-summary" role="alert">{t('onboarding.f.errors.summary')}</p>}
     <ChoiceField name="path" legend={t('onboarding.fork.legend')} value={path} options={options} onChange={value => { setPath(value); setError(false); }} error={error ? t('onboarding.f.errors.choose') : undefined} className="fork-cards" />
@@ -193,13 +200,13 @@ type ScreenProps = { answers: PathFAnswers; set: (field: PathFField, value: stri
  * Errors show once a field was left or the screen submitted, the API's refusal of an unchanged answer at once; on
  * submit, focus goes to the first wrong field.
  */
-export function useScreenErrors(errors: Partial<Record<PathFField, MessageKey>>, order: readonly PathFField[], serverIssues: Partial<Record<PathFField, string>>) {
+export function useScreenErrors<Field extends string>(errors: Partial<Record<Field, MessageKey>>, order: readonly Field[], serverIssues: Partial<Record<Field, string>>) {
   const { t } = useI18n();
-  const [touched, setTouched] = useState<Partial<Record<PathFField, boolean>>>({});
+  const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const { form, focusFirstError } = useFocusFirstError();
-  const shown = (field: PathFField) => (submitted || touched[field]) && errors[field] ? t(errors[field]!) : serverIssues[field];
-  const leave = (field: PathFField) => () => setTouched(current => ({ ...current, [field]: true }));
+  const shown = (field: Field) => (submitted || touched[field]) && errors[field] ? t(errors[field]!) : serverIssues[field];
+  const leave = (field: Field) => () => setTouched(current => ({ ...current, [field]: true }));
   function check(event: FormEvent): boolean {
     event.preventDefault();
     setSubmitted(true);
@@ -210,12 +217,12 @@ export function useScreenErrors(errors: Partial<Record<PathFField, MessageKey>>,
   return { form, shown, leave, check, focusFirstError, summary: submitted && order.some(field => errors[field]) };
 }
 
-type SharedFields = Pick<ScreenProps, 'answers' | 'set'> & Pick<ReturnType<typeof useScreenErrors>, 'shown' | 'leave'>;
+type SharedFields = Pick<ScreenProps, 'answers' | 'set'> & Pick<ReturnType<typeof useScreenErrors<PathFField>>, 'shown' | 'leave'>;
 
 function IdentityScreen({ answers, set, serverIssues, onBack, onNext }: ScreenProps) {
   const { t } = useI18n();
   const errors = identityErrors(answers);
-  const { form, shown, leave, check, summary } = useScreenErrors(errors, IDENTITY_FIELDS, serverIssues);
+  const { form, shown, leave, check, summary } = useScreenErrors<PathFField>(errors, IDENTITY_FIELDS, serverIssues);
   return <form ref={form} noValidate onSubmit={event => { if (check(event)) onNext(); }}>
     <StepTitle>{t('onboarding.f.identity.title')}</StepTitle>
     <Progress index={1} />
@@ -225,6 +232,22 @@ function IdentityScreen({ answers, set, serverIssues, onBack, onNext }: ScreenPr
     <IdentityFields answers={answers} set={set} shown={shown} leave={leave} />
     <Actions onBack={onBack} next={t('onboarding.continue')} />
   </form>;
+}
+
+type InputField = { name: string; value: string; onChange: (event: ChangeEvent<HTMLInputElement>) => void; onBlur: () => void; error?: string };
+export function AddressFields({ field, company }: { field: (name: 'street' | 'street_number' | 'postal_code' | 'city' | 'province') => InputField; company?: boolean }) {
+  const { t } = useI18n();
+  return <fieldset className="address-fields">
+      <legend>{t(company ? 'srl.seat' : 'onboarding.f.identity.address.legend')}</legend>
+      {!company && <p className="field-hint">{t('onboarding.f.identity.address.hint')}</p>}
+      <div className="field-grid">
+        <TextField className="wide" label={t('onboarding.f.identity.address.street')} autoComplete="address-line1" {...field('street')} />
+        <TextField label={t('onboarding.f.identity.address.number')} hint={t('onboarding.f.optional')} autoComplete="off" {...field('street_number')} />
+        <TextField label={t('onboarding.f.identity.address.postalCode')} inputMode="numeric" autoComplete="postal-code" maxLength={5} {...field('postal_code')} />
+        <TextField label={t('onboarding.f.identity.address.city')} autoComplete="address-level2" {...field('city')} />
+        <TextField label={t('onboarding.f.identity.address.province')} hint={t('onboarding.f.identity.address.provinceHint')} autoComplete="off" autoCapitalize="characters" maxLength={2} {...field('province')} />
+      </div>
+    </fieldset>;
 }
 
 export function IdentityFields({ answers, set, shown, leave, fixedIdentity = false }: SharedFields & { fixedIdentity?: boolean }) {
@@ -238,17 +261,7 @@ export function IdentityFields({ answers, set, shown, leave, fixedIdentity = fal
       <TextField label={t('onboarding.f.identity.lastName')} autoComplete="family-name" readOnly={fixedIdentity} {...field('last_name')} />
     </div>
     <p className="field-hint">{t('onboarding.f.identity.nameHint')}</p>
-    <fieldset className="address-fields">
-      <legend>{t('onboarding.f.identity.address.legend')}</legend>
-      <p className="field-hint">{t('onboarding.f.identity.address.hint')}</p>
-      <div className="field-grid">
-        <TextField className="wide" label={t('onboarding.f.identity.address.street')} autoComplete="address-line1" {...field('street')} />
-        <TextField label={t('onboarding.f.identity.address.number')} hint={t('onboarding.f.optional')} autoComplete="off" {...field('street_number')} />
-        <TextField label={t('onboarding.f.identity.address.postalCode')} inputMode="numeric" autoComplete="postal-code" maxLength={5} {...field('postal_code')} />
-        <TextField label={t('onboarding.f.identity.address.city')} autoComplete="address-level2" {...field('city')} />
-        <TextField label={t('onboarding.f.identity.address.province')} hint={t('onboarding.f.identity.address.provinceHint')} autoComplete="off" autoCapitalize="characters" maxLength={2} {...field('province')} />
-      </div>
-    </fieldset>
+    <AddressFields field={field} />
     <ChoiceField name="activity_kind" legend={t('onboarding.f.identity.activity.legend')} value={answers.activity_kind} onChange={value => set('activity_kind', value)} error={shown('activity_kind')} options={[
       { value: 'professional', label: t('onboarding.f.identity.activity.professional'), description: t('onboarding.f.identity.activity.professionalHint') },
       { value: 'business', label: t('onboarding.f.identity.activity.business'), description: t('onboarding.f.identity.activity.businessHint') },
@@ -294,7 +307,7 @@ function CassaPicker({ value, onChange, error }: { value: string; onChange: (val
 function InvoicingScreen({ answers, set, serverIssues, onBack, onNext }: ScreenProps) {
   const { t } = useI18n();
   const errors = invoicingErrors(answers);
-  const { form, shown, leave, check, summary } = useScreenErrors(errors, INVOICING_FIELDS, serverIssues);
+  const { form, shown, leave, check, summary } = useScreenErrors<PathFField>(errors, INVOICING_FIELDS, serverIssues);
   return <form ref={form} noValidate onSubmit={event => { if (check(event)) onNext(); }}>
     <StepTitle>{t('onboarding.f.invoicing.title')}</StepTitle>
     <Progress index={2} />
@@ -328,8 +341,6 @@ export function InvoicingFields({ answers, set, shown, leave, managing = false, 
 }
 
 // --- Path F, summary and creation -----------------------------------------------------------------------------------
-
-type Issue = { field?: PathFField; text: string };
 
 export function ProfileDetails({ answers, next, busy, go }: { answers: PathFAnswers; next?: string; busy?: boolean; go?: (step: Step) => void }) {
   const { t } = useI18n();
@@ -365,14 +376,42 @@ export function ProfileDetails({ answers, next, busy, go }: { answers: PathFAnsw
   </>;
 }
 
-function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
-  me: Me; draft: Draft; update: (change: (draft: Draft) => Draft) => void; go: (step: Step) => void;
-  onFix: (field: PathFField) => void; onRefused: (issues: Partial<Record<PathFField, string>>) => void; onCreated: (company: string) => Promise<unknown>;
+function Summary({ go, ...props }: ReviewProps & {
+  onFix: (field: PathFField) => void; onRefused: (issues: Partial<Record<PathFField, string>>) => void;
 }) {
+  const { t } = useI18n();
+  const answers = props.draft.f;
+  const local = { ...identityErrors(answers), ...invoicingErrors(answers) };
+  const next = /^\d{1,9}$/.test(answers.next_invoice_number.trim()) ? String(Number(answers.next_invoice_number)) : answers.next_invoice_number;
+  return <CompanyReview {...props} request={account => pathFRequest(answers, account)} fieldOf={fieldOf} fieldLabel={fieldLabel} local={local}
+    onBack={() => go('invoicing')} lead={t('onboarding.f.summary.lead')}>{busy => <>
+    <ProfileDetails answers={answers} next={next} busy={busy} go={go} />
+    <section className="summary-section defaults" aria-labelledby="summary-defaults">
+      <h2 id="summary-defaults">{t('onboarding.f.summary.defaults.title')}</h2>
+      <ul>{(['regime', 'vat', 'withholding', 'stamp', 'numbering', 'test'] as const).map(key => <li key={key}><Check size={16} aria-hidden="true" /><div><strong>{t(`onboarding.f.summary.defaults.${key}.title`)}</strong><p>{t(`onboarding.f.summary.defaults.${key}.body`, { number: next.trim() || '1' })}</p></div></li>)}</ul>
+    </section>
+    <section className="summary-section" aria-labelledby="summary-uncertain">
+      <h2 id="summary-uncertain">{t('onboarding.f.summary.uncertain.title')}</h2>
+      <p className="field-hint">{t('onboarding.f.summary.uncertain.lead')}</p>
+      <ul className="consent-documents">{uncertain(answers).map(id => <li key={id}>{t(`onboarding.f.summary.uncertain.${id}`)}</li>)}</ul>
+    </section>
+  </>}</CompanyReview>;
+}
+
+export type ReviewProps = {
+  me: Me; draft: Draft; update: (change: (draft: Draft) => Draft) => void; go: (step: Step) => void;
+  onCreated: (company: string) => Promise<unknown>;
+};
+
+/** One creation path for both fiscal profiles, including account selection and safe retries. */
+export function CompanyReview<Field extends string>({ me, draft, update, onCreated, onRefused, onFix, onBack, request, fieldOf, fieldLabel, local, lead, children }: Omit<ReviewProps, 'go'> & {
+  onRefused: (issues: Partial<Record<Field, string>>) => void; onFix: (field: Field) => void; onBack: () => void;
+  request: (account?: string) => CompanyCreateRequest; fieldOf: (pointer?: string) => Field | undefined;
+  fieldLabel: (field: Field) => MessageKey; local: Partial<Record<Field, MessageKey>>; lead: string; children: (busy: boolean) => ReactNode;
+}) {
+  type Issue = { field?: Field; text: string };
   const i18n = useI18n();
   const { t } = i18n;
-  const answers = draft.f;
-  const local = { ...identityErrors(answers), ...invoicingErrors(answers) };
   const [busy, setBusy] = useState(false);
   const [issues, setIssues] = useState<Issue[]>([]);
   const owned = me.memberships?.accounts.filter(account => account.role === 'account_owner') ?? [];
@@ -380,7 +419,7 @@ function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
   const accountField = useRef<HTMLSelectElement>(null);
   const [missingAccount, setMissingAccount] = useState(false);
   const errorList = useRef<HTMLDivElement>(null);
-  const localIssues: Issue[] = (Object.entries(local) as [PathFField, MessageKey][]).map(([field, key]) => ({ field, text: `${t(fieldLabel(field))}: ${t(key)}` }));
+  const localIssues: Issue[] = (Object.entries(local) as [Field, MessageKey][]).map(([field, key]) => ({ field, text: `${t(fieldLabel(field))}: ${t(key)}` }));
   const shownIssues = localIssues.length ? localIssues : issues;
   useEffect(() => { if (issues.length) errorList.current?.focus(); }, [issues]);
   async function create(event: FormEvent) {
@@ -388,7 +427,7 @@ function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
     if (localIssues.length) { errorList.current?.focus(); return; }
     if (busy) return;
     if (owned.length > 1 && !account) { setMissingAccount(true); accountField.current?.focus(); return; }
-    const body = pathFRequest(answers, account?.id);
+    const body = request(account?.id);
     const keyed = idempotencyKey(draft, body);
     update(() => keyed.draft);
     setBusy(true); setIssues([]);
@@ -398,16 +437,15 @@ function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
     } catch (error) {
       const problem = error instanceof V1ProblemError ? error.problem : undefined;
       const items = problem?.errors?.map(item => ({ field: fieldOf(item.pointer), text: item.detail ?? problem.detail ?? '' })) ?? [];
-      onRefused(Object.fromEntries(items.flatMap(item => item.field ? [[item.field, item.text]] : [])));
+      onRefused(Object.fromEntries(items.flatMap(item => item.field ? [[item.field, item.text]] : [])) as Partial<Record<Field, string>>);
       setIssues(items.length ? items.map(item => item.field ? { ...item, text: `${t(fieldLabel(item.field))}: ${item.text}` } : item) : [{ text: errorMessage(error, i18n) }]);
       setBusy(false);
     }
   }
-  const next = /^\d{1,9}$/.test(answers.next_invoice_number.trim()) ? String(Number(answers.next_invoice_number)) : answers.next_invoice_number;
   return <form noValidate onSubmit={event => void create(event)}>
     <StepTitle>{t('onboarding.f.summary.title')}</StepTitle>
     <Progress index={3} />
-    <p className="onboarding-lead">{t('onboarding.f.summary.lead')}</p>
+    <p className="onboarding-lead">{lead}</p>
     {owned.length > 1 && <div className="text-field" data-invalid={missingAccount || undefined}>
       <label htmlFor="account">{t('onboarding.f.summary.account')}</label>
       <NativeSelect id="account" ref={accountField} value={account?.id ?? ''} disabled={busy} required
@@ -419,21 +457,12 @@ function Summary({ me, draft, update, go, onFix, onRefused, onCreated }: {
       {missingAccount && <p className="field-error" id="account-error" role="alert">{t('onboarding.f.summary.chooseAccount')}</p>}
     </div>}
     {shownIssues.length > 0 && <div ref={errorList} tabIndex={-1} className="form-failure" role="alert"><p>{t('onboarding.f.summary.issues')}</p><ul>{shownIssues.map((issue, index) => <li key={index}>{issue.text}{issue.field && <> <button type="button" className="link-button" onClick={() => onFix(issue.field!)}>{t('onboarding.f.summary.fix')}<span className="sr-only"> {t(fieldLabel(issue.field))}</span></button></>}</li>)}</ul></div>}
-    <ProfileDetails answers={answers} next={next} busy={busy} go={go} />
-    <section className="summary-section defaults" aria-labelledby="summary-defaults">
-      <h2 id="summary-defaults">{t('onboarding.f.summary.defaults.title')}</h2>
-      <ul>{(['regime', 'vat', 'withholding', 'stamp', 'numbering', 'test'] as const).map(key => <li key={key}><Check size={16} aria-hidden="true" /><div><strong>{t(`onboarding.f.summary.defaults.${key}.title`)}</strong><p>{t(`onboarding.f.summary.defaults.${key}.body`, { number: next.trim() || '1' })}</p></div></li>)}</ul>
-    </section>
-    <section className="summary-section" aria-labelledby="summary-uncertain">
-      <h2 id="summary-uncertain">{t('onboarding.f.summary.uncertain.title')}</h2>
-      <p className="field-hint">{t('onboarding.f.summary.uncertain.lead')}</p>
-      <ul className="consent-documents">{uncertain(answers).map(id => <li key={id}>{t(`onboarding.f.summary.uncertain.${id}`)}</li>)}</ul>
-    </section>
-    <Actions onBack={() => go('invoicing')} next={t('onboarding.f.summary.create')} busy={busy} nextLabel={busy ? t('onboarding.f.summary.creating') : undefined} />
+    {children(busy)}
+    <Actions onBack={onBack} next={t('onboarding.f.summary.create')} busy={busy} nextLabel={busy ? t('onboarding.f.summary.creating') : undefined} />
   </form>;
 }
 
-const LABELS: Record<PathFField, MessageKey> = {
+export const LABELS: Record<PathFField, MessageKey> = {
   vat_number: 'onboarding.f.identity.vatNumber.label', tax_code: 'onboarding.f.identity.taxCode.label', first_name: 'onboarding.f.identity.firstName', last_name: 'onboarding.f.identity.lastName',
   street: 'onboarding.f.identity.address.street', street_number: 'onboarding.f.identity.address.number', postal_code: 'onboarding.f.identity.address.postalCode', city: 'onboarding.f.identity.address.city', province: 'onboarding.f.identity.address.province',
   activity_kind: 'onboarding.f.identity.activity.legend', email: 'onboarding.f.identity.email.label', scheme: 'onboarding.f.invoicing.scheme.legend', cassa: 'onboarding.f.invoicing.cassa.label', cassa_rate: 'onboarding.f.invoicing.cassaRate.label',
@@ -442,7 +471,7 @@ const LABELS: Record<PathFField, MessageKey> = {
 };
 const fieldLabel = (field: PathFField) => LABELS[field];
 
-/** The end of Path F: the profile is complete; the first invoice, in test mode, is the next step (the editor, PR-40). */
+/** The end of company creation: the profile is complete; the first invoice, in test mode, is the next step (the editor, PR-40). */
 function Done({ company }: { company?: string }) {
   const { t } = useI18n();
   const editor = flag('invoices.editor');

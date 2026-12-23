@@ -5,6 +5,17 @@ import { fits, withLocalApi } from './support/teams';
 
 const authorization = 'Bearer user:owner';
 
+async function downloadPdf(page: Page, label: RegExp, name: RegExp) {
+  const request = page.waitForEvent('download', { timeout: 15_000 });
+  await page.getByRole('button', { name: label }).press('Enter');
+  const saved = await request;
+  expect(saved.suggestedFilename()).toMatch(name);
+  const bytes = await readFile(await saved.path());
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(bytes.subarray(-16).toString().trimEnd()).toMatch(/%%EOF$/);
+  await saved.delete();
+}
+
 async function connect(page: Page, api: string) {
   const writes: { method: string; path: string; mode: string }[] = [];
   await hostedOwner(page);
@@ -60,6 +71,7 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     await expect(page.locator('.direct-bar')).toContainText('Invio SdI attivo');
     await page.locator('.invoice-row').click();
     await expect(page.locator('.editor-preview')).toContainText('Cliente Esempio');
+    await downloadPdf(page, /^Scarica pro forma$/, /^Pro-forma-\w{8}\.pdf$/);
     await page.getByRole('button', { name: 'Calcola dal totale' }).click();
     const calculator = page.getByRole('dialog');
     await calculator.getByLabel('Totale del documento (euro)').fill('1042');
@@ -72,6 +84,7 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     await fits(page);
     await dialog.getByRole('checkbox').check();
     await dialog.getByRole('button', { name: 'Assegna il numero' }).click();
+    await downloadPdf(page, /^Scarica PDF$/, /7\.pdf$/);
     await page.getByRole('button', { name: 'Controlla e invia…' }).click();
     const numbered = await (await request.get(api + path, { headers })).json();
     expect(numbered).toMatchObject({ status: 'finalized', livemode: true, number: '7', fiscal_issuance: 'not_issued', sdi: null });
@@ -88,6 +101,13 @@ test('RF19 owner numbers a draft and enqueues it once with the local API and XML
     await expect(page.locator('.invoice-row')).toContainText('In invio');
     await page.reload();
     await expect(page.locator('.invoice-row')).toContainText('In invio');
+    await page.setViewportSize({ width: 360, height: 800 });
+    await fits(page);
+    await downloadPdf(page, /Scarica PDF · 7 · Cliente Esempio/, /7\.pdf$/);
+    await expect(page).toHaveURL(/\/reale\/fatture$/);
+    expect(await (await request.get(api + path, { headers })).json()).toMatchObject({
+      version: queued.version, status: 'submitting', sdi: { attempts: 1 }, artifacts: { canonical: { downloaded_at: null } },
+    });
     expect(writes.filter(item => item.path.startsWith(path))).toEqual([
       { method: 'PATCH', path, mode: 'live' },
       { method: 'POST', path: path + '/finalize', mode: 'live' },

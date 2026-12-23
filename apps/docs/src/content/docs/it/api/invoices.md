@@ -6,6 +6,8 @@ sidebar:
 ---
 Usa un [profilo di prova e un cliente](/docs/it/api/records/) e le [intestazioni della sessione](/docs/it/api/requests/). Per il percorso eseguibile dall’inizio alla fine apri la [guida Node.js e curl](/docs/it/api/quickstart/). Qui `{id}` è l’ID della fattura, mai il numero stampato.
 
+Per una società con più attività [prova gli esempi per le S.r.l.](/docs/it/guides/srl/). Se il client usa elenchi chiusi, prima di abilitare questi flussi aggiungi `TD02` e i regimi `RF11` e `RF18` alle risposte gestite.
+
 Per le aziende abilitate leggi [fatture e ricevute live via SdICoop](/docs/it/api/sdicoop/) prima di esportare il file.
 
 ## Un solo input per tre controlli
@@ -37,6 +39,34 @@ Con [POST /v1/invoices/{id}/finalize](/docs/it/api/operations/finalize-invoice/)
 
 La serie iniziale è `FV`. In assenza di una data fissa, alla finalizzazione si usa la data corrente in Italia. Gestisci l’avviso `numbering.date_order` e gli errori `date.in_future`, `numbering.date_other_year` e `numbering.year_not_open` prima di continuare.
 
+## Conferma il calcolo verificato
+
+Il bollo a carico dell’emittente può cambiare senza modificare il totale da pagare. Conserva il valore `review_hash` restituito dall’anteprima o dalla bozza verificata. Confrontalo con quello della bozza salvata. Sia alla finalizzazione sia all’invio passalo come `expected_review_hash`, insieme a `If-Match` e ai valori attesi per numero, data e totale. Dopo ogni modifica usa il nuovo `ETag`.
+
+Il controllo riguarda il documento calcolato, inclusi data effettiva, sezionale, cliente, IVA, bollo, recapito e riferimento. Contano anche la modalità e il contesto di calcolo. Il numero viene assegnato separatamente. L’XML ha un suo SHA-256. Usa il valore restituito dal servizio per l’azienda selezionata senza ricalcolarlo. Non conferisce permessi.
+
+Chi modifica una bozza senza `customers:read` può usare i dati di `customer_details` come oggetto `customer` nell’anteprima. Ometti `customer` dalla PATCH della bozza per mantenere il collegamento alla rubrica. Il controllo usa il destinatario effettivo, quindi le due rappresentazioni coincidono a parità di dati. Se cambiano il destinatario o il recapito occorre una nuova verifica.
+
+Se `derivation_stale` è `true`, chiedi a chi prepara la bozza di verificarla e salvarla di nuovo. Chi ha il solo permesso di emissione può quindi ricaricare e verificare la nuova versione prima di numerarla. Una data automatica può cambiare alla mezzanotte di Roma.
+
+Una differenza produce `422` con `invoice.review_changed` prima di numerare o accodare il documento. Rileggi la fattura, controlla la nuova anteprima e chiarisci la differenza con chi autorizza l’operazione. Sostituire automaticamente il valore atteso eliminerebbe il controllo.
+
+## Proseguire la numerazione di un sezionale
+
+Riconcilia ogni numero assegnato nel sistema precedente, compresi gli invii manuali, i file in attesa di esito e gli scarti. Blocca tutte le procedure che numerano documenti nel vecchio sezionale. Distingui il **prossimo progressivo libero** dal contatore dei file trasmessi.
+
+Il titolare, un amministratore o una chiave con `company:write` apre il sezionale una sola volta con [POST /v1/numbering_series](/docs/it/api/operations/create-numbering-series/). In questo esempio l’ultimo numero è `212/01` del 3 dicembre e il passaggio avviene il giorno seguente.
+
+```json
+{"code":"01","year":2026,"next_invoice_number":213,"last_date":"2026-12-03","not_before":"2026-12-04"}
+```
+
+Scegli l’anno in corso in Italia o quello successivo. Mantieni il codice come testo. Indica `"series":"01"` nelle bozze di questo sezionale. Il formato predefinito produce `213/01`, mentre `"{seq:4}/{code}"` produce `0213/01`. Ogni anno solare successivo riparte da 1. Per la numerazione continua tra esercizi serve un piano di passaggio specifico.
+
+Con [GET /v1/numbering_series](/docs/it/api/operations/list-numbering-series/) usa `invoices:read` o `invoices:write` e, se serve, il parametro `year`. I contatori di test e produzione sono indipendenti. Il valore `next_number` è indicativo. Se perdi la risposta o ricevi `409 numbering_series_exists`, verifica il sezionale esistente prima di proseguire. Codice, formato e condizioni di apertura non si possono sovrascrivere.
+
+Se il gestionale ha già assegnato il numero, invia `expected_number`, `expected_date` e `expected_total` alla finalizzazione e all’invio. Per esempio, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` richiede che tutti e tre i valori coincidano. Una differenza produce `422` prima di assegnare un nuovo numero o accodare un invio. Prima di riprovare, verifica quale sistema sta numerando i documenti.
+
 ## Simula e osserva
 
 Invia [POST /v1/invoices/{id}/send](/docs/it/api/operations/send-invoice/) con l’ultima versione. Per un documento già finalizzato basta `{"test_scenario":{"outcome":"RC"}}`. Per partire da una bozza e dare tempo al simulatore di ricevere una notifica manuale usa invece questo corpo con il totale verificato.
@@ -64,7 +94,45 @@ Leggi [GET /v1/invoices/{id}/transmissions](/docs/it/api/operations/list-invoice
 
 Consulta le [prove con il simulatore](/docs/it/api/sandbox/) e la [guida agli scarti SdI](/docs/it/reference/scarti/) per riprodurre lo stesso codice.
 
-## Scarica il documento
+Se il cliente in rubrica o il profilo cambiano durante la generazione dell’XML, la finalizzazione ripete il calcolo e controlla di nuovo i dati approvati prima di assegnare un numero. Una fattura riaperta mantiene il sezionale originario anche con `series: null`. Il salvataggio rifiuta un altro sezionale. Con `finalize: true`, una modifica concorrente dopo la numerazione può dare `412`. Rileggi la fattura prima di proseguire. Potrebbe avere già un numero.
+
+## Rettifica una fattura emessa
+
+Leggi l’originale e conserva il suo `ETag`. Scegli [credit_note](/docs/it/api/operations/create-credit-note/) per ridurre l’importo o [debit_note](/docs/it/api/operations/create-debit-note/) per aumentarlo. Per entrambe le operazioni una chiave aziendale deve avere `invoices:write` e `invoices:send`. Per finalizzare occorre il permesso di emissione. Correggi uno scarto (NS) sulla stessa fattura.
+
+Per stornare parzialmente una vendita con almeno 25,00 € residui al 22%, invia questo corpo a `POST /v1/invoices/{id}/credit_note` indicando la versione originale in `If-Match`. Usa un riferimento esterno nuovo per ciascuna rettifica.
+
+```json
+{
+  "client_reference_id": "adjustment-21",
+  "lines": [
+    {"description":"Rettifica concordata","unit_price":"25.00","vat":{"rate":"22.00"}}
+  ],
+  "expected_total": "30.50"
+}
+```
+
+La risposta `201` è una nuova bozza. `origin_invoice` identifica la fattura originale. I dati del cliente sono quelli al momento dell’emissione. `related_document` contiene il numero e la data di origine. Verifica data, trattamento fiscale, bollo, righe e sezionale. Ometti `lines` per ricopiare le righe originali. Per cambiare sezionale imposta `series`. Condizioni di pagamento, metadati e riferimento esterno restano esclusi. La nota riceve un nuovo numero alla finalizzazione e segue la procedura di invio abituale.
+
+Gli identificativi fiscali effettivi del cliente e l’eventuale dichiarazione NB1 devono corrispondere all’originale. Se sostituisci `lines` alla creazione, invia nuove scelte in `overrides`, compresa la decisione sul bollo RF11 dove richiesta. Un successivo `PATCH` conserva le scelte salvate finché non le modifichi. Prima di finalizzare verifica il nuovo importo e chi sostiene il bollo. Prima di mettere in coda l’invio, il sistema ricontrolla l’identità dell’emittente e il regime abilitato.
+
+Indica importi positivi. Nella nota di debito il saldo dell’imponibile e quello dell’imposta devono essere non negativi per ogni aliquota o natura. Gestisci separatamente eventuali storni su altre categorie. La nota di credito riduce `revenue_effect` del totale lordo. Alla finalizzazione il controllo considera il lordo residuo e l’imponibile e l’IVA per ciascuna aliquota o natura su tutti i sezionali. Lo storno numerato impegna il residuo finché la nota viene riaperta o annullata validamente. Se cambia la categoria IVA o un arrotondamento supera il residuo, la risposta `422` segnala `adjustment.credit_limit`. Le note di debito non aumentano il limite.
+
+L’originale deve avere esito RC o MC confermato, lo stesso emittente registrato alla finalizzazione e nessun invio da chiarire. Una bozza, il solo file esportato o una fattura del gestore precedente non bastano per questa azione. Con `409 invoice_not_adjustable` riconcilia la documentazione. Non riemettere una vendita storica per ottenere un ID.
+
+## Scarica una copia in PDF
+
+Per la copia di cortesia usa [GET /v1/invoices/{id}/pdf](/docs/it/api/operations/retrieve-invoice-pdf/) su un documento numerato, anche in attesa di esito. Riporta i dati originali delle parti e lo stato SdI al momento del download. L’originale fiscale resta il file XML. Per una bozza salvata usa [GET /v1/invoices/{id}/proforma.pdf](/docs/it/api/operations/retrieve-invoice-proforma/). La pro forma non riporta il numero, anche se la bozza è stata riaperta.
+
+Entrambe le letture richiedono `invoices:read`. Non assegnano numeri, non segnano l’XML come esportato e non inviano nulla al cliente o allo SdI. I PDF di prova riportano la dicitura TEST in ogni pagina. Specifica `Accept-Language: it` per l’italiano e `If-Match: "2"` per scaricare solo la versione 2.
+
+1. Richiedi `?redirect=false` con le normali intestazioni dell’API. Il servizio ospitato risponde con `application/json` e un oggetto `artifact_link` di tipo `pdf` o `proforma`. In locale, senza archivio oggetti, ricevi direttamente `application/pdf`.
+2. Scarica subito `url` con una nuova GET senza credenziali, cookie o altre intestazioni di OpenFatture. Il link è privato, dura cinque minuti e non va scritto nei log. Senza `redirect=false` il servizio ospitato restituisce il link nell’intestazione `Location` della risposta `302`.
+3. Salva i byte con il nome `file_name` e verifica `sha256` quando ricevi un link. Per scaricare la copia dopo un cambio di stato, richiedi un nuovo PDF.
+
+La funzione `readArtifact` qui sotto gestisce anche i PDF. Dal browser apri il link con una navigazione separata. Se ricevi `412`, rileggi la fattura. Con `422` e `draft_stale`, verifica e salva di nuovo la bozza. Un documento annullato non ha un PDF. Se l’XML originale non è più disponibile al termine del periodo di conservazione della copia di lavoro, il servizio risponde con `410 artifact_unavailable`.
+
+## Scarica il file XML
 
 Richiedi [GET /v1/invoices/{id}/xml?redirect=false](/docs/it/api/operations/retrieve-invoice-xml/) con le normali intestazioni dell’API. `OpenFatture-Artifact: canonical` indica il file generato alla finalizzazione. Leggi il tipo di contenuto prima di scegliere come trattarlo.
 
@@ -82,7 +150,7 @@ async function readArtifact(response) {
     }
     return { url: link.url, expiresAt: link.expires_at };
   }
-  if (type === 'application/xml' || type === 'text/xml') {
+  if (type === 'application/pdf' || type === 'application/xml' || type === 'text/xml') {
     return { file: await response.blob() };
   }
   throw new Error('Unexpected content type');
@@ -91,7 +159,7 @@ async function readArtifact(response) {
 
 - **In locale** ricevi il file XML direttamente anche con `redirect=false`. Salva il blob. Nel file di prova cerca `DOCUMENTO DI PROVA`.
 - **Con archivio a oggetti** ricevi `ArtifactLink` in JSON. Apri l’URL temporaneo restituito dall’API fidata con una navigazione separata, senza inoltrare token o intestazioni. Il link scade dopo cinque minuti. Non registrarlo nei log. Senza `redirect=false` la risposta ospitata è un reindirizzamento `302`.
-- Una bozza o una fattura annullata non ha un file scaricabile. Una copia scaduta può restituire `410 artifact_unavailable`. Questo servizio non sostituisce la conservazione a norma. Il primo download di un documento live vincola il numero. Limita la prova alla modalità test.
+- Per una bozza o una fattura annullata il file XML non è disponibile. Una copia scaduta può restituire `410 artifact_unavailable`. Questo servizio non sostituisce la conservazione a norma. Il primo download dell’XML di un documento live vincola il numero. Limita la prova alla modalità test.
 
 ## Controlla un file indipendente
 

@@ -348,10 +348,15 @@ describe('reopen and void (FISC-09)', () => {
     expect((await h.finalize((await h.create(draft())).id))).toMatchObject({ number: '1', series: 'FV' });
     expect((await h.finalize((await h.create(draft({ series: 'B' }))).id))).toMatchObject({ number: 'B002/2026' });
     expect((await h.act(other.id, 'reopen')).statusCode).toBe(200);
-    expect((await h.send({ method: 'PATCH', url: `/v1/invoices/${other.id}`, headers: h.headers(), payload: { series: 'FV' } })).statusCode).toBe(200);
-    expect(problem(await h.act(other.id, 'finalize'), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/series', code: 'numbering.series_held' })]);
-    expect((await h.send({ method: 'PATCH', url: `/v1/invoices/${other.id}`, headers: h.headers(), payload: { series: null } })).statusCode).toBe(200);
-    expect(await h.finalize(other.id)).toMatchObject({ number: 'B001/2026', series: 'B' });
+    const url = `/v1/invoices/${other.id}`;
+    const moved = await h.send({ method: 'PATCH', url, headers: h.headers(), payload: { series: 'FV' } });
+    expect(problem(moved, 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/series', code: 'numbering.series_held' })]);
+    const cleared = await h.send({ method: 'PATCH', url, headers: h.headers(), payload: { series: null } });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    expect(cleared.json()).toMatchObject({ number: 'B001/2026', series: 'B', review_hash: expect.any(String) });
+    const final = await h.send({ method: 'POST', url: url + '/finalize', headers: h.headers(), payload: { expected_review_hash: cleared.json().review_hash } });
+    expect(final.statusCode, final.body).toBe(200);
+    expect(final.json()).toMatchObject({ number: 'B001/2026', series: 'B', review_hash: cleared.json().review_hash });
   });
 
   it('voids the highest number, which the next finalize takes again; a lower number is 409 void_not_highest', async () => {
@@ -456,6 +461,96 @@ describe('reopen and void (FISC-09)', () => {
   });
 });
 
+describe('read-only PDF downloads', () => {
+  it('uses the saved revision, refuses stale drafts and never exports XML or consumes a number', async () => {
+    const h = await setup();
+    await h.activate();
+    const { id } = await h.create(draft(), 'live');
+    const base = '/v1/invoices/' + id;
+    const reader = h.key({ account: h.company.account, company: h.company.id }, 'live', ['invoices:read']);
+    const get = (path: string, version: string, extra = {}) => h.send({ url: base + path, headers: h.as(reader, { 'if-match': version, ...extra }) });
+    problem(await get('/pdf', '"1"'), 'invoice_not_finalized');
+    problem(await get('/proforma.pdf', '"9"'), 'precondition_failed');
+    const proforma = await get('/proforma.pdf?redirect=false', '"1"');
+    expect(proforma.statusCode).toBe(200);
+    expect(proforma.headers).toMatchObject({ 'openfatture-artifact': 'proforma', 'cache-control': 'private, no-store',
+      'content-disposition': 'attachment; filename="Pro-forma-' + id.slice(-8) + '.pdf"', 'content-type': 'application/pdf' });
+    expect(proforma.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await h.stored(id, 'live')).record).toMatchObject({ status: 'draft', version: 1 });
+    const numbered = await h.finalize(id, 'live');
+    expect(numbered.number).toBe('1');
+    const before = (await h.stored(id, 'live')).record;
+    problem(await get('/proforma.pdf', '"2"'), 'invoice_not_draft');
+    problem(await get('/pdf', '"1"'), 'precondition_failed');
+    const file = await get('/pdf', '"2"', { 'accept-language': 'en' });
+    expect(file.statusCode).toBe(200);
+    expect(file.headers).toMatchObject({ 'openfatture-artifact': 'pdf', 'cache-control': 'private, no-store',
+      'content-language': 'en', 'content-disposition': 'attachment; filename="FV-2026-1.pdf"', 'content-type': 'application/pdf' });
+    expect(file.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(file.rawPayload.subarray(-16).toString().trimEnd()).toMatch(/%%EOF$/);
+    expect((await h.stored(id, 'live')).record).toEqual(before);
+    problem(await get('/xml', '"2"'), 'permission_denied');
+    problem(await h.send({ url: base + '/pdf', headers: h.headers('test') }), 'resource_not_found');
+    expect((await h.send({ method: 'HEAD', url: base + '/pdf', headers: h.headers('live') })).statusCode).toBe(404);
+    expect((await h.act(id, 'void', 'live')).statusCode).toBe(200);
+    problem(await get('/pdf', '*'), 'invoice_not_finalized');
+  });
+
+  it('keeps the original address after an edit, redirects only to a short-lived PDF and never trusts a corrupted source', async () => {
+    const memory = new MemoryArtifacts();
+    const saved: Buffer[] = [];
+    const artifacts: ArtifactStore = {
+      putRender: input => memory.putRender(input), read: key => memory.read(key), exists: key => memory.exists(key),
+      putPdf: async ({ company, livemode, bytes }) => {
+        saved.push(bytes);
+        const digest = createHash('sha256').update(bytes).digest('hex');
+        return { key: (livemode ? '' : 'test/') + 'downloads/pdf/' + company + '/' + digest + '.pdf', sha256: digest, bytes: bytes.length };
+      },
+      downloadUrl: async (key, name, seconds) => 'https://workspace.example.invalid/' + key + '?ttl=' + seconds + '&file=' + name,
+    };
+    const h = await setup({ artifacts });
+    const { id } = await h.create(draft());
+    const stale = await h.create(draft());
+    const get = (path: string) => h.send({ url: '/v1/invoices/' + path, headers: h.headers() });
+    const numbered = await h.finalize(id);
+    const link = await get(id + '/pdf?redirect=false');
+    expect(link.statusCode).toBe(200);
+    const digest = createHash('sha256').update(saved[0]).digest('hex');
+    const url = 'https://workspace.example.invalid/test/downloads/pdf/' + h.company.id + '/' + digest + '.pdf?ttl=300&file=TEST-FV-2026-1.pdf';
+    expect(link.json()).toEqual({ object: 'artifact_link', artifact: 'pdf', file_name: 'TEST-FV-2026-1.pdf', sha256: digest, url,
+      expires_at: new Date(NOW.getTime() + 300_000).toISOString() });
+    const proforma = await get(stale.id + '/proforma.pdf?redirect=false');
+    expect(proforma.json()).toMatchObject({ artifact: 'proforma', file_name: 'TEST-Pro-forma-' + stale.id.slice(-8) + '.pdf' });
+    const draftDownload = await get(stale.id + '/proforma.pdf');
+    expect(draftDownload.statusCode).toBe(302);
+    expect(draftDownload.headers).toMatchObject({
+      location: proforma.json().url, 'openfatture-artifact': 'proforma', 'cache-control': 'private, no-store',
+    });
+    expect(saved[1].equals(saved[2])).toBe(true);
+    const change = await h.send({ method: 'PATCH', url: '/v1/company/profile', headers: h.headers(), payload: { seat: { street_number: '972' } } });
+    expect(change.statusCode, change.body).toBe(200);
+    expect(problem(await get(stale.id + '/proforma.pdf'), 'validation_failed').errors[0].code).toBe('draft_stale');
+    const redirected = await get(id + '/pdf');
+    expect(redirected.statusCode).toBe(302);
+    expect(redirected.headers).toMatchObject({ location: url, 'openfatture-artifact': 'pdf', 'cache-control': 'private, no-store' });
+    expect(saved[0].equals(saved[3])).toBe(true);
+    const key = 'test/renders/' + h.company.id + '/' + numbered.artifacts.canonical.sha256 + '.xml';
+    memory.objects.set(key, memory.objects.get(key)!.replace('Consulenza', 'xxxxxxxxxx'));
+    problem(await get(id + '/pdf'), 'internal_error');
+    expect(saved).toHaveLength(4);
+  });
+
+  it('does not release an outdated PDF if an edit races the worker', async () => {
+    let race = async () => {};
+    const entry = harness(undefined, { worker: async request => { if (request.op === 'pdf') await race(); return handle(request); } });
+    apps.push(entry);
+    const h = context(entry, await entry.create('owner', pathF()), 'owner');
+    const { id } = await h.create(draft());
+    race = async () => { await h.finalize(id); };
+    problem(await h.send({ url: '/v1/invoices/' + id + '/proforma.pdf', headers: h.headers() }), 'precondition_failed');
+  });
+});
+
 describe('the XML artifact and the summary', () => {
   it('redirects to a short-lived download link where the store has one', async () => {
     const memory = new MemoryArtifacts();
@@ -552,12 +647,20 @@ describe('the golden cases through the API (FISC-05)', () => {
     const companies = new Map<string, Awaited<ReturnType<typeof setup>>>();
     const checked: string[] = [];
     for (const golden of GOLDEN_CASES) {
-      // The API creates invoices only (a note comes from the invoice it corrects, PR-37); the transmission profile is the sender's.
-      if (golden.input.type === 'credit_note' || golden.transmission) continue;
+      // A prepared transmission belongs to its sender. A correction must be created on its original.
+      if (golden.transmission) continue;
       const profileKey = JSON.stringify(golden.profile);
       const h = companies.get(profileKey) ?? await setup({ profile: golden.profile });
       companies.set(profileKey, h);
       const { date: _date, ...input } = golden.input;
+      if (input.type === 'credit_note' || input.document_type === 'TD04') {
+        const refused = await h.send({ method: 'POST', url: '/v1/invoices', headers: h.headers(), payload: {
+          ...input, customer: business(), date: '2026-12-07', related_document: { number: '1', date: '2026-12-01' },
+        } });
+        expect(refused.statusCode, golden.name).toBe(422);
+        expect(refused.json().errors).toContainEqual(expect.objectContaining({ code: 'document_type.not_available' }));
+        continue;
+      }
       const { id } = await h.create({ ...input, customer: golden.context?.customer ?? business(), date: '2026-12-01' });
       const invoice = await h.finalize(id);
       const response = await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() });
@@ -569,8 +672,9 @@ describe('the golden cases through the API (FISC-05)', () => {
       expect(sha256(response.body), golden.name).toBe(invoice.artifacts.canonical.sha256);
       checked.push(golden.name);
     }
-    expect(checked).toEqual(expect.arrayContaining(['srl-22', 'srl-foreign-business', 'forfettario-foreign-consumer', 'professional-cassa-exempt-references']));
-    expect(checked.length).toBe(GOLDEN_CASES.length - 2);
+    expect(checked).toEqual(expect.arrayContaining(['srl-22', 'srl-foreign-business', 'forfettario-foreign-consumer', 'professional-cassa-exempt-references',
+      'srl-advance', 'srl-travel-margin', 'srl-travel-non-taxable', 'srl-other-exempt']));
+    expect(GOLDEN_CASES.filter(entry => !checked.includes(entry.name)).map(entry => entry.name).sort()).toEqual(['credit-note', 'forfettario-aruba', 'srl-travel-credit']);
   });
 });
 
@@ -586,7 +690,11 @@ describe('the Workspace store (src/artifacts.ts)', () => {
 
   it('puts renders under their content address with a SHA-256 checksum, and links them as attachments with the session token', async () => {
     const sent: any[] = [];
-    const client = { send: async (command: { input: unknown }) => { sent.push(command.input); return {}; }, config: { credentials: async () => ({ accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret', sessionToken: 'token/+=' }), region: async () => 'eu-south-1' } };
+    const client = { send: async (command: { input: unknown }) => {
+      sent.push(command.input);
+      if (command.constructor.name === 'GetObjectCommand') return { Body: { transformToByteArray: async () => Buffer.from('<a>è</a>') }, ContentLength: 9 };
+      return {};
+    }, config: { credentials: async () => ({ accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret', sessionToken: 'token/+=' }), region: async () => 'eu-south-1' } };
     const store = s3Artifacts('openfatture-workspace', client as never, () => new Date('2026-12-07T10:00:00Z'));
     const company = 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF';
     const stored = await store.putRender({ company, livemode: true, xml: '<a>è</a>' });
@@ -599,7 +707,15 @@ describe('the Workspace store (src/artifacts.ts)', () => {
       'X-Amz-Expires': '300', 'X-Amz-Security-Token': 'token/+=', 'X-Amz-Date': '20261207T100000Z', 'X-Amz-Credential': 'AKIDEXAMPLE/20261207/eu-south-1/s3/aws4_request',
       'response-content-disposition': 'attachment; filename="FV-2026-1_x.xml"', 'response-content-type': 'application/octet-stream', 'response-cache-control': 'private, no-store',
     });
-    expect(await store.read(stored.key)).toBeUndefined();
+    expect(await store.read(stored.key)).toBe('<a>è</a>');
+    const bytes = Buffer.from('%PDF-1.3');
+    const pdf = await store.putPdf!({ company, livemode: true, bytes });
+    expect(pdf.key).toBe('downloads/pdf/' + company + '/' + sha256('%PDF-1.3') + '.pdf');
+    expect(sent.at(-1)).toMatchObject({ Key: pdf.key, ContentDisposition: 'attachment', CacheControl: 'private, no-store',
+      Body: bytes, ContentType: 'application/pdf', ChecksumSHA256: Buffer.from(pdf.sha256, 'hex').toString('base64') });
+    for (const invalid of [pdf.key, '../' + stored.key, 'sdi/incoming/' + company + '/' + stored.sha256 + '.xml']) {
+      await expect(store.read(invalid)).rejects.toThrow(RangeError);
+    }
     await expect(store.putRender({ company: 'cmp_../x', livemode: true, xml: 'x' })).rejects.toThrow(RangeError);
   });
 

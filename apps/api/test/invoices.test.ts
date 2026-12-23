@@ -264,7 +264,8 @@ describe('preview and validate: nothing stored', () => {
     const back = await send({ method: 'POST', url: '/v1/invoices/preview', headers: headers(), payload: invoice });
     expect(back.json().lines.filter((line: { derived: boolean }) => line.derived)).toHaveLength(1);
     const note = draft({ type: 'credit_note', related_document: { number: '1', date: '2026-12-01' } });
-    expect(problem(await send({ method: 'POST', url: '/v1/invoices/preview', headers: headers(), payload: note }), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/type', code: 'document_type.not_available' })]);
+    expect((await send({ method: 'POST', url: '/v1/invoices/preview', headers: headers(), payload: note })).json()).toMatchObject({ type: 'credit_note', document_type: 'TD04' });
+    expect((await send({ method: 'POST', url: '/v1/invoices/validate', headers: headers(), payload: note })).json()).toMatchObject({ valid: true });
     expect((await send({ method: 'POST', url: '/v1/invoices/validate', headers: headers(), payload: draft({ series: 'ZZ' }) })).json()).toMatchObject({ valid: false, errors: [expect.objectContaining({ pointer: '/series', code: 'series_not_found' })] });
   });
   it('previews with target_total, solving the unit price for an exact total', async () => {

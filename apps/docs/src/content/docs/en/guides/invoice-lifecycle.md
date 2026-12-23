@@ -63,7 +63,7 @@ Use the [SdI rejection guide](/docs/en/reference/scarti/) to locate the field an
 | A later number has been assigned | Voiding fails with `void_not_highest`. Reopen if you need to make a correction. |
 | At least one send attempt | Voiding is blocked even after rejection. Follow the outcome to correct it. |
 
-Available actions depend on role, mode and state. In live mode the first file download carries additional restrictions and prevents number release. For an already delivered invoice, **Use as template** creates a separate document. The original invoice remains unchanged. Linked credit notes are unavailable in this workflow.
+Available actions depend on role, mode and state. In live mode the first XML download carries additional restrictions and prevents number release. A PDF download leaves number release rules unchanged. For an already delivered invoice, **Use as template** creates a separate document. The original invoice remains unchanged. Linked credit notes are unavailable in this workflow.
 
 ## What the amounts represent
 

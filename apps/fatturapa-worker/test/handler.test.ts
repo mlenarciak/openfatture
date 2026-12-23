@@ -46,7 +46,7 @@ describe('validate', () => {
     expect(await handle({ op: 'validate', xml: '<a/>', schemas: ['fatturapa-9'], reception_date: '2026-12-07' })).toEqual({ ok: false, op: 'validate', error: 'invalid_request' });
     expect(await handle({ op: 'scan' })).toEqual({ ok: false, op: 'unknown', error: 'invalid_request' });
     expect(await handle(null)).toEqual({ ok: false, op: 'unknown', error: 'invalid_request' });
-    for (const op of ['parse', 'unwrap', 'pdf']) expect(await handle({ op })).toEqual({ ok: false, op, error: 'not_implemented' });
+    for (const op of ['parse', 'unwrap']) expect(await handle({ op })).toEqual({ ok: false, op, error: 'not_implemented' });
   });
 });
 
@@ -59,6 +59,21 @@ describe('render_check', () => {
     const response = await handle({ op: 'render_check', invoice, issuer, number: '7', mode: 'test', ...checked });
     expect(response).toMatchObject({ ok: true, op: 'render_check', report: { valid: true, issues: [] } });
     expect(response.ok && response.op === 'render_check' && response.xml).toContain('<Numero>7</Numero>');
+  });
+
+  it('rechecks the chosen activity in the supplied mode profile before returning XML', async () => {
+    const profile = { ...issuer, ordinario: { ...issuer.ordinario!, additional_tax_regimes: ['RF11' as const] } };
+    const sale = derive({
+      customer, date: checked.reception_date, operation_regime: 'RF11',
+      lines: [{ description: 'Pacchetto di prova', unit_price: '221.05', vat: { rate: '0.00', nature: 'N5', legal_reference: 'Art. 74-ter DPR 633/1972' } }],
+    }, { profile, rules: IT_RULE_PACKS, today: '2026-12-07' });
+    expect(sale.errors).toEqual([]);
+    const request = { op: 'render_check', invoice: sale.invoice, number: 'VI-1', ...checked };
+    const sandbox = await handle({ ...request, issuer: profile, mode: 'test' });
+    expect(sandbox).toMatchObject({ ok: true, report: { valid: true, issues: [] }, xml: expect.stringContaining('<RegimeFiscale>RF11</RegimeFiscale>') });
+    const disabled = await handle({ ...request, issuer, mode: 'live' });
+    expect(disabled).toMatchObject({ ok: false, error: 'render_failed', errors: [expect.objectContaining({ code: 'render.regime_mismatch' })] });
+    expect(disabled).not.toHaveProperty('xml');
   });
 
   it('returns the renderer errors when the invoice cannot be rendered, and renders nothing', async () => {
@@ -87,7 +102,13 @@ describe('the Lambda bundle', () => {
       expect(await handler({ op: 'validate', xml, schemas: ['fatturapa-1.2.4'], simplified_schemas: ['fsm-1.0.3'], reception_date: '2027-01-11' })).toMatchObject({
         ok: true, report: { valid: true, format: 'FSM10', schemas: [{ schema: 'fsm-1.0.3', valid: true }], issues: [] },
       });
-      expect(await handler({ op: 'pdf' })).toEqual({ ok: false, op: 'pdf', error: 'not_implemented' });
+      expect(await handler({ op: 'pdf' })).toEqual({ ok: false, op: 'pdf', error: 'invalid_request' });
+      const issuer = createPresetProfile('srl');
+      const customer = { type: 'it_business', name: 'Cliente Sandbox SRL', vat_number: createSyntheticIdentifiers(77).partitaIva(),
+        address: { street: 'Via di Prova', postal_code: '20121', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'SBX0000' } };
+      const { invoice } = derive({ customer, date: '2026-12-07', lines: [{ description: 'Consulenza', unit_price: '100.00' }] }, { profile: issuer, rules: IT_RULE_PACKS, today: '2026-12-07' });
+      expect(await handler({ op: 'pdf', locale: 'it', status: 'draft', mode: 'test', updated: '2026-12-07T10:00:00Z', invoice, issuer }))
+        .toMatchObject({ ok: true, op: 'pdf', base64: expect.stringMatching(/^JVBERi0/) });
       await expect(handler({ op: 'render_check', invoice: {}, issuer: {}, number: '1', mode: 'test', ...checked })).rejects.toThrow(/^fatturapa-worker failed \(TypeError\)$/);
     } finally {
       rmSync(outdir, { recursive: true, force: true });

@@ -1,6 +1,8 @@
 // Form controls shared by the sign-up and onboarding screens: a label, a hint and an error tied to the control
 // (aria-describedby, aria-invalid), so a screen reader reads all three and the error is never colour alone (UX-11).
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
@@ -14,6 +16,16 @@ export function TextField({ label, hint, error, className, ...input }: { label: 
     {hint && <p id={`${id}-hint`} className="field-hint">{hint}</p>}
     {error && <p id={`${id}-error`} className="field-error">{error}</p>}
   </div>;
+}
+
+export function SelectField({ label, hint, error, className, ...input }: { label: string; hint?: ReactNode; error?: string } & ComponentProps<typeof NativeSelect>) {
+  const id = useId();
+  return <Field className={cn('text-field', className)} data-invalid={error ? true : undefined}>
+    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <NativeSelect className="w-full" id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy(id, hint, error)} {...input} />
+    {hint && <p id={`${id}-hint`} className="field-hint">{hint}</p>}
+    {error && <p id={`${id}-error`} className="field-error">{error}</p>}
+  </Field>;
 }
 
 /** A checkbox whose label may hold links (the legal texts open in a new tab, so the form keeps what was typed). */

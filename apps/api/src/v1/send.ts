@@ -1,13 +1,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { compareDecimals, DOMAIN_ISSUES, domainIssueMessage } from '@openfatture/domain';
+import { compareDecimals, DOMAIN_ISSUES, domainIssueMessage, isInvoiceRegimeAllowed } from '@openfatture/domain';
 import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt } from '@openfatture/providers/attempts';
 import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
 import { when } from '@openfatture/storage';
 import {
-  documentOf, fenceDirectBinding, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
+  documentOf, fenceDirectBinding, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, keys, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
   type InvoiceRecord, type JobRecord,
 } from '../repo/index.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
@@ -16,7 +16,10 @@ import { withRetries } from './companies.js';
 import { ulid } from './context.js';
 import type { Locale } from './errors/catalog.js';
 import { itemDetail, MAX_PROBLEM_ITEMS, ProblemError, type ProblemItem } from './errors/problem.js';
-import { sdiErrorSchema } from './invoice-schemas.js';
+import { sdiErrorSchema, documentChecks } from './invoice-schemas.js';
+import { checkAdjustment, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
+import { requireReview } from './invoice-review.js';
+import { requireExpectedDocument } from './numbering.js';
 import { eventObject, idParams, presentSdiError, totalBreakdown } from './invoices.js';
 import { absolutePath } from './fatturapa.js';
 import type { FinalizeChecks, LifecycleHelpers, LifecycleOptions } from './invoice-lifecycle.js';
@@ -38,6 +41,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const rawBody = { validatorCompiler: (route: { schema: unknown; httpPart?: string }) => (route.httpPart === 'body' ? (data: unknown) => ({ value: data }) : validatorCompiler(route as never)) };
 
 export const sendRequestSchema = z.strictObject({
+  ...documentChecks,
   finalize: z.boolean().optional().describe('Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is.'),
   test_scenario: z.strictObject({
     outcome: z.enum(['RC', 'MC', 'NS', 'TF']).describe('The SdI outcome to simulate: RC delivered, MC not delivered, NS rejected, TF transmission failure at the provider.'),
@@ -116,10 +120,16 @@ const scenarioProblem = (error: TestScenarioError, locale: Locale) => new Proble
 /** RFC 6901: `~` and `/` in a member name. */
 const pointerTo = (name: string) => `/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`;
 /** The body's own checks: an object, and only the members of `sendRequestSchema`. */
-function sendBody(body: unknown, locale: Locale): { finalize?: boolean; test_scenario?: unknown; expected_total?: string } {
+function sendBody(body: unknown, locale: Locale): FinalizeChecks & { finalize?: boolean; test_scenario?: unknown } {
   const value = body === undefined || body === null ? {} : body;
   if (!isObject(value)) throw new ProblemError('validation_failed', { errors: [{ pointer: '', code: 'invalid_type', detail: itemDetail('invalid_type', locale) }] });
-  const errors: ProblemItem[] = Object.keys(value).filter(name => !['finalize', 'test_scenario', 'expected_total'].includes(name)).slice(0, MAX_PROBLEM_ITEMS).map(name => ({ pointer: pointerTo(name), code: 'unrecognized_keys', detail: itemDetail('unrecognized_keys', locale) }));
+  const errors: ProblemItem[] = Object.keys(value).filter(name => !Object.hasOwn(sendRequestSchema.shape, name)).slice(0, MAX_PROBLEM_ITEMS).map(name => ({ pointer: pointerTo(name), code: 'unrecognized_keys', detail: itemDetail('unrecognized_keys', locale) }));
+  for (const key of ['expected_number', 'expected_date', 'expected_review_hash'] as const) {
+    if (!documentChecks[key].safeParse(value[key]).success) {
+      const code = typeof value[key] === 'string' ? 'invalid_format' : 'invalid_type';
+      errors.push({ pointer: '/' + key, code, detail: itemDetail(code, locale) });
+    }
+  }
   if (value.finalize !== undefined && typeof value.finalize !== 'boolean') errors.push({ pointer: '/finalize', code: 'invalid_type', detail: itemDetail('invalid_type', locale) });
   // The codes of `POST …/finalize`'s body (zod): a string that is no amount is `invalid_format`, anything else `invalid_type`.
   if (value.expected_total !== undefined && !(typeof value.expected_total === 'string' && AMOUNT.test(value.expected_total))) {
@@ -127,7 +137,7 @@ function sendBody(body: unknown, locale: Locale): { finalize?: boolean; test_sce
     errors.push({ pointer: '/expected_total', code, detail: itemDetail(code, locale) });
   }
   if (errors.length) throw new ProblemError('validation_failed', { errors: errors.slice(0, MAX_PROBLEM_ITEMS) });
-  return value as { finalize?: boolean; test_scenario?: unknown; expected_total?: string };
+  return value as FinalizeChecks & { finalize?: boolean; test_scenario?: unknown };
 }
 
 /**
@@ -142,7 +152,7 @@ function totalMatches(expected: string, totals: ReturnType<typeof documentOf>['t
   throw new ProblemError('validation_failed', { errors: [{ pointer: '/expected_total', code: 'total_mismatch', detail, fatturapa_path: absolutePath(DOMAIN_ISSUES.total_mismatch.fatturapa_path ?? '') }] });
 }
 
-export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale, checks?: FinalizeChecks) => Promise<{ record: InvoiceRecord }> }) {
+export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, helpers: Pick<LifecycleHelpers, 'read' | 'matches' | 'scopeOf'> & { finalize: (access: CompanyAccess, request: FastifyRequest, locale: Locale, checks?: FinalizeChecks) => Promise<{ record: InvoiceRecord }> }) {
   const { storage, now } = options;
   const repository = storage.repository;
   const api = app.withTypeProvider<ZodTypeProvider>();
@@ -184,22 +194,26 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       return bound;
     };
     await binding();
-    let finalized = false;
+    let finalizedVersion: number | undefined;
     const draft = body.finalize === true ? await read(access.scope, request.params.id) : undefined;
     if (draft?.status === 'draft') {
       // Finalizing is its own permission (§5.2), which also reads invoices. `expected_total` joins finalize's derivation
       // as of today, so a draft whose total moved since its last write (a profile change) is refused before any
       // number is read or taken, exactly as `POST …/finalize` with `expected_total` (FinalizeChecks).
       requirePermission(access.subject, 'invoices.finalize');
-      await helpers.finalize(access, request, locale, body.expected_total === undefined ? {} : { expected_total: body.expected_total });
-      finalized = true;
+      const completed = await helpers.finalize(access, request, locale, body);
+      finalizedVersion = completed.record.version;
     }
     const { record, job, attempt } = await withRetries(async () => {
       const current = await read(access.scope, request.params.id);
       // `If-Match` names the version the client read: the draft's when this request finalized it.
-      if (!finalized) matches(request, current);
+      // A concurrent reopen and refinalize can keep the number and amount. Queue only this exact version.
+      if (finalizedVersion === undefined) matches(request, current);
+      else if (current.version !== finalizedVersion) throw new ProblemError('precondition_failed');
       if (current.status === 'draft' || current.status === 'voided' || !current.numbering || !current.artifacts?.canonical) throw new ProblemError('invoice_not_finalized');
       // A finalized invoice's totals are fixed: they are checked as stored (this request's finalize checked them already).
+      requireExpectedDocument(body, current.numbering.number, documentOf(current).date, locale);
+      requireReview(body.expected_review_hash, documentOf(current), current.livemode, locale);
       if (body.expected_total !== undefined) totalMatches(body.expected_total, documentOf(current).totals, locale, reads);
       const bound = await binding();
       if (bound && current.artifacts.canonical.downloaded_at) throw new ProblemError('invoice_exported');
@@ -217,6 +231,21 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
       const updated = invoiceRecordSchema.parse({ ...current, ...transmissionSummary(after, [...attempts, attempt], current.sdi, stamp), version: current.version + 1, updated: stamp.toISOString() });
       const queued: JobRecord = { object: 'job', id: `job_${ulid(stamp.getTime())}`, kind: 'send', invoice: current.id, attempt: number, state: 'queued', fence: 0, next_attempt_at: stamp.toISOString(), created: stamp.toISOString(), updated: stamp.toISOString() };
       const unit = repository.unitOfWork(access.scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
+      // Direct binding fences its own profile. Use the same version condition in the sandbox.
+      const snapshot = bound ? { profile: bound.profile.profile, profileVersion: bound.profile.version } : await helpers.scopeOf(access);
+      const { profile } = snapshot;
+      if (!bound) unit.check(keys.profile(access.scope), when.eq('version', snapshot.profileVersion), 'version');
+      if (!isInvoiceRegimeAllowed(profile, documentOf(current)) ||
+        (current.issuer_fingerprint !== undefined && current.issuer_fingerprint !== issuerFingerprint(profile))) {
+        throw new ProblemError('validation_failed', { errors: [{ pointer: '/tax_regime', code: 'invoice.issuer_changed',
+          detail: locale === 'it' ? 'Verifica l’identità e il regime fiscale dell’emittente prima dell’invio.'
+            : 'Check the issuer identity and enabled tax regimes before sending.' }] });
+      }
+      if (current.origin_invoice) {
+        const original = requireOriginal(await helpers.read(access.scope, current.origin_invoice), profile);
+        checkAdjustment(original, documentOf(current), documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
+        fenceOriginal(unit, access.scope, original);
+      }
       if (bound) fenceDirectBinding(unit, access.scope, bound);
       unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
       // A concurrent send numbers its attempt the same: one of the two commits, the other reads again (and is refused).

@@ -42,13 +42,14 @@ import type { Natura } from '../codes/natura.js';
 import { DecimalError, amountSchema, applyPercentage, compareDecimals, decimalToUnits, sumAmounts, unitsToDecimal, type Decimal } from '../money.js';
 import { courtesyCopyEnabled, foreignConsumerCodiceFiscale, isForeignParty, isWithholdingAgent, partySchema, type Party } from '../parties.js';
 import { legalFormEntry } from '../legal-forms.js';
-import { FORFETTARIO_DEFAULTS, healthQuestionPending, WITHHOLDING_CAUSALE_DEFAULT, type CockpitProfile, type InvoiceCriticalProfile } from '../profile.js';
+import { FORFETTARIO_DEFAULTS, healthQuestionPending, operationRegimes, WITHHOLDING_CAUSALE_DEFAULT, type CockpitProfile, type InvoiceCriticalProfile } from '../profile.js';
 import { findSdiRuleSet, type AdapterId, type RulePack, type WordingOption } from '../rule-pack.js';
 import { sanitizeText } from '../sanitize.js';
 import { euServicesSettings, isEuBusiness, isForfettarioEuServices } from './advisories-eu.js';
 import { cassaGroups, decideWithholding, duplicateWithholdingTypes, hasFees, isFeeLine, isReverseCharge, reaRequired, reverseChargeSplitPayment, withholdingTaxes, withholdingTypeCheck, type CassaGroup } from './derive-rf01.js';
 import { defaultApplied, type DefaultApplied, type DefaultAppliedSetting, type DerivationRuleId } from './explain.js';
 import { invoiceIssue, schemaIssue, type InvoiceIssue, type InvoiceIssueExtra } from './issues.js';
+import { checkOperationRegime } from './operation-regime.js';
 import {
   derivedLineKinds, DOCUMENT_TYPES_BY_TYPE, INVOICE_LIMITS, INVOICE_OUTPUT_FIELDS, invoiceInputSchema, invoiceToInput, noteText,
   type CustomerTaxIds, type DeliveryOutcome, type Invoice, type InvoiceDocumentLine, type InvoiceInput, type InvoiceNote, type LineVat, type SocialSecurityEntry, type StampDutyOutcome, type VatSource, type WithholdingEntry,
@@ -174,6 +175,11 @@ function stripOutput(raw: unknown) {
   if (!isObject(raw)) return { payload: raw, stripped, errors, origins: { lines, notes, provided } as Origins };
   const payload: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) if (!(INVOICE_OUTPUT_FIELDS as readonly string[]).includes(key)) payload[key] = value;
+  // An older integration sending only the output RegimeFiscale must never silently issue an
+  // ordinary invoice. A complete representation includes the explicit operation_regime.
+  if (raw.operation_regime === undefined && operationRegimes.some(regime => regime === raw.tax_regime)) {
+    errors.push(invoiceIssue('operation_regime.required', 'error', '/operation_regime', { params: { reason: 'output_only' } }));
+  }
   // The per-invoice overrides moved under `overrides`: an old-style field is refused, never ignored.
   if (isObject(raw.stamp_duty) && 'charge_customer' in raw.stamp_duty) errors.push(invoiceIssue('unknown_field', 'error', '/stamp_duty/charge_customer', { params: { replaced_by: '/overrides/stamp_duty/charge_customer' } }));
   if (isObject(raw.social_security) && 'recharge' in raw.social_security) errors.push(invoiceIssue('unknown_field', 'error', '/social_security/recharge', { params: { replaced_by: '/overrides/social_security/recharge' } }));
@@ -441,6 +447,12 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   // round-trip marker on a date that is still today, follows today.
   const type = input.type ?? (input.document_type === 'TD04' ? 'credit_note' : input.document_type === 'TD05' ? 'debit_note' : 'invoice');
   const document_type = input.document_type ?? DOCUMENT_TYPES_BY_TYPE[type][0]!;
+  const operation = checkOperationRegime(profile, input, document_type, index => run.linePointer(index));
+  if (operation.errors.length) {
+    run.errors.push(...operation.errors);
+    return undefined;
+  }
+  if (input.operation_regime) run.apply('operation_regime.selected', '/tax_regime', { value: input.operation_regime });
   const dateFromToday = input.date === undefined || (input.date_source === 'today' && input.date === today);
   const date = dateFromToday ? today : input.date!;
   if (dateFromToday) run.apply('invoice.date_today', '/date', { value: date });
@@ -580,18 +592,20 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
       if (u04.value === 'include') triggerBase = sumAmounts([lineBase, preliminary]);
     }
   }
-  let applies = !stampRules.excluded_document_types.value.includes(document_type) && compareDecimals(triggerBase, stampRules.threshold.value, 'amount') > 0;
-  if (type === 'credit_note' && applies) {
+  let applies = operation.duty ?? (!stampRules.excluded_document_types.value.includes(document_type) && compareDecimals(triggerBase, stampRules.threshold.value, 'amount') > 0);
+  if (type === 'credit_note' && applies && operation.duty === undefined) {
     const u14 = run.register('U-14', regime);
     run.apply('stamp_duty.credit_note', '/stamp_duty/applies', { value: u14.value, setting: u14.setting });
     if (u14.value === 'skip') applies = false;
   }
-  run.apply('stamp_duty.trigger', '/stamp_duty', { value: { applies, trigger_base: triggerBase, threshold: stampRules.threshold.value } });
+  if (operation.duty !== undefined) run.apply(input.operation_regime === 'RF11' ? 'stamp_duty.travel' : 'stamp_duty.insurance', '/stamp_duty/applies', { value: applies });
+  else run.apply('stamp_duty.trigger', '/stamp_duty', { value: { applies, trigger_base: triggerBase, threshold: stampRules.threshold.value } });
 
   // Step 4: the recharge line. On a credit note every amount is a credit to the customer, so the
   // note's own duty is never recharged by default; `overrides.stamp_duty.charge_customer: true`
   // credits it back explicitly (U-14).
   const override = input.overrides?.stamp_duty?.charge_customer;
+  if (input.operation_regime && !applies && override) run.error('operation_regime.stamp_conflict', '/overrides/stamp_duty/charge_customer');
   const creditNote = type === 'credit_note';
   const policy = forfettario ? (profile.forfettario?.stamp_duty_policy ?? FORFETTARIO_DEFAULTS.stamp_duty_policy) : (profile.ordinario?.stamp_duty_policy ?? 'absorb');
   const policyCharge = !creditNote && policy === 'charge_customer';
@@ -606,6 +620,10 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   let recharge: ClientLine | undefined;
   if (charge) {
     const nature = run.register('U-02', regime);
+    if (input.operation_regime && nature.value !== 'N1') {
+      run.error('operation_regime.stamp_nature', '/overrides/stamp_duty/charge_customer', { nature: nature.value }, { uncertainty: 'U-02' });
+      return undefined;
+    }
     recharge = {
       description: stampRules.recharge_description.value, unit_price: stampRules.amount.value, vat: { rate: ZERO, nature: nature.value as Natura }, vat_source: 'regime',
       kind: 'stamp_duty_recharge', amount: stampRules.amount.value, derived: true, derived_by: 'stamp_duty', counts_as_revenue: true,
@@ -758,7 +776,7 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
     if (withholding_taxes.length > 0) run.apply('withholding.base', '/withholding_taxes/0/base', { value: withholding_taxes[0]!.base });
   }
   const totals = invoiceTotals({ type, lines: allLines, social_security, vat_summary, withholding: withholding_taxes });
-  if ((document_type === 'TD01' || document_type === 'TD24') && compareDecimals(totals.document_total, ZERO, 'amount') <= 0) run.error('total_not_positive', '/lines', { document_total: totals.document_total });
+  if (type === 'invoice' && compareDecimals(totals.document_total, ZERO, 'amount') <= 0) run.error('total_not_positive', '/lines', { document_total: totals.document_total });
   // ImportoPagamento = total − Σ ritenute is never negative.
   if (withholding_taxes.length > 0 && compareDecimals(totals.withholding, totals.document_total, 'amount') > 0) {
     const fromOverride = withholding?.source === 'override';
@@ -776,6 +794,12 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   // Notes: the diciture, then the client's notes as written, each with its Causale elements
   const notes: InvoiceNote[] = [];
   const derivedNote = (text: string, derived_by: InvoiceNote['derived_by']): InvoiceNote => ({ text, derived: true, derived_by, causale: [text] });
+  if (operation.annotation && !options.probe) {
+    const annotation = rules.vat.operation_annotations;
+    const text = annotation.value[operation.annotation];
+    notes.push(derivedNote(text, 'regime_wording'));
+    run.apply('operation_regime.annotation', '/notes/0', { value: text, source_url: annotation.source_url });
+  }
   if (forfettario && !options.probe) {
     notes.push(derivedNote(rules.forfettario.wording.regime.value[option!.option]!, 'regime_wording'));
     run.apply(wordingRule, '/notes/0', { value: notes[0]!.text, ...(option?.setting ? { setting: option.setting } : {}) });
@@ -832,7 +856,8 @@ function deriveParsed(input: InvoiceInput, run: Derivation, options: { probe?: b
   return dropUndefined({
     type, document_type, date, date_source: dateFromToday ? 'today' as const : 'input' as const, series: input.series,
     customer: typeof input.customer === 'string' ? input.customer : customer, customer_details: customer, customer_tax_ids: tax_ids,
-    tax_regime: regime, lines: allLines, social_security, withholding_taxes, stamp_duty, notes, vat_summary, totals,
+    operation_regime: input.operation_regime, tax_regime: input.operation_regime ?? regime,
+    lines: allLines, social_security, withholding_taxes, stamp_duty, notes, vat_summary, totals,
     payment: input.payment ? { ...dropUndefined({ terms: input.payment.terms, method: input.payment.method, due_date: input.payment.due_date, iban: input.payment.iban }), amount: totals.amount_payable } : undefined,
     delivery, sdi_blocked: healthBlocked, document_channel: healthBlocked ? 'paper_health' as const : 'sdi' as const, issuer_rea,
     overrides: input.overrides ?? {},
@@ -927,7 +952,8 @@ export function solveTargetTotal(raw: unknown, context: DeriveContext, target: u
 
   // A total beyond the amount range counts as above any target.
   const OVERFLOW = 10n ** 15n;
-  const probe = { ...input, notes: undefined, metadata: undefined, references: undefined, altri_dati_gestionali: undefined, fatturapa_overrides: undefined };
+  // AltriDatiGestionali can change the total (the NB1 insurance stamp-duty declaration).
+  const probe = { ...input, notes: undefined, metadata: undefined, references: undefined, fatturapa_overrides: undefined };
   const totalAt = (unit_price: Decimal): bigint => {
     try {
       const invoice = deriveParsed({ ...probe, lines: [{ ...input.lines[0]!, unit_price }] }, new Derivation(context), { probe: true });

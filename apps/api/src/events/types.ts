@@ -11,6 +11,7 @@ export const EVENT_TYPES = [
   'received_invoice.created', 'received_invoice.updated',
   'sdi_notification.received',
   'customer.created', 'customer.updated', 'customer.deleted',
+  'numbering_series.created',
   'product.created', 'product.updated', 'product.deleted',
   'collection.created', 'collection.deleted', 'payment.created', 'payment.deleted',
   'company.created', 'company.updated', 'company.readiness_changed', 'company.live_activated', 'company.vat_verification_changed',

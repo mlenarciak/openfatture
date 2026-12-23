@@ -24,10 +24,17 @@ export function createHttpServer(gateway: (request: GatewayRequest) => Promise<G
     try {
       if (request.method !== 'POST') throw new GatewayError(405, 'Client', 'POST is required');
       const peer = albPeer(request, options.proxyMode); options.authorizePeer(peer);
-      const headers: Record<string, string | undefined> = {};
+      const headers: Record<string, string | undefined> = Object.create(null);
+      let duplicateHeader = false;
       for (let index = 0; index < request.rawHeaders.length; index += 2) {
         const name = request.rawHeaders[index]!.toLowerCase();
-        if (Object.hasOwn(headers, name)) throw new GatewayError(400, 'Client', 'Duplicate HTTP header'); headers[name] = request.rawHeaders[index + 1];
+        if (Object.hasOwn(headers, name)) {
+          // Never defer an ambiguity in authentication or HTTP framing to the application.
+          if (options.environment !== 'prod' || name.startsWith('x-amzn-mtls-') || ['host', 'transfer-encoding', 'content-length'].includes(name)) {
+            throw new GatewayError(400, 'Client', 'Duplicate HTTP header');
+          }
+          duplicateHeader = true;
+        } else headers[name] = request.rawHeaders[index + 1];
       }
       const declared = headers['content-length']; if (declared && (!/^[0-9]+$/.test(declared) || Number(declared) > MAX_WIRE_BYTES)) throw new GatewayError(413, 'Client', 'SOAP payload exceeds the supported limit');
       const chunks: Buffer[] = []; let bytes = 0;
@@ -35,7 +42,7 @@ export function createHttpServer(gateway: (request: GatewayRequest) => Promise<G
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk); bytes += buffer.length;
         if (bytes > MAX_WIRE_BYTES) throw new GatewayError(413, 'Client', 'SOAP payload exceeds the supported limit'); chunks.push(buffer);
       }
-      send(await gateway({ method: request.method ?? '', path, headers, body: Buffer.concat(chunks, bytes), peer }));
+      send(await gateway({ method: request.method ?? '', path, headers, body: Buffer.concat(chunks, bytes), peer, duplicateHeader }));
     } catch (error) {
       send(faultResponse(error instanceof GatewayError ? error : new GatewayError(500, 'Server', 'Receipt could not be completed; retry later')));
       request.resume();

@@ -35,3 +35,15 @@
 }
 [data-outcome=delivered]::before { background: #118563; }
 [data-outcome=not_delivered]::before { background: #b86c07; }
+
+.invoice-list .invoice-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; }
+.invoice-entry .private-download { margin-inline-end: 14px; }
+@media (max-width: 760px) {
+  .invoice-list .invoice-entry { grid-template-columns: minmax(0, 1fr); }
+  .invoice-entry .invoice-row { grid-area: 1 / 1; }
+  .invoice-entry:has(.private-download) .status-badges { align-items: center; padding-inline-end: 88px; min-height: 36px; }
+  .invoice-entry .private-download { justify-self: end; margin: 0 14px 14px; }
+  .invoice-entry .private-download:not(:has([role=alert])) { grid-area: 1 / 1; align-self: end; z-index: 1; }
+  .private-download button { min-height: 36px; }
+}
+@media print { .private-download { display: none; } }
