@@ -51,3 +51,20 @@ export async function loadStatement(page: Page, en = true) {
   await expect(panel.locator('.bank-row')).toHaveCount(2);
   return panel.locator('.bank-row').filter({ hasText: en ? 'Money out' : 'Uscita' });
 }
+
+export async function seed(t: Awaited<ReturnType<typeof books>>) {
+  const movement = await t.post('/statement_movements', {
+    date: '2026-12-01', direction: 'debit', amount: '45.00', currency: 'EUR', account: 'main',
+    reference_sha256: '7'.repeat(64), evidence_sha256: '8'.repeat(64),
+  });
+  async function allocate(id: string, amount: string) {
+    const current = await t.get('/statement_movements/' + movement.id);
+    const payment = await t.get('/payments/' + id + '/reconciliation');
+    return t.post('/statement_movements/' + movement.id + '/adjustments', {
+      version: current.version, review_sha256: current.review_sha256,
+      action: 'allocate', payment: id, amount, payment_review_sha256: payment.review_sha256,
+    });
+  }
+  const first = await allocate(t.payment.id, '17.50');
+  return { allocate, first, movement };
+}
