@@ -4,7 +4,7 @@ import { createPresetProfile } from '@openfatture/domain/presets';
 import Fastify from 'fastify';
 import {
   absentOrExpired, accountItem, companyItem, entityOf, fiscalProfileRecordSchema, accountSchema, companySchema, gsi1, gsi2, guards, InvalidCursorError, InvalidKeyError,
-  CursorCodec, keys, listPartition, listQuerySchema, MAX_BUSINESS_OPERATIONS, MAX_CURSOR_LENGTH, moveCustomerInvoice, operatorQueue, profileItem, releaseGuard, Repository, RESERVED_ATTRIBUTES, shardOf, stampOf, storageFromEnv, takeOver, tenantScope, ttlFor, accountScope, UnitOfWork,
+  creditBalanceKey, seriesCodeKey, CursorCodec, keys, listPartition, listQuerySchema, MAX_BUSINESS_OPERATIONS, MAX_CURSOR_LENGTH, moveCustomerInvoice, operatorQueue, profileItem, releaseGuard, Repository, RESERVED_ATTRIBUTES, shardOf, stampOf, storageFromEnv, takeOver, tenantScope, ttlFor, accountScope, UnitOfWork,
 } from '../src/repo/index.js';
 import { MemoryConsents } from '../src/repo/consents.js';
 import { ulid } from '../src/v1/context.js';
@@ -16,6 +16,19 @@ const test = tenantScope({ account: A, company: C, mode: 'test' });
 const live = tenantScope({ account: A, company: C, mode: 'live' });
 
 describe('key builders (plan §4.5)', () => {
+  it('isolates series and credit guards by company and mode and keeps the ledger keys stable', () => {
+    const guard = 'UNQ#SER#938db8c9f82c8cb58d3f3ef4fd250036a48d26a712753d2fde5abd03a85cabf4';
+    expect(seriesCodeKey(test, '01')).toEqual({ pk: 'CMP#' + C + '#test', sk: guard });
+    expect(seriesCodeKey(live, '01')).toEqual({ pk: 'CMP#' + C + '#live', sk: guard });
+    expect(seriesCodeKey(test, '1').sk).not.toBe(guard);
+    expect(creditBalanceKey(live, INV)).toEqual({ pk: 'CMP#' + C + '#live', sk: 'CREDIT#' + INV });
+    expect(creditBalanceKey(test, INV).pk).not.toBe(creditBalanceKey(live, INV).pk);
+    const other = tenantScope({ account: A, company: id('cmp', 9), mode: 'live' });
+    expect(creditBalanceKey(other, INV).pk).not.toBe(creditBalanceKey(live, INV).pk);
+    expect(() => seriesCodeKey(test, '01#1')).toThrow(InvalidKeyError);
+    expect(() => creditBalanceKey(test, SER)).toThrow(InvalidKeyError);
+  });
+
   it('build every item key of the access-pattern table', () => {
     expect([
       keys.account(accountScope(A)), keys.accountMember(test, 'sub-1'), keys.accountCompany(test, C), keys.accountKey(test, id('key', 5)),

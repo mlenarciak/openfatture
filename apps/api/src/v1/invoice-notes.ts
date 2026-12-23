@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { decimalToUnits, invoiceInputSchema, invoiceToInput, type CompanyFiscalProfile, type Invoice } from '@openfatture/domain';
 import { when } from '@openfatture/storage';
-import { documentOf, keys, stampOf, type InvoiceRecord, type Repository, type TenantScope, type UnitOfWork } from '../repo/index.js';
+import { creditBalanceKey, documentOf, keys, stampOf, type InvoiceRecord, type Repository, type TenantScope, type UnitOfWork } from '../repo/index.js';
 import { canonical } from './canonical.js';
 import type { Locale } from './errors/catalog.js';
 import { ProblemError } from './errors/problem.js';
@@ -133,7 +133,7 @@ export async function creditReservation(
   repository: Repository, unit: UnitOfWork, scope: TenantScope, record: InvoiceRecord, locale: Locale, original?: InvoiceRecord,
 ) {
   if (!record.origin_invoice || documentOf(record).type !== 'credit_note') return;
-  const key = keys.creditBalance(scope, record.origin_invoice);
+  const key = creditBalanceKey(scope, record.origin_invoice);
   const found = await repository.read(scope, key);
   const last = found ? credits.parse(found) : undefined;
   if ((last && last.source !== record.origin_invoice) || (!original && !last)) throw new Error('Missing credit reservation');
