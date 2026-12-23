@@ -57,6 +57,33 @@ For [webhooks](/docs/en/api/webhooks/), create the endpoint **using an attached 
 
 All rows have `chargeable: false`. Production measurements start when this feature is deployed. They neither prove issuance nor create charges. There is no balance check on incoming evidence.
 
+### Verify the complete month
+
+In **Developers → Apps and usage**, choose the month and optionally an installation. **Check the full month** compares every page with the server totals. See the split by day and compare an optional target in units. The target stays on the page. Crossing it has no effect on submissions or received files. The JSON includes resource, app and credential IDs. Protect it like the underlying activity log.
+
+Use [GET /v1/usage/summary](/docs/en/api/operations/retrieve-usage-summary/) with the same `period` and optional `installation`. The response includes the effective filter even when a key selects its installation automatically. A null installation means the entire company. `outbound_queued + inbound_received` and `direct + via_installation` both equal `records`. Count units separately. `days` lists only days with activity, oldest first.
+
+For a separate check, read all `GET /v1/usage` pages with unchanged filters. Append each `data` array in order, even after an empty page with a cursor. Hash this exact object with SHA-256 using UTF-8 JSON with recursively sorted keys and no spaces. Preserve array order.
+
+```js
+const { company, livemode, period, installation, records_sha256 } = summary
+const input = { company, livemode, period, installation, records }
+if (await checksum(input) !== records_sha256) throw Error("Read the month again")
+
+async function checksum(input) {
+  function ordered(value) {
+    if (Array.isArray(value)) return value.map(ordered)
+    if (!value || typeof value !== "object") return value
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])]))
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(ordered(input)))
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
+  return Array.from(digest, n => n.toString(16).padStart(2, "0")).join("")
+}
+```
+
+Two reads must agree. On `409 usage_changed` restart the review. Beyond 15,000 source records or 32 MiB for the company month, the summary returns `422 period_too_large`. Use the paginated list. A digest covers one observation, so check the period again after late arrivals.
+
 ## End the relationship
 
 Filter `GET /v1/api_keys?installation=ins_…` and review any independent keys, teammates and endpoints separately. Save the customer’s [history](/docs/en/api/history/) and reconcile open work. Use **Disconnect** or [DELETE /v1/app_installations/{id}](/docs/en/api/operations/revoke-app-installation/) with the current `If-Match`.

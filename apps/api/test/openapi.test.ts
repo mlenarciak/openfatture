@@ -89,7 +89,7 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/purchase_inbox/search', '/v1/purchase_inbox/summary', '/v1/purchases', '/v1/purchases/{id}', '/v1/purchases/{id}/classifications', '/v1/purchases/{id}/payments', '/v1/received_invoices', '/v1/received_invoices/{id}', '/v1/received_invoices/{id}/files/{kind}', '/v1/received_invoices/{id}/reviews', '/v1/received_invoices/{id}/xml',
       '/v1/receiving_route', '/v1/receiving_route/registrations', '/v1/session', '/v1/session/logout', '/v1/session/refresh',
       '/v1/statement_exports', '/v1/statement_exports/{id}', '/v1/statement_movements', '/v1/statement_movements/{id}', '/v1/statement_movements/{id}/adjustments', '/v1/test_helpers/invoices/{id}/sdi_notifications', '/v1/test_helpers/received_invoices', '/v1/test_mail',
-      '/v1/transmission_exceptions', '/v1/transmission_exceptions/summary', '/v1/transmission_exceptions/{id}', '/v1/transmission_exceptions/{id}/acknowledge', '/v1/usage',
+      '/v1/transmission_exceptions', '/v1/transmission_exceptions/summary', '/v1/transmission_exceptions/{id}', '/v1/transmission_exceptions/{id}/acknowledge', '/v1/usage', '/v1/usage/summary',
       '/v1/webhook_deliveries', '/v1/webhook_deliveries/{id}', '/v1/webhook_deliveries/{id}/replay',
       '/v1/webhook_endpoints', '/v1/webhook_endpoints/{id}', '/v1/webhook_endpoints/{id}/roll_secret', '/v1/webhook_endpoints/{id}/test',
     ]);
@@ -148,7 +148,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'get /v1/purchases/{id}/classifications': ['received_invoices:read'],
       'post /v1/purchases/{id}/classifications': ['received_invoices:read', 'received_invoices:review'],
       'get /v1/purchases/{id}/payments': ['collections:read', 'received_invoices:read'], 'post /v1/purchases/{id}/payments': ['collections:write', 'received_invoices:read'],
-      'get /v1/usage': ['usage:read'],
+      'get /v1/usage': ['usage:read'], 'get /v1/usage/summary': ['usage:read'],
       'get /v1/purchases': ['received_invoices:read'], 'get /v1/purchases/{id}': ['received_invoices:read'],
       'get /v1/received_invoices/{id}': ['received_invoices:read'], 'get /v1/received_invoices/{id}/files/{kind}': ['received_invoices:read'],
       'get /v1/received_invoices/{id}/reviews': ['received_invoices:read'], 'post /v1/received_invoices/{id}/reviews': ['received_invoices:read', 'received_invoices:review'],
@@ -229,7 +229,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'Purchase', 'PurchaseClassification', 'PurchaseClassificationList', 'PurchaseClassificationRequest', 'PurchaseInboxPage', 'PurchaseInboxSummary', 'PurchaseList', 'PurchaseReview', 'PurchaseReviewList', 'PurchaseReviewRequest',
       'ReceivedFile', 'ReceivedInvoice', 'ReceivedInvoiceDetail', 'ReceivedInvoiceList', 'ReceivedSimulation', 'ReceivedSimulationList', 'ReceivedSimulationRequest',
-      'ReceivingRegistration', 'ReceivingRegistrationList', 'ReceivingRegistrationRequest', 'ReceivingRoute', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'SearchPurchaseInboxRequest', 'Session', 'StatementAdjustment', 'StatementAdjustmentList', 'StatementAdjustmentRequest', 'StatementExport', 'StatementExportFile', 'StatementExportList', 'StatementExportRequest', 'StatementMovement', 'StatementMovementList', 'StatementMovementRequest', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionExceptionSummary', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'UsageList', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
+      'ReceivingRegistration', 'ReceivingRegistrationList', 'ReceivingRegistrationRequest', 'ReceivingRoute', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'SearchPurchaseInboxRequest', 'Session', 'StatementAdjustment', 'StatementAdjustmentList', 'StatementAdjustmentRequest', 'StatementExport', 'StatementExportFile', 'StatementExportList', 'StatementExportRequest', 'StatementMovement', 'StatementMovementList', 'StatementMovementRequest', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionExceptionSummary', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'UsageList', 'UsageSummary', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
       'WebhookDelivery', 'WebhookDeliveryList', 'WebhookEndpoint', 'WebhookEndpointCreateRequest', 'WebhookEndpointList',
       'WebhookEndpointPatchRequest', 'WebhookSigningKey',
     ]);

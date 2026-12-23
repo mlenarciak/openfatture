@@ -16525,6 +16525,150 @@ components:
               created: "2026-12-03T08:02:00.000Z"
               bytes: 1369
               sha256: 68ad912c2379a73534f92302f8dd7509721dc07275d6b9e86853bcc27e13608d
+    UsageSummary:
+      type: object
+      properties:
+        object:
+          type: string
+          const: usage_summary
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        period:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+        livemode:
+          type: boolean
+        installation:
+          anyOf:
+            - type: string
+              pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+          description: Effective filter. Null means all activity. App keys are always pinned.
+        chargeable:
+          type: boolean
+          const: false
+        observed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        totals:
+          type: object
+          properties:
+            records:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            units:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            outbound_queued:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+              description: First queue entries. Counts activity even in test.
+            inbound_received:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+              description: Distinct incoming files. Counts activity even in test.
+            via_installation:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+              description: Records attributed to an installed application.
+            direct:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+              description: Records without an installation. Includes channel arrivals.
+          required:
+            - records
+            - units
+            - outbound_queued
+            - inbound_received
+            - via_installation
+            - direct
+        days:
+          maxItems: 31
+          type: array
+          items:
+            type: object
+            properties:
+              records:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              units:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              outbound_queued:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: First queue entries. Counts activity even in test.
+              inbound_received:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Distinct incoming files. Counts activity even in test.
+              via_installation:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Records attributed to an installed application.
+              direct:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+                description: Records without an installation. Includes channel arrivals.
+              date:
+                type: string
+                format: date
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+            required:
+              - records
+              - units
+              - outbound_queued
+              - inbound_received
+              - via_installation
+              - direct
+              - date
+          description: Active calendar days in Europe/Rome, oldest first.
+        records_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of canonical UTF-8 JSON with company, period, livemode, installation and the ordered records array.
+      required:
+        - object
+        - company
+        - period
+        - livemode
+        - installation
+        - chargeable
+        - observed_at
+        - totals
+        - days
+        - records_sha256
+      examples:
+        - object: usage_summary
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          period: 2026-12
+          livemode: false
+          installation: null
+          chargeable: false
+          observed_at: "2026-12-20T08:00:00.000Z"
+          totals:
+            records: 0
+            units: 0
+            outbound_queued: 0
+            inbound_received: 0
+            via_installation: 0
+            direct: 0
+          days: []
+          records_sha256: f235a9625eceddbef15f3fdad9bb4c9c055a5e1061ba467c6271ed1a1c19550b
     AppInstallation:
       type: object
       properties:
@@ -28939,6 +29083,70 @@ paths:
         exercise:
           en: Real grant in the selected mode. Revocation affects its credentials and callbacks. Test with your own app.
           it: Delega effettiva nella modalità scelta. La revoca riguarda anche chiavi e notifiche dell’app. Prova con la tua app.
+  /v1/usage/summary:
+    get:
+      operationId: retrieveUsageSummary
+      summary: Review the complete usage month
+      tags:
+        - Apps
+      description: Confirmed over two strongly consistent reads. Compares every visible record for a Europe/Rome month. Test units are always zero. No prices or charges. An installed key can only see its own grant. On 409 read the month again. Above 15,000 source records or 32 MiB use the paginated list.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+          in: query
+          name: period
+          required: true
+        - schema:
+            type: string
+            pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: installation
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Verifica i consumi del mese
+      x-openfatture-scopes:
+        - usage:read
+      responses:
+        "200":
+          description: Daily and monthly unbilled activity with a digest of the ordered source rows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageSummary"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Check daily activity against all usage pages. Test units and charges stay at zero.
+          it: Confronta i totali giornalieri con tutte le pagine dei consumi. Le unità di test e gli addebiti restano a zero.
   /v1/usage:
     get:
       operationId: listUsage

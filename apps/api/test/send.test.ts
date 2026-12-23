@@ -641,4 +641,6 @@ it('continues a queued sandbox invoice after the app is disconnected and attribu
   await t.drain();
   const report = await t.call({ url: '/v1/usage?period=2026-12', headers: t.headers() });
   expect(report.json()).toMatchObject({ page_units: 0, data: [{ units: 0, chargeable: false, resource: id, installation, key: auth.json().key.id, kind: 'outbound_queued' }] });
+  const monthly = await t.call({ url: '/v1/usage/summary?period=2026-12', headers: t.headers() });
+  expect(monthly.json()).toMatchObject({ totals: { records: 1, units: 0, via_installation: 1, outbound_queued: 1 } });
 });

@@ -11,6 +11,8 @@ import {
 } from '../repo/installations.js';
 import { period, usageItem } from '../repo/usage.js';
 import { endpoint, timelineQuery } from '../repo/webhooks.js';
+import { canonical } from './canonical.js';
+import { monthlyUsage, summary, usageRecord } from './usage-summary.js';
 import { companyAccess } from './auth.js';
 import { requirePermission } from './authz.js';
 import { ulid } from './context.js';
@@ -56,7 +58,8 @@ const next = (request: FastifyRequest, reply: FastifyReply, cursor: string | nul
 const missing = () => new ProblemError('resource_not_found');
 const refused = () => new ProblemError('permission_denied');
 
-export function installationRoutes(app: FastifyInstance, storage: Storage, clock: () => Date) {
+export function installationRoutes(app: FastifyInstance, storage: Storage, clock: () => Date,
+  reauthenticate: (request: FastifyRequest) => Promise<void>) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   const repo = storage.repository;
   async function access(request: FastifyRequest, reply: FastifyReply, write = false) {
@@ -195,6 +198,32 @@ export function installationRoutes(app: FastifyInstance, storage: Storage, clock
     return reply.code(204).send(null);
   });
 
+  async function usageAccess(request: FastifyRequest, requested?: string) {
+    const { scope, subject, principal } = await companyAccess(request, repo);
+    requirePermission(subject, 'usage.read');
+    const own = principal.type === 'api_key' ? principal.installation : undefined;
+    if (own && requested && own !== requested) throw refused();
+    const filter = own ?? requested;
+    if (filter) await read(scope, filter);
+    return { scope, filter, actor: principal.type === 'session' ? principal.subject : principal.keyId };
+  }
+  api.get('/usage/summary', {
+    schema: {
+      ...spec('retrieveUsageSummary', 'Review the complete usage month', 'Verifica i consumi del mese',
+        'Confirmed over two strongly consistent reads. Compares every visible record for a Europe/Rome month. Test units are always zero. No prices or charges. An installed key can only see its own grant. On 409 read the month again. Above 15,000 source records or 32 MiB use the paginated list.', true),
+      querystring: z.object({ period, installation: installationId.optional() }),
+      response: { 200: json('Daily and monthly unbilled activity with a digest of the ordered source rows.', summary), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const { period: month, installation } = request.query;
+    const review = await usageAccess(request, installation);
+    const result = await monthlyUsage(storage, review.scope, month, review.filter);
+    await reauthenticate(request);
+    if (canonical(review) !== canonical(await usageAccess(request, installation))) throw refused();
+    return { object: 'usage_summary' as const, chargeable: false as const, observed_at: clock().toISOString(), ...result };
+  });
+
   api.get('/usage', {
     schema: {
       ...spec('listUsage', 'List monthly usage records', 'Elenca i consumi del mese',
@@ -204,25 +233,14 @@ export function installationRoutes(app: FastifyInstance, storage: Storage, clock
     },
   }, async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
-    const { scope, subject, principal } = await companyAccess(request, repo);
-    requirePermission(subject, 'usage.read');
-    const own = principal.type === 'api_key' ? principal.installation : undefined;
-    if (own && request.query.installation && own !== request.query.installation) throw refused();
-    const filter = own ?? request.query.installation;
-    if (filter) await read(scope, filter);
+    const { scope, filter } = await usageAccess(request, request.query.installation);
     const { period: month, limit, cursor } = request.query;
     const page = await repo.list(await storage.cursors(), {
       binding: { list: 'usage', scope, filters: { period: month, installation: filter } }, query: usageQuery(scope, month),
       keep: item => !filter || item.installation === filter, consistent: true, limit, ...(cursor ? { cursor } : {}),
     });
     next(request, reply, page.next_cursor);
-    const data = page.items.map(item => {
-      const record = usageItem.parse(item);
-      const key = keys.usage(scope, month, record.created, record.resource);
-      if (record.period !== month || record.livemode !== (scope.mode === 'live') || record.company !== scope.company ||
-          item.pk !== key.pk || item.sk !== key.sk || record.units !== (record.livemode ? 1 : 0)) throw new ProblemError('service_unavailable');
-      return record;
-    });
+    const data = page.items.map(item => usageRecord(scope, month, item, filter).record);
     return { object: 'list' as const, data, page_units: data.reduce((sum, item) => sum + item.units, 0), has_more: page.has_more, next_cursor: page.next_cursor };
   });
 }

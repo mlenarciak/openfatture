@@ -2409,6 +2409,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review the complete usage month
+         * @description Confirmed over two strongly consistent reads. Compares every visible record for a Europe/Rome month. Test units are always zero. No prices or charges. An installed key can only see its own grant. On 409 read the month again. Above 15,000 source records or 32 MiB use the paginated list.
+         */
+        get: operations["retrieveUsageSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/webhook_deliveries": {
         parameters: {
             query?: never;
@@ -15434,6 +15454,69 @@ export type components = {
             page_units: number;
         };
         /**
+         * @example {
+         *       "object": "usage_summary",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "period": "2026-12",
+         *       "livemode": false,
+         *       "installation": null,
+         *       "chargeable": false,
+         *       "observed_at": "2026-12-20T08:00:00.000Z",
+         *       "totals": {
+         *         "records": 0,
+         *         "units": 0,
+         *         "outbound_queued": 0,
+         *         "inbound_received": 0,
+         *         "via_installation": 0,
+         *         "direct": 0
+         *       },
+         *       "days": [],
+         *       "records_sha256": "f235a9625eceddbef15f3fdad9bb4c9c055a5e1061ba467c6271ed1a1c19550b"
+         *     }
+         */
+        UsageSummary: {
+            /** @constant */
+            chargeable: false;
+            company: string;
+            /** @description Active calendar days in Europe/Rome, oldest first. */
+            days: {
+                /** Format: date */
+                date: string;
+                /** @description Records without an installation. Includes channel arrivals. */
+                direct: number;
+                /** @description Distinct incoming files. Counts activity even in test. */
+                inbound_received: number;
+                /** @description First queue entries. Counts activity even in test. */
+                outbound_queued: number;
+                records: number;
+                units: number;
+                /** @description Records attributed to an installed application. */
+                via_installation: number;
+            }[];
+            /** @description Effective filter. Null means all activity. App keys are always pinned. */
+            installation: string | null;
+            livemode: boolean;
+            /** @constant */
+            object: "usage_summary";
+            /** Format: date-time */
+            observed_at: string;
+            period: string;
+            /** @description SHA-256 of canonical UTF-8 JSON with company, period, livemode, installation and the ordered records array. */
+            records_sha256: string;
+            totals: {
+                /** @description Records without an installation. Includes channel arrivals. */
+                direct: number;
+                /** @description Distinct incoming files. Counts activity even in test. */
+                inbound_received: number;
+                /** @description First queue entries. Counts activity even in test. */
+                outbound_queued: number;
+                records: number;
+                units: number;
+                /** @description Records attributed to an installed application. */
+                via_installation: number;
+            };
+        };
+        /**
          * @description The answer of VIES, the EU VAT Information Exchange System.
          * @example {
          *       "object": "vat_lookup",
@@ -23323,6 +23406,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveUsageSummary: {
+        parameters: {
+            query: {
+                installation?: string;
+                period: string;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Daily and monthly unbilled activity with a digest of the ordered source rows. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummary"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

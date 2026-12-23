@@ -406,7 +406,10 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   vatReviewRoutes(app, options);
   statementRoutes(app, options.storage, options.now ?? (() => new Date()));
   collectionsRoutes(app, options.storage, options.now ?? (() => new Date()));
-  installationRoutes(app, options.storage, options.now ?? (() => new Date()));
+  const refreshPrincipal = async (request: FastifyRequest) => {
+    request.principal = await authenticate(request, options.verifySession, resolveApiKey);
+  };
+  installationRoutes(app, options.storage, options.now ?? (() => new Date()), refreshPrincipal);
   apiKeyRoutes(app, options.storage, options.now ?? (() => new Date()));
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
@@ -435,8 +438,6 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   statementExportRoutes(app, invoices);
   preservationRoutes(app, { ...invoices, archive: options.fiscalArchive });
   const readers = invoiceRoutes(app, invoices);
-  communicationRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, async request => {
-    request.principal = await authenticate(request, options.verifySession, resolveApiKey);
-  });
+  communicationRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, refreshPrincipal);
   invoicePdfRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, readers);
 }
