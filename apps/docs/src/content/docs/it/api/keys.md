@@ -6,6 +6,8 @@ sidebar:
 ---
 Inizia con una sola attività, un’applicazione e una chiave di **test**. Dai alla chiave un nome che indichi dove viene usata, per esempio `CRM Milano · collaudo`. Con una chiave per ogni integrazione puoi interrompere o aggiornare una connessione senza fermare le altre.
 
+Per provare una S.r.l. online con PHP, TypeScript o curl [invia la prima fattura di prova](/docs/it/api/first-sale/).
+
 ## Scegli i permessi
 
 | Compito | Accesso consigliato | Limite |

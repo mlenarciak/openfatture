@@ -52,3 +52,12 @@
 .hook-topics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,264px),1fr)); gap: 8px; margin-block: 10px; }
 .hook-topics code { font-size: 12px; }
 .dev-registry code { overflow-wrap: anywhere; }
+
+.dev-starter { border: 1px solid var(--border); background: var(--card); padding: 16px 18px; }
+.dev-starter summary,.dev-starter a { font-weight: 550; color: var(--text-accent); cursor: pointer; }
+.dev-starter a:hover { text-decoration: underline; }
+.dev-starter > p,.dev-first-sale { margin-top: 16px; }
+.dev-first-sale { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,395px),1fr)); gap: 20px; }
+.dev-first-sale .dev-start { border: 0; padding: 0; align-content: start; }
+.dev-first-sale label { display: grid; gap: 6px; font-size: 13px; }
+.dev-first-sale .dev-code { font-size: 13px; }

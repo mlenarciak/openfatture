@@ -452,3 +452,61 @@ test('Italian grant and usage pages stay read-only for a company administrator',
   await inLanguage(page, 'it', 'consumi');
   await accessible(page, 'consumi');
 });
+
+test('a first sale opens only for an SRL sandbox and keeps the key out of downloadable commands', async ({ team, page }) => {
+  test.setTimeout(90_000);
+  const { id } = await team.post('developer', '/companies', { display_name: 'Lab', sandbox_only: true, preset: 'srl' });
+  const log = await team.browser(page, 'developer', 'en');
+  await nav(page).click();
+  const panel = page.locator('.dev-starter');
+  await panel.locator('summary').click();
+  await expect(panel.getByText('Try an S.r.l. sale')).toBeVisible();
+  expect(log.some(row => row.path === '/v1/company/profile' && row.mode === 'test' && row.company === id)).toBe(true);
+  await click(page, 'Prepare a test key');
+  await expect(modal(page).getByLabel('Expires')).toHaveValue('30');
+  await expect(modal(page).getByLabel('Environment')).toBeDisabled();
+  const secret = await issue(page);
+  const { credential } = await (await api(team.api, secret, '/me', undefined, id)).json();
+  expect(credential).toMatchObject({ company: id, livemode: false, kind: 'operational', agent: false });
+  expect(credential.scopes.sort()).toEqual(['company:read', 'invoices:issue', 'invoices:send', 'invoices:write']);
+  await click(page, 'Copy · test command');
+  const first = await read(page);
+  expect(first.includes(secret)).toBe(false);
+  expect(first).toContain('export OF_COMPANY=' + id);
+  expect(first).toMatch(/export OF_REFERENCE=demo-[a-zA-Z0-9-]+-RC/);
+  expect(spawnSync('bash', ['-n'], { input: first }).status).toBe(0);
+  await panel.locator('summary').click();
+  await panel.locator('summary').click();
+  await expect(panel.locator('pre')).toHaveText(first);
+  await panel.getByLabel('Simulate').selectOption('NS');
+  for (const [client, name, suffix] of [['PHP', 'php', '.txt'], ['TypeScript', 'mts', ''], ['curl', 'sh', '']] as const) {
+    await panel.getByRole('combobox', { name: 'Example', exact: true }).selectOption(client);
+    const link = panel.locator('a[download]');
+    await expect(link).toHaveAttribute('download', 'first-sale.' + name);
+    await expect(link).toHaveAttribute('href', '/docs/examples/first-sale.' + name + suffix);
+    await expect(panel.locator('pre')).toContainText('first-sale.' + name);
+    await expect(panel.locator('pre')).toContainText('export OF_OUTCOME=NS');
+    expect((await panel.innerText()).includes(secret)).toBe(false);
+  }
+  await panel.getByLabel('Simulate').selectOption('RC');
+  await expect(panel.locator('pre')).toHaveText(first);
+  await click(page, 'Use a new reference');
+  await expect(panel.locator('pre')).not.toHaveText(first);
+  await page.setViewportSize({ width: 360, height: 850 });
+  await fits(page);
+  await inLanguage(page, 'en', 'sandbox first sale');
+  await accessible(page, 'sandbox first sale');
+  expect(log.some(row => row.method === 'POST' && row.path.includes('invoices'))).toBe(false);
+});
+
+test('the first sale does not offer a write key for the wrong developer preset', async ({ team, page }) => {
+  await team.sandbox('solo', 'Studio');
+  await team.browser(page, 'solo', 'it');
+  await nav(page).click();
+  const panel = page.locator('.dev-starter');
+  await panel.locator('summary').click();
+  await expect(panel).toContainText('RF01');
+  await expect(panel.getByRole('button')).toHaveCount(0);
+  await expect(panel.getByRole('link')).toHaveAttribute('href', '/docs/it/api/first-sale/');
+  await inLanguage(page, 'it', 'esempio non applicabile');
+});

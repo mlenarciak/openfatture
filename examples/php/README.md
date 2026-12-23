@@ -4,6 +4,10 @@ This example takes a single **new, approved domestic sale** through a durable ou
 
 Start with the isolated test. The hosted transport makes genuine HTTPS requests when given a valid credential. Keep live disabled until the issuer, mandate, activity, opening numbers, exclusive writer, receipt handling and preservation arrangements have been verified independently.
 
+## Try one sandbox sale
+
+The [short PHP example](../../apps/docs/public/examples/first-sale.php.txt) uses a test-only RF01 S.r.l. and PHP 8.1+ CLI. Follow the [first sale guide](../../apps/docs/src/content/docs/en/api/first-sale.md) for a scoped test key and three outcomes. To run that file against the local API and provider worker with simulated transport and no external network, use `node --import tsx examples/php/tests/first-sale.mjs 8.1` or `8.5` with the corresponding local Docker image.
+
 ## Run the contract test
 
 Use the repository dependencies on Node.js 22. With the indicated local Docker images available, run from the repository root.

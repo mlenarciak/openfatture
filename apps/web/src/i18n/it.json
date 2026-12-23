@@ -2468,6 +2468,27 @@
       "missing_due_date": "Scadenza mancante"
     }
   },
+  "starter": {
+    "shell": "Bash",
+    "title": "Invia la prima fattura di prova",
+    "guide": "Leggi la guida",
+    "preset": "Per questo esempio scegli la sandbox sviluppatori per una S.r.l. in regime RF01.",
+    "heading": "Prova una vendita per una S.r.l.",
+    "safe": "L’esempio simula una vendita da 122 €. Nessun file arriva allo SdI o a un cliente.",
+    "keyName": "Prima vendita · sandbox",
+    "create": "Prepara una chiave di test",
+    "key": "Controlla i quattro permessi e conserva in sicurezza la chiave valida 30 giorni. Riutilizzala per le simulazioni, poi revocala.",
+    "client": "Esempio",
+    "outcome": "Simula",
+    "RC": "RC · consegna",
+    "MC": "MC · mancata consegna",
+    "NS": "NS · scarto",
+    "download": "Scarica",
+    "run": "Controlla il file e lancia il comando in Bash dalla sua cartella. Incolla la chiave solo quando viene richiesta.",
+    "command": "comando di prova",
+    "retry": "Conserva il comando per riprovare. Se cambi esito o riferimento, alla prossima esecuzione creerai una nuova fattura di prova.",
+    "new": "Usa un nuovo riferimento"
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

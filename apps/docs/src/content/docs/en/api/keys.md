@@ -6,6 +6,8 @@ sidebar:
 ---
 Start with one company, one application and one **test** key. Name the key after the process that uses it, for example `CRM Milano · staging`. A separate key per integration lets you stop or rotate one connection without interrupting the rest.
 
+For a hosted S.r.l. example with PHP, TypeScript or curl, [send a first test invoice](/docs/en/api/first-sale/).
+
 ## Choose who can do what
 
 | Job | Suggested access | What stays separate |
