@@ -7,7 +7,7 @@ import { CheckField, SelectField, TextField } from '@/components/form-fields';
 import { Button } from '@/components/ui/button';
 import { NativeSelectOption as Option } from '@/components/ui/native-select';
 import { LocalizedError, useI18n } from '@/i18n';
-import { byteDigest } from '@/lib/checksum';
+import { LocalFile } from './local-file';
 import { useRights } from '../access/rights';
 import { Loading, Problem, Time } from '../access/shared';
 import { assertCurrent, useBilling } from './billing';
@@ -107,29 +107,18 @@ function ObservationForm({ row, disabled, save }: {
   const [result, setResult] = useState<Observation | ''>('');
   const [day, setDay] = useState<string>(todayInRome());
   const [digest, setDigest] = useState('');
-  const [failure, setFailure] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [reading, setReading] = useState(false);
   const first = row.activated_at ? todayInRome(new Date(row.activated_at)) : '';
   const min = row.checked_on && row.checked_on > first ? row.checked_on : first;
   const ready = !!result && confirmed && !!digest && day >= min && day <= todayInRome();
-  async function select(file?: File) {
-    setDigest(''); setFailure(false); setConfirmed(false);
-    if (!file) return;
-    if (!file.size || file.size > 10 * 1024 * 1024) { setFailure(true); return; }
-    setReading(true);
-    try {
-      setDigest(await byteDigest(await file.arrayBuffer()));
-    } catch { setFailure(true); } finally { setReading(false); }
-  }
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (result && ready && !disabled && !reading) void save(row, result, day, digest);
+    if (result && ready && !disabled) void save(row, result, day, digest);
   };
   return <details>
     <summary className="cursor-pointer font-medium">{t('receiving.observe')}</summary>
     <form onSubmit={submit}>
-      <fieldset className="grid min-w-0 gap-4 pt-4" disabled={disabled || reading}>
+      <fieldset className="grid min-w-0 gap-4 pt-4" disabled={disabled}>
         <legend className="sr-only">{t('receiving.observe')}</legend>
         <SelectField name="observation" required value={result} label={t('receiving.result')} onChange={event => {
           setResult(results.find(value => value === event.target.value) ?? ''); setConfirmed(false);
@@ -139,13 +128,8 @@ function ObservationForm({ row, disabled, save }: {
         </SelectField>
         <TextField name="checked_on" type="date" required min={min} max={todayInRome()} value={day}
           label={t('receiving.day')} onChange={event => { setDay(event.target.value); setConfirmed(false); }} />
-        <TextField name="proof" type="file" label={t('receiving.proof')} hint={t('receiving.local')}
-          error={failure ? t('receiving.invalid') : undefined} onChange={event => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = '';
-            void select(file);
-          }} />
-        {digest && <code>{digest}</code>}
+        <LocalFile name="proof" label={t('receiving.proof')} value={digest} category="receiving"
+          change={value => { setDigest(value); setConfirmed(false); }} />
         <CheckField checked={confirmed} disabled={!digest || !result}
           onChange={event => setConfirmed(event.target.checked)}>{t('receiving.attest', { vat: row.profile_vat_number })}</CheckField>
         <Button type="submit" disabled={!ready}>{t('receiving.record')}</Button>

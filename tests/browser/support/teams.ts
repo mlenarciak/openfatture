@@ -45,7 +45,7 @@ function fixture(request: APIRequestContext, api: string, company: string) {
   return { post, sandbox, join, browser, api, company };
 }
 
-export async function withLocalApi(name: 'teams' | 'personal', use: (api: string, company: string) => Promise<void>, ...args: string[]) {
+export async function withLocalApi(name: 'teams' | 'personal' | 'activity', use: (api: string, company: string) => Promise<void>, ...args: string[]) {
   const server = spawn(process.execPath, ['--import', 'tsx', 'tests/browser/support/' + name + '-api.ts', ...args], { stdio: ['ignore', 'pipe', 'inherit'] });
   const output = createInterface({ input: server.stdout });
   try {

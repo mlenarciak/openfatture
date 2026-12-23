@@ -7,6 +7,12 @@ sidebar:
 
 An invoice can be issued, a courtesy email can be delivered, and a balance can still be open. Track each fact separately. OpenFatture never contacts the customer through these routes. Only the operator's mail client can send a draft.
 
+## From an invoice
+
+In **Invoices**, open an issued document and expand **Messages and activity**. The timeline shows when each event was recorded, from transmission through payment. Payments and external outcomes also have a separate reported date. When a matching receipt is available, jump to the files for that attempt. Choose **Show more activity** to load earlier entries.
+
+Select the type and language. Click **Preview message** and check the details. In test, save the message and return to **Invoices → Test mailbox**. In production, prepare the draft and select **Download draft (.eml)** in the timeline. Record an external outcome only after checking the evidence. The browser reads the file locally and sends its digest.
+
 ## Permissions
 
 Assign `invoices:read` with `communications:read` to see correspondence, or `communications:write` to preview and prepare messages, download your draft and record external evidence. Write includes read. A payment reminder always needs `collections:read` too. Owners, administrators, approvers and members with the requisite permissions can act. An accountant can read. Use explicit company credentials for an integration. Account, agent and unrestricted legacy keys cannot use these routes.
