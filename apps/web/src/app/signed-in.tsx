@@ -29,10 +29,11 @@ import { LocaleSwitch } from '@/components/locale-switch';
 import { CheckField, useFocusFirstError } from '@/components/form-fields';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@/components/ui/native-select';
 import { euro } from '@/features/invoices/money';
 import { nextListRefresh, statusLabel } from '@/features/invoices/model';
-import { Rights, rightsFor, type Membership } from '@/features/access/rights';
+import { monitorRights, Rights, rightsFor, type Membership } from '@/features/access/rights';
 import { Denied, GrantLabel, Loading } from '@/features/access/shared';
 import { Inbox } from '@/features/access/inbox';
 import { Onboarding } from '@/features/onboarding/onboarding';
@@ -47,6 +48,7 @@ const InvoiceRoutes = lazy(() => import('@/features/invoices/routes').then(modul
 const Studio = lazy(() => import('@/features/access/studio').then(module => ({ default: module.Studio })));
 const Team = lazy(() => import('@/features/access/team').then(module => ({ default: module.Team })));
 const Dispatch = lazy(() => import('@/features/access/dispatch').then(module => ({ default: module.Dispatch })));
+const LiveMonitor = lazy(() => import('@/features/access/live-monitor'));
 const Developers = lazy(() => import('@/features/developers/console').then(module => ({ default: module.Developers })));
 const PersonalReview = lazy(() => import('@/features/access/personal-review'));
 const canReview = (company?: Membership) => company?.role === 'owner' && !company.sandbox_only &&
@@ -215,7 +217,7 @@ function PersonalArea({ me, owner, path, subject }: { me: Me; owner: Membership;
           })}
         </nav>
         <Suspense fallback={<Loading />}>
-          {screen === '/' ? <Dashboard company={owner} />
+          {screen === '/' ? <Dashboard me={me} company={owner} />
             : screen === '/studio' && flag('multiTenant') ? <Studio me={me} live />
             : screen === '/team' ? <><Inbox /><Team me={me} company={owner} /></>
             : screen === '/sviluppatori' ? <><p className="field-warning">{t('developers.warning')}</p><Developers me={me} company={owner} /></>
@@ -330,20 +332,36 @@ function Switcher({ me, company, onSelect }: { me: Me; company: Membership; onSe
   </div>;
 }
 
+function MonitorLink({ company, rights }: { company: Membership; rights: NonNullable<ReturnType<typeof monitorRights>> }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener('pagehide', close);
+    return () => window.removeEventListener('pagehide', close);
+  }, [open]);
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild><Button type="button" variant="outline">{t('monitor.open')}</Button></DialogTrigger>
+    {open && <Suspense fallback={<Loading />}><LiveMonitor company={company} {...rights} /></Suspense>}
+  </Dialog>;
+}
+
 function Home({ me }: { me: Me }) {
   const [company, setSelected] = useCompany(me);
-  return <Frame company={company} wide><Dashboard company={company}>
+  return <Frame company={company} wide><Dashboard me={me} company={company}>
     <Switcher me={me} company={company} onSelect={setSelected} />
   </Dashboard></Frame>;
 }
 
-function Dashboard({ company, children }: { company: Membership; children?: ReactNode }) {
+function Dashboard({ me, company, children }: { me: Me; company: Membership; children?: ReactNode }) {
   const { t, date, locale } = useI18n();
   const { api, live, keys, check } = useBilling(company.id);
   const target = live ? '/reale/fatture/$id' : '/fatture/$id';
   const state = { workspaceCompany: company.id };
   const rights = rightsFor(company);
   const editor = flag('invoices.editor') && rights.invoices;
+  const monitor = !live && getConfig().auth.mode === 'cognito' && !isPublicDemo() && monitorRights(me, company);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (leftWorkspace) heading.current?.focus(); leftWorkspace = false; }, []);
   const recent = useQuery({
@@ -424,6 +442,8 @@ function Dashboard({ company, children }: { company: Membership; children?: Reac
       </section>}
     </>}
     <div className="home-links">
+      {monitor && <MonitorLink key={JSON.stringify([me.user?.subject, company.account, company.id, company.role, company.scopes, company.live_status])}
+        company={company} rights={monitor} />}
       <Link to="/onboarding/$step" params={{ step: 'start' }} className="add-company"><Plus size={16} aria-hidden="true" />{t('home.add')}</Link>
       <a href={`/docs/${locale}/guides/forfettario/`}>{t('srl.personalGuide')} <ArrowRight size={15} aria-hidden="true" /></a>
       <a href={`/docs/${locale}/api/sdicoop/`}>{t('srl.guide')} <ArrowRight size={15} aria-hidden="true" /></a>

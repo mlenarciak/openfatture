@@ -8,7 +8,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleDashed, FileCode2, LoaderCircle, XCircle } from 'lucide-react';
 import { useBilling } from './billing';
-import { unwrap, V1ProblemError } from '@/api/v1-client';
+import { unwrap, V1ProblemError, type Problem } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Why } from '@/components/form-fields';
@@ -111,7 +111,7 @@ function useSettled<T>(value: T, delay = 400): T {
 }
 
 /** The live preview of the form, with the editor's checks (customer, totals, numbering, SdI format). */
-export function LivePreview({ company, body, ready, validation, onPreview }: { company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview) => void }) {
+export function LivePreview({ company, body, ready, validation, onPreview }: { company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview, problem?: Problem) => void }) {
   const { api, keys, check: checkMode } = useBilling(company);
   const i18n = useI18n();
   const { t, locale } = i18n;
@@ -125,7 +125,8 @@ export function LivePreview({ company, body, ready, validation, onPreview }: { c
   });
   const loading = ready && (!current || preview.isFetching);
   const shown = current && !loading && !preview.error ? preview.data : undefined;
-  useEffect(() => { onPreview(shown); }, [shown, onPreview]);
+  const problem = current && !loading && preview.error instanceof V1ProblemError ? preview.error.problem : undefined;
+  useEffect(() => { onPreview(shown, problem); }, [shown, problem, onPreview]);
   // Said once per change of the amount due (or of its failure), not at every pause in typing.
   const said = useRef('');
   const settledText = loading || !ready ? undefined : shown ? t('invoices.preview.announce', { total: euro(shown.totals.amount_payable, locale) }) : preview.error ? t('invoices.preview.failed') : undefined;

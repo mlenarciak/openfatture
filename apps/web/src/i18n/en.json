@@ -2272,6 +2272,39 @@
     },
     "personalGuide": "Forfettario guide",
     "companyGuide": "S.r.l. API guide",
-    "review": "Creation sets up separate test and live profiles with the same starting FV number. Check the legal name, VAT number, tax code and starting number. These fields are locked in the profile."
+    "review": "Creation sets up separate test and live profiles with the same starting FV number. Check the legal name, VAT number, tax code and starting number. These fields are locked in the profile.",
+    "recheck": {
+      "stale": "This draft is out of date. Ask the drafter to check and save it again. Reload and review the new version before numbering.",
+      "reload": "Reload draft",
+      "snapshot": "The preview uses the buyer saved on the draft. Save again to refresh the details and review the preview before numbering."
+    }
+  },
+  "monitor": {
+    "open": "Check live SdI records",
+    "live": "Live · Read only",
+    "lead": "Review this company’s live records. The workspace stays in test mode.",
+    "outgoing": "Outgoing invoices",
+    "incoming": "Supplier files",
+    "reference": "Billing reference (client_reference_id)",
+    "referenceHint": "Use the exact document reference. Keep personal data and credentials out of this field.",
+    "check": "Check live status",
+    "missing": "No live invoice found for this reference. Check the company and reference before retrying.",
+    "accepted": "Accepted by SdI (RC)",
+    "fiscal": "Fiscal issuance",
+    "issuance": {
+      "not_issued": "Not issued",
+      "pending": "Pending",
+      "issued": "Issued",
+      "contested": "Contested"
+    },
+    "review": "Review this outcome with your billing team before taking further action.",
+    "exported": "File already exported. Check for submissions outside OpenFatture.",
+    "incomingHint": "Files received through SdI and verified for this company, newest first. A file can contain several invoices.",
+    "load": "Load received files",
+    "reload": "Refresh from first page",
+    "received": "Received (Rome time)",
+    "noFiles": "No files on this page.",
+    "denied": "Access unavailable. Close and reload the page to check permissions.",
+    "failed": "Could not verify the live records. Try again."
   }
 }

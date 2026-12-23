@@ -2272,6 +2272,39 @@
     },
     "personalGuide": "Guida al forfettario",
     "companyGuide": "Guida API per le S.r.l.",
-    "review": "Alla creazione, prova e produzione ricevono copie separate del profilo e lo stesso numero iniziale FV. Controlla denominazione, partita IVA, codice fiscale e numero iniziale. Questi dati restano bloccati nel profilo."
+    "review": "Alla creazione, prova e produzione ricevono copie separate del profilo e lo stesso numero iniziale FV. Controlla denominazione, partita IVA, codice fiscale e numero iniziale. Questi dati restano bloccati nel profilo.",
+    "recheck": {
+      "stale": "La bozza non è aggiornata. Chiedi a chi la prepara di verificare i dati e salvarla di nuovo. Poi ricarica la bozza e ricontrollala prima di numerarla.",
+      "reload": "Ricarica la bozza",
+      "snapshot": "L’anteprima usa il destinatario salvato nella bozza. Salva di nuovo per aggiornare i dati e verifica l’anteprima prima di numerare."
+    }
+  },
+  "monitor": {
+    "open": "Consulta SdI in produzione",
+    "live": "Produzione · Solo lettura",
+    "lead": "Consulta i dati reali di questa azienda. Le fatture dell’area di lavoro restano in prova.",
+    "outgoing": "Fatture attive",
+    "incoming": "File dei fornitori",
+    "reference": "Riferimento del gestionale (client_reference_id)",
+    "referenceHint": "Usa il codice esatto del documento. Evita dati personali e credenziali.",
+    "check": "Verifica stato in produzione",
+    "missing": "Nessuna fattura trovata con questo riferimento in produzione. Controlla l’azienda e il codice prima di riprovare.",
+    "accepted": "Accettata da SdI (RC)",
+    "fiscal": "Emissione fiscale",
+    "issuance": {
+      "not_issued": "Non emessa",
+      "pending": "In attesa di esito",
+      "issued": "Emessa",
+      "contested": "Contestata"
+    },
+    "review": "Serve una verifica. Controlla l’esito con chi gestisce la fatturazione prima di procedere.",
+    "exported": "File già esportato. Verifica eventuali invii esterni.",
+    "incomingHint": "File ricevuti da SdI e verificati per questa azienda, dai più recenti. Un file può contenere più fatture.",
+    "load": "Carica file ricevuti",
+    "reload": "Aggiorna dalla prima pagina",
+    "received": "Ricezione (ora di Roma)",
+    "noFiles": "Nessun file in questa pagina.",
+    "denied": "Accesso non disponibile. Chiudi e aggiorna la pagina per verificare i permessi.",
+    "failed": "Impossibile verificare i dati in produzione. Riprova."
   }
 }

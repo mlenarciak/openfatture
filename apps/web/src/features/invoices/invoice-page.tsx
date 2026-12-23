@@ -227,6 +227,9 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
   const explainKey = (!invoice.livemode && (sent || invoice.status === 'finalized') ? `invoices.explainTest.${explain}` : invoice.status === 'delivered' ? `invoices.explain.${explain}` : statusKey(invoice.status, 'explain')) as MessageKey;
   // While an operator checks the send, the API refuses every action: none is offered.
   const alarm = invoice.sdi?.operator_alarm === true;
+  // An issuer reviewing a stored draft cannot rederive it by saving the editor. A fresh GET can
+  // flag the old snapshot, but only a separate draft write can replace it.
+  const stale = invoice.status === 'draft' && invoice.tax_regime !== 'RF19' && invoice.derivation_stale;
   const fixable = issue && !alarm && (!live || (ordinary(invoice) && !invoice.exported_at && !invoice.artifacts.canonical?.downloaded_at &&
     !invoice.sdi?.phase && invoice.fiscal_issuance === 'not_issued' && invoice.status !== 'transmission_failed')) &&
     (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
@@ -251,8 +254,14 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
         {!issue && !draft && !send && <p className="field-hint">{t('invoices.readOnly')}</p>}
         {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
-        {issue && !live && !alarm && invoice.status === 'draft' && <Button onClick={() => setConfirm(invoice)}>{t('invoices.editor.finalize')}</Button>}
-        {!live && confirm && <FinalizeDialog company={company} invoice={confirm} onClose={() => setConfirm(undefined)} />}
+        {issue && !live && !alarm && invoice.status === 'draft' && (stale ? <section className="next-step">
+          <p role="alert">{t('srl.recheck.stale')}</p>
+          <Button variant="outline" onClick={() => {
+            setConfirm(undefined);
+            void cache.invalidateQueries({ queryKey: keys.invoice(company, invoice.id), exact: true });
+          }}>{t('srl.recheck.reload')}</Button>
+        </section> : <Button onClick={() => setConfirm(invoice)}>{t('invoices.editor.finalize')}</Button>)}
+        {!live && confirm && !stale && confirm.version === invoice.version && <FinalizeDialog company={company} invoice={confirm} onClose={() => setConfirm(undefined)} />}
         {send && !invoice.livemode && !alarm && invoice.status === 'submitted' && invoice.sdi?.adapter === 'sandbox' &&
           <ReceiptPanel key={invoice.sdi.best_attempt} company={company} invoice={invoice} />}
         {send && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') && (live

@@ -12,7 +12,9 @@ import { ProblemError } from './errors/problem.js';
  */
 export function reviewHash(invoice: Invoice, livemode: boolean): string {
   const { date_source: _dateSource, ...content } = invoice;
-  const snapshot = { version: 1, livemode, document: { ...content, series: content.series ?? 'FV' } };
+  // An editor without customers:read can review the invoice's frozen party inline. The saved ID
+  // stays on the draft. Hash the resolved buyer in either case, retaining tax IDs and routing.
+  const snapshot = { version: 1, livemode, document: { ...content, customer: content.customer_details, series: content.series ?? 'FV' } };
   return createHash('sha256').update(canonical(JSON.parse(JSON.stringify(snapshot)))).digest('hex');
 }
 

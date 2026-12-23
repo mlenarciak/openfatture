@@ -8,6 +8,18 @@ export type Role = Membership['role'];
 export type Grant = Pick<Membership, 'role' | 'scopes'>;
 export const privileged = (role: Role) => role === 'admin' || role === 'owner';
 
+/** Both read operations accept any company role. A scoped membership grants each separately.
+ * The "read" employee preset deliberately omits received invoices. Never infer that scope from invoice access. */
+export function monitorRights(me: Me, company: Membership) {
+  const { id, role, scopes } = company;
+  if (me.credential?.type !== 'session' || !me.user?.subject || !id || company.sandbox_only !== false) return;
+  if (!privileged(role) && !['member', 'approver', 'viewer', 'accountant'].includes(role)) return;
+  if (scopes !== undefined && (role !== 'member' || !Array.isArray(scopes))) return;
+  const outgoing = !scopes || grants(scopes, 'invoices:read');
+  const incoming = !scopes || grants(scopes, 'received_invoices:read');
+  if (outgoing || incoming) return { outgoing, incoming };
+}
+
 /** This mirrors the test workspace's UI actions. The API checks every request, including conditional actions. */
 export function rightsFor({ role, scopes }: Grant) {
   const manages = privileged(role);

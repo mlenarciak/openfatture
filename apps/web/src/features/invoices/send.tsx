@@ -9,7 +9,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, LoaderCircle, Send } from 'lucide-react';
 import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { errorMessage, useI18n } from '@/i18n';
-import { today, useInvoiceSeries } from './series-query';
+import { useInvoiceSeries } from './series-query';
 import { useRights } from '../access/rights';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -55,6 +55,9 @@ function Refusal({ error }: { error: unknown }) {
   return <div className="form-failure" role="alert"><p>{mismatch ? i18n.t('invoices.finalize.mismatch') : errorMessage(error, i18n)}</p>{items.length > 0 && <ul>{items.map((item, index) => <li key={index}>{item.sdi_code ? `${item.sdi_code}: ` : ''}{item.detail}</li>)}</ul>}</div>;
 }
 
+const changedReview = (error: unknown) => error instanceof V1ProblemError && error.status === 422 &&
+  error.problem.errors?.some(item => ['invoice.review_changed', 'numbering.date_mismatch', 'total_mismatch'].includes(item.code));
+
 function useSend(company: string, invoice: Invoice, expected?: Expected) {
   const cache = useQueryClient();
   const [busy, setBusy] = useState<'finalize' | 'send'>();
@@ -78,7 +81,11 @@ function useSend(company: string, invoice: Invoice, expected?: Expected) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.invoice-workspace h1')?.focus());
     } catch (error) {
       // A lost response can follow a committed send. Read first, never replay the write automatically.
-      if (error instanceof V1ProblemError && ([0, 409, 412].includes(error.status) || error.status >= 500)) {
+      if (expected?.expected_review_hash && changedReview(error)) {
+        void cache.invalidateQueries({ queryKey: keys.previews(company) });
+        void cache.invalidateQueries({ queryKey: keys.profile(company) });
+        await cache.invalidateQueries({ queryKey: key, exact: true });
+      } else if (error instanceof V1ProblemError && ([0, 409, 412].includes(error.status) || error.status >= 500)) {
         void cache.invalidateQueries({ queryKey: keys.lists(company) });
         await cache.invalidateQueries({ queryKey: key, exact: true });
       }
@@ -103,14 +110,15 @@ export function FinalizeDialog({ company, invoice, expected, expectedNumber, exp
   const [total] = useState(() => expected ?? invoice.totals.document_total);
   // A reviewer without draft access can also finalize from the detail page. Resolve the register there too.
   const guarded = !invoice.livemode && invoice.tax_regime !== 'RF19';
-  const [documentDate] = useState(() => expectedDate ?? (guarded && !invoice.number && invoice.date_source === 'today' ? today() : invoice.date));
+  // Keep the reviewed date, even if midnight in Rome passes while the reviewer has the draft open.
+  const [documentDate] = useState(() => expectedDate ?? invoice.date);
   const { series, selected } = useInvoiceSeries(company, documentDate, invoice.series, guarded && !expectedNumber && !invoice.number);
   const number = guarded ? invoice.number ?? expectedNumber ?? (series.isSuccess && series.fetchStatus === 'idle' ? selected?.next_number ?? undefined : undefined) : undefined;
   // Bind the preview, including VAT, bollo and the buyer, even when the gross total is unchanged.
   const [hash] = useState(() => expectedHash ?? invoice.review_hash);
   const { busy, failure, run } = useSend(company, invoice, { expected_total: total, expected_number: number,
     expected_date: guarded ? documentDate : undefined, expected_review_hash: guarded ? hash : undefined });
-  const blocked = busy !== undefined || (guarded && (!number || !hash));
+  const blocked = busy !== undefined || (guarded && (!number || !hash || changedReview(failure)));
   const { t, date, locale } = useI18n();
   // Sent before and rejected (it has an SdI identifier), or never arrived: corrected under its number and date.
   // Reopened before any send: it keeps its number.
