@@ -19,20 +19,21 @@ export function dates(period: string, now: Date) {
 }
 export type Range = ReturnType<typeof dates>;
 
-async function read(storage: Storage, scope: TenantScope, retain: boolean) {
+export async function readRows<T extends string>(storage: Storage, scope: TenantScope, retain: boolean,
+  prefixes: readonly T[], query: (scope: TenantScope, prefix: T) => ReturnType<typeof booksQuery>) {
   const codec = await storage.cursors();
   const repo = storage.repository;
-  const journal = {} as Journal;
+  const journal = {} as Record<T, Item[]>;
   const hashes: Record<string, string> = {};
   let rows = 0;
   let bytes = 0;
-  async function load(prefix: BookPrefix) {
+  async function load(prefix: T) {
     const group: Item[] = journal[prefix] = [];
     let cursor: string | null = null;
     const binding = { list: 'period_source', scope, filters: { prefix } };
     const digests: string[] = [];
     do {
-      const page = await repo.list(codec, { query: booksQuery(scope, prefix), binding, consistent: true,
+      const page = await repo.list(codec, { query: query(scope, prefix), binding, consistent: true,
         limit: 100, ...(cursor ? { cursor } : {}) });
       for (const raw of page.items) {
         const value = canonical(raw);
@@ -45,8 +46,13 @@ async function read(storage: Storage, scope: TenantScope, retain: boolean) {
     } while (cursor);
     hashes[prefix] = sha256(canonical(digests));
   }
-  for (let i = 0; i < BOOK_PREFIXES.length; i += 3) await Promise.all(BOOK_PREFIXES.slice(i, i + 3).map(load));
-  const history = await head(repo, scope);
+  for (let i = 0; i < prefixes.length; i += 3) await Promise.all(prefixes.slice(i, i + 3).map(load));
+  return { journal, hashes };
+}
+
+async function read(storage: Storage, scope: TenantScope, retain: boolean) {
+  const { journal, hashes } = await readRows(storage, scope, retain, BOOK_PREFIXES, booksQuery);
+  const history = await head(storage.repository, scope);
   return { journal, history, digest: sha256(canonical({ hashes, history })) };
 }
 

@@ -589,6 +589,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Cerca gli incassi da abbinare, simula un abbinamento parziale e rileggi il residuo.',
     },
   },
+  {
+    ids: ['createStatementExport'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Use a test monthly report and its digest. Repeat the request before and after releasing a test match.',
+      it: 'Usa un prospetto mensile di prova e la sua impronta. Ripeti la richiesta prima e dopo aver annullato un abbinamento.',
+    },
+  },
+  {
+    ids: ['listStatementExports', 'retrieveStatementExport'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Compare two saved test histories for the same close and verify the source digest.',
+      it: 'Confronta due riconciliazioni di prova dello stesso prospetto e verifica l’impronta della fonte.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

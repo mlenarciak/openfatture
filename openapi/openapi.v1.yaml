@@ -15278,6 +15278,1253 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    StatementExport:
+      type: object
+      properties:
+        object:
+          type: string
+          const: statement_export
+        period_export:
+          type: string
+          pattern: ^pex_[0-9A-HJKMNP-TV-Z]{26}$
+        period_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        bank_coverage_verified:
+          type: boolean
+          const: false
+          description: Only imported entries are visible. Check statement completeness independently.
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        currency:
+          type: string
+          const: EUR
+        period:
+          type: string
+          pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+        through:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        totals:
+          type: object
+          properties:
+            credit:
+              type: object
+              properties:
+                movements:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    amount:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    matched:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Eligible unmatched amount including the residual on partially matched rows.
+                    unmatched_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    partial_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                  required:
+                    - count
+                    - amount
+                    - matched
+                    - remaining
+                    - unmatched_count
+                    - partial_count
+                    - set_aside_count
+                    - set_aside
+                payments:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    amount:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    matched:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Eligible unmatched amount including the residual on partially matched rows.
+                    unmatched_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    partial_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                  required:
+                    - count
+                    - amount
+                    - matched
+                    - remaining
+                    - unmatched_count
+                    - partial_count
+                    - set_aside_count
+                    - set_aside
+                within_month:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Active matches with both dates in the selected month through the cutoff.
+                other_payments:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Matched on in-month movements against postings outside the month.
+                other_movements:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Matched on in-month postings against movements outside the month.
+                previous_movement_remaining:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                previous_payment_remaining:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+              required:
+                - movements
+                - payments
+                - within_month
+                - other_payments
+                - other_movements
+                - previous_movement_remaining
+                - previous_payment_remaining
+            debit:
+              type: object
+              properties:
+                movements:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    amount:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    matched:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Eligible unmatched amount including the residual on partially matched rows.
+                    unmatched_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    partial_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                  required:
+                    - count
+                    - amount
+                    - matched
+                    - remaining
+                    - unmatched_count
+                    - partial_count
+                    - set_aside_count
+                    - set_aside
+                payments:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    amount:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    matched:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Eligible unmatched amount including the residual on partially matched rows.
+                    unmatched_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    partial_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                  required:
+                    - count
+                    - amount
+                    - matched
+                    - remaining
+                    - unmatched_count
+                    - partial_count
+                    - set_aside_count
+                    - set_aside
+                within_month:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Active matches with both dates in the selected month through the cutoff.
+                other_payments:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Matched on in-month movements against postings outside the month.
+                other_movements:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Matched on in-month postings against movements outside the month.
+                previous_movement_remaining:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                previous_payment_remaining:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+              required:
+                - movements
+                - payments
+                - within_month
+                - other_payments
+                - other_movements
+                - previous_movement_remaining
+                - previous_payment_remaining
+            later_movements:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            later_payments:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+          required:
+            - credit
+            - debit
+            - later_movements
+            - later_payments
+        id:
+          type: string
+          pattern: ^stx_[0-9A-HJKMNP-TV-Z]{26}$
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of report as canonical UTF-8 JSON with recursively sorted keys and no whitespace.
+      required:
+        - object
+        - period_export
+        - period_sha256
+        - bank_coverage_verified
+        - company
+        - livemode
+        - currency
+        - period
+        - through
+        - totals
+        - id
+        - created
+        - bytes
+        - sha256
+      examples:
+        - object: statement_export
+          period_export: pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          period_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          bank_coverage_verified: false
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          currency: EUR
+          period: 2026-12
+          through: "2026-12-03"
+          totals:
+            credit:
+              movements:
+                count: 0
+                amount: "0.00"
+                matched: "0.00"
+                remaining: "0.00"
+                unmatched_count: 0
+                partial_count: 0
+                set_aside_count: 0
+                set_aside: "0.00"
+              payments:
+                count: 0
+                amount: "0.00"
+                matched: "0.00"
+                remaining: "0.00"
+                unmatched_count: 0
+                partial_count: 0
+                set_aside_count: 0
+                set_aside: "0.00"
+              within_month: "0.00"
+              other_payments: "0.00"
+              other_movements: "0.00"
+              previous_movement_remaining: "0.00"
+              previous_payment_remaining: "0.00"
+            debit:
+              movements:
+                count: 0
+                amount: "0.00"
+                matched: "0.00"
+                remaining: "0.00"
+                unmatched_count: 0
+                partial_count: 0
+                set_aside_count: 0
+                set_aside: "0.00"
+              payments:
+                count: 0
+                amount: "0.00"
+                matched: "0.00"
+                remaining: "0.00"
+                unmatched_count: 0
+                partial_count: 0
+                set_aside_count: 0
+                set_aside: "0.00"
+              within_month: "0.00"
+              other_payments: "0.00"
+              other_movements: "0.00"
+              previous_movement_remaining: "0.00"
+              previous_payment_remaining: "0.00"
+            later_movements: 0
+            later_payments: 0
+          id: stx_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          created: "2026-12-03T08:02:00.000Z"
+          bytes: 1369
+          sha256: 68ad912c2379a73534f92302f8dd7509721dc07275d6b9e86853bcc27e13608d
+    StatementExportFile:
+      type: object
+      properties:
+        object:
+          type: string
+          const: statement_export
+        period_export:
+          type: string
+          pattern: ^pex_[0-9A-HJKMNP-TV-Z]{26}$
+        period_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        bank_coverage_verified:
+          type: boolean
+          const: false
+          description: Only imported entries are visible. Check statement completeness independently.
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        currency:
+          type: string
+          const: EUR
+        period:
+          type: string
+          pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+        through:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        totals:
+          type: object
+          properties:
+            credit:
+              type: object
+              properties:
+                movements:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    amount:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    matched:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Eligible unmatched amount including the residual on partially matched rows.
+                    unmatched_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    partial_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                  required:
+                    - count
+                    - amount
+                    - matched
+                    - remaining
+                    - unmatched_count
+                    - partial_count
+                    - set_aside_count
+                    - set_aside
+                payments:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    amount:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    matched:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Eligible unmatched amount including the residual on partially matched rows.
+                    unmatched_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    partial_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                  required:
+                    - count
+                    - amount
+                    - matched
+                    - remaining
+                    - unmatched_count
+                    - partial_count
+                    - set_aside_count
+                    - set_aside
+                within_month:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Active matches with both dates in the selected month through the cutoff.
+                other_payments:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Matched on in-month movements against postings outside the month.
+                other_movements:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Matched on in-month postings against movements outside the month.
+                previous_movement_remaining:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                previous_payment_remaining:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+              required:
+                - movements
+                - payments
+                - within_month
+                - other_payments
+                - other_movements
+                - previous_movement_remaining
+                - previous_payment_remaining
+            debit:
+              type: object
+              properties:
+                movements:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    amount:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    matched:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Eligible unmatched amount including the residual on partially matched rows.
+                    unmatched_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    partial_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                  required:
+                    - count
+                    - amount
+                    - matched
+                    - remaining
+                    - unmatched_count
+                    - partial_count
+                    - set_aside_count
+                    - set_aside
+                payments:
+                  type: object
+                  properties:
+                    count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    amount:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    matched:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Eligible unmatched amount including the residual on partially matched rows.
+                    unmatched_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    partial_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside_count:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    set_aside:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                  required:
+                    - count
+                    - amount
+                    - matched
+                    - remaining
+                    - unmatched_count
+                    - partial_count
+                    - set_aside_count
+                    - set_aside
+                within_month:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Active matches with both dates in the selected month through the cutoff.
+                other_payments:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Matched on in-month movements against postings outside the month.
+                other_movements:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  description: Matched on in-month postings against movements outside the month.
+                previous_movement_remaining:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+                previous_payment_remaining:
+                  type: string
+                  pattern: ^(0|[1-9]\d*)\.\d{2}$
+              required:
+                - movements
+                - payments
+                - within_month
+                - other_payments
+                - other_movements
+                - previous_movement_remaining
+                - previous_payment_remaining
+            later_movements:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            later_payments:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+          required:
+            - credit
+            - debit
+            - later_movements
+            - later_payments
+        id:
+          type: string
+          pattern: ^stx_[0-9A-HJKMNP-TV-Z]{26}$
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 of report as canonical UTF-8 JSON with recursively sorted keys and no whitespace.
+        report:
+          type: object
+          properties:
+            object:
+              type: string
+              const: statement_report.v1
+            period_export:
+              type: string
+              pattern: ^pex_[0-9A-HJKMNP-TV-Z]{26}$
+            period_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            bank_coverage_verified:
+              type: boolean
+              const: false
+              description: Only imported entries are visible. Check statement completeness independently.
+            company:
+              type: string
+              pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+            livemode:
+              type: boolean
+            currency:
+              type: string
+              const: EUR
+            period:
+              type: string
+              pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+            through:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            totals:
+              type: object
+              properties:
+                credit:
+                  type: object
+                  properties:
+                    movements:
+                      type: object
+                      properties:
+                        count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        amount:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                        matched:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                        remaining:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                          description: Eligible unmatched amount including the residual on partially matched rows.
+                        unmatched_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        partial_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        set_aside_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        set_aside:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                          description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                      required:
+                        - count
+                        - amount
+                        - matched
+                        - remaining
+                        - unmatched_count
+                        - partial_count
+                        - set_aside_count
+                        - set_aside
+                    payments:
+                      type: object
+                      properties:
+                        count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        amount:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                        matched:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                        remaining:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                          description: Eligible unmatched amount including the residual on partially matched rows.
+                        unmatched_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        partial_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        set_aside_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        set_aside:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                          description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                      required:
+                        - count
+                        - amount
+                        - matched
+                        - remaining
+                        - unmatched_count
+                        - partial_count
+                        - set_aside_count
+                        - set_aside
+                    within_month:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Active matches with both dates in the selected month through the cutoff.
+                    other_payments:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Matched on in-month movements against postings outside the month.
+                    other_movements:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Matched on in-month postings against movements outside the month.
+                    previous_movement_remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    previous_payment_remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  required:
+                    - movements
+                    - payments
+                    - within_month
+                    - other_payments
+                    - other_movements
+                    - previous_movement_remaining
+                    - previous_payment_remaining
+                debit:
+                  type: object
+                  properties:
+                    movements:
+                      type: object
+                      properties:
+                        count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        amount:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                        matched:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                        remaining:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                          description: Eligible unmatched amount including the residual on partially matched rows.
+                        unmatched_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        partial_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        set_aside_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        set_aside:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                          description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                      required:
+                        - count
+                        - amount
+                        - matched
+                        - remaining
+                        - unmatched_count
+                        - partial_count
+                        - set_aside_count
+                        - set_aside
+                    payments:
+                      type: object
+                      properties:
+                        count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        amount:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                        matched:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                        remaining:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                          description: Eligible unmatched amount including the residual on partially matched rows.
+                        unmatched_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        partial_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        set_aside_count:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        set_aside:
+                          type: string
+                          pattern: ^(0|[1-9]\d*)\.\d{2}$
+                          description: Excluded statement amounts or cancelled cash postings. Excluded from remaining.
+                      required:
+                        - count
+                        - amount
+                        - matched
+                        - remaining
+                        - unmatched_count
+                        - partial_count
+                        - set_aside_count
+                        - set_aside
+                    within_month:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Active matches with both dates in the selected month through the cutoff.
+                    other_payments:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Matched on in-month movements against postings outside the month.
+                    other_movements:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                      description: Matched on in-month postings against movements outside the month.
+                    previous_movement_remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                    previous_payment_remaining:
+                      type: string
+                      pattern: ^(0|[1-9]\d*)\.\d{2}$
+                  required:
+                    - movements
+                    - payments
+                    - within_month
+                    - other_payments
+                    - other_movements
+                    - previous_movement_remaining
+                    - previous_payment_remaining
+                later_movements:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                later_payments:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+              required:
+                - credit
+                - debit
+                - later_movements
+                - later_payments
+            basis:
+              type: string
+              const: cash_at_close_latest_matching
+            movements:
+              type: array
+              items:
+                $ref: "#/components/schemas/StatementMovement"
+            payments:
+              type: array
+              items:
+                type: object
+                properties:
+                  payment:
+                    $ref: "#/components/schemas/Payment"
+                  direction:
+                    type: string
+                    enum:
+                      - credit
+                      - debit
+                    description: Credit adds funds to the account. Debit removes funds.
+                  eligible:
+                    type: boolean
+                    description: False on clerical corrections and the payments they cancel. A returned payment and its return have opposite directions.
+                  matched:
+                    type: string
+                    description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}\.\d{2}$
+                  remaining:
+                    type: string
+                    description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}\.\d{2}$
+                  version:
+                    type: integer
+                    minimum: 0
+                    maximum: 999999999999
+                  previous_sha256:
+                    anyOf:
+                      - type: string
+                        pattern: ^[0-9a-f]{64}$
+                      - type: "null"
+                  review_sha256:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                    description: SHA-256 of canonical JSON for the payment header, omitting object, review_sha256, data, has_more and next_cursor.
+                required:
+                  - payment
+                  - direction
+                  - eligible
+                  - matched
+                  - remaining
+                  - version
+                  - previous_sha256
+                  - review_sha256
+            adjustments:
+              type: array
+              items:
+                $ref: "#/components/schemas/StatementAdjustment"
+          required:
+            - object
+            - period_export
+            - period_sha256
+            - bank_coverage_verified
+            - company
+            - livemode
+            - currency
+            - period
+            - through
+            - totals
+            - basis
+            - movements
+            - payments
+            - adjustments
+      required:
+        - object
+        - period_export
+        - period_sha256
+        - bank_coverage_verified
+        - company
+        - livemode
+        - currency
+        - period
+        - through
+        - totals
+        - id
+        - created
+        - bytes
+        - sha256
+        - report
+      examples:
+        - object: statement_export
+          period_export: pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          period_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          bank_coverage_verified: false
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          currency: EUR
+          period: 2026-12
+          through: "2026-12-03"
+          totals:
+            credit:
+              movements:
+                count: 0
+                amount: "0.00"
+                matched: "0.00"
+                remaining: "0.00"
+                unmatched_count: 0
+                partial_count: 0
+                set_aside_count: 0
+                set_aside: "0.00"
+              payments:
+                count: 0
+                amount: "0.00"
+                matched: "0.00"
+                remaining: "0.00"
+                unmatched_count: 0
+                partial_count: 0
+                set_aside_count: 0
+                set_aside: "0.00"
+              within_month: "0.00"
+              other_payments: "0.00"
+              other_movements: "0.00"
+              previous_movement_remaining: "0.00"
+              previous_payment_remaining: "0.00"
+            debit:
+              movements:
+                count: 0
+                amount: "0.00"
+                matched: "0.00"
+                remaining: "0.00"
+                unmatched_count: 0
+                partial_count: 0
+                set_aside_count: 0
+                set_aside: "0.00"
+              payments:
+                count: 0
+                amount: "0.00"
+                matched: "0.00"
+                remaining: "0.00"
+                unmatched_count: 0
+                partial_count: 0
+                set_aside_count: 0
+                set_aside: "0.00"
+              within_month: "0.00"
+              other_payments: "0.00"
+              other_movements: "0.00"
+              previous_movement_remaining: "0.00"
+              previous_payment_remaining: "0.00"
+            later_movements: 0
+            later_payments: 0
+          id: stx_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          created: "2026-12-03T08:02:00.000Z"
+          bytes: 1369
+          sha256: 68ad912c2379a73534f92302f8dd7509721dc07275d6b9e86853bcc27e13608d
+          report:
+            object: statement_report.v1
+            period_export: pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            period_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            bank_coverage_verified: false
+            company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            livemode: false
+            currency: EUR
+            period: 2026-12
+            through: "2026-12-03"
+            totals:
+              credit:
+                movements:
+                  count: 0
+                  amount: "0.00"
+                  matched: "0.00"
+                  remaining: "0.00"
+                  unmatched_count: 0
+                  partial_count: 0
+                  set_aside_count: 0
+                  set_aside: "0.00"
+                payments:
+                  count: 0
+                  amount: "0.00"
+                  matched: "0.00"
+                  remaining: "0.00"
+                  unmatched_count: 0
+                  partial_count: 0
+                  set_aside_count: 0
+                  set_aside: "0.00"
+                within_month: "0.00"
+                other_payments: "0.00"
+                other_movements: "0.00"
+                previous_movement_remaining: "0.00"
+                previous_payment_remaining: "0.00"
+              debit:
+                movements:
+                  count: 0
+                  amount: "0.00"
+                  matched: "0.00"
+                  remaining: "0.00"
+                  unmatched_count: 0
+                  partial_count: 0
+                  set_aside_count: 0
+                  set_aside: "0.00"
+                payments:
+                  count: 0
+                  amount: "0.00"
+                  matched: "0.00"
+                  remaining: "0.00"
+                  unmatched_count: 0
+                  partial_count: 0
+                  set_aside_count: 0
+                  set_aside: "0.00"
+                within_month: "0.00"
+                other_payments: "0.00"
+                other_movements: "0.00"
+                previous_movement_remaining: "0.00"
+                previous_payment_remaining: "0.00"
+              later_movements: 0
+              later_payments: 0
+            basis: cash_at_close_latest_matching
+            movements: []
+            payments: []
+            adjustments: []
+    StatementExportList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementExport"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data:
+            - object: statement_export
+              period_export: pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              period_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              bank_coverage_verified: false
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              currency: EUR
+              period: 2026-12
+              through: "2026-12-03"
+              totals:
+                credit:
+                  movements:
+                    count: 0
+                    amount: "0.00"
+                    matched: "0.00"
+                    remaining: "0.00"
+                    unmatched_count: 0
+                    partial_count: 0
+                    set_aside_count: 0
+                    set_aside: "0.00"
+                  payments:
+                    count: 0
+                    amount: "0.00"
+                    matched: "0.00"
+                    remaining: "0.00"
+                    unmatched_count: 0
+                    partial_count: 0
+                    set_aside_count: 0
+                    set_aside: "0.00"
+                  within_month: "0.00"
+                  other_payments: "0.00"
+                  other_movements: "0.00"
+                  previous_movement_remaining: "0.00"
+                  previous_payment_remaining: "0.00"
+                debit:
+                  movements:
+                    count: 0
+                    amount: "0.00"
+                    matched: "0.00"
+                    remaining: "0.00"
+                    unmatched_count: 0
+                    partial_count: 0
+                    set_aside_count: 0
+                    set_aside: "0.00"
+                  payments:
+                    count: 0
+                    amount: "0.00"
+                    matched: "0.00"
+                    remaining: "0.00"
+                    unmatched_count: 0
+                    partial_count: 0
+                    set_aside_count: 0
+                    set_aside: "0.00"
+                  within_month: "0.00"
+                  other_payments: "0.00"
+                  other_movements: "0.00"
+                  previous_movement_remaining: "0.00"
+                  previous_payment_remaining: "0.00"
+                later_movements: 0
+                later_payments: 0
+              id: stx_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              created: "2026-12-03T08:02:00.000Z"
+              bytes: 1369
+              sha256: 68ad912c2379a73534f92302f8dd7509721dc07275d6b9e86853bcc27e13608d
     AppInstallation:
       type: object
       properties:
@@ -24156,6 +25403,22 @@ components:
           payment: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
           payment_review_sha256: 87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4
           amount: "40.00"
+    StatementExportRequest:
+      type: object
+      properties:
+        period_export:
+          type: string
+          pattern: ^pex_[0-9A-HJKMNP-TV-Z]{26}$
+        period_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - period_export
+        - period_sha256
+      additionalProperties: false
+      examples:
+        - period_export: pex_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          period_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     AppInstallationRequest:
       type: object
       properties:
@@ -33358,6 +34621,220 @@ paths:
         exercise:
           en: Compare successive reports after a reversal. Review the evidence known at each export.
           it: Confronta due rendiconti dopo uno storno. Verifica le prove disponibili a ogni esportazione.
+  /v1/statement_exports:
+    post:
+      operationId: createStatementExport
+      summary: Freeze statement reconciliation
+      tags:
+        - Books
+      description: Pair the selected monthly report and digest with the latest observed matches. All postings through the cutoff must agree. Includes earlier entries and only connected later history. Repeat after adjustments for a new snapshot. Up to 15,000 source rows, 32 MiB of sources and 3 MiB of canonical report. All five company permissions are required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatementExportRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Salva la riconciliazione bancaria
+      x-openfatture-scopes:
+        - exports:read
+        - statements:read
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      responses:
+        "200":
+          description: Identical report already saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementExport"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Frozen matching report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementExport"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Use a test monthly report and its digest. Repeat the request before and after releasing a test match.
+          it: Usa un prospetto mensile di prova e la sua impronta. Ripeti la richiesta prima e dopo aver annullato un abbinamento.
+    get:
+      operationId: listStatementExports
+      summary: List statement reports
+      tags:
+        - Books
+      description: Filter by the exact monthly report ID. Follow next_cursor even on an empty page. Digests and totals remain after working files expire. All five company permissions are required.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^pex_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: period_export
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca le riconciliazioni salvate
+      x-openfatture-scopes:
+        - exports:read
+        - statements:read
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Statement reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementExportList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Compare two saved test histories for the same close and verify the source digest.
+          it: Confronta due riconciliazioni di prova dello stesso prospetto e verifica l’impronta della fonte.
+  /v1/statement_exports/{id}:
+    get:
+      operationId: retrieveStatementExport
+      summary: Download a matching report
+      tags:
+        - Books
+      description: Verify the digest of the report object and pair it with the original monthly file using period_export and period_sha256. Save both privately. Working bytes expire after 90 days in test and 400 in live. All five company permissions are required.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^stx_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica la riconciliazione bancaria
+      x-openfatture-scopes:
+        - exports:read
+        - statements:read
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      responses:
+        "200":
+          description: Verified report and summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementExportFile"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Compare two saved test histories for the same close and verify the source digest.
+          it: Confronta due riconciliazioni di prova dello stesso prospetto e verifica l’impronta della fonte.
   /v1/preservation:
     get:
       operationId: retrievePreservation

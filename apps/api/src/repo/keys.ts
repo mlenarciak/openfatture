@@ -119,6 +119,8 @@ export const keys = Object.freeze({
   numberingOpening: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'NOP#' + id(value) }),
   numberingRequest: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'NREQ#' + hex(digest) }),
   // An import belongs to an immutable historical journal. It cannot appear in INV, RIN, TX or JOB.
+  statementExport: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'STEXP#' + id(value) }),
+  statementExportClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'STXCLAIM#' + hex(digest) }),
   periodExport: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PEX#' + id(value) }),
   preservationHead: (scope: TenantScope): Key => ({ pk: partition(scope), sk: 'PVHEAD' }),
   preservationAt: (scope: TenantScope, sequence: number): Key => ({ pk: partition(scope), sk: 'PVREC#' + padded(sequence, 12) }),
@@ -265,6 +267,13 @@ export const importedRecordsQuery = (scope: TenantScope) => ({ pk: partition(sco
 export const historicalCreditQuery = (scope: TenantScope, value: string) =>
   ({ pk: partition(scope), sk: { prefix: 'HCREVIEW#' + hex(value) + '#' }, order: 'desc' as const });
 export const preservationQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PVREC#' }, order: 'desc' as const });
+export const STATEMENT_PREFIXES = ['STM', 'STMREF', 'STENTRY', 'STREL', 'STPAY', 'STCASH', 'PAY', 'CREV'] as const;
+export type StatementPrefix = typeof STATEMENT_PREFIXES[number];
+export const statementBooksQuery = (scope: TenantScope, prefix: StatementPrefix) => {
+  if (!STATEMENT_PREFIXES.includes(prefix)) throw new InvalidKeyError('Invalid statement journal');
+  return { pk: partition(scope), sk: { prefix: prefix + '#' }, order: 'asc' as const };
+};
+export const statementExportQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'STEXP#' }, order: 'desc' as const });
 export const periodQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PEX#' }, order: 'desc' as const });
 export const creditLinksQuery = (scope: TenantScope, document: string) =>
   ({ pk: partition(scope), sk: { prefix: 'CLINK#' + id(document) + '#' }, order: 'asc' as const });

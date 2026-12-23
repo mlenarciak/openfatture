@@ -8,6 +8,8 @@ In **Scadenziario → Prospetti mensili** scegli il mese e premi **Prepara prosp
 
 Il periodo resta aperto. Dopo una consegna tardiva, un’approvazione o una correzione, prepara un nuovo prospetto. Se il contenuto è identico ritrovi la stessa versione. Se è cambiato, ricevi un nuovo ID e una nuova impronta. Aprendo una fattura o i documenti del fornitore vedi i dati attuali, che possono differire da quelli del prospetto già salvato.
 
+Per controllare gli abbinamenti prepara un [file di riconciliazione separato](/docs/it/api/statement-exports/) con ID e impronta del prospetto. Serve anche il permesso di lettura dei movimenti bancari.
+
 ## Criteri del prospetto
 
 - Si usa il fuso Europe/Rome. Il periodo finisce l’ultimo giorno del mese scelto o oggi, se precedente. Il prospetto usa le informazioni note al momento della preparazione. Un’approvazione di oggi su una fattura del mese scorso può cambiare il prospetto ricalcolato per quel mese. Conserva entrambe le versioni.

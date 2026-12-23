@@ -7,6 +7,8 @@ sidebar:
 
 A statement entry says what appeared on a bank account. A [payment](/docs/en/api/collections/) records cash against a specific invoice or purchase. Importing an entry leaves open balances, credit notes and reminders unchanged. These endpoints have no bank connection and cannot transfer money.
 
+To keep matching evidence with a monthly close, [save both files and verify their digests](/docs/en/api/statement-exports/).
+
 ## Grant access deliberately
 
 The statement journal spans both sides of the business. Use all four company permissions together.
