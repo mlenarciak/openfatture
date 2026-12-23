@@ -46,6 +46,38 @@ console.log(decision.purchase, decision.sdi_changed)
 
 Nel [simulatore](/docs/it/api/operations/simulate-received-invoice/) usa un nuovo `sdi_id` per ogni file. Per inviare dati sintetici fino a 4 MiB sostituisci `sample` con `content_base64`. Imposta `metadata` su `generate`, `missing` o `wrong_hash`. Ripetendo una consegna identica ottieni 200 con lo stesso file. Cambiare le prove di una consegna esistente genera un conflitto. L’elenco è in `GET /v1/test_helpers/received_invoices`. Entrambe le operazioni di prova restituiscono 404 in produzione.
 
+## Cerca tra le fatture ricevute
+
+Usa la [ricerca](/docs/it/api/operations/search-purchase-inbox/) con `received_invoices:read`. La richiesta POST tiene i filtri su fornitori e fatture fuori dagli URL. L’operazione è in sola lettura. Prosegui l’esempio di prova.
+
+```js
+const criteria = { supplier: 'Fornitore', from: '2026-12-01',
+  through: '2026-12-31', state: 'approved' }
+const seen = new Set()
+let cursor
+let gaps = 0
+do {
+  const page = await api('purchase_inbox/search?limit=12' +
+    (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), criteria)
+  if (page.livemode !== false || page.has_more !== !!page.next_cursor)
+    throw Error('Check scope or pagination')
+  gaps += page.page.incomplete_files
+  for (const file of page.data) for (const row of file.documents) {
+    console.log(file.received_invoice, row.body_index, row.purchase)
+  }
+  cursor = page.next_cursor
+  if (cursor && seen.has(cursor)) throw Error('Repeated cursor')
+  if (cursor) seen.add(cursor)
+} while (cursor)
+if (gaps) console.warn('Check incomplete files', gaps)
+```
+
+Con `{}` consulti tutti i file. Usa lo stesso corpo della richiesta a ogni pagina. L’ordine è per ID del file ricevuto, poi per indice del corpo XML. Cerca il fornitore con una parte del nome o la partita IVA esatta, con o senza prefisso del paese. `number` comprende il suffisso completo. Le date del documento sono incluse agli estremi. Per risalire all’origine usa `sdi_id`, `received_invoice`, `sha256` o `purchase`. Puoi combinare i filtri. Usa `category: "unclassified"` per le spese da classificare e `category: "reopened"` per le questioni aperte sugli acquisti approvati.
+
+Una pagina esamina fino a 20 file, di norma 12. I corpi di un file restano insieme. I conteggi riguardano i file esaminati prima dei filtri per fornitore, documento e decisione. Controlla `incomplete_files` anche se la pagina è vuota. Possono mancare campi ricercabili o esserci più dei primi 50 corpi. Togli i filtri sul documento per trovare questi file. L’indice zero indica un controllo sull’intero file. `missing_metadata` riguarda solo il riferimento. Verifica gli originali prima di approvare.
+
+La ricerca ordinaria usa i dati salvati del fornitore e dei corpi, le decisioni correnti e gli acquisti approvati. Per leggere un vecchio file senza campi salvati, ripeti la ricerca dalla prima pagina con `inspect_unindexed: true`. Il servizio di analisi isolato può leggere fino a due di questi originali per richiesta. Non salva documenti, indici o decisioni. Un file può rimanere incompleto. Nuovi arrivi e decisioni possono cambiare i risultati durante la consultazione. Aggiorna la ricerca prima di chiudere il mese.
+
 ## Controlla i documenti
 
 1. In produzione parti dai [file recapitati](/docs/it/api/sdicoop/). Simulazioni e [importazioni](/docs/it/api/history/) restano separate dalle consegne verificate. Tieni conto del ritardo di indicizzazione quando scorri le pagine.

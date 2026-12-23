@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ConditionFailedError, when, type KeyValueStore, type Key } from '@openfatture/storage';
 import { idempotencyKey, type ArtifactRef } from '@openfatture/providers/contract';
+import type { SupplierLookup } from './purchase-index.js';
 import { recordUsage } from './usage.js';
 import { Repository } from './index.js';
 import { gsi1, keys } from './keys.js';
@@ -31,6 +32,7 @@ export function receivedId(sdiId: string, testCompany?: string): string {
   return 'rin_' + id;
 }
 export interface Incoming {
+  lookup?: SupplierLookup;
   vat: string; sdiId: string; receivedAt: string; fileName: string; file: ArtifactRef; metadata: ArtifactRef;
 }
 
@@ -117,7 +119,8 @@ export class SdiLedger {
     recordUsage(unit, scope, SDI_ACTOR, 'inbound_received', id, receivedAt);
     const object = { object: 'received_invoice', id, livemode: true, sdi_id: sdiId, received_at: receivedAt, file_name: fileName, sha256: file.sha256 };
     unit.put({
-      ...key, ...gsi1(scope, 'RIN', [receivedAt], id), tenant: stampOf(scope), ...object, version: 1, file: { ...refs.file }, metadata: { ...refs.metadata },
+      ...key, ...gsi1(scope, 'RIN', [receivedAt], id), tenant: stampOf(scope), ...object, version: 1,
+      ...(input.lookup && { lookup: input.lookup }), file: { ...refs.file }, metadata: { ...refs.metadata },
     }, { when: when.itemAbsent, label: 'receipt' });
     try {
       await unit.commit({ event: { type: 'received_invoice.created', object }, audit: { action: 'sdicoop.receive', target: id, details: { sdi_id: sdiId } } });

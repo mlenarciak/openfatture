@@ -46,6 +46,38 @@ console.log(decision.purchase, decision.sdi_changed)
 
 Use [the simulator](/docs/en/api/operations/simulate-received-invoice/) with a fresh `sdi_id` for each new file. Replace `sample` with `content_base64` to supply synthetic bytes up to 4 MiB. Choose `metadata` equal to `generate`, `missing` or `wrong_hash`. An exact replay returns 200 with the existing file. Altered evidence for an existing delivery conflicts. List files at `GET /v1/test_helpers/received_invoices`. Both helper operations return 404 in production.
 
+## Search the inbox
+
+Use [search](/docs/en/api/operations/search-purchase-inbox/) with `received_invoices:read`. It uses POST to keep supplier and invoice filters out of URLs. This operation is read-only. Continue the test example above.
+
+```js
+const criteria = { supplier: 'Fornitore', from: '2026-12-01',
+  through: '2026-12-31', state: 'approved' }
+const seen = new Set()
+let cursor
+let gaps = 0
+do {
+  const page = await api('purchase_inbox/search?limit=12' +
+    (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), criteria)
+  if (page.livemode !== false || page.has_more !== !!page.next_cursor)
+    throw Error('Check scope or pagination')
+  gaps += page.page.incomplete_files
+  for (const file of page.data) for (const row of file.documents) {
+    console.log(file.received_invoice, row.body_index, row.purchase)
+  }
+  cursor = page.next_cursor
+  if (cursor && seen.has(cursor)) throw Error('Repeated cursor')
+  if (cursor) seen.add(cursor)
+} while (cursor)
+if (gaps) console.warn('Check incomplete files', gaps)
+```
+
+Send `{}` for all files. Use the same body on each call. The stable order is by received file ID, then XML body index. Search a supplier by part of its name or its exact VAT number with or without a country prefix. `number` includes the full suffix. Dates are inclusive document dates. Use `sdi_id`, `received_invoice`, `sha256` or `purchase` to trace a source. The filters combine. Use `category: "unclassified"` for a first categorization and `category: "reopened"` for an open question on an approved purchase.
+
+A page examines up to 20 files, usually 12. It keeps file bodies together. Counts are for the examined files before supplier, document and decision filters. Check `incomplete_files` even on empty pages. A source may lack searchable fields or contain more than the first 50 bodies. Removing document filters reveals these files. Index zero flags a whole-file issue. `missing_metadata` concerns the reference only. Verify the actual evidence before approval.
+
+Ordinary searches use the saved supplier and body fields, current decisions and approved purchases. To consult an older source without saved fields, repeat the search from the first page with `inspect_unindexed: true`. This can read up to two such originals per request through the isolated parser. It saves no new document, index or decision. A file may still be incomplete. Concurrent receipts and decisions can change a running search. Refresh before closing the month.
+
 ## Check the evidence
 
 1. In production start from [routed files](/docs/en/api/sdicoop/). A test upload and an [import](/docs/en/api/history/) cannot create a verified delivery. Allow for index lag when paging.

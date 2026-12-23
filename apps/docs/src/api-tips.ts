@@ -290,6 +290,10 @@ const notes: Record<string, [string, string]> = {
     'Parti dal corpo approvato. Puoi riaprire la categoria senza modificare il debito.',
     'Start from the approved body. Reopening its category leaves the payable unchanged.',
   ],
+  searchPurchaseInbox: [
+    'Invia i filtri nel corpo. Verifica le pagine successive e i file con dati incompleti prima di concludere il controllo.',
+    'Keep filters in the body. Check further pages and files with incomplete data before closing a review.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

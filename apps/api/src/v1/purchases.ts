@@ -9,6 +9,8 @@ import { ProblemError } from './errors/problem.js';
 import { fileRoute, sha256 } from './invoice-files.js';
 import { approvedPurchase, classificationPage, classify } from './purchase-classification.js';
 import { classification, classificationInput, classificationList } from './purchase-classification-schema.js';
+import { searchInbox } from './purchase-inbox.js';
+import { inboxPage, inboxPaging, inboxSearch } from './purchase-inbox-schema.js';
 import { decide } from './purchases-decisions.js';
 import { partBytes, simulate, source, type PurchasePorts } from './purchases-files.js';
 import { inspectDeliveryForPurchase } from './purchases-inspection.js';
@@ -127,6 +129,19 @@ export function purchaseRoutes(app: FastifyInstance, ports: PurchasePorts) {
     const { scope } = await access(request, reply);
     await source(ports, scope, request.params.id);
     return toList(await page(request, reply, scope, 'reviews', request.params.id), item => review.parse(item));
+  });
+
+  api.post('/purchase_inbox/search', {
+    config: fileRoute.config,
+    schema: {
+      ...spec('searchPurchaseInbox', 'Search inbound files and approved purchases', 'Cerca tra le fatture ricevute e gli acquisti approvati',
+        'Read-only search. Send filters in the body, even if empty. Files in ascending ID order, bodies in original order. Counts apply to this page before body filters. Incomplete files may not match supplier or document filters. Follow next_cursor with the same body, even on an empty page. Read current evidence and versions before making a decision.'),
+      querystring: inboxPaging, body: inboxSearch, 'x-openfatture-default-sort': 'received_invoice asc',
+      response: { 200: json('Matching files and page coverage.', inboxPage), ...problemResponses },
+    },
+  }, async (request, reply) => {
+    const { scope } = await access(request, reply);
+    return searchInbox(ports, scope, request.body, request.query, request.locale!);
   });
 
   api.get('/purchases', {

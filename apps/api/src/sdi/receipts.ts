@@ -4,10 +4,31 @@ import { childAt, childrenOf, hasTestModeMarker, isSdiErrorCode, localName, loca
 import { sdiError, type ArtifactRef, type SdiError, type SdiMessage } from '@openfatture/providers';
 import { civilDateSchema } from '@openfatture/domain';
 import { parsePeerPins, peerPinActive, splitPeerPinList } from '../../../sdi-gateway/src/peer-pins.js';
+import { lookupFor } from '../repo/purchase-index.js';
 import type { Incoming, SdiLedger } from '../repo/sdi-direct.js';
 import { reconcile, type ArchiveOutcome } from './reconcile.js';
 import { hasLateProcessingInstruction } from './soap.js';
 import { validDirectXml } from './schema.js';
+
+/** Read only the already verified XML tree. Route by the verified buyer exactly as before. */
+function directory(document: Parameters<typeof located>[0], digest: string) {
+  const root = located(document);
+  const seller = childAt(root, 'FatturaElettronicaHeader', 'CedentePrestatore', 'DatiAnagrafici');
+  const party = childAt(seller, 'Anagrafica');
+  const vat = childAt(seller, 'IdFiscaleIVA');
+  const bodies = childrenOf(root, 'FatturaElettronicaBody');
+  return lookupFor(digest, {
+    supplier: { vat_country: textAt(vat, 'IdPaese') ?? null, vat_number: textAt(vat, 'IdCodice') ?? null,
+      name: textAt(party, 'Denominazione') ?? ([textAt(party, 'Nome'), textAt(party, 'Cognome')].filter(Boolean).join(' ').slice(0, 160) || null) },
+    body_count: bodies.length,
+    bodies: bodies.slice(0, 50).map((body, offset) => {
+      const row = childAt(body, 'DatiGenerali', 'DatiGeneraliDocumento');
+      return { index: offset + 1, number: textAt(row, 'Numero') ?? null, date: textAt(row, 'Data') ?? null,
+        document_type: textAt(row, 'TipoDocumento') ?? null, currency: textAt(row, 'Divisa') ?? null,
+        document_total: textAt(row, 'ImportoTotaleDocumento') ?? null };
+    }),
+  });
+}
 
 const hash = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 const hex = z.string().regex(/^[a-f0-9]{64}$/);
@@ -92,7 +113,11 @@ export async function inspectDelivery(key: string, ports: InboxPorts, now = new 
     const buyer = childAt(located(invoice), 'FatturaElettronicaHeader', 'CessionarioCommittente', 'DatiAnagrafici', 'IdFiscaleIVA');
     const vat = textAt(buyer, 'IdCodice') ?? '';
     guard(textAt(buyer, 'IdPaese') === 'IT' && /^\d{11}$/.test(vat), 'Unroutable buyer VAT');
-    return { kind: 'incoming', invoice: { vat, sdiId, receivedAt, fileName, file: file.ref, metadata: control.ref } };
+    // Discovery is optional. A display field must never prevent an otherwise valid receipt.
+    let lookup;
+    try { lookup = directory(invoice, digest); } catch { lookup = undefined; }
+    return { kind: 'incoming', invoice: { vat, sdiId, receivedAt, fileName, file: file.ref, metadata: control.ref,
+      ...(lookup && { lookup }) } };
   }
   const [type, name] = operations[operation as keyof typeof operations];
   guard(localName(root.name) === name && control.name.startsWith(stem + '_' + type + '_') && control.name.length === stem.length + 11 &&
