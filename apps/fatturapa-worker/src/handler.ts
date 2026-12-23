@@ -22,10 +22,20 @@ const requestSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('render_check'), invoice: z.record(z.string(), z.unknown()), issuer: z.record(z.string(), z.unknown()), number: z.string().max(64), mode: z.enum(['test', 'live']), ...checked }),
   z.strictObject({
     op: z.literal('pdf'), updated: z.iso.datetime(), invoice: z.record(z.string(), z.unknown()), mode: z.enum(['test', 'live']), locale: z.enum(['it', 'en']),
-    status: z.enum(['draft', ...PDF_STATES]), issuer: z.record(z.string(), z.unknown()).optional(),
+    quote: z.strictObject({
+      reference: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$/), valid_until: civilDateSchema,
+      quote_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    }).optional(),
+    status: z.enum(['draft', 'quote', ...PDF_STATES]), issuer: z.record(z.string(), z.unknown()).optional(),
     xml: z.string().min(1).max(MAX_INVOICE_FILE_BYTES).optional(), number: z.string().min(1).max(64).optional(),
-  }).refine(request => request.status === 'draft'
-    ? !!request.issuer && !request.xml && !request.number : !!request.xml && !!request.number && !request.issuer),
+  }).refine(request => {
+    if (request.status === 'quote') return !!request.issuer && !request.xml && !request.number && !!request.quote &&
+      request.invoice.type === 'invoice' && request.invoice.document_type === 'TD01' && typeof request.invoice.date === 'string' &&
+      request.quote.valid_until >= request.invoice.date;
+    if (request.quote) return false;
+    return request.status === 'draft'
+      ? !!request.issuer && !request.xml && !request.number : !!request.xml && !!request.number && !request.issuer;
+  }),
   z.strictObject({ op: z.literal('inspect_receipt'), xml_base64: z.base64().min(4).max(4 * Math.ceil(262144 / 3)) }),
   z.object({ op: z.literal('unwrap') }),
 ]);

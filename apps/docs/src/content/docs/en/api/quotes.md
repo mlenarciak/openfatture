@@ -52,6 +52,12 @@ The caller reports an acceptance, a refusal (`decline`) or a withdrawal (`withdr
 
 Fetch `GET /v1/invoices/{conversion.invoice}` separately. Check `origin_quote.id` and compare `origin_quote.draft_review_hash` with the current invoice’s `review_hash`. A difference indicates a change since conversion. Reconfirm any agreed changes before starting the [usual issue and send process](/docs/en/api/first-sale/#check-the-result).
 
+## Download the original offer
+
+[GET /v1/quotes/{id}/pdf](/docs/en/api/operations/retrieve-quote-pdf/) requires `quotes:read`. Set `Accept-Language` to `it` or `en`. The PDF uses the original parties, validity and terms, even after expiry, withdrawal or conversion. Read the current status before sharing. The document omits the payment IBAN, customer email field, internal metadata and decision evidence. Notes and line descriptions are printed. Every test page is marked.
+
+With hosted storage, add `?redirect=false` and download the temporary URL without credentials within five minutes. Check the bytes against `sha256` in the link response. The printed `quote_sha256` identifies the terms and stays the same across languages. Local storage streams `application/pdf` directly. A download never sends the offer to its recipient.
+
 ## Recover a reply
 
 Repeat the exact request with the same actor, company and mode. Creation returns 200 with the current quote on replay. A repeated decision or conversion returns the same saved evidence or link. A different actor can read with permission. Changing an existing reference, decision or conversion returns `409 quote_conflict`. Check the saved quote before doing anything else.

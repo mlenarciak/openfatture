@@ -631,6 +631,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Registra una prova fittizia di accettazione. Converti due volte lo stesso importo e verifica che le risposte rimandino a un’unica bozza senza numero.',
     },
   },
+  {
+    ids: ['retrieveQuotePdf'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Save a synthetic offer, download its test PDF and compare the printed reference and digest with the original terms.',
+      it: 'Scarica il PDF di un preventivo di prova e confronta riferimento e impronta con le condizioni originali.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

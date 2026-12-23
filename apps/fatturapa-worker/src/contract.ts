@@ -48,6 +48,8 @@ export type PdfInvoice = Pick<Invoice, 'date' | 'type' | 'document_type' | 'cust
 export const PDF_STATES = ['finalized', 'submitting', 'submitted', 'delivered', 'not_delivered', 'rejected', 'transmission_failed'] as const;
 export type PdfRequest = { readonly op: 'pdf'; readonly updated: string; readonly invoice: PdfInvoice; readonly mode: 'live' | 'test'; readonly locale: 'it' | 'en' } & (
   | { readonly status: 'draft'; readonly issuer: RenderIssuer }
+  | { readonly status: 'quote'; readonly issuer: RenderIssuer;
+      readonly quote: { readonly reference: string; readonly valid_until: string; readonly quote_sha256: string } }
   | { readonly status: typeof PDF_STATES[number]; readonly number: string; readonly xml: string }
 );
 export const MAX_PDF_BYTES = 4 * 1024 * 1024; // 5.34 MiB base64, below the synchronous response limit.

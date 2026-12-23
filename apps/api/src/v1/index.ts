@@ -34,6 +34,7 @@ import { sdiRoutes } from './sdi.js';
 import { quoteRoutes } from './quotes.js';
 import { invoiceRoutes } from './invoices.js';
 import { invoicePdfRoutes } from './invoice-pdf.js';
+import { quotePdfRoutes } from './quote-pdf.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
 import { communicationRoutes } from './communications.js';
 import { statementExportRoutes } from './statement-export.js';
@@ -440,6 +441,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   preservationRoutes(app, { ...invoices, archive: options.fiscalArchive });
   const readers = invoiceRoutes(app, invoices);
   quoteRoutes(app, invoices.storage, invoices.now, readers.prepareSale);
+  quotePdfRoutes(app, invoices, refreshPrincipal);
   communicationRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, refreshPrincipal);
   invoicePdfRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, readers);
 }

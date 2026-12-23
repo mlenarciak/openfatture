@@ -374,6 +374,10 @@ const notes: Record<string, [string, string]> = {
     'Confronta decision_sha256 e il totale. La bozza resta senza numero.',
     'Check decision_sha256 and the total. The draft stays unnumbered.',
   ],
+  retrieveQuotePdf: [
+    'Verifica lo stato attuale del preventivo prima di condividere le condizioni originali.',
+    'Check the latest status of the quote before sharing its original terms.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

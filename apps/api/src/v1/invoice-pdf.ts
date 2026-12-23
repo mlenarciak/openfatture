@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Invoice } from '@openfatture/domain';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -26,8 +27,7 @@ const seconds = 300;
 const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 /** Do not pass client metadata, notes about a client stored outside the invoice, or the customer's email to the worker. */
-function printFields(record: InvoiceRecord): PdfInvoice {
-  const d = documentOf(record);
+export function printFields(d: Invoice): PdfInvoice {
   const customer = { ...d.customer_details };
   if ('email' in customer) delete customer.email;
   return { type: d.type, document_type: d.document_type, date: d.date, customer_details: customer, customer_tax_ids: d.customer_tax_ids,
@@ -69,7 +69,7 @@ async function sourceXml(options: PdfOptions, scope: TenantScope, record: Invoic
   throw new ProblemError('artifact_unavailable');
 }
 
-async function render(options: PdfOptions, input: PdfRequest) {
+export async function renderPdf(options: PdfOptions, input: PdfRequest) {
   const response = await callWorker(options.worker, input);
   if (!response.ok && response.error === 'pdf_too_large') throw new ProblemError('payload_too_large');
   if (!response.ok || response.op !== 'pdf') throw new Error('Invalid PDF worker response');
@@ -83,10 +83,28 @@ async function render(options: PdfOptions, input: PdfRequest) {
 export async function issuedPdf(options: PdfOptions, scope: TenantScope, record: InvoiceRecord, locale: PdfRequest['locale']) {
   const n = record.numbering;
   if (!n || record.status === 'draft' || record.status === 'voided') throw new ProblemError('invoice_not_finalized');
-  const bytes = await render(options, { op: 'pdf', locale, mode: scope.mode, updated: record.updated, invoice: printFields(record),
+  const bytes = await renderPdf(options, { op: 'pdf', locale, mode: scope.mode, updated: record.updated, invoice: printFields(documentOf(record)),
     status: record.status, number: n.number, xml: await sourceXml(options, scope, record) });
   const name = (n.series_code + '-' + n.year + '-' + n.number + '.pdf').replace(/[^A-Za-z0-9._-]/g, '_');
   return { bytes, name: record.livemode ? name : 'TEST-' + name };
+}
+
+/** Hosted and local PDF responses share one size, tenant, digest and private-link policy. */
+export async function deliverPdf(options: PdfOptions, scope: TenantScope, reply: FastifyReply, locale: PdfRequest['locale'],
+  artifact: 'pdf' | 'proforma' | 'quote', bytes: Buffer, name: string, redirect?: string, recheck?: () => Promise<void>) {
+  reply.header('OpenFatture-Artifact', artifact).header('Content-Language', locale).header('Cache-Control', 'private, no-store');
+  if (!options.artifacts.putPdf) {
+    return reply.type('application/pdf').header('Content-Disposition', 'attachment; filename="' + name + '"').send(bytes);
+  }
+  const saved = await options.artifacts.putPdf({ company: scope.company, livemode: scope.mode === 'live', bytes });
+  if (saved.key !== pdfKey(scope.company, scope.mode === 'live', hash(bytes)) || saved.sha256 !== hash(bytes) || saved.bytes !== bytes.length) throw new Error('Invalid PDF storage reference');
+  await recheck?.();
+  const url = await options.artifacts.downloadUrl(saved.key, name, seconds);
+  if (!url) throw new Error('Missing PDF link');
+  if (redirect !== 'false') return reply.code(302).header('Location', url).send();
+  return reply.type('application/json; charset=utf-8').send({
+    object: 'artifact_link', artifact, file_name: name, url, sha256: saved.sha256, expires_at: new Date(options.now().getTime() + seconds * 1000).toISOString(),
+  });
 }
 
 type Readers = Pick<LifecycleHelpers, 'authorized' | 'read' | 'scopeOf' | 'matches'> & {
@@ -135,7 +153,7 @@ export function invoicePdfRoutes(app: FastifyInstance, options: PdfOptions, read
           pointer: '', code: 'draft_stale', detail: locale === 'it' ? 'Aggiorna e salva la bozza prima di scaricare la pro forma.' : 'Review and save the draft again before downloading the pro forma.',
         }] });
         const { identity, seat, rea, tax_regime } = current.profile;
-        bytes = await render(options, { op: 'pdf', locale, mode, updated: record.updated, invoice: printFields(record),
+        bytes = await renderPdf(options, { op: 'pdf', locale, mode, updated: record.updated, invoice: printFields(documentOf(record)),
           status: 'draft', issuer: { identity, seat, rea, tax_regime } });
         name = (record.livemode ? '' : 'TEST-') + 'Pro-forma-' + record.id.slice(-8) + '.pdf';
       } else {
@@ -147,18 +165,7 @@ export function invoicePdfRoutes(app: FastifyInstance, options: PdfOptions, read
       const latest = await readers.read(current.scope, record.id);
       if (latest.version !== record.version || latest.id !== record.id || latest.livemode !== record.livemode ||
           (draft && await readers.staleness(current, latest))) throw new ProblemError('precondition_failed');
-      reply.header('OpenFatture-Artifact', artifact).header('Content-Language', locale).header('Cache-Control', 'private, no-store');
-      if (!options.artifacts.putPdf) {
-        return (reply as FastifyReply).type('application/pdf').header('Content-Disposition', 'attachment; filename="' + name + '"').send(bytes);
-      }
-      const saved = await options.artifacts.putPdf({ company: scope.company, livemode: record.livemode, bytes });
-      if (saved.key !== pdfKey(scope.company, record.livemode, hash(bytes)) || saved.sha256 !== hash(bytes) || saved.bytes !== bytes.length) throw new Error('Invalid PDF storage reference');
-      const url = await options.artifacts.downloadUrl(saved.key, name, seconds);
-      if (!url) throw new Error('Missing PDF link');
-      if (request.query.redirect !== 'false') return (reply as FastifyReply).code(302).header('Location', url).send();
-      return (reply as FastifyReply).type('application/json; charset=utf-8').send({
-        object: 'artifact_link', artifact, file_name: name, url, sha256: saved.sha256, expires_at: new Date(options.now().getTime() + seconds * 1000).toISOString(),
-      });
+      return deliverPdf(options, scope, reply, locale, artifact, bytes, name, request.query.redirect);
     });
   }
 }

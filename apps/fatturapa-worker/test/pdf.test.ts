@@ -40,6 +40,19 @@ describe('printable invoice copies', () => {
       expect(await handle({ ...input, ...change })).toMatchObject({ ok: false, error: 'invalid_request' });
     }
   });
+  it('rejects mixed commercial, draft and numbered sources and invalid quote terms', async () => {
+    const source = named('srl-22');
+    const { xml, number, ...base } = make(source);
+    const quote = { reference: 'OFF/01', valid_until: '2027-01-15', quote_sha256: 'a'.repeat(64) };
+    const input = { ...base, status: 'quote', issuer: source.profile, quote } as const;
+    for (const change of [{ xml }, { number }, { quote: undefined }, { issuer: undefined }, { status: 'draft' },
+      { quote: { ...quote, reference: 'unsafe\nvalue' } }, { quote: { ...quote, valid_until: '2020-01-01' } },
+      { invoice: make(named('credit-note')).invoice }, { quote: { ...quote, quote_sha256: 'abc' } }]) {
+      expect(await handle({ ...input, ...change })).toMatchObject({ ok: false, error: 'invalid_request' });
+    }
+    expect(await handle({ ...make(source), quote })).toMatchObject({ ok: false, error: 'invalid_request' });
+    expect((await pdf(input)).equals(await pdf(input))).toBe(true);
+  });
   it('keeps the same content address on repeated reads of a fixed revision', async () => {
     const input = make(named('forfettario-1500'));
     expect((await pdf(input)).equals(await pdf(input))).toBe(true);
@@ -47,6 +60,26 @@ describe('printable invoice copies', () => {
 
   // Exercise an independent PDF reader in CI. A minimal developer install can run the rest without Poppler.
   describe.runIf(process.env.CI === 'true' || spawnSync('pdftotext', ['-v']).status === 0)('extracted page content', () => {
+    it('distinguishes commercial terms from a payment request and carries the validity on every page', async () => {
+      const source = named('srl-full');
+      const { updated, invoice, op } = make(source);
+      const quote = { reference: 'OFF-2026/01', valid_until: '2027-01-15', quote_sha256: 'e'.repeat(64) };
+      const input = { updated, invoice, op, status: 'quote', issuer: source.profile, quote } as const;
+      const english = (await pages({ ...input, locale: 'en', mode: 'live' })).join(' ');
+      for (const value of ['Quote', 'Valid through 15 Jan 2027', 'No payment requested', 'Net quote', quote.reference, quote.quote_sha256]) {
+        expect(english).toContain(value);
+      }
+      expect(english).not.toMatch(/IBAN|Amount due|Courtesy copy|Pro forma|TD01|Delivered|Agenzia/);
+      const long = { ...invoice, lines: Array.from({ length: 60 }, () => invoice.lines[0]!) };
+      const italian = await pages({ ...input, invoice: long, locale: 'it', mode: 'test' });
+      expect(italian.length).toBeGreaterThan(1);
+      for (const page of italian) {
+        expect(page).toContain('TEST – documento non valido ai fini fiscali');
+        expect(page).toContain('Preventivo');
+        expect(page).toContain('Valido fino al 15/01/2027');
+        expect(page).not.toMatch(/IBAN|Da pagare|Consegnata/);
+      }
+    });
     it('prints the full SRL payment, dated terms, totals and status in English', async () => {
       const input = make(named('srl-full'));
       const contents = (await pages({ ...input, locale: 'en', status: 'submitted' })).join(' ');

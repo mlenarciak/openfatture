@@ -94,7 +94,7 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/preservation', '/v1/preservation/items/{id}', '/v1/preservation/items/{id}/observations', '/v1/preservation/policies', '/v1/preservation/records',
       '/v1/products', '/v1/products/{id}',
       '/v1/purchase_inbox/search', '/v1/purchase_inbox/summary', '/v1/purchases', '/v1/purchases/{id}', '/v1/purchases/{id}/classifications', '/v1/purchases/{id}/payments',
-      '/v1/quotes', '/v1/quotes/{id}', '/v1/quotes/{id}/decisions', '/v1/quotes/{id}/draft',
+      '/v1/quotes', '/v1/quotes/{id}', '/v1/quotes/{id}/decisions', '/v1/quotes/{id}/draft', '/v1/quotes/{id}/pdf',
       '/v1/received_invoices', '/v1/received_invoices/{id}', '/v1/received_invoices/{id}/files/{kind}', '/v1/received_invoices/{id}/reviews', '/v1/received_invoices/{id}/xml',
       '/v1/receiving_route', '/v1/receiving_route/registrations', '/v1/session', '/v1/session/logout', '/v1/session/refresh',
       '/v1/statement_exports', '/v1/statement_exports/{id}', '/v1/statement_movements', '/v1/statement_movements/{id}', '/v1/statement_movements/{id}/adjustments', '/v1/test_helpers/invoices/{id}/sdi_notifications', '/v1/test_helpers/received_invoices', '/v1/test_mail',
@@ -141,6 +141,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'get /v1/quotes': ['quotes:read'],
       'post /v1/quotes': ['quotes:write', 'invoices:read'],
       'get /v1/quotes/{id}': ['quotes:read'],
+      'get /v1/quotes/{id}/pdf': ['quotes:read'],
       'post /v1/quotes/{id}/decisions': ['quotes:decide'],
       'post /v1/quotes/{id}/draft': ['quotes:write', 'invoices:write'],
       'get /v1/payment_reconciliations': ['statements:read', 'collections:read', 'invoices:read', 'received_invoices:read'],
@@ -242,7 +243,7 @@ describe('the committed /v1 OpenAPI document', () => {
       'Preservation', 'PreservationItem', 'PreservationObservationRequest', 'PreservationPolicyRequest', 'PreservationRecord', 'PreservationRecordList',
       'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'Purchase', 'PurchaseClassification', 'PurchaseClassificationList', 'PurchaseClassificationRequest', 'PurchaseInboxPage', 'PurchaseInboxSummary', 'PurchaseList', 'PurchaseReview', 'PurchaseReviewList', 'PurchaseReviewRequest',
-      'Quote', 'QuoteCreateRequest', 'QuoteDecisionRequest', 'QuoteDraftRequest', 'QuoteList',
+      'Quote', 'QuoteCreateRequest', 'QuoteDecisionRequest', 'QuoteDraftRequest', 'QuoteList', 'QuotePdfLink',
       'ReceivedFile', 'ReceivedInvoice', 'ReceivedInvoiceDetail', 'ReceivedInvoiceList', 'ReceivedSimulation', 'ReceivedSimulationList', 'ReceivedSimulationRequest',
       'ReceivingRegistration', 'ReceivingRegistrationList', 'ReceivingRegistrationRequest', 'ReceivingRoute', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'SearchPurchaseInboxRequest', 'Session', 'StatementAdjustment', 'StatementAdjustmentList', 'StatementAdjustmentRequest', 'StatementExport', 'StatementExportFile', 'StatementExportList', 'StatementExportRequest', 'StatementMovement', 'StatementMovementList', 'StatementMovementRequest', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionExceptionSummary', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'UsageList', 'UsageSummary', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
       'WebhookDelivery', 'WebhookDeliveryList', 'WebhookEndpoint', 'WebhookEndpointCreateRequest', 'WebhookEndpointList',
@@ -261,7 +262,11 @@ describe('the committed /v1 OpenAPI document', () => {
     expect(Object.keys(xml['200'].content).sort()).toEqual(['application/json', 'application/xml']);
     expect(xml['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/ArtifactLink' });
     expect(document.paths['/v1/invoices/{id}/xml'].get.parameters).toContainEqual(expect.objectContaining({ in: 'query', name: 'redirect', schema: expect.objectContaining({ enum: ['true', 'false'] }) }));
-    expect(document.components.headers.OpenFattureArtifact.schema.enum).toEqual(['canonical', 'prepared', 'fiscal_original', 'pdf', 'proforma']);
+    expect(document.components.headers.OpenFattureArtifact.schema.enum).toEqual(['canonical', 'prepared', 'fiscal_original', 'pdf', 'proforma', 'quote']);
+    const offer = document.paths['/v1/quotes/{id}/pdf'].get;
+    expect(offer.responses['200'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/QuotePdfLink' });
+    expect(offer.responses['200'].content['application/pdf'].schema.format).toBe('binary');
+    expect(offer.responses['302'].headers.Location).toEqual({ $ref: '#/components/headers/Location' });
     for (const suffix of ['pdf', 'proforma.pdf']) {
       const copy = document.paths['/v1/invoices/{id}/' + suffix].get;
       expect(copy.parameters).toContainEqual({ $ref: '#/components/parameters/IfMatch' });
