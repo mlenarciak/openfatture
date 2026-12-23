@@ -50,6 +50,7 @@ const register = z.strictObject({
 }).meta({ id: 'CreateNumberingSeriesRequest', examples: [{ code: '01', year: 2026, next_invoice_number: 213, last_date: '2026-12-03', not_before: '2026-12-04' }] });
 const view = z.object({
   object: z.literal('numbering_series'), id: z.string().regex(SERIES_ID), livemode: z.boolean(), code: z.string(),
+  opening_state: z.enum(['pending', 'approved']).optional(), opening_id: z.string().optional(),
   is_default: z.boolean(), format: z.string(), year: yearSchema, last_date: civilDateSchema.nullable(), not_before: civilDateSchema.nullable(),
   next_invoice_number: z.int().positive().nullable(), next_number: z.string().nullable().describe('A preview only. Finalization assigns the actual number transactionally. Null if unavailable.'),
 }).meta({ id: 'NumberingSeries', examples: [example] });
@@ -77,11 +78,13 @@ export async function findSeries(storage: Storage, scope: TenantScope, code?: st
 export function presentSeries(scope: TenantScope, series: Series, year: number, counter: z.output<typeof counterSchema> | undefined, firstYear: number) {
   const next = counter?.next ?? series.start ?? 1;
   const open = (counter !== undefined || year >= firstYear) && (!series.not_before || year >= Number(series.not_before.slice(0, 4)));
-  const available = open && (!series.not_before || next <= MAX_REGISTER_SEQUENCE);
+  const available = open && !counter?.opening_pending && (!(series.not_before || counter?.opening_id) || next <= MAX_REGISTER_SEQUENCE);
   return {
     object: 'numbering_series' as const, id: series.id, code: series.code, is_default: series.default ?? false,
     format: series.format ?? '{seq}', livemode: scope.mode === 'live', year,
-    not_before: series.not_before ?? null, last_date: counter?.last_date ?? null,
+    not_before: counter?.opening_not_before ?? series.not_before ?? null, last_date: counter?.last_date ?? null,
+    ...(counter?.opening_pending ? { opening_state: 'pending' as const, opening_id: counter.opening_pending } :
+      counter?.opening_id ? { opening_state: 'approved' as const, opening_id: counter.opening_id } : {}),
     next_invoice_number: available ? next : null, next_number: available ? formatNumber(series, next, year) : null,
   };
 }

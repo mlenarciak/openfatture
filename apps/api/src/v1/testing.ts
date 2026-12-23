@@ -393,6 +393,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Controlla la copia di cortesia o la pro forma di una bozza. I file di test non hanno valore fiscale.',
     },
   },
+  {
+    ids: ['listNumberingOpenings', 'retrieveNumberingOpening'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Check the review hash, status and evidence digests on the test proposal.',
+      it: 'Verifica hash di revisione, stato e impronte delle prove sulla proposta di test.',
+    },
+  },
+  {
+    ids: ['proposeNumberingOpening', 'approveNumberingOpening'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Use a fictional annual register. The counter is held until owner approval. Approval permanently sets the opening for that year.',
+      it: 'Usa un sezionale annuale fittizio. Il progressivo resta sospeso fino all’approvazione del titolare. L’apertura approvata è definitiva per l’anno.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

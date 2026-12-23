@@ -98,6 +98,8 @@ export const keys = Object.freeze({
   job: (scope: TenantScope, kind: string, jobId: string): Key => ({ pk: partition(scope), sk: `JOB#${slug(kind)}#${id(jobId)}` }),
   /** `series` is the numbering series' ID (`ser_…`). */
   seriesCounter: (scope: TenantScope, series: string, fiscalYear: number): Key => ({ pk: partition(scope), sk: `SERCTR#${id(series)}#${year(fiscalYear)}` }),
+  numberingOpening: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'NOP#' + id(value) }),
+  numberingRequest: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'NREQ#' + hex(digest) }),
   // An import belongs to an immutable historical journal. It cannot appear in INV, RIN, TX or JOB.
   periodExport: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PEX#' + id(value) }),
   periodClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'PCLAIM#' + hex(digest) }),
@@ -212,6 +214,8 @@ export const booksQuery = (scope: TenantScope, prefix: BookPrefix) => {
   if (!BOOK_PREFIXES.includes(prefix)) throw new InvalidKeyError('Invalid journal');
   return { pk: partition(scope), sk: { prefix: prefix + '#' }, order: 'asc' as const };
 };
+export const openingQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'NOP#' }, order: 'desc' as const });
+export const importedRecordsQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'IMP#' }, order: 'asc' as const });
 export const periodQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PEX#' }, order: 'desc' as const });
 export const creditLinksQuery = (scope: TenantScope, document: string) =>
   ({ pk: partition(scope), sk: { prefix: 'CLINK#' + id(document) + '#' }, order: 'asc' as const });

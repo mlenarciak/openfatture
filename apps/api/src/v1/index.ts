@@ -21,6 +21,7 @@ import { historyRoutes } from './history.js';
 import { previewSubmissionRoutes } from './invoice-submissions.js';
 import { transmissionExceptionRoutes } from './transmission-exceptions.js';
 import { eventRoutes, type HookOptions } from './events.js';
+import { openingRoutes } from './numbering-opening.js';
 import { numberingRoutes } from './numbering.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
@@ -398,6 +399,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   previewSubmissionRoutes(app, options.storage, options.fatturapaWorker, options.now ?? (() => new Date()));
   transmissionExceptionRoutes(app, options.storage, options.now ?? (() => new Date()));
   eventRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhooks);
+  openingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   numberingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   lookupRoutes(app, options.vies ?? viesClient());

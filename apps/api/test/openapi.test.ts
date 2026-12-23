@@ -24,6 +24,17 @@ describe('the committed /v1 OpenAPI document', () => {
   it('matches what the route schemas generate (npm run openapi:gen)', async () => {
     expect(readFileSync(OPENAPI_FILE, 'utf8'), 'run `npm run openapi:gen` and commit openapi/openapi.v1.yaml').toBe(await generateOpenApi());
   }, 15_000); // Generate and serialize the entire contract. Leave headroom for concurrent worker builds in CI.
+  it('keeps company and mode mandatory on every register handover operation', () => {
+    const { paths } = parse(readFileSync(OPENAPI_FILE, 'utf8'));
+    for (const [path, methods] of Object.entries(paths)) {
+      if (!path.startsWith('/v1/numbering_openings')) continue;
+      for (const op of Object.values(methods as Record<string, { parameters: unknown[] }>)) {
+        for (const name of ['OpenFatture-Company', 'OpenFatture-Mode']) {
+          expect(op.parameters).toContainEqual(expect.objectContaining({ name, required: true }));
+        }
+      }
+    }
+  });
   it('classifies every test effect, disallows fallbacks and highlights live services and shared access', () => {
     const paths = parse(readFileSync(OPENAPI_FILE, 'utf8')).paths as Record<string, Record<string, {
       operationId: string; 'x-openfatture-testing': Testing;
@@ -69,7 +80,8 @@ describe('the committed /v1 OpenAPI document', () => {
       '/v1/events', '/v1/events/{id}', '/v1/events/{id}/redeliver',
       '/v1/exports', '/v1/exports/{id}',
       '/v1/fatturapa/render', '/v1/fatturapa/validate', '/v1/invoice_imports', '/v1/invoice_imports/{id}', '/v1/invoice_imports/{id}/files/{index}', '/v1/invoice_submissions/preview', '/v1/invoices', '/v1/invoices/preview', '/v1/invoices/summary', '/v1/invoices/validate', '/v1/invoices/{id}',
-      '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/payments', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox', '/v1/numbering_series',
+      '/v1/invoices/{id}/credit_note', '/v1/invoices/{id}/debit_note', '/v1/invoices/{id}/finalize', '/v1/invoices/{id}/payments', '/v1/invoices/{id}/pdf', '/v1/invoices/{id}/proforma.pdf', '/v1/invoices/{id}/reopen', '/v1/invoices/{id}/send', '/v1/invoices/{id}/transmissions', '/v1/invoices/{id}/transmissions/{attempt}/files/{kind}', '/v1/invoices/{id}/void', '/v1/invoices/{id}/xml', '/v1/lookups/vat', '/v1/me', '/v1/me/consents', '/v1/me/invitations', '/v1/me/invitations/{invitation}/accept', '/v1/me/invitations/{invitation}/decline', '/v1/meta/codes/{list}', '/v1/meta/rules', '/v1/meta/sandbox',
+      '/v1/numbering_openings', '/v1/numbering_openings/{id}', '/v1/numbering_openings/{id}/approve', '/v1/numbering_series',
       '/v1/open_items', '/v1/open_items/{id}', '/v1/open_items/{id}/holds', '/v1/period_exports', '/v1/period_exports/{id}', '/v1/products', '/v1/products/{id}',
       '/v1/purchases', '/v1/purchases/{id}', '/v1/purchases/{id}/payments', '/v1/received_invoices', '/v1/received_invoices/{id}', '/v1/received_invoices/{id}/files/{kind}', '/v1/received_invoices/{id}/reviews', '/v1/received_invoices/{id}/xml', '/v1/session', '/v1/session/logout', '/v1/session/refresh', '/v1/test_helpers/invoices/{id}/sdi_notifications', '/v1/test_helpers/received_invoices',
       '/v1/transmission_exceptions', '/v1/transmission_exceptions/{id}', '/v1/transmission_exceptions/{id}/acknowledge', '/v1/usage',
@@ -130,7 +142,7 @@ describe('the committed /v1 OpenAPI document', () => {
       expect(operation['x-openfatture-scopes'], `${method} ${path}`).toEqual(scopes[`${method} ${path}`] ?? []);
       expect(operation.responses.default.content['application/problem+json'].schema.$ref).toBe('#/components/schemas/Problem');
       // The company routes and /v1/me carry their Italian summary (PR-25).
-      if (/^\/v1\/(compan|customers|products|lookups|invoices|numbering_series)/.test(path) || path === '/v1/me') expect(operation['x-i18n']?.it?.summary, `${method} ${path}`).toMatch(/\S/);
+      if (/^\/v1\/(compan|customers|products|lookups|invoices|numbering_series|numbering_openings)/.test(path) || path === '/v1/me') expect(operation['x-i18n']?.it?.summary, `${method} ${path}`).toMatch(/\S/);
     }
     for (const [method, path] of [['get', '/v1/company'], ['patch', '/v1/company/profile'], ['post', '/v1/company/profile/test/reset_from_live'], ['post', '/v1/customers'], ['delete', '/v1/products/{id}'], ['patch', '/v1/invoices/{id}']]) {
       expect(document.paths[path][method].parameters).toEqual(expect.arrayContaining([{ $ref: '#/components/parameters/OpenFattureCompany' }, { $ref: '#/components/parameters/OpenFattureMode' }]));
@@ -172,7 +184,8 @@ describe('the committed /v1 OpenAPI document', () => {
       'FatturapaIssue', 'FatturapaRender', 'FatturapaRenderRequest', 'FatturapaValidateRequest', 'FatturapaValidation', 'FiscalProfile', 'FiscalProfilePatchRequest',
       'HistoryExport', 'HistoryExportRequest', 'HistoryManifest',
       'InvitationCreated', 'InvitationInbox', 'InviteMemberRequest', 'Invoice', 'InvoiceAdjustmentRequest', 'InvoiceCreateRequest', 'InvoiceDefaultApplied', 'InvoiceFinalizeRequest', 'InvoiceImport', 'InvoiceImportFile', 'InvoiceImportList', 'InvoiceImportRequest', 'InvoiceLine', 'InvoiceList', 'InvoiceListItem', 'InvoiceParty', 'InvoicePatchRequest', 'InvoicePdfLink', 'InvoicePreview', 'InvoicePreviewRequest', 'InvoiceReopenRequest', 'InvoiceSdi', 'InvoiceSendRequest', 'InvoiceSendResult', 'InvoiceSubmissionPreview', 'InvoiceSubmissionPreviewRequest', 'InvoiceSummary', 'InvoiceValidation', 'InvoiceWarning',
-      'Me', 'NumberingSeries', 'NumberingSeriesList', 'OpenItem', 'OpenItemList', 'Payment', 'PaymentList', 'PaymentRequest', 'PeriodExport', 'PeriodExportFile', 'PeriodExportList', 'PeriodExportRequest', 'PrepareVatReviewRequest', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
+      'Me', 'NumberingOpening', 'NumberingOpeningApprovalRequest', 'NumberingOpeningList', 'NumberingOpeningRequest',
+      'NumberingSeries', 'NumberingSeriesList', 'OpenItem', 'OpenItemList', 'Payment', 'PaymentList', 'PaymentRequest', 'PeriodExport', 'PeriodExportFile', 'PeriodExportList', 'PeriodExportRequest', 'PrepareVatReviewRequest', 'Problem', 'Product', 'ProductCreateRequest', 'ProductList',
       'ProductPatchRequest', 'Purchase', 'PurchaseList', 'PurchaseReview', 'PurchaseReviewList', 'PurchaseReviewRequest',
       'ReceivedFile', 'ReceivedInvoice', 'ReceivedInvoiceDetail', 'ReceivedInvoiceList', 'ReceivedSimulation', 'ReceivedSimulationList', 'ReceivedSimulationRequest', 'RulePack', 'RulePackList', 'SandboxReference', 'SdiArtifactLink', 'SdiError', 'SdiNotificationRequest', 'SdiNotificationResult', 'Session', 'TeamInvitation', 'TeamInvitationList', 'Transmission', 'TransmissionException', 'TransmissionExceptionAcknowledgeRequest', 'TransmissionExceptionList', 'TransmissionList', 'UpdateMemberRequest', 'UpdateVatReviewRequest', 'UsageList', 'VatLookup', 'VatLookupRequest', 'VatReview', 'VatReviewUpload',
       'WebhookDelivery', 'WebhookDeliveryList', 'WebhookEndpoint', 'WebhookEndpointCreateRequest', 'WebhookEndpointList',

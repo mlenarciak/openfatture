@@ -128,6 +128,12 @@ export function finishDocument(document: Record<string, any>) {
     const canonical: Record<string, string> = { 'openfatture-csrf': 'OpenFattureCsrf', 'openfatture-company': 'OpenFattureCompany', 'openfatture-mode': 'OpenFattureMode', 'idempotency-key': 'IdempotencyKey', 'if-match': 'IfMatch' };
     const shared = (operation.parameters ?? []).map(parameter => {
       const { in: where, name } = parameter as { in?: string; name?: string };
+      // Explicit company and environment are mandatory for register decisions. Never weaken a
+      // required header into the shared optional parameter when generating a client.
+      if (where === 'header' && (name === 'openfatture-company' || name === 'openfatture-mode') &&
+          (parameter as { required?: boolean }).required) {
+        return { ...document.components.parameters[canonical[name]!], required: true };
+      }
       return where === 'header' && name && canonical[name] ? { $ref: `#/components/parameters/${canonical[name]}` } : parameter;
     });
     operation.parameters = [...shared, { $ref: '#/components/parameters/AcceptLanguage' }, { $ref: '#/components/parameters/OpenFattureVersion' }];

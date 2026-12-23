@@ -63,10 +63,12 @@ interface Opening {
   year: number;
   next_invoice_number: number;
   last_date: CivilDate;
-  format: '{seq}/{code}';
+  format: '{seq}/{code}' | '{seq}';
 }
 interface Options {
   now?: Date;
+  /** A plain positive integer explicitly identifies the default, unsuffixed annual FV book. */
+  allowDefaultSeries?: boolean;
   verifyXml?: (row: RegisterRow & { sha256: string }) => Promise<XmlIssue | undefined>;
 }
 
@@ -141,10 +143,10 @@ export async function audit(input: Handover, options: Options = {}) {
     const position = { register: i + 1 };
     if (row.direction === 'outbound' && row.number) {
       // Preserve the series exactly. Never reinterpret a year suffix or discard leading sequence padding.
-      const match = /^([1-9]\d{0,8})\/([A-Z0-9][A-Z0-9_-]{0,9})$/.exec(row.number);
-      if (!match || match[2] === 'FV' || /^[12]\d{3}$/.test(match[2]!)) block('unsupported_number', position);
+      const match = /^([1-9]\d{0,8})(?:\/([A-Z0-9][A-Z0-9_-]{0,9}))?$/.exec(row.number);
+      if (!match || (!match[2] && !options.allowDefaultSeries) || match[2] === 'FV' || /^[12]\d{3}$/.test(match[2] ?? '')) block('unsupported_number', position);
       else {
-        const code = match[2]!;
+        const code = match[2] ?? 'FV';
         const group = series.get(code) ?? [];
         group.push({ ...position, sequence: Number(match[1]), date: row.date });
         series.set(code, group);
@@ -181,7 +183,7 @@ export async function audit(input: Handover, options: Options = {}) {
     }
     const last = group.at(-1)!;
     if (last.sequence >= 999_999_999) block('sequence_exhausted', { register: last.register });
-    openings.push({ code, year: input.year, next_invoice_number: last.sequence + 1, last_date: last.date, format: '{seq}/{code}' });
+    openings.push({ code, year: input.year, next_invoice_number: last.sequence + 1, last_date: last.date, format: code === 'FV' ? '{seq}' : '{seq}/{code}' });
   }
 
   return {

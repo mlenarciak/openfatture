@@ -5,6 +5,7 @@ import {
   amountSchema, civilDateSchema, decimalToUnits, isCivilDate, isInvoiceRegimeAllowed, operationRegimes, todayInRome,
 } from '@openfatture/domain';
 import type { FatturapaWorker, FileBody, FileInspection } from '@openfatture/fatturapa-worker/contract';
+import { importedNumber } from './numbering-history.js';
 import { counterKey, counterSchema, keys, type Storage } from '../repo/index.js';
 import { companyAccess } from './auth.js';
 import { requirePermission } from './authz.js';
@@ -143,8 +144,9 @@ export function previewSubmissionRoutes(app: FastifyInstance, storage: Storage, 
         if (!isCivilDate(doc.date) || doc.date < '2000-01-01' || doc.date > '2999-12-31') findings.add('invalid_date');
         else {
           if (doc.date > reviewed_on) findings.add('future_date');
+          const year = Number(doc.date.slice(0, 4));
+          if (doc.number && await storage.repository.read(scope, importedNumber(scope, issuer.vat_number, year, doc.number))) findings.add('number_taken');
           if (register) {
-            const year = Number(doc.date.slice(0, 4));
             const row = await storage.repository.read(scope, counterKey(scope, register.id, year));
             const first = Number(todayInRome(new Date(access.company.created)).slice(0, 4));
             counter = presentSeries(scope, register, year, row && counterSchema.parse(row), first);

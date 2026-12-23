@@ -231,7 +231,12 @@ export function formatNumber(series: Pick<Series, 'format'> & Partial<Pick<Serie
  * The counter of a series and calendar year: `next` is the number the next finalize takes, `last_date` the latest date
  * finalized, `held_last_date` the latest date a reopened invoice was finalized again with (which `void` must not forget).
  */
-export const counterSchema = z.looseObject({ next: z.int().min(1), last_date: civilDateSchema.optional(), held_last_date: civilDateSchema.optional() });
+export const counterSchema = z.looseObject({
+  next: z.int().min(1), last_date: civilDateSchema.optional(), held_last_date: civilDateSchema.optional(),
+  opening_pending: z.string().regex(/^nop_[0-9A-HJKMNP-TV-Z]{26}$/).optional(),
+  opening_id: z.string().regex(/^nop_[0-9A-HJKMNP-TV-Z]{26}$/).optional(),
+  opening_not_before: civilDateSchema.optional(), numbered: z.boolean().optional(),
+});
 type CounterRead = { next: number; last_date?: string; held_last_date?: string };
 const dateAsRead = (name: 'last_date' | 'held_last_date', value: string | undefined) => (value === undefined ? when.notExists(name) : when.eq(name, value));
 export const counterKey = (scope: TenantScope, series: string, year: number) => keys.seriesCounter(scope, series, year);
@@ -244,13 +249,15 @@ const counterRead = (read: CounterRead) => when.and(when.eq('next', read.next), 
  * guard is claimed. Both are labelled `number`, so a concurrent finalize that took it first, or a reopened invoice
  * finalized again with a later date meanwhile, is a retryable conflict: `last_date` never goes back.
  */
-export function takeNumberOps(scope: TenantScope, input: { series: string; year: number; sequence: number; id: string; read: { next: number; last_date?: string } | undefined; date: string }): WriteOp[] {
+export function takeNumberOps(scope: TenantScope, input: { series: string; year: number; sequence: number; id: string; read: { next: number; last_date?: string; opening_id?: string | undefined } | undefined; date: string }): WriteOp[] {
   const { series, year, sequence, id, read, date } = input;
   const key = counterKey(scope, series, year);
   const last_date = read?.last_date !== undefined && read.last_date > date ? read.last_date : date;
   const counter: WriteOp = read
-    ? { update: key, changes: { set: { next: sequence + 1, last_date } }, when: counterRead(read) }
-    : { put: { ...key, tenant: stampOf(scope), object: 'series_counter', series, year, next: sequence + 1, last_date }, when: when.itemAbsent };
+    ? { update: key, changes: { set: { next: sequence + 1, last_date, numbered: true } },
+        when: when.and(counterRead(read), when.notExists('opening_pending'),
+          read.opening_id ? when.eq('opening_id', read.opening_id) : when.notExists('opening_id')) }
+    : { put: { ...key, tenant: stampOf(scope), object: 'series_counter', series, year, next: sequence + 1, last_date, numbered: true }, when: when.itemAbsent };
   return [counter, guards.number(scope, series, year, sequence, id)];
 }
 /**

@@ -314,6 +314,21 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
   },
+  numbering_review_pending: {
+    status: 409, retryable: false,
+    title: { en: 'Register on hold', it: 'Sezionale sospeso' },
+    detail: { en: 'An opening is awaiting owner approval. Do not assign a number in this register and year.', it: 'Un’apertura attende l’approvazione del titolare. Non assegnare numeri in questo sezionale e anno.' },
+  },
+  numbering_opening_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Reconcile the opening again', it: 'Riconcilia di nuovo l’apertura' },
+    detail: { en: 'The register is in use, or the proposal, evidence or profile changed. Review the current opening before continuing.', it: 'Il sezionale è in uso oppure sono cambiati proposta, documenti o profilo. Controlla l’apertura corrente prima di continuare.' },
+  },
+  numbering_history_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the prior register', it: 'Controlla il registro precedente' },
+    detail: { en: 'Imported history may already contain this number or conflicts with the transfer. Reconcile the original and the prior provider before proceeding.', it: 'Lo storico importato può già contenere questo numero o non coincide con il passaggio. Riconcilia l’originale e i dati del gestore precedente prima di procedere.' },
+  },
   numbering_series_exists: {
     status: 409, retryable: false,
     title: { en: 'Series code in use', it: 'Codice sezionale già usato' },
