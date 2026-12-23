@@ -10,7 +10,7 @@ Before writing, [check the test effects and limits of each operation](/docs/en/a
 
 ## Prepare the key
 
-1. During onboarding choose the developer path and the **Limited company** preset. Select its sandbox, then **Developers → Send your first test invoice**. An ordinary business with a test profile cannot run this exercise.
+1. During onboarding choose the developer path and the **Limited company** preset. Select **Open the API example** for that sandbox. The same shortcut appears on the home page until you create your first invoice. You can reopen the example any time under **Developers → Send your first test invoice**. An ordinary business with a test profile cannot run this exercise.
 2. Select **Prepare a test key**. Review the company, test environment, 30-day expiry and `company:read`, `invoices:write`, `invoices:issue` and `invoices:send`. Writing includes reading invoices. The scripts reject extra permissions except explicit `invoices:read`. They also reject agent, account, management and live credentials.
 3. Generate and save the secret in a password manager. It appears once. Use a private machine with trusted certificate roots and a private folder outside any web server. Keep command tracing, terminal recording and HTTP debug logging off.
 
@@ -40,6 +40,8 @@ These are standalone examples. Inspect the downloaded file first. The console bu
 Use `demo-` followed by 6–48 letters, digits or hyphens. The command keeps the variables in a subshell. The example uses `https://api.openfatture.com/v1`, requests test mode explicitly and refuses redirects.
 
 ## Check the result
+
+In the example, select **Check test invoices and outcomes** to open the list for the same sandbox. Returning to the example does not send anything or create a credential.
 
 The client checks `/me`, `/company` and `/company/profile?mode=test` before writing. It previews €100 plus €22 VAT, checks the totals and saves the draft. Only a version 1 draft with the same review hash, reference and amount can advance to `/send`. The client sends `If-Match: "1"`, `finalize: true` and the expected hash and amount. It polls up to ten times.
 

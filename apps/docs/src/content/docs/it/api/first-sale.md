@@ -10,7 +10,7 @@ Prima di scrivere [verifica effetti e limiti di ogni operazione in test](/docs/i
 
 ## Prepara la chiave
 
-1. Nella configurazione iniziale scegli il percorso per sviluppatori e il modello **S.r.l.**. Seleziona quella sandbox e apri **Sviluppatori → Invia la prima fattura di prova**. Il profilo di test di un’attività ordinaria non basta per questo esercizio.
+1. Nella configurazione iniziale scegli il percorso per sviluppatori e il modello **S.r.l.**. Per quella sandbox scegli **Apri l’esempio API**. Lo stesso collegamento appare nella pagina iniziale fino alla creazione della prima fattura. Puoi riaprire l’esempio in **Sviluppatori → Invia la prima fattura di prova**. Il profilo di test di un’attività ordinaria non basta per questo esercizio.
 2. Seleziona **Prepara una chiave di test**. Controlla l’attività, l’ambiente di test, la scadenza a 30 giorni e i permessi `company:read`, `invoices:write`, `invoices:issue` e `invoices:send`. La scrittura include la lettura delle fatture. Gli esempi rifiutano permessi aggiuntivi salvo `invoices:read` esplicito, chiavi per agenti, di account, di gestione o di produzione.
 3. Genera il segreto e salvalo in un gestore di password. Appare una volta sola. Usa un computer privato con certificati radice attendibili e una cartella privata fuori da qualsiasi server web. Disattiva il tracciamento dei comandi, la registrazione del terminale e i log di debug HTTP.
 
@@ -40,6 +40,8 @@ Ogni esempio è autonomo. Controlla il file scaricato. La console prepara un com
 Usa `demo-` seguito da 6–48 lettere, cifre o trattini. Il comando mantiene le variabili in una subshell. L’esempio usa `https://api.openfatture.com/v1`, richiede esplicitamente l’ambiente di test e rifiuta i reindirizzamenti.
 
 ## Verifica il risultato
+
+Nell’esempio scegli **Controlla fatture di prova ed esiti** per aprire l’elenco della stessa sandbox. Riaprire l’esempio non invia nulla e non crea chiavi.
 
 Prima di scrivere il client controlla `/me`, `/company` e `/company/profile?mode=test`. Calcola l’anteprima di 100 € più 22 € di IVA, verifica i totali e salva la bozza. Solo una bozza alla versione 1 con lo stesso hash di revisione, riferimento e importo può passare a `/send`. Il client invia `If-Match: "1"`, `finalize: true`, l’hash e l’importo attesi. Controlla lo stato fino a dieci volte.
 

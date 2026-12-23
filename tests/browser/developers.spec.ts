@@ -285,6 +285,9 @@ test('developer onboarding opens the chosen sandbox and offers only test mode', 
   const name = await row.locator('strong').innerText();
   await row.getByRole('link').click();
   await expect(page.locator('.current-company')).toHaveText(name);
+  await expect(page.locator('.dev-first-sale')).toBeVisible();
+  await expect(page.locator('.dev-starter')).toHaveAttribute('open', '');
+  await expect(modal(page)).toHaveCount(0);
   await expect(page.getByText('No keys for this selection')).toBeVisible();
   await start(page, 'Sandbox reader');
   await expect(modal(page).getByLabel('Environment')).toBeDisabled();

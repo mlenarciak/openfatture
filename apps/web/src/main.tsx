@@ -88,7 +88,7 @@ const routes = [
   ...Object.values(LEGAL_PATHS).map(path => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })),
 ];
 const buildRouter = () => createRouter({ routeTree: rootRoute.addChildren(routes), defaultNotFoundComponent: NotFound });
-declare module '@tanstack/react-router' { interface Register { router: ReturnType<typeof buildRouter> } interface HistoryState { workspaceCompany?: string; copyInvoice?: string; reviewQueue?: 'purchase_inbox_summary' | 'transmission_exception_summary' } }
+declare module '@tanstack/react-router' { interface Register { router: ReturnType<typeof buildRouter> } interface HistoryState { workspaceCompany?: string; firstSale?: boolean; copyInvoice?: string; reviewQueue?: 'purchase_inbox_summary' | 'transmission_exception_summary' } }
 
 // Vite can evaluate the entry with different timestamped URLs on a cold start. A module-local flag is
 // insufficient. Claim the actual container before starting the router, subscriptions or asynchronous reads.
