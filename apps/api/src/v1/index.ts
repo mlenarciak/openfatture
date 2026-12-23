@@ -42,7 +42,7 @@ import { sessionRoutes, type SessionOptions } from './session.js';
 import { consentRoutes, type ConsentOptions } from './consents.js';
 
 declare module 'fastify' {
-  interface FastifyRequest { locale?: Locale; principal?: Principal }
+  interface FastifyRequest { principal?: Principal }
   interface FastifyContextConfig { public?: boolean; management?: boolean }
 }
 

@@ -243,3 +243,5 @@ console.log(again.matches, again.findings, again.issue_codes)
 - Check `number_taken`, `number_mismatch`, `year_not_open`, `series_not_found` and `date_rollback` against the authoritative register. Preserve padding in `number`. Check the supplier, regime, buyer, summary and document total. `expected.buyer_vat_number` can pin the customer. An unsupported issuer role, foreign customer, signature, archive, multiple bodies or a manual totals check needs separate review.
 - Keep both SHA-256 values with your private ERP review. `source_changed` detects different bytes. `review_changed` can also follow a profile, date, schema, filing declaration or register change. Repeat with fresh data. Concurrent writers can still take the number.
 - Verify previous filing with the original provider. Set `submitted` for a prior send. Use `not_submitted` only after ruling it out. A clean comparison gives no permission to send. Keep one numbering authority during migration. Do not recreate an already issued document.
+
+Before choosing a route, [check document type, regime, role and environment](/docs/en/api/invoice-support/).

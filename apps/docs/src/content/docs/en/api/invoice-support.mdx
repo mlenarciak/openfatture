@@ -1,0 +1,38 @@
+---
+title: Invoice support by role and regime
+description: Check the outgoing document, permissions, environment and operation before integrating. Try a scoped key and download the capability matrix.
+sidebar:
+  order: 4.05
+tableOfContents: false
+fiscal: true
+last_reviewed: 2026-12-23
+sources:
+  - https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf
+  - https://www1.agenziaentrate.gov.it/web_app_entrate/bollo_fatture.html
+---
+import InvoiceMatrix from '../../../../components/InvoiceMatrix.astro';
+
+Choose the document you want to produce. For a credit against a sale choose **TD04**, then **Create a linked credit note draft**. The role and scope controls model one direct company grant at a time. This calculator runs in the browser without credentials. A supported result still requires a valid profile, payload, register and document state. It cannot authorize a request, choose your VAT treatment or verify an activation.
+
+<InvoiceMatrix locale="en" />
+
+## How to read the results
+
+| Effective regime | Outgoing JSON documents | Check with the accountant |
+| --- | --- | --- |
+| RF01 | TD01, TD02, TD24, linked TD04 and TD05 | Rates, VAT summaries, references, advance or deferred billing |
+| RF19 | TD01, TD02, TD24, linked TD04 and TD05 | Eligibility, VAT nature, surcharge and stamp duty |
+| RF11 | TD01, linked TD04 and TD05 | Travel classification, line references, margin and explicit stamp decision when needed |
+| RF18 | TD01, linked TD04 and TD05 | Explicit N4 basis and any separate insurance marker |
+
+These are product limits. The [Revenue Agency document guide](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6) covers more document codes. The outgoing invoice API cannot issue TD06, TD25, TD17–19, simplified invoices or arbitrary uploaded XML. A successful schema validation or import cannot expand that list. Check the original relationship, counterparty and capacity separately for a travel agency commission. Do not select a reverse-charge code just because a document is called an autofattura.
+
+- **Mixed VAT**. Try the [two-rate advance](/docs/en/guides/srl/) with €100 at 10% and €50 at 22%. Expect €21 VAT, two summaries and a €171 total. For TD24 check the supporting documents and references independently. Selecting the code creates no delivery note.
+- **Travel and insurance**. Enable RF11 or RF18 on an eligible RF01 business S.r.l. or S.r.l.s. profile and pass `operation_regime` on the applicable document. Each line requires explicit zero VAT, a supported nature and a legal reference. Keep the two activities separate. RF18 means Other. NB1 is specific to qualifying insurance documents. Review the [stamp duty guide](https://www1.agenziaentrate.gov.it/web_app_entrate/bollo_fatture.html) and the [examples](/docs/en/guides/srl/) before choosing a treatment.
+- **Corrections**. Preview and validation never reserve a credit. Create a note from an issued original with a confirmed RC or MC in the same company and mode. Retain the buyer and treatment. An imported original still requires separate reconciliation and cannot be used with these actions.
+- **Access**. A saved customer ID can require additional read access. An installed app also needs a valid grant. An expired or revoked key loses access. Account-level administration can confer separate access and is outside this direct-company example. A sandbox-only company never admits live access. A live simulation here assumes a real company and a matching live session or key. An API capability may have no corresponding control in the workspace.
+- **Production**. Follow the [submission and activation checks](/docs/en/api/sdicoop/). A downloaded XML can bind the number before any send. An accepted queue request, a terminal receipt, a courtesy copy and a payment are independent records. Use the [testability guide](/docs/en/api/testing/) to check side effects.
+
+## Use the JSON
+
+In [invoice-support.json](/docs/invoice-support.json), intersect `regimes` and an action’s `documents`, then select `test` or `live`. A direct role must appear in `roles`. A scoped employee also needs the member role and the required permission groups. An operational key needs all permission groups. Each inner list in `all_of_any_scope` accepts any one listed scope. Include `extra_if_saved_customer` as another group when applicable. Agent keys exclude `agent_excludes` and can use only actions with `agent: true`. Management credentials cannot access invoice operations. Check every additional condition on the linked API page.

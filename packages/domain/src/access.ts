@@ -31,6 +31,10 @@ export function grants(scopes: readonly string[], capability: OperationScope): b
     : scopes.includes(capability);
 }
 
+/** Invoice and administration capabilities that are never assignable to an agent. */
+export const agentRestricted = (scope: string): boolean =>
+  ['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write', 'received_invoices:review'].includes(scope);
+
 /** Management keys can only delegate an explicit subset, including implied read permissions. */
 export const mayDelegate = (ceiling: readonly OperationScope[], requested: readonly string[]) => requested.length > 0 &&
   requested.every(scope => OPERATION_SCOPES.some(operation => operation === scope && grants(ceiling, operation)));
