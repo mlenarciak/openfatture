@@ -21,6 +21,7 @@ import { historyRoutes } from './history.js';
 import { previewSubmissionRoutes } from './invoice-submissions.js';
 import { transmissionExceptionRoutes } from './transmission-exceptions.js';
 import { eventRoutes, type HookOptions } from './events.js';
+import { receivingRouteRoutes } from './receiving-route.js';
 import { openingRoutes } from './numbering-opening.js';
 import { numberingRoutes } from './numbering.js';
 import { viesClient, type ViesClient } from '../vies.js';
@@ -48,6 +49,7 @@ export interface V1Options {
   webhooks?: HookOptions;
   reviewFiles?: ReviewFiles;
   directSdi?: boolean;
+  recipientCode?: string;
   fiscalArchive?: FiscalArchive;
   verifySession: VerifySession;
   sendInvitation?: InvitationMailer;
@@ -399,6 +401,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   previewSubmissionRoutes(app, options.storage, options.fatturapaWorker, options.now ?? (() => new Date()));
   transmissionExceptionRoutes(app, options.storage, options.now ?? (() => new Date()));
   eventRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhooks);
+  receivingRouteRoutes(app, options);
   openingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   numberingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });

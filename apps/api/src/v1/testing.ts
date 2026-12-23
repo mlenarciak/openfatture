@@ -407,6 +407,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Usa un sezionale annuale fittizio. Il progressivo resta sospeso fino all’approvazione del titolare. L’apertura approvata è definitiva per l’anno.',
     },
   },
+  {
+    ids: ['retrieveReceivingRoute'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Check the simulated buyer. The channel code and live observations remain hidden.',
+      it: 'Verifica l’acquirente di prova. Codice e verifiche in produzione restano nascosti.',
+    },
+  },
+  {
+    ids: ['listReceivingRegistrations', 'recordReceivingRegistration'], partition: 'live_only', test_effect: 'unavailable',
+    exercise: {
+      en: 'Use an authorized live session after an independent portal check. Test mode cannot access portal evidence.',
+      it: 'Usa una sessione autorizzata in produzione dopo aver controllato il portale. Le prove sono inaccessibili in modalità test.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

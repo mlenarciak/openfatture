@@ -4,8 +4,9 @@ description: Verifica le condizioni di attivazione, riconcilia gli invii, scaric
 sidebar:
   order: 6
 fiscal: true
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-23
 sources:
+  - https://agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10
   - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html
   - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
   - https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/
@@ -136,6 +137,20 @@ Con **Invio SdI attivo** scegli **Fatture ricevute**. L’elenco mostra i file r
 Per una notifica relativa a una fattura inviata, apri **Fatture**, scegli il documento e individua il tentativo di trasmissione. **Scarica notifica SdI** compare dopo una consegna, una mancata consegna o uno scarto con notifica firmata corrispondente. Scarica la notifica di quel tentativo senza emettere o inviare di nuovo la fattura.
 
 Prima di ogni download l’app verifica il titolare e l’attività selezionata. Se cambiano le autorizzazioni, ricontrolla l’attività e accedi di nuovo. Custodisci i file scaricati in un luogo riservato.
+
+## Controllare dove arrivano le fatture dei fornitori
+
+In **Fatture ricevute → Dove arrivano le fatture dei fornitori** controlla i dati del canale. Nel profilo personale attivo il titolare può scegliere l’esito e la data, selezionare la prova (fino a 10 MiB) e salvare l’impronta. Il file viene letto solo sul dispositivo. **Controlli precedenti sul portale** mostra chi ha registrato la verifica e quando.
+
+Controlla il [canale di ricezione](/docs/it/api/operations/retrieve-receiving-route/) prima di cambiare fornitore. In sessione indica azienda e modalità. Per un’integrazione usa una chiave operativa con permessi espliciti `company:read` e `received_invoices:read`, senza profilo agente. Tratta la risposta come riservata.
+
+1. Confronta `profile_vat_number` con la partita IVA del cessionario. La modalità test risponde `simulation` e non espone verifiche, prove o codici di produzione.
+2. In produzione, `ready` indica che la partita IVA è verificata e abilitata e il canale è configurato. Controlla `effective_vat_number`, `recipient_code`, `verified_at`, `activated_at` (attivazione o ultima riattivazione) e `activation_evidence_recorded`. Il codice identifica un canale condiviso. Questi dati non provano la consegna, la continuità del servizio o la registrazione sul portale.
+3. Controlla separatamente l’indirizzo della stessa partita IVA in **Fatture e Corrispettivi**. Se c’è un indirizzo registrato, lo SdI lo usa per il recapito. Consulta le [regole tecniche di recapito dell’Agenzia](https://agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10#page=27). Durante il passaggio continua a controllare le fatture e le ricevute anche sul canale precedente.
+
+Un titolare diretto in sessione di produzione può [annotare la verifica](/docs/it/api/operations/record-receiving-registration/). Usa `registered` solo se il codice coincide, `elsewhere` se compare un altro indirizzo e `none` in assenza di registrazione. Riporta sempre il codice atteso da OpenFatture e il `route_token` corrente. Invia `portal_reviewed: true`, partita IVA, data del controllo secondo l’ora di Roma e impronta SHA-256 in minuscolo della prova conservata in locale. Non inviare il file, l’indirizzo dell’altro fornitore o le credenziali del portale. L’annotazione lascia invariati la registrazione e l’instradamento dei documenti.
+
+`unknown` indica che non ci sono ancora verifiche annotate. `stale` richiede un nuovo controllo, per esempio dopo una sospensione e riattivazione. Titolari e amministratori possono [consultare lo storico](/docs/it/api/operations/list-receiving-registrations/). Se perdi la risposta, ripeti l’ultima richiesta identica. Con `409 receiving_route_changed`, rileggi il canale e confronta l’ultima verifica prima di annotarne un’altra.
 
 ## Leggere le fatture passive senza modificare i dati
 

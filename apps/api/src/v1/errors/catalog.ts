@@ -314,6 +314,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
   },
+  receiving_route_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review the receiving route', it: 'Ricontrolla il canale di ricezione' },
+    detail: { en: 'Reload the route, verify the current VAT number, recipient code and latest observation, then check the portal again.', it: 'Ricarica il canale, verifica partita IVA, codice destinatario e ultima osservazione, poi ricontrolla il portale.' },
+  },
   numbering_review_pending: {
     status: 409, retryable: false,
     title: { en: 'Register on hold', it: 'Sezionale sospeso' },

@@ -202,6 +202,18 @@ const notes: Record<string, [string, string]> = {
     'Il titolare conferma il primo numero libero e la disattivazione delle scritture precedenti.',
     'The owner confirms the first free number and that the previous system has stopped issuing.',
   ],
+  retrieveReceivingRoute: [
+    'Verifica separatamente acquirente, canale e indirizzo osservato sul portale.',
+    'Check buyer, channel and observed portal address separately.',
+  ],
+  listReceivingRegistrations: [
+    'Confronta le impronte delle prove locali con le verifiche dei titolari.',
+    'Compare local evidence digests with past owner checks.',
+  ],
+  recordReceivingRegistration: [
+    'Registra solo ciò che hai verificato sul portale. Il canale resta invariato.',
+    'Record only what you checked in the portal. The channel stays unchanged.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

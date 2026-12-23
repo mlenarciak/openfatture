@@ -4,8 +4,9 @@ description: Check the activation boundary, reconcile a send, retrieve signed ev
 sidebar:
   order: 6
 fiscal: true
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-23
 sources:
+  - https://agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10
   - https://www1.agenziaentrate.gov.it/web_app_entrate/fatturazione_elettronica.html
   - https://www.fatturapa.gov.it/export/documenti/Specifiche-tecniche-relative-al-Sistema-di-Interscambio-versione-1.8.4.pdf
   - https://www.fatturapa.gov.it/it/news/Fatturazione-elettronica-pubblicate-le-nuove-specifiche/
@@ -136,6 +137,20 @@ With **SdI sending enabled**, choose **Supplier invoices**. The list shows files
 For a notice about an invoice you sent, open **Invoices**, select that invoice and find the corresponding transmission attempt. **Download SdI notice** appears for a confirmed delivery, failed delivery or rejection with a matching signed notice. It retrieves the notice attached to that attempt. It cannot issue or resend a document.
 
 The browser checks the selected owner and business on each download. If access changes, check the selected business and sign in again. Keep the downloaded files private.
+
+## Verify where supplier invoices go
+
+Open **Supplier invoices → Where supplier invoices arrive**. In the active personal workspace the owner can select the result and date, choose the saved proof (up to 10 MiB) and submit its digest. The file stays on the device. **Previous portal checks** shows who recorded each observation and when.
+
+Check the [receiving route](/docs/en/api/operations/retrieve-receiving-route/) before switching providers. Send both the company and mode with a session, or use a scoped non-agent operational key with `company:read` and `received_invoices:read`. Treat the response as private.
+
+1. Compare `profile_vat_number` with the buyer. Test mode returns `simulation` and hides all production observations, evidence and codes.
+2. In production, `ready` means an active verified buyer claim and a configured channel. Check `effective_vat_number`, `recipient_code`, `verified_at`, `activated_at` (activation or latest resumption) and `activation_evidence_recorded`. The code identifies a shared channel. These checks do not prove delivery, uninterrupted service or portal registration.
+3. Independently check the address for the same VAT number in **Fatture e Corrispettivi**. SdI uses a registered delivery address where present. See the [Agenzia’s technical routing rules](https://agenziaentrate.gov.it/portale/documents/d/guest/allegato-a-specifiche-tecniche-vers-1-10#page=27). Keep the previous inbox and receipt channel monitored during migration.
+
+A direct owner in a live session can [record an observation](/docs/en/api/operations/record-receiving-registration/). Use `registered` only for an exact match, `elsewhere` for a different address and `none` for no registration. Always echo the expected OpenFatture code and current `route_token`. Supply `portal_reviewed: true`, VAT number, the date checked in Rome and the lowercase SHA-256 of your locally retained proof. Keep the file, the other provider’s address and portal credentials out of the request. This entry never changes the registration or the routing of any document.
+
+`unknown` means no observation yet. `stale` calls for a new check, for example after suspension and resumption. An owner or administrator can [review previous entries](/docs/en/api/operations/list-receiving-registrations/). Repeat the identical latest request after a lost response. On `409 receiving_route_changed`, read the route again and compare the latest observation before recording another.
 
 ## Read incoming invoices without writing
 
