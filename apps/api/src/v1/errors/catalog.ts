@@ -171,6 +171,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Invitation already pending', it: 'Invito già in sospeso' },
     detail: { en: 'This company already invited that address. Revoke the pending invitation before sending a new one.', it: 'L’azienda ha già invitato questo indirizzo. Revoca l’invito in sospeso prima di inviarne uno nuovo.' },
   },
+  access_report_too_large: {
+    status: 422, retryable: false,
+    title: { en: 'Too many grants for one report', it: 'Troppi accessi per un unico rapporto' },
+    detail: { en: 'No partial report was returned. Review each paginated access list separately.', it: 'Nessun rapporto parziale. Controlla separatamente tutte le pagine di ogni elenco di accessi.' },
+  },
   access_changed: {
     status: 409, retryable: false,
     title: { en: 'Access changed', it: 'Accesso modificato' },

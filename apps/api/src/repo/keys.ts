@@ -226,6 +226,18 @@ export function writeZone(scope: TenantScope, key: Key): WriteZone {
 }
 
 /** Stable table queries also work immediately after a review, without waiting for an index refresh. */
+/** Access reports read the same primary rows as runtime authorization. */
+const accessPrefixes = { members: 'MEMBER#', invitations: 'INVITE#', keys: 'KEY#', installations: 'INS#', webhooks: 'WE#' };
+export type AccessSource = keyof typeof accessPrefixes;
+export function accessQuery(scope: AccountScope | TenantScope, source: AccessSource) {
+  if (!Object.hasOwn(accessPrefixes, source) || (!('company' in scope) && source !== 'members' && source !== 'keys')) {
+    throw new InvalidKeyError('Invalid access list');
+  }
+  const pk = !('company' in scope) ? account(scope)
+    : source === 'installations' || source === 'webhooks' ? partition(scope) : company(scope);
+  return { pk, sk: { prefix: accessPrefixes[source] }, order: 'asc' as const };
+}
+
 /** Only primary, scoped rows can contribute to a period. No global, GSI or outbox scans. */
 export const BOOK_PREFIXES = ['INV', 'TX', 'CREDIT', 'CLINK', 'RIN', 'PREV', 'PUR', 'COL', 'PAY', 'CHOLD'] as const;
 export type BookPrefix = typeof BOOK_PREFIXES[number];

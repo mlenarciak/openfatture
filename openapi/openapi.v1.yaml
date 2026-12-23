@@ -14361,6 +14361,656 @@ components:
               previous_expires_at: null
           next_cursor: null
           has_more: false
+    AccessReport:
+      type: object
+      properties:
+        object:
+          type: string
+          const: access_report
+        account:
+          type: string
+          pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        as_of:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        reviewed_by:
+          type: string
+          pattern: ^[0-9A-Za-z_-]{1,128}$
+        coverage:
+          type: object
+          properties:
+            modes:
+              minItems: 1
+              maxItems: 2
+              type: array
+              items:
+                type: string
+                enum:
+                  - test
+                  - live
+            account_keys:
+              type: string
+              enum:
+                - included
+                - not_authorized
+          required:
+            - modes
+            - account_keys
+        people:
+          type: array
+          items:
+            type: object
+            properties:
+              subject:
+                type: string
+                pattern: ^[0-9A-Za-z_-]{1,128}$
+              company_role:
+                anyOf:
+                  - type: string
+                    enum:
+                      - owner
+                      - admin
+                      - member
+                      - approver
+                      - accountant
+                      - viewer
+                  - type: "null"
+              account_role:
+                anyOf:
+                  - type: string
+                    enum:
+                      - account_owner
+                      - account_admin
+                  - type: "null"
+              company_status:
+                type: string
+                enum:
+                  - none
+                  - active
+                  - expired
+              version:
+                anyOf:
+                  - type: integer
+                    exclusiveMinimum: 0
+                    maximum: 9007199254740991
+                  - type: "null"
+              scopes:
+                anyOf:
+                  - minItems: 1
+                    maxItems: 9
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                        - company:read
+                        - customers:read
+                        - customers:write
+                        - products:read
+                        - products:write
+                        - invoices:read
+                        - invoices:write
+                        - invoices:issue
+                        - invoices:send
+                        - received_invoices:read
+                        - received_invoices:review
+                        - events:read
+                        - transmissions:write
+                        - invoice_submissions:read
+                        - collections:read
+                        - collections:write
+                        - communications:read
+                        - communications:write
+                  - type: "null"
+              access_expires_at:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+            required:
+              - subject
+              - company_role
+              - account_role
+              - company_status
+              - version
+              - scopes
+              - access_expires_at
+        invitations:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^join_[0-9A-HJKMNP-TV-Z]{26}$
+              role:
+                type: string
+                enum:
+                  - admin
+                  - member
+                  - approver
+                  - accountant
+                  - viewer
+              scopes:
+                anyOf:
+                  - minItems: 1
+                    maxItems: 9
+                    type: array
+                    items:
+                      type: string
+                      enum:
+                        - company:read
+                        - customers:read
+                        - customers:write
+                        - products:read
+                        - products:write
+                        - invoices:read
+                        - invoices:write
+                        - invoices:issue
+                        - invoices:send
+                        - received_invoices:read
+                        - received_invoices:review
+                        - events:read
+                        - transmissions:write
+                        - invoice_submissions:read
+                        - collections:read
+                        - collections:write
+                        - communications:read
+                        - communications:write
+                  - type: "null"
+              access_expires_at:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+              created:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              expires_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              grantor:
+                anyOf:
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        const: api_key
+                      id:
+                        type: string
+                        pattern: ^key_[0-9A-HJKMNP-TV-Z]{26}$
+                    required:
+                      - type
+                      - id
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        const: user
+                      id:
+                        type: string
+                        pattern: ^[0-9A-Za-z_-]{1,128}$
+                    required:
+                      - type
+                      - id
+              grant_active:
+                type: boolean
+                description: The original authority remains valid. The recipient still needs to satisfy every acceptance check.
+            required:
+              - id
+              - role
+              - scopes
+              - access_expires_at
+              - created
+              - expires_at
+              - grantor
+              - grant_active
+        installations:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+              mode:
+                type: string
+                enum:
+                  - test
+                  - live
+              scopes:
+                minItems: 1
+                maxItems: 19
+                type: array
+                items:
+                  type: string
+                  enum:
+                    - company:read
+                    - customers:read
+                    - customers:write
+                    - products:read
+                    - products:write
+                    - invoices:read
+                    - invoices:write
+                    - invoices:issue
+                    - invoices:send
+                    - received_invoices:read
+                    - received_invoices:review
+                    - events:read
+                    - transmissions:write
+                    - invoice_submissions:read
+                    - collections:read
+                    - collections:write
+                    - communications:read
+                    - communications:write
+                    - webhooks:write
+                    - webhooks:replay
+                    - exports:read
+                    - invoice_imports:write
+                    - usage:read
+              created_by:
+                type: string
+                pattern: ^[0-9A-Za-z_-]{1,128}$
+              status:
+                type: string
+                enum:
+                  - active
+                  - expired
+                  - revoked
+              created:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              expires_at:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+              revoked_at:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+            required:
+              - id
+              - mode
+              - scopes
+              - created_by
+              - status
+              - created
+              - version
+              - expires_at
+              - revoked_at
+        keys:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^key_[0-9A-HJKMNP-TV-Z]{26}$
+              owner:
+                type: string
+                enum:
+                  - account
+                  - company
+              kind:
+                type: string
+                enum:
+                  - operational
+                  - management
+              mode:
+                anyOf:
+                  - type: string
+                    enum:
+                      - test
+                      - live
+                  - type: "null"
+              agent:
+                type: boolean
+              scopes:
+                minItems: 1
+                maxItems: 19
+                type: array
+                items:
+                  type: string
+                  enum:
+                    - company:read
+                    - customers:read
+                    - customers:write
+                    - products:read
+                    - products:write
+                    - invoices:read
+                    - invoices:write
+                    - invoices:issue
+                    - invoices:send
+                    - received_invoices:read
+                    - received_invoices:review
+                    - events:read
+                    - transmissions:write
+                    - invoice_submissions:read
+                    - collections:read
+                    - collections:write
+                    - communications:read
+                    - communications:write
+                    - company:write
+                    - webhooks:write
+                    - webhooks:replay
+                    - exports:read
+                    - invoice_imports:write
+                    - usage:read
+                    - companies:read
+                    - companies:write
+                    - members:read
+                    - members:invite
+                    - members:write
+                    - keys:read
+                    - keys:create
+                    - keys:rotate
+                    - keys:revoke
+              grantable_modes:
+                maxItems: 2
+                type: array
+                items:
+                  type: string
+                  enum:
+                    - test
+                    - live
+              grantable_scopes:
+                maxItems: 10
+                type: array
+                items:
+                  type: string
+                  enum:
+                    - company:read
+                    - customers:read
+                    - customers:write
+                    - products:read
+                    - products:write
+                    - invoices:read
+                    - invoices:write
+                    - invoices:issue
+                    - invoices:send
+                    - received_invoices:read
+                    - received_invoices:review
+                    - events:read
+                    - transmissions:write
+                    - invoice_submissions:read
+                    - collections:read
+                    - collections:write
+                    - communications:read
+                    - communications:write
+                    - company:write
+                    - webhooks:write
+                    - webhooks:replay
+                    - exports:read
+                    - invoice_imports:write
+                    - usage:read
+              installation:
+                anyOf:
+                  - type: string
+                    pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+                  - type: "null"
+              parent_key:
+                anyOf:
+                  - type: string
+                    pattern: ^key_[0-9A-HJKMNP-TV-Z]{26}$
+                  - type: "null"
+              created_by:
+                anyOf:
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        const: api_key
+                      id:
+                        type: string
+                        pattern: ^key_[0-9A-HJKMNP-TV-Z]{26}$
+                    required:
+                      - type
+                      - id
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        const: user
+                      id:
+                        type: string
+                        pattern: ^[0-9A-Za-z_-]{1,128}$
+                    required:
+                      - type
+                      - id
+              created:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              expires_at:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+              revoked_at:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+              previous_expires_at:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+              status:
+                type: string
+                enum:
+                  - active
+                  - revoked
+                  - expired
+                  - disabled
+                description: Recorded grant state. A disabled key has lost its parent or installation authority. Possession of credentials is unknown.
+            required:
+              - id
+              - owner
+              - kind
+              - mode
+              - agent
+              - scopes
+              - grantable_modes
+              - grantable_scopes
+              - installation
+              - parent_key
+              - created_by
+              - created
+              - version
+              - expires_at
+              - revoked_at
+              - previous_expires_at
+              - status
+        webhooks:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+              mode:
+                type: string
+                enum:
+                  - test
+                  - live
+              owner:
+                anyOf:
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        const: api_key
+                      id:
+                        type: string
+                        pattern: ^key_[0-9A-HJKMNP-TV-Z]{26}$
+                    required:
+                      - type
+                      - id
+                  - type: object
+                    properties:
+                      type:
+                        type: string
+                        const: user
+                      id:
+                        type: string
+                        pattern: ^[0-9A-Za-z_-]{1,128}$
+                    required:
+                      - type
+                      - id
+              enabled_events:
+                minItems: 1
+                maxItems: 64
+                type: array
+                items:
+                  type: string
+                  enum:
+                    - invoice.created
+                    - invoice.updated
+                    - invoice.deleted
+                    - invoice.finalized
+                    - invoice.reopened
+                    - invoice.voided
+                    - invoice.queued
+                    - invoice.submitting
+                    - invoice.submitted
+                    - invoice.delivered
+                    - invoice.not_delivered
+                    - invoice.rejected
+                    - invoice.transmission_failed
+                    - invoice.reconciling
+                    - sdi_notification.received
+                    - transmission_exception.acknowledged
+                    - receivable.updated
+                    - payable.updated
+                    - received_invoice.created
+                    - received_invoice.reviewed
+                    - purchase.created
+                    - numbering_series.created
+                    - customer.created
+                    - customer.updated
+                    - customer.deleted
+                    - product.created
+                    - product.updated
+                    - product.deleted
+              installation:
+                anyOf:
+                  - type: string
+                    pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+                  - type: "null"
+              status:
+                type: string
+                enum:
+                  - enabled
+                  - paused
+                  - disabled
+              disabled_reason:
+                anyOf:
+                  - type: string
+                    enum:
+                      - gone
+                      - failed
+                      - grant_revoked
+                  - type: "null"
+              grant_active:
+                type: boolean
+                description: Current owner authority for all topics, independent of the configured endpoint status.
+              previous_until:
+                anyOf:
+                  - type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                  - type: "null"
+              secret_version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              created:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+            required:
+              - id
+              - mode
+              - owner
+              - enabled_events
+              - installation
+              - status
+              - disabled_reason
+              - grant_active
+              - previous_until
+              - secret_version
+              - created
+              - version
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          description: SHA-256 of the UTF-8 compact report excluding sha256, with object keys sorted recursively.
+      required:
+        - object
+        - account
+        - company
+        - as_of
+        - reviewed_by
+        - coverage
+        - people
+        - invitations
+        - installations
+        - keys
+        - webhooks
+        - sha256
+      examples:
+        - object: access_report
+          account: acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+          as_of: "2026-12-07T10:00:00.000Z"
+          reviewed_by: giulia
+          coverage:
+            modes:
+              - test
+            account_keys: not_authorized
+          people:
+            - subject: giulia
+              company_role: owner
+              account_role: null
+              company_status: active
+              version: 1
+              scopes: null
+              access_expires_at: null
+          invitations: []
+          installations: []
+          keys: []
+          webhooks: []
+          sha256: fd6d4891120250faa1533d561da30a49d3767bf8f90904079a79826a22df9a73
+      description: Point-in-time access review. Compare both role columns. Credentials and installed applications outlive their creators’ membership.
     CompanyMember:
       type: object
       properties:
@@ -23445,6 +24095,62 @@ paths:
         exercise:
           en: Membership and invitations affect real access. Use only a disposable team you control.
           it: Ruoli e inviti modificano gli accessi effettivi. Usa solo un gruppo temporaneo sotto il tuo controllo.
+  /v1/companies/{company}/access_report:
+    get:
+      operationId: retrieveAccessReport
+      summary: Review access before offboarding
+      tags:
+        - Team
+      description: Owner or administrator session only. Shared team, management grants and applications, operational keys and webhooks in the covered modes. Default covers both modes for a real company. A sandbox or an explicit test selection limits mode-specific data to test. Only account administrators see account keys. Compare coverage, grant status, parent links and role expiry. No email, key fragments, webhook URLs or secrets. Two consistent reads must agree. On 409 refresh. Over 5,000 rows, 12 MiB of sources or 3 MiB of output returns 422 without partial results.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: company
+          required: true
+          description: The company whose access to review.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Verifica gli accessi prima di una revoca
+      responses:
+        "200":
+          description: Access inventory and checksum.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessReport"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: conditional
+        test_effect: read
+        exercise:
+          en: Use an administrator session to compare company and inherited access. Test mode includes shared team and management grants. It excludes live keys, apps and webhooks.
+          it: Con una sessione amministrativa confronta gli accessi diretti e quelli ereditati. In prova trovi anche il team e le deleghe di gestione condivise. Restano esclusi chiavi operative, app e webhook di produzione.
   /v1/company/vat_review:
     get:
       operationId: getVatReview
