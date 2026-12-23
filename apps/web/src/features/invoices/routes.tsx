@@ -148,7 +148,8 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   if (invoice.error && !invoice.data) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Failure error={invoice.error} retry={() => void invoice.refetch()} /></div>;
   if (!id && invoice.data && !canCopy(invoice.data)) return <PageTitle text={t('invoices.tools.unsupported')}>{t('invoices.tools.unsupported')}</PageTitle>;
   const refresh = invoice.fetchStatus === 'paused' ? t('invoices.explain.offline') : invoice.error ? t('invoices.explain.retrying') : undefined;
-  const editable = writable && (!invoice.data?.origin_invoice || rights.send);
+  const editable = writable && (!invoice.data?.origin_invoice || rights.send) &&
+    (!invoice.data?.origin_import || (rights.manages && rights.send));
   return <div ref={root}>{id && invoice.data && (!editable || invoice.data.status !== 'draft' || (live && !ordinary(invoice.data))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 

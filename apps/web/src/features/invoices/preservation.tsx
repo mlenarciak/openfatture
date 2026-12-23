@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
+import { useArchiveOperator } from './archive-operator';
+import { unwrap, V1ProblemError } from '@/api/v1-client';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
 import { canonical, checksum } from '@/lib/checksum';
@@ -106,16 +107,7 @@ export default function Preservation({ company, source, digest }: {
   const [saved, setSaved] = useState<number>();
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  async function operator(signal: AbortSignal) {
-    if (session) await assertCurrent(session, signal);
-    const [me, profile] = await Promise.all([unwrap(boundV1().GET('/v1/me', { signal })),
-      unwrap(api.GET('/v1/company/profile', { params: { query: { mode } }, signal }))]);
-    const current = me.memberships?.companies.find(grant => grant.id === company);
-    if (me.credential.type !== 'session' || !me.user?.subject || !current ||
-        current.role !== (owner ? 'owner' : manages ? 'admin' : 'accountant') ||
-        (session && session.subject !== me.user.subject) || check(profile).company !== company) throw mismatch();
-    return { subject: me.user.subject, role: current.role, account: current.account, vat: profile.profile.identity.vat_number, version: profile.version };
-  }
+  const operator = useArchiveOperator(company);
   async function latest(signal: AbortSignal) {
     const head = check(await unwrap(api.GET('/v1/preservation', { signal })));
     if (head.company !== company || head.preservation_verified !== false || head.object !== 'preservation' ||

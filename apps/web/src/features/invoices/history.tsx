@@ -1,3 +1,7 @@
+import { byteDigest } from '@/lib/checksum';
+import { useArchiveOperator } from './archive-operator';
+import { HistoricalPanel } from './historical-credit-panel';
+import { positive } from './historical-credit-model';
 import { PreservationPanel } from './preservation-panel';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -33,7 +37,13 @@ function useTask() {
 }
 
 function Upload({ company, refresh }: { company: string; refresh: () => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const operator = useArchiveOperator(company);
+  const [outcome, setOutcome] = useState<'' | 'delivered' | 'not_delivered'>('');
+  const [number, setNumber] = useState('');
+  const [date, setDate] = useState('');
+  const [amount, setAmount] = useState('');
+  const total = positive(amount, locale);
   const { api, keys, mode, check, session } = useBilling(company);
   const task = useTask();
   const [direction, setDirection] = useState<Row['direction']>('outbound');
@@ -46,14 +56,22 @@ function Upload({ company, refresh }: { company: string; refresh: () => void }) 
     queryFn: async () => check(await unwrap(api.GET('/v1/company/profile', { params: { query: { mode } } }))) });
   const vat = (session?.opened.fiscal ?? profile.data)?.profile.identity.vat_number;
   const invalid = !!file && (!file.size || proof?.size === 0 || file.size + (proof?.size ?? 0) > MAX_SOURCE_BYTES);
+  const ready = !outcome || (proof && sdi && date && number.trim() && total && direction === 'outbound');
   async function upload(signal: AbortSignal) {
-    if (!file || !vat || !confirm || invalid) return;
+    if (!file || !vat || !confirm || invalid || !ready) return;
+    if (outcome && (await operator(signal)).vat !== vat) throw new LocalizedError('direct.changed');
     const content_base64 = await base64File(file, signal);
     const evidence = proof && await base64File(proof, signal);
+    const sha256 = outcome ? await byteDigest(await file.arrayBuffer()) : undefined;
     const result = check(await unwrap(api.POST('/v1/invoice_imports', { signal, body: {
       direction, reference, source: 'aruba', company_vat_number: vat, file_name: file.name, content_base64,
       ...(sdi && { sdi_id: sdi }),
-      ...(proof && evidence && { evidence: [{ kind: direction === 'outbound' ? 'notice' : 'metadata', file_name: proof.name, content_base64: evidence }] }),
+      ...(outcome && total && sha256 && {
+        sha256, attempts: [{ reference: '1', status: outcome, file_sha256: sha256, sdi_id: sdi }],
+        expected: [{ body_index: 1, date, number: number.trim(), document_total: total }],
+      }),
+      ...(proof && evidence && { evidence: [{ kind: direction === 'outbound' ? 'notice' : 'metadata',
+        file_name: proof.name, content_base64: evidence, ...(outcome && { attempt: '1' }) }] }),
     } })));
     if (result.company !== company) throw new LocalizedError('direct.changed');
     if (!signal.aborted) refresh();
@@ -64,19 +82,32 @@ function Upload({ company, refresh }: { company: string; refresh: () => void }) 
     <fieldset className="grid min-w-0 gap-3" disabled={!!task.busy} onChange={event => {
       if (!(event.target instanceof HTMLInputElement && event.target.type === 'checkbox')) setConfirm(false);
     }}>
-      <SelectField value={direction} label={t('archive.direction')} onChange={event => { setDirection(event.target.value as Row['direction']); setProof(undefined); }}>
+      <SelectField value={direction} label={t('archive.direction')} onChange={event => { setDirection(event.target.value as Row['direction']); setProof(undefined); setOutcome(''); }}>
         <option value="outbound">{t('archive.outbound')}</option>
         <option value="inbound">{t('archive.inbound')}</option>
       </SelectField>
       <TextField required label={t('archive.reference')} value={reference} maxLength={128}
         pattern="[A-Za-z0-9][A-Za-z0-9_:.+\/=\x2D]{0,127}" onChange={event => setReference(event.target.value)} />
-      <TextField label={t('archive.sdi')} value={sdi} inputMode="numeric" pattern="[1-9][0-9]{0,19}" onChange={event => setSdi(event.target.value)} />
+      {direction === 'outbound' && <SelectField label={t('historical.register')} value={outcome}
+        onChange={event => setOutcome(event.target.value as typeof outcome)}>
+        <option value="">{t('historical.filesOnly')}</option>
+        <option value="delivered">{t('historical.delivery')}</option>
+        <option value="not_delivered">{t('historical.missed')}</option>
+      </SelectField>}
+      {outcome && <>
+        <p>{t('historical.registerHelp')}</p>
+        <TextField label={t('historical.number')} required maxLength={20} value={number} onChange={e => setNumber(e.target.value)} />
+        <TextField label={t('historical.saleDate')} type="date" required value={date} onChange={e => setDate(e.target.value)} />
+        <TextField label={t('historical.gross')} required inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)}
+          error={amount && !total ? t('historical.amountError') : undefined} />
+      </>}
+      <TextField required={!!outcome} label={t(outcome ? 'historical.sdi' : 'archive.sdi')} value={sdi} inputMode="numeric" pattern="[1-9][0-9]{0,19}" onChange={event => setSdi(event.target.value)} />
       <TextField required type="file" accept=".xml" label={t('files.sourceLabel')} onChange={event => setFile(event.target.files?.[0])}
         {...(invalid && { error: t('files.limit') })} />
-      <TextField key={direction} type="file" accept=".xml,.p7m" label={t(direction === 'outbound' ? 'archive.notice' : 'archive.metadata')}
+      <TextField key={direction} required={!!outcome} type="file" accept=".xml,.p7m" label={t(outcome ? 'historical.receipt' : direction === 'outbound' ? 'archive.notice' : 'archive.metadata')}
         onChange={event => setProof(event.target.files?.[0])} />
       <CheckField checked={confirm} onChange={event => setConfirm(event.target.checked)}>{t('archive.confirm', { vat: vat ?? '—' })}</CheckField>
-      <Button className="justify-self-start" type="submit" disabled={!confirm || !file || !vat || invalid}>{t(task.busy ? 'archive.wait' : 'archive.record')}</Button>
+      <Button className="justify-self-start" type="submit" disabled={!confirm || !file || !vat || invalid || !ready}>{t(task.busy ? 'archive.wait' : 'archive.record')}</Button>
     </fieldset>
     {task.error !== undefined && <Problem error={task.error} />}
   </form>;
@@ -167,6 +198,8 @@ export default function History({ company }: { company: string }) {
                 onClick={() => void task.run('file', signal => download(row, file, signal))}>{t('archive.get', { index: file.index })}</Button>
             </div>)}
           </details>
+          {row.direction === 'outbound' && row.documents[0]?.document_type === 'TD01' && row.files[0] &&
+            <HistoricalPanel company={company} source={row.id} digest={row.files[0].sha256} />}
           {row.valid && !!row.sdi_id && !row.findings.length && row.documents.length === 1 && row.files[0]?.kind === 'original' &&
             <PreservationPanel company={company} source={row.id} digest={row.files[0]?.sha256} />}
         </div>

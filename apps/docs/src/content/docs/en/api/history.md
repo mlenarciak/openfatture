@@ -6,9 +6,9 @@ sidebar:
 ---
 Keep access to your previous provider until the business and accountant have checked a closed month against the register, provider export and independent receipt log. Include every attempt, credit, rejected file, attachment, signed envelope, notice and associated metadata file. Preserve those originals separately.
 
-**Invoices → History** shows historical records, including earlier revisions. A single XML, with an optional notice or metadata file, can be stored under **Import from Aruba**. This simplified import can flag a missing register comparison or attempts. Use the complete API bundle below for batch work.
+**Invoices → History** shows historical records, including earlier revisions. A single XML, with an optional notice or metadata file, can be stored under **Import from Aruba**. For a single completed sale, select the RC or MC result in **Register comparison**. Enter the number, date, total and SdI identifier from your separate records and upload both original files with their original names. Choosing files alone can leave a missing register comparison or attempt. Use the API bundle below for batches, multiple attempts and revisions.
 
-History never creates an invoice to send, a number, a payable, a verified SdI outcome or a credit entitlement. Copies in the workspace are temporary, up to 90 days in test and 400 in production from object creation. A later reference does not extend the lifetime of a shared copy. Journal metadata survives file expiry. Arrange statutory preservation separately.
+Import alone never creates an invoice to send, a number, a payable, a verified SdI outcome or a credit entitlement. Copies in the workspace are temporary, up to 90 days in test and 400 in production from object creation. A later reference does not extend the lifetime of a shared copy. Journal metadata survives file expiry. Arrange statutory preservation separately.
 
 ## Choose access
 
@@ -80,6 +80,12 @@ Keep the complete register, every original, the receipts and your independent re
 4. With a direct owner session and explicit `OpenFatture-Company` and `OpenFatture-Mode` headers, [record the decision](/docs/en/api/operations/record-historical-credit-review/). Send the current `review_token` and `original_sha256`, the digest `evidence_sha256` of your separate reconciliation, the ordered `expected_prior_credits` array of import IDs, `action: "approve"` and all three confirmations. A new import or profile change invalidates the decision. On 409, review again. An exact retry returns the prior record even after withdrawal. Always read the current basis to check the effective status.
 
 To withdraw, send `action: "withdraw"` and the latest approval’s `record_sha256` to the same endpoint under the original approval’s import ID. [All decisions](/docs/en/api/operations/list-historical-credit-reviews/) follow the same bytes across revisions. An approval alone never assigns a number, creates a draft or sends a file. The import itself still has `credit_allowed: false`.
+
+### Review in the workspace
+
+In an S.r.l. test workspace, import the sale and its earlier credit notes. Open **Review a credit note** on the sale. Expand each original and receipt and compare the SHA-256 values with your files. The owner selects separate evidence of the full register check. Only its digest leaves the browser. Confirm each statement only after the actual checks, including that the old system has stopped issuing for this register.
+
+The owner or an administrator can then choose **Prepare a credit note**. Check the buyer, enter a fresh address and delivery route, and specify a reason, date and positive net amount per rate. Check the total with VAT. Creating a draft leaves the amount available. Numbering reserves it. Follow the links in both directions. If the reply is lost, check **Linked notes in OpenFatture** before trying again. An owner can withdraw approval, including after file expiry. Withdrawing a review cannot recall a previous export or send.
 
 ## Draft the correction
 

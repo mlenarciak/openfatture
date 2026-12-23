@@ -23,6 +23,7 @@ import { ApiSnippet } from './api-snippet';
 import { CalculatePrice } from './calculate-price';
 import { Catalogue, SaveLine } from './catalogue';
 import { CustomerPicker, customerName } from './customers';
+import { HistoricalPanel } from './historical-credit-panel';
 import { bodyOf, copyOf, draftOf, METHODS, emptyDraft, ifMatch, incomplete, invoiceChoices, type InvoiceChoices, newLine, type EditorDraft, type Invoice, type LineDraft, type Preview, type Validation } from './model';
 import { AmountField, euro, fromValue, type Amount } from './money';
 import { SdiErrors, TestBadge } from './invoice-page';
@@ -293,6 +294,10 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
           {invoice.related_document && invoice.origin_invoice && <p><Link to="/fatture/$id" params={{ id: invoice.origin_invoice }}>
             {t('srl.doc.original')} · {invoice.related_document.number} · {i18n.date(invoice.related_document.date, 'long')}
           </Link></p>}
+          {invoice.origin_import && <>
+            <p>{t('historical.origin')} · {invoice.related_document?.number} · {invoice.related_document?.date}</p>
+            <HistoricalPanel company={company} source={invoice.origin_import.id} digest={invoice.origin_import.sha256} linked />
+          </>}
           <p>{t('srl.doc.linkHint')}</p>
           {invoice.type === 'credit_note' && <p>{t('srl.doc.creditLimit')}</p>}
         </div> : <CustomerPicker company={company} chosen={draft.customer ? { id: typeof draft.customer === 'string' ? draft.customer : undefined, name: draft.customerName } : undefined} error={shown('customer')} onDirty={setCustomerDirty}
@@ -330,11 +335,11 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
           </div>
           {forfettario && <p className="field-hint">{t('invoices.editor.noVatHint')}</p>}
         </section>
-        {corporate && !live && <Suspense fallback={<Pending />}><DutyFields draft={draft} enabled={enabled} shown={shown} choose={choose} /></Suspense>}
+        {corporate && !live && !invoice?.origin_import && <Suspense fallback={<Pending />}><DutyFields draft={draft} enabled={enabled} shown={shown} choose={choose} /></Suspense>}
         <section className="field-grid" aria-label={t('invoices.editor.details')}>
           <TextField type="date" name="date" label={t('invoices.editor.date')} hint={t(rejected ? 'invoices.editor.dateHeld' : held ? 'invoices.editor.dateHeldFailed' : 'invoices.editor.dateHint')} value={draft.date} readOnly={held}
             onChange={event => change(current => ({ ...current, date: event.target.value }), 'date')} error={shown('date')} />
-          <div className="text-field"><label htmlFor="payment-method">{t('invoices.editor.payment.method')}</label>
+          {!invoice?.origin_import && <><div className="text-field"><label htmlFor="payment-method">{t('invoices.editor.payment.method')}</label>
             <NativeSelect id="payment-method" aria-describedby="payment-method-hint" value={draft.method} onChange={event => change(current => ({ ...current, method: event.target.value }))}>
               {METHODS.map(method => <NativeSelectOption key={method} value={method}>{t(`invoices.editor.payment.methods.${method}`)}</NativeSelectOption>)}
               {draft.method && !METHODS.some(method => method === draft.method) && <NativeSelectOption value={draft.method}>{draft.method}</NativeSelectOption>}
@@ -344,6 +349,7 @@ export function Editor({ company, invoice, source, onCreated }: { company: strin
           </div>
           <TextField type="date" name="dueDate" label={t('invoices.editor.payment.due')} hint={t(draft.method ? 'onboarding.f.optional' : 'invoices.editor.payment.dueNeedsMethod')} value={draft.method ? draft.dueDate : ''} disabled={!draft.method}
             onChange={event => change(current => ({ ...current, dueDate: event.target.value }), 'dueDate')} error={shown('dueDate')} />
+          </>}
         </section>
         <div className="text-field" data-invalid={shown('notes') ? true : undefined}>
           <label htmlFor="invoice-notes">{t('invoices.editor.notes')}</label>
