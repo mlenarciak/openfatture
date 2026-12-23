@@ -1,3 +1,4 @@
+import { PreservationPanel } from './preservation-panel';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -178,6 +179,7 @@ export default function Balances({ company }: { company: string }) {
       <summary>{t('periods.name')}</summary>
       {reports && <Suspense fallback={<Pending />}><Periods company={company} /></Suspense>}
     </details>}
+    <PreservationPanel company={company} />
     <div className="cash-tools">
       <div className="flex flex-wrap gap-2">
         {(['receivable', 'payable'] as const).filter(key => key === 'receivable' ? invoices : received).map(key =>

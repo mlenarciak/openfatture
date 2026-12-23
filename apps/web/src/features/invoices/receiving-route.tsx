@@ -7,6 +7,7 @@ import { CheckField, SelectField, TextField } from '@/components/form-fields';
 import { Button } from '@/components/ui/button';
 import { NativeSelectOption as Option } from '@/components/ui/native-select';
 import { LocalizedError, useI18n } from '@/i18n';
+import { byteDigest } from '@/lib/checksum';
 import { useRights } from '../access/rights';
 import { Loading, Problem, Time } from '../access/shared';
 import { assertCurrent, useBilling } from './billing';
@@ -118,8 +119,7 @@ function ObservationForm({ row, disabled, save }: {
     if (!file.size || file.size > 10 * 1024 * 1024) { setFailure(true); return; }
     setReading(true);
     try {
-      const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
-      setDigest(Array.from(bytes, n => n.toString(16).padStart(2, '0')).join(''));
+      setDigest(await byteDigest(await file.arrayBuffer()));
     } catch { setFailure(true); } finally { setReading(false); }
   }
   const submit = (event: FormEvent) => {

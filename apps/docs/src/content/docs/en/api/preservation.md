@@ -16,6 +16,12 @@ OpenFatture records your observations. It does **not** enroll you in a preservat
 
 Agree on responsibilities, formats, scope, backfill, costs, delivery of export packages and exit terms with the person responsible for preservation and the service provider. See the [AgID guidelines, chapter 4](https://www.agid.gov.it/sites/default/files/repository_files/linee_guida_sul_documento_informatico.pdf#page=36) on packages, checks and reports. When using the Agenzia service, verify the current agreement and the [service manual](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf) for that VAT number.
 
+## Check files in the workspace
+
+Open **Open items → Preservation journal**. The owner can record the agreement. Open **Preservation evidence** on a confirmed issued invoice, in a supplier invoice review or beside a reconciled import. Check the VAT number and environment. Select a file up to 32 MiB to compute its digest locally. For a retrieval, select the distribution package and the extracted original. Confirmation requires an exact match.
+
+Accountants can review the journal and export the same format as the tool below. **Verify and export JSON** checks the sequence and digests and stops if the journal changes while downloading. For journals over 24 MiB use the tool or the API.
+
 ## Declare coverage
 
 Read the [current policy and journal head](/docs/en/api/operations/retrieve-preservation/). An owner can [record an agreement](/docs/en/api/operations/record-preservation-policy/) in a direct session. Include `OpenFatture-Company` and `OpenFatture-Mode`. Check the company, mode and issuer first. Use an opaque local reference and the SHA-256 digest of the agreement you keep privately. Never send provider passwords, original evidence files or personal names in references.

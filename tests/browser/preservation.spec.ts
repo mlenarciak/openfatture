@@ -1,0 +1,150 @@
+import { expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { accessible, chooseLanguage, inLanguage } from './support/language';
+import { hostedOwner } from './support/personal';
+import { fits, test, withLocalApi } from './support/teams';
+
+const synthetic = (bytes: string | Buffer) => ({
+  name: 'private-test-file.bin', mimeType: 'application/octet-stream',
+  buffer: typeof bytes === 'string' ? Buffer.from(bytes) : bytes,
+});
+const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+async function open(page: Page) {
+  const panel = page.locator('.preservation-fold');
+  await panel.locator(':scope > summary').click();
+  return panel;
+}
+
+for (const locale of ['it', 'en'] as const) test(locale + ' checks a supplier original locally and exports the preservation journal as an accountant', async ({ team, page, context, request }) => {
+  const en = locale === 'en';
+  const file = await team.post('anna', '/test_helpers/received_invoices', {
+    sdi_id: '18200', sample: 'domestic', file_name: 'example.xml',
+  }, team.company);
+  await team.join('books', 'accountant');
+  const res = await request.get(team.api + '/v1/received_invoices/' + file.id + '/files/original', { headers: {
+    authorization: 'Bearer user:anna', 'openfatture-company': team.company, 'openfatture-mode': 'test',
+  } });
+  expect(res.ok()).toBe(true);
+  const bytes = Buffer.from((await res.json()).content_base64, 'base64');
+  const log = await team.browser(page, 'anna', locale);
+  const sent: string[] = [];
+  page.on('request', req => {
+    if (req.url().includes('/v1/preservation') && req.method() === 'POST') sent.push(req.postData()!);
+  });
+  await page.locator('.workspace-nav a[href="/scadenziario"]').click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  const panel = await open(page);
+  await panel.locator('details > summary').click();
+  await panel.getByRole('combobox').nth(0).selectOption('external');
+  await panel.getByRole('textbox', { name: /Agreement reference|Riferimento dell’accordo/ }).fill('provider-6');
+  await panel.getByRole('combobox').nth(1).selectOption('received');
+  await panel.locator('input[type=date]').first().fill('2026-01-01');
+  await panel.locator('[name=agreement]').setInputFiles(synthetic('sensitive agreement'));
+  await expect(panel).toContainText(sha('sensitive agreement'));
+  const save = panel.locator('button[type=submit]');
+  await panel.getByRole('checkbox').check();
+  await panel.locator('input[type=date]').last().fill('2026-01-02');
+  await expect(save).toBeDisabled();
+  await expect(panel.getByRole('checkbox')).not.toBeChecked();
+  await panel.locator('input[type=date]').last().fill('2025-01-01');
+  await panel.getByRole('checkbox').check();
+  await fits(page);
+  await accessible(page, 'agreement');
+  await save.click();
+  await expect(panel.locator('.preservation-records li')).toHaveCount(1);
+  await page.locator('.workspace-nav a[href="/ricevute"]').click();
+  await page.getByRole('button', { name: en ? 'Review' : 'Controlla', exact: true }).click();
+  const original = await open(page);
+  await expect(original).toContainText(sha(bytes));
+  await original.getByRole('combobox').selectOption('receipt');
+  await original.getByRole('textbox', { name: /Deposit reference|Riferimento del versamento/ }).fill('dep-3');
+  await original.locator('[name=evidence]').setInputFiles(synthetic('sensitive receipt'));
+  await original.getByRole('checkbox').check();
+  await original.locator('button[type=submit]').click();
+  await expect(original).toContainText(en ? 'Entry 2 recorded' : 'Voce 2 registrata');
+  await original.getByRole('combobox').selectOption('retrieved');
+  await expect(original.getByRole('textbox', { name: /Deposit reference|Riferimento del versamento/ })).toHaveValue('dep-3');
+  await expect(original.getByRole('textbox', { name: /Deposit reference|Riferimento del versamento/ })).not.toBeEditable();
+  await original.locator('[name=evidence]').setInputFiles(synthetic('sensitive package'));
+  await original.locator('[name=original]').setInputFiles(synthetic('changed!'));
+  await expect(original.getByRole('alert')).toContainText(en ? 'differs' : 'diverso');
+  await expect(original.getByRole('checkbox')).toBeDisabled();
+  await original.locator('[name=original]').setInputFiles(synthetic(bytes));
+  await original.getByRole('checkbox').check();
+  await fits(page);
+  await accessible(page, 'distribution package');
+  await inLanguage(page, locale, 'distribution package');
+  await original.locator('button[type=submit]').click();
+  await expect(original).toContainText(en ? 'Entry 3 recorded' : 'Voce 3 registrata');
+  expect(sent).toHaveLength(3);
+  expect(sent.join('')).not.toMatch(/sensitive|private-test-file|base64/);
+  expect(sent.join('')).not.toContain(bytes.toString('base64').slice(0, 40));
+  expect(JSON.parse(sent[2]!)).toMatchObject({ evidence_sha256: sha('sensitive package'), retrieved_original_sha256: sha(bytes) });
+  expect(log.filter(entry => entry.method === 'POST' && entry.path.startsWith('/v1/preservation'))
+    .map(entry => [entry.status, entry.company, entry.mode])).toEqual(Array(3).fill([201, team.company, 'test']));
+  const books = await context.newPage();
+  const reads = await team.browser(books, 'books', locale);
+  await books.locator('.workspace-nav a[href="/scadenziario"]').click();
+  const journal = await open(books);
+  await expect(journal.locator('.preservation-records li')).toHaveCount(3);
+  await expect(journal.locator('form')).toHaveCount(0);
+  const pending = books.waitForEvent('download');
+  await journal.getByRole('button', { name: /JSON/ }).click();
+  const saved = await pending;
+  const path = await saved.path();
+  const data = JSON.parse(await readFile(path, 'utf8'));
+  expect(data.head).toMatchObject({ sequence: 3, preservation_verified: false, company: team.company, livemode: false });
+  await expect(journal).toContainText(data.head.root_sha256);
+  const output = execFileSync(process.execPath, ['apps/docs/public/examples/preservation.mjs', 'verify', path, data.head.root_sha256], { encoding: 'utf8' });
+  expect(JSON.parse(output)).toMatchObject({ records: 3, distinct_sources: 1, preservation_verified: false });
+  expect(reads.filter(r => r.method !== 'GET')).toHaveLength(0);
+  await saved.delete();
+  await books.route('**/v1/preservation', route => route.fulfill({ json: { ...data.head, sequence: 4 } }));
+  await journal.getByRole('button', { name: /JSON/ }).click();
+  await expect(journal.getByRole('alert')).toContainText(en ? 'changed' : 'cambiato');
+  await books.close();
+});
+
+test('live owner rechecks a company-bound agreement and sees a concurrent change without overwriting it', async ({ page }) => {
+  await withLocalApi('personal', async (api, company) => {
+    await chooseLanguage(page, 'en');
+    await hostedOwner(page);
+    const writes: number[] = [];
+    const scope: (string | undefined)[][] = [];
+    await page.route(/\/v1\/(?:company|me|invoices|customers|products|received_invoices|preservation|open_items|transmission_exceptions)(?:[/?]|$)/, async route => {
+      const current = route.request();
+      const { pathname, search } = new URL(current.url());
+      if (pathname === '/v1/me/consents') return route.fallback();
+      const headers = current.headers();
+      const options = { url: api + pathname + search, headers: { ...headers, authorization: 'Bearer user:owner' }, maxRedirects: 0 };
+      if (pathname.startsWith('/v1/preservation')) scope.push([headers['openfatture-company'], headers['openfatture-mode']]);
+      if (pathname === '/v1/preservation/policies') {
+        const first = await route.fetch({ ...options, postData: { ...current.postDataJSON(), provider_reference: 'other-tab' } });
+        writes.push(first.status());
+      }
+      const response = await route.fetch(options);
+      if (current.method() !== 'GET') writes.push(response.status());
+      await route.fulfill({ response });
+    });
+    await page.goto('/');
+    await page.locator('.workspace-nav a[href="/reale/scadenziario"]').click();
+    const panel = await open(page);
+    await expect(panel).toContainText('Production');
+    await panel.locator('details > summary').click();
+    await panel.getByRole('combobox').nth(0).selectOption('in_house');
+    await panel.getByRole('textbox', { name: 'Agreement reference' }).fill('my-tab');
+    await panel.getByRole('combobox').nth(1).selectOption('both');
+    await panel.locator('input[type=date]').first().fill('2026-01-01');
+    await panel.locator('[name=agreement]').setInputFiles(synthetic('sensitive agreement'));
+    await panel.getByRole('checkbox').check();
+    await panel.locator('button[type=submit]').click();
+    await expect(panel.getByRole('alert')).toContainText('changed');
+    await expect(panel).toContainText('other-tab');
+    await expect(panel.locator('.preservation-records li')).toHaveCount(1);
+    expect(scope.length).toBeGreaterThan(2);
+    expect(scope.every(([id, mode]) => id === company && mode === 'live')).toBe(true);
+    expect(writes).toEqual([201, 409]);
+  }, '--active');
+});
