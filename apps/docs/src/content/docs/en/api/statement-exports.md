@@ -9,6 +9,12 @@ The [monthly report](/docs/en/api/period-exports/) records what customers owe an
 
 **Check completeness with the original statements.** OpenFatture sees only entries you imported. A zero residual can mean a missing file. Compare each account, date range, row count and total to the source. Keep a note of uncovered accounts, cash payments and other differences. `bank_coverage_verified` always stays `false`.
 
+## Review in OpenFatture
+
+In **Open items → Monthly reports**, open the saved report for the right company, mode and month. Under **Statement reconciliation** select a saved version or confirm a new snapshot. Only owners, administrators and accountants with the required reads can use this panel. Opening a month alone does not create or fetch a reconciliation.
+
+Read the two columns separately for money in and money out. Expand the outstanding and set-aside rows for dates, account aliases, payment and movement identifiers. Excluded and cancelled rows do not count toward outstanding cash. Compare with the original bank statements, including every account and day. Download both JSON files and keep their verified digests separately. Match changes may produce a new version while the monthly report stays the same.
+
 ## Pair the files
 
 1. Save a monthly report. Keep its `id`, `sha256` and cutoff (`through`). Use one company and mode throughout. All three reconciliation operations require `exports:read`, `statements:read`, `collections:read`, `invoices:read` and `received_invoices:read` together. An accountant can prepare the files without permission to post or match payments.

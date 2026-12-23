@@ -9,6 +9,12 @@ Il [prospetto mensile](/docs/it/api/period-exports/) registra crediti verso clie
 
 **Verifica la completezza con gli estratti conto originali.** OpenFatture vede solo i movimenti importati. Un residuo pari a zero può dipendere da un file mancante. Per ogni conto confronta intervallo, numero di righe e importi con la fonte. Annota eventuali conti esclusi, pagamenti in contanti e differenze. `bank_coverage_verified` resta sempre `false`.
 
+## Controlla in OpenFatture
+
+In **Scadenziario → Prospetti mensili** apri il prospetto dell’impresa, dell’ambiente e del mese corretti. In **Riconciliazione bancaria** scegli una versione salvata o conferma la creazione di un nuovo riepilogo. La sezione è riservata a titolari, amministratori e commercialisti con i permessi di lettura richiesti. Aprire il solo prospetto mensile non crea né carica la riconciliazione.
+
+Confronta le colonne delle entrate e delle uscite separatamente. Apri le voci residue o escluse per vedere date, alias dei conti e identificativi dei pagamenti e dei movimenti. Esclusioni e annullamenti non aumentano il residuo. Verifica gli estratti conto originali per tutti i conti e tutti i giorni. Scarica entrambi i file JSON e conserva separatamente le impronte verificate. Se cambiano gli abbinamenti puoi ottenere una nuova versione per lo stesso prospetto mensile.
+
 ## Collega i due file
 
 1. Salva il prospetto mensile con `id`, `sha256` e ultimo giorno incluso (`through`). Mantieni la stessa azienda e modalità. Servono insieme `exports:read`, `statements:read`, `collections:read`, `invoices:read` e `received_invoices:read` per tutte e tre le operazioni. Il commercialista può preparare i file anche senza permessi per registrare o abbinare pagamenti.

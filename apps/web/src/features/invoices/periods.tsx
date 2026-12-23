@@ -10,6 +10,7 @@ import { LocalizedError, useI18n } from '@/i18n';
 import { canonical } from '@/lib/checksum';
 import { saveBlob } from '@/lib/download';
 import { Loading, Problem, Time } from '../access/shared';
+import { useRights } from '../access/rights';
 import { assertCurrent, useBilling } from './billing';
 import { categoryLabel, inspectReport } from './purchase-work-model';
 import { euro } from './money';
@@ -18,6 +19,7 @@ import { Pager, usePages } from './pagination';
 type Header = components['schemas']['PeriodExport'];
 type File = components['schemas']['PeriodExportFile'];
 const PurchaseReview = lazy(() => import('./purchase-review'));
+const StatementClose = lazy(() => import('./statement-close'));
 const mismatch = () => new LocalizedError('periods.damaged');
 
 async function verify(file: File, header: Header) {
@@ -37,6 +39,8 @@ async function verify(file: File, header: Header) {
 function Statement({ file }: { file: File }) {
   const { t, date, locale } = useI18n();
   const { totals, report, company, livemode } = file;
+  const { statements, history } = useRights();
+  const [matches, showMatches] = useState(false);
   const costs = new Map(report.classifications?.map(row => [row.purchase, row]));
   const [selected, setSelected] = useState<string>();
   const [visible, setVisible] = useState(10);
@@ -86,6 +90,10 @@ function Statement({ file }: { file: File }) {
       </div>)}
       {report.exceptions.length > visible && <Button variant="outline" onClick={() => setVisible(x => x + 20)}>{t('periods.more')}</Button>}
     </div>
+    {statements && history && <details className="statement-close" onToggle={event => showMatches(event.currentTarget.open)}>
+      <summary>{t('bankClose.title')}</summary>
+      {matches && <Suspense fallback={<Loading />}><StatementClose key={file.sha256} month={file} /></Suspense>}
+    </details>}
     <details>
       <summary>{t('periods.list', { date: date(file.through, 'long') })}</summary>
       {report.documents.slice(0, docs).map(row => <div key={row.id} className="cash-entry">
