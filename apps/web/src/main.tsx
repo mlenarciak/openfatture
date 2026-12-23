@@ -4,8 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createRootRoute, createRoute, createRouter, useLocation } from '@tanstack/react-router';
 import { getConfig, isLocalPilot, isPublicDemo, loadConfig, subscribeAuth, authenticated, useAuthenticated } from './auth';
 import { legalDocumentAt, LEGAL_PATHS } from './features/legal/documents';
-import { initI18n, subscribeLocale, useI18n } from './i18n';
-import { AuthErrorScreen, PublicEntry, PublicPage } from './public-entry';
+import { initI18n, openWorkspace, subscribeLocale, useI18n } from './i18n';
+import { AuthErrorScreen, PublicEntry, PublicPage, WorkspaceUnavailable } from './public-entry';
 import './styles.css';
 
 /** Shown only when no catalogue can be downloaded (the network is gone), so it carries both languages. */
@@ -14,7 +14,12 @@ const BOOT_FAILURE = 'Openfatture non si è caricato: controlla la connessione e
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 20_000, retry: 1, refetchOnWindowFocus: false } } });
 // Public visitors load the entry screens first; the workspace shell and its features load on entry.
 const screens = () => import('./app/workspace-screens');
-const AppShell = lazy(() => screens().then(module => ({ default: module.AppShell })));
+const AppShell = lazy(async () => {
+  try {
+    const [module] = await Promise.all([screens(), openWorkspace()]);
+    return { default: module.AppShell };
+  } catch { return { default: WorkspaceUnavailable }; }
+});
 const Overview = lazy(() => screens().then(module => ({ default: module.Overview })));
 const Documents = lazy(() => screens().then(module => ({ default: module.Documents })));
 const Clients = lazy(() => screens().then(module => ({ default: module.Clients })));
@@ -24,7 +29,12 @@ const Connections = lazy(() => screens().then(module => ({ default: module.Conne
 const LegalDocumentPage = lazy(() => import('./features/legal/legal-page').then(module => ({ default: module.LegalDocumentPage })));
 // Sign-up (PR-30) and, for a Cognito session, the legal acceptance, onboarding and the company home load on use.
 const SignUpPage = lazy(() => import('./features/signup/signup-page').then(module => ({ default: module.SignUpPage })));
-const SignedIn = lazy(() => import('./app/signed-in').then(module => ({ default: module.SignedIn })));
+const SignedIn = lazy(async () => {
+  try {
+    const [module] = await Promise.all([import('./app/signed-in'), openWorkspace()]);
+    return { default: module.SignedIn };
+  } catch { return { default: WorkspaceUnavailable }; }
+});
 function EntryShell() {
   const { t } = useI18n();
   const signedIn = useAuthenticated();
@@ -91,7 +101,7 @@ subscribeAuth(() => { if (!authenticated()) queryClient.clear(); });
 const root = createRoot(document.getElementById('root')!);
 // The catalogue and config.json load in parallel; nothing renders before both settle, so a visitor never sees the
 // page change language after it appears. An error screen re-reads its message in the loaded language.
-const i18nReady = initI18n();
+const i18nReady = initI18n(true);
 Promise.all([i18nReady, loadConfig()])
   .then(() => root.render(<StrictMode><QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider></StrictMode>))
   .catch(async (error: Error) => {

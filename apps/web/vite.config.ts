@@ -1,3 +1,4 @@
+import { catalogues } from './catalogues';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -46,7 +47,7 @@ function legalTexts(): Plugin {
 
 export default defineConfig({
   plugins: [
-    react(), tailwindcss(), legalTexts(),
+    catalogues(), react(), tailwindcss(), legalTexts(),
     // Compile the Tailwind merge rules for this workspace. The same table is used for dev and production.
     mergeTables({ content: ['src/**/*.{ts,tsx}', 'index.html'], css: false, out: 'node_modules/.cache/openfatture/cn-tables.mjs' }),
   ],

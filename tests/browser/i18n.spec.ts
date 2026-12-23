@@ -379,3 +379,46 @@ test.describe('locale switch', () => {
     await accessible(page, 'mobile customers');
   });
 });
+
+test('downloads signed-in translations only after entering the workspace, including after a public switch', async ({ page }) => {
+  const requests: string[] = [];
+  const missing: string[] = [];
+  page.on('request', request => requests.push(new URL(request.url()).pathname));
+  page.on('console', message => { if (message.text().includes('i18n: missing message')) missing.push(message.text()); });
+  await publicConfig(page);
+  await page.goto('/');
+  const seen = (locale: 'it' | 'en', part: 'entry' | 'workspace') =>
+    requests.some(path => path.includes(`/${locale}-${part}`));
+  await expect(page.getByRole('button', { name: 'Prova la demo' }).first()).toBeVisible();
+  expect(seen('it', 'entry')).toBe(true);
+  expect(seen('it', 'workspace')).toBe(false);
+  expect(seen('en', 'entry')).toBe(false);
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('button', { name: 'Try the demo' }).first()).toBeVisible();
+  expect(seen('en', 'entry')).toBe(true);
+  expect(seen('en', 'workspace')).toBe(false);
+  await page.getByRole('button', { name: 'Try the demo' }).first().click();
+  await expect(page.getByRole('combobox', { name: 'Company' })).toBeVisible();
+  expect(seen('en', 'workspace')).toBe(true);
+  expect(seen('it', 'workspace')).toBe(false);
+  await page.getByRole('button', { name: 'Italiano' }).click();
+  await expect(page.getByRole('combobox', { name: 'Azienda' })).toBeVisible();
+  expect(seen('it', 'workspace')).toBe(true);
+  expect(missing).toEqual([]);
+});
+
+test('a failed workspace download gives an explicit reload in the chosen language with no raw exception', async ({ page }) => {
+  await publicConfig(page);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/');
+  await page.route(/\/(?:assets|src\/i18n)\/it-workspace[.-]/, route => route.fulfill({ status: 404, body: 'gone' }), { times: 1 });
+  await page.getByRole('button', { name: 'Prova la demo' }).first().click();
+  await expect(page.getByRole('heading', { name: /aprire l’area di lavoro/ })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('TypeError');
+  await expect(page.locator('body')).not.toContainText('Failed to fetch');
+  await fitsWidth(page, 'workspace unavailable');
+  await accessible(page, 'workspace unavailable');
+  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Ricarica la pagina' }).click()]);
+  await expect(page.getByRole('button', { name: 'Esci dalla demo' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: /Le idee crescono/ })).toBeVisible();
+});

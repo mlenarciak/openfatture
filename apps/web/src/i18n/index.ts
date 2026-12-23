@@ -3,8 +3,8 @@
  *
  * - `it.json` is the source catalogue and the type of every key; `en.json` has exactly the same keys
  *   (enforced by the type below and by test/i18n.test.ts). Terms follow `glossary.json` [R:ux-benchmark §7.12].
- * - Each catalogue is its own chunk: a visitor downloads one, before the first render (in parallel with
- *   `config.json`), and the other only if they switch. Until then `t()` returns the key itself.
+ * - The selected language loads its public messages alongside config.json. The signed-in and demo
+ *   screens wait for the remaining messages before rendering. Switching loads the parts needed on that page.
  * - A message is a string with `{name}` placeholders, or plural forms (`one`, `other`, …) chosen by
  *   `Intl.PluralRules` from the `count` parameter. Inline markup such as `<code>…</code>` is rendered by `<Trans>`.
  * - Components read `useI18n()`, which re-renders them on a switch. Code outside React (errors thrown by the
@@ -27,15 +27,19 @@ type Leaves<T, Prefix extends string = ''> = {
 export type MessageKey = Leaves<Messages>;
 export type MessageParams = Record<string, string | number>;
 
-const catalogues: Partial<Record<Locale, Messages>> = {};
-const loaders: Record<Locale, () => Promise<Messages>> = {
-  it: async () => (await import('./it.json')).default,
-  en: async () => (await import('./en.json')).default satisfies Messages,
-};
+type Part = Partial<Messages>;
+type Parity<T extends Messages> = Messages extends T ? true : never;
+export type CompleteTranslation = Parity<typeof import('./en.json')>;
+
+const catalogues: Partial<Record<Locale, Part>> = {};
+const complete = new Set<Locale>();
+const entry = { it: () => import('./it-entry'), en: () => import('./en-entry') };
+const workspace = { it: () => import('./it-workspace'), en: () => import('./en-workspace') };
+let full = true;
 
 /** The raw template of `key` in `locale`, falling back to Italian when that is loaded. Undefined for an unknown key. */
 export function lookup(locale: Locale, key: string): string | PluralForms | undefined {
-  const find = (messages: Messages | undefined) => key.split('.').reduce<unknown>((node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined), messages);
+  const find = (messages: Part | undefined) => key.split('.').reduce<unknown>((node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined), messages);
   const found = find(catalogues[locale]) ?? find(catalogues[DEFAULT_LOCALE]);
   return typeof found === 'string' || (found && typeof found === 'object' && typeof (found as PluralForms).other === 'string') ? found as string | PluralForms : undefined;
 }
@@ -99,14 +103,33 @@ function applyToDocument(i18n: I18n) {
   document.querySelector('meta[name="description"]')?.setAttribute('content', i18n.t('meta.description'));
 }
 
+async function loadEntry(locale: Locale) {
+  if (catalogues[locale]) return;
+  const { default: messages } = await entry[locale]();
+  catalogues[locale] ??= messages;
+}
+
 export async function loadCatalogue(locale: Locale): Promise<void> {
-  catalogues[locale] ??= await loaders[locale]();
+  await loadEntry(locale);
+  if (!complete.has(locale)) {
+    const { default: messages } = await workspace[locale]();
+    catalogues[locale] = { ...catalogues[locale], ...messages };
+    complete.add(locale);
+  }
+}
+
+/** From this point a locale change must finish loading both parts before notifying any screen. */
+export async function openWorkspace() {
+  full = true;
+  await loadCatalogue(current.locale);
 }
 
 /** Switches the language; `persist: false` keeps a choice for this page only (used at start-up). */
 export async function setLocale(locale: Locale, { persist = true }: { persist?: boolean } = {}): Promise<void> {
   if (!isLocale(locale)) throw new RangeError(`unsupported_locale:${String(locale)}`); // A programming error, never shown.
-  await loadCatalogue(locale);
+  await loadEntry(locale);
+  // A workspace can start loading while a public language switch is in flight.
+  if (full) await loadCatalogue(locale);
   current = snapshotFor(locale);
   if (persist) storeLocale(locale);
   applyToDocument(current);
@@ -117,7 +140,8 @@ export async function setLocale(locale: Locale, { persist = true }: { persist?: 
  * Start-up: the saved choice, else Italian. If that catalogue cannot load, the
  * other one is tried; if neither loads (the network is gone), it rejects and the caller shows a static message.
  */
-export async function initI18n(): Promise<Locale> {
+export async function initI18n(publicEntry = false): Promise<Locale> {
+  full = !publicEntry;
   const locale = detectLocale();
   try { await setLocale(locale, { persist: false }); }
   catch { await setLocale(locale === 'it' ? 'en' : 'it', { persist: false }); }

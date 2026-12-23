@@ -34,7 +34,10 @@
     "notFound": {
       "title": "Pagina non trovata",
       "back": "Torna alla panoramica"
-    }
+    },
+    "workspaceUnavailable": "Non è stato possibile aprire l’area di lavoro",
+    "workspaceReload": "Controlla la connessione e ricarica la pagina per riprovare.",
+    "reload": "Ricarica la pagina"
   },
   "documentKind": {
     "invoice": "Fattura",
