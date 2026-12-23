@@ -78,3 +78,10 @@ Writing includes reading the same resource. Issuance includes reading invoices. 
 - **Activity** shows the last 30 days of changes to company keys, people and invitations, with actor and target IDs. If someone else changed a record first, refresh and check the new details before saving again.
 
 For programmatic administration, see [members and invitations](/docs/en/api/requests/) and [management keys](/docs/en/api/keys/).
+
+### Check what remains after a departure
+
+1. Open **Team → Access review** and verify the business name and ID. Select **Review access**. For a real company this includes both production and test. Read the note about account keys. A company admin may need a separate check by the account owner.
+2. Filter by person. For current members you can match the email on screen. Someone who has already left can still appear by ID through linked keys, installations, invitations and webhook subscriptions. The report follows management keys to their children. Review any other credentials the person may have held separately.
+3. Check inherited roles first. A company grant can end while the account role still provides access. Verify each integration owner and the permissions on its webhook. Replace or revoke shared credentials following the [key rotation guide](/docs/en/api/keys/). Remember any overlap for previous secrets.
+4. **Refresh review** after changes. **Download full JSON** checks permissions and the report again. If a grant changed, review the new report before trying again. The file always contains the entire visible company inventory, including when a person is selected. Screen-only email labels stay out of the file. Restrict its distribution. [Report fields and checksum verification](/docs/en/api/requests/#review-access-before-removing-someone).

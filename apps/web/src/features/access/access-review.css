@@ -1,0 +1,13 @@
+.access-review, .review-groups { display: grid; gap: 20px; overflow-wrap: anywhere; }
+.access-review > *, .review-groups > *, .access-review [data-slot="native-select-wrapper"] { min-width: 0; max-width: 100%; }
+.access-review h2 { font-size: 1.15rem; font-weight: 580; }
+.access-review h3 { font-weight: 580; }
+.access-review .access-actions { justify-content: flex-start; }
+.access-review .access-actions button { max-width: 100%; white-space: normal; height: auto; min-height: 36px; }
+.access-review summary { cursor: pointer; color: var(--text-accent); font-size: .9rem; }
+.access-review code { font-size: .82rem; }
+.access-review details, .access-review p { margin-block: 6px; }
+.access-review .access-row { padding-block: 12px; }
+.access-review .access-row p { font-size: .875rem; }
+.review-scopes { display: flex; flex-wrap: wrap; gap: 4px; }
+.review-scopes code { color: var(--muted-foreground); background: var(--muted); padding: 2px 6px; border-radius: 4px; }

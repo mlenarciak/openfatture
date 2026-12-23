@@ -22,8 +22,9 @@ type Member = components['schemas']['CompanyMember'];
 type Invitation = components['schemas']['TeamInvitation'];
 type Entry = components['schemas']['AccessEventList']['data'][number];
 type Change = { action: 'invite' } | { action: 'edit' | 'remove'; member: Member } | { action: 'withdraw'; invitation: Invitation };
+const AccessReview = lazy(() => import('./access-review'));
 const Batch = lazy(() => import('./batch'));
-type Tab = 'members' | 'pending' | 'batch' | 'history';
+type Tab = 'members' | 'pending' | 'batch' | 'report' | 'history';
 const roles: Role[] = ['member', 'viewer', 'accountant', 'approver', 'admin', 'owner'];
 const queryKey = (company: string) => ['v1', company, 'team'] as const;
 
@@ -40,17 +41,18 @@ export function Team({ me, company }: { me: Me; company: Membership }) {
   }
   return <div className="access-page">
     <Header title={t('access.team')} description={t('access.teamLead', { name: company.display_name })}>
-      {tab !== 'batch' && <Button onClick={() => setChange({ action: 'invite' })}><UserPlus data-icon="inline-start" aria-hidden="true" />{t('access.invite')}</Button>}
+      {tab !== 'batch' && tab !== 'report' && <Button onClick={() => setChange({ action: 'invite' })}><UserPlus data-icon="inline-start" aria-hidden="true" />{t('access.invite')}</Button>}
     </Header>
     <div className="access-tabs" role="group" aria-label={t('access.team')}>
-      {(['members', 'pending', 'batch', 'history'] as const).map(item =>
+      {(['members', 'pending', 'batch', 'report', 'history'] as const).map(item =>
         <Button key={item} variant="ghost" aria-pressed={tab === item} onClick={() => { setTab(item); setNotice(undefined); }}>{t(`access.tabs.${item}`)}</Button>)}
     </div>
     {notice && <p className={notice === 'access.unavailable' ? 'field-warning' : 'access-notice'} role="status">{t(notice)}</p>}
     {tab === 'members' ? <Members company={company.id} self={me.user?.subject} onChange={setChange} />
       : tab === 'pending' ? <Pending company={company.id} onChange={setChange} />
         : tab === 'batch' ? <Suspense fallback={<Loading />}><Batch key={company.id} me={me} company={company} /></Suspense>
-          : <History company={company.id} />}
+          : tab === 'report' ? <Suspense fallback={<Loading />}><AccessReview key={`${company.id}-${me.user?.subject}`} me={me} company={company} /></Suspense>
+            : <History company={company.id} />}
     {change && <TeamDialog company={company} change={change} close={() => setChange(undefined)} done={done} />}
   </div>;
 }

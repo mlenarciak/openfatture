@@ -84,7 +84,9 @@ function Frame({ children, company, wide = false }: { children: ReactNode; compa
     <header className="public-header"><Brand workspace={!!company} /><div className="public-header-actions"><LocaleSwitch /><ThemeToggle /><Button variant="ghost" onClick={() => { if (!hasUnsaved() || window.confirm(t('invoices.editor.leave'))) void signOut(); }}><LogOut data-icon="inline-start" aria-hidden="true" />{t('shell.signOut')}</Button></div></header>
     {isLocalPilot() && <p className="pilot-strip">{t('workspace.local')}</p>}
     {company && !pathname.startsWith('/reale/') && <>
-      {pathname === '/attivazione' ? null : pathname === '/sviluppatori' ? <section className="test-banner" aria-label={t('developers.keys')}>
+      {pathname === '/attivazione' ? null : pathname === '/team' ? <section className="test-banner" aria-label={t('access.team')}>
+        <strong>{t('access.team')}</strong> <span>{t(company.sandbox_only ? 'accessReview.sandboxNotice' : 'accessReview.sharedNotice')}</span>
+      </section> : pathname === '/sviluppatori' ? <section className="test-banner" aria-label={t('developers.keys')}>
         <strong>{t('developers.keys')}</strong> <span>{t('developers.warning')}</span>
       </section> : <section className="test-banner" aria-label={t('workspace.test.title')}>
         <FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong>
