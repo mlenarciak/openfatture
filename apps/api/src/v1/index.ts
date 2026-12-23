@@ -31,6 +31,7 @@ import { numberingRoutes } from './numbering.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
 import { sdiRoutes } from './sdi.js';
+import { deliveryNoteRoutes } from './delivery-notes.js';
 import { quoteRoutes } from './quotes.js';
 import { invoiceRoutes } from './invoices.js';
 import { invoicePdfRoutes } from './invoice-pdf.js';
@@ -440,6 +441,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   statementExportRoutes(app, invoices);
   preservationRoutes(app, { ...invoices, archive: options.fiscalArchive });
   const readers = invoiceRoutes(app, invoices);
+  deliveryNoteRoutes(app, invoices.storage, invoices.now, readers.prepareSale);
   quoteRoutes(app, invoices.storage, invoices.now, readers.prepareSale);
   quotePdfRoutes(app, invoices, refreshPrincipal);
   communicationRoutes(app, { ...invoices, fiscalArchive: options.fiscalArchive }, refreshPrincipal);

@@ -1246,6 +1246,9 @@ components:
                             - quotes:read
                             - quotes:write
                             - quotes:decide
+                            - delivery_notes:read
+                            - delivery_notes:write
+                            - delivery_notes:issue
                             - invoices:read
                             - invoices:write
                             - invoices:issue
@@ -13825,6 +13828,800 @@ components:
           url: https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d
           file_name: FV-2026-1.xml
           expires_at: "2026-12-07T10:05:00.000Z"
+    DeliveryNote:
+      type: object
+      properties:
+        object:
+          type: string
+          const: delivery_note
+        id:
+          type: string
+          pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+          description: Permanent commercial reference, unique in this company and mode. Never include personal data.
+        details:
+          type: object
+          properties:
+            date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            customer:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+                  quantity:
+                    type: string
+                    description: Non-negative decimal string with up to 8 decimals.
+                    examples:
+                      - "1.00"
+                    pattern: ^\d{1,12}(\.\d{1,8})?$
+                  unit:
+                    type: string
+                    description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+                  item_code:
+                    type: string
+                    description: Article code (CodiceValore), at most 35 characters.
+                    examples:
+                      - SKU-1042
+                  unit_price:
+                    type: string
+                    description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}(\.\d{1,8})?$
+                  vat_rate:
+                    type: string
+                    enum:
+                      - "4.00"
+                      - "5.00"
+                      - "10.00"
+                      - "22.00"
+                required:
+                  - description
+                  - quantity
+                  - unit
+                  - unit_price
+                  - vat_rate
+            shipping:
+              type: object
+              properties:
+                cause:
+                  type: string
+                  const: sale
+                transport_by:
+                  type: string
+                  enum:
+                    - seller
+                    - buyer
+                    - carrier
+                packages:
+                  type: integer
+                  minimum: 1
+                  maximum: 999999
+                appearance:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  pattern: ^[^\p{C}\p{Zl}\p{Zp}]+$
+                freight:
+                  type: string
+                  enum:
+                    - prepaid
+                    - collect
+                weight_kg:
+                  type: string
+                  description: Non-negative decimal string with up to 8 decimals.
+                  examples:
+                    - "1.00"
+                  pattern: ^\d{1,12}(\.\d{1,8})?$
+                starts_at:
+                  description: Transport starts on the delivery date in Rome, after issue. Include the UTC offset.
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                destination:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                      description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                    street_number:
+                      type: string
+                      description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                    postal_code:
+                      type: string
+                      pattern: ^\d{5}$
+                    city:
+                      type: string
+                      description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                    province:
+                      type: string
+                      description: Province code (sigla), two letters.
+                      examples:
+                        - RM
+                    country:
+                      default: IT
+                      type: string
+                      const: IT
+                  required:
+                    - street
+                    - postal_code
+                    - city
+                    - province
+                    - country
+                carrier:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    vat_number:
+                      type: string
+                      description: Italian Partita IVA, 11 digits without the IT prefix.
+                      examples:
+                        - "12345678903"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                        - country
+                  required:
+                    - name
+                    - vat_number
+                    - address
+              required:
+                - cause
+                - transport_by
+                - packages
+                - appearance
+                - destination
+          required:
+            - date
+            - customer
+            - lines
+            - shipping
+        issuer:
+          type: object
+          properties:
+            identity:
+              type: object
+              properties:
+                vat_number:
+                  type: string
+                  description: Italian Partita IVA, 11 digits without the IT prefix.
+                  examples:
+                    - "12345678903"
+                tax_code:
+                  type: string
+                  description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+                  examples:
+                    - XXXBCD85T10H501M
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+                name:
+                  type: object
+                  properties:
+                    denomination:
+                      type: string
+                    first_name:
+                      type: string
+                    last_name:
+                      type: string
+                    title:
+                      type: string
+              required:
+                - vat_number
+                - tax_code
+                - country
+                - name
+            seat:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+            rea:
+              type: object
+              properties:
+                office:
+                  type: string
+                  description: Province of the REA office (Ufficio).
+                  examples:
+                    - RM
+                number:
+                  type: string
+                  pattern: ^[\x20-\x7E]{1,20}$
+                share_capital:
+                  type: string
+                  description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                  examples:
+                    - "1500.00"
+                  pattern: ^-?\d{1,11}\.\d{2}$
+                sole_shareholder:
+                  type: string
+                  enum:
+                    - SU
+                    - SM
+                liquidation_status:
+                  type: string
+                  enum:
+                    - LS
+                    - LN
+              required:
+                - office
+                - number
+                - liquidation_status
+            tax_regime:
+              type: string
+              enum:
+                - RF01
+                - RF19
+          required:
+            - identity
+            - seat
+            - tax_regime
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        customer_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        buyer:
+          type: object
+          properties:
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            vat_number:
+              type: string
+              description: Italian Partita IVA, 11 digits without the IT prefix.
+              examples:
+                - "12345678903"
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+                - country
+            tax_code:
+              type: string
+              description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+              examples:
+                - XXXBCD85T10H501M
+          required:
+            - name
+            - vat_number
+            - address
+        version:
+          type: integer
+          minimum: 1
+          maximum: 999999998
+        status:
+          type: string
+          enum:
+            - draft
+            - issued
+            - dispatched
+            - cancelled
+        created:
+          type: object
+          properties:
+            actor:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - user
+                    - api_key
+                id:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{1,128}$
+              required:
+                - type
+                - id
+            at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          required:
+            - actor
+            - at
+        updated:
+          type: object
+          properties:
+            actor:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum:
+                    - user
+                    - api_key
+                id:
+                  type: string
+                  pattern: ^[A-Za-z0-9_-]{1,128}$
+              required:
+                - type
+                - id
+            at:
+              type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+          required:
+            - actor
+            - at
+        terms_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        number:
+          anyOf:
+            - type: string
+              pattern: ^OF-DDT-\d{4}-\d{6}$
+            - type: "null"
+        issuance:
+          anyOf:
+            - type: object
+              properties:
+                actor:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - user
+                        - api_key
+                    id:
+                      type: string
+                      pattern: ^[A-Za-z0-9_-]{1,128}$
+                  required:
+                    - type
+                    - id
+                at:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              required:
+                - actor
+                - at
+            - type: "null"
+        dispatch:
+          anyOf:
+            - type: object
+              properties:
+                actor:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - user
+                        - api_key
+                    id:
+                      type: string
+                      pattern: ^[A-Za-z0-9_-]{1,128}$
+                  required:
+                    - type
+                    - id
+                at:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                evidence_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+                - actor
+                - at
+                - evidence_sha256
+            - type: "null"
+        cancellation:
+          anyOf:
+            - type: object
+              properties:
+                actor:
+                  type: object
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - user
+                        - api_key
+                    id:
+                      type: string
+                      pattern: ^[A-Za-z0-9_-]{1,128}$
+                  required:
+                    - type
+                    - id
+                at:
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                evidence_sha256:
+                  anyOf:
+                    - type: string
+                      pattern: ^[0-9a-f]{64}$
+                    - type: "null"
+              required:
+                - actor
+                - at
+                - evidence_sha256
+            - type: "null"
+        quantities:
+          type: array
+          items:
+            type: object
+            properties:
+              line:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              quantity:
+                type: string
+                description: Non-negative decimal string with up to 8 decimals.
+                examples:
+                  - "1.00"
+                pattern: ^\d{1,12}(\.\d{1,8})?$
+              remaining:
+                type: string
+                description: Non-negative decimal string with up to 8 decimals.
+                examples:
+                  - "1.00"
+                pattern: ^\d{1,12}(\.\d{1,8})?$
+              committed:
+                type: string
+                description: Non-negative decimal string with up to 8 decimals.
+                examples:
+                  - "1.00"
+                pattern: ^\d{1,12}(\.\d{1,8})?$
+            required:
+              - line
+              - quantity
+              - remaining
+              - committed
+          description: Only a dispatched note can enter billing. Committed includes existing drafts as well as finalized sales.
+        state_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Canonical SHA-256 of all fields except state_sha256 and next_number.
+        next_number:
+          anyOf:
+            - type: string
+              pattern: ^OF-DDT-\d{4}-\d{6}$
+            - type: "null"
+          description: Current suggestion for a draft. Only issue consumes it.
+      required:
+        - object
+        - id
+        - company
+        - livemode
+        - reference
+        - details
+        - issuer
+        - profile_version
+        - customer_version
+        - buyer
+        - version
+        - status
+        - created
+        - updated
+        - terms_sha256
+        - number
+        - issuance
+        - dispatch
+        - cancellation
+        - quantities
+        - state_sha256
+        - next_number
+      examples:
+        - object: delivery_note
+          id: ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          reference: ORDER-2026/01
+          details:
+            date: "2026-12-07"
+            customer: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            lines:
+              - description: Quaderno A4
+                quantity: "10.00"
+                unit: PZ
+                unit_price: "1.50"
+                vat_rate: "22.00"
+            shipping:
+              cause: sale
+              transport_by: seller
+              packages: 1
+              appearance: Cartone
+              destination:
+                street: Via degli Esempi
+                street_number: "3"
+                postal_code: "20100"
+                city: Milano
+                province: MI
+                country: IT
+          issuer:
+            identity:
+              vat_number: "05854431995"
+              tax_code: "05854431995"
+              country: IT
+              name:
+                denomination: Sandbox Esempio SRL
+            seat:
+              street: Via di Prova
+              street_number: "1"
+              postal_code: "00100"
+              city: Roma
+              province: RM
+              country: IT
+            rea:
+              office: RM
+              number: SBX0585443
+              share_capital: "10000.00"
+              sole_shareholder: SM
+              liquidation_status: LN
+            tax_regime: RF01
+          profile_version: 1
+          customer_version: 1
+          buyer:
+            name: Cliente Sintetico S.r.l.
+            vat_number: "12352081991"
+            address:
+              street: Via degli Esempi
+              street_number: "3"
+              postal_code: "20100"
+              city: Milano
+              province: MI
+              country: IT
+          version: 1
+          status: draft
+          created:
+            actor:
+              type: user
+              id: warehouse
+            at: "2026-12-07T08:30:00.000Z"
+          updated:
+            actor:
+              type: user
+              id: warehouse
+            at: "2026-12-07T08:30:00.000Z"
+          terms_sha256: dfaf29617af5729342a11be84cbb570a47b558c1e33c126cdd4ed10e7626a751
+          number: null
+          issuance: null
+          dispatch: null
+          cancellation: null
+          quantities:
+            - line: 1
+              quantity: "10.00"
+              remaining: "10.00"
+              committed: "0.00"
+          state_sha256: 9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98
+          next_number: OF-DDT-2026-000001
+    DeliveryNoteList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              object:
+                type: string
+                const: delivery_note
+              id:
+                type: string
+                pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+              company:
+                type: string
+                pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+              livemode:
+                type: boolean
+              reference:
+                type: string
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+                description: Permanent commercial reference, unique in this company and mode. Never include personal data.
+              version:
+                type: integer
+                minimum: 1
+                maximum: 999999998
+              state_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              customer:
+                type: string
+                pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+              customer_name:
+                type: string
+              status:
+                type: string
+                enum:
+                  - draft
+                  - issued
+                  - dispatched
+                  - cancelled
+              number:
+                anyOf:
+                  - type: string
+                    pattern: ^OF-DDT-\d{4}-\d{6}$
+                  - type: "null"
+              available:
+                type: boolean
+              updated:
+                type: object
+                properties:
+                  actor:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                          - user
+                          - api_key
+                      id:
+                        type: string
+                        pattern: ^[A-Za-z0-9_-]{1,128}$
+                    required:
+                      - type
+                      - id
+                  at:
+                    type: string
+                    format: date-time
+                    pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+                required:
+                  - actor
+                  - at
+            required:
+              - object
+              - id
+              - company
+              - livemode
+              - reference
+              - version
+              - state_sha256
+              - date
+              - customer
+              - customer_name
+              - status
+              - number
+              - available
+              - updated
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data:
+            - object: delivery_note
+              id: ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              reference: ORDER-2026/01
+              version: 1
+              state_sha256: 9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98
+              date: "2026-12-07"
+              customer: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              customer_name: Cliente Sintetico S.r.l.
+              status: draft
+              number: null
+              available: false
+              updated:
+                actor:
+                  type: user
+                  id: warehouse
+                at: "2026-12-07T08:30:00.000Z"
     Quote:
       type: object
       properties:
@@ -17734,6 +18531,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -17992,6 +18792,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -18036,6 +18839,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -18328,6 +19134,9 @@ components:
                   - quotes:read
                   - quotes:write
                   - quotes:decide
+                  - delivery_notes:read
+                  - delivery_notes:write
+                  - delivery_notes:issue
                   - invoices:read
                   - invoices:write
                   - invoices:issue
@@ -18478,6 +19287,9 @@ components:
                         - quotes:read
                         - quotes:write
                         - quotes:decide
+                        - delivery_notes:read
+                        - delivery_notes:write
+                        - delivery_notes:issue
                         - invoices:read
                         - invoices:write
                         - invoices:issue
@@ -18540,6 +19352,9 @@ components:
                         - quotes:read
                         - quotes:write
                         - quotes:decide
+                        - delivery_notes:read
+                        - delivery_notes:write
+                        - delivery_notes:issue
                         - invoices:read
                         - invoices:write
                         - invoices:issue
@@ -18634,6 +19449,9 @@ components:
                     - quotes:read
                     - quotes:write
                     - quotes:decide
+                    - delivery_notes:read
+                    - delivery_notes:write
+                    - delivery_notes:issue
                     - invoices:read
                     - invoices:write
                     - invoices:issue
@@ -18735,6 +19553,9 @@ components:
                     - quotes:read
                     - quotes:write
                     - quotes:decide
+                    - delivery_notes:read
+                    - delivery_notes:write
+                    - delivery_notes:issue
                     - invoices:read
                     - invoices:write
                     - invoices:issue
@@ -18787,6 +19608,9 @@ components:
                     - quotes:read
                     - quotes:write
                     - quotes:decide
+                    - delivery_notes:read
+                    - delivery_notes:write
+                    - delivery_notes:issue
                     - invoices:read
                     - invoices:write
                     - invoices:issue
@@ -19094,6 +19918,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -19181,6 +20008,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -19402,6 +20232,9 @@ components:
                             - quotes:read
                             - quotes:write
                             - quotes:decide
+                            - delivery_notes:read
+                            - delivery_notes:write
+                            - delivery_notes:issue
                             - invoices:read
                             - invoices:write
                             - invoices:issue
@@ -26092,6 +26925,540 @@ components:
       description: "Optional: why a finalized invoice is reopened."
       examples:
         - reason: sdi_rejected
+    DeliveryNoteCreateRequest:
+      type: object
+      properties:
+        reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+          description: Permanent commercial reference, unique in this company and mode. Never include personal data.
+        details:
+          type: object
+          properties:
+            date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            customer:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+            lines:
+              minItems: 1
+              maxItems: 50
+              type: array
+              items:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+                  quantity:
+                    type: string
+                    description: Non-negative decimal string with up to 8 decimals.
+                    examples:
+                      - "1.00"
+                    pattern: ^\d{1,12}(\.\d{1,8})?$
+                  unit:
+                    type: string
+                    description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+                  item_code:
+                    type: string
+                    description: Article code (CodiceValore), at most 35 characters.
+                    examples:
+                      - SKU-1042
+                  unit_price:
+                    type: string
+                    description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}(\.\d{1,8})?$
+                  vat_rate:
+                    type: string
+                    enum:
+                      - "4.00"
+                      - "5.00"
+                      - "10.00"
+                      - "22.00"
+                required:
+                  - description
+                  - quantity
+                  - unit
+                  - unit_price
+                  - vat_rate
+                additionalProperties: false
+            shipping:
+              type: object
+              properties:
+                cause:
+                  type: string
+                  const: sale
+                transport_by:
+                  type: string
+                  enum:
+                    - seller
+                    - buyer
+                    - carrier
+                packages:
+                  type: integer
+                  minimum: 1
+                  maximum: 999999
+                appearance:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  pattern: ^[^\p{C}\p{Zl}\p{Zp}]+$
+                freight:
+                  type: string
+                  enum:
+                    - prepaid
+                    - collect
+                weight_kg:
+                  type: string
+                  description: Non-negative decimal string with up to 8 decimals.
+                  examples:
+                    - "1.00"
+                  pattern: ^\d{1,12}(\.\d{1,8})?$
+                starts_at:
+                  description: Transport starts on the delivery date in Rome, after issue. Include the UTC offset.
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                destination:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                      description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                    street_number:
+                      type: string
+                      description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                    postal_code:
+                      type: string
+                      pattern: ^\d{5}$
+                    city:
+                      type: string
+                      description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                    province:
+                      type: string
+                      description: Province code (sigla), two letters.
+                      examples:
+                        - RM
+                    country:
+                      default: IT
+                      type: string
+                      const: IT
+                  required:
+                    - street
+                    - postal_code
+                    - city
+                    - province
+                  additionalProperties: false
+                  description: Italian address.
+                carrier:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    vat_number:
+                      type: string
+                      description: Italian Partita IVA, 11 digits without the IT prefix.
+                      examples:
+                        - "12345678903"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                  required:
+                    - name
+                    - vat_number
+                    - address
+                  additionalProperties: false
+              required:
+                - cause
+                - transport_by
+                - packages
+                - appearance
+                - destination
+              additionalProperties: false
+          required:
+            - date
+            - customer
+            - lines
+            - shipping
+          additionalProperties: false
+      required:
+        - reference
+        - details
+      additionalProperties: false
+      examples:
+        - reference: ORDER-2026/01
+          details:
+            date: "2026-12-07"
+            customer: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            lines:
+              - description: Quaderno A4
+                quantity: "10.00"
+                unit: PZ
+                unit_price: "1.50"
+                vat_rate: "22.00"
+            shipping:
+              cause: sale
+              transport_by: seller
+              packages: 1
+              appearance: Cartone
+              destination:
+                street: Via degli Esempi
+                street_number: "3"
+                postal_code: "20100"
+                city: Milano
+                province: MI
+                country: IT
+    DeliveryNoteRevisionRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          maximum: 999999998
+        state_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        details:
+          type: object
+          properties:
+            date:
+              type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            customer:
+              type: string
+              pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+            lines:
+              minItems: 1
+              maxItems: 50
+              type: array
+              items:
+                type: object
+                properties:
+                  description:
+                    type: string
+                    description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+                  quantity:
+                    type: string
+                    description: Non-negative decimal string with up to 8 decimals.
+                    examples:
+                      - "1.00"
+                    pattern: ^\d{1,12}(\.\d{1,8})?$
+                  unit:
+                    type: string
+                    description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+                  item_code:
+                    type: string
+                    description: Article code (CodiceValore), at most 35 characters.
+                    examples:
+                      - SKU-1042
+                  unit_price:
+                    type: string
+                    description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                    examples:
+                      - "1500.00"
+                    pattern: ^-?\d{1,11}(\.\d{1,8})?$
+                  vat_rate:
+                    type: string
+                    enum:
+                      - "4.00"
+                      - "5.00"
+                      - "10.00"
+                      - "22.00"
+                required:
+                  - description
+                  - quantity
+                  - unit
+                  - unit_price
+                  - vat_rate
+                additionalProperties: false
+            shipping:
+              type: object
+              properties:
+                cause:
+                  type: string
+                  const: sale
+                transport_by:
+                  type: string
+                  enum:
+                    - seller
+                    - buyer
+                    - carrier
+                packages:
+                  type: integer
+                  minimum: 1
+                  maximum: 999999
+                appearance:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  pattern: ^[^\p{C}\p{Zl}\p{Zp}]+$
+                freight:
+                  type: string
+                  enum:
+                    - prepaid
+                    - collect
+                weight_kg:
+                  type: string
+                  description: Non-negative decimal string with up to 8 decimals.
+                  examples:
+                    - "1.00"
+                  pattern: ^\d{1,12}(\.\d{1,8})?$
+                starts_at:
+                  description: Transport starts on the delivery date in Rome, after issue. Include the UTC offset.
+                  type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                destination:
+                  type: object
+                  properties:
+                    street:
+                      type: string
+                      description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                    street_number:
+                      type: string
+                      description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                    postal_code:
+                      type: string
+                      pattern: ^\d{5}$
+                    city:
+                      type: string
+                      description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                    province:
+                      type: string
+                      description: Province code (sigla), two letters.
+                      examples:
+                        - RM
+                    country:
+                      default: IT
+                      type: string
+                      const: IT
+                  required:
+                    - street
+                    - postal_code
+                    - city
+                    - province
+                  additionalProperties: false
+                  description: Italian address.
+                carrier:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                      description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+                    vat_number:
+                      type: string
+                      description: Italian Partita IVA, 11 digits without the IT prefix.
+                      examples:
+                        - "12345678903"
+                    address:
+                      type: object
+                      properties:
+                        street:
+                          type: string
+                          description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                        street_number:
+                          type: string
+                          description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                        postal_code:
+                          type: string
+                          pattern: ^\d{5}$
+                        city:
+                          type: string
+                          description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                        province:
+                          type: string
+                          description: Province code (sigla), two letters.
+                          examples:
+                            - RM
+                        country:
+                          default: IT
+                          type: string
+                          const: IT
+                      required:
+                        - street
+                        - postal_code
+                        - city
+                        - province
+                      additionalProperties: false
+                      description: Italian address.
+                  required:
+                    - name
+                    - vat_number
+                    - address
+                  additionalProperties: false
+              required:
+                - cause
+                - transport_by
+                - packages
+                - appearance
+                - destination
+              additionalProperties: false
+          required:
+            - date
+            - customer
+            - lines
+            - shipping
+          additionalProperties: false
+      required:
+        - version
+        - state_sha256
+        - details
+      additionalProperties: false
+      examples:
+        - version: 1
+          state_sha256: 9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98
+          details:
+            date: "2026-12-07"
+            customer: cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+            lines:
+              - description: Quaderno A4
+                quantity: "10.00"
+                unit: PZ
+                unit_price: "1.50"
+                vat_rate: "22.00"
+            shipping:
+              cause: sale
+              transport_by: seller
+              packages: 1
+              appearance: Cartone
+              destination:
+                street: Via degli Esempi
+                street_number: "3"
+                postal_code: "20100"
+                city: Milano
+                province: MI
+                country: IT
+    DeliveryNoteCancellationRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          maximum: 999999998
+        state_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        discard_unissued:
+          type: boolean
+          const: true
+      required:
+        - version
+        - state_sha256
+        - discard_unissued
+      additionalProperties: false
+      examples:
+        - version: 1
+          state_sha256: 9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98
+          discard_unissued: true
+    DeliveryNoteIssueRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          maximum: 999999998
+        state_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        expected_number:
+          type: string
+          pattern: ^OF-DDT-\d{4}-\d{6}$
+        reviewed:
+          type: boolean
+          const: true
+        before_departure:
+          type: boolean
+          const: true
+        dedicated_series_checked:
+          type: boolean
+          const: true
+      required:
+        - version
+        - state_sha256
+        - expected_number
+        - reviewed
+        - before_departure
+        - dedicated_series_checked
+      additionalProperties: false
+      examples:
+        - version: 1
+          state_sha256: 9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98
+          expected_number: OF-DDT-2026-000001
+          reviewed: true
+          before_departure: true
+          dedicated_series_checked: true
+    DeliveryNoteDispatchRequest:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          maximum: 999999998
+        state_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        action:
+          type: string
+          enum:
+            - dispatched
+            - cancel_unused
+        evidence_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        evidence_checked:
+          type: boolean
+          const: true
+      required:
+        - version
+        - state_sha256
+        - action
+        - evidence_sha256
+        - evidence_checked
+      additionalProperties: false
+      examples:
+        - version: 2
+          state_sha256: 93be8a7c95e6db14b2f8540548327db89fb8bf27c6109979563d541819ea7944
+          action: dispatched
+          evidence_checked: true
+          evidence_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     QuoteCreateRequest:
       type: object
       properties:
@@ -26841,6 +28208,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -26923,6 +28293,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -26980,6 +28353,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -27078,6 +28454,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -27139,6 +28518,9 @@ components:
               - quotes:read
               - quotes:write
               - quotes:decide
+              - delivery_notes:read
+              - delivery_notes:write
+              - delivery_notes:issue
               - invoices:read
               - invoices:write
               - invoices:issue
@@ -28789,7 +30171,7 @@ paths:
       summary: Check the current production workspace grant
       tags:
         - Companies
-      description: Session only. Requires a live company with an active direct mandate and read access to at least one of the company, sales, supplier inbox, customer or product sections. No tax IDs or business details. Compare revision after a human review and discard a stale screen. Never use revision as authority. Each operation applies its own permissions and preconditions.
+      description: Session only. Requires a live company with an active direct mandate and read access to at least one of the company, sales, supplier inbox, customer, quotes, delivery notes or product sections. No tax IDs or business details. Compare revision after a human review and discard a stale screen. Never use revision as authority. Each operation applies its own permissions and preconditions.
       parameters:
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/OpenFattureMode"
@@ -37933,6 +39315,506 @@ paths:
         exercise:
           en: Look up a test reference and follow its status and attempts, including late receipts.
           it: Cerca un riferimento di prova e controlla stato e tentativi anche dopo ricevute tardive.
+  /v1/delivery_notes:
+    get:
+      operationId: listDeliveryNotes
+      summary: List delivery notes
+      tags:
+        - Invoices
+      description: Newest IDs first. Filter on the document month in Rome, the exact customer ID, reference or number and whether any shipped quantities remain. Follow the cursor even through empty pages. Scoped to one company and mode. No email, SdI transmission or payment.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            enum:
+              - draft
+              - issued
+              - dispatched
+              - cancelled
+          in: query
+          name: status
+          required: false
+        - schema:
+            type: string
+            pattern: ^cus_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: customer
+          required: false
+        - schema:
+            type: string
+            pattern: ^[A-Za-z0-9][A-Za-z0-9._/-]{0,47}$
+          in: query
+          name: reference
+          required: false
+          description: Permanent commercial reference, unique in this company and mode. Never include personal data.
+        - schema:
+            type: string
+            pattern: ^OF-DDT-\d{4}-\d{6}$
+          in: query
+          name: number
+          required: false
+        - schema:
+            type: string
+            pattern: ^\d{4}-(0[1-9]|1[0-2])$
+          in: query
+          name: month
+          required: false
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: available
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca i DDT
+      x-openfatture-scopes:
+        - delivery_notes:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Delivery notes and availability.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNoteList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Review the draft and issued note in the same test company. Compare its order reference and remaining units.
+          it: Controlla la bozza e il DDT emesso nella stessa azienda di prova. Confronta il riferimento e le quantità residue.
+    post:
+      operationId: registerDeliveryNote
+      summary: Prepare a delivery note
+      tags:
+        - Invoices
+      description: Prepare goods for an ordinary domestic RF01 sale from an S.r.l. Include one saved business customer, positive quantities and prices, explicit units and VAT, destination and carrier when applicable. Repeating the same reference and body as the same actor returns the current record. Scoped to one company and mode. No email, SdI transmission or payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryNoteCreateRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Prepara un DDT
+      x-openfatture-scopes:
+        - delivery_notes:write
+        - customers:read
+      responses:
+        "200":
+          description: Current delivery note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNote"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: New unissued delivery note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNote"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Prepare and revise an RF01 delivery with a synthetic business customer. Cancel a second draft.
+          it: Prepara e modifica un DDT RF01 con un cliente aziendale fittizio. Annulla una seconda bozza.
+  /v1/delivery_notes/{id}:
+    get:
+      operationId: retrieveDeliveryNote
+      summary: Inspect a delivery note
+      tags:
+        - Invoices
+      description: Read the current terms, number, handover evidence and quantities. A proposed next number is advisory until issued. Scoped to one company and mode. No email, SdI transmission or payment.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Controlla un DDT
+      x-openfatture-scopes:
+        - delivery_notes:read
+      responses:
+        "200":
+          description: Current delivery note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNote"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Review the draft and issued note in the same test company. Compare its order reference and remaining units.
+          it: Controlla la bozza e il DDT emesso nella stessa azienda di prova. Confronta il riferimento e le quantità residue.
+  /v1/delivery_notes/{id}/revisions:
+    post:
+      operationId: reviseDeliveryNote
+      summary: Revise a delivery draft
+      tags:
+        - Invoices
+      description: Replace all details on an unissued draft against its exact version and state. Recheck the latest seller and customer before issue. The commercial reference is permanent. Scoped to one company and mode. No email, SdI transmission or payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryNoteRevisionRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Modifica la bozza del DDT
+      x-openfatture-scopes:
+        - delivery_notes:write
+        - customers:read
+      responses:
+        "200":
+          description: Current delivery note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNote"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Prepare and revise an RF01 delivery with a synthetic business customer. Cancel a second draft.
+          it: Prepara e modifica un DDT RF01 con un cliente aziendale fittizio. Annulla una seconda bozza.
+  /v1/delivery_notes/{id}/cancel:
+    post:
+      operationId: cancelDeliveryDraft
+      summary: Discard an unissued delivery note
+      tags:
+        - Invoices
+      description: Keep a cancelled record in the journal. Only applies to drafts. For an issued but unused document use the dispatch action with evidence. Scoped to one company and mode. No email, SdI transmission or payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryNoteCancellationRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Annulla un DDT in bozza
+      x-openfatture-scopes:
+        - delivery_notes:write
+      responses:
+        "200":
+          description: Current delivery note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNote"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Prepare and revise an RF01 delivery with a synthetic business customer. Cancel a second draft.
+          it: Prepara e modifica un DDT RF01 con un cliente aziendale fittizio. Annulla una seconda bozza.
+  /v1/delivery_notes/{id}/issue:
+    post:
+      operationId: issueDeliveryNote
+      summary: Issue a numbered delivery note
+      tags:
+        - Invoices
+      description: Only on the date of shipment in Rome, before departure. Check that the separate OF-DDT annual series is exclusive. Confirm the exact next number, state and version. Live issue requires a current active direct company. This never allocates an invoice number. Scoped to one company and mode. No email, SdI transmission or payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryNoteIssueRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Emetti un DDT numerato
+      x-openfatture-scopes:
+        - delivery_notes:issue
+        - customers:read
+      responses:
+        "200":
+          description: Current delivery note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNote"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Confirm the test DDT number, then report a synthetic departure. Keep one issued note unused and cancel it.
+          it: Conferma il numero DDT di prova e registra una partenza simulata. Annulla un DDT emesso e mai usato.
+  /v1/delivery_notes/{id}/dispatch:
+    post:
+      operationId: recordDeliveryDispatch
+      summary: Record dispatch or non-use
+      tags:
+        - Invoices
+      description: Keep independent evidence and submit only its digest. Mark shipped once or cancel an issued but unused note before it has shipped. No number is recycled. This is a declaration by the actor. Scoped to one company and mode. No email, SdI transmission or payment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryNoteDispatchRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ddt_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Registra la spedizione o il mancato utilizzo
+      x-openfatture-scopes:
+        - delivery_notes:issue
+      responses:
+        "200":
+          description: Current delivery note.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryNote"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Confirm the test DDT number, then report a synthetic departure. Keep one issued note unused and cancel it.
+          it: Conferma il numero DDT di prova e registra una partenza simulata. Annulla un DDT emesso e mai usato.
   /v1/quotes:
     post:
       operationId: createQuote

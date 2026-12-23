@@ -17,6 +17,7 @@ Per provare una S.r.l. online con PHP, TypeScript o curl [invia la prima fattura
 | Gestionale che prepara bozze | `invoices:write` e `customers:read` per usare gli ID dei clienti salvati | Nessuna numerazione o invio |
 | Addetto che finalizza le bozze | `invoices:issue` | Legge e assegna numeri. Non modifica bozze e non invia |
 | Servizio di invio | `invoices:send` | Mette in coda un ID finalizzato senza leggere l’intera fattura |
+| [DDT](/docs/it/api/delivery-notes/) | `delivery_notes:read`, `delivery_notes:write` o `delivery_notes:issue` | Per preparare o numerare un DDT serve anche `customers:read`. |
 | [Preventivi](/docs/it/api/quotes/) | `quotes:read`, `quotes:write` o `quotes:decide` | Separa esito e preparazione. Per convertire serve anche `invoices:write`. |
 | [Importazione movimenti](/docs/it/api/statements/) | `statements:write`, `collections:read`, `invoices:read`, `received_invoices:read` | Non registra pagamenti e non si collega alla banca |
 | Consultazione fatture | `invoices:read` | Nessuna modifica. Il primo download dell’XML live richiede il permesso di emissione |

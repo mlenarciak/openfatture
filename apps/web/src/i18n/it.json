@@ -3438,6 +3438,14 @@
     "use": "Usa nel preventivo",
     "inline": "Inserisci il cliente solo per questa offerta. La rubrica non cambia."
   },
+  "transportAccess": {
+    "label": "Documenti di trasporto (DDT)",
+    "read": "Leggi DDT e prezzi",
+    "write": "Prepara bozze di DDT",
+    "issue": "Emetti DDT e registra spedizione o mancato utilizzo",
+    "implied": "Lettura inclusa nell’emissione DDT",
+    "customer": "Per preparare ed emettere un DDT serve anche la lettura dei clienti. Per registrare la spedizione basta il permesso di emissione DDT."
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

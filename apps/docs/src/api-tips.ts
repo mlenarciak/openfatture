@@ -378,6 +378,34 @@ const notes: Record<string, [string, string]> = {
     'Verifica lo stato attuale del preventivo prima di condividere le condizioni originali.',
     'Check the latest status of the quote before sharing its original terms.',
   ],
+  listDeliveryNotes: [
+    'Crea due DDT e filtra per mese e cliente. Segui anche i cursori delle pagine vuote.',
+    'Create two delivery notes and filter by month and customer. Follow cursors on empty pages too.',
+  ],
+  registerDeliveryNote: [
+    'La bozza mantiene il riferimento. Solo l’emissione consuma il numero DDT.',
+    'A draft reserves the reference. Only issue consumes a DDT number.',
+  ],
+  retrieveDeliveryNote: [
+    'Controlla stato e quantità per riga. Aggiorna il documento prima della conferma.',
+    'Check state and quantities by line. Refresh the document before confirming.',
+  ],
+  reviseDeliveryNote: [
+    'Ripeti tutti i dati e confronta versione e impronta prima di confermare.',
+    'Supply all details again. Check the version and digest before confirming.',
+  ],
+  cancelDeliveryDraft: [
+    'La bozza annullata resta consultabile. Il suo riferimento rimane occupato.',
+    'A cancelled draft stays on file. The original reference remains taken.',
+  ],
+  issueDeliveryNote: [
+    'Controlla il prossimo numero e la serie dedicata. Se la risposta si perde, rileggi il DDT.',
+    'Check the next number and dedicated series. If the reply is lost, retrieve the note.',
+  ],
+  recordDeliveryDispatch: [
+    'Registra una sola volta la partenza o il mancato utilizzo. Conserva la prova originale.',
+    'Record departure or non-use once. Keep the original evidence.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

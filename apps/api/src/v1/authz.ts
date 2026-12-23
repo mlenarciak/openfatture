@@ -70,6 +70,9 @@ export const AUTHZ_RULES = Object.freeze({
   'invoices.notes': { roles: { owner: true, admin: true, member: 'no_approval_required', approver: true }, keys: { scopes: ['invoices:send'], approval: true } },
   'invoice_submissions.preview': { roles: WRITERS, keys: { scopes: ['invoice_submissions:read'] } },
   'transmissions.acknowledge': { roles: WRITERS, keys: { scopes: ['transmissions:write'] } },
+  'delivery_notes.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['delivery_notes:read'] } },
+  'delivery_notes.write': { roles: WRITERS, keys: { scopes: ['delivery_notes:write'] } },
+  'delivery_notes.issue': { roles: WRITERS, keys: { scopes: ['delivery_notes:issue'] } },
   'quotes.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['quotes:read'] } },
   'quotes.write': { roles: WRITERS, keys: { scopes: ['quotes:write'] } },
   'quotes.decide': { roles: WRITERS, keys: { scopes: ['quotes:decide'] } },
@@ -145,8 +148,8 @@ export function authorize(subject: AuthzSubject, action: Action, context: AuthzC
   if (subject.kind === 'person') {
     const allowed = rule.accountLevel ? subject.account_role !== undefined
       : cell(rule.roles[subject.role!], context) || (subject.account_role !== undefined && cell(rule.roles.admin, context));
-    // Existing unrestricted staff never acquire statement access or authority to attest to an offer.
-    if ((action.startsWith('statements.') || action === 'quotes.decide') && subject.role === 'member' && !subject.account_role && !subject.scopes) {
+    // Existing unrestricted staff need an explicit assignment for bank entries, delivery notes and offer decisions.
+    if ((action.startsWith('statements.') || action.startsWith('delivery_notes.') || action === 'quotes.decide') && subject.role === 'member' && !subject.account_role && !subject.scopes) {
       return { allowed: false, code: 'permission_denied' };
     }
     // Custom grants can only narrow a person's role. Independent account administration still applies.
@@ -156,7 +159,7 @@ export function authorize(subject: AuthzSubject, action: Action, context: AuthzC
     if (!allowed) return { allowed: false, code: 'permission_denied' };
   } else {
     // A legacy unrestricted or account-level credential must never redirect another company's notifications.
-    if ((action.startsWith('webhooks.') || action.startsWith('collections.') || action.startsWith('communications.') || action.startsWith('quotes.') || action.startsWith('statements.') || action === 'exports.read' || action === 'usage.read' || action === 'invoice_imports.write') && (subject.owner !== 'company' || subject.agent || subject.scopes === null)) {
+    if ((action.startsWith('webhooks.') || action.startsWith('collections.') || action.startsWith('communications.') || action.startsWith('quotes.') || action.startsWith('delivery_notes.') || action.startsWith('statements.') || action === 'exports.read' || action === 'usage.read' || action === 'invoice_imports.write') && (subject.owner !== 'company' || subject.agent || subject.scopes === null)) {
       return { allowed: false, code: 'permission_denied' };
     }
     const keys = rule.keys;

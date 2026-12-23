@@ -638,6 +638,27 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Scarica il PDF di un preventivo di prova e confronta riferimento e impronta con le condizioni originali.',
     },
   },
+  {
+    ids: ['listDeliveryNotes', 'retrieveDeliveryNote'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Review the draft and issued note in the same test company. Compare its order reference and remaining units.',
+      it: 'Controlla la bozza e il DDT emesso nella stessa azienda di prova. Confronta il riferimento e le quantità residue.',
+    },
+  },
+  {
+    ids: ['registerDeliveryNote', 'reviseDeliveryNote', 'cancelDeliveryDraft'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Prepare and revise an RF01 delivery with a synthetic business customer. Cancel a second draft.',
+      it: 'Prepara e modifica un DDT RF01 con un cliente aziendale fittizio. Annulla una seconda bozza.',
+    },
+  },
+  {
+    ids: ['issueDeliveryNote', 'recordDeliveryDispatch'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Confirm the test DDT number, then report a synthetic departure. Keep one issued note unused and cancel it.',
+      it: 'Conferma il numero DDT di prova e registra una partenza simulata. Annulla un DDT emesso e mai usato.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -4,6 +4,8 @@ import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/d
 import { DynamoKV } from '@openfatture/storage/dynamo';
 import { createPresetProfile } from '@openfatture/domain';
 import { accountScope, changeDirectBinding, directBindingKey, keys, membershipItems, tenantScope } from '../src/repo/index.js';
+import { EXAMPLE_INPUT } from '../src/v1/invoice-schemas.js';
+import { approve, date, path as deliveryPath, product, url as noteUrl } from './support/delivery-notes.js';
 import { harness, NOW, pathF } from './support/companies.js';
 
 const apps: { close(): Promise<unknown> }[] = [];
@@ -155,4 +157,33 @@ it('does not return an obsolete role when membership changes while checking the 
   const response = await h.read('advisor');
   expect(response.json().code).toBe('access_changed');
   expect(response.statusCode).toBe(409);
+});
+
+it('requires a current active direct company at live DDT issue without granting warehouse staff invoice rights', async () => {
+  const h = await setup(undefined, true);
+  await h.bind('activate');
+  await h.invite('warehouse', ['delivery_notes:issue', 'customers:read']);
+  await h.invite('reader', ['delivery_notes:read']);
+  expect((await h.read('reader')).statusCode).toBe(200);
+  const post = (url: string, payload: object, name?: string) => h.call({ method: 'POST', url, payload, headers: h.headers(name) });
+  const buyer = await post('/v1/customers', EXAMPLE_INPUT.customer);
+  expect(buyer.statusCode, buyer.body).toBe(201);
+  const draft = await post(deliveryPath, { reference: 'LIVE-42', details: {
+    date, customer: buyer.json().id, lines: [product()],
+    shipping: { cause: 'sale', transport_by: 'buyer', packages: 1, appearance: 'Cartone', destination: EXAMPLE_INPUT.customer.address },
+  } });
+  expect(draft.statusCode, draft.body).toBe(201);
+  const note = draft.json();
+  expect(note.livemode).toBe(true);
+  const issue = () => post(noteUrl(note) + '/issue', approve(note), 'warehouse');
+  await h.bind('suspend');
+  const paused = await issue();
+  expect(paused.json().code).toBe('live_mode_not_activated');
+  await h.bind('resume');
+  const result = await issue();
+  expect(result.statusCode, result.body).toBe(200);
+  expect(result.json()).toMatchObject({ number: 'OF-DDT-2026-000001', livemode: true, issuance: { actor: { id: 'warehouse' } } });
+  expect((await h.call({ url: '/v1/invoices', headers: h.headers('warehouse') })).statusCode).toBe(403);
+  expect((await h.call({ url: '/v1/invoices', headers: h.headers() })).json().data).toEqual([]);
+  expect((await h.call({ url: deliveryPath, headers: h.headers('owner', 'test') })).json().data).toEqual([]);
 });

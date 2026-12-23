@@ -28,7 +28,7 @@ const workspace = z.object({
 const denied = () => new ProblemError('permission_denied');
 const unavailable = () => new ProblemError('live_transmission_unavailable');
 const changed = () => new ProblemError('access_changed');
-const reads = ['company.read', 'invoices.read', 'received_invoices.read', 'customers.read', 'products.read', 'quotes.read'] as const;
+const reads = ['company.read', 'invoices.read', 'received_invoices.read', 'customers.read', 'products.read', 'quotes.read', 'delivery_notes.read'] as const;
 
 /** A user with only supplier inbox access must be able to enter a verified company without reading
  * its tax profile or the receiving mandate. Every resource still enforces its own authorization. */
@@ -40,7 +40,7 @@ export function liveWorkspaceRoutes(app: FastifyInstance, { storage, directSdi }
       tags: ['Companies'], operationId: 'retrieveLiveWorkspace', security: [{ session: [] }], 'x-openfatture-scopes': [],
       summary: 'Check the current production workspace grant',
       'x-i18n': { it: { summary: 'Verifica l’accesso corrente all’azienda in produzione' } },
-      description: 'Session only. Requires a live company with an active direct mandate and read access to at least one of the company, sales, supplier inbox, customer or product sections. No tax IDs or business details. Compare revision after a human review and discard a stale screen. Never use revision as authority. Each operation applies its own permissions and preconditions.',
+      description: 'Session only. Requires a live company with an active direct mandate and read access to at least one of the company, sales, supplier inbox, customer, quotes, delivery notes or product sections. No tax IDs or business details. Compare revision after a human review and discard a stale screen. Never use revision as authority. Each operation applies its own permissions and preconditions.',
       headers: z.object({ 'openfatture-company': z.string().optional(), 'openfatture-mode': z.string().optional() }),
       response: { 200: json('Effective access in the selected company.', workspace), ...problemResponses },
     },

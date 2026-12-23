@@ -17,6 +17,7 @@ For a hosted S.r.l. example with PHP, TypeScript or curl, [send a first test inv
 | Order system preparing drafts | `invoices:write` and `customers:read` for saved customer IDs | No numbering or submission |
 | Billing specialist issuing approved drafts | `invoices:issue` | Reads invoices and fixes numbers. No draft edits or submission |
 | Dispatch worker | `invoices:send` | Queues a finalized ID without reading the full invoice |
+| [Delivery notes](/docs/en/api/delivery-notes/) | `delivery_notes:read`, `delivery_notes:write` or `delivery_notes:issue` | Preparing or numbering a DDT also requires `customers:read`. |
 | [Quotes](/docs/en/api/quotes/) | `quotes:read`, `quotes:write` or `quotes:decide` | Separate the decision from preparation. Conversion also requires `invoices:write`. |
 | [Statement import](/docs/en/api/statements/) | `statements:write`, `collections:read`, `invoices:read`, `received_invoices:read` | No cash posting or bank connection |
 | Invoice lookup | `invoices:read` | No changes. First live XML release needs issuance rights |
