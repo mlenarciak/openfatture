@@ -350,6 +350,10 @@ const notes: Record<string, [string, string]> = {
     'Conserva entrambi i file e confronta le impronte prima di leggere i totali.',
     'Keep both files and check their digests before using the totals.',
   ],
+  retrieveUsageSummary: [
+    'Leggi tutte le pagine dei consumi e confronta l’impronta delle voci del mese. Una chiave di un’app vede solo la propria installazione.',
+    'Read all usage pages and compare the digest of the month’s records. An app key sees only its own installation.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

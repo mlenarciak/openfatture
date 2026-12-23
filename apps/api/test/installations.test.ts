@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MemoryKV, when, type KeyValueStore } from '@openfatture/storage';
 import { DynamoKV } from '@openfatture/storage/dynamo';
 import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/dynamo-local';
@@ -7,6 +7,8 @@ import { createPresetProfile } from '@openfatture/domain';
 import { handle } from '@openfatture/fatturapa-worker/handler';
 import { MemoryArtifacts } from '../src/artifacts.js';
 import { keys, partition, stampOf, tenantScope, UnitOfWorkConflict } from '../src/repo/index.js';
+import { canonical } from '../src/v1/canonical.js';
+import { sha256 } from '../src/v1/invoice-files.js';
 import { harness, NOW } from './support/companies.js';
 
 const endpoint = process.env[DYNAMODB_ENDPOINT_ENV];
@@ -18,6 +20,7 @@ afterEach(async () => { await Promise.all(apps.splice(0).map(app => app.close())
 const root = '/v1/app_installations';
 const credentials = '/v1/api_keys';
 const month = '/v1/usage?period=2026-12';
+const summary = '/v1/usage/summary?period=2026-12';
 const desired = { name: 'Orders', publisher: 'Example Software', reference: 'orders-1',
   scopes: ['invoices:write', 'customers:read', 'usage:read'], expires_at: null };
 const keyInput = { name: 'App server', scopes: ['invoices:read', 'usage:read'], mode: 'test', expires_at: null };
@@ -160,14 +163,30 @@ it('limits monthly activity to the current grant and records the installation an
   const next = '&limit=1&cursor=' + encodeURIComponent(page.json().next_cursor);
   expect((await t.get(month + next)).json().data).toHaveLength(1);
   expect((await t.get(month + next, token)).statusCode).toBe(400);
+  const records = (await t.get(month, token)).json().data;
+  const visible = await t.get(summary, token);
+  expect(visible.headers['cache-control']).toContain('no-store');
+  const group = { company: t.c.id, period: '2026-12', livemode: false, installation: a };
+  expect(visible.json()).toMatchObject({ object: 'usage_summary', ...group, chargeable: false,
+    records_sha256: sha256(canonical({ ...group, records })),
+    days: [{ date: '2026-12-07', records: 1, via_installation: 1, units: 0 }],
+    totals: { outbound_queued: 0, inbound_received: 1, via_installation: 1, direct: 0, records: 1, units: 0 } });
+  expect(visible.json()).toEqual((await t.get(summary + '&installation=' + a)).json());
+  expect((await t.get(summary + '&installation=' + b, token)).statusCode).toBe(403);
+  expect((await t.get(summary + '&installation=' + a, t.other)).statusCode).toBe(404);
+  expect((await t.get(summary, t.other)).json().totals.records).toBe(0);
+  expect((await t.get(summary)).json()).toMatchObject({ installation: null, totals: { records: 2, via_installation: 1, direct: 1 } });
   const audit = (await t.kv.query({ pk: partition(t.scope), sk: { prefix: 'AUD#' }, consistent: true })).items;
   const entry = audit.find(row => row.target === simulated.json().id)!;
   expect(entry.actor).toEqual({ type: 'api_key', key: key.key.id, agent: false, installation: a });
   expect(JSON.stringify(audit)).not.toContain(key.secret);
   await t.revoke(a);
   expect((await t.get(month + '&installation=' + a)).json().data).toHaveLength(1);
+  expect((await t.get(summary + '&installation=' + a)).json()).toEqual(visible.json());
+  expect((await t.get(summary, token)).statusCode).toBe(401);
   const legacy = t.key({ account: t.c.account, company: t.c.id }, 'test', null);
   expect((await t.get(month, t.as(legacy))).statusCode).toBe(403);
+  expect((await t.get(summary, t.as(legacy))).statusCode).toBe(403);
 });
 
 it('uses the Rome month at midnight and keeps the original connection reference through a racing retry', async () => {
@@ -191,7 +210,25 @@ it('uses the Rome month at midnight and keeps the original connection reference 
   expect((await t.get(month)).json().data).toMatchObject([{ resource: december }]);
   expect((await t.get(next)).json().data).toMatchObject([{ resource: january }]);
   expect((await t.get('/v1/usage?period=2026-13')).statusCode).toBe(400);
+  expect((await t.get(summary)).json().days).toMatchObject([{ date: '2026-12-31', records: 1 }]);
+  expect((await t.get('/v1/usage/summary?period=2027-01')).json().days).toMatchObject([{ date: '2027-01-01', records: 1 }]);
+  expect((await t.get('/v1/usage/summary?period=2027-13')).statusCode).toBe(400);
   const operation = { name: 'Member', scopes: ['members:read'], kind: 'management', expires_at: null };
   const key = await t.send(credentials, operation);
   expect((await t.send(root, desired, t.as(key.json().secret))).statusCode).toBe(403);
+});
+
+it('checks the parent again if the owner disconnects during a usage report', async () => {
+  const t = await setup();
+  const id = await t.grant();
+  const key = await t.issue(id);
+  const read = t.repository.list.bind(t.repository);
+  let calls = 0;
+  vi.spyOn(t.repository, 'list').mockImplementation(async (codec, input) => {
+    if (input.binding.list === 'period_source' && ++calls === 2) await t.revoke(id);
+    return read(codec, input);
+  });
+  const response = await t.get(summary, t.as(key.secret));
+  expect(response.statusCode).toBe(401);
+  expect(response.json()).not.toHaveProperty('totals');
 });

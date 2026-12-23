@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useId, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ArrowUpRight, Plus } from 'lucide-react';
 import { todayInRome } from '@openfatture/domain';
@@ -17,6 +17,8 @@ import { Pager, usePages } from '../invoices/pagination';
 import { ChangeDialog } from './dialog';
 import { Copy } from './examples';
 import type { Installation, Mode, Target } from './policy';
+
+const UsageReview = lazy(() => import('./usage-review'));
 
 type Form = { action: 'connect' } | { action: 'disconnect' | 'issue'; app: Installation };
 
@@ -144,6 +146,10 @@ function Usage({ company, mode, app, clear }: { company: string; mode: Mode; app
     <p className="field-hint">{t('apps.measure')}</p>
     <TextField type="month" label={t('apps.period')} value={period} required onChange={event => choose(event.target.value)} />
     {app && <div className="dev-line"><strong>{app.name}</strong><Button size="sm" variant="outline" onClick={clear}>{t('apps.all')}</Button></div>}
+    {/^\d{4}-(0[1-9]|1[0-2])$/.test(period) && <Suspense fallback={<Loading />}>
+      <UsageReview key={[company, mode, period, app?.id].join('/')}
+        filter={{ company, livemode: mode === 'live', period, installation: app?.id ?? null }} />
+    </Suspense>}
     {!period ? null : report.isPending ? <Loading /> : report.error ? <Problem error={report.error} /> : <>
       <strong>{t('apps.pageUnits', { units: report.data.page_units })}</strong>
       {!report.data.data.length && <p>{t('apps.noUsage')}</p>}

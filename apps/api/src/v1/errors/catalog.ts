@@ -219,6 +219,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'The file was downloaded', it: 'Il file è stato scaricato' },
     detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice cannot be voided. If SdI rejected that file, it was never issued: correct it (a finalized invoice reopens with `reason: sdi_rejected`), finalize it again and send it again, preferably under the same number and date within five days of the rejection notice. Once SdI has delivered it, only a credit note corrects it.', it: 'Il file XML di questa fattura live è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può annullare. Se lo SdI ha scartato quel file, la fattura non è mai stata emessa: correggila (una fattura finalizzata si riapre con `reason: sdi_rejected`), finalizzala di nuovo e inviala di nuovo, preferibilmente con lo stesso numero e la stessa data entro cinque giorni dalla notifica di scarto. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.' },
   },
+  usage_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Usage changed during review', it: 'Consumi cambiati durante la verifica' },
+    detail: { en: 'Refresh the usage month and verify its records again. Sending and receipt processing continue.', it: 'Aggiorna il mese dei consumi e ricontrolla le voci. Gli invii e la ricezione proseguono.' },
+  },
   period_changed: {
     status: 409, retryable: false,
     title: { en: 'The ledger changed', it: 'I registri sono cambiati' },

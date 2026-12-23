@@ -57,6 +57,33 @@ Per i [webhook](/docs/it/api/webhooks/) crea l’endpoint **con una chiave colle
 
 Ogni riga riporta `chargeable: false`. La misurazione in produzione inizia dal rilascio della funzione. Non dimostra l’emissione e non genera addebiti. La raccolta delle prove di consegna non dipende dal credito disponibile.
 
+### Verifica il mese intero
+
+In **Sviluppatori → App e consumi** scegli il mese e, se serve, un’installazione. **Verifica tutto il mese** confronta ogni pagina con i totali del servizio. Controlla la ripartizione per giorno e confronta una soglia facoltativa in unità. La soglia resta nella pagina. Superarla non blocca gli invii o i file ricevuti. Il JSON include gli identificativi delle risorse, delle app e delle chiavi. Proteggilo come il registro delle attività.
+
+Chiama [GET /v1/usage/summary](/docs/it/api/operations/retrieve-usage-summary/) con lo stesso `period` e l’eventuale `installation`. La risposta indica il filtro effettivo anche quando la chiave seleziona automaticamente l’installazione. Un valore nullo indica l’intera impresa. Sia `outbound_queued + inbound_received` sia `direct + via_installation` corrispondono a `records`. Conta le unità separatamente. `days` riporta solo i giorni di attività, a partire dal primo.
+
+Per una verifica indipendente leggi tutte le pagine di `GET /v1/usage` mantenendo gli stessi filtri. Unisci gli array `data` in ordine, proseguendo anche dopo una pagina vuota con cursore. Calcola l’impronta SHA-256 del seguente oggetto in JSON UTF-8 con chiavi ordinate ricorsivamente e senza spazi. Mantieni l’ordine degli array.
+
+```js
+const { company, livemode, period, installation, records_sha256 } = summary
+const input = { company, livemode, period, installation, records }
+if (await checksum(input) !== records_sha256) throw Error("Rileggi il mese")
+
+async function checksum(input) {
+  function ordered(value) {
+    if (Array.isArray(value)) return value.map(ordered)
+    if (!value || typeof value !== "object") return value
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])]))
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(ordered(input)))
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
+  return Array.from(digest, n => n.toString(16).padStart(2, "0")).join("")
+}
+```
+
+Le due letture devono coincidere. In caso di `409 usage_changed` ripeti il controllo dall’inizio. Oltre 15.000 voci di origine o 32 MiB per impresa e mese, il riepilogo restituisce `422 period_too_large`. Usa l’elenco paginato. L’impronta descrive la situazione osservata, quindi ricontrolla il periodo dopo arrivi tardivi.
+
 ## Termina il rapporto
 
 Filtra `GET /v1/api_keys?installation=ins_…` e controlla separatamente chiavi indipendenti, collaboratori e altri endpoint. Salva lo [storico](/docs/it/api/history/) e verifica gli invii aperti. Scegli **Disconnetti** o [DELETE /v1/app_installations/{id}](/docs/it/api/operations/revoke-app-installation/) con `If-Match` aggiornato.

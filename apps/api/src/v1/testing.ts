@@ -603,6 +603,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Confronta due riconciliazioni di prova dello stesso prospetto e verifica l’impronta della fonte.',
     },
   },
+  {
+    ids: ['retrieveUsageSummary'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Check daily activity against all usage pages. Test units and charges stay at zero.',
+      it: 'Confronta i totali giornalieri con tutte le pagine dei consumi. Le unità di test e gli addebiti restano a zero.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

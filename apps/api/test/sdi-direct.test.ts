@@ -482,6 +482,8 @@ describe('production isolation and duplicate controls', () => {
     expect(t.kv.snapshot().filter(item => item.type === 'received_invoice.created')).toHaveLength(1);
     const usage = await t.call({ method: 'GET', url: '/v1/usage?period=' + allowed.json().data[0].received_at.slice(0, 7), headers: t.as('buyer', auth) });
     expect(usage.json()).toMatchObject({ page_units: 1, data: [{ units: 1, chargeable: false, installation: null, kind: 'inbound_received', resource: allowed.json().data[0].id }] });
+    const monthly = await t.call({ method: 'GET', url: '/v1/usage/summary?period=' + allowed.json().data[0].received_at.slice(0, 7), headers: t.as('buyer', auth) });
+    expect(monthly.json()).toMatchObject({ chargeable: false, livemode: true, totals: { records: 1, units: 1, inbound_received: 1, direct: 1 } });
     const incompatible = envelope('RiceviFatture', [invoice, { role: 'metadata', name: invoice.name.slice(0, -4) + '_MT_001.xml',
       data: Buffer.from(metadata.toString().replace('123456789</MessageId>', '123456788</MessageId>')) }]);
     await expect(t.consume({ ...incompatible, ports: { ...incompatible.ports, recipientCode: 'AB123CD' } })).rejects.toThrow('Conflicting receipt');
