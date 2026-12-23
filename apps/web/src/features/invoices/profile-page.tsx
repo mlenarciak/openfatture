@@ -12,7 +12,7 @@ import { IdentityFields, InvoicingFields, ProfileDetails, useScreenErrors } from
 import { bankLocked, profileAnswers, profilePatch } from '../onboarding/profile-model';
 import { assertCurrent, entryKey, useBilling } from './billing';
 import { useRights } from '../access/rights';
-import { personalStatus } from '../access/personal-status';
+import { inspectPersonal } from '../access/personal-status';
 import { ifMatch, type Profile } from './model';
 import { Failure, PageTitle, Pending } from './routes';
 
@@ -38,7 +38,7 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
   });
   const current = session?.opened.fiscal ?? profile.data;
   const title = t(live ? 'direct.profile' : 'profile.title');
-  const corporate = !live && current && isCompany(current.profile);
+  const corporate = current && isCompany(current.profile);
   function close(updated?: Profile) {
     if (updated) {
       if (session) cache.setQueryData(entryKey(session.owner, session.subject), { ...session.opened, fiscal: updated });
@@ -65,7 +65,7 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
             </div>
             <p className="form-status-text" role="status">{saved && t(live ? 'direct.profileSaved' : 'profile.saved')}</p>
             {corporate ? <Suspense fallback={<Pending />}>
-              <CompanyDetails answers={companyAnswers(current.profile)} />
+              <CompanyDetails answers={companyAnswers(current.profile)} live={live} />
               {invoices && <SeriesManager company={company} writable={writable} />}
             </Suspense> : <ProfileDetails answers={profileAnswers(current.profile)} />}
             {manages && <details className="summary-section min-w-0" open={opening} onToggle={event => setOpening(event.currentTarget.open)}>
@@ -125,8 +125,13 @@ function ProfileEditor({ company, snapshot, close }: { company: string; snapshot
         params: { query: { mode }, header: ifMatch(snapshot.version) }, body: patch, signal,
       })));
       if (signal.aborted) return;
+      const refreshed = session && await inspectPersonal(session.owner, signal);
+      if (signal.aborted) return;
       if (updated.company !== company || updated.version < snapshot.version ||
-          (session && personalStatus(session.owner, session.opened.company, updated)?.stage !== 'active')) {
+          (session && (refreshed?.stage !== 'active' || refreshed.fiscal.version !== updated.version ||
+            refreshed.activated !== session.opened.activated || refreshed.company.updated !== session.opened.company.updated ||
+            refreshed.fiscal.profile.identity.vat_number !== snapshot.profile.identity.vat_number ||
+            refreshed.fiscal.profile.identity.tax_code !== snapshot.profile.identity.tax_code))) {
         throw new LocalizedError('direct.changed');
       }
       close(updated);

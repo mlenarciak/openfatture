@@ -19,7 +19,9 @@ export async function assertCurrent({ subject, owner, opened }: Session, signal:
       !me.memberships?.companies.some(item => item.id === owner.id && item.account === owner.account &&
       item.role === 'owner' && item.sandbox_only === false && item.live_status === 'active') ||
       current?.stage !== 'active' || current.fiscal.version !== opened.fiscal.version ||
-      current.company.updated !== opened.company.updated ||
+      current.company.updated !== opened.company.updated || current.activated !== opened.activated ||
+      current.fiscal.profile.tax_regime !== opened.fiscal.profile.tax_regime ||
+      current.company.vat_verification.verified_at !== opened.company.vat_verification.verified_at ||
       current.fiscal.profile.identity.vat_number !== opened.fiscal.profile.identity.vat_number ||
       current.fiscal.profile.identity.tax_code !== opened.fiscal.profile.identity.tax_code) {
     throw new LocalizedError('direct.changed');

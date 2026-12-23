@@ -4,7 +4,7 @@ import { createPresetProfile, createSyntheticIdentifiers, derive, IT_RULE_PACKS 
 import { useItalian } from './italian';
 import { setConfig } from '../src/config';
 import { AmountField, formatAmount, parsePrice, parseQuantity, readAsThousands, settled, typed } from '../src/features/invoices/money';
-import { bodyOf, canCopy, copyOf, directKeys, keys, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice } from '../src/features/invoices/model';
+import { bodyOf, canCopy, copyOf, directKeys, keys, downloadable, draftOf, emptyDraft, incomplete, statusKey, statusLabel, type EditorDraft, type Invoice, type Profile } from '../src/features/invoices/model';
 import { canConfirm, sameDecision, sameDocument } from '../src/features/invoices/direct-action';
 import { pollEvery } from '../src/features/invoices/routes';
 import { prefillOf, requestOf } from '../src/features/invoices/customers';
@@ -292,6 +292,31 @@ describe('personal live confirmations', () => {
     for (const status of ['rejected', 'submitted', 'submitting', 'not_delivered', 'delivered', 'voided', 'transmission_failed'] as const) {
       expect(canConfirm({ ...numbered, status }, 'send')).toBe(false);
     }
+  });
+  it('requires an explicit live company, supported document, enabled regime and unique source for an adjustment', () => {
+    const ordinary = createPresetProfile('srl');
+    const fiscal = { livemode: true, profile: { ...ordinary, ordinario: { ...ordinary.ordinario, additional_tax_regimes: ['RF11'] } } } as Profile;
+    const sale: Invoice = { ...draft, tax_regime: 'RF01', review_hash: 'b'.repeat(64) };
+    expect(canConfirm(sale, 'number')).toBe(false);
+    expect(canConfirm(sale, 'number', { ...fiscal, livemode: false })).toBe(false);
+    expect(canConfirm(sale, 'number', fiscal)).toBe(true);
+    expect(canConfirm({ ...sale, document_type: 'TD02' }, 'number', fiscal)).toBe(true);
+    const margin: Invoice = { ...sale, tax_regime: 'RF11', operation_regime: 'RF11' };
+    expect(canConfirm(margin, 'number', fiscal)).toBe(true);
+    const origin_import = { id: 'imp_a', sha256: '1'.repeat(64), review_sha256: '2'.repeat(64) };
+    const credit: Invoice = { ...sale, type: 'credit_note', document_type: 'TD04',
+      related_document: { number: '1/01', date: sale.date, sdi_id: '157' }, origin_import };
+    expect(canConfirm(credit, 'number', fiscal)).toBe(true);
+    expect(canConfirm({ ...credit, origin_import: undefined, origin_invoice: 'inv_1' }, 'number', fiscal)).toBe(true);
+    for (const invalid of [{ ...margin, operation_regime: undefined }, { ...margin, document_type: 'TD02' },
+      { ...margin, tax_regime: 'RF18', operation_regime: 'RF18' }, { ...sale, document_type: 'TD24' },
+      { ...sale, review_hash: '' }, { ...sale, origin_import }, { ...credit, origin_import: undefined },
+      { ...credit, origin_invoice: 'inv_1' }, { ...credit, type: 'debit_note', document_type: 'TD05' },
+      { ...credit, related_document: undefined }, { ...sale, sdi_blocked: true }] as const) {
+      expect(canConfirm(invalid, 'number', fiscal)).toBe(false);
+    }
+    expect(sameDecision(sale, { ...sale, review_hash: '0'.repeat(64) }, 'number', fiscal)).toBe(false);
+    expect(sameDecision(credit, { ...credit, origin_import: { ...origin_import, id: 'imp_b' } }, 'number', fiscal)).toBe(false);
   });
   it('rejects a stale preview and a changed recipient, date, revision, file or amount', () => {
     expect(sameDocument(draft, { ...draft, derivation_fingerprint: 'new' })).toBe(false);

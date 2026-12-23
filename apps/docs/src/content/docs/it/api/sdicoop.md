@@ -47,7 +47,7 @@ Per ogni modulo firmato controlla che l’origine coincida con quella configurat
 
 ## Dalla modalità test alla prima fattura reale
 
-Se il gestore ha attivato il canale diretto per la tua partita IVA personale RF19, puoi procedere come titolare.
+Il titolare può procedere quando il gestore ha attivato il canale diretto per la partita IVA. Qui trovi i passaggi per l’attività personale RF19. Per una S.r.l. o S.r.l.s. abilitata consulta la [guida alle società](/docs/it/guides/srl/) per sezionali, acconti, regimi aggiuntivi e rettifiche.
 
 1. Se gestisci più attività, seleziona quella da cui fatturare. Dopo l’attivazione, **Inizio** mostra il riepilogo dell’anno e le ultime fatture. Nella barra **Invio SdI attivo** controlla intestatario e partita IVA. A ogni accesso l’app ricontrolla le autorizzazioni.
 2. Verifica anno, serie e prossimo numero rispetto all’ultima fattura emessa, anche se usavi un altro servizio. Se ci sono dubbi fermati prima della numerazione. Crea il cliente e la bozza reale per un’operazione effettiva. Clienti, numeri e documenti di prova rimangono separati.
@@ -146,7 +146,7 @@ Prima di ogni download l’app verifica il titolare e l’attività selezionata.
 
 ## Controllare dove arrivano le fatture dei fornitori
 
-In **Fatture ricevute → Dove arrivano le fatture dei fornitori** controlla i dati del canale. Nel profilo personale attivo il titolare può scegliere l’esito e la data, selezionare la prova (fino a 10 MiB) e salvare l’impronta. Il file viene letto solo sul dispositivo. **Controlli precedenti sul portale** mostra chi ha registrato la verifica e quando.
+In **Fatture ricevute → Dove arrivano le fatture dei fornitori** controlla i dati del canale. Nell’area di lavoro attiva il titolare può scegliere l’esito e la data, selezionare la prova (fino a 10 MiB) e salvare l’impronta. Il file viene letto solo sul dispositivo. **Controlli precedenti sul portale** mostra chi ha registrato la verifica e quando.
 
 Controlla il [canale di ricezione](/docs/it/api/operations/retrieve-receiving-route/) prima di cambiare fornitore. In sessione indica azienda e modalità. Per un’integrazione usa una chiave operativa con permessi espliciti `company:read` e `received_invoices:read`, senza profilo agente. Tratta la risposta come riservata.
 

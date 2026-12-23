@@ -8,7 +8,7 @@
  *    workspace until PR-57 retires it.
  *
  * 3. the invoice workspace (PR-40, behind `invoices.editor`): `/fatture` and `/clienti`, a chunk of its own. Every
- *    practice screen carries the test-mode banner. An activated RF19 owner enters the verified company workspace. Fiscal actions remain explicit.
+ *    practice screen carries the test-mode banner. An owner with a verified direct mandate enters the verified company workspace. Fiscal actions remain explicit.
  */
 import './browser-validation';
 import '@/features/access/personal-review.css';

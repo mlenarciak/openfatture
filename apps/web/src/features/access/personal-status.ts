@@ -2,20 +2,37 @@ import { isSyntheticPartitaIva, SYNTHETIC_CF_SURNAME, validateCodiceFiscale, val
 import type { components } from '@/api/v1-schema';
 import { boundV1, unwrap } from '@/api/v1-client';
 import { getConfig } from '@/config';
+import { isCompany } from '../onboarding/company-model';
 import type { ReviewState } from './review-upload';
 import type { Membership } from './rights';
 
 type Company = components['schemas']['Company'];
 type Profile = components['schemas']['FiscalProfile'];
-export type PersonalStatus = { company: Company; fiscal: Profile; review?: ReviewState; stage: 'prepare' | 'verified' | 'retry' | 'pending' | 'active' | 'blocked' | 'unsupported' };
+type Binding = components['schemas']['ReceivingRoute'];
+export type PersonalStatus = { company: Company; activated?: string; fiscal: Profile; review?: ReviewState; stage: 'prepare' | 'verified' | 'retry' | 'pending' | 'active' | 'blocked' | 'unsupported' };
 
-export function personalStatus(owner: Membership, company: Company, fiscal: Profile): PersonalStatus | undefined {
+export function personalStatus(owner: Membership, company: Company, fiscal: Profile, binding?: Binding): PersonalStatus | undefined {
   if (owner.role !== 'owner' || owner.sandbox_only !== false || company.sandbox_only !== false ||
       owner.account !== company.account || owner.id !== company.id || company.id !== fiscal.company ||
       company.object !== 'company' || fiscal.object !== 'fiscal_profile' || fiscal.livemode !== true ||
       !Number.isSafeInteger(fiscal.version) || fiscal.version < 1) return;
   const { profile } = fiscal;
   const result = (stage: PersonalStatus['stage']) => ({ company, fiscal, stage });
+  // Company mandates follow the operator process. Personal document review is never available to them.
+  if (isCompany(profile) && company.live_status === 'active') {
+    const { vat_number, tax_code, country } = profile.identity;
+    if (owner.live_status !== 'active' || company.live_adapter !== 'sdi-direct' || country !== 'IT' ||
+        company.vat_verification.state !== 'verified' || company.vat_verification.method !== 'operator_kyc' ||
+        !company.vat_verification.verified_at || !validatePartitaIva(vat_number).valid || isSyntheticPartitaIva(vat_number) ||
+        tax_code.length !== 11 || !validateCodiceFiscale(tax_code).valid || isSyntheticPartitaIva(tax_code) ||
+        !profile.identity.name.denomination || !profile.ordinario ||
+        binding?.object !== 'receiving_route' || binding.company !== company.id || binding.livemode !== true ||
+        binding.profile_version !== fiscal.version || binding.profile_vat_number !== vat_number ||
+        binding.verified_at !== company.vat_verification.verified_at || !binding.activated_at ||
+        !binding.activation_evidence_recorded || (binding.state !== 'ready' && binding.state !== 'unavailable')) return result('blocked');
+    // Sending and address registration are separate. A missing recipient code leaves receiving unavailable.
+    return { ...result('active'), activated: binding.activated_at };
+  }
   if (profile.tax_regime !== 'RF19' || profile.segment !== 'forfettario' || profile.legal_form !== 'individual') return result('unsupported');
   const { country, vat_number, tax_code } = profile.identity;
   if (country !== 'IT' || !validatePartitaIva(vat_number).valid || isSyntheticPartitaIva(vat_number) ||
@@ -37,7 +54,10 @@ export async function inspectPersonal(owner: Membership, signal?: AbortSignal) {
     unwrap(api.GET('/v1/company', { signal })),
     unwrap(api.GET('/v1/company/profile', { params: { query: { mode: 'live' } }, signal })),
   ]);
-  const status = personalStatus(owner, company, fiscal);
+  const binding = owner.role === 'owner' && company.live_status === 'active' && owner.live_status === 'active' &&
+    company.live_adapter === 'sdi-direct' && company.id === owner.id && fiscal.company === owner.id &&
+    isCompany(fiscal.profile) ? await unwrap(api.GET('/v1/receiving_route', { signal })) : undefined;
+  const status = personalStatus(owner, company, fiscal, binding);
   const enabled = !!getConfig().reviewUploadOrigin;
   if (!status || company.live_status !== 'inactive' ||
       (status.stage !== 'pending' && (!enabled || !['prepare', 'retry'].includes(status.stage)))) return status ?? null;

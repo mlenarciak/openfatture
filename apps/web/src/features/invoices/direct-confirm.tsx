@@ -10,13 +10,16 @@ import { assertCurrent, useBilling } from './billing';
 import { canConfirm, sameDecision, sameDocument, type DirectAction } from './direct-action';
 import { actionHeaders, type Invoice, type Preview } from './model';
 import { euro } from './money';
+import { DEFAULT_SERIES_CODE } from './series-query';
+import { docLabel } from './vat-model';
 
 export function DirectSend({ company, invoice }: { company: string; invoice: Invoice }) {
   const { t } = useI18n();
   const [confirm, setConfirm] = useState<Invoice>();
-  const possible = canConfirm(invoice, 'send');
+  const { session } = useBilling(company);
+  const possible = canConfirm(invoice, 'send', session?.opened.fiscal);
   return <section className="next-step send-panel" aria-labelledby="direct-send">
-    <h2 id="direct-send">{t('direct.sendTitle')}</h2>
+    <h2 id="direct-send">{t(invoice.type === 'invoice' ? 'direct.sendTitle' : 'direct.noteSendTitle')}</h2>
     {!possible ? <p role="status">{t('direct.unavailable')}</p> : <>
       <p>{t('direct.ready')}</p>
       <div><Button onClick={() => setConfirm(invoice)}><ShieldCheck data-icon="inline-start" aria-hidden="true" />{t('direct.review')}</Button></div>
@@ -26,8 +29,8 @@ export function DirectSend({ company, invoice }: { company: string; invoice: Inv
 }
 
 /** Only this dialog numbers or submits a live document. Do not combine the two actions or retry writes. */
-export function DirectConfirm({ company, invoice, action, expected, onClose }: {
-  company: string; invoice: Invoice; action: DirectAction; expected?: Preview; onClose: () => void;
+export function DirectConfirm({ company, invoice, action, expected, next, onClose }: {
+  company: string; invoice: Invoice; action: DirectAction; expected?: Preview; next?: string; onClose: () => void;
 }) {
   const i18n = useI18n();
   const { t, date, locale } = i18n;
@@ -39,8 +42,11 @@ export function DirectConfirm({ company, invoice, action, expected, onClose }: {
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const amount = invoice.totals.document_total;
-  const matches = action === 'send' || (!!expected && sameDocument(expected, invoice));
-  const enabled = !!session && matches && canConfirm(invoice, action);
+  const fiscal = session?.opened.fiscal;
+  const corporate = fiscal?.profile.tax_regime === 'RF01';
+  const number = invoice.number ?? next;
+  const matches = (!corporate || !!number) && (action === 'send' || (!!expected && sameDocument(expected, invoice)));
+  const enabled = !!session && matches && canConfirm(invoice, action, fiscal);
   const key = keys.invoice(company, invoice.id);
   const numbering = action === 'number';
   const held = numbering && !!invoice.number;
@@ -62,13 +68,16 @@ export function DirectConfirm({ company, invoice, action, expected, onClose }: {
         assertCurrent(session, signal),
       ]);
       if (signal.aborted) return;
-      if (!sameDecision(invoice, current, action)) throw new LocalizedError('direct.changed');
+      if (!sameDecision(invoice, current, action, fiscal)) throw new LocalizedError('direct.changed');
       const params = { path, header: actionHeaders(invoice) };
-      const body = { expected_total: amount };
+      const body = { expected_total: amount, ...(corporate && {
+        expected_review_hash: invoice.review_hash, expected_date: invoice.date, expected_number: number,
+      }) };
       writing = true;
       if (numbering) {
         const numbered = invoiceAt(await unwrap(api.POST('/v1/invoices/{id}/finalize', { params, body, signal })), invoice.id);
-        if (numbered.status !== 'finalized' || !numbered.number) throw new LocalizedError('direct.uncertain');
+        if (numbered.status !== 'finalized' || !numbered.number ||
+            (corporate && (numbered.number !== number || numbered.review_hash !== invoice.review_hash || numbered.date !== invoice.date))) throw new LocalizedError('direct.uncertain');
         if (!signal.aborted) cache.setQueryData(key, numbered);
       } else {
         const queued = check(await unwrap(api.POST('/v1/invoices/{id}/send', { params, body, signal })));
@@ -82,6 +91,7 @@ export function DirectConfirm({ company, invoice, action, expected, onClose }: {
       setFailure(unknown ? t('direct.uncertain') : errorMessage(error, i18n));
       setBusy(false);
     } finally {
+      if (numbering && corporate) void cache.invalidateQueries({ queryKey: keys.series(company) });
       void cache.invalidateQueries({ queryKey: keys.lists(company) });
       void cache.invalidateQueries({ queryKey: key, exact: true });
     }
@@ -89,15 +99,19 @@ export function DirectConfirm({ company, invoice, action, expected, onClose }: {
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="finalize-dialog direct-confirm" showCloseButton={!busy}>
       <DialogHeader>
-        <DialogTitle>{t(held ? 'invoices.finalize.title' : numbering ? 'direct.numberTitle' : 'direct.sendTitle')}</DialogTitle>
-        <DialogDescription>{t(held ? 'invoices.explain.held' : numbering ? 'direct.numberNote' : 'direct.sendNote')}</DialogDescription>
+        <DialogTitle>{t(held ? 'invoices.finalize.title' : numbering ? (invoice.type === 'invoice' ? 'direct.numberTitle' : 'direct.noteNumberTitle') : (invoice.type === 'invoice' ? 'direct.sendTitle' : 'direct.noteSendTitle'))}</DialogTitle>
+        <DialogDescription>{t(held ? 'invoices.explain.held' : numbering ? 'direct.numberNote' : invoice.type === 'invoice' ? 'direct.sendNote' : 'direct.noteSend')}</DialogDescription>
       </DialogHeader>
       <dl className="review-facts">
         <div><dt>{t('direct.issuer')}</dt><dd>{name} · {issuer?.vat_number}</dd></div>
         <div><dt>{t('invoices.document.customer')}</dt><dd>{'name' in party ? party.name : [party.first_name, party.last_name].join(' ')}
           {tax.vat ? ' · ' + tax.vat.country + tax.vat.id : null}{tax.tax_code ? ' · ' + tax.tax_code : null}</dd></div>
         <div><dt>{t('invoices.document.channel')}</dt><dd>{invoice.delivery.pec ?? invoice.delivery.recipient_code}</dd></div>
-        <div><dt>{t('direct.numberDate')}</dt><dd>{invoice.number ?? t('direct.next')} · {date(invoice.date, 'long')}</dd></div>
+        {corporate && <div><dt>{t('invoices.document.type')}</dt><dd>{t(docLabel(invoice.document_type))} · {invoice.tax_regime}</dd></div>}
+        {corporate && invoice.related_document && <div><dt>{t('srl.doc.original')}</dt>
+          <dd>{invoice.related_document.number} · {date(invoice.related_document.date, 'long')} · {invoice.related_document.sdi_id}</dd></div>}
+        <div><dt>{t('direct.numberDate')}</dt><dd>{number ?? t('direct.next')} · {date(invoice.date, 'long')}</dd></div>
+        {corporate && <div><dt>{t('srl.series.current')}</dt><dd>{invoice.series ?? DEFAULT_SERIES_CODE}</dd></div>}
         <div><dt>{t('direct.total')}</dt><dd className="money">{euro(amount, locale)}</dd></div>
         {invoice.totals.amount_payable !== amount && <div>
           <dt>{t('invoices.totals.payable')}</dt><dd className="money">{euro(invoice.totals.amount_payable, locale)}</dd>
@@ -105,7 +119,7 @@ export function DirectConfirm({ company, invoice, action, expected, onClose }: {
       </dl>
       {!enabled ? <p role="alert">{t(matches ? 'direct.unavailable' : 'direct.changed')}</p> :
         <CheckField checked={acknowledged} disabled={busy || !!failure} onChange={event => setAcknowledged(event.target.checked)}>
-          {t(numbering ? 'direct.numberApproval' : 'direct.sendApproval')}
+          {t(invoice.type === 'invoice' ? (numbering ? 'direct.numberApproval' : 'direct.sendApproval') : (numbering ? 'direct.noteNumberApproval' : 'direct.noteSendApproval'))}
         </CheckField>}
       {failure && <p role="alert" className="form-failure">{failure}</p>}
       <div className="dialog-actions">

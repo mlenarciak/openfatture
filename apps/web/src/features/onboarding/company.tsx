@@ -79,7 +79,7 @@ export function CompanyFields({ answers: a, set, shown, leave, managing, bankLoc
   </>;
 }
 
-export function CompanyDetails({ answers: a, busy, go }: { answers: CompanyAnswers; busy?: boolean; go?: (step: Step) => void }) {
+export function CompanyDetails({ answers: a, busy, go, live = false }: { answers: CompanyAnswers; live?: boolean; busy?: boolean; go?: (step: Step) => void }) {
   const { t, locale } = useI18n();
   const none = t('onboarding.f.summary.none');
   const row = (key: CompanyField | 'seat' | 'special', value: string) => <>
@@ -119,7 +119,7 @@ export function CompanyDetails({ answers: a, busy, go }: { answers: CompanyAnswe
       </dl>
     </section>
     <section className="setup-tip">
-      <p>{t('srl.activation')}</p>
+      <p>{t(live ? 'direct.registerNote' : 'srl.activation')}</p>
       <a href={`/docs/${locale}/api/sdicoop/`} target="_blank" rel="noopener">{t('srl.guide')} <span className="sr-only">{t('signup.newTab')}</span></a>
     </section>
   </>;

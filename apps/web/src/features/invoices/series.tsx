@@ -1,16 +1,15 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { boundV1, unwrap } from '@/api/v1-client';
-import { SelectField, TextField } from '@/components/form-fields';
+import { unwrap } from '@/api/v1-client';
+import { CheckField, SelectField, TextField } from '@/components/form-fields';
 import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
 import { NativeSelectOption as Option } from '@/components/ui/native-select';
-import { errorMessage, useI18n } from '@/i18n';
-import { keys } from './model';
-import { today, useSeries, type useInvoiceSeries } from './series-query';
+import { errorMessage, LocalizedError, useI18n } from '@/i18n';
+import { assertCurrent, useBilling } from './billing';
+import { DEFAULT_SERIES_CODE as DEFAULT, today, useSeries, type useInvoiceSeries } from './series-query';
 import { Failure, Pending } from './routes';
 
-const DEFAULT = 'FV';
 export function SeriesSelector({ register, value, disabled, error, choose }: {
   register: ReturnType<typeof useInvoiceSeries>; value: string; disabled: boolean; error?: string; choose: (value: string) => void;
 }) {
@@ -34,6 +33,10 @@ export function SeriesManager({ company, writable }: { company: string; writable
   const current = Number(now.slice(0, 4));
   const [year, setYear] = useState(current);
   const series = useSeries(company, year);
+  const { session, live, check, api, keys } = useBilling(company);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const [approved, setApproved] = useState(false);
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState('');
@@ -46,25 +49,35 @@ export function SeriesManager({ company, writable }: { company: string; writable
   const [start, setStart] = useState('');
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pending.current || (session && !approved)) return;
+    const { signal } = pending.current = new AbortController();
     setFailure(undefined); setBusy(true); setSaved('');
     try {
-      const result = await unwrap(boundV1(company, 'test').POST('/v1/numbering_series', { body: {
+      if (session) await assertCurrent(session, signal);
+      signal.throwIfAborted();
+      const result = await unwrap(api.POST('/v1/numbering_series', { signal, body: {
         code, year, next_invoice_number: Number(next), last_date: last || undefined, not_before: start || undefined,
         format: Number(digits) === 1 ? undefined : `{seq:${Number(digits)}}/{code}`,
       } }));
-      await cache.invalidateQueries({ queryKey: keys.series(company) });
+      if (signal.aborted) return;
+      if (check(result).code !== code || result.year !== year || result.is_default) throw new LocalizedError('direct.changed');
       setSaved(result.code);
       setCode(''); setNext('1'); setDigits('1'); setLast(''); setStart(''); setOpen(false);
     } catch (error) {
-      setFailure(error as Error);
-    } finally { setBusy(false); }
+      if (!signal.aborted) setFailure(error as Error);
+    } finally {
+      if (!signal.aborted) {
+        void cache.invalidateQueries({ queryKey: keys.series(company) });
+        setBusy(false); setApproved(false);
+      }
+      pending.current = null;
+    }
   }
   return <section className="summary-section" aria-labelledby="series-title">
     <div className="summary-heading">
-      <h2 id="series-title">{t('srl.series.title')}</h2>
+      <h2 id="series-title">{t(live ? 'direct.registers' : 'srl.series.title')}</h2>
       <SelectField className="max-w-32" label={t('srl.series.year')} name="year" value={year} disabled={busy}
-        onChange={event => { setYear(Number(event.target.value)); setLast(''); setStart(''); setSaved(''); setFailure(undefined); }}>
+        onChange={event => { setYear(Number(event.target.value)); setApproved(false); setLast(''); setStart(''); setSaved(''); setFailure(undefined); }}>
         {[current, current + 1].map(y => <Option key={y} value={y}>{String(y)}</Option>)}
       </SelectField>
     </div>
@@ -78,7 +91,7 @@ export function SeriesManager({ company, writable }: { company: string; writable
       </div>)}</dl>}
     <p className="form-status-text" role="status">{saved && t('srl.series.saved', { code: saved })}</p>
     {writable && series.isSuccess && (open ? <form onSubmit={event => void create(event)}>
-      <FieldGroup className="field-grid" inert={busy}>
+      <FieldGroup className="field-grid" inert={busy} onChange={() => setApproved(false)}>
         <TextField name="code" label={t('srl.series.code')} hint={t('srl.series.codeHint')} required maxLength={10} value={code}
           autoComplete="off" pattern={'[A-Z0-9][A-Z0-9_\\-]{0,9}'} onChange={event => setCode(event.target.value.toUpperCase())} />
         <TextField name="next_invoice_number" label={t('onboarding.f.invoicing.nextNumber.label')} type="number" min="1" max="999999999" required value={next}
@@ -91,10 +104,13 @@ export function SeriesManager({ company, writable }: { company: string; writable
         <TextField name="not_before" label={t('srl.series.start')} type="date" value={start} min={last || `${year}-01-01`} max={`${year}-12-31`}
           hint={t('onboarding.f.optional')} onChange={event => setStart(event.target.value)} />
       </FieldGroup>
+      {session && <CheckField checked={approved} disabled={busy} onChange={event => setApproved(event.target.checked)}>
+        {t('direct.registerApproval', { year: String(year), vat: session.opened.fiscal.profile.identity.vat_number })}
+      </CheckField>}
       {failure && <p className="form-failure" role="alert">{errorMessage(failure, i18n)}</p>}
       <div className="onboarding-actions">
-        <Button type="button" variant="outline" disabled={busy} onClick={() => { setOpen(false); setFailure(undefined); }}>{t('common.cancel')}</Button>
-        <Button type="submit" disabled={busy}>{t('srl.series.add')}</Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => { setOpen(false); setApproved(false); setFailure(undefined); }}>{t('common.cancel')}</Button>
+        <Button type="submit" disabled={busy || (live && !approved)}>{t('srl.series.add')}</Button>
       </div>
     </form> : <Button type="button" variant="outline" onClick={() => setOpen(true)}>{t('srl.series.add')}</Button>)}
   </section>;
