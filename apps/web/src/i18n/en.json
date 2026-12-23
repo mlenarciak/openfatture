@@ -1264,6 +1264,28 @@
     "filtersActive": "Filters active"
   },
   "personalReview": {
+    "selfie": {
+      "choose": "How would you like to verify your identity?",
+      "with": "With a selfie",
+      "without": "Without a selfie",
+      "about": "Upload the signed VAT certificate here. Then use your camera on Stripe Identity to photograph your ID and take a selfie.",
+      "alternative": "An authorised reviewer checks your documents. You can enter your VAT number if you don’t have the certificate.",
+      "title": "1 · VAT certificate",
+      "pdf": "Choose the original signed PDF from the Italian Revenue Agency, up to 5 MB. A scan or screenshot won’t work.",
+      "privacy": "You can withdraw while the check is pending. We keep the certificate available for up to 24 hours. Stripe handles the ID and selfie. See how each is deleted in the",
+      "consent": "I explicitly consent to Stripe Identity comparing my facial features with my ID photo for this verification.",
+      "required": "Give separate consent for the facial comparison or choose “Without a selfie”.",
+      "submit": "Upload certificate",
+      "next": "2 · ID and selfie",
+      "pending": "Finish the identity check for this business.",
+      "ready": "Your certificate is uploaded. Continue to Stripe Identity with a valid ID and a camera. On return, open this business and choose “Check live sending” to see the result.",
+      "continue": "Continue to Stripe Identity",
+      "check": "Check result or resume",
+      "resume": "Check the result here. If you haven’t finished with your ID and selfie, you’ll return to Stripe Identity.",
+      "processing": "Stripe is still checking your documents. Check again in a few minutes.",
+      "unavailable": "We can’t check the result right now. Please try again later or withdraw the request.",
+      "appeal": "You can request a human review through the privacy contact, use the other method or correct your details and retry."
+    },
     "entry": "Check live sending",
     "title": "Send real invoices to SdI",
     "uploadTitle": "Verify your VAT number",
@@ -1322,6 +1344,7 @@
     "submit": "Submit for review",
     "noActivation": "SdI stays off. No invoices will be sent.",
     "progress": {
+      "identify": "Checking…",
       "preparing": "Checking files…",
       "front": "Uploading front…",
       "back": "Uploading back…",

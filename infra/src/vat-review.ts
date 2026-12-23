@@ -1,6 +1,6 @@
 import { CfnOutput, Duration, RemovalPolicy, type Stack, aws_iam as iam, aws_s3 as s3, type aws_lambda as lambda } from 'aws-cdk-lib';
 import { GATED_CONTEXT_METADATA } from './protected.js';
-import { assertReviewNotice } from './legal.js';
+import { assertReviewNotice, assertSelfieNotice } from './legal.js';
 
 export function reviewFeature(value: unknown, stage: string, directory?: string): boolean | undefined {
   if (value === undefined) return;
@@ -35,4 +35,24 @@ export function configureReviewInbox(stack: Stack, api: lambda.Function, enabled
   api.addEnvironment('VAT_REVIEW_BUCKET', bucket.bucketName);
   new CfnOutput(stack, 'VatReviewInboxName', { value: bucket.bucketName });
   return 'https://' + bucket.bucketName + '.s3.' + stack.region + '.amazonaws.com';
+}
+
+export function identityVersion(value: unknown, uploads: boolean | undefined, stage: string, directory?: string) {
+  if (value === undefined) return;
+  if (!uploads || typeof value !== 'string' || !/^[1-9]\d{0,8}$/.test(value) || !['dev', 'prod'].includes(stage)) {
+    throw new Error('reviewIdentityVersion needs reviewUploads and a positive published function version');
+  }
+  if (stage === 'prod') assertSelfieNotice(directory);
+  return value;
+}
+
+/** One version only. The API can neither read evidence nor access the provider secret. */
+export function configureIdentityCheck(stack: Stack, api: lambda.Function, stage: string, version?: string) {
+  if (!version) return;
+  if (stack.region !== 'eu-south-1') throw new Error('Identity checks require the Milan region');
+  const meta = stack.templateOptions.metadata ?? {};
+  stack.templateOptions.metadata = { ...meta, [GATED_CONTEXT_METADATA]: { ...meta[GATED_CONTEXT_METADATA], reviewIdentityVersion: version } };
+  const arn = 'arn:aws:lambda:eu-south-1:' + stack.account + ':function:openfatture-' + stage + '-identity-check:' + version;
+  api.addToRolePolicy(new iam.PolicyStatement({ actions: ['lambda:InvokeFunction'], resources: [arn] }));
+  api.addEnvironment('IDENTITY_CHECK_ARN', arn);
 }

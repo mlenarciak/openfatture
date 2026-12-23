@@ -62,7 +62,7 @@ export async function changeDirectBinding(repository: Repository, scope: TenantS
   }
   const first = input.action === 'activate';
   const preverified = first && company.vat_verification.state === 'verified'
-    && company.vat_verification.method === 'operator_kyc' && !!company.vat_verification.verified_at;
+    && (company.vat_verification.method === 'operator_kyc' || company.vat_verification.method === 'document_selfie') && !!company.vat_verification.verified_at;
   if (first ? (existing || company.live_status !== 'inactive' || company.live_adapter || (!preverified && company.vat_verification.state !== 'unverified'))
             : (company.live_adapter !== 'sdi-direct' || existing?.object !== 'sdicoop_binding' || existing.company !== scope.company ||
               existing.account !== scope.account || existing.vat !== input.vat || existing.tax_code !== input.taxCode ||
@@ -81,7 +81,7 @@ export async function changeDirectBinding(repository: Repository, scope: TenantS
   const verified_at = first && !preverified ? at : company.vat_verification.verified_at!;
   unit.put(companyItem(scope, {
     ...company, live_status: state, live_adapter: 'sdi-direct', version: company.version + 1, updated: at,
-    vat_verification: { state: 'verified', method: 'operator_kyc', verified_at },
+    vat_verification: { state: 'verified', method: company.vat_verification.method === 'document_selfie' ? 'document_selfie' : 'operator_kyc', verified_at },
   }), { when: when.eq('version', company.version), label: 'version' });
   const decision = { state, verified_at, evidence_sha256: input.evidenceSha256, updated: at };
   if (first) {

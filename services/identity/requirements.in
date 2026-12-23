@@ -1,0 +1,6 @@
+# CPython 3.12 x86_64. Lambda supplies boto3. Pin direct and indirect dependencies in requirements.txt.
+asn1crypto==1.5.1
+cryptography==51.0.1
+pyHanko==0.38.2
+pyhanko-certvalidator==0.33.1
+pypdf==7.4.2

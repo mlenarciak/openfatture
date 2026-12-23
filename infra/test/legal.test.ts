@@ -8,7 +8,7 @@ import { App, aws_lambda as lambda } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { createSyntheticIdentifiers } from '../../packages/domain/src/index.js';
 import { buildOpenfattureApp } from '../src/build-app.js';
-import { assertReviewNotice, changedPublishedVersions, CONTROLLER_FIELDS, defaultLegalDirectory, futureLegalVersions, LEGAL_DOCUMENTS, LEGAL_LOCALES, legalDigest, legalDigestProblems, legalProblems } from '../src/legal.js';
+import { assertReviewNotice, assertSelfieNotice, changedPublishedVersions, CONTROLLER_FIELDS, defaultLegalDirectory, futureLegalVersions, LEGAL_DOCUMENTS, LEGAL_LOCALES, legalDigest, legalDigestProblems, legalProblems } from '../src/legal.js';
 import { spaRouterCode } from '../src/spa-router.js';
 import { approvalClass, runPreflight, type CfnTemplate } from '../../scripts/deploy/preflight.js';
 import { synthProfile } from './support/synth-profile.js';
@@ -214,6 +214,44 @@ test('private review collection defaults off, requires a privacy contact, and ke
   assert.ok(dependsOnInbox('Custom::CDKBucketDeployment'), 'the runtime configuration pins the inbox');
   assert.ok(dependsOnInbox('AWS::CloudFront::ResponseHeadersPolicy'), 'the browser CSP allows only the configured inbox');
   assert.deepEqual(on[stack]!.Metadata, { 'OpenFatture::GatedContext': { reviewUploads: true } });
+  const report = runPreflight({ stacks: Object.keys(on).map(name => ({ name, before: off[name]!, after: on[name]! })), domainName: 'fatture.example.it' });
+  assert.equal(approvalClass(report), 'owner');
+});
+
+test('hosted selfie checks require a separate bilingual notice, existing review inbox and a pinned broker version', () => {
+  const withSelfie = (manifest: any, directory: string) => {
+    manifest.documents.privacy.version = '2026-12-10';
+    for (const locale of LEGAL_LOCALES) {
+      const file = 'privacy.' + locale + '.md';
+      const original = path.join(directory, file);
+      writeFileSync(original, readFileSync(original, 'utf8') + '\n' + readFileSync(path.join(directory, 'identity', file), 'utf8'));
+    }
+  };
+  assert.doesNotThrow(() => assertSelfieNotice(readyLegal(withSelfie)));
+  for (const name of ['privacy.it.md', 'privacy.en.md']) {
+    assert.throws(() => assertSelfieNotice(readyLegal((manifest, directory) => {
+      withSelfie(manifest, directory);
+      const file = path.join(directory, name);
+      writeFileSync(file, readFileSync(file, 'utf8').replace('selfie-v1', 'outdated'));
+    })), /reviewed bilingual/);
+  }
+  assert.throws(() => assertSelfieNotice(readyLegal(withSelfie, true)), /reviewed/);
+  assert.throws(() => synthProfile(undefined, { context: { reviewIdentityVersion: '7' } }), /reviewUploads/);
+  for (const version of ['0', 'latest', '09', '3:other', 'release', '*']) {
+    assert.throws(() => devApp({ reviewUploads: 'true', reviewIdentityVersion: version }), /published function version/);
+  }
+  const stack = 'Openfatture-dev-App';
+  const off = devApp({ reviewUploads: 'true' });
+  assert.doesNotMatch(JSON.stringify(off), /IDENTITY_CHECK_ARN|identity-check:/);
+  const on = devApp({ reviewUploads: 'true', reviewIdentityVersion: '17' });
+  const arn = 'arn:aws:lambda:eu-south-1:111111111111:function:openfatture-dev-identity-check:17';
+  const template = Template.fromJSON(on[stack] as Record<string, unknown>);
+  template.hasResourceProperties('AWS::Lambda::Function', { Environment: { Variables: { IDENTITY_CHECK_ARN: arn } } });
+  template.hasResourceProperties('AWS::IAM::Policy', { PolicyDocument: { Statement: Match.arrayWith([
+    Match.objectLike({ Action: 'lambda:InvokeFunction', Resource: arn }),
+  ]) } });
+  assert.deepEqual(on[stack]!.Metadata, { 'OpenFatture::GatedContext': { reviewUploads: true, reviewIdentityVersion: '17' } });
+  assert.doesNotMatch(JSON.stringify(on), /PROVIDER_SECRET|sk_live_|rk_live_/);
   const report = runPreflight({ stacks: Object.keys(on).map(name => ({ name, before: off[name]!, after: on[name]! })), domainName: 'fatture.example.it' });
   assert.equal(approvalClass(report), 'owner');
 });

@@ -31,7 +31,7 @@ export const companySchema = z.strictObject({
   live_status: z.enum(['inactive', 'pending_provider', 'active', 'suspended']),
   vat_verification: z.strictObject({
     state: z.enum(['unverified', 'pending', 'verified', 'rejected']),
-    method: z.enum(['aruba_delegation', 'pec_challenge', 'operator_kyc']).optional(), verified_at: timestamp.optional(),
+    method: z.enum(['aruba_delegation', 'pec_challenge', 'operator_kyc', 'document_selfie']).optional(), verified_at: timestamp.optional(),
   }),
   live_adapter: z.enum(['manual', 'aruba', 'pec', 'sdi-direct']).optional(),
   created: timestamp, updated: timestamp, version,

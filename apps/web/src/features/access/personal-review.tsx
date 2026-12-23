@@ -12,7 +12,7 @@ import type { Membership } from './rights';
 import { Header, Loading, Problem } from './shared';
 import { EvidenceForm } from './evidence-form';
 
-/** Entered deliberately by a hosted owner. All network operations here are reads. */
+/** Opening this page only reads status. Each upload, hosted check or withdrawal is explicit. */
 export default function PersonalReview({ company }: { company: Membership }) {
   const { t } = useI18n();
   const review = useQuery({
@@ -52,7 +52,7 @@ function Review({ status, refresh }: { status: PersonalStatus; refresh: () => vo
       <CardHeader>
         <Badge variant={stage === 'blocked' ? 'destructive' : 'secondary'}>{t(`personalReview.stage.${stage}`)}</Badge>
         <CardTitle><h2>{t('personalReview.profile')}</h2></CardTitle>
-        <CardDescription>{t(`personalReview.note.${stage}`)}</CardDescription>
+        <CardDescription>{t(review?.identity_pending ? 'personalReview.selfie.pending' : `personalReview.note.${stage}`)}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         <dl className="review-facts" data-compact={!!review}>
@@ -72,7 +72,7 @@ function Review({ status, refresh }: { status: PersonalStatus; refresh: () => vo
     <section aria-labelledby="review-steps" className="review-steps">
       <h2 id="review-steps"><ShieldCheck aria-hidden="true" size={21} />
         {t(stage === 'verified' ? 'personalReview.verifiedTitle'
-          : stage === 'pending' ? 'personalReview.pendingTitle' : 'personalReview.steps')}
+          : review?.identity_pending ? 'personalReview.selfie.next' : stage === 'pending' ? 'personalReview.pendingTitle' : 'personalReview.steps')}
       </h2>
       {stage === 'verified' && <p>{t('personalReview.mandateHint')}</p>}
       {review && <EvidenceForm status={status} review={review} refresh={refresh} onDirty={setDirty} />}
