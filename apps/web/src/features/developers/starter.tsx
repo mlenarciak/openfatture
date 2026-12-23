@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { Download } from 'lucide-react';
-import { boundV1, unwrap } from '@/api/v1-client';
+import { useFirstSale } from './first-sale';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useI18n } from '@/i18n';
@@ -20,18 +20,11 @@ export default function Starter({ company, create }: { company: string; create: 
   const [id, setId] = useState(() => crypto.randomUUID());
   const [outcome, setOutcome] = useState<typeof outcomes[number]>('RC');
   const [client, setClient] = useState(clients[0]!);
-  const profile = useQuery({
-    queryKey: ['v1', 'first-sale', company, 'test'], gcTime: 0,
-    queryFn: ({ signal }) => unwrap(boundV1(company, 'test').GET('/v1/company/profile', {
-      params: { query: { mode: 'test' } }, signal,
-    })),
-  });
+  const profile = useFirstSale(company);
   if (profile.isPending) return <Loading />;
   if (profile.error) return <Problem error={profile.error} retry={() => void profile.refetch()} />;
-  const { profile: fiscal, livemode, company: owner } = profile.data;
   const guide = <a href={`/docs/${locale}/api/first-sale/`}>{t('starter.guide')}</a>;
-  if (livemode !== false || owner !== company || !/^cmp_[0-9A-HJKMNP-TV-Z]{26}$/.test(company) ||
-      fiscal.segment !== 'societa' || fiscal.legal_form !== 'srl' || fiscal.tax_regime !== 'RF01') {
+  if (!profile.data) {
     return <p>{t('starter.preset')} {guide}</p>;
   }
   // Bash reads the key inside a subshell. Nothing secret is passed into this component or embedded in command history.
@@ -74,6 +67,7 @@ export default function Starter({ company, create }: { company: string; create: 
         <pre><code>{shell}</code></pre>
       </div>
       <p>{t('starter.retry')}</p>
+      <Link to="/fatture" state={{ workspaceCompany: company }}>{t('firstStep.outcome')}</Link>
       <div><Button variant="outline" size="sm" onClick={() => setId(crypto.randomUUID())}>{t('starter.new')}</Button></div>
     </div>
   </div>;

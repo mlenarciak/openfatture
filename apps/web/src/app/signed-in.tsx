@@ -37,6 +37,7 @@ import { monitorRights, Rights, rightsFor, type Membership } from '@/features/ac
 import { useCompanyTerms } from '@/features/access/access-clock';
 import { Denied, GrantLabel, Loading } from '@/features/access/shared';
 import { Inbox } from '@/features/access/inbox';
+import { DeveloperStep, OwnerStep } from '@/features/access/home-setup';
 import { Onboarding } from '@/features/onboarding/onboarding';
 import { liveChoice, liveRights } from '@/features/access/live-grant';
 import { DirectSession, entryKey, inspectEntry, useBilling } from '@/features/invoices/billing';
@@ -92,7 +93,7 @@ function Frame({ children, company, wide = false }: { children: ReactNode; compa
       </section> : <section className="test-banner" aria-label={t('workspace.test.title')}>
         <FlaskConical size={18} aria-hidden="true" /><strong>{t('workspace.test.title')}</strong>
         <span>{t(company.sandbox_only && pathname !== '/studio' ? 'workspace.test.sandbox' : 'workspace.test.banner')}</span>
-        {canReview(company) && pathname !== '/studio' && <Button asChild size="sm" variant="outline">
+        {canReview(company) && pathname !== '/' && pathname !== '/studio' && <Button asChild size="sm" variant="outline">
           <Link to="/attivazione" state={{ workspaceCompany: company.id }}>
             <ShieldCheck data-icon="inline-start" aria-hidden="true" />{t('personalReview.entry')}
           </Link>
@@ -451,6 +452,10 @@ function Dashboard({ me, company, children }: { me: Me; company: Membership; chi
       {editor && rights.draft && <Button asChild><Link to={target} state={state} params={{ id: 'nuova' }}><Plus data-icon="inline-start" aria-hidden="true" />{t(first && !live ? 'onboarding.done.firstInvoice' : 'invoices.list.new')}</Link></Button>}
     </div>
     {!editor || first ? <p className="onboarding-lead">{t(live ? 'direct.empty' : company.sandbox_only ? 'home.sandboxLead' : 'home.testLead')}</p> : null}
+    {!live && canReview(company) && <OwnerStep company={company} />}
+    {!live && editor && first && !recent.isFetching && rights.manages && company.sandbox_only &&
+      me.credential.type === 'session' && me.user?.subject && !isPublicDemo() &&
+      <DeveloperStep key={company.id} company={company.id} />}
     {company.role === 'accountant' && me.user?.subject && me.credential.type === 'session' && !isPublicDemo() &&
       <Suspense fallback={<Loading />}><ReviewQueue key={company.id} company={company} subject={me.user.subject} live={live} /></Suspense>}
     {live && (!rights.profile || !rights.invoices) && (rights.issue || rights.send) && <p className="field-warning">{t('liveTeam.identity')}</p>}

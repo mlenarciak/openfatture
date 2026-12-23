@@ -1,5 +1,6 @@
 import './developers.css';
 import { lazy, Suspense, useState } from 'react';
+import { useLocation } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, KeyRound, Plus, RefreshCw } from 'lucide-react';
 import { boundV1, unwrap } from '@/api/v1-client';
@@ -44,7 +45,9 @@ function Registry({ target, children, onEvents, onApps }: { target: Target; onAp
   const { t, locale } = useI18n();
   const { name, company, owner } = target;
   const [change, setChange] = useState<Change>();
-  const [loadStarter, setLoadStarter] = useState(false);
+  const routed = useLocation({ select: item => item.state.firstSale === true && item.state.workspaceCompany === company });
+  const [starterOpen, setStarterOpen] = useState(routed && target.sandbox && owner === 'company');
+  const [loadStarter, setLoadStarter] = useState(starterOpen);
   const [revoked, setRevoked] = useState(false);
   const cache = useQueryClient();
   const pages = usePages(target.id);
@@ -71,7 +74,10 @@ function Registry({ target, children, onEvents, onApps }: { target: Target; onAp
     </Header>
     {children}
     {owner === 'company' && target.sandbox &&
-      <details className="dev-starter" onToggle={event => { if (event.currentTarget.open) setLoadStarter(true); }}>
+      <details className="dev-starter" open={starterOpen} onToggle={event => {
+        setStarterOpen(event.currentTarget.open);
+        if (event.currentTarget.open) setLoadStarter(true);
+      }}>
         <summary>{t('starter.title')}</summary>
         {loadStarter && <Suspense fallback={<Loading />}>
           <Starter company={company} create={() => start({ action: 'create', starter: true })} />

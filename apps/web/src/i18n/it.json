@@ -3334,6 +3334,16 @@
     "save": "Salva consumi JSON",
     "changed": "Sono cambiati il mese, i permessi o le voci di origine. Riapri l’impresa e verifica di nuovo il mese."
   },
+  "firstStep": {
+    "developer": "Prova le API di fatturazione",
+    "commands": "Apri la guida per questa sandbox. Con il profilo S.r.l. puoi simulare una vendita con curl, TypeScript o PHP e controllare l’esito.",
+    "open": "Apri l’esempio API",
+    "outcome": "Controlla fatture di prova ed esiti",
+    "activation": "Abilita l’invio in produzione",
+    "inactive": "Apri la pagina di verifica per controllare la partita IVA e vedere cosa manca per l’attivazione. Aprirla non invia fatture.",
+    "pending_provider": "Attivazione in corso. Controlla lo stato prima di preparare una fattura in produzione.",
+    "suspended": "Invio in produzione sospeso. Controlla lo stato dell’attività prima di proseguire."
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

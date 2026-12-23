@@ -3334,6 +3334,16 @@
     "save": "Save usage JSON",
     "changed": "The month, permissions or source records changed. Reopen the current company and check the month again."
   },
+  "firstStep": {
+    "developer": "Try the invoice API",
+    "commands": "Open the guide for this sandbox. With the S.r.l. preset, you can simulate a sale using curl, TypeScript or PHP and check the outcome.",
+    "open": "Open the API example",
+    "outcome": "Check test invoices and outcomes",
+    "activation": "Enable production sending",
+    "inactive": "Open the verification page to check your VAT number and see what is still needed for activation. Opening it won’t send an invoice.",
+    "pending_provider": "Activation is pending. Check the latest status before preparing a production invoice.",
+    "suspended": "Production sending is suspended. Check the status of this business before continuing."
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

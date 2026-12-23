@@ -568,8 +568,8 @@ function Sandboxes({ created }: { created: Created[] }) {
       <p>{t('onboarding.d.done.hint')}</p>
       <ul className="sandbox-list">{created.map(item => <li key={item.id}>
         <strong>{item.display_name}</strong> · {t(`onboarding.d.preset.${item.preset}.label`)}<br />
-        <Link to="/sviluppatori" state={{ workspaceCompany: item.id }}>
-          {t('onboarding.d.done.open')}<span className="sr-only"> · {item.display_name}</span>
+        <Link to="/sviluppatori" state={{ workspaceCompany: item.id, firstSale: item.preset === 'srl' }}>
+          {t(item.preset === 'srl' ? 'firstStep.open' : 'onboarding.d.done.open')}<span className="sr-only"> · {item.display_name}</span>
         </Link>
       </li>)}</ul>
     </section>
