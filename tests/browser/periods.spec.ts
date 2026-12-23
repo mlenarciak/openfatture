@@ -13,7 +13,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' accountant exports a
   const log = await team.browser(page, 'books', locale);
   await page.locator('.workspace-nav a[href="/scadenziario"]').click();
   await page.setViewportSize({ width: 360, height: 800 });
-  const monthly = page.locator('details.period-fold');
+  const monthly = page.locator('details.period-fold').filter({ has: page.getByText(en ? 'Monthly reports' : 'Prospetti mensili', { exact: true }) });
   await monthly.locator(':scope > summary').click();
   await expect(monthly).toContainText(en ? 'No saved reports' : 'Nessun prospetto');
   const prepare = monthly.getByRole('button', { name: en ? 'Prepare report' : 'Prepara prospetto' });

@@ -89,7 +89,7 @@ for (const locale of ['it', 'en'] as const) test(locale + ' filter, approve and 
   await expect(view.getByRole('status')).toHaveText(travel);
   await expect(view.getByRole('checkbox')).toHaveCount(0);
   await books.locator('.workspace-nav a[href="/scadenziario"]').click();
-  const monthly = books.locator('details.period-fold');
+  const monthly = books.locator('details.period-fold').filter({ has: books.getByText(en ? 'Monthly reports' : 'Prospetti mensili', { exact: true }) });
   await monthly.locator(':scope > summary').click();
   await monthly.locator('input[type="month"]').fill('2026-12');
   await monthly.getByRole('button', { name: en ? 'Review report' : 'Consulta prospetto' }).click();
