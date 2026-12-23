@@ -91,7 +91,7 @@ test('Studio keeps a personal activity and two client roles separate, including 
   await page.getByRole('searchbox').fill('nonexistent');
   await expect(page.locator('.studio-list .studio-row')).toHaveCount(0);
   await page.getByRole('searchbox').fill(team.company);
-  await row('Studio Navigli').getByRole('link').click();
+  await row('Studio Navigli').getByRole('link', { name: /Open Studio Navigli/ }).click();
   await expect(page.locator('#company-switcher')).toHaveValue(team.company);
   await expect(nav(page, '/team')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'New invoice' })).toHaveCount(0);

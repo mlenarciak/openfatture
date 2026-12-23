@@ -13,7 +13,15 @@ Con lo stesso accesso puoi gestire la tua partita IVA, amministrare una società
 3. Controlla attività e ruolo in **I tuoi inviti**, nella pagina **Inizio**, in **Studio** o sopra le opzioni di configurazione se è la prima attività. Scegli **Accetta e apri**. Rifiuta gli inviti che non riconosci. Puoi entrare anche prima di configurare la tua partita IVA.
 4. Apri **Studio** per passare da un cliente all’altro. Cerca per nome o ID attività oppure filtra per ruolo. Scegli **Apri** e controlla nome e ruolo prima di lavorare. Per inserire la tua partita IVA scegli **Aggiungi un’altra attività**.
 
-Studio mostra fino a otto attività per pagina. Per ciascuna trovi i dati di prova dell’anno in corso, con bozze, situazioni da verificare e totale dei documenti numerati. Tra le situazioni da verificare rientrano gli scarti e gli invii falliti. Il totale include i documenti numerati con questi esiti, esclude bozze e annullamenti e non misura gli incassi. Controlla eventuali avvisi di risultati parziali. I dati riservati o non disponibili non vengono conteggiati come zero.
+Studio mostra fino a otto attività per pagina. Il riepilogo annuale mostra bozze, situazioni da verificare e totale dei documenti numerati. I dati di prova e di produzione rimangono separati. Tra le situazioni da verificare rientrano gli scarti e gli invii falliti. Il totale include i documenti numerati con questi esiti, esclude bozze e annullamenti e non misura gli incassi. Controlla eventuali avvisi di risultati parziali. I dati riservati o non disponibili non vengono conteggiati come zero.
+
+### Controlla il lavoro in sospeso per un cliente
+
+I commercialisti trovano i controlli in sospeso nella pagina iniziale. In Studio ogni attività mostra i controlli che puoi consultare. In produzione vedi subito l’attività selezionata. Per un altro cliente attivo scegli **Mostra dati di produzione** per verificare l’accesso e leggere i conteggi. Per aprire i documenti potresti dover confermare anche il passaggio all’attività del cliente. Le attività di sola prova non hanno dati di produzione.
+
+- **Anomalie di invio** apre l’elenco dei casi da seguire. Distingue quelli da assegnare dai casi già presi in carico. Un invio fallito o in ritardo può comparire anche se riguarda un anno precedente.
+- **Controlli sugli acquisti** apre la ricerca. Filtra per stato o categoria di spesa. Il conteggio dei metadati mancanti riguarda i file. Un file può contenere più documenti in attesa o sospesi. Le categorie da verificare riguardano gli acquisti approvati. I conteggi possono sovrapporsi.
+- **Conteggio parziale** indica che restano pagine da esaminare. Scegli **Conta la pagina successiva** fino alla fine. Anche all’ultima pagina i file incompleti possono avere altri documenti. Dopo una modifica scegli **Aggiorna conteggi** per ripartire dalla prima pagina. Verifica l’originale prima di decidere.
 
 ### Se non trovi un cliente
 

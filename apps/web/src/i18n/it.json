@@ -3057,6 +3057,26 @@
       "cost_other": "Altre spese"
     }
   },
+  "workList": {
+    "purchases": "Controlli sugli acquisti",
+    "sales": "Anomalie di invio",
+    "open": "Da assegnare",
+    "assigned": "In carico",
+    "pending": "In attesa",
+    "held": "Sospesi",
+    "categories": "Categoria da verificare",
+    "missing": "Senza metadati",
+    "files": "File esaminati · {count}",
+    "records": "Fatture con invii esaminate · {count}",
+    "incomplete": "File incompleti · {count}. Controlla se ci sono altri documenti.",
+    "partial": "Conteggio parziale",
+    "more": "Conta la pagina successiva",
+    "refresh": "Aggiorna conteggi",
+    "changed": "L’attività o i dati sono cambiati. Aggiorna lo Studio.",
+    "show": "Mostra dati di produzione",
+    "live": "Controlli in produzione",
+    "test": "Controlli in prova"
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",
