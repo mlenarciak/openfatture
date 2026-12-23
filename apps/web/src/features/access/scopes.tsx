@@ -6,6 +6,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 const messageRead = 'communications:read' as const;
 const messageWrite = 'communications:write' as const;
+const statementRead = 'statements:read' as const;
+const statementWrite = 'statements:write' as const;
 const moneyRead = 'collections:read' as const;
 const moneyWrite = 'collections:write' as const;
 const usageScope = 'usage:read' as const;
@@ -106,6 +108,16 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
         <NativeSelectOption value="">{t('access.permissions.none')}</NativeSelectOption>
         <NativeSelectOption value={moneyRead}>{t('access.permissions.read')}{codes && ' · ' + moneyRead}</NativeSelectOption>
         <NativeSelectOption value={moneyWrite}>{t('cash.write')}{codes && ' · ' + moneyWrite}</NativeSelectOption>
+      </NativeSelect>
+    </div>}
+    {(!codes || webhookAccess) && !agent && <div className="scope-row">
+      <label htmlFor={id + 'statements'}>{t('statementAccess.label')}</label>
+      <NativeSelect id={id + 'statements'} disabled={full && !value.includes(statementRead) && !value.includes(statementWrite)}
+        value={value.includes(statementWrite) ? statementWrite : value.includes(statementRead) ? statementRead : ''}
+        onChange={event => update([statementRead, statementWrite], event.target.value as OperationScope || undefined)}>
+        <NativeSelectOption value="">{t('access.permissions.none')}</NativeSelectOption>
+        <NativeSelectOption value={statementRead}>{t('statementAccess.read')}{codes && ' · ' + statementRead}</NativeSelectOption>
+        <NativeSelectOption value={statementWrite}>{t('statementAccess.write')}{codes && ' · ' + statementWrite}</NativeSelectOption>
       </NativeSelect>
     </div>}
     {webhookAccess && !agent && <>

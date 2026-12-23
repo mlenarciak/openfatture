@@ -70,6 +70,8 @@ export const AUTHZ_RULES = Object.freeze({
   'invoices.notes': { roles: { owner: true, admin: true, member: 'no_approval_required', approver: true }, keys: { scopes: ['invoices:send'], approval: true } },
   'invoice_submissions.preview': { roles: WRITERS, keys: { scopes: ['invoice_submissions:read'] } },
   'transmissions.acknowledge': { roles: WRITERS, keys: { scopes: ['transmissions:write'] } },
+  'statements.read': { roles: { ...ADMINS, member: true, accountant: true }, keys: { scopes: READ_GRANTS['statements:read'] } },
+  'statements.write': { roles: { ...ADMINS, member: true }, keys: { scopes: ['statements:write'] } },
   'communications.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['communications:read'] } },
   'communications.write': { roles: WRITERS, keys: { scopes: ['communications:write'] } },
   'collections.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['collections:read'] } },
@@ -140,6 +142,10 @@ export function authorize(subject: AuthzSubject, action: Action, context: AuthzC
   if (subject.kind === 'person') {
     const allowed = rule.accountLevel ? subject.account_role !== undefined
       : cell(rule.roles[subject.role!], context) || (subject.account_role !== undefined && cell(rule.roles.admin, context));
+    // Existing unrestricted staff never acquire access to bank statement data on rollout.
+    if (action.startsWith('statements.') && subject.role === 'member' && !subject.account_role && !subject.scopes) {
+      return { allowed: false, code: 'permission_denied' };
+    }
     // Custom grants can only narrow a person's role. Independent account administration still applies.
     if (subject.scopes && !subject.account_role && (rule.keys === 'never' || !rule.keys.scopes.some(grant => subject.scopes!.includes(grant)))) {
       return { allowed: false, code: 'permission_denied' };
@@ -147,7 +153,7 @@ export function authorize(subject: AuthzSubject, action: Action, context: AuthzC
     if (!allowed) return { allowed: false, code: 'permission_denied' };
   } else {
     // A legacy unrestricted or account-level credential must never redirect another company's notifications.
-    if ((action.startsWith('webhooks.') || action.startsWith('collections.') || action.startsWith('communications.') || action === 'exports.read' || action === 'usage.read' || action === 'invoice_imports.write') && (subject.owner !== 'company' || subject.agent || subject.scopes === null)) {
+    if ((action.startsWith('webhooks.') || action.startsWith('collections.') || action.startsWith('communications.') || action.startsWith('statements.') || action === 'exports.read' || action === 'usage.read' || action === 'invoice_imports.write') && (subject.owner !== 'company' || subject.agent || subject.scopes === null)) {
       return { allowed: false, code: 'permission_denied' };
     }
     const keys = rule.keys;

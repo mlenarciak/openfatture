@@ -3123,6 +3123,11 @@
     "failure": "Impossibile verificare lo stato attuale. Ricarica lo storico prima di riprovare.",
     "reload": "Ricarica storico"
   },
+  "statementAccess": {
+    "label": "Per i movimenti servono fatture, acquisti e scadenziario",
+    "read": "Leggi movimenti bancari",
+    "write": "Gestisci movimenti bancari"
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

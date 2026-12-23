@@ -554,6 +554,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Usa l’impronta di una prova fittizia. Registra, ripeti e ritira la dichiarazione dopo una mancata consegna. La fattura emessa resta invariata.',
     },
   },
+  {
+    ids: ['listStatementMovements', 'retrieveStatementMovement'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'List synthetic entries by account and month. Follow a cursor even after an empty filtered page.',
+      it: 'Elenca i movimenti fittizi per conto e mese. Segui il cursore anche dopo una pagina filtrata vuota.',
+    },
+  },
+  {
+    ids: ['importStatementMovement'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Use a fictional entry ID. Repeat the booking, then change only the amount to check the conflict.',
+      it: 'Usa un identificativo fittizio. Ripeti il movimento, poi cambia solo l’importo per verificare il conflitto.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -8,6 +8,8 @@ Una fattura emessa può essere ancora da saldare. In **Scadenziario** scegli **I
 
 Per preparare una copia o un promemoria vedi [Copie e promemoria](/docs/it/api/communications/).
 
+Per controllare le registrazioni usa i [movimenti da estratto conto](/docs/it/api/statements/).
+
 ## Prova in un’azienda di test
 
 Usa una chiave aziendale con `collections:read` e `invoices:read` per gli incassi o `received_invoices:read` per i pagamenti ai fornitori. `collections:write` comprende la lettura delle partite e consente di registrare, stornare e sospendere. Assegna i permessi esplicitamente. Il commercialista può consultare lo storico.
