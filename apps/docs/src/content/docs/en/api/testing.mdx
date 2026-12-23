@@ -20,4 +20,15 @@ Each entry shows the primary **effect in test**, how the data are separated and 
 - **Close**. Download a [monthly report](/docs/en/api/period-exports/) and change a byte in a copy. The offline check must fail against the saved digest. Storage failures are injected only locally. No bank consent or payment initiation service is connected.
 - **Automation**. Each operation in [OpenAPI](/docs/openapi.v1.yaml) carries `x-openfatture-testing`. The JSON below includes the same `partition`, `test_effect` and bilingual `exercise`. The listed scopes describe relevant permissions. Conditional and alternative grants are explained on each operation page.
 
+### Reproduce a failure
+
+Try the [offline event exercise](/docs/en/api/webhooks/#rehearse-late-and-repeated-callbacks) for a late receipt, missing webhook, repeated callback, older attempt and reordered events.
+
+Download [incoming requests and export problems](/docs/examples/sandbox-failures.json). Only use fictional data. The file contains two different exercises.
+
+1. In a fresh test workspace, use the [purchase setup](/docs/en/api/purchases/). Send only the `request` object of one `incoming` entry to `POST /v1/test_helpers/received_invoices`. Read `GET /v1/received_invoices/{id}` and compare `issues` with the listed `issue`. The short byte sequences identify an opaque envelope or ZIP. They contain no signature or archive. Two other entries simulate missing and mismatched metadata. Approval must fail and the purchases list must stay empty.
+2. Use `export_problems` **locally**, as partial mock responses for a monthly close. A 503 during creation calls for checking the list before a bounded retry. A 410 during retrieval calls for the independently saved copy and digest. Stop automatic retries. If you generate another report, compare its digest before treating it as the original.
+
+There is no hosted switch for storage faults or a bank consent flow. Importing a statement file grants no access to the bank.
+
 <TestingIndex locale="en" />

@@ -1,0 +1,675 @@
+{
+  "object": "event_recovery_examples.v1",
+  "cases": [
+    {
+      "name": "out_of_order",
+      "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+      "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+      "events": [
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX003",
+          "type": "invoice.queued",
+          "created": "2026-12-07T10:00:00.000Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "version": 3,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX004",
+          "type": "invoice.submitted",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX005",
+          "type": "sdi_notification.received",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX006",
+          "type": "invoice.delivered",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        }
+      ],
+      "arrivals": [
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX006",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX005",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX004",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX003",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX006",
+          "source": "poll",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        }
+      ],
+      "expected": {
+        "stored": 4,
+        "duplicates": 1,
+        "invoice": {
+          "object": "invoice",
+          "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC0",
+          "livemode": false,
+          "version": 4,
+          "revision": 1,
+          "status": "delivered",
+          "fiscal_issuance": "issued",
+          "sdi": {
+            "best_attempt": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "missing_webhook",
+      "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+      "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+      "events": [
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX103",
+          "type": "invoice.queued",
+          "created": "2026-12-07T10:00:00.000Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+            "version": 3,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX105",
+          "type": "sdi_notification.received",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX106",
+          "type": "invoice.not_delivered",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        }
+      ],
+      "arrivals": [
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX103",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "not_delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX106",
+          "source": "poll",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "not_delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX105",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "not_delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        }
+      ],
+      "expected": {
+        "stored": 3,
+        "duplicates": 0,
+        "invoice": {
+          "object": "invoice",
+          "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC1",
+          "livemode": false,
+          "version": 4,
+          "revision": 1,
+          "status": "not_delivered",
+          "fiscal_issuance": "issued",
+          "sdi": {
+            "best_attempt": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "duplicate",
+      "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+      "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+      "events": [
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX205",
+          "type": "sdi_notification.received",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX206",
+          "type": "invoice.rejected",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        }
+      ],
+      "arrivals": [
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX205",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "rejected",
+            "fiscal_issuance": "not_issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX205",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "rejected",
+            "fiscal_issuance": "not_issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX206",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "rejected",
+            "fiscal_issuance": "not_issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX206",
+          "source": "poll",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "rejected",
+            "fiscal_issuance": "not_issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        }
+      ],
+      "expected": {
+        "stored": 2,
+        "duplicates": 2,
+        "invoice": {
+          "object": "invoice",
+          "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC2",
+          "livemode": false,
+          "version": 4,
+          "revision": 1,
+          "status": "rejected",
+          "fiscal_issuance": "not_issued",
+          "sdi": {
+            "best_attempt": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "earlier_attempt",
+      "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+      "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+      "events": [
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX303",
+          "type": "invoice.queued",
+          "created": "2026-12-07T10:00:00.000Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+            "version": 3,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX304",
+          "type": "invoice.transmission_failed",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX309",
+          "type": "invoice.delivered",
+          "created": "2026-12-07T12:24:00.002Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+            "version": 6,
+            "revision": 1,
+            "attempt": 2
+          }
+        }
+      ],
+      "arrivals": [
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX304",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "transmission_failed",
+            "fiscal_issuance": "not_issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX309",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+            "livemode": false,
+            "version": 6,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 2
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX303",
+          "source": "poll",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "transmission_failed",
+            "fiscal_issuance": "not_issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX304",
+          "source": "poll",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+            "livemode": false,
+            "version": 6,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 2
+            }
+          }
+        }
+      ],
+      "expected": {
+        "stored": 3,
+        "duplicates": 1,
+        "invoice": {
+          "object": "invoice",
+          "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC3",
+          "livemode": false,
+          "version": 6,
+          "revision": 1,
+          "status": "delivered",
+          "fiscal_issuance": "issued",
+          "sdi": {
+            "best_attempt": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "late_receipt",
+      "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+      "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+      "events": [
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX404",
+          "type": "invoice.submitted",
+          "created": "2026-12-07T10:00:00.001Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+            "version": 4,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX405",
+          "type": "sdi_notification.received",
+          "created": "2026-12-07T22:00:00.002Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+            "version": 5,
+            "revision": 1,
+            "attempt": 1
+          }
+        },
+        {
+          "object": "event",
+          "id": "evt_01JF9B6Z3V8Q4W2N7R5T0YX406",
+          "type": "invoice.delivered",
+          "created": "2026-12-07T22:00:00.002Z",
+          "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+          "livemode": false,
+          "api_version": "2026-12-01",
+          "data": {
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+            "version": 5,
+            "revision": 1,
+            "attempt": 1
+          }
+        }
+      ],
+      "arrivals": [
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX404",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+            "livemode": false,
+            "version": 4,
+            "revision": 1,
+            "status": "submitted",
+            "fiscal_issuance": "pending",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX405",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+            "livemode": false,
+            "version": 5,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX406",
+          "source": "webhook",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+            "livemode": false,
+            "version": 5,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        },
+        {
+          "event": "evt_01JF9B6Z3V8Q4W2N7R5T0YX404",
+          "source": "poll",
+          "read": {
+            "object": "invoice",
+            "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+            "livemode": false,
+            "version": 5,
+            "revision": 1,
+            "status": "delivered",
+            "fiscal_issuance": "issued",
+            "sdi": {
+              "best_attempt": 1
+            }
+          }
+        }
+      ],
+      "expected": {
+        "stored": 3,
+        "duplicates": 1,
+        "invoice": {
+          "object": "invoice",
+          "id": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKC4",
+          "livemode": false,
+          "version": 5,
+          "revision": 1,
+          "status": "delivered",
+          "fiscal_issuance": "issued",
+          "sdi": {
+            "best_attempt": 1
+          }
+        }
+      }
+    }
+  ]
+}

@@ -20,4 +20,15 @@ Ogni voce indica l’**effetto principale in test**, la separazione dei dati e u
 - **Chiusura**. Scarica un [rendiconto mensile](/docs/it/api/period-exports/) e cambia un byte in una copia. Il controllo locale deve fallire rispetto all’impronta salvata. Gli errori di archiviazione si simulano solo in locale. Nessun servizio di consenso bancario o disposizione di pagamento è collegato.
 - **Automazione**. Ogni operazione in [OpenAPI](/docs/openapi.v1.yaml) include `x-openfatture-testing`. Il JSON riporta gli stessi dati `partition`, `test_effect` ed `exercise` in entrambe le lingue. I permessi elencati sono quelli pertinenti. Ogni operazione spiega le condizioni e le alternative.
 
+### Riproduci un errore
+
+Prova [l’esercizio locale sugli eventi](/docs/it/api/webhooks/#prova-notifiche-tardive-e-ripetute) per una ricevuta tardiva, un webhook mancante, una notifica ripetuta, un tentativo precedente e gli eventi fuori sequenza.
+
+Scarica [le richieste di ricezione e gli errori di esportazione](/docs/examples/sandbox-failures.json). Usa solo dati fittizi. Il file propone due esercizi diversi.
+
+1. In un ambiente di test vuoto segui le [istruzioni sugli acquisti](/docs/it/api/purchases/). Invia solo l’oggetto `request` di una voce di `incoming` a `POST /v1/test_helpers/received_invoices`. Leggi `GET /v1/received_invoices/{id}` e cerca il valore indicato da `issue` tra gli `issues`. Le brevi sequenze di byte identificano una busta o uno ZIP senza contenere firme o archivi. Altre due voci simulano metadati mancanti o discordanti. L’approvazione deve fallire e l’elenco degli acquisti deve restare vuoto.
+2. Usa `export_problems` **in locale** come risposte parziali simulate per la chiusura mensile. Se ricevi 503 durante la creazione, controlla l’elenco prima di riprovare per un numero limitato di volte. Se ricevi 410 durante il recupero, cerca la copia e l’impronta salvate separatamente. Interrompi i tentativi automatici. Se generi un altro prospetto, confronta l’impronta prima di considerarlo identico all’originale.
+
+Il servizio non offre un comando per simulare guasti all’archivio né un flusso di consenso bancario. Importare un estratto conto non concede accesso alla banca.
+
 <TestingIndex locale="it" />
