@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./access": "./src/access.ts",
     "./codes": "./src/codes/index.ts",
+    "./statement-file": "./src/statement-file.ts",
     "./numbering-report": "./src/numbering-report.ts",
     "./money": "./src/money.ts",
     "./identifiers": "./src/identifiers.ts",

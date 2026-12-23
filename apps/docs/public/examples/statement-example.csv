@@ -1,0 +1,4 @@
+reference;date;direction;amount;currency
+DEMO-0001;2026-12-01;credit;54,00;EUR
+DEMO-0002;2026-12-02;credit;20,00;EUR
+DEMO-0003;2026-12-03;debit;40,50;EUR

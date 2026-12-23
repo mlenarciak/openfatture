@@ -47,6 +47,32 @@ A new entry returns 201 and a `stm_…` identifier. The same account and referen
 - [List the month](/docs/en/api/operations/list-statement-movements/) with `GET /v1/statement_movements?period=2026-12&account=main&direction=credit&state=unmatched`. The month is based on the booking date. Entries are ordered by import ID descending. Keep the same filters and follow every cursor through empty pages.
 - A new row starts with `matched: "0.00"` and its full amount in `remaining`. Compare counts and amounts separately by direction against your source. A partial import cannot prove account completeness. Repeat the same entries if a response was lost.
 
+## Review a CSV offline
+
+Download [the importer](/docs/examples/statement-import.mts), [the parser](/docs/examples/statement-file.mts) and a [fictional CSV](/docs/examples/statement-example.csv) together in a private directory. Use Node 22.24 or another version with built-in TypeScript stripping. Replace the company ID first. Preview needs no key or network.
+
+```sh
+export OF_COMPANY='cmp_REPLACE_ME'
+export OF_MODE='test'
+node --experimental-strip-types statement-import.mts preview main statement-example.csv
+```
+
+Expect **three entries, €74.00 in and €40.50 out**. Check the target business, mode, account alias and file digest. Totals cover this file, including any rows already imported. Copy the `confirmation` digest to a shell variable called `CONFIRMATION`. It binds the file bytes and parsed rows to this target. Changing even line endings requires another review.
+
+For an import, set `OF_API_KEY` privately using a company key with the four import permissions. Set `OF_ORIGIN` to `https://api.openfatture.com` or leave it unset. An HTTP loopback origin at `127.0.0.1` is accepted only in test. Keep example data in test.
+
+```sh
+node --experimental-strip-types statement-import.mts import main statement-example.csv "$CONFIRMATION"
+```
+
+Each verified row prints its line number, saved ID and whether it was new. The final counts distinguish new rows, previously imported rows and rows with evidence from an earlier file. The client stops on conflict or an unverifiable response. Check that line, then repeat the exact file after resolving the discrepancy. A changed file always needs a new preview. Each row commits independently.
+
+### Prepare your own input
+
+Use a private UTF-8 file with the exact five-column header `reference,date,direction,amount,currency`. Separate fields with commas or use semicolons throughout. With semicolons, amounts can use a decimal comma. Enter ISO dates, `credit` or `debit`, positive amounts with exactly two decimal places and `EUR`. The format is deliberately narrow. Omit blank lines, quotes, thousands separators, totals, descriptions and extra columns. Enter each opaque ID once, without spaces, beginning with a letter or digit and using up to 96 ASCII letters, digits or `._:/-` characters. Up to 500 movements and 512 KiB per file.
+
+If you convert a bank export, keep both files privately. The fingerprint identifies the exact CSV reviewed. Conversion cannot authenticate or establish completeness of the statement. The parser hashes the reference locally and sends only the alias, date, direction, amount, currency and digests.
+
 ## Match cash already on the books
 
 Matching explains a payment. It never posts another payment. All adjustments need `statements:write`, `collections:write`, `invoices:read` and `received_invoices:read` together. A key that only imports cannot decide matches.
