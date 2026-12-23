@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { archivePair } from './attempt-evidence.js';
 import { z } from 'zod';
 import { when } from '@openfatture/storage';
 import {
@@ -119,8 +120,7 @@ export function transmissionExceptionRoutes(app: FastifyInstance, storage: Stora
         age_seconds: Math.max(0, Math.floor((now - Date.parse(since)) / 1000)), operator_alarm: record.sdi?.operator_alarm ?? false,
         file_name: detail.file_name ?? null, sdi_id: detail.sdi_id ?? null,
         notifications: detail.notifications.map(({ type, file_name }) => ({ type, file_name })),
-        receipt_link_available: scope.mode === 'live' && detail.adapter === 'sdi-direct' && !!detail.prepared && !!detail.file_name
-          && detail.notifications.length > 0 && ['delivered', 'not_delivered', 'rejected'].includes(detail.state),
+        receipt_link_available: scope.mode === 'live' && !!archivePair(detail),
         acknowledgment,
       };
     }

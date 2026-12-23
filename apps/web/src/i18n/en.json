@@ -2673,6 +2673,19 @@
     "large": "This journal exceeds the browser limit. Use the export tool in the guide.",
     "changed": "The profile, original or journal has changed. Refresh and check the evidence before trying again."
   },
+  "proof": {
+    "details": "Attempt times and evidence",
+    "queued": "Queued",
+    "dispatch": "Handoff started",
+    "accepted": "Provider accepted",
+    "ack": "SdI acknowledgment",
+    "outcome": "Outcome observed",
+    "noAck": "No separate acknowledgment time was recorded.",
+    "verify": "Compare the saved files with these SHA-256 digests and sizes.",
+    "size": "{bytes} bytes",
+    "original": "Download submitted XML",
+    "rejected": "Download rejected XML"
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

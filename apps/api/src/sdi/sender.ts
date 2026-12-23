@@ -87,7 +87,7 @@ export async function dispatch(ledger: SdiLedger, key: Key, ports: SendPorts) {
     await ports.archive(prepared, bytes);
     const at = now();
     const pending: TransmissionAttempt = {
-      ...current, prepared, file_name: fileName, state: 'reconciling', provider_state: 'dispatch_started',
+      ...current, prepared, file_name: fileName, state: 'reconciling', provider_state: 'dispatch_started', dispatch_started_at: at.toISOString(),
       operator_alarm: true, reconcile_attempts: 1, updated_at: at.toISOString(),
     };
     const unit = ledger.jobs.unitOfWork(scope, SDI_ACTOR);

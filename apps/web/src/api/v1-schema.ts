@@ -12104,6 +12104,34 @@ export type components = {
                 /** @description What the code means, in the language of `Accept-Language`. */
                 summary: string;
             }[];
+            /** @description Observed milestones and the exact archive pair. Absent on older API versions. Unknown times are null. */
+            evidence?: {
+                /** @description Direct handoff started. This does not claim that SdI accepted a submission. */
+                dispatch_started_at: string | null;
+                /** @description Eligible direct archive files. Fetch a fresh download link for each kind and verify its name, size and digest. Storage availability is checked on download. */
+                files: {
+                    invoice: {
+                        /** @enum {string} */
+                        artifact: "fiscal_original" | "rejected" | "receipt";
+                        bytes: number;
+                        file_name: string;
+                        sha256: string;
+                    };
+                    receipt: {
+                        /** @enum {string} */
+                        artifact: "fiscal_original" | "rejected" | "receipt";
+                        bytes: number;
+                        file_name: string;
+                        sha256: string;
+                    };
+                } | null;
+                /** @description When the channel observed the matching RC, MC or NS. Delivery and availability dates are separate. */
+                outcome_observed_at: string | null;
+                /** @description Provider accepted the file, if observed. */
+                provider_accepted_at: string | null;
+                /** @description Submission acknowledgment observed by the channel, if recorded. Never inferred from a later receipt. */
+                sdi_acknowledged_at: string | null;
+            };
             file_name: string | null;
             hash_mismatch: boolean;
             invoice: string;

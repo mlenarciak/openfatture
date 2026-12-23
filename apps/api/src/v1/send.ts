@@ -1,3 +1,4 @@
+import { evidence, evidenceSchema } from './attempt-evidence.js';
 import { fenceNumber, historyConflict } from './numbering-history.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -83,6 +84,7 @@ const notificationResultSchema = z.object({
 
 const transmissionErrorSchema = sdiErrorSchema.extend({ detail: z.string().optional().describe('What exactly failed, when the validator knows (never a value of the file).') });
 export const transmissionSchema = z.object({
+  evidence: evidenceSchema.optional().describe('Observed milestones and the exact archive pair. Absent on older API versions. Unknown times are null.'),
   object: z.literal('transmission'), invoice: z.string(), number: z.int().min(1).describe('The attempt\'s number, from 1.'), livemode: z.boolean(), adapter: z.string(),
   state: z.enum(ATTEMPT_STATES),
   file_name: z.string().nullable(), sdi_id: z.string().nullable(), provider_state: z.string().nullable(),
@@ -106,6 +108,7 @@ const transmissionListSchema = z.object({ object: z.literal('list'), data: z.arr
 
 function presentAttempt(attempt: TransmissionAttempt, livemode: boolean, locale: Locale) {
   return {
+    evidence: evidence(attempt, livemode),
     object: 'transmission' as const, invoice: attempt.invoice_id, number: attempt.number, livemode, adapter: attempt.adapter, state: attempt.state,
     file_name: attempt.file_name ?? null, sdi_id: attempt.sdi_id ?? null, provider_state: attempt.provider_state ?? null,
     prepared: attempt.prepared ? { sha256: attempt.prepared.sha256, bytes: attempt.prepared.bytes } : null,

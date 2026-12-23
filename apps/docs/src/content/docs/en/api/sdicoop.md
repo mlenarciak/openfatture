@@ -126,6 +126,12 @@ See the [Revenue Agency guide to checks and delivery](https://www1.agenziaentrat
 
 ## Download the exact sent file or receipt
 
+Open **Attempt times and evidence** on the relevant attempt. After a rejection, use **Download rejected XML** for that attempt and **Download submitted XML** for the corrected RC or MC attempt. Each notification stays with its own file. These controls read the archive without performing a canonical XML export that can bind the number.
+
+Each attempt in `GET /v1/invoices/{id}/transmissions` includes `evidence`. This separates the start of direct handoff (`dispatch_started_at`), provider acceptance (`provider_accepted_at`), observation of the SdI acknowledgment (`sdi_acknowledged_at`) and observation of the outcome (`outcome_observed_at`). A `null` time was never observed or recorded. This can happen on older attempts or when the outcome arrives before the synchronous reply. Use `delivered_at` or `available_at` separately for delivery or availability.
+
+`evidence.files` describes the matched live archive pair. Compare each file’s name, type, byte count and SHA-256 digest. If the pair is missing or these differ, review the attempt before using the files. Object availability is checked when requesting a link.
+
 After a verified RC, MC or NS use [GET /v1/invoices/{id}/transmissions/{attempt}/files/{kind}](/docs/en/api/operations/download-transmission-file/). Use the numeric attempt number. Choose `invoice` for the transmitted bytes or `receipt` for the signed outcome. Check `artifact`, which marks rejected invoice bytes as `rejected`. The prepared XML can differ from the canonical export in its transmitter fields.
 
 The response contains a private, five-minute `url` and `sha256`. Download with a separate GET without credentials. Keep the link and file contents out of logs. Request a fresh link on expiry and compare the digest before importing. A file can return `404` while awaiting a verified outcome.

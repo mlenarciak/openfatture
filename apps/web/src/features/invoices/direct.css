@@ -110,3 +110,11 @@
 .preservation-panel { min-width: 0; display: grid; gap: .85rem; margin-block-start: 1rem; font-size: .9375rem; }
 .preservation-facts { background-color: var(--muted); color: var(--foreground); border-radius: .55rem; padding: .8rem; display: grid; gap: .3rem; }
 .preservation-facts strong { font-variant-numeric: tabular-nums; }
+
+.attempt-evidence { display: grid; min-width: 0; gap: .6rem; overflow-wrap: anywhere; }
+.attempt-evidence summary { cursor: pointer; font-weight: 600; }
+.attempt-evidence details > * + * { margin-top: .75rem; }
+.attempt-evidence code { font-size: .8125rem; white-space: normal; }
+.invoice-history .attempt-evidence dl { grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); }
+.invoice-history .attempt-evidence dt { grid-column: 1; }
+.attempt-evidence .private-download button { height: auto; min-height: 2rem; white-space: normal; }

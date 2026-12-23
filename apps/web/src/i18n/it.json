@@ -2673,6 +2673,19 @@
     "large": "Il registro supera il limite del browser. Usa lo strumento di esportazione nella guida.",
     "changed": "Il profilo, l’originale o il registro è cambiato. Aggiorna e verifica le prove prima di riprovare."
   },
+  "proof": {
+    "details": "Tempi e prove del tentativo",
+    "queued": "In coda",
+    "dispatch": "Avvio trasmissione",
+    "accepted": "Presa in carico dal fornitore",
+    "ack": "Conferma di ricezione SdI",
+    "outcome": "Ricezione esito",
+    "noAck": "Non è stato registrato un orario separato per la conferma di ricezione.",
+    "verify": "Confronta le impronte SHA-256 e le dimensioni con quelle dei file salvati.",
+    "size": "{bytes} byte",
+    "original": "Scarica XML trasmesso",
+    "rejected": "Scarica XML rifiutato"
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",
