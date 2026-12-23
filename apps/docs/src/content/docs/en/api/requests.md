@@ -60,6 +60,14 @@ Read `memberships.companies` from `/v1/me` even if the account list is empty. So
 
 An account role also grants administrative access to the account’s companies for these operations. The server checks permissions on every request. Sandboxes have test mode only. For [live sending via SdICoop](/docs/en/api/sdicoop/), the operator must first activate the company.
 
+## Check a production workspace
+
+A signed-in colleague can call [GET /v1/live_workspace](/docs/en/api/operations/retrieve-live-workspace/) with `OpenFatture-Company` and `OpenFatture-Mode: live`. The response identifies the current person, company and account, effective role, optional employee scopes and expiry. It checks the verified direct connection for the supported personal RF19 and ordinary S.r.l. profiles. Account administration applies independently of temporary company membership.
+
+- A user who only reads supplier invoices can check access without receiving the fiscal profile, VAT, tax code, recipient route or activation documents. `profile_version` is null without company read permission.
+- Compare `revision` and the company, subject and assignment after a pause or before a decision. A change means reload and review. A 403, 404 or 409 means stop and check the membership, environment or connection. The comparison value grants no authority.
+- Every resource still applies its own scopes. A key, sandbox, test session or person with no readable workspace section cannot open this screen. Integrations use their existing scoped operations directly. The endpoint does not enable sending or register a receiving code.
+
 ## Give someone access to one company
 
 For the dashboard steps, see [Your team and Studio](/docs/en/guides/team-e-studio/).

@@ -1185,6 +1185,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/live_workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check the current production workspace grant
+         * @description Session only. Requires a live company with an active direct mandate and read access to at least one of the company, sales, supplier inbox, customer or product sections. No tax IDs or business details. Compare revision after a human review and discard a stale screen. Never use revision as authority. Each operation applies its own permissions and preconditions.
+         */
+        get: operations["retrieveLiveWorkspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/lookups/vat": {
         parameters: {
             query?: never;
@@ -10133,6 +10153,40 @@ export type components = {
             uncertainty?: string;
         };
         /**
+         * @description Current production workspace grant and direct channel readiness. Contains no issuer, routing or verification evidence.
+         * @example {
+         *       "object": "live_workspace",
+         *       "livemode": true,
+         *       "subject": "giulia",
+         *       "account": "acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD",
+         *       "role": "member",
+         *       "scopes": [
+         *         "received_invoices:read"
+         *       ],
+         *       "access_expires_at": "2027-02-01T10:00:00.000Z",
+         *       "profile_version": null,
+         *       "revision": "4444444444444444444444444444444444444444444444444444444444444444"
+         *     }
+         */
+        LiveWorkspace: {
+            access_expires_at: string | null;
+            account: string;
+            company: string;
+            /** @constant */
+            livemode: true;
+            /** @constant */
+            object: "live_workspace";
+            /** @description Only visible with company read permission. */
+            profile_version: number | null;
+            /** @description Opaque snapshot comparison value. Never accepts or authorizes a request. */
+            revision: string;
+            /** @enum {string} */
+            role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+            subject: string;
+        };
+        /**
          * @description The credential of the request.
          * @example {
          *       "object": "me",
@@ -17861,6 +17915,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvoiceValidation"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveLiveWorkspace: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective access in the selected company. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveWorkspace"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
