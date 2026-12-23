@@ -105,19 +105,33 @@ export function receiverHealth(run: CliRunner, profile: Profile, ingress: Output
   return checkedReceiver(run, profile, ingress, app).summary;
 }
 
-/** Recovery can only use the production receiver's own resources and active consumer. */
-export function recoveryTargets(run: CliRunner, profile: Profile, ingress: Outputs, app: Outputs, ledgerTable: string) {
+/** Both intake review and recovery are pinned to this deployment's receiver and ledger. */
+function checkedDeliveryTargets(run: CliRunner, profile: Profile, ingress: Outputs, app: Outputs, ledgerTable: string) {
   const { summary, physical, kmsKey, table } = checkedReceiver(run, profile, ingress, app);
   const bucket = physical('S3::Bucket', 'ProductionInbox');
   const queue = physical('SQS::Queue', 'ProductionReceipts');
   const verifier = app.SdiSignatureFunctionName;
-  ensure(summary.deadLetters === 0 && table === ledgerTable, 'Review dead letters and the deployed ledger before recovery');
+  ensure(table === ledgerTable, 'Review dead letters and the deployed ledger before recovery');
   ensure(ingress.ProductionInboxBucket === bucket && queue === ingress.ProductionReceiptsQueue &&
     queue.startsWith(`https://sqs.${REGION}.amazonaws.com/${profile.account}/`) &&
     kmsKey === `arn:aws:kms:${REGION}:${profile.account}:key/${physical('KMS::Key', 'ProductionInboxKey')}`,
     'Unexpected production recovery destination');
   ensure(/^Openfatture-prod-App-SdiSignature[A-Za-z0-9_-]+$/.test(verifier), 'Unexpected signature verifier');
-  return { bucket, queue, kmsKey, verifier };
+  return { target: { bucket, queue, kmsKey, verifier }, ...summary };
+}
+
+export function recoveryTargets(run: CliRunner, profile: Profile, ingress: Outputs, app: Outputs, ledgerTable: string) {
+  const { deadLetters, target } = checkedDeliveryTargets(run, profile, ingress, app, ledgerTable);
+  ensure(deadLetters === 0, 'Review dead letters and the deployed ledger before recovery');
+  return target;
+}
+
+/** Receipt failures may already be on the DLQ. Keep it intact and surface its depth for manual review.
+ * Incoming review never receives, redrives or deletes messages from any queue. */
+export function incomingTargets(run: CliRunner, profile: Profile, ingress: Outputs, app: Outputs, ledgerTable: string) {
+  const { target: { bucket, queue, kmsKey }, deadLetters } = checkedDeliveryTargets(run, profile, ingress, app, ledgerTable);
+  ensure(Number.isSafeInteger(deadLetters) && deadLetters >= 0, 'Unable to verify the receipt dead-letter count');
+  return { bucket, queue, kmsKey, deadLetters };
 }
 
 /** A fixed set of read-only probes. Nothing here accepts invoice input or calls RiceviFile. */

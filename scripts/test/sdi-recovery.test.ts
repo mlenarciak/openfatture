@@ -9,7 +9,7 @@ import { tenantScope } from '../../apps/api/src/repo/index.js';
 import { inspectDelivery } from '../../apps/api/src/sdi/receipts.js';
 import { captureArrival } from '../../apps/sdi-gateway/src/intake.js';
 import { MemoryInbox, nextPeerPin, request, soap } from '../../apps/sdi-gateway/test/fixtures.js';
-import { recoveryTargets } from '../sdi-production/channel.js';
+import { incomingTargets, recoveryTargets } from '../sdi-production/channel.js';
 import { argumentsFor } from '../sdi-production.js';
 import { receiptReview, recoverReceipt } from '../sdi-production/recovery.js';
 
@@ -239,7 +239,7 @@ test('only the deployed receiver, protected ledger, signature verifier and enabl
   const worker = { ...common, SDI_STAGE: 'prod', SDI_INBOX_BUCKET: target.bucket, SDI_SIGNATURE_FUNCTION: verifier, TABLE_NAME: 'ledger' };
   const mapping = { State: 'Enabled' };
   const metrics = { ApproximateNumberOfMessages: '0', ApproximateNumberOfMessagesNotVisible: '0', QueueArn: 'receipts' };
-  const checked = () => recoveryTargets(([, action]) => {
+  const checked = (incoming = false) => (incoming ? incomingTargets : recoveryTargets)(([, action]) => {
     const fixtures: Record<string, unknown> = {
       'list-stack-resources': { StackResourceSummaries: resources },
       'describe-listeners': { Listeners: [{ MutualAuthentication: { Mode: 'verify', IgnoreClientCertificateExpiry: false, TrustStoreArn: 'trust' } }] },
@@ -259,15 +259,21 @@ test('only the deployed receiver, protected ledger, signature verifier and enabl
     return JSON.stringify(fixtures[action]);
   }, profile, ingress, app, 'ledger');
   assert.deepEqual(checked(), { bucket: target.bucket, queue, kmsKey: key, verifier });
+  metrics.ApproximateNumberOfMessages = '1';
+  assert.throws(() => checked());
+  assert.deepEqual(checked(true), { bucket: target.bucket, queue, kmsKey: key, deadLetters: 1 });
+  metrics.ApproximateNumberOfMessages = '0';
   for (const [object, field, invalid] of [
     [env, 'SDI_KMS_KEY_ID', 'other'], [worker, 'SDI_PROVIDER_CONTEXT', 'other'], [worker, 'TABLE_NAME', 'other'],
     [mapping, 'State', 'Disabled'], [metrics, 'ApproximateNumberOfMessages', '1'], [resources[4]!, 'PhysicalResourceId', 'other'],
   ] as [Record<string, string>, string, string][]) {
     const original = object[field];
     object[field] = invalid;
-    assert.throws(checked);
+    assert.throws(() => checked());
+    if (object !== metrics) assert.throws(() => checked(true));
     object[field] = original;
   }
   app.SdiSignatureFunctionName = worker.SDI_SIGNATURE_FUNCTION = 'Openfatture-prod-App-SdiSender-A';
-  assert.throws(checked, /verifier/);
+  assert.throws(() => checked(), /verifier/);
+  assert.throws(() => checked(true), /verifier/);
 });
