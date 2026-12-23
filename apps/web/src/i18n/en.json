@@ -34,7 +34,10 @@
     "notFound": {
       "title": "Page not found",
       "back": "Back to the overview"
-    }
+    },
+    "workspaceUnavailable": "We couldn’t load your workspace",
+    "workspaceReload": "Check your connection, then reload the page to try again.",
+    "reload": "Reload page"
   },
   "documentKind": {
     "invoice": "Invoice",

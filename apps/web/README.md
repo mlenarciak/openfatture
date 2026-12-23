@@ -64,9 +64,16 @@ and the choice is saved in the browser.
   `RangeError`, `ApiError` and `DemoError`. Option and toggle values, which are codes, pass. Brand and SdI service
   names that never change are allowed in `eslint.config.js`. The rule cannot see strings in plain object literals
   (a table of labels) or a library's default labels: review and the e2e checks cover those.
-- **Each catalogue is its own chunk:** a visitor downloads one, before the first render. If a switch cannot load the
-  other one (a tab opened before a deploy, whose old chunk is gone, or no network), the choice is saved and the page
-  reloads.
+- **Language loading.** The public page, sign-in, signup and legal pages share one small chunk in each
+  language. `catalogues.ts` selects those sections from the source JSON before compilation. Entering a demo or
+  signed-in workspace loads the remaining sections alongside its code. A language switch waits for all required
+  sections before replacing the UI. When a switch cannot load a chunk, the choice is saved and the page reloads.
+  A failed workspace import offers a translated reload action.
+- **Payload measurement.** `npm run web:budget` adds both chunks for each language and uses the larger sum for
+  the full visit. First load counts the HTML entry assets and Italian public messages. The report compares the
+  current build to the deployment in `release` as well as the incremental limits in `baseline`. Record the
+  measured release reference when a new version goes live. The `--record` option updates only the incremental
+  baseline.
 - **Adding a message:** add the key to `it.json` and `en.json` (same placeholders, plural forms and markup), use it
   with `t()`, and run `npm test -w @openfatture/web` and `npm run lint`.
 
