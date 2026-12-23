@@ -5,6 +5,7 @@ import {
   accountScope, ACCOUNT_ID, activeKey, API_KEY_ID, COMPANY_ID, keyPrefix, managementAllows, managementOf, tenantScope, type Grantor, type ManagementGrant,
   type AccountRole, type AccountScope, type Actor, type Company, type CompanyRole, type Mode, type Repository, type TenantScope,
 } from '../repo/index.js';
+import { bindSessionGrant } from '../repo/session-grant.js';
 import { keyInUrl } from './key-url.js';
 import { API_KEY_PREFIX, parseApiKey, type KeyPrefix, type ParsedApiKey } from './api-key-format.js';
 import type { AuthzSubject } from './authz.js';
@@ -183,11 +184,13 @@ export async function companyAccess(request: FastifyRequest, repository: Reposit
   mode ??= company.sandbox_only ? 'test' : 'live';
   const test = tenantScope({ account: company.account, company: company.id, mode: 'test' });
   let subject: AuthzSubject;
+  const actor = actorOf(principal);
   if (principal.type === 'api_key') subject = keySubject(principal);
   else {
     // Account roles are admin on every company of the account (§5.2), and alone act at account level.
     const [member, accountRole] = await Promise.all([repository.companyMember(test, principal.subject), repository.accountRole(accountScope(company.account), principal.subject)]);
     if (!member && !accountRole) throw notFound();
+    if (member && !accountRole) bindSessionGrant(actor, test, member);
     subject = { kind: 'person', mode, ...(member ? { role: member.role, ...(member.scopes ? { scopes: member.scopes } : {}) } : {}), ...(accountRole ? { account_role: accountRole } : {}) };
   }
   // After the membership check, so a sandbox's existence is told only to those who see it.
@@ -197,7 +200,7 @@ export async function companyAccess(request: FastifyRequest, repository: Reposit
     mode = 'test';
   }
   const live = mode === 'live' ? tenantScope({ account: company.account, company: company.id, mode: 'live' }) : undefined;
-  return { principal, actor: actorOf(principal), company, mode, scope: live ?? test, scopes: { test, ...(live ? { live } : {}) }, subject };
+  return { principal, actor, company, mode, scope: live ?? test, scopes: { test, ...(live ? { live } : {}) }, subject };
 }
 
 /** Shared administration belongs to the home partition. These helpers mint scopes only after checking
@@ -339,7 +342,8 @@ export async function membershipsOf(subject: string, repository: Repository) {
       const admin = inherited.has(company.account);
       const role: CompanyRole | undefined = admin && member?.role !== 'owner' ? 'admin' : member?.role;
       return role ? [{ id, account: company.account, display_name: company.display_name, sandbox_only: company.sandbox_only,
-        live_status: company.live_status, role, ...(!admin && member?.scopes ? { scopes: member.scopes } : {}) }] : [];
+        live_status: company.live_status, role, ...(!admin && member?.access_expires_at ? { access_expires_at: member.access_expires_at } : {}),
+        ...(!admin && member?.scopes ? { scopes: member.scopes } : {}) }] : [];
     }));
     companies.push(...rows.flat());
   }

@@ -155,7 +155,7 @@ La stessa chiave di gestione può chiamare `POST /v1/api_keys` con un corpo oper
 | `keys:rotate` | Rigenerare solo le chiavi emesse da questa chiave di gestione |
 | `keys:revoke` | Revocare **qualsiasi chiave operativa di questa attività**, anche se emessa da un altro servizio |
 
-La delega può includere collaboratori con permessi espliciti. I ruoli di lettore e commercialista richiedono tutti e quattro i permessi di lettura. Sono protetti titolari, amministratori, approvatori, vecchi ruoli senza permessi espliciti e ruoli ereditati dall’account. L’invito dura sette giorni e richiede l’email verificata del destinatario. Durante il progetto pilota può servire un codice di registrazione separato. Leggi la [guida ai ruoli](/docs/it/api/requests/).
+La delega può includere collaboratori con permessi espliciti. I ruoli di lettore e commercialista richiedono tutti e quattro i permessi di lettura. Sono protetti titolari, amministratori, approvatori, vecchi ruoli senza permessi espliciti e ruoli ereditati dall’account. L’invito dura fino a sette giorni e richiede l’email verificata del destinatario. Con `access_expires_at` puoi abbreviare il termine. Dopo l’accettazione, l’accesso della persona resta valido anche se sostituisci o revochi la chiave. Scegli la scadenza quando inviti la persona. Durante il progetto pilota può servire un codice di registrazione separato. Leggi la [guida ai ruoli](/docs/it/api/requests/).
 
 ## Rotazione e revoca
 

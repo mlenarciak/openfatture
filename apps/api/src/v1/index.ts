@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { codeLists, domainIssueMessage, isDomainIssueCode, type CodeListId } from '@openfatture/domain';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { MemoryArtifacts, type ArtifactStore, type FiscalArchive } from '../artifacts.js';
+import { SessionGrantChanged } from '../repo/session-grant.js';
 import { InvalidCursorError } from '../repo/cursor.js';
 import type { Storage } from '../repo/index.js';
 import type { Key } from '@openfatture/storage';
@@ -315,6 +316,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
 
   app.setErrorHandler((error: FastifyError, request: FastifyRequest, reply: FastifyReply) => {
     stampV1(request, reply);
+    if (error instanceof SessionGrantChanged) return sendProblem(reply, request, 'permission_denied');
     if (error instanceof ProblemError) return sendProblem(reply, request, error.code, error.options);
     // A cursor that fails its signature or names other filters, another list or another tenant (src/repo/cursor.ts).
     if (error instanceof InvalidCursorError) return sendProblem(reply, request, 'invalid_cursor', { errors: [{ parameter: 'cursor', code: 'invalid', detail: itemDetail('invalid', request.locale!) }] });

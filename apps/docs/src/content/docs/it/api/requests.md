@@ -78,9 +78,18 @@ Il titolare o un amministratore può [invitare un collaboratore](/docs/it/api/op
 
 Per numerare, riaprire, annullare o scaricare per la prima volta l’XML live serve anche `invoices:issue`. L’invio richiede `invoices:send`. Un’integrazione con il solo permesso di invio può trasmettere una fattura già finalizzata usando il suo ID senza leggerne il contenuto.
 
-Il destinatario ha sette giorni per accedere, consultare [i propri inviti](/docs/it/api/operations/list-my-invitations/) e [accettare](/docs/it/api/operations/accept-invitation/) con l’indirizzo verificato a cui è stato inviato l’invito. Per registrarsi durante il progetto pilota serve un codice separato. Il limite di 20 inviti al giorno si azzera a mezzanotte UTC. Se l’email non parte, l’invito è già nell’app.
+Il destinatario ha fino a sette giorni per accedere, consultare [i propri inviti](/docs/it/api/operations/list-my-invitations/) e [accettare](/docs/it/api/operations/accept-invitation/) con l’indirizzo verificato a cui è stato inviato l’invito. Per registrarsi durante il progetto pilota serve un codice separato. Il limite di 20 inviti al giorno si azzera a mezzanotte UTC. Se l’email non parte, l’invito è già nell’app.
 
 Prima di modificare un ruolo controlla [i membri](/docs/it/api/operations/list-members/) e l’elenco `account_access` dei permessi ereditati. Solo il titolare può assegnare o modificare i ruoli di amministratore e titolare. Per aggiungere un altro titolare, invitalo con un ruolo inferiore e [promuovilo](/docs/it/api/operations/update-member/) dopo l’accettazione. Una rimozione vale solo per quell’attività.
+
+### Accesso temporaneo all’attività
+
+Per un incarico a termine aggiungi `"access_expires_at": "2030-07-01T00:00:00+02:00"` all’invito. Indica una data futura con fuso orario. L’API restituisce l’ora UTC. Nell’esempio l’accesso termina alla mezzanotte tra il 30 giugno e il 1° luglio a Roma. Se ometti il campo, l’accesso resta valido senza scadenza. Puoi indicare un termine per `member`, `accountant`, `viewer` o `approver`. Titolari e amministratori devono avere accesso senza scadenza.
+
+- `expires_at` indica il termine per accettare. È il primo tra sette giorni e la scadenza dell’accesso, arrotondato per difetto al secondo. Accetta prima di quell’istante. Un invito sostituito non è più valido.
+- `access_expires_at` indica il termine dell’accesso diretto in entrambi gli ambienti. Alla scadenza la persona perde i permessi e la voce scompare da `GET /v1/me`. Chi amministra vede ancora l’accesso scaduto e la sua versione in `GET /v1/companies/{company}/members`. I ruoli ereditati, le altre aziende, le credenziali e gli invii in coda seguono regole proprie.
+- Leggi ruolo, permessi completi e versione. Per la versione 3 invia `If-Match: "3"` con ruolo e permessi completi a `PATCH /v1/companies/{company}/members/{subject}`. Indica una scadenza futura per rinnovare o `null` per rendere l’accesso permanente. In entrambi i casi, se usi un asterisco o ometti la versione ricevi `412`. Omettendo il campo mantieni il termine attuale. Se è già scaduto, rinnova esplicitamente o rimuovi l’accesso. Prima di invitare di nuovo la stessa persona, rimuovi la vecchia appartenenza.
+- Alla scadenza svuota la cache dell’azienda. Ricarica l’elenco delle attività e interrompi le modifiche in sospeso se i permessi sono cambiati. Accettazione, modifiche e rimozione entrano nel registro degli accessi. Il trascorrere del tempo non genera un altro evento.
 
 ## Continua una lista
 

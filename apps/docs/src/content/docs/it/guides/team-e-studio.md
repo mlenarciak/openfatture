@@ -8,7 +8,7 @@ Con lo stesso accesso puoi gestire la tua partita IVA, amministrare una società
 
 ## Accetta l’invito di un cliente
 
-1. Chiedi al cliente di invitare l’indirizzo che usi per accedere. L’invito dura sette giorni. L’eventuale email contiene un collegamento alla pagina di accesso, senza codici.
+1. Chiedi al cliente di invitare l’indirizzo che usi per accedere. L’invito dura fino a sette giorni. Se l’accesso termina prima, scade anche l’invito. Controlla sia il termine per accettare sia quello per accedere. L’eventuale email contiene un collegamento alla pagina di accesso, senza codici.
 2. Accedi da `/login` con lo stesso indirizzo verificato. Se devi registrarti durante il progetto pilota serve anche un [codice di registrazione](/docs/it/guides/registrazione-e-configurazione/).
 3. Controlla attività e ruolo in **I tuoi inviti**, nella pagina **Inizio**, in **Studio** o sopra le opzioni di configurazione se è la prima attività. Scegli **Accetta e apri**. Rifiuta gli inviti che non riconosci. Puoi entrare anche prima di configurare la tua partita IVA.
 4. Apri **Studio** per passare da un cliente all’altro. Cerca per nome o ID attività oppure filtra per ruolo. Scegli **Apri** e controlla nome e ruolo prima di lavorare. Per inserire la tua partita IVA scegli **Aggiungi un’altra attività**.

@@ -69,7 +69,9 @@ export const employeeScopes = z.array(z.enum(EMPLOYEE_SCOPES)).min(1).max(9)
 export const companyMemberSchema = z.strictObject({
   object: z.literal('company_member'), subject, role: z.enum(COMPANY_ROLES), created: timestamp,
   email: z.email().max(254).optional(), scopes: employeeScopes.optional(), version: version.optional(),
-}).refine(record => !record.scopes || record.role === 'member');
+  access_expires_at: timestamp.optional(),
+}).refine(record => !record.scopes || record.role === 'member')
+  .refine(record => !record.access_expires_at || (record.role !== 'owner' && record.role !== 'admin'));
 export type CompanyMember = z.output<typeof companyMemberSchema>;
 /** `USER#<sub>` / `MEMBERSHIP#…`: the user's side of a membership, written in the same transaction (AP16), for `GET /v1/me`. */
 export const membershipSchema = z.strictObject({

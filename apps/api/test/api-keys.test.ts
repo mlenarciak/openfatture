@@ -337,3 +337,24 @@ it('shows only this company’s access events to human administrators, omitting 
   expect(page.json().has_more).toBe(true);
   expect((await t.use('anna', path + '?cursor=' + page.json().next_cursor)).json().data).toEqual(events.json().data.slice(2));
 });
+
+it('preserves human deadlines across management key rotation, ceiling checks and revocation', async () => {
+  const t = await setup();
+  const { secret, key } = await t.issue(manager);
+  const base = '/v1/companies/' + t.c.id;
+  const grant = { role: 'member', scopes: ['customers:read'], access_expires_at: inHours(2) };
+  const invited = await t.send(secret, 'POST', base + '/invitations', { email: 'temp@example.invalid', ...grant });
+  expect(invited.statusCode, invited.body).toBe(201);
+  expect(invited.json().invitation).toMatchObject(grant);
+  const rotated = (await t.roll(key.id)).json().secret;
+  expect((await t.send('temp', 'POST', '/v1/me/invitations/' + invited.json().invitation.id + '/accept')).statusCode).toBe(204);
+  const path = base + '/members/temp';
+  const ifMatch = { 'if-match': '"1"' };
+  expect((await t.send(rotated, 'PATCH', path, { ...grant, scopes: ['invoices:send'] }, ifMatch)).statusCode).toBe(403);
+  const edited = await t.send(rotated, 'PATCH', path, { role: 'member', scopes: ['invoices:read'] });
+  expect(edited.json()).toMatchObject({ version: 2, access_expires_at: grant.access_expires_at });
+  expect((await t.revoke(key.id)).statusCode).toBe(204);
+  expect((await t.use('temp')).json().memberships.companies).toHaveLength(1);
+  t.advance(7200);
+  expect((await t.use('temp')).json().memberships.companies).toEqual([]);
+});

@@ -8,7 +8,7 @@ Use one sign-in for your own business and for each client that invites you. You 
 
 ## Join a client
 
-1. Ask the client to invite your sign-in email address. A team invitation lasts seven days. The optional email points to sign-in. It contains no access code.
+1. Ask the client to invite your sign-in email address. An invitation lasts up to seven days. A shorter access term also shortens the invitation. Check the acceptance deadline and the access end separately. The optional email points to sign-in. It contains no access code.
 2. Sign in at `/login` with the matching verified email. If you need a new account during the pilot, you also need a separate [sign-up code](/docs/en/guides/registrazione-e-configurazione/).
 3. Review the business and role in **Your invitations** on Home, in **Studio**, or above the setup choices if this is your first business. Choose **Accept and open**. Decline an unexpected invitation. You can join before registering your own business.
 4. Open **Studio** to switch between clients. Search by business name or company ID, or filter by role. Choose **Open**, then check the name and role before working. To enter a personal P.IVA, choose **Add another business**.

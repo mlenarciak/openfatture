@@ -176,7 +176,7 @@ export type paths = {
         put?: never;
         /**
          * Invite a person by email
-         * @description One pending invitation per address per company for seven days. Management keys need members:invite and may grant only members, viewers and accountants within their delegation ceiling. The daily limit is 20 per company (UTC). Only owners may invite admins. Invite a future co-owner to a lower role and promote them after acceptance. A member without explicit grants can read company, customers and products and write drafts. No signup code is included. Check delivery before notifying the recipient again.
+         * @description One pending invitation per address per company until the earlier of seven days or access_expires_at, rounded down to the second. The access deadline applies to both modes and remains in force after joining. Admin access cannot expire. Management keys need members:invite and may grant only members, viewers and accountants within their delegation ceiling. The daily limit is 20 per company (UTC). Only owners may invite admins. Invite a future co-owner to a lower role and promote them after acceptance. A member without explicit grants can read company, customers and products and write drafts. No signup code is included. Check delivery before notifying the recipient again.
          */
         post: operations["inviteMember"];
         delete?: never;
@@ -214,7 +214,7 @@ export type paths = {
         };
         /**
          * List company members
-         * @description Owners, admins and management keys with members:read see direct members, their effective grants and inherited account roles. Inherited access cannot be removed here. Email is present for members who joined by invitation.
+         * @description Owners, admins and management keys with members:read see all direct grants, including expired ones, and independent inherited account roles. A grant is inactive at or after access_expires_at. Inherited access cannot be removed here. Email is present for members who joined by invitation.
          */
         get: operations["listMembers"];
         put?: never;
@@ -244,7 +244,7 @@ export type paths = {
         head?: never;
         /**
          * Change a member’s access
-         * @description Replace the role and grants together. Management keys with members:write must cover both the old and new permissions. Only owners can grant or edit owner and admin roles. Nobody can edit themselves or a person with inherited account access here. Only member accepts scopes. Omitting them gives a member draft access. Send the quoted version in If-Match to reject stale edits.
+         * @description Replace the role and grants together. Management keys with members:write must cover both the old and new permissions. Only owners can grant or edit owner and admin roles. Nobody can edit themselves or a person with inherited account access here. Only member accepts scopes. Omitting them gives a member draft access. An omitted access_expires_at preserves the existing deadline. To renew an expired grant supply a new deadline. To remove it pass null. Both require the single current quoted version in If-Match. Owner and admin must have no deadline.
          */
         patch: operations["updateMember"];
         trace?: never;
@@ -2305,10 +2305,14 @@ export type components = {
                 created: string;
                 data: {
                     object: {
+                        /** Format: date-time */
+                        access_expires_at?: string;
                         company: string;
                         id: string;
                         /** @enum {string} */
                         kind?: "operational" | "management";
+                        /** Format: date-time */
+                        previous_access_expires_at?: string;
                         /** @enum {string} */
                         previous_role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                         /** @enum {string} */
@@ -3490,6 +3494,11 @@ export type components = {
          *     }
          */
         CompanyMember: {
+            /**
+             * Format: date-time
+             * @description This direct grant ends at the indicated UTC instant. A lapsed membership remains visible to managers.
+             */
+            access_expires_at?: string;
             /** Format: date-time */
             created: string;
             /** Format: email */
@@ -6768,6 +6777,11 @@ export type components = {
          *     }
          */
         InviteMemberRequest: {
+            /**
+             * Format: date-time
+             * @description Future end of employee, approver, viewer or accountant access. Include a timezone. Omit for no expiry.
+             */
+            access_expires_at?: string;
             email: string;
             /**
              * @description Email language, default it.
@@ -10024,6 +10038,11 @@ export type components = {
                 }[];
                 /** @description Direct memberships and inherited account access, with the effective role in each company. Member scopes narrow that role. */
                 companies: {
+                    /**
+                     * Format: date-time
+                     * @description End of this direct grant, in UTC. Inherited access is independent.
+                     */
+                    access_expires_at?: string;
                     account: string;
                     display_name: string;
                     /** @description Send it as `OpenFatture-Company`. */
@@ -13036,6 +13055,11 @@ export type components = {
          *     }
          */
         TeamInvitation: {
+            /**
+             * Format: date-time
+             * @description This direct grant ends at the indicated UTC instant. A lapsed membership remains visible to managers.
+             */
+            access_expires_at?: string;
             company: string;
             /** Format: date-time */
             created: string;
@@ -13351,6 +13375,8 @@ export type components = {
          *     }
          */
         UpdateMemberRequest: {
+            /** @description Preserve by omission, renew with a future timestamp or explicitly remove with null. Changing this field requires a single quoted version in If-Match. */
+            access_expires_at?: string | null;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
             scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];

@@ -48,6 +48,7 @@ export function monotonicUlid(now: number): string {
   lastUlid = next;
   return next;
 }
+import { guardSessionMutation, sessionGrant, SessionGrantChanged } from './session-grant.js';
 import { creationZone, OPERATOR_SK } from './creation-keys.js';
 import { InvalidKeyError, keys, LIST_TYPES, undispatched, WORK_SHARDS, writeZone as keyZone, type WriteZone as KeyZone } from './keys.js';
 import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
@@ -211,6 +212,8 @@ export class UnitOfWork {
   // Private and fixed at construction: a unit's scope, actor and capability never change afterwards.
   readonly #scope: TenantScope;
   readonly #actor: Actor;
+  readonly #grant: ReturnType<typeof sessionGrant>;
+  #teamDeadline: string | undefined;
   readonly #administer?: Administration;
   readonly #sandbox: boolean;
   readonly #clock: () => number;
@@ -227,6 +230,7 @@ export class UnitOfWork {
     this.#kv = kv;
     this.#scope = scope;
     this.#actor = Object.freeze(copy);
+    this.#grant = sessionGrant(actor, scope);
     this.#administer = options.administer;
     this.#sandbox = options.sandbox === true;
     this.#clock = options.clock ?? Date.now;
@@ -494,7 +498,9 @@ export class UnitOfWork {
     if (this.#ops.length || this.#administer !== 'company' || (this.#scope.mode === 'test') !== this.#sandbox) {
       throw new InvalidKeyError('Team changes take their own company unit in the home mode');
     }
-    return this.#commitAccess(teamMutation(this.#scope, this.#actor, structuredClone(command), this.#clock()));
+    const mutation = teamMutation(this.#scope, this.#actor, structuredClone(command), this.#clock());
+    this.#teamDeadline = command.kind === 'change' ? command.grant?.access_expires_at : command.invitation.expires_at;
+    return this.#commitAccess(mutation);
   }
 
   commitCredential(command: CredentialCommand) {
@@ -596,11 +602,15 @@ export class UnitOfWork {
       // itself carries that condition instead (scoped), and a put of it is checked by its stamp.
       ...(touchesCompany ? [] : [{ label: 'company', op: { check: company, when: this.#owned() } }]),
     ];
+    if (this.#grant) guardSessionMutation(this.#grant, this.#scope, all);
     if (all.length > MAX_TRANSACTION_ITEMS) throw new InvalidRequestError(`A unit of work commits at most ${MAX_TRANSACTION_ITEMS} items, its events and audit record included`);
     // Everything above may still throw with nothing sent; from here on the unit is committing.
     this.#state = 'committing';
     for (let attempt = 1; ; attempt++) {
       try {
+        // A conflict can delay a retry past a grant or invitation deadline.
+        if (this.#grant?.access_expires_at && this.#clock() >= Date.parse(this.#grant.access_expires_at)) throw new SessionGrantChanged();
+        if (this.#teamDeadline && this.#clock() >= Date.parse(this.#teamDeadline)) throw new UnitOfWorkConflict(['expired']);
         await this.#kv.transact(all.map(entry => entry.op));
         this.#state = 'committed';
         return { ...(events[0] ? { event: events[0].id } : {}), events: events.map(entry => entry.id), audit };
@@ -611,9 +621,13 @@ export class UnitOfWork {
           continue;
         }
         // Nothing was written on these three; anything else (a timeout, TransactionInProgress) may have committed.
-        const refused = error instanceof ConditionFailedError || error instanceof InvalidRequestError || error instanceof TransactionConflictError;
+        const refused = error instanceof UnitOfWorkConflict || error instanceof SessionGrantChanged || error instanceof ConditionFailedError || error instanceof InvalidRequestError || error instanceof TransactionConflictError;
         this.#state = refused ? 'open' : 'failed';
-        if (error instanceof ConditionFailedError) throw new UnitOfWorkConflict(error.failed.map(index => all[index]?.label ?? `operation ${index}`));
+        if (error instanceof ConditionFailedError) {
+          const failed = error.failed.map(index => all[index]?.label ?? `operation ${index}`);
+          if (failed.includes('session-grant')) throw new SessionGrantChanged();
+          throw new UnitOfWorkConflict(failed);
+        }
         throw error;
       }
     }

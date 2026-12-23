@@ -307,16 +307,16 @@ const notes: Record<string, [string, string]> = {
     'Compare data with account_access. Account admins retain access to every company in their account.',
   ],
   updateMember: [
-    'Invia l’intero insieme di permessi e la versione tra virgolette in If-Match. Dopo un 412 ricarica i membri.',
-    'Send the whole grant and the quoted version in If-Match. Refresh the member list on a 412.',
+    'Invia l’intero insieme di permessi e la versione tra virgolette in If-Match. Senza access_expires_at mantieni la scadenza. Con null la rimuovi. Dopo un 412 ricarica i membri.',
+    'Send the whole grant and the quoted version in If-Match. Omitting access_expires_at retains the deadline. Null removes it. Refresh the member list on a 412.',
   ],
   removeMember: [
     'Controlla anche le chiavi usate dalla persona. Le credenziali dell’azienda restano attive.',
     'Also check which keys the person used. Company credentials remain active.',
   ],
   listInvitations: [
-    'Gli inviti scadono dopo sette giorni. Per cambiare permessi revoca l’invito e creane uno nuovo.',
-    'Invitations expire in seven days. To change a grant, revoke the pending invitation and issue another.',
+    'Controlla expires_at per l’invito e access_expires_at per la durata dell’incarico. Per cambiare permessi revoca l’invito e creane uno nuovo.',
+    'Check expires_at for joining and access_expires_at for the length of the assignment. To change a grant, revoke the pending invitation and issue another.',
   ],
   inviteMember: [
     'Per ricevere anche l’email specifica send_email. Con delivery uguale a unavailable l’invito è già nell’app.',

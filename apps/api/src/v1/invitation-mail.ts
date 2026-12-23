@@ -6,7 +6,7 @@ import { readCredential } from './auth.js';
 import { ProblemError } from './errors/problem.js';
 import type { SessionOptions } from './session.js';
 
-export type InvitationMailer = (message: { email: string; company: string; locale: 'it' | 'en' }) => Promise<void>;
+export type InvitationMailer = (message: { email: string; company: string; locale: 'it' | 'en'; deadline?: string }) => Promise<void>;
 
 /** A fixed message with no invitation token, custom link, HTML or user-controlled subject. No authority
  * travels in the email. The verified recipient signs in to review the invitation in their own inbox.
@@ -18,13 +18,15 @@ export function invitationMailer(env: NodeJS.ProcessEnv, session?: SessionOption
   if (!session || !from || !set || !z.email().safeParse(from).success || !/^[a-zA-Z0-9_-]+$/.test(set)) throw new Error('Invalid team mail configuration');
   const login = new URL('/login', session.origin).href;
   const sender = client ?? new SESv2Client({ maxAttempts: 1 });
-  return async ({ email, company, locale }) => {
+  return async ({ email, company, locale, deadline }) => {
     const name = company.normalize('NFKC').replace(/[^\p{L}\p{N} &'-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
     const it = locale === 'it';
+    const until = deadline && z.iso.datetime().safeParse(deadline).success
+      ? new Intl.DateTimeFormat(it ? 'it-IT' : 'en-GB', { dateStyle: 'medium', timeStyle: 'long', timeZone: 'Europe/Rome' }).format(new Date(deadline)) : null;
     const title = it ? 'Invito a un team su OpenFatture' : 'Team invitation on OpenFatture';
     const text = it
-      ? `Hai ricevuto un invito a collaborare con “${name}” su OpenFatture.\n\nAccedi con questo indirizzo email ed esamina gli inviti entro 7 giorni.\n${login}\n\nDurante il progetto pilota serve un codice separato per registrarsi. Se non riconosci l’azienda, ignora questo messaggio.`
-      : `You have been invited to join “${name}” on OpenFatture.\n\nSign in with this email address and review your invitations within 7 days.\n${login}\n\nRegistration during the pilot requires a separate code. If you do not recognise the company, ignore this message.`;
+      ? `Hai ricevuto un invito a collaborare con “${name}” su OpenFatture.\n\nAccedi con questo indirizzo email ed esamina gli inviti ${until ? 'prima di ' + until : 'entro 7 giorni'}.\n${login}\n\nDurante il progetto pilota serve un codice separato per registrarsi. Se non riconosci l’azienda, ignora questo messaggio.`
+      : `You have been invited to join “${name}” on OpenFatture.\n\nSign in with this email address and review your invitations ${until ? 'before ' + until : 'within 7 days'}.\n${login}\n\nRegistration during the pilot requires a separate code. If you do not recognise the company, ignore this message.`;
     await sender.send(new SendEmailCommand({
       FromEmailAddress: `OpenFatture <${from}>`, ConfigurationSetName: set, Destination: { ToAddresses: [invitationAddress.parse(email)] },
       Content: { Simple: { Subject: { Data: title, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' } } } },
