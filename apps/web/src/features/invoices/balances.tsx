@@ -1,4 +1,4 @@
-import { StatementPanel } from './statement-panel';
+import { PaymentTrace, StatementPanel } from './statement-panel';
 import { PreservationPanel } from './preservation-panel';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -49,6 +49,7 @@ function History({ company, row, reverse }: { company: string; row: Item; revers
         <strong>{payment.action === 'reverse' && '−'}{euro(payment.amount, locale)}</strong>
         {payment.action === 'record' && !payment.reversed_by && reverse &&
           <Button size="sm" variant="outline" type="button" onClick={() => reverse(payment)}>{t('cash.reverse')}</Button>}
+        <PaymentTrace payment={payment} />
       </div>) : <p>{t('cash.none')}</p>}
     {!history.error && <Pager pages={pages} next={history.data?.next_cursor} />}
   </div>;

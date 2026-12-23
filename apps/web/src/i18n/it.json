@@ -3266,7 +3266,14 @@
     "confirmState": "Ho verificato il movimento. Resterà nello storico.",
     "stale": "Dati cambiati o non verificabili. Aggiorna i movimenti prima di continuare.",
     "unknown": "Impossibile confermare la modifica. Verifica lo storico aggiornato prima di riprovare.",
-    "saved": "Modifica salvata · Voce {version}"
+    "saved": "Modifica salvata · Voce {version}",
+    "fromPayment": "Abbinamenti bancari",
+    "showSource": "Verifica movimento bancario",
+    "hideSource": "Nascondi movimento bancario",
+    "verified": "Voce {version} verificata · Importi attuali del movimento",
+    "continue": "Controlla le 20 modifiche precedenti",
+    "reload": "Aggiorna storico abbinamenti",
+    "reversalHint": "Per un errore di registrazione, prima annulla gli abbinamenti bancari o chiedi a chi segue la riconciliazione. Se il denaro è effettivamente tornato indietro, seleziona il motivo di restituzione per conservare i collegamenti originali."
   },
   "developers": {
     "title": "Sviluppatori",

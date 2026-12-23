@@ -89,6 +89,12 @@ Con **Verifica documento** confronta riferimento, controparte, numero, date e im
 
 Lo **Storico abbinamenti** riporta ogni decisione e i riscontri. Per correggere un abbinamento annullalo per intero. Puoi escludere un movimento senza abbinamenti indicando il motivo e riaprirlo in seguito. Se manca la risposta o cambiano i dati, aggiorna e controlla lo storico prima di riprovare. Il commercialista può consultare lo storico senza modificarlo.
 
+### Risali dal pagamento alla fonte
+
+Nello storico dei pagamenti del documento apri **Abbinamenti bancari**. Controlla importi abbinati, residui, annullamenti e restituzioni. **Verifica movimento bancario** confronta la modifica sul pagamento con la stessa versione e impronta nello storico del movimento. Se richiesto continua con le pagine precedenti. Gli importi della fonte descrivono il movimento attuale. I valori di ciascuna decisione si riferiscono al momento del salvataggio.
+
+Per correggere una registrazione errata annulla prima gli abbinamenti attivi. Se il denaro è effettivamente tornato indietro, indica il motivo di restituzione e abbina a parte la voce di verso opposto. Con i soli permessi sui pagamenti, chiedi il controllo a chi segue la riconciliazione.
+
 ## Abbina incassi e pagamenti già registrati
 
 L’abbinamento spiega una registrazione esistente senza crearne una nuova. Per ogni rettifica servono insieme `statements:write`, `collections:write`, `invoices:read` e `received_invoices:read`. La chiave che può solo importare non può decidere gli abbinamenti.

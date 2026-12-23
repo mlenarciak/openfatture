@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { checksum } from '../src/lib/checksum';
+import { inspectSource, inspectTrace } from '../src/features/invoices/statement-links';
 import { inspectJournal, inspectSaved } from '../src/features/invoices/statement-balances';
 import { allowance, inspectCandidate, inspectCandidates, inspectPayment, type Candidate, type Entry } from '../src/features/invoices/statement-matching';
 import type { Movement } from '../src/features/invoices/statement-model';
@@ -107,4 +108,24 @@ it('accepts a save only for the exact decision, user and resulting dual balance'
   await expect(inspectSaved(allocation, movement, actor.id, { ...input, amount: '10.04' }, target)).rejects.toThrow();
   await expect(inspectSaved(allocation, movement, actor.id, input, { ...target, version: 1 })).rejects.toThrow();
   await expect(inspectSaved(release, matched, actor.id, undo, partly, { ...allocation, version: 2 })).rejects.toThrow();
+});
+
+it('traces an exact cash posting across two pages of a separate movement journal', async () => {
+  const { allocation, released, release, back, partly, matched } = await journal();
+  const response = { object: 'payment_reconciliation' as const, ...back, ...page([release], 'p2') };
+  const top = await inspectTrace(payment, response, scope);
+  expect(top.next).toBeDefined();
+  const older = { ...response, ...page([allocation]) };
+  expect((await inspectTrace(payment, older, scope, top.next)).entries).toEqual([allocation]);
+  await expect(inspectTrace(payment, { ...older, ...partly }, scope, top.next)).rejects.toThrow();
+  await expect(inspectTrace({ ...payment, reference: 'other' }, response, scope)).rejects.toThrow();
+
+  const first = { object: 'statement_adjustment_list' as const, movement: released, ...page([release], 'm2') };
+  const check = await inspectSource(back, allocation, first, scope);
+  expect(check.row).toBeUndefined();
+  const last = { ...first, ...page([allocation]) };
+  expect((await inspectSource(back, allocation, last, scope, check.next)).row).toEqual(released);
+  await expect(inspectSource(back, allocation, { ...last, movement: matched }, scope, check.next)).rejects.toThrow();
+  await expect(inspectSource(back, { ...allocation, document: 'pur_other' }, last, scope, check.next)).rejects.toThrow();
+  await expect(inspectSource(back, allocation, last, { ...scope, live: true }, check.next)).rejects.toThrow();
 });

@@ -3266,7 +3266,14 @@
     "confirmState": "I checked the statement entry. It will remain in the history.",
     "stale": "This review is out of date or could not be verified. Reload the entries before continuing.",
     "unknown": "Could not confirm the change. Check the latest history before trying again.",
-    "saved": "Change saved · Entry {version}"
+    "saved": "Change saved · Entry {version}",
+    "fromPayment": "Statement matches",
+    "showSource": "Verify statement entry",
+    "hideSource": "Hide statement entry",
+    "verified": "Entry {version} verified · Current statement amounts",
+    "continue": "Check the next 20 earlier changes",
+    "reload": "Refresh matching history",
+    "reversalHint": "For a posting error, release any statement matches first or ask the person managing reconciliation. If the money actually came back, choose the return reason to keep the original trace."
   },
   "developers": {
     "title": "Developers",

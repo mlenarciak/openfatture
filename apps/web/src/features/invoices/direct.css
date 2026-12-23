@@ -135,3 +135,6 @@
 .activity-feed li[data-step="payment"]::before { border-radius: .1rem; background: var(--foreground); }
 .activity-feed time { font-size: .8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 @media print { .activity-fold { display: none; } }
+.cash-entry > .payment-trace { flex: 1 1 100%; min-width: 0; }
+.payment-trace > summary { cursor: pointer; font-weight: 500; text-decoration: underline; text-underline-offset: .2em; }
+.payment-trace[open] > summary { margin-bottom: .85rem; }
