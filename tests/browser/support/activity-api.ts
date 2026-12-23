@@ -15,6 +15,7 @@ import { limitedCompany } from './limited-company.js';
 import { harness, pathF } from '../../../apps/api/test/support/companies.js';
 
 const live = process.argv.includes('--active');
+const mc = process.argv.includes('--mc');
 const mode = live ? 'live' : 'test';
 const kv = new MemoryKV();
 const artifacts = new MemoryArtifacts();
@@ -45,7 +46,7 @@ const { id } = await post('/v1/invoices', {
   },
   lines: [{ description: 'Consulenza', unit_price: '50.00' }], payment: { method: 'MP05', due_date: date },
 });
-await post('/v1/invoices/' + id + '/send', { finalize: true });
+await post('/v1/invoices/' + id + '/send', { finalize: true, ...(mc && !live && { test_scenario: { outcome: 'MC' } }) });
 if (!live) {
   const worker = new ProviderWorker({ jobs: new JobStore(kv), now, artifacts: memoryWorkerArtifacts(artifacts), log: () => {} });
   while (jobs.length) await worker.run(jobs.shift()!);
@@ -64,10 +65,10 @@ if (!live) {
     },
   });
   const file = files[0]!;
-  const receipt = buildReceipt({ type: 'RC', sdi_id: identificativoSdI, invoice_file_name: file.name,
+  const receipt = buildReceipt({ type: mc ? 'MC' : 'RC', sdi_id: identificativoSdI, invoice_file_name: file.name,
     received_at: received, outcome_at: now(), hash: hash(file.data) });
   const bytes = Buffer.from(receipt.xml);
-  const identity = { service: 'TrasmissioneFatture', operation: 'RicevutaConsegna', identificativoSdI,
+  const identity = { service: 'TrasmissioneFatture', operation: mc ? 'NotificaMancataConsegna' : 'RicevutaConsegna', identificativoSdI,
     attachments: [{ role: 'file', name: receipt.file_name, sha256: hash(bytes), size: bytes.length }] };
   const path = ['prod', 'operator', identity.service, identity.operation, hash(JSON.stringify(identity))].join('/');
   const key = path + '/manifest.json';
@@ -80,7 +81,7 @@ if (!live) {
   if (result !== 'applied') throw new Error('Unmatched test receipt');
 }
 const balance = await h.call({ url: '/v1/open_items/' + id, headers });
-if (balance.statusCode !== 200 || !balance.json().reminder_eligible) throw new Error(balance.body);
+if (balance.statusCode !== 200 || balance.json().reminder_eligible !== !mc) throw new Error(balance.body);
 await post('/v1/invoices/' + id + '/payments', { action: 'record', amount: '10.00', date,
   reference: 'deposit-001', method: 'transfer', balance_token: balance.json().balance_token });
 const api = await h.app.listen({ port: 0, host: '127.0.0.1' });

@@ -3078,6 +3078,51 @@
     "live": "Reviews in production",
     "test": "Reviews in test mode"
   },
+  "mcContact": {
+    "title": "Customer contact after non-delivery",
+    "status": {
+      "needed": "Contact to record",
+      "reported": "Contact on record",
+      "unavailable": "Contact history only"
+    },
+    "explain": "Tell the customer promptly that the original is available in their Agenzia delle Entrate account. Keep proof of the conversation.",
+    "test": "Use simulated contact and fictional evidence only.",
+    "boundary": "Recording the contact sends no message. The invoice stays issued with the MC outcome.",
+    "attempt": "Attempt {attempt} · SdI {sdi} · Available from {date}",
+    "unavailable": "Check the receipt and reopen the invoice to see the latest outcome.",
+    "readOnly": "You can review this history. A colleague with both communication and transmission permissions can update it.",
+    "choose": "Select…",
+    "method": "How did you contact the customer?",
+    "methods": {
+      "email": "Email",
+      "pec": "Certified email (PEC)",
+      "paper": "On paper",
+      "phone": "By phone",
+      "alternative": "Another channel"
+    },
+    "day": "Date of contact",
+    "proof": "Proof of contact",
+    "check": "I told the customer where to find the original. I reviewed this proof.",
+    "record": "Record contact",
+    "recorded": "Contact recorded",
+    "withdraw": "Withdraw report",
+    "withdrawn": "Report withdrawn",
+    "reason": "Reason for withdrawal",
+    "reasons": {
+      "wrong_recipient": "Wrong recipient",
+      "not_reached": "Customer never reached",
+      "incorrect_record": "Incorrect entry"
+    },
+    "withdrawCheck": "Reopen the task and keep the original entry in the history.",
+    "journal": "Contact history",
+    "entry": "Entry {version} · {timestamp}",
+    "proofHash": "Proof SHA-256",
+    "human": "User",
+    "key": "API key",
+    "older": "Older entries",
+    "failure": "Could not verify the current record. Reload the history before trying again.",
+    "reload": "Reload history"
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

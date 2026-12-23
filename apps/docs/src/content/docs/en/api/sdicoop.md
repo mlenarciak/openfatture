@@ -81,6 +81,8 @@ An MC means the issued invoice is available in the customer’s reserved area. I
 
 In **Invoices → Follow-up**, `customer_notice` marks an outstanding contact. Acknowledgment assigns the work. Preparing a [courtesy copy](/docs/en/api/communications/) leaves it outstanding. After informing the buyer, record the contact against that exact attempt.
 
+Open **Customer contact after non-delivery** on the invoice. Check the attempt and SdI identifier, choose the channel and date, then select your privately retained proof. The browser computes SHA‑256 on your device. Only the digest accompanies the declaration. Confirm after informing the buyer. To correct a mistaken report, pick a reason and withdraw it. Both entries stay in the history and the case reopens. If the connection drops, reload the history before trying again.
+
 1. With `invoices:read` and `communications:read`, [read the journal](/docs/en/api/operations/list-customer-notices/) at `GET /v1/invoices/{id}/transmissions/{attempt}/customer_notices`. Use the numeric attempt. Check `sdi_id`, availability date, company, invoice and mode. Contact history is newest first. Follow all cursors.
 2. With `invoices:read`, `communications:write` and `transmissions:write`, [POST to the same path](/docs/en/api/operations/record-customer-notice/) only for `status: "needed"`. Copy `version`, `previous_sha256` and `review_sha256` from the latest header. Use a date between the availability date and today in Rome. Replace both example hashes. The evidence digest is for the contact record held privately. Neither the invoice nor the SdI receipt shows that the customer was informed.
 
