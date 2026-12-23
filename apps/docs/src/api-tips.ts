@@ -234,6 +234,30 @@ const notes: Record<string, [string, string]> = {
     'Verifica ogni impronta e il collegamento al record precedente.',
     'Check each digest and its link to the previous record.',
   ],
+  previewCommunication: [
+    'Leggi blocked prima di mostrare contenuto e destinatario. Per i promemoria serve anche collections:read.',
+    'Check blocked before showing the content and recipient. Reminders also require collections:read.',
+  ],
+  prepareCommunication: [
+    'Conferma i dati dopo averli letti. In prova il messaggio resta nella posta interna. In produzione viene preparata una bozza.',
+    'Confirm after reading the message. Test captures stay in the mailbox. Live preparation creates an unsent draft.',
+  ],
+  retrieveCommunicationDraft: [
+    'Salva eml senza convertire i fine riga e verifica il digest. Apri la bozza nel client di posta e ricontrolla i dati.',
+    'Save eml without changing line endings and check its digest. Open in a trusted mail client and review the draft.',
+  ],
+  observeCommunication: [
+    'Registra solo un esito osservato e conserva la prova. Un reclamo o rimbalzo blocca altri messaggi allo stesso indirizzo.',
+    'Record only an observed outcome and retain evidence. A complaint or bounce blocks new messages to this address.',
+  ],
+  listCommunications: [
+    'Leggi separatamente copie e promemoria. L’esito dichiarato è distinto dallo SdI e dal saldo.',
+    'Read copies and reminders separately. A reported outcome is independent from SdI and payment.',
+  ],
+  listTestMail: [
+    'Cerca i messaggi del tipo scelto nella posta di test. Non partono email.',
+    'Check the test mailbox for the selected message kind. No emails leave the app.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

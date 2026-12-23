@@ -229,6 +229,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Choose an available period', it: 'Scegli un periodo disponibile' },
     detail: { en: 'Choose the current month or an earlier month in Rome.', it: 'Scegli il mese corrente o un mese precedente in base alla data di Roma.' },
   },
+  communication_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review the message again', it: 'Ricontrolla il messaggio' },
+    detail: { en: 'Refresh the message history and check the recipient, current invoice, payment status and daily limit before continuing.', it: 'Aggiorna la cronologia e verifica il destinatario, la fattura, i pagamenti e il limite giornaliero prima di continuare.' },
+  },
   collection_conflict: {
     status: 409, retryable: false,
     title: { en: 'Check the open balance', it: 'Verifica il saldo della partita' },

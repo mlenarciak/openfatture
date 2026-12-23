@@ -113,3 +113,11 @@ it('binds child key mode, scope, company and expiry to the installation', () => 
   expect(issue({ expiry: 'grant' }, { ...target, installation: { ...grant, status: 'revoked' } })).toBe('scopeError');
   expect(issue({ permissions: ['usage:read'] }, account)).toBe('scopeError');
 });
+
+it('keeps customer messages inside a company and removes hidden permissions when switching to an agent', () => {
+  const permissions: Settings['permissions'] = ['invoices:read', 'communications:write'];
+  expect(issue({ permissions }, company)).toMatchObject({ scopes: permissions });
+  expect(issue({ permissions }, account)).toBe('scopeError');
+  expect(issue({ permissions, agent: true }, company)).toBe('scopeError');
+  expect(restrictAgent({ ...defaults, permissions }).permissions).toEqual(['invoices:read']);
+});

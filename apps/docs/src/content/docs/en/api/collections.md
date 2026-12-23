@@ -6,6 +6,8 @@ sidebar:
 ---
 An issued invoice can be unpaid. In **Open items** choose **Customer receipts** or **Supplier payments** and open the document. Check the original amount, credits, cash and remaining balance. This is a EUR bookkeeping tool. Recording a payment never transfers money, sends an email or changes an invoice, an SdI outcome or the approved purchase.
 
+To prepare a copy or a reminder see [Copies and reminders](/docs/en/api/communications/).
+
 ## Start with the test company
 
 Use a company key with `collections:read` and either `invoices:read` (customers) or `received_invoices:read` (suppliers). `collections:write` includes balance reads and permits entries, reversals and holds. Grant these scopes explicitly. Accountants have read access.

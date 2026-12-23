@@ -435,6 +435,41 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Usa impronte fittizie di accordo, rapporto e pacchetto. Nessuna modalità contatta il conservatore.',
     },
   },
+  {
+    ids: ['previewCommunication'], partition: 'per_mode', test_effect: 'compute',
+    exercise: {
+      en: 'Preview a confirmed test invoice with an email and courtesy_copy enabled. Inspect blocked before preparing.',
+      it: 'Verifica una fattura di prova con esito, email e courtesy_copy attivo. Controlla blocked prima di preparare.',
+    },
+  },
+  {
+    ids: ['prepareCommunication', 'observeCommunication'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Capture one message. Simulate an observation with a synthetic digest and retry the same version. No email leaves the test inbox.',
+      it: 'Salva un messaggio e simula un esito con una prova sintetica. Ripeti la stessa versione. Nessuna email esce dalla posta di test.',
+    },
+  },
+  {
+    ids: ['listCommunications'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Read the history by message kind. A reminder needs separate access to the balance.',
+      it: 'Leggi la cronologia per tipo di messaggio. Per i promemoria serve anche l’accesso al saldo.',
+    },
+  },
+  {
+    ids: ['listTestMail'], partition: 'test_only', test_effect: 'read',
+    exercise: {
+      en: 'Read test messages for this company with synthetic recipients. No dispatch.',
+      it: 'Consulta i messaggi di prova per questa attività con destinatari sintetici. Nessun invio.',
+    },
+  },
+  {
+    ids: ['retrieveCommunicationDraft'], partition: 'live_only', test_effect: 'unavailable',
+    exercise: {
+      en: 'Test mode provides an in-app mailbox. Unsent email files are available only in the live workspace.',
+      it: 'In prova usa la posta interna. Le bozze email da scaricare sono disponibili solo in produzione.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

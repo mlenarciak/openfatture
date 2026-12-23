@@ -62,7 +62,7 @@ const titles: Record<string, string> = {
   recordMyConsents: 'Registra l’accettazione dei testi legali',
 };
 export const groups: Record<string, string> = {
-  Books: 'Prospetti mensili', Collections: 'Incassi e pagamenti', Apps: 'App e consumi', Purchases: 'Acquisti', History: 'Storico', Events: 'Eventi e webhook', Invoices: 'Fatture', Team: 'Team', 'API keys': 'Chiavi API', Companies: 'Attività e profili', Customers: 'Clienti', Products: 'Listino', Lookups: 'Ricerche',
+  Communications: 'Messaggi ai clienti', Books: 'Prospetti mensili', Collections: 'Incassi e pagamenti', Apps: 'App e consumi', Purchases: 'Acquisti', History: 'Storico', Events: 'Eventi e webhook', Invoices: 'Fatture', Team: 'Team', 'API keys': 'Chiavi API', Companies: 'Attività e profili', Customers: 'Clienti', Products: 'Listino', Lookups: 'Ricerche',
   'Test helpers': 'Simulatore', FatturaPA: 'FatturaPA', Me: 'Identità e consensi', Session: 'Sessione', Meta: 'Codici e versioni',
 };
 

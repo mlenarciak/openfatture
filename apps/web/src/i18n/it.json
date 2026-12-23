@@ -2686,6 +2686,10 @@
     "original": "Scarica XML trasmesso",
     "rejected": "Scarica XML rifiutato"
   },
+  "messageAccess": {
+    "read": "Leggere i messaggi ai clienti con accesso alle fatture",
+    "write": "Preparare messaggi e registrare esiti esterni"
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",

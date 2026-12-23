@@ -1254,6 +1254,8 @@ components:
                             - invoice_submissions:read
                             - collections:read
                             - collections:write
+                            - communications:read
+                            - communications:write
                     required:
                       - id
                       - account
@@ -12539,6 +12541,435 @@ components:
               updated: "2026-12-07T10:00:05.000Z"
           has_more: false
           next_cursor: null
+    CommunicationPreview:
+      type: object
+      properties:
+        object:
+          type: string
+          const: communication_preview
+        kind:
+          type: string
+          enum:
+            - courtesy
+            - reminder
+        language:
+          type: string
+          enum:
+            - it
+            - en
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        invoice:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        number:
+          type: string
+        day:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        content:
+          anyOf:
+            - type: object
+              properties:
+                recipient:
+                  type: string
+                  maxLength: 254
+                  format: email
+                  pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+                subject:
+                  type: string
+                  minLength: 1
+                  maxLength: 280
+                body:
+                  type: string
+                  minLength: 1
+                  maxLength: 1600
+                attach_pdf:
+                  type: boolean
+                remaining:
+                  anyOf:
+                    - type: string
+                      description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}\.\d{2}$
+                    - type: "null"
+                due_date:
+                  anyOf:
+                    - type: string
+                      description: Calendar date YYYY-MM-DD in Europe/Rome.
+                      examples:
+                        - "2026-12-01"
+                      format: date
+                    - type: "null"
+              required:
+                - recipient
+                - subject
+                - body
+                - attach_pdf
+                - remaining
+                - due_date
+            - type: "null"
+        blocked:
+          anyOf:
+            - type: string
+              enum:
+                - not_issued
+                - issuer_changed
+                - missing_address
+                - customer_changed
+                - opted_out
+                - suppressed
+                - not_due
+                - on_hold
+                - credit_review
+                - not_delivered
+                - settled
+                - already_prepared
+                - daily_limit
+            - type: "null"
+        review_token:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        automatic_delivery:
+          type: boolean
+          const: false
+      required:
+        - object
+        - kind
+        - language
+        - company
+        - invoice
+        - livemode
+        - number
+        - day
+        - content
+        - blocked
+        - review_token
+        - automatic_delivery
+      examples:
+        - object: communication_preview
+          kind: courtesy
+          language: it
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          number: "1"
+          day: "2026-12-01"
+          content:
+            recipient: customer@example.invalid
+            subject: "[TEST] Fattura n. 1 di Esempio Srl"
+            body: Prova di consegna
+            attach_pdf: true
+            remaining: null
+            due_date: null
+          blocked: null
+          review_token: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          automatic_delivery: false
+    Communication:
+      type: object
+      properties:
+        object:
+          type: string
+          const: communication
+        kind:
+          type: string
+          enum:
+            - courtesy
+            - reminder
+        language:
+          type: string
+          enum:
+            - it
+            - en
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        invoice:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        number:
+          type: string
+        day:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        id:
+          type: string
+          pattern: ^msg_[0-9A-HJKMNP-TV-Z]{26}$
+        content:
+          type: object
+          properties:
+            recipient:
+              type: string
+              maxLength: 254
+              format: email
+              pattern: ^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$
+            subject:
+              type: string
+              minLength: 1
+              maxLength: 280
+            body:
+              type: string
+              minLength: 1
+              maxLength: 1600
+            attach_pdf:
+              type: boolean
+            remaining:
+              anyOf:
+                - type: string
+                  description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                  examples:
+                    - "1500.00"
+                  pattern: ^-?\d{1,11}\.\d{2}$
+                - type: "null"
+            due_date:
+              anyOf:
+                - type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                - type: "null"
+          required:
+            - recipient
+            - subject
+            - body
+            - attach_pdf
+            - remaining
+            - due_date
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        actor:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - user
+                - api_key
+            id:
+              type: string
+              pattern: ^[A-Za-z0-9_-]{1,128}$
+          required:
+            - type
+            - id
+        status:
+          type: string
+          enum:
+            - captured
+            - prepared
+            - sent
+            - delivered
+            - failed
+            - bounced
+            - complaint
+            - cancelled
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        observations:
+          type: array
+          items:
+            type: object
+            properties:
+              status:
+                type: string
+                enum:
+                  - sent
+                  - delivered
+                  - failed
+                  - bounced
+                  - complaint
+                  - cancelled
+              observed_on:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              evidence_sha256:
+                anyOf:
+                  - type: string
+                    pattern: ^[0-9a-f]{64}$
+                  - type: "null"
+              actor:
+                type: object
+                properties:
+                  type:
+                    type: string
+                    enum:
+                      - user
+                      - api_key
+                  id:
+                    type: string
+                    pattern: ^[A-Za-z0-9_-]{1,128}$
+                required:
+                  - type
+                  - id
+              created:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              version:
+                type: integer
+                minimum: 2
+                maximum: 9007199254740991
+            required:
+              - status
+              - observed_on
+              - evidence_sha256
+              - actor
+              - created
+              - version
+        delivery_verified:
+          type: boolean
+          const: false
+        automatic_delivery:
+          type: boolean
+          const: false
+      required:
+        - object
+        - kind
+        - language
+        - company
+        - invoice
+        - livemode
+        - number
+        - day
+        - id
+        - content
+        - created
+        - actor
+        - status
+        - version
+        - observations
+        - delivery_verified
+        - automatic_delivery
+      examples:
+        - object: communication
+          kind: courtesy
+          language: it
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          number: "1"
+          day: "2026-12-01"
+          id: msg_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          content:
+            recipient: customer@example.invalid
+            subject: "[TEST] Fattura n. 1 di Esempio Srl"
+            body: Prova di consegna
+            attach_pdf: true
+            remaining: null
+            due_date: null
+          created: "2026-12-01T10:00:00.000Z"
+          actor:
+            type: user
+            id: member
+          status: captured
+          version: 1
+          observations: []
+          delivery_verified: false
+          automatic_delivery: false
+    CommunicationList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Communication"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data: []
+    CommunicationDraft:
+      type: object
+      properties:
+        object:
+          type: string
+          const: communication_draft
+        id:
+          type: string
+          pattern: ^msg_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        invoice:
+          type: string
+          pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+          const: true
+        file_name:
+          type: string
+        bytes:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        attachment_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        eml:
+          type: string
+          description: Save the ASCII message exactly as returned, including CRLF. Check bytes and SHA-256 before opening. The email client must supply the sender.
+      required:
+        - object
+        - id
+        - company
+        - invoice
+        - livemode
+        - file_name
+        - bytes
+        - sha256
+        - attachment_sha256
+        - eml
+      examples:
+        - object: communication_draft
+          id: msg_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          invoice: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: true
+          file_name: msg_01JF9B6Z3V8Q4W2N7R5T0YXKCB.eml
+          bytes: 15
+          sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          attachment_sha256: null
+          eml: "X-Unsent: 1\r\n\r\n"
     AppInstallation:
       type: object
       properties:
@@ -12590,6 +13021,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
               - webhooks:write
               - webhooks:replay
               - exports:read
@@ -12841,6 +13274,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -12878,6 +13313,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -13153,6 +13590,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
         email:
           type: string
           format: email
@@ -13228,6 +13667,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
         created:
           type: string
           format: date-time
@@ -13429,6 +13870,8 @@ components:
                             - invoice_submissions:read
                             - collections:read
                             - collections:write
+                            - communications:read
+                            - communications:write
                     required:
                       - company
                       - id
@@ -19838,6 +20281,109 @@ components:
         - type: NS
           errors:
             - "00404"
+    CommunicationPreviewRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - courtesy
+            - reminder
+        language:
+          type: string
+          enum:
+            - it
+            - en
+      required:
+        - kind
+        - language
+      additionalProperties: false
+      examples:
+        - kind: courtesy
+          language: it
+    CommunicationPrepareRequest:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - courtesy
+            - reminder
+        language:
+          type: string
+          enum:
+            - it
+            - en
+        review_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        recipient_reviewed:
+          type: boolean
+          const: true
+        content_reviewed:
+          type: boolean
+          const: true
+      required:
+        - kind
+        - language
+        - review_token
+        - recipient_reviewed
+        - content_reviewed
+      additionalProperties: false
+      examples:
+        - kind: courtesy
+          language: it
+          review_token: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          recipient_reviewed: true
+          content_reviewed: true
+    CommunicationObservationRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - sent
+            - delivered
+            - failed
+            - bounced
+            - complaint
+            - cancelled
+        observed_on:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        evidence_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+        version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        evidence_reviewed:
+          type: boolean
+          const: true
+      required:
+        - status
+        - observed_on
+        - evidence_sha256
+        - version
+        - evidence_reviewed
+      additionalProperties: false
+      examples:
+        - version: 1
+          status: sent
+          observed_on: "2026-12-01"
+          evidence_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          evidence_reviewed: true
+        - version: 1
+          status: cancelled
+          observed_on: "2026-12-01"
+          evidence_sha256: null
+          evidence_reviewed: true
     AppInstallationRequest:
       type: object
       properties:
@@ -19877,6 +20423,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
               - webhooks:write
               - webhooks:replay
               - exports:read
@@ -19952,6 +20500,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -20002,6 +20552,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
               - company:write
               - webhooks:write
               - webhooks:replay
@@ -20088,6 +20640,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
         send_email:
           description: Request an email notification in addition to the in-app invitation. Default false.
           type: boolean
@@ -20142,6 +20696,8 @@ components:
               - invoice_submissions:read
               - collections:read
               - collections:write
+              - communications:read
+              - communications:write
       required:
         - role
       additionalProperties: false
@@ -29113,6 +29669,457 @@ paths:
         exercise:
           en: Look up a test reference and follow its status and attempts, including late receipts.
           it: Cerca un riferimento di prova e controlla stato e tentativi anche dopo ricevute tardive.
+  /v1/invoices/{id}/communications/preview:
+    post:
+      operationId: previewCommunication
+      summary: Review a customer message
+      tags:
+        - Communications
+      description: Fixed template for one issued invoice. Check blocked before showing the recipient and text. A review token binds this actor, company, invoice version, customer, language, Rome day and any balance. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunicationPreviewRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Verifica un messaggio al cliente
+      x-openfatture-scopes:
+        - invoices:read
+        - communications:write
+      responses:
+        "200":
+          description: The exact content or a reason to stop.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunicationPreview"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: compute
+        exercise:
+          en: Preview a confirmed test invoice with an email and courtesy_copy enabled. Inspect blocked before preparing.
+          it: Verifica una fattura di prova con esito, email e courtesy_copy attivo. Controlla blocked prima di preparare.
+  /v1/invoices/{id}/communications:
+    post:
+      operationId: prepareCommunication
+      summary: Prepare a customer message
+      tags:
+        - Communications
+      description: Review both recipient and content. Capture in the test mailbox or prepare an unsent live draft. One per invoice, kind and Rome day, at most 50 per company and mode that day. Exact retries recover the same message. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunicationPrepareRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Prepara un messaggio al cliente
+      x-openfatture-scopes:
+        - invoices:read
+        - communications:write
+      responses:
+        "200":
+          description: The same request, with its latest status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Communication"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Recorded in this mode.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Communication"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Capture one message. Simulate an observation with a synthetic digest and retry the same version. No email leaves the test inbox.
+          it: Salva un messaggio e simula un esito con una prova sintetica. Ripeti la stessa versione. Nessuna email esce dalla posta di test.
+    get:
+      operationId: listCommunications
+      summary: Read customer correspondence
+      tags:
+        - Communications
+      description: One message kind per request. The latest status includes the actor and earlier observations. A claim of delivery is independent from SdI and payment. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            enum:
+              - courtesy
+              - reminder
+          in: query
+          name: kind
+          required: true
+        - schema:
+            type: string
+            pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Consulta i messaggi al cliente
+      x-openfatture-scopes:
+        - invoices:read
+        - communications:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Messages in reverse ID order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunicationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Read the history by message kind. A reminder needs separate access to the balance.
+          it: Leggi la cronologia per tipo di messaggio. Per i promemoria serve anche l’accesso al saldo.
+  /v1/invoices/{id}/communications/{message}/draft:
+    get:
+      operationId: retrieveCommunicationDraft
+      summary: Download an unsent draft
+      tags:
+        - Communications
+      description: Live only, by the same actor on the same Rome day, while still prepared and eligible. Save the returned eml string exactly and verify its SHA-256. A courtesy draft contains the PDF. Open in a trusted mail client and check the sender and recipient before sending. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - schema:
+            type: string
+            pattern: ^msg_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: message
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica la bozza da inviare
+      x-openfatture-scopes:
+        - invoices:read
+        - communications:write
+      responses:
+        "200":
+          description: Private, unsent email for a local client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunicationDraft"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: live_only
+        test_effect: unavailable
+        exercise:
+          en: Test mode provides an in-app mailbox. Unsent email files are available only in the live workspace.
+          it: In prova usa la posta interna. Le bozze email da scaricare sono disponibili solo in produzione.
+  /v1/invoices/{id}/communications/{message}/observations:
+    post:
+      operationId: observeCommunication
+      summary: Record an external outcome
+      tags:
+        - Communications
+      description: Report sent, failed or cancelled first. From sent, report delivered, failed, bounced or complaint. A complaint may also follow delivery. Provide the digest of separate evidence except for cancellation. A bounce or complaint suppresses the address in this company and mode. All observations are unverified. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommunicationObservationRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - schema:
+            type: string
+            pattern: ^msg_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: message
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Registra un esito esterno
+      x-openfatture-scopes:
+        - invoices:read
+        - communications:write
+      responses:
+        "200":
+          description: The same request, with its latest status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Communication"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Recorded in this mode.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Communication"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Capture one message. Simulate an observation with a synthetic digest and retry the same version. No email leaves the test inbox.
+          it: Salva un messaggio e simula un esito con una prova sintetica. Ripeti la stessa versione. Nessuna email esce dalla posta di test.
+  /v1/test_mail:
+    get:
+      operationId: listTestMail
+      summary: Inspect captured test messages
+      tags:
+        - Communications
+      description: Test company mailbox, grouped by kind. All addresses are synthetic. In live mode this route is unavailable. Requires invoice access and the communication permission. Reminders also require collections:read. No operation sends an email or changes the invoice.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            enum:
+              - courtesy
+              - reminder
+          in: query
+          name: kind
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Consulta la posta di test
+      x-openfatture-scopes:
+        - invoices:read
+        - communications:read
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Messages in reverse ID order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommunicationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: test_only
+        test_effect: read
+        exercise:
+          en: Read test messages for this company with synthetic recipients. No dispatch.
+          it: Consulta i messaggi di prova per questa attività con destinatari sintetici. Nessun invio.
   /v1/invoices/{id}/pdf:
     get:
       operationId: retrieveInvoicePdf
@@ -29305,6 +30312,8 @@ tags:
     description: Issue, inspect, rotate and revoke scoped credentials. Only the creation and rotation responses include a secret.
   - name: Books
     description: Frozen monthly reports of operating balances, evidence and exceptions.
+  - name: Communications
+    description: Reviewed customer messages, the test mailbox and external delivery observations.
   - name: Collections
     description: Cash entries and reversals for issued sales and approved purchases.
   - name: Apps
