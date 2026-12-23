@@ -291,7 +291,7 @@ test('developer onboarding opens the chosen sandbox and offers only test mode', 
   await expect(page.getByText('No keys for this selection')).toBeVisible();
   await start(page, 'Sandbox reader');
   await expect(modal(page).getByLabel('Environment')).toBeDisabled();
-  await expect(modal(page).getByRole('option', { name: 'Live' })).toHaveCount(0);
+  await expect(modal(page).getByLabel('Environment').getByRole('option')).toHaveText(['Test']);
   const key = await issue(page);
   expect((await api(team.api, key, '/invoices')).status).toBe(200);
   await expect(card(page, 'Sandbox reader')).toBeVisible();
