@@ -1,0 +1,85 @@
+---
+title: Delivery notes and dispatch
+description: Prepare and issue a numbered DDT for a domestic goods sale, confirm departure and track remaining quantities.
+sidebar:
+  order: 4.13
+---
+
+A delivery note (DDT) records a shipment. It has a separate annual sequence and creates no invoice, receivable or SdI transmission. Review the [Torino Chamber of Commerce guidance](https://www.to.camcom.it/321-il-documento-di-trasporto-ddt) on identifying the parties and goods, timing, numbering and giving the recipient a copy. Check applicability with your accountant. The business remains responsible for the original, delivery and retention.
+
+## Set up the warehouse
+
+Use one company and one mode. Start with a synthetic [S.r.l. in test](/docs/en/api/first-sale/) and a saved Italian business customer. Supported here are ordinary domestic sales by RF01 S.r.l. or S.r.l.s. with immediate VAT at 4%, 5%, 10% or 22%. Keep returns, consignment, exempt and cross-border goods on the existing process.
+
+| Work | Required company scopes |
+| --- | --- |
+| [List](/docs/en/api/operations/list-delivery-notes/) or [inspect](/docs/en/api/operations/retrieve-delivery-note/) prices, parties, shipping and quantities | `delivery_notes:read`. Either other delivery grant includes this read. |
+| Prepare or revise an unissued draft | `delivery_notes:write` and `customers:read` |
+| Discard an unissued draft | `delivery_notes:write` |
+| Assign a DDT number | `delivery_notes:issue` and `customers:read` |
+| Report dispatch or non-use | `delivery_notes:issue` |
+
+Owners, admins and billing managers have operational access. Accountants can read. Employees need explicit scopes. Issue and preparation are independent. Company keys must name the scopes. Agents, legacy unrestricted keys, viewers and account keys cannot use this register. Delivery-note permissions alone grant no invoice permissions.
+
+## Prepare and check
+
+[POST /v1/delivery_notes](/docs/en/api/operations/register-delivery-note/) reserves a unique `reference` for the company and mode. Use an opaque order code. Replace `cus_…` and the sample date. Use today in Rome or a future planned date.
+
+```json
+{
+  "reference": "ORDER-2026/01",
+  "details": {
+    "date": "2026-12-07",
+    "customer": "cus_…",
+    "lines": [
+      {
+        "description": "Quaderno A4",
+        "quantity": "10",
+        "unit": "PZ",
+        "unit_price": "1.50",
+        "vat_rate": "22.00"
+      }
+    ],
+    "shipping": {
+      "cause": "sale",
+      "transport_by": "seller",
+      "packages": 1,
+      "appearance": "Cartone",
+      "destination": {
+        "street": "Via degli Esempi",
+        "street_number": "3",
+        "postal_code": "20100",
+        "city": "Milano",
+        "province": "MI"
+      }
+    }
+  }
+}
+```
+
+- Each of 1–50 goods lines needs description, positive quantity, unit, positive net unit price and explicit VAT. An optional `item_code` identifies the goods.
+- Choose `seller`, `buyer` or `carrier`. Only `carrier` needs and accepts a `carrier` object with `name`, `vat_number` and Italian `address`. Check destination, appearance and package count. Optional fields include `freight` (`prepaid` or `collect`), `weight_kg` and `starts_at` with UTC offset on that Rome day.
+- To [revise](/docs/en/api/operations/revise-delivery-note/), submit `version`, `state_sha256` and all `details`. To [discard](/docs/en/api/operations/cancel-delivery-draft/) a draft, send the same two checks and `discard_unissued: true`. Cancelled records remain in the register. A changed fiscal profile or saved customer needs a new review.
+
+## Issue before departure
+
+On the scheduled day, refresh the draft. Check that the business reserves the annual `OF-DDT-YYYY-000001` sequence exclusively for OpenFatture and has no competing writer. Live issue requires a current active direct company. Check goods, dates and addresses and [confirm the number](/docs/en/api/operations/issue-delivery-note/) using the values you read. Confirm only facts you have verified.
+
+```json
+{
+  "version": 1,
+  "state_sha256": "<state_sha256>",
+  "expected_number": "OF-DDT-2026-000001",
+  "reviewed": true,
+  "before_departure": true,
+  "dedicated_series_checked": true
+}
+```
+
+The number is final. No PDF, customer message or carrier booking runs automatically. Give the recipient the appropriate documentation. Once handed over, [record dispatch](/docs/en/api/operations/record-delivery-dispatch/) using the latest `version` and `state_sha256`, `action: "dispatched"`, `evidence_checked: true` and `evidence_sha256` of the evidence you retain. A scheduled start must have passed. If an issued document was never used, report `cancel_unused` instead, with evidence. A reported dispatch is final. The service records your declaration and does not authenticate a signature.
+
+## Recover and reconcile
+
+- Repeat the exact request with the same actor after a lost response. You receive the current record even if it has advanced. A conflicting request returns `409 delivery_note_conflict`. Re-read before any new action.
+- Use `GET /v1/delivery_notes?available=true&month=2026-12` and follow the cursor through empty pages. Availability starts at reported dispatch. Compare each line’s `quantity`, `committed` and `remaining`. A committed unit can still be on a draft.
+- The [deferred sale example](/docs/en/guides/srl/) shows how numbers and line assignments appear in XML.

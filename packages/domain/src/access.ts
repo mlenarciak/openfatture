@@ -4,6 +4,7 @@
 export const EMPLOYEE_SCOPES = [
   'company:read', 'customers:read', 'customers:write', 'products:read', 'products:write',
   'quotes:read', 'quotes:write', 'quotes:decide',
+  'delivery_notes:read', 'delivery_notes:write', 'delivery_notes:issue',
   'invoices:read', 'invoices:write', 'invoices:issue', 'invoices:send', 'received_invoices:read', 'received_invoices:review', 'events:read', 'transmissions:write', 'invoice_submissions:read', 'statements:read', 'statements:write', 'collections:read', 'collections:write', 'communications:read', 'communications:write',
 ] as const;
 export type EmployeeScope = typeof EMPLOYEE_SCOPES[number];
@@ -19,6 +20,7 @@ export const DRAFT_SCOPES = ['company:read', 'customers:read', 'products:read', 
 export const ISSUE_SCOPES = ['company:read', 'customers:write', 'products:read', 'invoices:write', 'invoices:issue'] as const;
 
 export const READ_GRANTS = {
+  'delivery_notes:read': ['delivery_notes:read', 'delivery_notes:write', 'delivery_notes:issue'],
   'quotes:read': ['quotes:read', 'quotes:write', 'quotes:decide'],
   'statements:read': ['statements:read', 'statements:write'],
   'communications:read': ['communications:read', 'communications:write'],
@@ -37,7 +39,7 @@ export function grants(scopes: readonly string[], capability: OperationScope): b
 
 /** Invoice and administration capabilities that are never assignable to an agent. */
 export const agentRestricted = (scope: string): boolean =>
-  ['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write', 'received_invoices:review', 'communications:read', 'communications:write', 'statements:read', 'statements:write', 'quotes:read', 'quotes:write', 'quotes:decide'].includes(scope);
+  ['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write', 'received_invoices:review', 'communications:read', 'communications:write', 'statements:read', 'statements:write', 'quotes:read', 'quotes:write', 'quotes:decide', 'delivery_notes:read', 'delivery_notes:write', 'delivery_notes:issue'].includes(scope);
 
 /** Management keys can only delegate an explicit subset, including implied read permissions. */
 export const mayDelegate = (ceiling: readonly OperationScope[], requested: readonly string[]) => requested.length > 0 &&

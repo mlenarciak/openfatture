@@ -1,0 +1,85 @@
+---
+title: DDT e spedizioni
+description: Prepara ed emetti il documento di trasporto per una vendita nazionale, registra la partenza e controlla le quantità residue.
+sidebar:
+  order: 4.13
+---
+
+Il documento di trasporto (DDT) registra una spedizione. Ha una numerazione annuale separata e non genera fatture, crediti o invii allo SdI. Consulta la [guida della Camera di commercio di Torino](https://www.to.camcom.it/321-il-documento-di-trasporto-ddt) su soggetti, beni, tempi, numerazione e consegna della copia. Verifica il tuo caso con il commercialista. L’impresa resta responsabile dell’originale, della consegna e della conservazione.
+
+## Configura il magazzino
+
+Usa una sola attività e modalità. Inizia con una [S.r.l. di prova](/docs/it/api/first-sale/) e un cliente italiano con partita IVA già salvato. Il registro gestisce le vendite nazionali ordinarie di S.r.l. o S.r.l.s. RF01 con IVA immediata al 4%, 5%, 10% o 22%. Mantieni la procedura abituale per resi, conto deposito, esenzioni e operazioni estere.
+
+| Attività | Permessi dell’azienda |
+| --- | --- |
+| [Elenco](/docs/it/api/operations/list-delivery-notes/) o [dettaglio](/docs/it/api/operations/retrieve-delivery-note/) di prezzi, soggetti, trasporto e quantità | `delivery_notes:read`. Ciascuno degli altri due permessi DDT include la lettura. |
+| Preparare o modificare una bozza | `delivery_notes:write` e `customers:read` |
+| Annullare la bozza | `delivery_notes:write` |
+| Assegnare il numero DDT | `delivery_notes:issue` e `customers:read` |
+| Registrare la partenza o il mancato utilizzo | `delivery_notes:issue` |
+
+Titolare, amministratori e responsabili della fatturazione possono operare. Il commercialista può leggere. I collaboratori richiedono permessi espliciti. Emissione e preparazione sono indipendenti. Anche le chiavi aziendali richiedono permessi espliciti. Agenti, vecchie chiavi senza limiti, lettori e chiavi di account non hanno accesso al registro. I soli permessi DDT non danno accesso alle fatture.
+
+## Prepara e controlla
+
+[POST /v1/delivery_notes](/docs/it/api/operations/register-delivery-note/) riserva un `reference` univoco per azienda e modalità. Usa un codice ordine senza dati personali. Sostituisci `cus_…` e la data di esempio. Scegli oggi nel fuso di Roma o un giorno futuro per la consegna prevista.
+
+```json
+{
+  "reference": "ORDER-2026/01",
+  "details": {
+    "date": "2026-12-07",
+    "customer": "cus_…",
+    "lines": [
+      {
+        "description": "Quaderno A4",
+        "quantity": "10",
+        "unit": "PZ",
+        "unit_price": "1.50",
+        "vat_rate": "22.00"
+      }
+    ],
+    "shipping": {
+      "cause": "sale",
+      "transport_by": "seller",
+      "packages": 1,
+      "appearance": "Cartone",
+      "destination": {
+        "street": "Via degli Esempi",
+        "street_number": "3",
+        "postal_code": "20100",
+        "city": "Milano",
+        "province": "MI"
+      }
+    }
+  }
+}
+```
+
+- Per ogni riga di beni, da 1 a 50, indica descrizione, quantità positiva, unità di misura, prezzo unitario netto positivo e aliquota IVA. Puoi indicare il codice articolo in `item_code`.
+- Scegli `seller` (cedente), `buyer` (cliente) o `carrier` (vettore). Solo il terzo caso richiede e accetta `carrier` con `name`, `vat_number` e `address` italiano. Controlla destinazione, aspetto e colli. Puoi indicare `freight` (`prepaid` o `collect`), `weight_kg` e `starts_at` con lo scarto da UTC per quel giorno a Roma.
+- Per [modificare](/docs/it/api/operations/revise-delivery-note/) invia `version`, `state_sha256` e tutto `details`. Per [annullare](/docs/it/api/operations/cancel-delivery-draft/) una bozza invia i primi due campi e `discard_unissued: true`. Il documento annullato resta nel registro. Se cambiano il profilo o il cliente salvato devi ripetere il controllo.
+
+## Emetti prima della partenza
+
+Nel giorno previsto ricarica la bozza. Verifica che l’azienda riservi la numerazione annuale `OF-DDT-YYYY-000001` a OpenFatture e che nessun altro sistema la utilizzi. In produzione serve un’azienda attiva sul canale diretto. Verifica beni, date e indirizzi e [conferma il numero](/docs/it/api/operations/issue-delivery-note/) con i valori letti. Conferma solo i fatti che hai verificato.
+
+```json
+{
+  "version": 1,
+  "state_sha256": "<state_sha256>",
+  "expected_number": "OF-DDT-2026-000001",
+  "reviewed": true,
+  "before_departure": true,
+  "dedicated_series_checked": true
+}
+```
+
+Il numero è definitivo. Non partono automaticamente PDF, messaggi al cliente o prenotazioni del vettore. Consegna al destinatario i documenti previsti. Dopo la consegna dei beni [registra la partenza](/docs/it/api/operations/record-delivery-dispatch/) con gli ultimi `version` e `state_sha256`, `action: "dispatched"`, `evidence_checked: true` ed `evidence_sha256` della prova che conservi. L’eventuale orario di partenza deve essere trascorso. Per un DDT emesso e mai utilizzato indica invece `cancel_unused` con la prova. La partenza registrata è definitiva. Il servizio registra la dichiarazione senza autenticare la firma.
+
+## Recupera e riconcilia
+
+- Se perdi la risposta, ripeti la richiesta identica con lo stesso utente o chiave. Ricevi lo stato corrente anche dopo altri passaggi. Una richiesta incompatibile restituisce `409 delivery_note_conflict`. Rileggi prima di procedere.
+- Usa `GET /v1/delivery_notes?available=true&month=2026-12` e segui i cursori anche nelle pagine vuote. La disponibilità inizia con la registrazione della partenza. Confronta per riga `quantity`, `committed` e `remaining`. Una quantità impegnata può essere ancora in bozza.
+- L’[esempio di fattura differita](/docs/it/guides/srl/) mostra numeri e righe nel file XML.

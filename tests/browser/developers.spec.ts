@@ -560,3 +560,24 @@ test('a quote reviewer has no invoice write or dispatch permission and needs no 
   await expect(card(page, 'Offer reviewer')).toContainText('quotes:decide');
   await fits(page);
 });
+
+test('warehouse access grants delivery issue independently of customer and invoice management', async ({ team, page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await team.browser(page, 'anna', 'en');
+  await nav(page).click();
+  await start(page, 'Warehouse');
+  const dialog = modal(page);
+  const scope = dialog.getByLabel('Delivery notes (DDT)', { exact: true });
+  await scope.selectOption('delivery_notes:write');
+  await dialog.getByRole('checkbox', { name: /Issue delivery notes and record/ }).check();
+  await scope.selectOption('');
+  await expect(scope.locator('option:checked')).toHaveText('Read through DDT issue');
+  await fits(page);
+  const secret = await issue(page);
+  const me = await (await api(team.api, secret, '/me')).json();
+  expect(me.credential.scopes).toContain('delivery_notes:issue');
+  for (const grant of ['delivery_notes:write', 'customers:write', 'invoices:issue', 'invoices:send', 'invoices:write']) expect(me.credential.scopes).not.toContain(grant);
+  expect((await api(team.api, secret, '/delivery_notes')).status).toBe(200);
+  await expect(card(page, 'Warehouse')).toContainText('delivery_notes:issue');
+  await fits(page);
+});

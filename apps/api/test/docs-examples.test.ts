@@ -6,6 +6,7 @@ import { MemoryArtifacts } from '../src/artifacts.js';
 import { ProviderWorker } from '../src/handlers/provider-worker.js';
 import { memoryWorkerArtifacts } from '../src/provider-artifacts.js';
 import { JobStore } from '../src/repo/index.js';
+import { deliveries, path as deliveryPath, url as noteUrl } from './support/delivery-notes.js';
 import { harness, NOW } from './support/companies.js';
 
 // Exercise the published snippets, including the PATCH between the two chapters. Never execute arbitrary Markdown.
@@ -198,4 +199,17 @@ it.each(['it', 'en'])('%s docs — S.r.l. activities, advance and separate trave
       }
     }
   } finally { await api.app.close(); }
+});
+
+it.each(['it', 'en'])('%s docs — delivery note proposal and exact confirmation without any invoice', async locale => {
+  const inputs = examples(read(locale, 'delivery-notes.md'));
+  expect(inputs).toHaveLength(2);
+  const [proposal, confirmation] = inputs;
+  expect(proposal.details.customer).toBe('cus_…');
+  const t = await deliveries();
+  const saved = await t.noteAction(deliveryPath, { ...proposal, details: { ...proposal.details, customer: t.buyer } }, 201);
+  expect(confirmation.expected_number).toEqual(saved.next_number);
+  const issued = await t.noteAction(noteUrl(saved) + '/issue', { ...confirmation, state_sha256: saved.state_sha256 });
+  expect(issued.number).toBe(confirmation.expected_number);
+  expect((await t.get('/v1/invoices')).json().data).toEqual([]);
 });

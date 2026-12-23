@@ -21,6 +21,7 @@ export const EVENT_TYPES = [
   'receivable.updated', 'payable.updated',
   'communication.prepared', 'communication.observed',
   'quote.created', 'quote.decided',
+  'delivery_note.created', 'delivery_note.revised', 'delivery_note.cancelled', 'delivery_note.issued', 'delivery_note.dispatched',
   'statement.imported', 'statement.adjusted', 'statement_export.created',
   'collection.held', 'collection.released', 'payment.reversed',
   'collection.created', 'collection.deleted', 'payment.created', 'payment.deleted',

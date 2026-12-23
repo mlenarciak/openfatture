@@ -53,6 +53,9 @@ export function GrantLabel({ grant }: { grant: Grant }) {
       if (scope === 'invoice_submissions:read') return <span key={scope} title={scope}>{t('files.permission')}</span>;
       if (scope === 'transmissions:write') return <span key={scope} title={scope}>{t('exceptions.permission')}</span>;
       if (scope === 'events:read') return <span key={scope} title={scope}>{t('access.eventRead')}</span>;
+      if (scope === 'delivery_notes:read' || scope === 'delivery_notes:write' || scope === 'delivery_notes:issue') {
+        return <span key={scope} title={scope}>{t(scope === 'delivery_notes:issue' ? 'transportAccess.issue' : scope === 'delivery_notes:read' ? 'transportAccess.read' : 'transportAccess.write')}</span>;
+      }
       if (scope === 'quotes:read' || scope === 'quotes:write' || scope === 'quotes:decide') {
         return <span key={scope} title={scope}>{t(scope === 'quotes:decide' ? 'quoteAccess.decide' : scope === 'quotes:read' ? 'quoteAccess.read' : 'quoteAccess.write')}</span>;
       }

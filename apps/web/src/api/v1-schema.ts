@@ -457,6 +457,130 @@ export type paths = {
         patch: operations["updateCustomer"];
         trace?: never;
     };
+    "/v1/delivery_notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List delivery notes
+         * @description Newest IDs first. Filter on the document month in Rome, the exact customer ID, reference or number and whether any shipped quantities remain. Follow the cursor even through empty pages. Scoped to one company and mode. No email, SdI transmission or payment.
+         */
+        get: operations["listDeliveryNotes"];
+        put?: never;
+        /**
+         * Prepare a delivery note
+         * @description Prepare goods for an ordinary domestic RF01 sale from an S.r.l. Include one saved business customer, positive quantities and prices, explicit units and VAT, destination and carrier when applicable. Repeating the same reference and body as the same actor returns the current record. Scoped to one company and mode. No email, SdI transmission or payment.
+         */
+        post: operations["registerDeliveryNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delivery_notes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect a delivery note
+         * @description Read the current terms, number, handover evidence and quantities. A proposed next number is advisory until issued. Scoped to one company and mode. No email, SdI transmission or payment.
+         */
+        get: operations["retrieveDeliveryNote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delivery_notes/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard an unissued delivery note
+         * @description Keep a cancelled record in the journal. Only applies to drafts. For an issued but unused document use the dispatch action with evidence. Scoped to one company and mode. No email, SdI transmission or payment.
+         */
+        post: operations["cancelDeliveryDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delivery_notes/{id}/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record dispatch or non-use
+         * @description Keep independent evidence and submit only its digest. Mark shipped once or cancel an issued but unused note before it has shipped. No number is recycled. This is a declaration by the actor. Scoped to one company and mode. No email, SdI transmission or payment.
+         */
+        post: operations["recordDeliveryDispatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delivery_notes/{id}/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a numbered delivery note
+         * @description Only on the date of shipment in Rome, before departure. Check that the separate OF-DDT annual series is exclusive. Confirm the exact next number, state and version. Live issue requires a current active direct company. This never allocates an invoice number. Scoped to one company and mode. No email, SdI transmission or payment.
+         */
+        post: operations["issueDeliveryNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/delivery_notes/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revise a delivery draft
+         * @description Replace all details on an unissued draft against its exact version and state. Recheck the latest seller and customer before issue. The commercial reference is permanent. Scoped to one company and mode. No email, SdI transmission or payment.
+         */
+        post: operations["reviseDeliveryNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events": {
         parameters: {
             query?: never;
@@ -1218,7 +1342,7 @@ export type paths = {
         };
         /**
          * Check the current production workspace grant
-         * @description Session only. Requires a live company with an active direct mandate and read access to at least one of the company, sales, supplier inbox, customer or product sections. No tax IDs or business details. Compare revision after a human review and discard a stale screen. Never use revision as authority. Each operation applies its own permissions and preconditions.
+         * @description Session only. Requires a live company with an active direct mandate and read access to at least one of the company, sales, supplier inbox, customer, quotes, delivery notes or product sections. No tax IDs or business details. Compare revision after a human review and discard a stale screen. Never use revision as authority. Each operation applies its own permissions and preconditions.
          */
         get: operations["retrieveLiveWorkspace"];
         put?: never;
@@ -2741,7 +2865,7 @@ export type components = {
                         previous_role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                         /** @enum {string} */
                         role?: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+                        scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                     };
                 };
                 id: string;
@@ -2804,7 +2928,7 @@ export type components = {
                 /** @enum {string} */
                 mode: "test" | "live";
                 revoked_at: string | null;
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
                 /** @enum {string} */
                 status: "active" | "expired" | "revoked";
                 version: number;
@@ -2829,7 +2953,7 @@ export type components = {
                 id: string;
                 /** @enum {string} */
                 role: "admin" | "member" | "approver" | "accountant" | "viewer";
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
             }[];
             keys: {
                 agent: boolean;
@@ -2846,7 +2970,7 @@ export type components = {
                 };
                 expires_at: string | null;
                 grantable_modes: ("test" | "live")[];
-                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+                grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
                 id: string;
                 installation: string | null;
                 /** @enum {string} */
@@ -2857,7 +2981,7 @@ export type components = {
                 parent_key: string | null;
                 previous_expires_at: string | null;
                 revoked_at: string | null;
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
                 /**
                  * @description Recorded grant state. A disabled key has lost its parent or installation authority. Possession of credentials is unknown.
                  * @enum {string}
@@ -2873,7 +2997,7 @@ export type components = {
                 company_role: ("owner" | "admin" | "member" | "approver" | "accountant" | "viewer") | null;
                 /** @enum {string} */
                 company_status: "none" | "active" | "expired";
-                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+                scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
                 subject: string;
                 version: number | null;
             }[];
@@ -2953,7 +3077,7 @@ export type components = {
             };
             expires_at: string | null;
             grantable_modes: ("test" | "live")[];
-            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             id: string;
             installation?: string;
             /** @enum {string} */
@@ -2969,7 +3093,7 @@ export type components = {
             previous_expires_at: string | null;
             revoked_at: string | null;
             rolled_at: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
             /**
              * @description A disabled child has no active granting management key or app installation.
              * @enum {string}
@@ -3015,7 +3139,7 @@ export type components = {
             /** @description Only for management keys allowed to create or rotate keys. Default test only. */
             grantable_modes?: ("test" | "live")[];
             /** @description Management only. Maximum rights this credential may give to people or operational keys. */
-            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @description Only company owners. Bind this operational key to the installed app, mode, scopes and maximum expiry. */
             installation?: string;
             /**
@@ -3031,7 +3155,7 @@ export type components = {
             /** @description A short label for the integration, without secrets. */
             name: string;
             /** @description Explicit rights only. A management key takes only members and keys permissions. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
         };
         /**
          * @example {
@@ -3173,7 +3297,7 @@ export type components = {
             reference: string;
             revoked_at: string | null;
             revoked_by: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
             /** @enum {string} */
             status: "active" | "expired" | "revoked";
             version: 1 | 2;
@@ -3214,7 +3338,7 @@ export type components = {
             /** @description Opaque unique reference in this company and mode. Never reuse it, even after revocation. */
             reference: string;
             /** @description Maximum operational rights for this installation. Each key gets a subset. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "usage:read")[];
         };
         /**
          * @description A short-lived download link of an invoice file (`GET /v1/invoices/{id}/xml?redirect=false`).
@@ -4085,7 +4209,7 @@ export type components = {
             object: "company_member";
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             subject: string;
             version: number;
         };
@@ -5376,6 +5500,790 @@ export type components = {
             id: string;
             livemode: boolean;
             object: string;
+        };
+        /**
+         * @example {
+         *       "object": "delivery_note",
+         *       "id": "ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "reference": "ORDER-2026/01",
+         *       "details": {
+         *         "date": "2026-12-07",
+         *         "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "lines": [
+         *           {
+         *             "description": "Quaderno A4",
+         *             "quantity": "10.00",
+         *             "unit": "PZ",
+         *             "unit_price": "1.50",
+         *             "vat_rate": "22.00"
+         *           }
+         *         ],
+         *         "shipping": {
+         *           "cause": "sale",
+         *           "transport_by": "seller",
+         *           "packages": 1,
+         *           "appearance": "Cartone",
+         *           "destination": {
+         *             "street": "Via degli Esempi",
+         *             "street_number": "3",
+         *             "postal_code": "20100",
+         *             "city": "Milano",
+         *             "province": "MI",
+         *             "country": "IT"
+         *           }
+         *         }
+         *       },
+         *       "issuer": {
+         *         "identity": {
+         *           "vat_number": "05854431995",
+         *           "tax_code": "05854431995",
+         *           "country": "IT",
+         *           "name": {
+         *             "denomination": "Sandbox Esempio SRL"
+         *           }
+         *         },
+         *         "seat": {
+         *           "street": "Via di Prova",
+         *           "street_number": "1",
+         *           "postal_code": "00100",
+         *           "city": "Roma",
+         *           "province": "RM",
+         *           "country": "IT"
+         *         },
+         *         "rea": {
+         *           "office": "RM",
+         *           "number": "SBX0585443",
+         *           "share_capital": "10000.00",
+         *           "sole_shareholder": "SM",
+         *           "liquidation_status": "LN"
+         *         },
+         *         "tax_regime": "RF01"
+         *       },
+         *       "profile_version": 1,
+         *       "customer_version": 1,
+         *       "buyer": {
+         *         "name": "Cliente Sintetico S.r.l.",
+         *         "vat_number": "12352081991",
+         *         "address": {
+         *           "street": "Via degli Esempi",
+         *           "street_number": "3",
+         *           "postal_code": "20100",
+         *           "city": "Milano",
+         *           "province": "MI",
+         *           "country": "IT"
+         *         }
+         *       },
+         *       "version": 1,
+         *       "status": "draft",
+         *       "created": {
+         *         "actor": {
+         *           "type": "user",
+         *           "id": "warehouse"
+         *         },
+         *         "at": "2026-12-07T08:30:00.000Z"
+         *       },
+         *       "updated": {
+         *         "actor": {
+         *           "type": "user",
+         *           "id": "warehouse"
+         *         },
+         *         "at": "2026-12-07T08:30:00.000Z"
+         *       },
+         *       "terms_sha256": "dfaf29617af5729342a11be84cbb570a47b558c1e33c126cdd4ed10e7626a751",
+         *       "number": null,
+         *       "issuance": null,
+         *       "dispatch": null,
+         *       "cancellation": null,
+         *       "quantities": [
+         *         {
+         *           "line": 1,
+         *           "quantity": "10.00",
+         *           "remaining": "10.00",
+         *           "committed": "0.00"
+         *         }
+         *       ],
+         *       "state_sha256": "9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98",
+         *       "next_number": "OF-DDT-2026-000001"
+         *     }
+         */
+        DeliveryNote: {
+            buyer: {
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+                 * @example XXXBCD85T10H501M
+                 */
+                tax_code?: string;
+                /**
+                 * @description Italian Partita IVA, 11 digits without the IT prefix.
+                 * @example 12345678903
+                 */
+                vat_number: string;
+            };
+            cancellation: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+                evidence_sha256: string | null;
+            } | null;
+            company: string;
+            created: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+            };
+            customer_version: number;
+            details: {
+                customer: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                lines: {
+                    /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                    description: string;
+                    /**
+                     * @description Article code (CodiceValore), at most 35 characters.
+                     * @example SKU-1042
+                     */
+                    item_code?: string;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    quantity: string;
+                    /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+                    unit: string;
+                    /**
+                     * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                     * @example 1500.00
+                     */
+                    unit_price: string;
+                    /** @enum {string} */
+                    vat_rate: "4.00" | "5.00" | "10.00" | "22.00";
+                }[];
+                shipping: {
+                    appearance: string;
+                    carrier?: {
+                        address: {
+                            /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                            city: string;
+                            /**
+                             * @default IT
+                             * @constant
+                             */
+                            country: "IT";
+                            postal_code: string;
+                            /**
+                             * @description Province code (sigla), two letters.
+                             * @example RM
+                             */
+                            province: string;
+                            /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                            street: string;
+                            /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                            street_number?: string;
+                        };
+                        /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                        name: string;
+                        /**
+                         * @description Italian Partita IVA, 11 digits without the IT prefix.
+                         * @example 12345678903
+                         */
+                        vat_number: string;
+                    };
+                    /** @constant */
+                    cause: "sale";
+                    destination: {
+                        /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                        city: string;
+                        /**
+                         * @default IT
+                         * @constant
+                         */
+                        country: "IT";
+                        postal_code: string;
+                        /**
+                         * @description Province code (sigla), two letters.
+                         * @example RM
+                         */
+                        province: string;
+                        /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                        street: string;
+                        /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                        street_number?: string;
+                    };
+                    /** @enum {string} */
+                    freight?: "prepaid" | "collect";
+                    packages: number;
+                    /**
+                     * Format: date-time
+                     * @description Transport starts on the delivery date in Rome, after issue. Include the UTC offset.
+                     */
+                    starts_at?: string;
+                    /** @enum {string} */
+                    transport_by: "seller" | "buyer" | "carrier";
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    weight_kg?: string;
+                };
+            };
+            dispatch: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+                evidence_sha256: string;
+            } | null;
+            id: string;
+            issuance: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+            } | null;
+            issuer: {
+                identity: {
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    name: {
+                        denomination?: string;
+                        first_name?: string;
+                        last_name?: string;
+                        title?: string;
+                    };
+                    /**
+                     * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+                     * @example XXXBCD85T10H501M
+                     */
+                    tax_code: string;
+                    /**
+                     * @description Italian Partita IVA, 11 digits without the IT prefix.
+                     * @example 12345678903
+                     */
+                    vat_number: string;
+                };
+                rea?: {
+                    /** @enum {string} */
+                    liquidation_status: "LS" | "LN";
+                    number: string;
+                    /**
+                     * @description Province of the REA office (Ufficio).
+                     * @example RM
+                     */
+                    office: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    share_capital?: string;
+                    /** @enum {string} */
+                    sole_shareholder?: "SU" | "SM";
+                };
+                seat: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @enum {string} */
+                tax_regime: "RF01" | "RF19";
+            };
+            livemode: boolean;
+            /** @description Current suggestion for a draft. Only issue consumes it. */
+            next_number: string | null;
+            number: string | null;
+            /** @constant */
+            object: "delivery_note";
+            profile_version: number;
+            /** @description Only a dispatched note can enter billing. Committed includes existing drafts as well as finalized sales. */
+            quantities: {
+                /**
+                 * @description Non-negative decimal string with up to 8 decimals.
+                 * @example 1.00
+                 */
+                committed: string;
+                line: number;
+                /**
+                 * @description Non-negative decimal string with up to 8 decimals.
+                 * @example 1.00
+                 */
+                quantity: string;
+                /**
+                 * @description Non-negative decimal string with up to 8 decimals.
+                 * @example 1.00
+                 */
+                remaining: string;
+            }[];
+            /** @description Permanent commercial reference, unique in this company and mode. Never include personal data. */
+            reference: string;
+            /** @description Canonical SHA-256 of all fields except state_sha256 and next_number. */
+            state_sha256: string;
+            /** @enum {string} */
+            status: "draft" | "issued" | "dispatched" | "cancelled";
+            terms_sha256: string;
+            updated: {
+                actor: {
+                    id: string;
+                    /** @enum {string} */
+                    type: "user" | "api_key";
+                };
+                /** Format: date-time */
+                at: string;
+            };
+            version: number;
+        };
+        /**
+         * @example {
+         *       "version": 1,
+         *       "state_sha256": "9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98",
+         *       "discard_unissued": true
+         *     }
+         */
+        DeliveryNoteCancellationRequest: {
+            /** @constant */
+            discard_unissued: true;
+            state_sha256: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "reference": "ORDER-2026/01",
+         *       "details": {
+         *         "date": "2026-12-07",
+         *         "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "lines": [
+         *           {
+         *             "description": "Quaderno A4",
+         *             "quantity": "10.00",
+         *             "unit": "PZ",
+         *             "unit_price": "1.50",
+         *             "vat_rate": "22.00"
+         *           }
+         *         ],
+         *         "shipping": {
+         *           "cause": "sale",
+         *           "transport_by": "seller",
+         *           "packages": 1,
+         *           "appearance": "Cartone",
+         *           "destination": {
+         *             "street": "Via degli Esempi",
+         *             "street_number": "3",
+         *             "postal_code": "20100",
+         *             "city": "Milano",
+         *             "province": "MI",
+         *             "country": "IT"
+         *           }
+         *         }
+         *       }
+         *     }
+         */
+        DeliveryNoteCreateRequest: {
+            details: {
+                customer: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                lines: {
+                    /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                    description: string;
+                    /**
+                     * @description Article code (CodiceValore), at most 35 characters.
+                     * @example SKU-1042
+                     */
+                    item_code?: string;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    quantity: string;
+                    /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+                    unit: string;
+                    /**
+                     * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                     * @example 1500.00
+                     */
+                    unit_price: string;
+                    /** @enum {string} */
+                    vat_rate: "4.00" | "5.00" | "10.00" | "22.00";
+                }[];
+                shipping: {
+                    appearance: string;
+                    carrier?: {
+                        /** @description Italian address. */
+                        address: {
+                            /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                            city: string;
+                            /**
+                             * @default IT
+                             * @constant
+                             */
+                            country?: "IT";
+                            postal_code: string;
+                            /**
+                             * @description Province code (sigla), two letters.
+                             * @example RM
+                             */
+                            province: string;
+                            /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                            street: string;
+                            /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                            street_number?: string;
+                        };
+                        /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                        name: string;
+                        /**
+                         * @description Italian Partita IVA, 11 digits without the IT prefix.
+                         * @example 12345678903
+                         */
+                        vat_number: string;
+                    };
+                    /** @constant */
+                    cause: "sale";
+                    /** @description Italian address. */
+                    destination: {
+                        /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                        city: string;
+                        /**
+                         * @default IT
+                         * @constant
+                         */
+                        country?: "IT";
+                        postal_code: string;
+                        /**
+                         * @description Province code (sigla), two letters.
+                         * @example RM
+                         */
+                        province: string;
+                        /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                        street: string;
+                        /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                        street_number?: string;
+                    };
+                    /** @enum {string} */
+                    freight?: "prepaid" | "collect";
+                    packages: number;
+                    /**
+                     * Format: date-time
+                     * @description Transport starts on the delivery date in Rome, after issue. Include the UTC offset.
+                     */
+                    starts_at?: string;
+                    /** @enum {string} */
+                    transport_by: "seller" | "buyer" | "carrier";
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    weight_kg?: string;
+                };
+            };
+            /** @description Permanent commercial reference, unique in this company and mode. Never include personal data. */
+            reference: string;
+        };
+        /**
+         * @example {
+         *       "version": 2,
+         *       "state_sha256": "93be8a7c95e6db14b2f8540548327db89fb8bf27c6109979563d541819ea7944",
+         *       "action": "dispatched",
+         *       "evidence_checked": true,
+         *       "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+         *     }
+         */
+        DeliveryNoteDispatchRequest: {
+            /** @enum {string} */
+            action: "dispatched" | "cancel_unused";
+            /** @constant */
+            evidence_checked: true;
+            evidence_sha256: string;
+            state_sha256: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "version": 1,
+         *       "state_sha256": "9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98",
+         *       "expected_number": "OF-DDT-2026-000001",
+         *       "reviewed": true,
+         *       "before_departure": true,
+         *       "dedicated_series_checked": true
+         *     }
+         */
+        DeliveryNoteIssueRequest: {
+            /** @constant */
+            before_departure: true;
+            /** @constant */
+            dedicated_series_checked: true;
+            expected_number: string;
+            /** @constant */
+            reviewed: true;
+            state_sha256: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": [
+         *         {
+         *           "object": "delivery_note",
+         *           "id": "ddt_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "livemode": false,
+         *           "reference": "ORDER-2026/01",
+         *           "version": 1,
+         *           "state_sha256": "9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98",
+         *           "date": "2026-12-07",
+         *           "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *           "customer_name": "Cliente Sintetico S.r.l.",
+         *           "status": "draft",
+         *           "number": null,
+         *           "available": false,
+         *           "updated": {
+         *             "actor": {
+         *               "type": "user",
+         *               "id": "warehouse"
+         *             },
+         *             "at": "2026-12-07T08:30:00.000Z"
+         *           }
+         *         }
+         *       ]
+         *     }
+         */
+        DeliveryNoteList: {
+            data: {
+                available: boolean;
+                company: string;
+                customer: string;
+                customer_name: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                id: string;
+                livemode: boolean;
+                number: string | null;
+                /** @constant */
+                object: "delivery_note";
+                /** @description Permanent commercial reference, unique in this company and mode. Never include personal data. */
+                reference: string;
+                state_sha256: string;
+                /** @enum {string} */
+                status: "draft" | "issued" | "dispatched" | "cancelled";
+                updated: {
+                    actor: {
+                        id: string;
+                        /** @enum {string} */
+                        type: "user" | "api_key";
+                    };
+                    /** Format: date-time */
+                    at: string;
+                };
+                version: number;
+            }[];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "version": 1,
+         *       "state_sha256": "9e921275bb7dca3dbce391880cf0c60f205826970056c5509b7fbb81c7ce5b98",
+         *       "details": {
+         *         "date": "2026-12-07",
+         *         "customer": "cus_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "lines": [
+         *           {
+         *             "description": "Quaderno A4",
+         *             "quantity": "10.00",
+         *             "unit": "PZ",
+         *             "unit_price": "1.50",
+         *             "vat_rate": "22.00"
+         *           }
+         *         ],
+         *         "shipping": {
+         *           "cause": "sale",
+         *           "transport_by": "seller",
+         *           "packages": 1,
+         *           "appearance": "Cartone",
+         *           "destination": {
+         *             "street": "Via degli Esempi",
+         *             "street_number": "3",
+         *             "postal_code": "20100",
+         *             "city": "Milano",
+         *             "province": "MI",
+         *             "country": "IT"
+         *           }
+         *         }
+         *       }
+         *     }
+         */
+        DeliveryNoteRevisionRequest: {
+            details: {
+                customer: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                lines: {
+                    /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                    description: string;
+                    /**
+                     * @description Article code (CodiceValore), at most 35 characters.
+                     * @example SKU-1042
+                     */
+                    item_code?: string;
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    quantity: string;
+                    /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+                    unit: string;
+                    /**
+                     * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                     * @example 1500.00
+                     */
+                    unit_price: string;
+                    /** @enum {string} */
+                    vat_rate: "4.00" | "5.00" | "10.00" | "22.00";
+                }[];
+                shipping: {
+                    appearance: string;
+                    carrier?: {
+                        /** @description Italian address. */
+                        address: {
+                            /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                            city: string;
+                            /**
+                             * @default IT
+                             * @constant
+                             */
+                            country?: "IT";
+                            postal_code: string;
+                            /**
+                             * @description Province code (sigla), two letters.
+                             * @example RM
+                             */
+                            province: string;
+                            /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                            street: string;
+                            /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                            street_number?: string;
+                        };
+                        /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                        name: string;
+                        /**
+                         * @description Italian Partita IVA, 11 digits without the IT prefix.
+                         * @example 12345678903
+                         */
+                        vat_number: string;
+                    };
+                    /** @constant */
+                    cause: "sale";
+                    /** @description Italian address. */
+                    destination: {
+                        /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                        city: string;
+                        /**
+                         * @default IT
+                         * @constant
+                         */
+                        country?: "IT";
+                        postal_code: string;
+                        /**
+                         * @description Province code (sigla), two letters.
+                         * @example RM
+                         */
+                        province: string;
+                        /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                        street: string;
+                        /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                        street_number?: string;
+                    };
+                    /** @enum {string} */
+                    freight?: "prepaid" | "collect";
+                    packages: number;
+                    /**
+                     * Format: date-time
+                     * @description Transport starts on the delivery date in Rome, after issue. Include the UTC offset.
+                     */
+                    starts_at?: string;
+                    /** @enum {string} */
+                    transport_by: "seller" | "buyer" | "carrier";
+                    /**
+                     * @description Non-negative decimal string with up to 8 decimals.
+                     * @example 1.00
+                     */
+                    weight_kg?: string;
+                };
+            };
+            state_sha256: string;
+            version: number;
         };
         /**
          * @example {
@@ -7517,7 +8425,7 @@ export type components = {
             locale?: "it" | "en";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
             /** @description Request an email notification in addition to the in-app invitation. Default false. */
             send_email?: boolean;
         };
@@ -10740,7 +11648,7 @@ export type components = {
             revision: string;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[] | null;
             subject: string;
         };
         /**
@@ -10837,7 +11745,7 @@ export type components = {
                     /** @enum {string} */
                     role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
                     sandbox_only: boolean;
-                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+                    scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
                 }[];
             } | null;
             /** @constant */
@@ -15861,7 +16769,7 @@ export type components = {
             object: "invitation";
             /** @enum {string} */
             role: "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -16218,7 +17126,7 @@ export type components = {
             access_expires_at?: string | null;
             /** @enum {string} */
             role: "owner" | "admin" | "member" | "approver" | "accountant" | "viewer";
-            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
+            scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "quotes:read" | "quotes:write" | "quotes:decide" | "delivery_notes:read" | "delivery_notes:write" | "delivery_notes:issue" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "received_invoices:review" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "statements:read" | "statements:write" | "collections:read" | "collections:write" | "communications:read" | "communications:write")[];
         };
         /**
          * @example {
@@ -18286,6 +19194,362 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Customer"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDeliveryNotes: {
+        parameters: {
+            query?: {
+                available?: "true" | "false";
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                customer?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                month?: string;
+                number?: string;
+                /** @description Permanent commercial reference, unique in this company and mode. Never include personal data. */
+                reference?: string;
+                status?: "draft" | "issued" | "dispatched" | "cancelled";
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delivery notes and availability. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryNoteList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    registerDeliveryNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryNoteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Current delivery note. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryNote"];
+                };
+            };
+            /** @description New unissued delivery note. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryNote"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveDeliveryNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current delivery note. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryNote"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelDeliveryDraft: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryNoteCancellationRequest"];
+            };
+        };
+        responses: {
+            /** @description Current delivery note. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryNote"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recordDeliveryDispatch: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryNoteDispatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Current delivery note. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryNote"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    issueDeliveryNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryNoteIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description Current delivery note. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryNote"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reviseDeliveryNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryNoteRevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Current delivery note. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryNote"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

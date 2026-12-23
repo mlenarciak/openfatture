@@ -3438,6 +3438,14 @@
     "use": "Use for this quote",
     "inline": "Enter the customer for this offer only. This leaves the address book unchanged."
   },
+  "transportAccess": {
+    "label": "Delivery notes (DDT)",
+    "read": "Read delivery notes and prices",
+    "write": "Prepare delivery drafts",
+    "issue": "Issue delivery notes and record dispatch or non-use",
+    "implied": "Read through DDT issue",
+    "customer": "Preparing and issuing a delivery note also requires customer read access. Recording dispatch alone works without it."
+  },
   "developers": {
     "title": "Developers",
     "keys": "API keys",

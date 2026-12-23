@@ -4,6 +4,9 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const deliveryRead = 'delivery_notes:read' as const;
+const deliveryWrite = 'delivery_notes:write' as const;
+const deliveryIssue = 'delivery_notes:issue' as const;
 const quoteRead = 'quotes:read' as const;
 const quoteWrite = 'quotes:write' as const;
 const quoteDecide = 'quotes:decide' as const;
@@ -128,6 +131,22 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
         onChange={event => update([quoteDecide], event.target.checked ? quoteDecide : undefined)}>
         {t('quoteAccess.decide')}{codes && <code>{quoteDecide}</code>}
       </CheckField>
+      <div className="scope-row">
+        <label htmlFor={id + 'delivery'}>{t('transportAccess.label')}</label>
+        <NativeSelect id={id + 'delivery'} disabled={full && !value.includes(deliveryRead) && !value.includes(deliveryWrite)}
+          value={value.includes(deliveryWrite) ? deliveryWrite : value.includes(deliveryRead) ? deliveryRead : ''}
+          onChange={event => update([deliveryRead, deliveryWrite], event.target.value as OperationScope || undefined)}>
+          <NativeSelectOption value="">{value.includes(deliveryIssue) ? t('transportAccess.implied') : t('access.permissions.none')}</NativeSelectOption>
+          <NativeSelectOption value={deliveryRead}>{t('transportAccess.read')}{codes && ' · ' + deliveryRead}</NativeSelectOption>
+          <NativeSelectOption value={deliveryWrite}>{t('transportAccess.write')}{codes && ' · ' + deliveryWrite}</NativeSelectOption>
+        </NativeSelect>
+      </div>
+      <CheckField disabled={full && !value.includes(deliveryIssue)} checked={value.includes(deliveryIssue)}
+        onChange={event => update([deliveryIssue], event.target.checked ? deliveryIssue : undefined)}>
+        {t('transportAccess.issue')}{codes && <code>{deliveryIssue}</code>}
+      </CheckField>
+      {(value.includes(deliveryWrite) || value.includes(deliveryIssue)) && !value.includes('customers:read') && !value.includes('customers:write') &&
+        <p className="field-hint">{t('transportAccess.customer')}</p>}
     </>}
     {(!codes || webhookAccess) && !agent && <div className="scope-row">
       <label htmlFor={id + 'statements'}>{t('statementAccess.label')}</label>
