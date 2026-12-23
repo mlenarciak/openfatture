@@ -186,6 +186,22 @@ const notes: Record<string, [string, string]> = {
     'Verifica l’impronta di report e ricalcola i totali con lo strumento offline.',
     'Verify the report digest and recompute totals with the offline tool.',
   ],
+  proposeNumberingOpening: [
+    'Trasferisci un sezionale annuale con il solo rapporto locale. Il progressivo resta sospeso fino alla conferma del titolare.',
+    'Transfer one annual book using the local report. Numbering stays on hold until the owner confirms the handover.',
+  ],
+  listNumberingOpenings: [
+    'Controlla le proposte in attesa, superate e approvate.',
+    'Review pending, superseded and approved handovers.',
+  ],
+  retrieveNumberingOpening: [
+    'Confronta numero, data e impronte con le prove conservate.',
+    'Match the first free number, date and digests against the retained evidence.',
+  ],
+  approveNumberingOpening: [
+    'Il titolare conferma il primo numero libero e la disattivazione delle scritture precedenti.',
+    'The owner confirms the first free number and that the previous system has stopped issuing.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

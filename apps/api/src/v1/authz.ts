@@ -73,6 +73,8 @@ export const AUTHZ_RULES = Object.freeze({
   'collections.read': { roles: { ...WRITERS, accountant: true }, keys: { scopes: READ_GRANTS['collections:read'] } },
   'collections.write': { roles: WRITERS, keys: { scopes: ['collections:write'] } },
   'invoice_imports.write': { roles: ADMINS, keys: { scopes: ['invoice_imports:write'] } },
+  'numbering.propose': { roles: ADMINS, keys: 'never' },
+  'numbering.approve': { roles: OWNER, keys: 'never' },
   'installations.read': { roles: ADMINS, keys: 'never' },
   'installations.manage': { roles: OWNER, keys: 'never' },
   'usage.read': { roles: { ...ADMINS, accountant: true }, keys: { scopes: ['usage:read'] } },

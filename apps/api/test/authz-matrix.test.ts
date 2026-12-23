@@ -43,6 +43,8 @@ const ROWS: Record<Action, Row> = {
   'collections.read': { roles: ['y', 'y', 'y', 'y', 'y', 'n'], key: 'collections:read', alsoKey: 'collections:write' },
   'collections.write': { roles: ['y', 'y', 'y', 'y', 'n', 'n'], key: 'collections:write' },
   'invoice_imports.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'invoice_imports:write' },
+  'numbering.propose': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
+  'numbering.approve': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
   'installations.read': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
   'installations.manage': { roles: ['y', 'n', 'n', 'n', 'n', 'n'], key: 'never' },
   'usage.read': { roles: ['y', 'y', 'n', 'n', 'y', 'n'], key: 'usage:read' },

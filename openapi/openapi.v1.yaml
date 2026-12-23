@@ -7341,6 +7341,13 @@ components:
           type: boolean
         code:
           type: string
+        opening_state:
+          type: string
+          enum:
+            - pending
+            - approved
+        opening_id:
+          type: string
         is_default:
           type: boolean
         format:
@@ -8570,6 +8577,253 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    NumberingOpening:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+        format:
+          type: string
+          enum:
+            - "{seq}"
+            - "{seq}/{code}"
+        year:
+          type: integer
+          minimum: 2000
+          maximum: 2999
+        next_invoice_number:
+          type: integer
+          minimum: 2
+          maximum: 999999999
+        last_date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        object:
+          type: string
+          const: numbering_opening
+        id:
+          type: string
+          pattern: ^nop_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        series:
+          type: string
+          pattern: ^ser_[0-9A-HJKMNP-TV-Z]{26}$
+        not_before:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        previous_next:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+        next_number:
+          type: string
+        authority:
+          type: string
+          const: openfatture
+        reset:
+          type: string
+          const: annual
+        source:
+          type: string
+          const: aruba
+        manifest_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        report_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        issuer_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        xml_verified:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        profile_version:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        history_entries:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        history_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        supersedes:
+          anyOf:
+            - type: string
+              pattern: ^nop_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        created_by:
+          type: string
+        separate_reviewer:
+          type: boolean
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        status:
+          type: string
+          enum:
+            - pending
+            - approved
+            - superseded
+        approved_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        approved_by:
+          type:
+            - string
+            - "null"
+        superseded_by:
+          anyOf:
+            - type: string
+              pattern: ^nop_[0-9A-HJKMNP-TV-Z]{26}$
+            - type: "null"
+      required:
+        - code
+        - format
+        - year
+        - next_invoice_number
+        - last_date
+        - object
+        - id
+        - company
+        - livemode
+        - series
+        - not_before
+        - previous_next
+        - next_number
+        - authority
+        - reset
+        - source
+        - manifest_sha256
+        - report_sha256
+        - issuer_sha256
+        - xml_verified
+        - profile_version
+        - history_entries
+        - history_sha256
+        - supersedes
+        - created
+        - created_by
+        - separate_reviewer
+        - review_sha256
+        - status
+        - approved_at
+        - approved_by
+        - superseded_by
+      examples:
+        - object: numbering_opening
+          id: nop_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          livemode: false
+          series: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+          code: "01"
+          year: 2026
+          format: "{seq}/{code}"
+          next_invoice_number: 213
+          last_date: "2026-12-03"
+          not_before: "2026-12-04"
+          previous_next: null
+          next_number: 213/01
+          authority: openfatture
+          reset: annual
+          source: aruba
+          manifest_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+          report_sha256: aef5ba2167b36113543d09beb52ca7ad0ce1f2d0307da9ac7dc0f3e77e5013d1
+          issuer_sha256: 0d288c5bb38be0c8e9cea3ebf6edb8ad7df38509ed9b7956553a61d16cfc37f4
+          xml_verified: 212
+          profile_version: 1
+          history_entries: 0
+          history_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+          supersedes: null
+          created: "2026-12-10T11:00:00.000Z"
+          created_by: operator
+          separate_reviewer: true
+          review_sha256: 49e7c83dc262b16d76fb185792ce62f8bd807dbe3874ca696bf0801af396d3aa
+          status: pending
+          approved_at: null
+          approved_by: null
+          superseded_by: null
+    NumberingOpeningList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/NumberingOpening"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data:
+            - object: numbering_opening
+              id: nop_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+              company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+              livemode: false
+              series: ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+              code: "01"
+              year: 2026
+              format: "{seq}/{code}"
+              next_invoice_number: 213
+              last_date: "2026-12-03"
+              not_before: "2026-12-04"
+              previous_next: null
+              next_number: 213/01
+              authority: openfatture
+              reset: annual
+              source: aruba
+              manifest_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+              report_sha256: aef5ba2167b36113543d09beb52ca7ad0ce1f2d0307da9ac7dc0f3e77e5013d1
+              issuer_sha256: 0d288c5bb38be0c8e9cea3ebf6edb8ad7df38509ed9b7956553a61d16cfc37f4
+              xml_verified: 212
+              profile_version: 1
+              history_entries: 0
+              history_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+              supersedes: null
+              created: "2026-12-10T11:00:00.000Z"
+              created_by: operator
+              separate_reviewer: true
+              review_sha256: 49e7c83dc262b16d76fb185792ce62f8bd807dbe3874ca696bf0801af396d3aa
+              status: pending
+              approved_at: null
+              approved_by: null
+              superseded_by: null
     ReceivedInvoice:
       type: object
       properties:
@@ -16406,6 +16660,209 @@ components:
       additionalProperties: false
       examples:
         - status: paused
+    NumberingOpeningRequest:
+      type: object
+      properties:
+        report:
+          type: object
+          properties:
+            object:
+              type: string
+              const: register_handover.v1
+            company:
+              type: string
+              pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+            livemode:
+              type: boolean
+            source:
+              type: string
+              const: aruba
+            numbering:
+              type: string
+              const: annual
+            evidence:
+              type: string
+              const: local_xml
+            issuer_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            manifest_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            counts:
+              type: object
+              properties:
+                register:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                aruba:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                delivered:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                missed_delivery:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                received:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                xml_verified:
+                  type: integer
+                  minimum: 0
+                  maximum: 9007199254740991
+                blockers:
+                  type: number
+                  const: 0
+              required:
+                - register
+                - aruba
+                - delivered
+                - missed_delivery
+                - received
+                - xml_verified
+                - blockers
+              additionalProperties: false
+            numbering_series:
+              minItems: 1
+              maxItems: 100
+              type: array
+              items:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+                  format:
+                    type: string
+                    enum:
+                      - "{seq}"
+                      - "{seq}/{code}"
+                  year:
+                    type: integer
+                    minimum: 2000
+                    maximum: 2999
+                  next_invoice_number:
+                    type: integer
+                    minimum: 2
+                    maximum: 999999999
+                  last_date:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                required:
+                  - code
+                  - format
+                  - year
+                  - next_invoice_number
+                  - last_date
+                additionalProperties: false
+            report_sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+          required:
+            - object
+            - company
+            - livemode
+            - source
+            - numbering
+            - evidence
+            - issuer_sha256
+            - manifest_sha256
+            - counts
+            - numbering_series
+            - report_sha256
+          additionalProperties: false
+          description: Private output from prepare-openings.ts. The issuer, scope, complete verified counts and canonical checksum are checked again.
+        code:
+          type: string
+          pattern: ^[A-Z0-9][A-Z0-9_-]{0,9}$
+        not_before:
+          type: string
+          description: First document date under OpenFatture, in the same year, on or after the last allocated date.
+          examples:
+            - "2026-12-01"
+          format: date
+        separate_reviewer:
+          type: boolean
+          description: Require an owner other than the proposer to approve. Cannot be relaxed by replacing the proposal.
+        supersedes:
+          description: Replace this pending opening, keeping the register locked throughout.
+          type: string
+          pattern: ^nop_[0-9A-HJKMNP-TV-Z]{26}$
+      required:
+        - report
+        - code
+        - not_before
+        - separate_reviewer
+      additionalProperties: false
+      examples:
+        - report:
+            object: register_handover.v1
+            company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF
+            livemode: false
+            source: aruba
+            numbering: annual
+            evidence: local_xml
+            issuer_sha256: 0d288c5bb38be0c8e9cea3ebf6edb8ad7df38509ed9b7956553a61d16cfc37f4
+            manifest_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+            counts:
+              register: 212
+              aruba: 212
+              delivered: 208
+              missed_delivery: 4
+              received: 0
+              xml_verified: 212
+              blockers: 0
+            numbering_series:
+              - code: "01"
+                year: 2026
+                format: "{seq}/{code}"
+                next_invoice_number: 213
+                last_date: "2026-12-03"
+            report_sha256: aef5ba2167b36113543d09beb52ca7ad0ce1f2d0307da9ac7dc0f3e77e5013d1
+          code: "01"
+          not_before: "2026-12-04"
+          separate_reviewer: true
+    NumberingOpeningApprovalRequest:
+      type: object
+      properties:
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        expected_next_number:
+          type: string
+          minLength: 1
+          maxLength: 20
+        register_reconciled:
+          type: boolean
+          const: true
+        previous_writer_stopped:
+          type: boolean
+          const: true
+        exclusive_writer:
+          type: string
+          const: openfatture
+      required:
+        - review_sha256
+        - expected_next_number
+        - register_reconciled
+        - previous_writer_stopped
+        - exclusive_writer
+      additionalProperties: false
+      examples:
+        - review_sha256: 49e7c83dc262b16d76fb185792ce62f8bd807dbe3874ca696bf0801af396d3aa
+          expected_next_number: 213/01
+          register_reconciled: true
+          previous_writer_stopped: true
+          exclusive_writer: openfatture
     InvoiceCreateRequest:
       type: object
       properties:
@@ -23743,6 +24200,310 @@ paths:
         exercise:
           en: A signed HTTP request can reach the registered URL in either mode. A replay can repeat downstream actions.
           it: Una richiesta HTTP firmata può raggiungere l’URL registrato in entrambe le modalità. La ripetizione può riattivare azioni esterne.
+  /v1/numbering_openings:
+    post:
+      operationId: proposeNumberingOpening
+      summary: Put a register on hold for handover
+      tags:
+        - Invoices
+      description: Submit the restricted output of prepare-openings.ts and select one current-year annual series. A proposal locks the unused counter. Replacing a pending proposal requires its ID. It never resets an active counter, transmits an invoice or activates a company. Repeating the same payload returns its current decision. Explicit OpenFatture-Company and OpenFatture-Mode. Direct company owner or administrator session only. API keys cannot manage a handover.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NumberingOpeningRequest"
+      parameters:
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Sospendi un sezionale per il passaggio
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Existing proposal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberingOpening"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Register held for approval.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberingOpening"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Use a fictional annual register. The counter is held until owner approval. Approval permanently sets the opening for that year.
+          it: Usa un sezionale annuale fittizio. Il progressivo resta sospeso fino all’approvazione del titolare. L’apertura approvata è definitiva per l’anno.
+    get:
+      operationId: listNumberingOpenings
+      summary: List register handovers
+      tags:
+        - Invoices
+      description: Read pending, superseded and approved proposals in the selected mode. A pending register stays on hold until approved. Explicit OpenFatture-Company and OpenFatture-Mode. Direct company owner or administrator session only. API keys cannot manage a handover.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Elenca i passaggi di sezionale
+      x-openfatture-scopes: []
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Handover decisions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberingOpeningList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Check the review hash, status and evidence digests on the test proposal.
+          it: Verifica hash di revisione, stato e impronte delle prove sulla proposta di test.
+  /v1/numbering_openings/{id}:
+    get:
+      operationId: retrieveNumberingOpening
+      summary: Review an opening number
+      tags:
+        - Invoices
+      description: Compare the report digest, register, date and first number with the retained evidence. The review hash binds the proposal including its profile and history versions. Explicit OpenFatture-Company and OpenFatture-Mode. Direct company owner or administrator session only. API keys cannot manage a handover.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^nop_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Verifica il numero di apertura
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Register decision and evidence digests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberingOpening"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Check the review hash, status and evidence digests on the test proposal.
+          it: Verifica hash di revisione, stato e impronte delle prove sulla proposta di test.
+  /v1/numbering_openings/{id}/approve:
+    post:
+      operationId: approveNumberingOpening
+      summary: Approve an annual register handover
+      tags:
+        - Invoices
+      description: Only the company owner can approve. Confirm the previous writer has stopped, reconcile the register and designate OpenFatture as the only writer. Repeat the exact review hash and first number including the suffix. A separate reviewer, when selected, cannot be the proposer. An approval is final for this year and register. Explicit OpenFatture-Company and OpenFatture-Mode. Direct company owner or administrator session only. API keys cannot manage a handover.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NumberingOpeningApprovalRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^nop_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Approva il passaggio di un sezionale annuale
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Approved opening, including an exact retry by the same owner.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NumberingOpening"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Use a fictional annual register. The counter is held until owner approval. Approval permanently sets the opening for that year.
+          it: Usa un sezionale annuale fittizio. Il progressivo resta sospeso fino all’approvazione del titolare. L’apertura approvata è definitiva per l’anno.
   /v1/numbering_series:
     get:
       operationId: listNumberingSeries

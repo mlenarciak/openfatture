@@ -1,3 +1,4 @@
+import { fenceNumber, historyConflict } from './numbering-history.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -157,6 +158,11 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     // A strongly consistent read: the number the transaction below takes only if nobody took it meanwhile.
     const counterItem = await repository.read(scope, counterKey(scope, series.id, year));
     const counter = counterItem ? counterSchema.parse(counterItem) : undefined;
+    if (counter?.opening_pending) throw new ProblemError('numbering_review_pending');
+    if (counter?.opening_not_before && dated.invoice.date < counter.opening_not_before) {
+      throw new ProblemError('validation_failed', { errors: [{ pointer: '/date', code: 'numbering.before_opening',
+        detail: locale === 'it' ? 'La data precede il passaggio approvato.' : 'The invoice predates the approved handover.' }] });
+    }
     // FISC-01: a year without a counter starts at the series' first number only from the year the company was created
     // here, whose counter sign-up seeds with the next number it was given. An earlier year's numbers were given
     // elsewhere: starting it at 1 would issue numbers already used.
@@ -169,7 +175,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const context: SeriesContext = held || counter?.last_date === undefined ? { year } : { year, last_finalized_date: counter.last_date as SeriesContext['last_finalized_date'] };
     const result = fail(deriveInput(checked, derive, customer, context));
     const sequence = held?.sequence ?? counter?.next ?? series.start ?? 1;
-    if (!held && series.not_before && sequence > MAX_REGISTER_SEQUENCE) {
+    if (!held && (series.not_before || counter?.opening_id) && sequence > MAX_REGISTER_SEQUENCE) {
       throw new ProblemError('validation_failed', { errors: [{ pointer: '/series', code: 'numbering.exhausted',
         detail: locale === 'it' ? 'Progressivi esauriti per questo sezionale e anno.' : 'This series has no numbers left for the year.' }] });
     }
@@ -201,10 +207,11 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     unit.put(invoiceItem(scope, record), { when: when.eq('version', current.version), label: 'version' });
     const numberOps = held ? counterDateOps(scope, held, counter, result.invoice.date) : takeNumberOps(scope, { series: series.id, year, sequence, id: current.id, read: counter, date: result.invoice.date });
     if (numberOps.length) unit.include(numberOps, 'number');
+    fenceNumber(unit, scope, derive.profile.identity.vat_number, year, number);
     // A floating date fixed today moves the customer index entry; the reference guard stays.
     const { others } = invoiceIndexOps(scope, current, record);
     if (others.length) unit.include(others, 'index');
-    await unit.commit({ idempotency: marker?.(record), event: { type: 'invoice.finalized', object: eventObject(record) }, audit: { action: 'invoice.finalize', target: record.id, details: { number, series: numbering.series_code, year, revision: record.revision, sha256: stored.sha256 } } });
+    await unit.commit({ idempotency: marker?.(record), event: { type: 'invoice.finalized', object: eventObject(record) }, audit: { action: 'invoice.finalize', target: record.id, details: { number, series: numbering.series_code, year, revision: record.revision, sha256: stored.sha256 } } }).catch(historyConflict);
     return { record, warnings: [...result.warnings, ...check.warnings].map(issue => notice(issue, locale, input, result.invoice)) };
   }
 

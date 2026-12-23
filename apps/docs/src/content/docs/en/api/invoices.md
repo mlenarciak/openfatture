@@ -76,6 +76,8 @@ A mismatch returns `422` with `invoice.review_changed` before assigning a number
 
 ## Continue an existing register
 
+For an existing annual Aruba register, prefer the [owner-reviewed handover](/docs/en/api/numbering-openings/). It keeps the counter on hold while the source evidence is checked.
+
 First reconcile every allocated number with the previous system, including pending files, rejections and manual sends. Freeze all writers to the old register. Keep the **next unused sequence** separate from the provider’s transmission counter.
 
 An owner, administrator or key with `company:write` opens a register once with [POST /v1/numbering_series](/docs/en/api/operations/create-numbering-series/). For example, suppose the last number was `212/01` on 3 December and the changeover takes effect the following day.

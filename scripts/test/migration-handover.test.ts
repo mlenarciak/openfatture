@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createSyntheticIdentifiers } from '@openfatture/domain';
+import { prepareOpenings } from '../migration/prepare-openings.js';
 import { inspectHandover } from '../migration/audit.js';
 import { audit, handover, sourceId, type Handover } from '../migration/handover.js';
 
@@ -318,4 +319,55 @@ test('a symlink cannot stand in for archived XML', async t => {
   assert.equal(check.exit, 1);
   assert.ok('issues' in check.report);
   assert.equal(check.report.issues[0]?.code, 'missing_xml');
+});
+
+test('emits a private company and mode bound handover only from a complete local XML comparison', async t => {
+  const { dir, file, write } = local(t);
+  const target = 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF';
+  const args = [file, dir, target, 'test'];
+  const manifest = sample({ sha256: hash(fixture) });
+  write(manifest);
+  assert.equal((await prepareOpenings(args, now)).exit, 1);
+  writeFileSync(join(dir, hash(fixture) + '.xml'), fixture);
+  const prepared = await prepareOpenings(args, now);
+  assert.equal(prepared.exit, 0);
+  assert.ok('report_sha256' in prepared.result);
+  const report = prepared.result;
+  assert.equal(report.livemode, false);
+  assert.equal(report.numbering_series[0]?.next_invoice_number, 2);
+  assert.equal(report.counts.xml_verified, 1);
+  for (const hidden of [company, customer, 'opaque', dir, hash(fixture), 'supplier_vat', 'sdi_id', '<Numero>']) {
+    assert.equal(JSON.stringify(report).includes(hidden), false);
+  }
+  assert.deepEqual(await prepareOpenings(args, now), prepared);
+  const live = await prepareOpenings([file, dir, target, 'live'], now);
+  assert.ok('report_sha256' in live.result);
+  assert.notEqual(live.result.issuer_sha256, report.issuer_sha256);
+  assert.notEqual(live.result.report_sha256, report.report_sha256);
+  assert.equal((await prepareOpenings([...args, '--apply'], now)).exit, 2);
+  assert.equal((await prepareOpenings(args, new Date('2026-12-31T23:00:00Z'))).exit, 1);
+  write({ ...manifest, numbering: 'continuous' });
+  assert.equal((await prepareOpenings(args, now)).exit, 1);
+  write({ ...manifest, aruba: [] });
+  assert.equal((await prepareOpenings(args, now)).exit, 1);
+  writeFileSync(join(dir, hash(fixture) + '.xml'), fixture + ' ');
+  write(manifest);
+  assert.equal((await prepareOpenings(args, now)).exit, 1);
+});
+
+test('plain FV is an explicit choice, never inferred from suffixes or padded sequences', async t => {
+  const { dir, file, write } = local(t);
+  const args = [file, dir, 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF', 'test'];
+  for (const number of ['01', '1/FV', '1/2026', '1']) {
+    const xml = fixture.replace('<Numero>1/01</Numero>', '<Numero>' + number + '</Numero>');
+    writeFileSync(join(dir, hash(xml) + '.xml'), xml);
+    write(sample({ number, sha256: hash(xml) }));
+    assert.equal((await prepareOpenings(args, now)).exit, 1);
+    const prepared = await prepareOpenings([...args, '--plain-fv'], now);
+    if (number !== '1') { assert.equal(prepared.exit, 1); continue; }
+    assert.ok('numbering_series' in prepared.result);
+    assert.deepEqual(prepared.result.numbering_series, [
+      { code: 'FV', format: '{seq}', year: 2026, last_date: '2026-12-01', next_invoice_number: 2 },
+    ]);
+  }
 });

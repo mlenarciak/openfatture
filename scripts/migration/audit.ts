@@ -28,7 +28,7 @@ function readLocal(path: string, limit: number) {
   } finally { closeSync(fd); }
 }
 
-function readManifest(path: string) {
+export function readManifest(path: string) {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(readLocal(path, MAX_MANIFEST_BYTES));
   // JSON.parse silently overwrites duplicate fields (including escaped spellings). In valid JSON each
   // colon outside a string introduces exactly one property. Count those before comparing with the result.
@@ -52,7 +52,7 @@ function readManifest(path: string) {
 }
 
 /** Check the exact archived XML bytes, never a reconstructed copy. The manifest cannot supply file paths. */
-function verifyDirectory(path: string) {
+export function verifyDirectory(path: string) {
   if (!lstatSync(path).isDirectory()) throw Error();
   return async (row: RegisterRow & { sha256: string }): Promise<XmlIssue | undefined> => {
     let bytes: Buffer;

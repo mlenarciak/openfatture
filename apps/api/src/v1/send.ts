@@ -1,3 +1,4 @@
+import { fenceNumber, historyConflict } from './numbering-history.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -240,6 +241,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
         // Direct binding fences its own profile. Use the same version condition in the sandbox.
         const snapshot = bound ? { profile: bound.profile.profile, profileVersion: bound.profile.version } : await helpers.scopeOf(access);
         const { profile } = snapshot;
+        fenceNumber(unit, access.scope, profile.identity.vat_number, current.numbering.year, current.numbering.number);
         if (!bound) unit.check(keys.profile(access.scope), when.eq('version', snapshot.profileVersion), 'version');
         if (!isInvoiceRegimeAllowed(profile, documentOf(current)) ||
           (current.issuer_fingerprint !== undefined && current.issuer_fingerprint !== issuerFingerprint(profile))) {
@@ -268,7 +270,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
           }, now().getTime(), finalizedVersion),
           event: (types.length ? types : ['invoice.updated' as const]).map(type => ({ type, object: eventObject(updated) })),
           audit: { action: 'invoice.send', target: current.id, details: { attempt: number, adapter: attempt.adapter, ...(test_scenario ? { test_scenario: { ...test_scenario } } : {}) } },
-        });
+        }).catch(historyConflict);
         return { record: updated, job: queued, attempt };
       });
       options.dispatchJob?.(jobKey(access.scope, job));

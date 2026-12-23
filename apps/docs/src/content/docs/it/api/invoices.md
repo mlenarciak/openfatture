@@ -76,6 +76,8 @@ Una differenza produce `422` con `invoice.review_changed` prima di numerare o ac
 
 ## Proseguire la numerazione di un sezionale
 
+Per un sezionale annuale già gestito da Aruba usa il [passaggio con approvazione del titolare](/docs/it/api/numbering-openings/). Il progressivo resta sospeso durante il controllo delle prove.
+
 Riconcilia ogni numero assegnato nel sistema precedente, compresi gli invii manuali, i file in attesa di esito e gli scarti. Blocca tutte le procedure che numerano documenti nel vecchio sezionale. Distingui il **prossimo progressivo libero** dal contatore dei file trasmessi.
 
 Il titolare, un amministratore o una chiave con `company:write` apre il sezionale una sola volta con [POST /v1/numbering_series](/docs/it/api/operations/create-numbering-series/). In questo esempio l’ultimo numero è `212/01` del 3 dicembre e il passaggio avviene il giorno seguente.

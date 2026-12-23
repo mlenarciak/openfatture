@@ -1201,6 +1201,70 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/numbering_openings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List register handovers
+         * @description Read pending, superseded and approved proposals in the selected mode. A pending register stays on hold until approved. Explicit OpenFatture-Company and OpenFatture-Mode. Direct company owner or administrator session only. API keys cannot manage a handover.
+         */
+        get: operations["listNumberingOpenings"];
+        put?: never;
+        /**
+         * Put a register on hold for handover
+         * @description Submit the restricted output of prepare-openings.ts and select one current-year annual series. A proposal locks the unused counter. Replacing a pending proposal requires its ID. It never resets an active counter, transmits an invoice or activates a company. Repeating the same payload returns its current decision. Explicit OpenFatture-Company and OpenFatture-Mode. Direct company owner or administrator session only. API keys cannot manage a handover.
+         */
+        post: operations["proposeNumberingOpening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/numbering_openings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review an opening number
+         * @description Compare the report digest, register, date and first number with the retained evidence. The review hash binds the proposal including its profile and history versions. Explicit OpenFatture-Company and OpenFatture-Mode. Direct company owner or administrator session only. API keys cannot manage a handover.
+         */
+        get: operations["retrieveNumberingOpening"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/numbering_openings/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve an annual register handover
+         * @description Only the company owner can approve. Confirm the previous writer has stopped, reconcile the register and designate OpenFatture as the only writer. Repeat the exact review hash and first number including the suffix. A separate reviewer, when selected, cannot be the proposer. An approval is final for this year and register. Explicit OpenFatture-Company and OpenFatture-Mode. Direct company owner or administrator session only. API keys cannot manage a handover.
+         */
+        post: operations["approveNumberingOpening"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/numbering_series": {
         parameters: {
             query?: never;
@@ -8840,6 +8904,250 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "numbering_opening",
+         *       "id": "nop_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "livemode": false,
+         *       "series": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "code": "01",
+         *       "year": 2026,
+         *       "format": "{seq}/{code}",
+         *       "next_invoice_number": 213,
+         *       "last_date": "2026-12-03",
+         *       "not_before": "2026-12-04",
+         *       "previous_next": null,
+         *       "next_number": "213/01",
+         *       "authority": "openfatture",
+         *       "reset": "annual",
+         *       "source": "aruba",
+         *       "manifest_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *       "report_sha256": "aef5ba2167b36113543d09beb52ca7ad0ce1f2d0307da9ac7dc0f3e77e5013d1",
+         *       "issuer_sha256": "0d288c5bb38be0c8e9cea3ebf6edb8ad7df38509ed9b7956553a61d16cfc37f4",
+         *       "xml_verified": 212,
+         *       "profile_version": 1,
+         *       "history_entries": 0,
+         *       "history_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "supersedes": null,
+         *       "created": "2026-12-10T11:00:00.000Z",
+         *       "created_by": "operator",
+         *       "separate_reviewer": true,
+         *       "review_sha256": "49e7c83dc262b16d76fb185792ce62f8bd807dbe3874ca696bf0801af396d3aa",
+         *       "status": "pending",
+         *       "approved_at": null,
+         *       "approved_by": null,
+         *       "superseded_by": null
+         *     }
+         */
+        NumberingOpening: {
+            approved_at: string | null;
+            approved_by: string | null;
+            /** @constant */
+            authority: "openfatture";
+            code: string;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            created_by: string;
+            /** @enum {string} */
+            format: "{seq}" | "{seq}/{code}";
+            history_entries: number;
+            history_sha256: string;
+            id: string;
+            issuer_sha256: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            last_date: string;
+            livemode: boolean;
+            manifest_sha256: string;
+            next_invoice_number: number;
+            next_number: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            not_before: string;
+            /** @constant */
+            object: "numbering_opening";
+            previous_next: number | null;
+            profile_version: number;
+            report_sha256: string;
+            /** @constant */
+            reset: "annual";
+            review_sha256: string;
+            separate_reviewer: boolean;
+            series: string;
+            /** @constant */
+            source: "aruba";
+            /** @enum {string} */
+            status: "pending" | "approved" | "superseded";
+            superseded_by: string | null;
+            supersedes: string | null;
+            xml_verified: number;
+            year: number;
+        };
+        /**
+         * @example {
+         *       "review_sha256": "49e7c83dc262b16d76fb185792ce62f8bd807dbe3874ca696bf0801af396d3aa",
+         *       "expected_next_number": "213/01",
+         *       "register_reconciled": true,
+         *       "previous_writer_stopped": true,
+         *       "exclusive_writer": "openfatture"
+         *     }
+         */
+        NumberingOpeningApprovalRequest: {
+            /** @constant */
+            exclusive_writer: "openfatture";
+            expected_next_number: string;
+            /** @constant */
+            previous_writer_stopped: true;
+            /** @constant */
+            register_reconciled: true;
+            review_sha256: string;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "data": [
+         *         {
+         *           "object": "numbering_opening",
+         *           "id": "nop_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *           "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *           "livemode": false,
+         *           "series": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *           "code": "01",
+         *           "year": 2026,
+         *           "format": "{seq}/{code}",
+         *           "next_invoice_number": 213,
+         *           "last_date": "2026-12-03",
+         *           "not_before": "2026-12-04",
+         *           "previous_next": null,
+         *           "next_number": "213/01",
+         *           "authority": "openfatture",
+         *           "reset": "annual",
+         *           "source": "aruba",
+         *           "manifest_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *           "report_sha256": "aef5ba2167b36113543d09beb52ca7ad0ce1f2d0307da9ac7dc0f3e77e5013d1",
+         *           "issuer_sha256": "0d288c5bb38be0c8e9cea3ebf6edb8ad7df38509ed9b7956553a61d16cfc37f4",
+         *           "xml_verified": 212,
+         *           "profile_version": 1,
+         *           "history_entries": 0,
+         *           "history_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *           "supersedes": null,
+         *           "created": "2026-12-10T11:00:00.000Z",
+         *           "created_by": "operator",
+         *           "separate_reviewer": true,
+         *           "review_sha256": "49e7c83dc262b16d76fb185792ce62f8bd807dbe3874ca696bf0801af396d3aa",
+         *           "status": "pending",
+         *           "approved_at": null,
+         *           "approved_by": null,
+         *           "superseded_by": null
+         *         }
+         *       ]
+         *     }
+         */
+        NumberingOpeningList: {
+            data: components["schemas"]["NumberingOpening"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "report": {
+         *         "object": "register_handover.v1",
+         *         "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *         "livemode": false,
+         *         "source": "aruba",
+         *         "numbering": "annual",
+         *         "evidence": "local_xml",
+         *         "issuer_sha256": "0d288c5bb38be0c8e9cea3ebf6edb8ad7df38509ed9b7956553a61d16cfc37f4",
+         *         "manifest_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+         *         "counts": {
+         *           "register": 212,
+         *           "aruba": 212,
+         *           "delivered": 208,
+         *           "missed_delivery": 4,
+         *           "received": 0,
+         *           "xml_verified": 212,
+         *           "blockers": 0
+         *         },
+         *         "numbering_series": [
+         *           {
+         *             "code": "01",
+         *             "year": 2026,
+         *             "format": "{seq}/{code}",
+         *             "next_invoice_number": 213,
+         *             "last_date": "2026-12-03"
+         *           }
+         *         ],
+         *         "report_sha256": "aef5ba2167b36113543d09beb52ca7ad0ce1f2d0307da9ac7dc0f3e77e5013d1"
+         *       },
+         *       "code": "01",
+         *       "not_before": "2026-12-04",
+         *       "separate_reviewer": true
+         *     }
+         */
+        NumberingOpeningRequest: {
+            code: string;
+            /**
+             * Format: date
+             * @description First document date under OpenFatture, in the same year, on or after the last allocated date.
+             * @example 2026-12-01
+             */
+            not_before: string;
+            /** @description Private output from prepare-openings.ts. The issuer, scope, complete verified counts and canonical checksum are checked again. */
+            report: {
+                company: string;
+                counts: {
+                    aruba: number;
+                    /** @constant */
+                    blockers: 0;
+                    delivered: number;
+                    missed_delivery: number;
+                    received: number;
+                    register: number;
+                    xml_verified: number;
+                };
+                /** @constant */
+                evidence: "local_xml";
+                issuer_sha256: string;
+                livemode: boolean;
+                manifest_sha256: string;
+                /** @constant */
+                numbering: "annual";
+                numbering_series: {
+                    code: string;
+                    /** @enum {string} */
+                    format: "{seq}" | "{seq}/{code}";
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    last_date: string;
+                    next_invoice_number: number;
+                    year: number;
+                }[];
+                /** @constant */
+                object: "register_handover.v1";
+                report_sha256: string;
+                /** @constant */
+                source: "aruba";
+            };
+            /** @description Require an owner other than the proposer to approve. Cannot be relaxed by replacing the proposal. */
+            separate_reviewer: boolean;
+            /** @description Replace this pending opening, keeping the register locked throughout. */
+            supersedes?: string;
+        };
+        /**
+         * @example {
          *       "object": "numbering_series",
          *       "id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
          *       "livemode": false,
@@ -8866,6 +9174,9 @@ export type components = {
             not_before: string | null;
             /** @constant */
             object: "numbering_series";
+            opening_id?: string;
+            /** @enum {string} */
+            opening_state?: "pending" | "approved";
             year: number;
         };
         /**
@@ -15585,6 +15896,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SandboxReference"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listNumberingOpenings: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Handover decisions. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingOpeningList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    proposeNumberingOpening: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NumberingOpeningRequest"];
+            };
+        };
+        responses: {
+            /** @description Existing proposal. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingOpening"];
+                };
+            };
+            /** @description Register held for approval. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingOpening"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveNumberingOpening: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Register decision and evidence digests. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingOpening"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approveNumberingOpening: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company": string;
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode": "test" | "live";
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NumberingOpeningApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Approved opening, including an exact retry by the same owner. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingOpening"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
