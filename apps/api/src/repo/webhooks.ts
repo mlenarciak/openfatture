@@ -17,7 +17,8 @@ export const deliveryTopic = z.enum([...TOPICS, 'webhook_endpoint.test']);
 export const eventId = z.string().regex(/^evt_[0-9A-HJKMNP-TV-Z]{26}$/);
 export const endpointId = z.string().regex(/^we_[0-9A-HJKMNP-TV-Z]{26}$/);
 export const deliveryId = z.string().regex(/^dlv_[0-9A-HJKMNP-TV-Z]{26}$/);
-export const subscriptions = z.array(topic).min(1).max(TOPICS.length).refine(items => new Set(items).size === items.length);
+// Keep the contract's array bound stable as new event types ship. Unknown names and duplicates are rejected.
+export const subscriptions = z.array(topic).min(1).max(64).refine(items => new Set(items).size === items.length);
 export const resourceAction = (name: Topic) => {
   if (name.startsWith('customer.')) return 'customers.read';
   if (name.startsWith('product.')) return 'products.read';

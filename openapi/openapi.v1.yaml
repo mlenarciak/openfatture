@@ -3631,7 +3631,7 @@ components:
           maxLength: 100
         enabled_events:
           minItems: 1
-          maxItems: 23
+          maxItems: 64
           type: array
           items:
             type: string
@@ -3867,7 +3867,7 @@ components:
           maxLength: 100
         enabled_events:
           minItems: 1
-          maxItems: 23
+          maxItems: 64
           type: array
           items:
             type: string
@@ -9675,7 +9675,7 @@ components:
           maxLength: 100
         enabled_events:
           minItems: 1
-          maxItems: 23
+          maxItems: 64
           type: array
           items:
             type: string
@@ -9719,7 +9719,7 @@ components:
           maxLength: 100
         enabled_events:
           minItems: 1
-          maxItems: 23
+          maxItems: 64
           type: array
           items:
             type: string
