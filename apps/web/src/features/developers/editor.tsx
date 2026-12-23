@@ -79,7 +79,7 @@ function Management({ target, value, update }: Edit) {
     </div>
     {needsCeiling(actions) && <>
       <div><h3>{t('developers.ceiling')}</h3><p className="field-hint">{t('developers.ceilingHint')}</p></div>
-      <ScopeEditor value={ceiling} onChange={next => update({ ...value, ceiling: next })}
+      <ScopeEditor cap={10} value={ceiling} onChange={next => update({ ...value, ceiling: next })}
         codes profileWrite={delegatesKeys(actions)} webhookAccess={delegatesKeys(actions)} />
     </>}
     {delegatesKeys(actions) && <>

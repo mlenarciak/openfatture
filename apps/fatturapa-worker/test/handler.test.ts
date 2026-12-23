@@ -46,7 +46,8 @@ describe('validate', () => {
     expect(await handle({ op: 'validate', xml: '<a/>', schemas: ['fatturapa-9'], reception_date: '2026-12-07' })).toEqual({ ok: false, op: 'validate', error: 'invalid_request' });
     expect(await handle({ op: 'scan' })).toEqual({ ok: false, op: 'unknown', error: 'invalid_request' });
     expect(await handle(null)).toEqual({ ok: false, op: 'unknown', error: 'invalid_request' });
-    for (const op of ['parse', 'unwrap']) expect(await handle({ op })).toEqual({ ok: false, op, error: 'not_implemented' });
+    expect(await handle({ op: 'parse' })).toEqual({ ok: false, op: 'parse', error: 'invalid_request' });
+    expect(await handle({ op: 'unwrap' })).toEqual({ ok: false, op: 'unwrap', error: 'not_implemented' });
   });
 });
 
@@ -114,4 +115,37 @@ describe('the Lambda bundle', () => {
       rmSync(outdir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe('bounded XML inspection', () => {
+  it('keeps invoice body indexes, summary and payment dates, excluding line and attachment contents', async () => {
+    const source = golden.toString('utf8');
+    const body = source.match(/<FatturaElettronicaBody>[\s\S]+?<\/FatturaElettronicaBody>/)![0]!;
+    const extra = body.replace('FV-12/2026', 'FV-13/2026').replace('</FatturaElettronicaBody>', [
+      '<DatiPagamento><CondizioniPagamento>TP02</CondizioniPagamento><DettaglioPagamento>',
+      '<ModalitaPagamento>MP05</ModalitaPagamento><DataScadenzaPagamento>2026-12-10</DataScadenzaPagamento>',
+      '<ImportoPagamento>1878.80</ImportoPagamento></DettaglioPagamento></DatiPagamento>',
+      '<Allegati><NomeAttachment>PRIVATE.pdf</NomeAttachment><Attachment>SGVsbG8=</Attachment></Allegati></FatturaElettronicaBody>',
+    ].join(''));
+    const request = { ...checked, op: 'parse', xml_base64: Buffer.from(source.replace(body, body + extra)).toString('base64') };
+    const response = await handle(request);
+    if (!response.ok || response.op !== 'parse') throw new Error('inspection failed');
+    expect(response.inspection).toMatchObject({
+      root: 'FatturaElettronica', format: 'FPR12', signed: false, body_count: 2, truncated: false, tax_regime: 'RF01',
+      bodies: [
+        { index: 1, number: 'FV-12/2026', summary_total: '1878.80', taxable: '1540.00', tax: '338.80', attachment_count: 0 },
+        { index: 2, number: 'FV-13/2026', due_date: '2026-12-10', payable: '1878.80', attachment_count: 1 },
+      ],
+    });
+    expect(JSON.stringify(response.inspection)).not.toMatch(/PRIVATE|SGVsbG8/);
+  });
+  it('never promotes an invalid envelope or oversized set of bodies to a complete description', async () => {
+    for (const xml of ['not XML', '<!DOCTYPE x><x/>']) {
+      expect(await handle({ ...checked, op: 'parse', xml })).toMatchObject({ ok: true, inspection: null, report: { valid: false } });
+    }
+    const xml = '<FatturaElettronica>' + '<FatturaElettronicaBody/>'.repeat(51) + '</FatturaElettronica>';
+    const result = await handle({ ...checked, op: 'parse', xml });
+    expect(result).toMatchObject({ ok: true, inspection: { body_count: 51, truncated: true }, report: { valid: false } });
+    if (result.ok && result.op === 'parse') expect(result.inspection?.bodies).toHaveLength(50);
+  });
 });

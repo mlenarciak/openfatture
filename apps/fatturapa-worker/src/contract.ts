@@ -6,7 +6,8 @@
  * - `validate`: L0 (the XSD, by libxml2 WebAssembly) and L1/L2 (the SdI-equivalent checks) of a file;
  * - `render_check`: render a derived invoice and validate the result, for previews and finalize;
  * - `pdf`: draw a courtesy copy from a verified canonical render, or a pro forma from a saved draft;
- * - `parse` and `unwrap` are reserved for later. They answer `not_implemented` until then.
+ * - `parse`: bounded document headers, one summary per body and a validation report, with no arbitrary XML fragments;
+ * - `unwrap` is reserved for later.
  *
  * Every payload stays under the 6 MB synchronous-invoke limit: the API forwards the file in the encoding it received
  * it in (text or base64), so the request is never larger than the API's own event, and a report lists at most
@@ -49,7 +50,23 @@ export type PdfRequest = { readonly op: 'pdf'; readonly updated: string; readonl
   | { readonly status: typeof PDF_STATES[number]; readonly number: string; readonly xml: string }
 );
 export const MAX_PDF_BYTES = 4 * 1024 * 1024; // 5.34 MiB base64, below the synchronous response limit.
-export type WorkerRequest = ValidateRequest | RenderCheckRequest | PdfRequest | { readonly op: 'parse' | 'unwrap' };
+export type ParseRequest = Omit<ValidateRequest, 'op'> & { readonly op: 'parse' };
+export interface FileParty {
+  country: string | null; vat_country: string | null; vat_number: string | null; tax_code: string | null; name: string | null;
+}
+export interface FileBody {
+  index: number; document_type: string | null; currency: string | null; date: string | null; number: string | null;
+  document_total: string | null; taxable: string | null; tax: string | null; summary_total: string | null;
+  payable: string | null; due_date: string | null; rounding: string | null; attachment_count: number;
+  has_discount: boolean; has_withholding: boolean;
+  tax_rows: { rate: string | null; nature: string | null; taxable: string | null; tax: string | null }[];
+}
+export interface FileInspection {
+  root: string; format: string | null; signed: boolean; test_marker: boolean; issuer_role: string | null;
+  supplier: FileParty; buyer: FileParty; tax_regime: string | null; transmitter: string | null; recipient_code: string | null;
+  body_count: number; bodies: FileBody[]; truncated: boolean;
+}
+export type WorkerRequest = ValidateRequest | ParseRequest | RenderCheckRequest | PdfRequest | { readonly op: 'unwrap' };
 
 export interface WorkerReport {
   readonly format?: InvoiceFormat;
@@ -66,6 +83,7 @@ export type WorkerResponse =
   | { readonly ok: true; readonly op: 'pdf'; readonly base64: string }
   | { readonly ok: false; readonly op: 'pdf'; readonly error: 'pdf_too_large' }
   | { readonly ok: true; readonly op: 'validate'; readonly report: WorkerReport }
+  | { readonly ok: true; readonly op: 'parse'; readonly report: WorkerReport; readonly inspection: FileInspection | null }
   | { readonly ok: true; readonly op: 'render_check'; readonly xml: string; readonly report: WorkerReport; readonly warnings: readonly RenderIssue[]; readonly changes: readonly RenderChange[] }
   /** The renderer refused the invoice: nothing was rendered. */
   | { readonly ok: false; readonly op: 'render_check'; readonly error: 'render_failed'; readonly errors: readonly RenderIssue[]; readonly warnings: readonly RenderIssue[]; readonly changes: readonly RenderChange[] }

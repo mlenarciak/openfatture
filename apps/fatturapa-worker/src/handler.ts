@@ -7,13 +7,14 @@ import { z } from 'zod';
 import { civilDateSchema } from '@openfatture/domain';
 import { MAX_INVOICE_FILE_BYTES, renderInvoice, ruleSourceOn, validateInvoiceXml, type RenderIssue, type ValidateOptions, type ValidationReport } from '@openfatture/fatturapa';
 import { referenceSource, schemaIds } from '@openfatture/fatturapa/references';
+import { inspectDocument } from './inspection.js';
 import { MAX_PDF_BYTES, PDF_STATES, type PdfRequest, MAX_REPORTED_ISSUES, WORKER_OPERATIONS, type RenderCheckRequest, type WorkerReport, type WorkerResponse } from './contract.js';
 
 const checked = { schemas: z.array(z.enum(schemaIds)).min(1).max(schemaIds.length), reception_date: civilDateSchema };
 /** Defence in depth: only the API can invoke the worker, but a malformed request is refused, never half-processed. */
 const requestSchema = z.discriminatedUnion('op', [
   z.object({
-    op: z.literal('validate'), xml: z.string().optional(), xml_base64: z.base64().optional(), file_name: z.string().max(255).optional(), ...checked,
+    op: z.enum(['validate', 'parse']), xml: z.string().optional(), xml_base64: z.base64().optional(), file_name: z.string().max(255).optional(), ...checked,
     simplified_schemas: checked.schemas.refine(ids => ids.every(id => referenceSource(id).root === 'FatturaElettronicaSemplificata')).optional(),
   })
     .refine(request => (request.xml === undefined) !== (request.xml_base64 === undefined)),
@@ -24,7 +25,7 @@ const requestSchema = z.discriminatedUnion('op', [
     xml: z.string().min(1).max(MAX_INVOICE_FILE_BYTES).optional(), number: z.string().min(1).max(64).optional(),
   }).refine(request => request.status === 'draft'
     ? !!request.issuer && !request.xml && !request.number : !!request.xml && !!request.number && !request.issuer),
-  z.object({ op: z.enum(['parse', 'unwrap']) }),
+  z.object({ op: z.literal('unwrap') }),
 ]);
 
 const opOf = (event: unknown) => {
@@ -61,6 +62,7 @@ export async function handle(event: unknown): Promise<WorkerResponse> {
   if (!parsed.success) return { ok: false, op: opOf(event), error: 'invalid_request' };
   const request = parsed.data;
   switch (request.op) {
+    case 'parse':
     case 'validate': {
       const xml = request.xml ?? new Uint8Array(Buffer.from(request.xml_base64!, 'base64'));
       const options = {
@@ -68,7 +70,9 @@ export async function handle(event: unknown): Promise<WorkerResponse> {
         ...(request.simplified_schemas ? { simplified_schemas: request.simplified_schemas } : {}),
         ...(request.file_name !== undefined ? { file: { name: request.file_name } } : {}),
       };
-      return { ok: true, op: 'validate', report: await validate(xml, options) };
+      const report = await validate(xml, options);
+      return request.op === 'parse' ? { ok: true, op: 'parse', report, inspection: await inspectDocument(xml) }
+        : { ok: true, op: 'validate', report };
     }
     case 'render_check': return renderCheck(request as unknown as RenderCheckRequest);
     case 'pdf': {

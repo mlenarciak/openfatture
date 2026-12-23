@@ -149,12 +149,15 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   return <div ref={root}>{id && invoice.data && (!editable || invoice.data.status !== 'draft' || (live && !ordinary(invoice.data))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 
+const CompareXml = lazy(() => import('./compare-xml'));
 const Exceptions = lazy(() => import('./exceptions'));
 
 function InvoiceList({ company, writable }: { company: string; writable: boolean }) {
   const { api, live, keys, check } = useBilling(company);
   const target = live ? '/reale/fatture/$id' : '/fatture/$id';
-  const [exceptions, setExceptions] = useState(false);
+  const { compare } = useRights();
+  const [tool, setTool] = useState<'exceptions' | 'compare'>();
+  const toggle = (name: typeof tool) => setTool(tool === name ? undefined : name);
   const { t, locale, date } = useI18n();
   const [status, setStatus] = useState<Status | ''>('');
   const [from, setFrom] = useState('');
@@ -202,7 +205,8 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   return <div className="invoice-page">
     <div className="page-heading"><PageTitle text={title}>{title}</PageTitle>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" aria-expanded={exceptions} onClick={() => setExceptions(!exceptions)}>{t('exceptions.title')}</Button>
+        <Button variant="outline" aria-expanded={tool === 'exceptions'} onClick={() => toggle('exceptions')}>{t('exceptions.title')}</Button>
+        {compare && <Button variant="outline" aria-expanded={tool === 'compare'} onClick={() => toggle('compare')}>{t('files.compare')}</Button>}
         {live && <Button variant="outline" disabled={invalid || list.isFetching} onClick={() => void list.refetch()}>
           <RefreshCw aria-hidden="true" size={16} />{t('received.refresh')}
         </Button>}
@@ -210,7 +214,8 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
       </div>
     </div>
     <p className="onboarding-lead">{t(live ? 'direct.list' : 'invoices.list.lead')}</p>
-    {exceptions && <Suspense fallback={<Pending />}><Exceptions key={company + live} company={company} /></Suspense>}
+    {compare && tool === 'compare' && <Suspense fallback={<Pending />}><CompareXml key={company + live} company={company} /></Suspense>}
+    {tool === 'exceptions' && <Suspense fallback={<Pending />}><Exceptions key={company + live} company={company} /></Suspense>}
     {live ? <details className="invoice-filter-panel">
       <summary>{t(filtered ? 'direct.filtersActive' : 'direct.filters')}</summary>
       {filters}

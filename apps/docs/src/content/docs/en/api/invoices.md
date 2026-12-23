@@ -199,3 +199,45 @@ On [GET /v1/meta/codes/{list}](/docs/en/api/operations/retrieve-code-list/), sta
 [GET /v1/invoices](/docs/en/api/operations/list-invoices/) lists documents without lines. Use `status`, `type`, `series`, `customer` and inclusive dates `date_from` and `date_to`. Looking up `client_reference_id` excludes `customer` and `cursor`.
 
 [GET /v1/invoices/summary?year=2026](/docs/en/api/operations/summarize-invoices/) shows `by_status`, `document_total` and `revenue_effect`. The latter accounts for the sign of credit notes. Totals include numbered invoices even after rejection or a failed attempt and exclude drafts and voided documents. They do not measure receipts. When `complete` is false, the time or page limit was reached and totals cover only the most recent records. For full reconciliation follow every page and allow for index lag.
+
+## Compare a file numbered by your ERP
+
+In **Invoices → Compare XML**, select a file and an optional series. **Check file** uploads it for one comparison. No original, number or transmission is created. The [preview operation](/docs/en/api/operations/preview-invoice-submission/) requires both `invoices:read` and `invoice_submissions:read`. A session must select the correct business and mode. Never upload real customer files to a test account.
+
+Use unsigned domestic FPR12, one TD01 body in EUR. Supply exactly one of `xml` (UTF-8) and `xml_base64` (original bytes, standard base64 with padding and no newlines). The complete JSON limit is 5.5 MiB. Keep files within 4 MiB. For the [local pilot](/docs/en/api/quickstart/), set `COMPANY_ID` and use a fictional XML with its independent register data. An unverified filing should produce `filing_unverified` on both calls.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+
+const xml = await readFile('./invoice.xml')
+const url = 'http://127.0.0.1:3001/v1/invoice_submissions/preview'
+async function compare(expected) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer demo', 'OpenFatture-Mode': 'test',
+      'OpenFatture-Company': process.env.COMPANY_ID,
+      'OpenFatture-Version': '2026-12-01', 'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      xml_base64: xml.toString('base64'), series: 'FV',
+      filing_status: 'unverified', expected,
+    }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json()
+}
+const snapshot = {
+  source_sha256: createHash('sha256').update(xml).digest('hex'),
+  number: '1', date: '2026-12-01', document_total: '1878.80',
+}
+const first = await compare(snapshot)
+const again = await compare({ ...snapshot, review_sha256: first.review_sha256 })
+console.log(again.matches, again.findings, again.issue_codes)
+```
+
+- HTTP 200 means a report is available. `valid` describes the validator. `matches` requires a clean comparison as well. Inspect `findings` and `issue_codes`. The source remains unchanged. `number_reserved` and `dispatch_allowed` are always false.
+- Check `number_taken`, `number_mismatch`, `year_not_open`, `series_not_found` and `date_rollback` against the authoritative register. Preserve padding in `number`. Check the supplier, regime, buyer, summary and document total. `expected.buyer_vat_number` can pin the customer. An unsupported issuer role, foreign customer, signature, archive, multiple bodies or a manual totals check needs separate review.
+- Keep both SHA-256 values with your private ERP review. `source_changed` detects different bytes. `review_changed` can also follow a profile, date, schema, filing declaration or register change. Repeat with fresh data. Concurrent writers can still take the number.
+- Verify previous filing with the original provider. Set `submitted` for a prior send. Use `not_submitted` only after ruling it out. A clean comparison gives no permission to send. Keep one numbering authority during migration. Do not recreate an already issued document.
