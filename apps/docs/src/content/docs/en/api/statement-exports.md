@@ -35,6 +35,18 @@ A €40.50 outflow matched for €10 to a December payment and €30.50 to a Jan
 - The file includes earlier entries through the cutoff and all later entries linked by an adjustment, release or reversal, including indirect links. `later_movements` and `later_payments` count those later rows. They support verification of the full histories. Unrelated later rows stay out of the file.
 - Match records carry the original movement and payment versions, decision, actor and digests. The same row advances both histories on allocation or release. Check both versions before interpreting the latest residuals.
 
+## Verify the pair offline
+
+Download [statement-close.mjs](/docs/examples/statement-close.mjs), [statement-close.mts](/docs/examples/statement-close.mts) and [period-close.mjs](/docs/examples/period-close.mjs) into one private folder. Keep both statement files with their different extensions. Use Node.js 22.24 or newer. No packages, network or API key are needed.
+
+Save the two complete download responses as `monthly.json` and `statement.json`. Set `MONTHLY_SHA256` and `STATEMENT_SHA256` to the two separate digests you retained at preparation. Run this in the folder.
+
+```sh
+node --experimental-strip-types statement-close.mjs monthly.json "$MONTHLY_SHA256" statement.json "$STATEMENT_SHA256"
+```
+
+The script checks the monthly arithmetic, binds the two files, reconstructs historical balances and verifies that allocations and releases occur in both journals. It prints aggregate totals without customer or payment references. Exit code `0` means those checks passed. Code `1` means the pair could not be verified and `2` means the arguments are incomplete or malformed. Restore a trusted copy on failure. Recomputing a new digest from a suspect download would lose the independent comparison.
+
 ## Recover a failed close
 
 If a payment dated through the cutoff has changed or the monthly digest differs, expect `409 period_changed`. The API also rejects a journal that changes between two consistent reads. Check the original file, reload the records and prepare a fresh close when the postings changed. Other monthly amounts remain those of the selected monthly file.
