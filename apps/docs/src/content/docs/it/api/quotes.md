@@ -7,6 +7,13 @@ sidebar:
 
 Il preventivo ha un riferimento commerciale e una data di validità. Non assegna numeri di fattura, non genera incassi o crediti e non invia email né file allo SdI. La conversione crea una sola bozza modificabile, senza numero. Il preventivo resta nella stessa attività e modalità.
 
+## Nell’app
+
+1. Scegli l’attività e apri **Preventivi → Nuovo preventivo**. Compila i dati del cliente e le righe. Puoi inserire il destinatario solo per questa offerta. Controlla le imposte indicate nell’anteprima.
+2. Verifica l’anteprima, scegli un riferimento univoco e una scadenza, poi conferma. Scarica il PDF originale per condividerlo di persona. Controlla lo stato prima di usare una copia precedente.
+3. In **Registra l’esito**, scegli esito, provenienza e data. Seleziona il file di prova (fino a 32 MiB). Il browser trasmette solo l’impronta SHA-256. Verifica l’esito e i poteri di chi ha risposto. Conserva tu l’originale. La conferma è definitiva.
+4. Filtra i preventivi accettati, apri quello che ti interessa e conferma una sola volta **Crea bozza di fattura**. Se perdi la risposta, riapri il preventivo. Scegli **Apri fattura** per controllare la bozza, le condizioni e il rimando al preventivo. Un avviso segnala modifiche successive. Se elimini la bozza, la conversione rimane registrata.
+
 ## Dividi i compiti
 
 | Attività | Permessi aziendali necessari |

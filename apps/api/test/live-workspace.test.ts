@@ -77,6 +77,19 @@ it('never accepts a key, a test selection, a sandbox, an anonymous user, a forei
   expect(binding).not.toHaveBeenCalled();
 });
 
+it('admits a quote-only reviewer without granting invoice or profile access', async () => {
+  const h = await setup(undefined, true);
+  await h.bind('activate');
+  await h.invite('reviewer', ['quotes:decide']);
+  const view = await h.read('reviewer');
+  expect(view.json()).toMatchObject({ role: 'member', scopes: ['quotes:decide'], profile_version: null });
+  const headers = h.headers('reviewer');
+  expect((await h.call({ url: '/v1/quotes', headers })).statusCode).toBe(200);
+  for (const url of ['/v1/invoices', '/v1/company/profile', '/v1/customers', '/v1/received_invoices']) {
+    expect((await h.call({ url, headers })).statusCode).toBe(403);
+  }
+});
+
 async function delegated(store?: TestStore) {
   const h = await setup(store, true);
   await h.bind('activate');

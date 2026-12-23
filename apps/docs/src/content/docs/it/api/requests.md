@@ -47,7 +47,7 @@ Con [GET /v1/me/consents](/docs/it/api/operations/retrieve-my-consents/) verific
 | [GET /v1/companies](/docs/it/api/operations/list-companies/) e creazione | Livello account. Con più account indica `account` nella query della lista o nel corpo della creazione. |
 | `/v1/api_keys` e azioni sulle chiavi | Sessione con `OpenFatture-Company` o una chiave di gestione autorizzata. Ometti la modalità. |
 | `/v1/companies/{id}` | Attività nel percorso. Se manca la modalità, si usa quella di origine. Specifica `test` per chiarezza. |
-| `/v1/company`, profilo, clienti, listino, fatture e simulatore | Sessione con `OpenFatture-Company` e `OpenFatture-Mode`. Nessuna selezione implicita. |
+| `/v1/company`, profilo, clienti, listino, fatture, preventivi e simulatore | Sessione con `OpenFatture-Company` e `OpenFatture-Mode`. Nessuna selezione implicita. |
 
 Leggi `memberships.companies` in `/v1/me` anche se la lista degli account è vuota. Una persona può avere accesso diretto a una sola attività. Prima di scrivere controlla [GET /v1/company](/docs/it/api/operations/retrieve-current-company/) e il profilo di test. Separa la cache per utente, attività e modalità. Interrompi la prova se una risorsa restituisce `livemode: true`.
 
@@ -64,7 +64,7 @@ Un ruolo sull’account conferisce anche i poteri di amministrazione sulle sue a
 
 Chi ha una sessione può chiamare [GET /v1/live_workspace](/docs/it/api/operations/retrieve-live-workspace/) con `OpenFatture-Company` e `OpenFatture-Mode: live`. La risposta indica persona, azienda, account, ruolo effettivo, eventuali permessi specifici e scadenza. La verifica riguarda il collegamento diretto attivo per i profili personali RF19 e le S.r.l. in regime ordinario supportati. L’amministrazione dell’account resta indipendente da un incarico a termine nell’azienda.
 
-- Chi legge solo le fatture ricevute può verificare l’accesso senza ricevere profilo fiscale, partita IVA, codice fiscale, canale di ricezione o documenti di attivazione. Senza il permesso di leggere l’azienda `profile_version` vale `null`.
+- Chi legge solo le fatture ricevute o solo i [preventivi](/docs/it/api/quotes/) può verificare l’accesso senza ricevere profilo fiscale, partita IVA, codice fiscale, canale di ricezione o documenti di attivazione. Senza il permesso di leggere l’azienda `profile_version` vale `null`.
 - Dopo una pausa o prima di una decisione, confronta `revision`, azienda, persona e incarico. Se cambiano, ricarica e ricontrolla. In caso di 403, 404 o 409 interrompi l’operazione e verifica ruolo, ambiente o collegamento. Il valore di confronto non attribuisce permessi.
 - Ogni risorsa continua a verificare i propri permessi. Chiavi API, sandbox, sessioni di prova e persone prive di sezioni leggibili non possono accedere alla schermata. Le integrazioni continuano a usare le operazioni autorizzate. La verifica non abilita l’invio e non registra il codice destinatario.
 

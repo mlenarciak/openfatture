@@ -128,10 +128,10 @@ const LABELS: Record<Field, MessageKey> = {
  * The customer form: create (`POST /v1/customers`) or edit (`PATCH`). Shared by `/clienti` and the editor, on every
  * screen size, so mobile and desktop validate alike. The API's refusals stay on their field until it changes.
  */
-export function CustomerForm({ company, customer, prefill, onSaved, onCancel, inline = false, describedBy, onDirty, onRecipient, fixedIdentity = false }: {
+export function CustomerForm({ company, customer, prefill, onSaved, onCancel, inline = false, describedBy, onDirty, onRecipient, forQuote, fixedIdentity = false }: {
   company: string; customer?: Customer; prefill?: Partial<Form>; onSaved: (customer: Customer, notes: string[]) => void; onCancel: () => void;
   /** Inside the editor: the editor's own error about it (its submit names it), and whether anything was typed. */
-  onRecipient?: (party: CustomerRequest) => void; fixedIdentity?: boolean;
+  onRecipient?: (party: CustomerRequest) => void; forQuote?: boolean; fixedIdentity?: boolean;
   inline?: boolean; describedBy?: string; onDirty?: (dirty: boolean) => void;
 }) {
   const i18n = useI18n();
@@ -251,7 +251,7 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
     </>}
     <div className="onboarding-actions">
       <Button type="button" variant="outline" onClick={onCancel}>{t('common.cancel')}</Button>
-      <Button type="submit" disabled={busy} aria-describedby={describedBy}>{busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Check data-icon="inline-start" aria-hidden="true" />}{t(onRecipient ? 'access.useRecipient' : customer ? 'customers.form.update' : 'customers.form.create')}</Button>
+      <Button type="submit" disabled={busy} aria-describedby={describedBy}>{busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Check data-icon="inline-start" aria-hidden="true" />}{t(onRecipient ? (forQuote ? 'quote.use' : 'access.useRecipient') : customer ? 'customers.form.update' : 'customers.form.create')}</Button>
     </div>
   </form>;
 }
@@ -323,10 +323,12 @@ export function CustomersPage({ company, writable }: { company: string; writable
  * The editor's smart customer field: search by name, or paste a partita IVA or codice fiscale to create one inline
  * (VIES fills the name). The choice is a list of buttons, announced by count, so it works by keyboard and screen reader.
  */
-export function CustomerPicker({ company, chosen, onChoose, error, onDirty }: { company: string; chosen?: { id?: string; name: string }; onChoose: (customer?: Customer | CustomerRequest) => void; error?: string; onDirty?: (dirty: boolean) => void }) {
+export function CustomerPicker({ company, chosen, onChoose, error, onDirty, forQuote }: { company: string; forQuote?: boolean; chosen?: { id?: string; name: string }; onChoose: (customer?: Customer | CustomerRequest) => void; error?: string; onDirty?: (dirty: boolean) => void }) {
   const { t } = useI18n();
   const [q, setQ] = useState('');
-  const { customers, editCustomers } = useRights();
+  const { customers, editCustomers: canEdit } = useRights();
+  // A new prospect in a quote stays on the offer. Changing the directory is a separate task.
+  const editCustomers = canEdit && !forQuote;
   const { keys, api, customerAt } = useBilling(company);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -359,13 +361,13 @@ export function CustomerPicker({ company, chosen, onChoose, error, onDirty }: { 
     {notes.length > 0 && <p className="field-hint">{notes.join(' ')}</p>}
   </div></div>;
   if (creating) return <div ref={root} data-invalid={error ? true : undefined}>
-    {!editCustomers && <p className="field-hint">{t('access.inlineOnly')}</p>}
-    {pending(t('invoices.editor.customer.saveFirst'))}
-    <CustomerForm inline company={company} prefill={prefillOf(q)} onCancel={() => setCreating(false)} onSaved={done} describedBy={describedBy} onDirty={onDirty}
+    {!editCustomers && <p className="field-hint">{t(forQuote ? 'quote.inline' : 'access.inlineOnly')}</p>}
+    {pending(forQuote ? '' : t('invoices.editor.customer.saveFirst'))}
+    <CustomerForm inline company={company} forQuote={forQuote} prefill={prefillOf(q)} onCancel={() => setCreating(false)} onSaved={done} describedBy={describedBy} onDirty={onDirty}
       onRecipient={editCustomers ? undefined : party => { setCreating(false); onChoose(party); }} />
   </div>;
   if (!customers) return <div className="customer-picker" ref={root} data-invalid={error ? true : undefined}>
-    <p className="field-hint">{t('access.inlineOnly')}</p>
+    <p className="field-hint">{t(forQuote ? 'quote.inline' : 'access.inlineOnly')}</p>
     <Button type="button" variant="outline" aria-describedby={describedBy} onClick={() => setCreating(true)}>{t('access.enterRecipient')}</Button>
     {pending(error ?? '')}
   </div>;

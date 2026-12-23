@@ -28,7 +28,7 @@ const workspace = z.object({
 const denied = () => new ProblemError('permission_denied');
 const unavailable = () => new ProblemError('live_transmission_unavailable');
 const changed = () => new ProblemError('access_changed');
-const reads = ['company.read', 'invoices.read', 'received_invoices.read', 'customers.read', 'products.read'] as const;
+const reads = ['company.read', 'invoices.read', 'received_invoices.read', 'customers.read', 'products.read', 'quotes.read'] as const;
 
 /** A user with only supplier inbox access must be able to enter a verified company without reading
  * its tax profile or the receiving mandate. Every resource still enforces its own authorization. */
