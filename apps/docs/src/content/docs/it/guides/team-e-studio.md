@@ -36,7 +36,11 @@ Nell’attività interessata apri **Persone → Invita una persona**. Inserisci 
 | Commercialista | Consulta profilo, clienti, catalogo e fatture delle attività che gli hanno assegnato questo ruolo |
 | Lettore | Consulta gli stessi dati senza modificarli |
 
-L’accesso della persona vale negli **ambienti di prova e reale** dell’attività. La dashboard mostra i dati di prova. Solo le aziende verificate e abilitate possono inviare fatture reali dall’API ospitata. Una sandbox per sviluppatori ha solo dati di prova. Per limitare un’integrazione a un ambiente, usa una [chiave API con permessi specifici](/docs/it/api/keys/).
+L’accesso della persona vale negli **ambienti di prova e reale** dell’attività. La dashboard e l’editor usano i dati di prova. Nella pagina iniziale, [Consulta SdI in produzione](/docs/it/guides/srl/#consulta-i-dati-reali-dopo-il-passaggio) apre una finestra separata in sola lettura.
+
+I ruoli aziendali standard possono consultare sia le fatture attive sia i file ricevuti. Per un collaboratore con permessi specifici la ricerca richiede `invoices:read` o la lettura inclusa in `invoices:write` o `invoices:issue`. Il solo invio non consente la ricerca. I file dei fornitori richiedono il permesso separato **Leggi le fatture ricevute** (`received_invoices:read`), escluso dal profilo di sola lettura del collaboratore. Il permesso consente anche di accedere agli originali ricevuti tramite API. Concedilo solo a chi è autorizzato a leggere questi file.
+
+Solo le aziende verificate e abilitate possono inviare fatture reali dall’API ospitata. Una sandbox per sviluppatori ha solo dati di prova. Per limitare un’integrazione a un ambiente, usa una [chiave API con permessi specifici](/docs/it/api/keys/).
 
 ## Esempio di ufficio fatturazione con tre persone
 

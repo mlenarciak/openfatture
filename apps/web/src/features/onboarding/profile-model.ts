@@ -1,6 +1,6 @@
 import type { components } from '@/api/v1-schema';
 import { validateIban } from '@openfatture/domain/identifiers';
-import { cassaRate, cassaRateApplies, emptyAnswers, rechargeApplies, type PathFAnswers } from './draft';
+import { cassaRate, cassaRateApplies, emptyAnswers, rechargeApplies, type ContactAnswers, type PathFAnswers, type PaymentAnswers } from './draft';
 
 export type FiscalProfile = components['schemas']['FiscalProfile']['profile'];
 
@@ -20,10 +20,8 @@ export function profileAnswers(profile: FiscalProfile): PathFAnswers {
 /** A single input cannot safely replace a collection or a named bank account with additional routing data. */
 export const bankLocked = ({ bank_accounts: accounts }: FiscalProfile) => accounts.length > 1 || accounts.some(account => account.bic !== undefined || account.label !== undefined);
 
-/** Merge only editable settings. No identity, counter, accountant choices or cockpit values are sent back. */
-export function profilePatch(profile: FiscalProfile, answers: PathFAnswers) {
+export function contactPatch(profile: FiscalProfile, a: ContactAnswers & PaymentAnswers) {
   const old = profileAnswers(profile);
-  const a = answers;
   const patch: components['schemas']['FiscalProfilePatchRequest'] = {};
   const seat = {
     street: a.street.trim(), street_number: a.street_number.trim(), postal_code: a.postal_code.trim(), city: a.city.trim(), province: a.province.trim().toUpperCase(),
@@ -31,6 +29,15 @@ export function profilePatch(profile: FiscalProfile, answers: PathFAnswers) {
   const changedSeat = Object.entries(seat).filter(([key, value]) => value !== old[key as keyof typeof seat]);
   if (changedSeat.length) patch.seat = Object.fromEntries(changedSeat.map(([key, value]) => [key, value || null]));
   if (old.email !== a.email.trim()) patch.contacts = { email: a.email.trim() };
+  const iban = a.iban.trim() ? validateIban(a.iban).normalized : '';
+  if (iban !== old.iban && !bankLocked(profile)) patch.bank_accounts = iban ? [{ iban, default: true }] : [];
+  return patch;
+}
+
+/** Merge only editable settings. No identity, counter, accountant choices or cockpit values are sent back. */
+export function profilePatch(profile: FiscalProfile, a: PathFAnswers) {
+  const old = profileAnswers(profile);
+  const patch = contactPatch(profile, a);
   if (old.activity_kind !== a.activity_kind) patch.activity_kind = a.activity_kind;
   if (old.scheme !== a.scheme || old.cassa !== a.cassa) patch.social_security = { scheme: a.scheme, cassa: a.scheme === 'cassa' ? a.cassa : null };
   // An existing health declaration survives a change of pension fund until explicitly answered again.
@@ -42,7 +49,5 @@ export function profilePatch(profile: FiscalProfile, answers: PathFAnswers) {
   const rate = cassaRateApplies(a) && cassaRate(a.cassa_rate);
   if (rate ? rate !== old.cassa_rate || a.cassa !== old.cassa : old.cassa_rate) settings.cassa = rate ? { type: a.cassa, rate } : null;
   if (Object.keys(settings).length) patch.forfettario = settings;
-  const iban = a.iban.trim() ? validateIban(a.iban).normalized : '';
-  if (iban !== old.iban && !bankLocked(profile)) patch.bank_accounts = iban ? [{ iban, default: true }] : [];
   return patch;
 }

@@ -8,10 +8,11 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleDashed, FileCode2, LoaderCircle, XCircle } from 'lucide-react';
 import { useBilling } from './billing';
-import { unwrap, V1ProblemError } from '@/api/v1-client';
+import { unwrap, V1ProblemError, type Problem } from '@/api/v1-client';
 import { errorMessage, useI18n, type MessageKey } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Why } from '@/components/form-fields';
+import { docLabel, regimeLabel } from './vat-model';
 import { formatAmount, euro } from './money';
 import { METHODS, type Invoice, type Preview, type Validation } from './model';
 
@@ -39,6 +40,12 @@ export function DocumentView({ document }: { document: Document }) {
   const total = (key: MessageKey, value: string, strong = false) => <><dt>{t(key)}</dt><dd className="money">{strong ? <strong>{euro(value, locale)}</strong> : euro(value, locale)}</dd></>;
   return <div className="invoice-document">
     <dl className="document-head">
+      {(!forfettario || document.document_type !== 'TD01') && <>
+        <dt>{t('invoices.document.type')}</dt><dd>{t(docLabel(document.document_type))}</dd>
+        <dt>{t('invoices.document.regime')}</dt><dd>{t(regimeLabel(document.tax_regime))}</dd>
+        {document.series && <><dt>{t('srl.series.current')}</dt><dd>{document.series}</dd></>}
+      </>}
+      {document.related_document && <><dt>{t('srl.doc.original')}</dt><dd>{document.related_document.number} · {date(document.related_document.date, 'numeric')}</dd></>}
       <dt>{t('invoices.document.customer')}</dt><dd>{partyName(document.customer_details)}</dd>
       <dt>{t('invoices.document.date')}</dt><dd>{document.date_source === 'today' ? t('invoices.document.dateToday', { date: date(document.date, 'long') }) : date(document.date, 'long')}</dd>
     </dl>
@@ -48,6 +55,7 @@ export function DocumentView({ document }: { document: Document }) {
         <span className="line-description"><span lang={line.derived ? 'it' : undefined}>{line.description}</span> {line.derived && <em className="derived-tag">{t('invoices.document.automatic')}</em>}</span>
         <span className="line-figures">{t('invoices.document.figures', { quantity: rate(line.quantity ?? '1'), price: euro(line.unit_price.replace(/(\.\d\d)0+$/, '$1'), locale) })}</span>
         <strong className="money">{euro(line.amount, locale)}</strong>
+        {!forfettario && <span className="line-description field-hint">{[t('srl.vat.line', { rate: rate(line.vat.rate) }), line.vat.nature, line.vat.legal_reference].filter(Boolean).join(' · ')}</span>}
         {line.derived && <Reasons document={document} pointers={[`/lines/${index}`, '/stamp_duty']} context={line.description} />}
       </li>)}
       {document.social_security.map((block, index) => <li key={`cassa-${index}`} data-derived>
@@ -57,6 +65,13 @@ export function DocumentView({ document }: { document: Document }) {
         <Reasons document={document} pointers={[`/social_security/${index}`]} context={t(block.type === 'TC22' ? 'invoices.document.inps' : 'invoices.document.cassa', { rate: rate(block.rate) })} />
       </li>)}
     </ul>
+    {!forfettario && <><h3>{t('srl.vat.summary')}</h3>
+      <dl className="document-vat">{document.vat_summary.map((row, index) => <Fragment key={index}>
+        <dt>{[t('srl.vat.line', { rate: rate(row.rate) }), row.nature, row.legal_reference].filter(Boolean).join(' · ')}
+          <p className="field-hint">{t('srl.vat.base')} · {euro(row.taxable_amount, locale)}</p></dt>
+        <dd className="money">{euro(row.vat_amount, locale)}</dd>
+      </Fragment>)}</dl>
+    </>}
     <dl className="document-totals">
       {total('invoices.totals.lines', totals.lines)}
       {!zero(totals.social_security) && total('invoices.totals.socialSecurity', totals.social_security)}
@@ -77,7 +92,7 @@ export function DocumentView({ document }: { document: Document }) {
     {document.warnings.length > 0 && <div className="document-warnings"><h3>{t('invoices.document.warnings')}</h3><ul>{document.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}</ul></div>}
     <Why summary={t('invoices.document.technical')}>
       <dl className="technical">
-        <dt>{t('invoices.document.regime')}</dt><dd>{t(forfettario ? 'invoices.document.rf19' : 'invoices.document.rf01')}</dd>
+        <dt>{t('invoices.document.regime')}</dt><dd>{t(regimeLabel(document.tax_regime))}</dd>
         <dt>{t('invoices.document.type')}</dt><dd>{document.document_type === 'TD01' ? t('invoices.document.td01') : document.document_type}</dd>
         {document.vat_summary.map((row, index) => <Fragment key={index}><dt>{t('invoices.document.vatSummary', { rate: rate(row.rate) })}</dt><dd>{[row.nature && (NATURES[row.nature] ? t(natureKey(row.nature, document.tax_regime)) : row.nature), row.legal_reference].filter(Boolean).join(' · ') || euro(row.vat_amount, locale)}</dd></Fragment>)}
         <dt>{t('invoices.document.channel')}</dt><dd>{document.delivery.pec ?? document.delivery.recipient_code}</dd>
@@ -96,7 +111,7 @@ function useSettled<T>(value: T, delay = 400): T {
 }
 
 /** The live preview of the form, with the editor's checks (customer, totals, numbering, SdI format). */
-export function LivePreview({ company, body, ready, validation, onPreview }: { company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview) => void }) {
+export function LivePreview({ company, body, ready, validation, onPreview }: { company: string; body: unknown; ready: boolean; validation?: Validation; onPreview: (preview?: Preview, problem?: Problem) => void }) {
   const { api, keys, check: checkMode } = useBilling(company);
   const i18n = useI18n();
   const { t, locale } = i18n;
@@ -110,7 +125,8 @@ export function LivePreview({ company, body, ready, validation, onPreview }: { c
   });
   const loading = ready && (!current || preview.isFetching);
   const shown = current && !loading && !preview.error ? preview.data : undefined;
-  useEffect(() => { onPreview(shown); }, [shown, onPreview]);
+  const problem = current && !loading && preview.error instanceof V1ProblemError ? preview.error.problem : undefined;
+  useEffect(() => { onPreview(shown, problem); }, [shown, problem, onPreview]);
   // Said once per change of the amount due (or of its failure), not at every pause in typing.
   const said = useRef('');
   const settledText = loading || !ready ? undefined : shown ? t('invoices.preview.announce', { total: euro(shown.totals.amount_payable, locale) }) : preview.error ? t('invoices.preview.failed') : undefined;

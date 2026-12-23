@@ -1,0 +1,103 @@
+---
+title: Fatturare con una S.r.l.
+description: Prova un acconto con due aliquote, una pratica di viaggio e un premio esente. Verifica totali e sezionali prima di cambiare gestore.
+sidebar:
+  order: 4
+fiscal: true
+last_reviewed: 2026-12-20
+sources:
+  - https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf
+  - https://www1.agenziaentrate.gov.it/web_app_entrate/bollo_fatture.html
+  - https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/KnowledgeBases2/FattElettr_UIKIT/attach/DatiFatture/CIRCOLARE_N_1_DEL_7_FEBBRAIO_2017.pdf
+  - https://www.fatturapa.gov.it/export/documenti/fatturapa/v1.5/Specifiche_tecniche_del_formato_FatturaPA_V1.5.pdf
+---
+Una prenotazione può generare due documenti, per esempio il pacchetto di viaggio e una copertura separata. In questa prova ciascun documento ha un riferimento esterno distinto e un totale da verificare. Usa solo dati sintetici e modalità **Test**.
+
+## Prepara la società
+
+Con una sessione o una chiave di test dell’account invia questo corpo a [POST /v1/companies](/docs/it/api/records/). Conserva l’ID restituito. Per le chiamate successive imposta `OpenFatture-Company` con quell’ID e `OpenFatture-Mode: test`.
+
+```json
+{"sandbox_only":true,"preset":"srl"}
+```
+
+Il modello crea un profilo RF01 fittizio. In una S.r.l. reale verifica denominazione, partita IVA, codice fiscale, sede, dati REA, capitale, soci, stato di liquidazione, PEC e coordinate di pagamento. Distingui sempre la società che emette la fattura dal titolare del canale di trasmissione.
+
+Per le vendite ordinarie basta RF01. Per provare anche i due casi speciali, leggi il profilo e invia questa modifica a [PATCH /v1/company/profile?mode=test](/docs/it/api/operations/update-fiscal-profile/) con `If-Match` uguale all’ultimo `ETag`. L’elenco sostituisce il precedente.
+
+```json
+{"ordinario":{"additional_tax_regimes":["RF11","RF18"]}}
+```
+
+L’opzione è disponibile per S.r.l. e S.r.l.s. con attività d’impresa. Per ogni documento scegli `operation_regime` solo se necessario. Il valore in risposta `tax_regime` è il regime effettivo del documento. Nell’XML controlla `RegimeFiscale`. Il sezionale e il Paese del cliente non stabiliscono il regime.
+
+## Verifica tre importi
+
+[Crea un cliente di prova](/docs/it/api/records/) e sostituisci `cus_…`. Per ogni esempio invia lo stesso corpo prima a `POST /v1/invoices/preview` e poi a [POST /v1/invoices](/docs/it/api/invoices/). L’anteprima non consuma numeri. Se `expected_total` non coincide con il calcolo, controlla il dettaglio dell’errore prima di correggere la bozza.
+
+### Acconto ordinario
+
+100,00 € al 10% e 50,00 € al 22% producono due riepiloghi IVA, 21,00 € di imposta e un totale di **171,00 €**. Usa TD02 solo per un acconto ordinario confermato.
+
+```json
+{
+  "customer": "cus_…",
+  "client_reference_id": "test-invoice-1",
+  "document_type": "TD02",
+  "lines": [
+    {"description":"Acconto A","unit_price":"100.00","vat":{"rate":"10.00"}},
+    {"description":"Acconto B","unit_price":"50.00","vat":{"rate":"22.00"}}
+  ],
+  "expected_total": "171.00"
+}
+```
+
+### Pacchetto di viaggio
+
+L’esempio presuppone che il commercialista abbia confermato il regime del margine e il riferimento normativo. La riga N5 porta a **600,50 €** senza esposizione separata dell’IVA. La liquidazione del margine rimane in contabilità.
+
+```json
+{
+  "customer": "cus_…",
+  "client_reference_id": "test-invoice-2",
+  "operation_regime": "RF11",
+  "lines": [
+    {"description":"Pacchetto di prova","unit_price":"600.50","vat":{"rate":"0.00","nature":"N5","legal_reference":"Art. 74-ter DPR 633/1972"}}
+  ],
+  "expected_total": "600.50"
+}
+```
+
+Il flusso RF11 accetta N5 con eventuali rettifiche N2.2 oppure N3.6 con eventuali righe N1. Occorre un riferimento normativo per ogni riga. In presenza di N2.2 o N3.6 indica esplicitamente `overrides.stamp_duty.applies`. Se il bollo è dovuto, indica anche se addebitarlo al cliente con `charge_customer`. Escludi dalle righe importate ogni addebito di bollo già ricostruito dal calcolo. L’esclusione di RF11 dai controlli automatici dell’elenco B non determina da sola il trattamento.
+
+### Premio esente
+
+RF18 significa “Altro”. Il flusso supportato richiede N4. Usa NB1 esclusivamente se l’imposta di bollo sul documento assicurativo è assorbita nell’imposta sulle assicurazioni, come descritto nella [guida dell’Agenzia delle Entrate](https://www1.agenziaentrate.gov.it/web_app_entrate/bollo_fatture.html). In questo caso il totale rimane **120,00 €**.
+
+```json
+{
+  "customer": "cus_…",
+  "client_reference_id": "test-invoice-3",
+  "operation_regime": "RF18",
+  "lines": [
+    {"description":"Premio di prova","unit_price":"120.00","vat":{"rate":"0.00","nature":"N4","legal_reference":"Art. 10 c. 1 n. 2 DPR 633/1972"}}
+  ],
+  "altri_dati_gestionali": [{"type":"NB1"}],
+  "expected_total": "120.00"
+}
+```
+
+## Prima del passaggio
+
+1. Fai confermare al commercialista la classificazione, le date, il bollo e i [tipi documento](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6). Le combinazioni ammesse dal software sono limitate. Tieni separati i casi non coperti, incluse le autofatture con ruoli invertiti.
+2. Riconcilia registro, invii, notifiche e archivio. Per ogni [sezionale annuale](/docs/it/api/invoices/) conferma il primo numero libero. Disattiva anche gli invii manuali del vecchio gestore per le nuove fatture. Mantieni la consultazione delle notifiche precedenti.
+3. Prova gli invii in **Test**. Per l’operatività reale verifica la [delega, l’attivazione e le ricevute SdI](/docs/it/api/sdicoop/). Registra il recapito per gli acquisti solo dopo aver verificato la ricezione. L’accesso agli originali non sostituisce la conservazione a norma.
+
+## Consulta i dati reali dopo il passaggio
+
+Accedi al servizio ospitato, scegli l’azienda nella pagina iniziale, apri **Consulta SdI in produzione** e controlla l’ID azienda. La consultazione è esclusa per le sandbox. L’area di lavoro resta in Test. I dati reali vengono richiesti solo al tuo comando.
+
+- In **Fatture attive** inserisci il `client_reference_id` esatto assegnato dal gestionale e scegli **Verifica stato in produzione**. Usa un codice privo di dati personali o credenziali. Verifica separatamente numero, totale, stato ed emissione fiscale. Se manca il documento, l’esito è in sospeso o serve una verifica, confronta i dati con il gestionale prima di valutare un altro invio. Le approvazioni restano nel sistema di origine.
+- In **File dei fornitori** scegli **Carica file ricevuti** per visualizzare fino a dieci file verificati alla volta, dai più recenti. Confronta gli identificativi SdI e gli orari di ricezione (ora di Roma) con il registro. Un file può contenere più fatture. Per cambiare pagina usa **Avanti** o **Indietro**.
+
+La finestra mostra solo i riepiloghi. Non consente di approvare, inviare, ripetere l’invio o scaricare XML. Per aggiornare l’esito ripeti la ricerca. Se chiudi la finestra o cambi vista, il risultato viene rimosso. Vedi i [permessi del team](/docs/it/guides/team-e-studio/) per abilitare ciascuna vista separatamente.

@@ -114,12 +114,7 @@ test('Studio keeps a personal activity and two client roles separate, including 
   expect(requests.every(item => item.mode === 'test' && [personal, team.company].includes(item.company!) && item.status === 200)).toBe(true);
 });
 
-test('a drafter without directory access can save an inline party, an issuer can number and a dispatcher can submit by ID', async ({ team, page, context }) => {
-  test.setTimeout(100_000);
-  await team.join('bea', 'member', ['invoices:write']);
-  await team.join('carlo', 'member', ['invoices:issue']);
-  await team.join('daria', 'member', ['invoices:send']);
-  const log = await team.browser(page, 'bea');
+async function inlineInvoice(page: Page) {
   await page.getByRole('link', { name: 'Crea la prima fattura' }).click();
   await click(page, 'Inserisci destinatario');
   await page.getByRole('radio', { name: /Azienda o professionista/ }).check();
@@ -132,6 +127,59 @@ test('a drafter without directory access can save an inline party, an issuer can
   await page.getByLabel('Descrizione').fill('Supporto');
   await page.getByLabel('Prezzo unitario (euro)').fill('250');
   await page.locator('#payment-method').selectOption('MP01');
+}
+
+test('an S.r.l. drafter can price and select a series without profile access, then a reviewer and dispatcher act separately', async ({ team, page, context }) => {
+  test.setTimeout(120_000);
+  const { id: company } = await team.post('anna', '/companies', { display_name: 'Società Esempio', sandbox_only: true, preset: 'srl' });
+  const year = Number(new Intl.DateTimeFormat('it', { timeZone: 'Europe/Rome', year: 'numeric' }).format(new Date()));
+  await team.post('anna', '/numbering_series', { code: '02', next_invoice_number: 14, year }, company);
+  await team.join('bea', 'member', ['invoices:write'], company);
+  await team.join('carlo', 'member', ['invoices:issue'], company);
+  await team.join('daria', 'member', ['invoices:read', 'invoices:send'], company);
+
+  const log = await team.browser(page, 'bea');
+  await inlineInvoice(page);
+  await page.getByLabel('Aliquota IVA', { exact: true }).selectOption('10.00');
+  await page.getByLabel('Sezionale', { exact: true }).selectOption('02');
+  await expect(page.locator('.preview-actions')).toContainText('275,00');
+  await expect(page.getByRole('button', { name: /Finalizza/ })).toHaveCount(0);
+  await click(page, 'Salva la bozza');
+  await expect(page).toHaveURL(/\/fatture\/inv_/);
+  const invoice = page.url();
+  expect(log.filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
+
+  const reviewer = await context.newPage();
+  const reviewed = await team.browser(reviewer, 'carlo');
+  await reviewer.goto(invoice);
+  await click(reviewer, 'Finalizza…');
+  await expect(dialog(reviewer)).toContainText('numero previsto 14/02');
+  await expect(dialog(reviewer).getByText('Finalizza e invia la prova')).toHaveCount(0);
+  const complete = reviewer.waitForRequest(req => req.method() === 'POST' && req.url().endsWith('/finalize'));
+  await click(reviewer, 'Finalizza senza inviare');
+  const expected = (await complete).postDataJSON();
+  expect(expected).toMatchObject({ expected_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), expected_number: '14/02', expected_total: '275.00', expected_review_hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  await expect(dialog(reviewer)).toHaveCount(0);
+  await expect(reviewer.locator('.send-panel')).toHaveCount(0);
+  expect(reviewed.some(item => item.path === '/v1/numbering_series' && item.status === 200)).toBe(true);
+
+  const dispatcher = await context.newPage();
+  await team.browser(dispatcher, 'daria');
+  await dispatcher.goto(invoice);
+  const sent = dispatcher.waitForResponse(res => res.request().method() === 'POST' && res.url().endsWith('/send'));
+  await click(dispatcher, 'Invia la prova');
+  const response = await sent;
+  expect(response.request().postDataJSON()).toEqual(expected);
+  expect(response.status(), await response.text()).toBe(200);
+});
+
+test('a drafter without directory access can save an inline party, an issuer can number and a dispatcher can submit by ID', async ({ team, page, context }) => {
+  test.setTimeout(100_000);
+  await team.join('bea', 'member', ['invoices:write']);
+  await team.join('carlo', 'member', ['invoices:issue']);
+  await team.join('daria', 'member', ['invoices:send']);
+  const log = await team.browser(page, 'bea');
+  await inlineInvoice(page);
   await expect(page.getByRole('button', { name: /Finalizza/ })).toHaveCount(0);
   await click(page, 'Salva la bozza');
   await expect(page).toHaveURL(/\/fatture\/inv_/);
@@ -211,4 +259,105 @@ test('a catalogue manager can maintain services independently of customers, draf
   await expect(reader.locator('.catalogue-page button')).toHaveCount(0);
   expect(calls.filter(item => /\/(invoices|customers|profile|members|api_keys)/.test(item.path))).toEqual([]);
   expect(calls.filter(item => item.path === '/v1/products').every(item => item.status < 400 && item.company === team.company)).toBe(true);
+});
+
+test('a scoped S.r.l. editor reviews the buyer snapshot and numbers the draft without unlinking its customer', async ({ team, page }) => {
+  const { id } = await team.post('anna', '/companies', { display_name: 'Società Esempio', sandbox_only: true, preset: 'srl' });
+  const buyer = await team.post('anna', '/customers', testClient, id);
+  const original = await team.post('anna', '/invoices', { ...draft, customer: buyer.id, client_reference_id: 'sale-A' }, id);
+  await team.join('bea', 'member', ['invoices:write', 'invoices:issue'], id);
+  const log = await team.browser(page, 'bea');
+  await page.goto(origin + '/fatture/' + original.id);
+  const description = 'Consulenza aggiornata';
+  const preview = page.waitForResponse(res => res.url().endsWith('/invoices/preview') && res.request().postDataJSON().lines[0].description === description);
+  await page.locator('input[name$=":description"]').fill(description);
+  const response = await preview;
+  expect(response.request().postDataJSON().customer).toEqual(original.customer_details);
+  const reviewed = await response.json();
+  await expect(page.locator('.live-preview')).toContainText(description);
+  const patch = page.waitForRequest(req => req.method() === 'PATCH' && req.url().endsWith('/invoices/' + original.id));
+  await click(page, 'Finalizza…');
+  expect((await patch).postDataJSON()).not.toHaveProperty('customer');
+  const sealed = page.waitForResponse(res => res.url().endsWith('/finalize'));
+  await click(page, 'Finalizza senza inviare');
+  const done = await sealed;
+  expect(done.request().postDataJSON().expected_review_hash).toBe(reviewed.review_hash);
+  expect(done.status(), await done.text()).toBe(200);
+  expect(await done.json()).toMatchObject({ customer: buyer.id, client_reference_id: 'sale-A', review_hash: reviewed.review_hash, status: 'finalized' });
+  await expect(dialog(page)).toHaveCount(0);
+  expect(log.filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
+});
+
+test('a stale S.r.l. draft returns to the drafter for review before the issuer can assign a number', async ({ team, page, context, request }) => {
+  test.setTimeout(120_000);
+  const { id } = await team.post('anna', '/companies', { display_name: 'Società Esempio', sandbox_only: true, preset: 'srl' });
+  const buyer = await team.post('anna', '/customers', testClient, id);
+  const original = await team.post('anna', '/invoices', { ...draft, customer: buyer.id }, id);
+  await team.join('bea', 'member', ['invoices:issue'], id);
+  await team.join('carlo', 'member', ['invoices:write'], id);
+  const log = await team.browser(page, 'bea');
+  const url = origin + '/fatture/' + original.id;
+  await page.goto(url);
+  await click(page, 'Finalizza…');
+  const changed = await request.patch(team.api + '/v1/customers/' + buyer.id, {
+    headers: { authorization: 'Bearer user:anna', 'openfatture-company': id, 'openfatture-mode': 'test' },
+    data: { name: 'Esempio aggiornato' },
+  });
+  expect(changed.status(), await changed.text()).toBe(200);
+  const refused = page.waitForResponse(res => res.url().endsWith('/finalize'));
+  await click(page, 'Finalizza senza inviare');
+  expect((await refused).status()).toBe(422);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('La bozza non è aggiornata');
+  await expect(page.getByRole('button', { name: 'Finalizza…' })).toHaveCount(0);
+  const writer = await context.newPage();
+  const writes = await team.browser(writer, 'carlo');
+  await writer.goto(url);
+  await expect(writer.getByText(/L’anteprima usa il destinatario salvato/)).toBeVisible();
+  await click(writer, 'Salva la bozza');
+  await expect(writer.locator('.chosen-customer')).toContainText('Esempio aggiornato');
+  await expect(writer.locator('.live-preview')).toContainText('Esempio aggiornato');
+  await click(page, 'Ricarica la bozza');
+  await expect(page.locator('.invoice-content')).toContainText('Esempio aggiornato');
+  await click(page, 'Finalizza…');
+  await click(page, 'Finalizza senza inviare');
+  await expect(dialog(page)).toHaveCount(0);
+  expect(log.filter(item => item.path.endsWith('/finalize')).map(item => item.status)).toEqual([422, 200]);
+  expect([...log, ...writes].filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
+});
+
+for (const regime of ['RF01', 'RF19']) test(regime + ' foreign business draft without customer or company read access', async ({ team, page }) => {
+  test.setTimeout(100_000);
+  const company = regime === 'RF19' ? team.company : (await team.post('anna', '/companies', {
+    display_name: 'Società Esempio', sandbox_only: true, preset: 'srl',
+  })).id;
+  await team.join('bea', 'member', ['invoices:write'], company);
+  const log = await team.browser(page, 'bea');
+  await page.getByRole('link', { name: 'Crea la prima fattura' }).click();
+  await click(page, 'Inserisci destinatario');
+  await page.getByRole('radio', { name: /Azienda estera/ }).check();
+  for (const [field, value] of Object.entries({ name: 'Example GmbH', country: 'DE', tax_id: '123456789', street: 'Teststrasse', city: 'Berlin' })) {
+    await page.locator('.customer-form input[name="' + field + '"]').fill(value);
+  }
+  await click(page, 'Usa in questa fattura');
+  await page.getByLabel('Descrizione').fill('Supporto');
+  await page.locator('#payment-method').selectOption('MP01');
+  await page.getByLabel('Prezzo unitario (euro)').fill('250');
+  const rate = page.locator('select[name$=":vat"]');
+  if (regime === 'RF01') {
+    await expect(rate).toHaveValue('');
+    await expect(page.locator('select[name="operation"]')).toHaveCount(0);
+    await rate.selectOption('0.00');
+    await page.locator('select[name$=":nature"]').selectOption('N2.1');
+  }
+  await expect(page.locator('.live-preview .invoice-document')).toContainText('Example GmbH');
+  if (regime === 'RF19') await expect(rate).toHaveCount(0);
+  const saved = page.waitForResponse(res => res.request().method() === 'POST' && res.url().endsWith('/invoices'));
+  await click(page, 'Salva la bozza');
+  const response = await saved;
+  expect(response.status(), await response.text()).toBe(201);
+  const invoice = await response.json();
+  expect(invoice.tax_regime).toBe(regime);
+  expect(invoice.lines[0].vat_source).toBe(regime === 'RF01' ? 'input' : 'regime');
+  expect(log.filter(item => /^\/v1\/(customers|company|products)/.test(item.path))).toEqual([]);
 });

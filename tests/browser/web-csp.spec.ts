@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import { watchCsp } from './support/csp';
 import { mockSession } from './support/session';
 
-test('the production demo and RF19 setup run with the deployed script policy', async ({ page }, info) => {
+test('the production demo, RF19 and S.r.l. setup run with the deployed script policy', async ({ page }, info) => {
   // The Vite dev server injects its own scripts. Exercise a fresh production build, outside the shared dist/.
   const { appContentSecurityPolicy } = await import('../../infra/src/application-stack');
   const site = info.outputPath('site');
@@ -46,6 +46,10 @@ test('the production demo and RF19 setup run with the deployed script policy', a
   await page.getByRole('radio', { name: /^Partita IVA forfettaria/ }).check();
   await page.getByRole('button', { name: 'Continua' }).click();
   await expect(page.getByRole('heading', { name: 'Identità fiscale' })).toBeVisible();
+  await page.getByRole('button', { name: 'Indietro' }).click();
+  await page.getByRole('radio', { name: /^Società a responsabilità limitata/ }).check();
+  await page.getByRole('button', { name: 'Continua' }).click();
+  await expect(page.getByRole('heading', { name: 'Dati della società' })).toBeVisible();
   expect(unexpected).toEqual([]);
   expect(violations).toEqual([]);
 });

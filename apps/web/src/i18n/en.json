@@ -932,8 +932,8 @@
         "description": "Invoices with VAT; for professionals also the withholding tax and the professional pension fund."
       },
       "s": {
-        "label": "Company, partnership of professionals or entity",
-        "description": "SRL, SNC, SAS, cooperatives, partnerships of professionals, associations and entities."
+        "label": "Limited company (S.r.l. or S.r.l.s.)",
+        "description": "Set up REA details, ordinary VAT and invoice numbering."
       },
       "d": {
         "label": "I'm integrating OpenFatture (developer)",
@@ -943,13 +943,13 @@
       "unsure": {
         "title": "I don't know which to choose",
         "forfettario": "Do your invoices have no VAT and mention the «regime forfettario»? Then you are under the flat-rate scheme: choose the first option.",
-        "vat": "Do you add VAT to your invoices, usually 22%? You are in the standard or simplified regime: this option is coming soon.",
-        "company": "Do you invoice as a company, a partnership of professionals or an association? This option is coming soon.",
+        "vat": "Guided setup for individuals under ordinary VAT is coming soon.",
+        "company": "For an Italian S.r.l. or S.r.l.s. under ordinary VAT, choose limited company.",
         "ask": "If you are not sure, the regime is stated in the declaration you filed when you started your business: ask your accountant."
       },
       "otherRegime": {
         "title": "I have another regime, for example the minimum taxpayers' regime (RF02)",
-        "body": "The minimum taxpayers' regime (code RF02) and the other special regimes have different rules and mandatory wording: this version does not handle them, so as not to risk wrong invoices. Write to us to join the waiting list: we will tell you when they arrive.",
+        "body": "If you cannot find your legal form or tax regime, contact us for an update on availability.",
         "subject": "Waiting list: other regime (RF02)"
       },
       "noVat": {
@@ -1536,14 +1536,14 @@
         "noVat": "No VAT",
         "stamp": "Automatic stamp duty",
         "inps": "4% INPS surcharge",
-        "rf01": "Standard scheme: VAT on the invoice",
+        "rf01": "RF01 · Ordinary VAT",
         "why": "What do they mean?",
         "explain": {
           "rf19": "Your profile uses the RF19 flat-rate scheme. OpenFatture does not check whether you qualify.",
           "noVat": "No VAT: in the flat-rate scheme you charge no VAT; the invoice carries the legal wording that says why, and OpenFatture writes it for you.",
           "stamp": "Automatic stamp duty: above €77.47 an invoice without VAT pays €2 stamp duty; OpenFatture records it in the file and charges it to the customer with a reimbursement line.",
           "inps": "4% INPS surcharge: if you are enrolled in the INPS separate fund (Gestione separata), you may charge the customer 4% of your fee as a contribution; you chose it in your profile.",
-          "rf01": "Standard scheme: the invoice carries VAT, which you collect from the customer and pay to the State; the rate is your profile's unless you choose another for the line.",
+          "rf01": "Lines use your default VAT rate. Override it per line and enter the VAT nature when you choose 0%.",
           "stampAbsorbed": "Automatic stamp duty: above €77.47 an invoice without VAT pays €2 stamp duty; OpenFatture records it in the file and, as you chose in your profile, you bear it."
         }
       },
@@ -1579,7 +1579,7 @@
         "remove": "Remove",
         "add": "Add a line",
         "priceRead": "Read as {amount}. If you meant a price with three decimals, write it with a dot (for example 1.125).",
-        "vatAbroad": "For a business abroad in the standard scheme, the VAT depends on the transaction (for example N2.1, a service out of scope in Italy, or N3.2, an intra-EU supply of goods): the web editor does not set it yet, so use the API; a nature already set there stays as it is. The preview says what is missing."
+        "vatAbroad": "For a foreign business, specify the VAT treatment of the individual transaction."
       },
       "noVatHint": "For the flat-rate scheme, check the automatic wording and any stamp duty in the preview.",
       "date": "Invoice date",
@@ -1626,7 +1626,7 @@
       "reload": "Load the updated version",
       "titleReopened": "Invoice no. {number}, being edited",
       "toFixTest": "To correct: the simulated error",
-      "apiSettings": "This draft has settings written through the API (document type, series or overrides): the preview and finalize use them as they are; change them through the API.",
+      "apiSettings": "The draft uses additional settings. Preview and finalization preserve API fields you leave unchanged here.",
       "dateHeldFailed": "The file had not reached SdI: the invoice keeps its number and date.",
       "stale": "The profile, customer or rules changed since you saved. Check the updated preview and save the draft again.",
       "checkDrafts": "Check Invoices for a saved draft before trying again. A second attempt could create a duplicate."
@@ -1909,14 +1909,14 @@
     "leave": "Discard your unsaved changes?",
     "bankLocked": "Use the profile API to manage multiple accounts or bank account details.",
     "readOnly": "Your role allows you to view this profile only.",
-    "unsupported": "This page is available for RF19 test profiles."
+    "unsupported": "This page supports RF19 and RF01 S.r.l. and S.r.l.s. test profiles."
   },
   "catalogue": {
     "open": "From catalogue",
     "save": "Save to catalogue",
     "saved": "Saved to catalogue",
     "title": "Test catalogue",
-    "lead": "Reuse the description and unit price. The invoice profile sets the taxes. Changes to the catalogue leave existing lines intact.",
+    "lead": "Reuse descriptions and unit prices. Under ordinary VAT, review each line’s VAT too. Catalogue changes leave existing lines unchanged.",
     "edit": "Edit item",
     "insert": "Insert",
     "empty": "Your catalogue is empty. Fill in a line description and price, then choose “Save to catalogue”.",
@@ -2168,5 +2168,143 @@
     "reference": "API reference",
     "quickstart": "Quickstart",
     "unavailable": "Snippets require an HTTPS API or a local server."
+  },
+  "srl": {
+    "ready": "Have your company register extract, PEC, IBAN and last used number in each series ready.",
+    "guide": "SdI activation guide",
+    "company": "Company details",
+    "billing": "Invoice settings",
+    "registration": "Use your current company register extract. To practice with fictional data, go back and choose the limited company preset in developer setup.",
+    "lead": "Ordinary VAT (RF01). You can change the VAT rate for each invoice line.",
+    "activation": "Test invoices and changes in this workspace stay in test mode. To send real invoices, activate SdI for the company and verify its live profile and numbering.",
+    "fields": {
+      "denomination": "Legal name",
+      "legal_form": "Legal form",
+      "pec": "Company PEC",
+      "office": "REA province",
+      "number": "REA number",
+      "share_capital": "Paid-in capital (€)",
+      "sole_shareholder": "Shareholders",
+      "liquidation_status": "Company status",
+      "vat_default_rate": "Default VAT rate",
+      "esigibilita_default": "VAT chargeability",
+      "RF11": "RF11 · Travel and tourism agencies",
+      "RF18": "RF18 · Other"
+    },
+    "rea": "REA registration",
+    "seat": "Registered address",
+    "choose": "Choose…",
+    "options": {
+      "srl": "S.r.l.",
+      "srls": "S.r.l.s.",
+      "SU": "Sole shareholder",
+      "SM": "Multiple shareholders",
+      "LS": "In liquidation",
+      "LN": "Active",
+      "I": "Immediate",
+      "D": "Deferred",
+      "absorb": "Company absorbs it",
+      "charge_customer": "Charge the customer"
+    },
+    "special": "Additional tax regimes",
+    "specialHint": "Enable only those confirmed by your accountant. Select one on the relevant invoice and enter a VAT nature and legal reference for each line.",
+    "numberHint": "Enter the first unused number in the FV series this year. Check your last issued number. You can add other series on the test profile.",
+    "errors": {
+      "longName": "Enter at most 80 characters.",
+      "pec": "Enter the company’s certified email address.",
+      "taxCode": "Enter the company’s 11-digit tax code.",
+      "number": "Enter a REA number of up to 20 characters.",
+      "capital": "Enter paid-in capital in euros with up to two decimals."
+    },
+    "series": {
+      "title": "Test numbering series",
+      "info": "Check the last issued number and date in the previous register. Finalization assigns the actual number.",
+      "add": "Add series",
+      "year": "Year",
+      "code": "Series code",
+      "codeHint": "1 to 10 characters, such as 01 or B2B. FV is reserved.",
+      "digits": "Minimum sequence digits",
+      "last": "Last issue date",
+      "start": "Earliest permitted date",
+      "saved": "Series {code} added.",
+      "next": "Next expected number {number}",
+      "none": "Unavailable",
+      "current": "Numbering series",
+      "confirm": "Verify the expected number {number}. If it changes, finalization stops."
+    },
+    "doc": {
+      "TD01": "TD01 · Invoice",
+      "TD02": "TD02 · Advance payment",
+      "TD04": "TD04 · Credit note",
+      "TD05": "TD05 · Debit note",
+      "TD24": "TD24 · Deferred invoice",
+      "original": "Linked document",
+      "revise": "Adjust this invoice",
+      "reviseHint": "Create a draft linked to the invoice. Review amounts and lines before finalizing.",
+      "linkHint": "The note keeps the original customer and regime. Enter positive adjustment amounts.",
+      "creditLimit": "Check earlier credit notes and the remaining amount for each VAT rate or nature."
+    },
+    "vat": {
+      "operation": "Invoice tax regime",
+      "nature": "VAT nature",
+      "reference": "Legal reference",
+      "referenceHint": "Enter the provision applicable to this line.",
+      "zero": "0% · Specify VAT nature",
+      "verify": "Use a VAT nature compatible with this regime and customer.",
+      "special": "Select 0% and a VAT nature for each line.",
+      "travel": "For RF11 use N5, optionally with N2.2, or N3.6, optionally with N1. Keep the two combinations separate.",
+      "exempt": "This RF18 workflow supports only N4 exempt transactions.",
+      "duty": "Is stamp duty due?",
+      "applies": "Yes, apply stamp duty",
+      "absent": "No, do not apply stamp duty",
+      "automatic": "Use regime rules",
+      "reviewDuty": "Confirm whether stamp duty applies with your accountant and select the result.",
+      "conflict": "Check stamp duty for the selected regime and VAT natures.",
+      "recharge": "Who bears stamp duty, if due",
+      "nb1": "I confirm that stamp duty is included in insurance tax (NB1).",
+      "summary": "VAT breakdown",
+      "base": "Taxable base or amount",
+      "line": "VAT {rate}%",
+      "operationError": "Select TD01 for the additional regime.",
+      "unknown": "This regime is no longer enabled on the profile.",
+      "abroad": "Specify VAT for the foreign business.",
+      "profile": "Use profile default"
+    },
+    "personalGuide": "Forfettario guide",
+    "companyGuide": "S.r.l. API guide",
+    "review": "Creation sets up separate test and live profiles with the same starting FV number. Check the legal name, VAT number, tax code and starting number. These fields are locked in the profile.",
+    "recheck": {
+      "stale": "This draft is out of date. Ask the drafter to check and save it again. Reload and review the new version before numbering.",
+      "reload": "Reload draft",
+      "snapshot": "The preview uses the buyer saved on the draft. Save again to refresh the details and review the preview before numbering."
+    }
+  },
+  "monitor": {
+    "open": "Check live SdI records",
+    "live": "Live · Read only",
+    "lead": "Review this company’s live records. The workspace stays in test mode.",
+    "outgoing": "Outgoing invoices",
+    "incoming": "Supplier files",
+    "reference": "Billing reference (client_reference_id)",
+    "referenceHint": "Use the exact document reference. Keep personal data and credentials out of this field.",
+    "check": "Check live status",
+    "missing": "No live invoice found for this reference. Check the company and reference before retrying.",
+    "accepted": "Accepted by SdI (RC)",
+    "fiscal": "Fiscal issuance",
+    "issuance": {
+      "not_issued": "Not issued",
+      "pending": "Pending",
+      "issued": "Issued",
+      "contested": "Contested"
+    },
+    "review": "Review this outcome with your billing team before taking further action.",
+    "exported": "File already exported. Check for submissions outside OpenFatture.",
+    "incomingHint": "Files received through SdI and verified for this company, newest first. A file can contain several invoices.",
+    "load": "Load received files",
+    "reload": "Refresh from first page",
+    "received": "Received (Rome time)",
+    "noFiles": "No files on this page.",
+    "denied": "Access unavailable. Close and reload the page to check permissions.",
+    "failed": "Could not verify the live records. Try again."
   }
 }

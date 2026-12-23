@@ -4,7 +4,7 @@
  *
  * - `numbering.date_order` is a **warning** (FISC-01, U-24); a date in the future (00403) or in
  *   another year than the series is an error.
- * - Deadline hints (12 days for TD01 and TD05, TD24 by the 15th) use today **plus the adapter's
+ * - Deadline hints (12 days for TD01, TD02 and TD05, TD24 by the 15th) use today **plus the adapter's
  *   latency allowance** (FISC-10).
  * - Stamp duty: an absorbed duty (U-03), a duty due only because of the social security (U-04),
  *   N1 lines, paper documents.
@@ -45,7 +45,7 @@ function advisoryAmount(units: bigint): Decimal {
 
 /**
  * The last day to transmit a document to SdI (plan §3.10 deadlines): the 15th of the following month for a
- * deferred invoice (TD24), 12 days after `Data` for an immediate invoice or debit note (TD01, TD05), and none
+ * deferred invoice (TD24), 12 days after `Data` for an immediate invoice, advance or debit note (TD01, TD02, TD05), and none
  * for the other types. The send queue drains by it (`@openfatture/providers` `budget.ts`, API-06).
  */
 export function transmissionDeadline(documentType: string, date: CivilDate, rules: RulePack): CivilDate | undefined {
@@ -53,7 +53,7 @@ export function transmissionDeadline(documentType: string, date: CivilDate, rule
     const { year, month } = parseCivilDate(date);
     return formatCivilDate(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1, rules.deadlines.deferred_invoice_day.value);
   }
-  if (documentType === 'TD01' || documentType === 'TD05') return addDays(date, rules.deadlines.immediate_invoice_days.value);
+  if (documentType === 'TD01' || documentType === 'TD02' || documentType === 'TD05') return addDays(date, rules.deadlines.immediate_invoice_days.value);
   return undefined;
 }
 
@@ -102,7 +102,7 @@ export function validateL3(invoice: Invoice, defaults: readonly DefaultApplied[]
   // Stamp duty
   const { stamp_duty } = invoice;
   if (stamp_duty.applies && !stamp_duty.charged_to_customer && !verified('U-03')) warn('stamp_duty.absorbed', '/stamp_duty/charged_to_customer', { params: { amount: stamp_duty.amount }, uncertainty: 'U-03' });
-  if (stamp_duty.applies && !verified('U-04')) {
+  if (stamp_duty.applies && invoice.tax_regime !== 'RF11' && !verified('U-04')) {
     // What AdE's automation sums: the lines' PrezzoTotale with a non-VAT Natura, a recharge line (U-06) included.
     const natures = rules.stamp_duty.natures.value as readonly string[];
     const lineBase = sumUnits(invoice.lines.filter(line => (!line.derived || line.derived_by === 'social_security') && line.vat.nature !== undefined && natures.includes(line.vat.nature)).map(line => line.amount));

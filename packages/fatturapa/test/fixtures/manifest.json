@@ -301,6 +301,71 @@
       }
     },
     {
+      "file": "golden/srl-advance.xml",
+      "kind": "golden",
+      "description": "RF01 TD02 advance, two VAT rates and independent rounding",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
+      "file": "golden/srl-travel-margin.xml",
+      "kind": "golden",
+      "description": "RF11 travel margin with a separately classified negative adjustment and explicit duty decision",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
+      "file": "golden/srl-travel-non-taxable.xml",
+      "kind": "golden",
+      "description": "RF11 non-taxable service and one explicit stamp duty recharge in N1",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
+      "file": "golden/srl-travel-credit.xml",
+      "kind": "golden",
+      "description": "RF11 TD04 partial credit referring to a previous-year sale",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2027-01-12"
+      }
+    },
+    {
+      "file": "golden/srl-other-exempt.xml",
+      "kind": "golden",
+      "description": "RF18 exempt insurance document with the issuer-provided NB1 declaration",
+      "schemas": {
+        "fatturapa-1.2.3": true,
+        "fatturapa-1.2.4": true
+      },
+      "codes": [],
+      "context": {
+        "reception_date": "2026-12-01"
+      }
+    },
+    {
       "file": "l1/00001.xml",
       "kind": "l1",
       "description": "A file name with a 6-character progressive (from golden/srl-22.xml)",

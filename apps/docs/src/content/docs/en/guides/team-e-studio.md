@@ -36,7 +36,11 @@ In the chosen business, open **Team â†’ Invite a person**. Enter the colleagueâ€
 | Accountant | Read profile, customers, catalogue and invoices across the businesses that granted this role |
 | Viewer | Read the same company data without editing |
 
-Membership covers **test and live** for that company. The dashboard operates on test data. The hosted API can send real invoices only for verified, enabled companies. A developer sandbox has test data only. Give a service a [scoped API key](/docs/en/api/keys/) when you want access to one environment.
+Membership covers **test and live** for that company. The dashboard and editor use test data. From Home, [Check live SdI records](/docs/en/guides/srl/#check-live-records-after-cutover) opens a separate read-only view.
+
+Standard company roles can consult both outgoing invoices and incoming files. For a scoped employee, outgoing lookup requires `invoices:read` or its implied read through `invoices:write` or `invoices:issue`. Sending alone grants no lookup. Supplier files require the separate **Read incoming invoices** permission (`received_invoices:read`), which the employee read preset omits. This permission also gives access to incoming originals through the API. Only grant it to people who may read those files.
+
+The hosted API can send real invoices only for verified, enabled companies. A developer sandbox has test data only. Give a service a [scoped API key](/docs/en/api/keys/) when you want access to one environment.
 
 ## A three-person billing desk
 
