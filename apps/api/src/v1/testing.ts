@@ -673,6 +673,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Riunisci due DDT di prova. Riprova, verifica che esista una sola bozza, eliminala e controlla i residui.',
     },
   },
+  {
+    ids: ['retrieveDeliveryNotePdf'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Download an issued test DDT in both languages and verify the revision, goods and test marks. A stale version must fail with 412.',
+      it: 'Scarica un DDT di prova emesso in entrambe le lingue. Verifica revisione, merce e filigrana di test. Una versione superata restituisce 412.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

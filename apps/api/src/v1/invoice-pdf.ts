@@ -3,7 +3,7 @@ import type { Invoice } from '@openfatture/domain';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { MAX_PDF_BYTES, type PdfInvoice, type PdfRequest } from '@openfatture/fatturapa-worker/contract';
+import { MAX_PDF_BYTES, type DeliveryPdfRequest, type PdfInvoice, type PdfRequest } from '@openfatture/fatturapa-worker/contract';
 import { pdfKey, renderKey, retainedUntil, type FiscalArchive, type StoredArtifact } from '../artifacts.js';
 import { documentOf, type InvoiceRecord, type TenantScope } from '../repo/index.js';
 import { archiveKey } from '../sdi/storage.js';
@@ -69,10 +69,10 @@ async function sourceXml(options: PdfOptions, scope: TenantScope, record: Invoic
   throw new ProblemError('artifact_unavailable');
 }
 
-export async function renderPdf(options: PdfOptions, input: PdfRequest) {
+export async function renderPdf(options: PdfOptions, input: PdfRequest | DeliveryPdfRequest) {
   const response = await callWorker(options.worker, input);
   if (!response.ok && response.error === 'pdf_too_large') throw new ProblemError('payload_too_large');
-  if (!response.ok || response.op !== 'pdf') throw new Error('Invalid PDF worker response');
+  if (!response.ok || response.op !== input.op) throw new Error('Invalid PDF worker response');
   const bytes = Buffer.from(response.base64, 'base64');
   if (bytes.length > MAX_PDF_BYTES || bytes.toString('base64') !== response.base64 ||
       bytes.toString('ascii', 0, 5) !== '%PDF-' || !bytes.subarray(-16).toString().trimEnd().endsWith('%%EOF')) throw new Error('Invalid PDF attachment');
@@ -91,7 +91,7 @@ export async function issuedPdf(options: PdfOptions, scope: TenantScope, record:
 
 /** Hosted and local PDF responses share one size, tenant, digest and private-link policy. */
 export async function deliverPdf(options: PdfOptions, scope: TenantScope, reply: FastifyReply, locale: PdfRequest['locale'],
-  artifact: 'pdf' | 'proforma' | 'quote', bytes: Buffer, name: string, redirect?: string, recheck?: () => Promise<void>) {
+  artifact: 'pdf' | 'proforma' | 'quote' | 'delivery_note', bytes: Buffer, name: string, redirect?: string, recheck?: () => Promise<void>) {
   reply.header('OpenFatture-Artifact', artifact).header('Content-Language', locale).header('Cache-Control', 'private, no-store');
   if (!options.artifacts.putPdf) {
     return reply.type('application/pdf').header('Content-Disposition', 'attachment; filename="' + name + '"').send(bytes);

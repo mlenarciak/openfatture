@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createPresetProfile, createSyntheticIdentifiers, derive, IT_RULE_PACKS } from '@openfatture/domain';
+import { sampleDelivery } from './delivery-example.js';
 import { bundleWorker } from '../src/bundle.js';
 import { MAX_REPORTED_ISSUES } from '../src/contract.js';
 import { handle } from '../src/handler.js';
@@ -110,6 +111,7 @@ describe('the Lambda bundle', () => {
       const { invoice } = derive({ customer, date: '2026-12-07', lines: [{ description: 'Consulenza', unit_price: '100.00' }] }, { profile: issuer, rules: IT_RULE_PACKS, today: '2026-12-07' });
       expect(await handler({ op: 'pdf', locale: 'it', status: 'draft', mode: 'test', updated: '2026-12-07T10:00:00Z', invoice, issuer }))
         .toMatchObject({ ok: true, op: 'pdf', base64: expect.stringMatching(/^JVBERi0/) });
+      expect(await handler(sampleDelivery())).toMatchObject({ ok: true, op: 'delivery_pdf', base64: expect.stringMatching(/^JVBERi0/) });
       await expect(handler({ op: 'render_check', invoice: {}, issuer: {}, number: '1', mode: 'test', ...checked })).rejects.toThrow(/^fatturapa-worker failed \(TypeError\)$/);
     } finally {
       rmSync(outdir, { recursive: true, force: true });
