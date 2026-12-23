@@ -498,6 +498,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Con una sessione amministrativa confronta gli accessi diretti e quelli ereditati. In prova trovi anche il team e le deleghe di gestione condivise. Restano esclusi chiavi operative, app e webhook di produzione.',
     },
   },
+  {
+    ids: ['retrieveLiveWorkspace'], partition: 'live_only', test_effect: 'unavailable',
+    exercise: {
+      en: 'A test selection or sandbox cannot open production. Use a synthetic active direct binding only in isolated tests.',
+      it: 'La modalità di prova e le sandbox non consentono l’accesso alla produzione. Nei test isolati usa un collegamento diretto attivo simulato.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -278,6 +278,10 @@ const notes: Record<string, [string, string]> = {
     'Verifica coverage, anche per le chiavi dell’account. La revoca di un ruolo personale può lasciare attive le chiavi e le app.',
     'Check coverage, including account keys. A person’s removal may leave keys and installations active.',
   ],
+  retrieveLiveWorkspace: [
+    'Confronta azienda, ruolo e revisione. Aggiorna i dati prima di confermare. Ogni operazione ricontrolla i permessi.',
+    'Match the business, role and revision. Refresh before confirmation. Every operation still checks its permissions.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

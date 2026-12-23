@@ -14361,6 +14361,101 @@ components:
               previous_expires_at: null
           next_cursor: null
           has_more: false
+    LiveWorkspace:
+      type: object
+      properties:
+        object:
+          type: string
+          const: live_workspace
+        livemode:
+          type: boolean
+          const: true
+        subject:
+          type: string
+          pattern: ^[0-9A-Za-z_-]{1,128}$
+        account:
+          type: string
+          pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        role:
+          type: string
+          enum:
+            - owner
+            - admin
+            - member
+            - approver
+            - accountant
+            - viewer
+        scopes:
+          anyOf:
+            - minItems: 1
+              maxItems: 9
+              type: array
+              items:
+                type: string
+                enum:
+                  - company:read
+                  - customers:read
+                  - customers:write
+                  - products:read
+                  - products:write
+                  - invoices:read
+                  - invoices:write
+                  - invoices:issue
+                  - invoices:send
+                  - received_invoices:read
+                  - received_invoices:review
+                  - events:read
+                  - transmissions:write
+                  - invoice_submissions:read
+                  - collections:read
+                  - collections:write
+                  - communications:read
+                  - communications:write
+            - type: "null"
+        access_expires_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        profile_version:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+          description: Only visible with company read permission.
+        revision:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          description: Opaque snapshot comparison value. Never accepts or authorizes a request.
+      required:
+        - object
+        - livemode
+        - subject
+        - account
+        - company
+        - role
+        - scopes
+        - access_expires_at
+        - profile_version
+        - revision
+      examples:
+        - object: live_workspace
+          livemode: true
+          subject: giulia
+          account: acct_01JF9B6Z3V8Q4W2N7R5T0YXKCA
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCD
+          role: member
+          scopes:
+            - received_invoices:read
+          access_expires_at: "2027-02-01T10:00:00.000Z"
+          profile_version: null
+          revision: "4444444444444444444444444444444444444444444444444444444444444444"
+      description: Current production workspace grant and direct channel readiness. Contains no issuer, routing or verification evidence.
     AccessReport:
       type: object
       properties:
@@ -24151,6 +24246,55 @@ paths:
         exercise:
           en: Use an administrator session to compare company and inherited access. Test mode includes shared team and management grants. It excludes live keys, apps and webhooks.
           it: Con una sessione amministrativa confronta gli accessi diretti e quelli ereditati. In prova trovi anche il team e le deleghe di gestione condivise. Restano esclusi chiavi operative, app e webhook di produzione.
+  /v1/live_workspace:
+    get:
+      operationId: retrieveLiveWorkspace
+      summary: Check the current production workspace grant
+      tags:
+        - Companies
+      description: Session only. Requires a live company with an active direct mandate and read access to at least one of the company, sales, supplier inbox, customer or product sections. No tax IDs or business details. Compare revision after a human review and discard a stale screen. Never use revision as authority. Each operation applies its own permissions and preconditions.
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Verifica l’accesso corrente all’azienda in produzione
+      responses:
+        "200":
+          description: Effective access in the selected company.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveWorkspace"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: live_only
+        test_effect: unavailable
+        exercise:
+          en: A test selection or sandbox cannot open production. Use a synthetic active direct binding only in isolated tests.
+          it: La modalità di prova e le sandbox non consentono l’accesso alla produzione. Nei test isolati usa un collegamento diretto attivo simulato.
   /v1/company/vat_review:
     get:
       operationId: getVatReview

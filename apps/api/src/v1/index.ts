@@ -37,6 +37,7 @@ import { communicationRoutes } from './communications.js';
 import { collectionsRoutes } from './collections.js';
 import { installationRoutes } from './installations.js';
 import { apiKeyRoutes } from './api-keys.js';
+import { liveWorkspaceRoutes } from './live-workspace.js';
 import { accessReportRoutes } from './access-report.js';
 import { teamRoutes } from './team.js';
 import { vatReviewRoutes } from './vat-review.js';
@@ -398,6 +399,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   consentRoutes(app, options.consents);
   teamRoutes(app, options);
   accessReportRoutes(app, options);
+  liveWorkspaceRoutes(app, options);
   vatReviewRoutes(app, options);
   collectionsRoutes(app, options.storage, options.now ?? (() => new Date()));
   installationRoutes(app, options.storage, options.now ?? (() => new Date()));

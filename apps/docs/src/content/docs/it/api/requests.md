@@ -60,6 +60,14 @@ Leggi `memberships.companies` in `/v1/me` anche se la lista degli account è vuo
 
 Un ruolo sull’account conferisce anche i poteri di amministrazione sulle sue attività per queste operazioni. Il server decide i permessi a ogni richiesta. Una sandbox ha solo la modalità test. Per [inviare in produzione tramite SdICoop](/docs/it/api/sdicoop/) occorre prima che l’operatore abiliti l’attività.
 
+## Verifica un’azienda in produzione
+
+Chi ha una sessione può chiamare [GET /v1/live_workspace](/docs/it/api/operations/retrieve-live-workspace/) con `OpenFatture-Company` e `OpenFatture-Mode: live`. La risposta indica persona, azienda, account, ruolo effettivo, eventuali permessi specifici e scadenza. La verifica riguarda il collegamento diretto attivo per i profili personali RF19 e le S.r.l. in regime ordinario supportati. L’amministrazione dell’account resta indipendente da un incarico a termine nell’azienda.
+
+- Chi legge solo le fatture ricevute può verificare l’accesso senza ricevere profilo fiscale, partita IVA, codice fiscale, canale di ricezione o documenti di attivazione. Senza il permesso di leggere l’azienda `profile_version` vale `null`.
+- Dopo una pausa o prima di una decisione, confronta `revision`, azienda, persona e incarico. Se cambiano, ricarica e ricontrolla. In caso di 403, 404 o 409 interrompi l’operazione e verifica ruolo, ambiente o collegamento. Il valore di confronto non attribuisce permessi.
+- Ogni risorsa continua a verificare i propri permessi. Chiavi API, sandbox, sessioni di prova e persone prive di sezioni leggibili non possono accedere alla schermata. Le integrazioni continuano a usare le operazioni autorizzate. La verifica non abilita l’invio e non registra il codice destinatario.
+
 ## Dare accesso a una sola attività
 
 Per gestire i ruoli dalla dashboard, consulta [Persone e vista studio](/docs/it/guides/team-e-studio/).
