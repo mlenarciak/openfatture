@@ -57,6 +57,7 @@ export function PaymentForm({ item, intent, busy, save, cancel }: {
         </SelectField>
       </>}
       {reverse && <>
+        <p className="field-hint">{t('match.reversalHint')}</p>
         <p>{t('cash.reverseOnly', { amount: euro(intent.amount, locale) })} <code>{intent.reference}</code></p>
         <SelectField label={t('cash.reason')} required value={reason ?? ''} onChange={event => setReason(event.target.value as Payment['reason'])}>
           <option value="">{t('purchases.choose')}</option>

@@ -27,3 +27,5 @@
 .bank-choice, .bank-confirm { min-width: 0; background: var(--muted); border-radius: .5rem; padding: clamp(.65rem,1.2vw,.9rem); }
 .bank-confirm > fieldset > .cash-sums > div { flex-basis: 6rem; }
 .bank-journal, .bank-confirm { font-size: .9375rem; }
+.bank-source { display: grid; min-width: 0; gap: .65rem; }
+.bank-source .bank-summary { padding: .6rem; border-inline-start: .2rem solid var(--border); }

@@ -89,6 +89,12 @@ Select **Review document** and compare the payment reference, party, document nu
 
 **Matching history** shows each decision and its evidence. Release a specific allocation in full before correcting it. You can exclude an entirely unmatched row with a reason and reopen it later. If a response is missing or the review changed, refresh and check the latest history before trying again. An accountant can read the history without changing it.
 
+### Trace a payment to its source
+
+In a document’s **Payment history**, expand **Statement matches**. Check matched and remaining amounts, releases and returns. **Verify statement entry** compares the payment event with the same version and digest in the movement history. Continue through older pages when requested. The source amounts describe the current movement. The amounts in an individual decision describe the instant it was saved.
+
+A clerical reversal requires releasing active matches first. If money actually returned, record the return reason and match its opposite-direction entry separately. When permissions only cover payments, ask the person responsible for reconciliation to check the statement.
+
 ## Match cash already on the books
 
 Matching explains a payment. It never posts another payment. All adjustments need `statements:write`, `collections:write`, `invoices:read` and `received_invoices:read` together. A key that only imports cannot decide matches.
