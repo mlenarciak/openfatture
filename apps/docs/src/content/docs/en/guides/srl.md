@@ -89,14 +89,24 @@ RF18 means “Other”. This workflow requires N4. Use NB1 only when insurance t
 
 ## Check a deferred delivery before billing
 
-For goods supplied to one buyer in one month, first confirm the transaction and the invoice date with your accountant. See the [Agenzia guide for TD24](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=26). For a three-line TD24 dated 7 December 2026 use this `references` object in the [preview](/docs/en/api/operations/preview-invoice/).
+For goods supplied to one buyer in one month, first confirm the transaction and the invoice date with your accountant. See the [Agenzia guide for TD24](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=26). For a three-line TD24 dated 7 December 2026 replace `cus_…` with your test customer and use this request in the [preview](/docs/en/api/operations/preview-invoice/).
 
 ```json
 {
-  "delivery_notes": [
-    { "number": "A/101", "date": "2026-12-01", "lines": [1, 2] },
-    { "number": "A/102", "date": "2026-12-07", "lines": [3] }
-  ]
+  "customer": "cus_…",
+  "document_type": "TD24",
+  "date": "2026-12-07",
+  "lines": [
+    { "description": "Quaderno", "quantity": "10", "unit_price": "1.50", "vat": { "rate": "22.00" } },
+    { "description": "Penna", "quantity": "10", "unit_price": "0.50", "vat": { "rate": "22.00" } },
+    { "description": "Album", "quantity": "10", "unit_price": "2.00", "vat": { "rate": "22.00" } }
+  ],
+  "references": {
+    "delivery_notes": [
+      { "number": "A/101", "date": "2026-12-01", "lines": [1, 2] },
+      { "number": "A/102", "date": "2026-12-07", "lines": [3] }
+    ]
+  }
 }
 ```
 
