@@ -86,7 +86,7 @@ export async function decide(ports: PurchasePorts, access: CompanyAccess, id: st
     version: version + 1, created, actor: caller, action, reason: input.reason ?? null,
     state: state[action], purchase: posted, sdi_changed: false,
   });
-  unit.put({ ...currentKey, tenant, ...decision, request_sha256: fingerprint },
+  unit.put({ ...currentKey, tenant, ...decision, document_count: data.documents.length, request_sha256: fingerprint },
     { when: version ? when.eq('version', version) : when.itemAbsent, label: 'review' });
   unit.put({ ...keys.purchaseDecision(scope, id, reviewId), tenant, ...decision }, { when: when.itemAbsent });
   try {

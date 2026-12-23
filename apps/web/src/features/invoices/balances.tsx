@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { RefreshCw } from 'lucide-react';
@@ -13,6 +13,8 @@ import { euro } from './money';
 import { Pager, usePages } from './pagination';
 import { PaymentForm, type Change, type Intent, type Item } from './payment-form';
 import { Failure, PageTitle, Pending } from './routes';
+
+const Periods = lazy(() => import('./periods'));
 
 const filters = ['all', 'open', 'overdue', 'review', 'settled'] as const;
 const changed = () => new LocalizedError('direct.changed');
@@ -146,7 +148,8 @@ export function DocumentBalance({ company, id, inline = false }: { company: stri
 export default function Balances({ company }: { company: string }) {
   const { t, date, locale } = useI18n();
   const { api, keys, check, session, mode } = useBilling(company);
-  const { invoices, received } = useRights();
+  const { invoices, received, history, collections } = useRights();
+  const [reports, setReports] = useState(false);
   const [selected, setSelected] = useState<Item['side']>('receivable');
   const side = !invoices ? 'payable' : !received ? 'receivable' : selected;
   const [state, setState] = useState<typeof filters[number]>('all');
@@ -171,6 +174,10 @@ export default function Balances({ company }: { company: string }) {
       </Button>
     </div>
     <p className="onboarding-lead">{t('cash.lead')} <a href={`/docs/${locale}/api/collections/`}>{t('cash.docs')}</a></p>
+    {history && invoices && received && collections && <details className="period-fold" onToggle={event => setReports(event.currentTarget.open)}>
+      <summary>{t('periods.name')}</summary>
+      {reports && <Suspense fallback={<Pending />}><Periods company={company} /></Suspense>}
+    </details>}
     <div className="cash-tools">
       <div className="flex flex-wrap gap-2">
         {(['receivable', 'payable'] as const).filter(key => key === 'receivable' ? invoices : received).map(key =>

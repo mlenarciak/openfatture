@@ -99,6 +99,8 @@ export const keys = Object.freeze({
   /** `series` is the numbering series' ID (`ser_…`). */
   seriesCounter: (scope: TenantScope, series: string, fiscalYear: number): Key => ({ pk: partition(scope), sk: `SERCTR#${id(series)}#${year(fiscalYear)}` }),
   // An import belongs to an immutable historical journal. It cannot appear in INV, RIN, TX or JOB.
+  periodExport: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PEX#' + id(value) }),
+  periodClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'PCLAIM#' + hex(digest) }),
   historyHead: (scope: TenantScope): Key => ({ pk: partition(scope), sk: 'HHEAD' }),
   historyAt: (scope: TenantScope, sequence: number): Key => ({ pk: partition(scope), sk: `HSEQ#${padded(sequence, 12)}` }),
   historyClaim: (scope: TenantScope, kind: 'source' | 'reference' | 'sdi' | 'document' | 'request', digest: string): Key =>
@@ -203,6 +205,14 @@ export function writeZone(scope: TenantScope, key: Key): WriteZone {
 }
 
 /** Stable table queries also work immediately after a review, without waiting for an index refresh. */
+/** Only primary, scoped rows can contribute to a period. No global, GSI or outbox scans. */
+export const BOOK_PREFIXES = ['INV', 'TX', 'CREDIT', 'CLINK', 'RIN', 'PREV', 'PUR', 'COL', 'PAY', 'CHOLD'] as const;
+export type BookPrefix = typeof BOOK_PREFIXES[number];
+export const booksQuery = (scope: TenantScope, prefix: BookPrefix) => {
+  if (!BOOK_PREFIXES.includes(prefix)) throw new InvalidKeyError('Invalid journal');
+  return { pk: partition(scope), sk: { prefix: prefix + '#' }, order: 'asc' as const };
+};
+export const periodQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PEX#' }, order: 'desc' as const });
 export const creditLinksQuery = (scope: TenantScope, document: string) =>
   ({ pk: partition(scope), sk: { prefix: 'CLINK#' + id(document) + '#' }, order: 'asc' as const });
 export const paymentQuery = (scope: TenantScope, document: string) =>

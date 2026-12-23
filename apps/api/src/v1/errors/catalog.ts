@@ -214,6 +214,21 @@ export const PROBLEM_CATALOG = {
     title: { en: 'The file was downloaded', it: 'Il file è stato scaricato' },
     detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice cannot be voided. If SdI rejected that file, it was never issued: correct it (a finalized invoice reopens with `reason: sdi_rejected`), finalize it again and send it again, preferably under the same number and date within five days of the rejection notice. Once SdI has delivered it, only a credit note corrects it.', it: 'Il file XML di questa fattura live è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può annullare. Se lo SdI ha scartato quel file, la fattura non è mai stata emessa: correggila (una fattura finalizzata si riapre con `reason: sdi_rejected`), finalizzala di nuovo e inviala di nuovo, preferibilmente con lo stesso numero e la stessa data entro cinque giorni dalla notifica di scarto. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.' },
   },
+  period_changed: {
+    status: 409, retryable: false,
+    title: { en: 'The ledger changed', it: 'I registri sono cambiati' },
+    detail: { en: 'A posting changed during the export or the date rolled over in Rome. Read the balances and try again.', it: 'Durante l’esportazione è cambiata una registrazione o la data a Roma. Rileggi i saldi e riprova.' },
+  },
+  period_too_large: {
+    status: 422, retryable: false,
+    title: { en: 'The ledger exceeds this export’s limits', it: 'I registri superano i limiti di questa esportazione' },
+    detail: { en: 'No partial report was published. Use paginated source lists or contact support for a larger export.', it: 'Nessun prospetto parziale pubblicato. Usa gli elenchi delle fonti con paginazione o contatta l’assistenza per un’esportazione più ampia.' },
+  },
+  period_future: {
+    status: 422, retryable: false,
+    title: { en: 'Choose an available period', it: 'Scegli un periodo disponibile' },
+    detail: { en: 'Choose the current month or an earlier month in Rome.', it: 'Scegli il mese corrente o un mese precedente in base alla data di Roma.' },
+  },
   collection_conflict: {
     status: 409, retryable: false,
     title: { en: 'Check the open balance', it: 'Verifica il saldo della partita' },

@@ -79,3 +79,20 @@
   .cash-entry { justify-content: space-between; }
 }
 @media print { .cash-panel { display: none; } }
+
+.period-fold { margin-top: 1.25rem; padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; }
+.period-fold summary { cursor: pointer; font-weight: 600; }
+.period-fold .cash-entry { padding-block: .6rem; }
+.period-fold code { font-size: .8125rem; overflow-wrap: anywhere; }
+.period-fold a { text-decoration: underline; text-underline-offset: .2em; }
+.period-tools { margin-top: 1rem; }
+.period-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1rem; }
+.period-book { display: grid; min-width: 0; align-content: start; gap: .75rem; }
+.period-book dl > div { display: flex; flex-wrap: wrap; gap: .25rem .75rem; justify-content: space-between; }
+.period-book dd { font-variant-numeric: tabular-nums; }
+.period-book dl > div:nth-child(6) { margin-block: .375rem; padding-block: .375rem; border-block: 1px solid var(--border); font-weight: 600; }
+@media(max-width: 520px) {
+  .period-fold { padding: .75rem; }
+  .period-fold .cash-sums { grid-template-columns: 1fr; }
+  .period-book { font-size: .875rem; }
+}

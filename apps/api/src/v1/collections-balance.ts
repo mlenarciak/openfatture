@@ -83,7 +83,7 @@ async function adjustments(storage: Storage, scope: TenantScope, source: Source)
   return { rows, version, review };
 }
 
-export function calculate(source: Source, paid: bigint, credited: bigint, today: string) {
+export function calculate(source: Pick<Source, 'payable' | 'due_date'>, paid: bigint, credited: bigint, today: string) {
   const net = cents(source.payable) - credited - paid;
   const remaining = net > 0n ? net : 0n;
   const excess = net < 0n ? -net : 0n;
