@@ -13,9 +13,10 @@ const vat = '12345678903';
 const personal = 'RSSMRA85T10A562S';
 const evidence = 'a'.repeat(64);
 
-async function setup(kv?: KeyValueStore, business = false, channel = true) {
+type TestStore = (clock: () => number) => KeyValueStore;
+async function setup(store?: TestStore, business = false, channel = true) {
   let now = NOW;
-  const h = harness(kv, { directSdi: channel, now: () => now });
+  const h = harness(store?.(() => now.getTime()), { directSdi: channel, now: () => now });
   apps.push(h.app);
   const preset = business ? createPresetProfile('srl') : pathF().profile;
   const taxCode = business ? vat : personal;
@@ -76,8 +77,8 @@ it('never accepts a key, a test selection, a sandbox, an anonymous user, a forei
   expect(binding).not.toHaveBeenCalled();
 });
 
-async function delegated(kv?: KeyValueStore) {
-  const h = await setup(kv, true);
+async function delegated(store?: TestStore) {
+  const h = await setup(store, true);
   await h.bind('activate');
   const end = '2026-12-07T10:01:00.000Z';
   await h.invite('supplier', ['received_invoices:read'], end);
@@ -108,7 +109,7 @@ it('keeps inbox-only sessions out of fiscal data, ends access at the exact deadl
 const endpoint = process.env[DYNAMODB_ENDPOINT_ENV];
 it.runIf(endpoint)('enforces effective live access on DynamoDB Local', async () => {
   const local = await createLocalLedger(endpoint!);
-  try { await delegated(new DynamoKV({ client: local.client, table: local.table })); } finally { await local.drop(); }
+  try { await delegated(clock => new DynamoKV({ clock, client: local.client, table: local.table })); } finally { await local.drop(); }
 });
 
 it('rejects a disabled channel, missing activation proof and a lost VAT claim', async () => {
