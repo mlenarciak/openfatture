@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { lazy, Suspense, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { statementAccount } from '@openfatture/domain/statement-file';
 import { unwrap } from '@/api/v1-client';
 import { SelectField, TextField } from '@/components/form-fields';
@@ -11,7 +11,10 @@ import { Pager, usePages } from './pagination';
 import { useStatements, type Operator, type StatementContext } from './statement-context';
 import { StatementImport } from './statement-import';
 import { inspectList, type Movement, type MovementFilters } from './statement-model';
+import type { Entry } from './statement-matching';
 import './statement.css';
+
+const Detail = lazy(() => import('./statement-detail'));
 
 function Search({ run }: { run: (query: MovementFilters) => void }) {
   const { t } = useI18n();
@@ -71,6 +74,14 @@ export function MovementSummary({ row }: { row: Movement }) {
 function Ledger({ ctx, who, revision }: { ctx: StatementContext; who: Operator; revision: number }) {
   const { t } = useI18n();
   const { company, live, api, prefix, operator } = ctx;
+  const client = useQueryClient();
+  const [opened, open] = useState<string>();
+  const [saved, report] = useState<Entry>();
+  function done(entry?: Entry) {
+    open(undefined); report(entry);
+    void client.invalidateQueries({ queryKey: [...prefix, 'movements'] });
+    void client.invalidateQueries({ queryKey: [...prefix, 'payment-journal'] });
+  }
   const [filters, set] = useState<MovementFilters>({});
   const pages = usePages(JSON.stringify([filters, revision]));
   const query = { ...filters, limit: 10, cursor: pages.cursor };
@@ -84,11 +95,18 @@ function Ledger({ ctx, who, revision }: { ctx: StatementContext; who: Operator; 
   });
   return <section className="bank-ledger" aria-label={t('bank.list')}>
     <h3>{t('bank.list')}</h3>
-    <Search run={next => { set(next); pages.reset(); if (JSON.stringify(filters) === JSON.stringify(next)) void page.refetch(); }} />
+    <Search run={next => { open(undefined); report(undefined); set(next); pages.reset(); if (JSON.stringify(filters) === JSON.stringify(next)) void page.refetch(); }} />
     <div ref={pages.top} tabIndex={-1} aria-busy={page.isFetching} className="bank-rows">
+      {saved && <p className="bank-result" role="status">{t('match.saved', { version: saved.version })} · <code>{saved.movement}</code></p>}
       {page.isPending ? <Loading /> : page.isError ? <p role="alert" className="form-failure">{t('bank.changed')}</p> : <>
         {page.data.data.length === 0 && <p>{t(page.data.has_more ? 'bank.next' : 'bank.empty')}</p>}
-        {page.data.data.map(row => <article className="bank-row" key={row.id}><MovementSummary row={row} /></article>)}
+        {page.data.data.map(row => <article className="bank-row" key={row.review_sha256}>
+          <MovementSummary row={row} />
+          {opened === row.review_sha256 ? <Suspense fallback={<Loading />}>
+            <Detail work={{ ctx, who, row }} done={done} close={() => open(undefined)} />
+          </Suspense> : <Button type="button" className="bank-open" variant="outline" disabled={page.isFetching}
+            onClick={() => { report(undefined); open(row.review_sha256); }}>{t(ctx.matchStatements ? 'match.open' : 'match.history')}</Button>}
+        </article>)}
         <Pager pages={pages} next={page.data.next_cursor} />
       </>}
       <Button type="button" variant="outline" disabled={page.isFetching} onClick={() => void page.refetch()}>{t('bank.refresh')}</Button>

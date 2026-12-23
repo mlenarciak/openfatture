@@ -81,6 +81,14 @@ Use a private UTF-8 file with the exact five-column header `reference,date,direc
 
 If you convert a bank export, keep both files privately. The fingerprint identifies the exact CSV reviewed. Conversion cannot authenticate or establish completeness of the statement. The parser hashes the reference locally and sends only the alias, date, direction, amount, currency and digests.
 
+## Review a match in the workspace
+
+From **Open items → Bank statement entries**, open **Review matches** on a row. **Find a payment** shows existing receipts and payments in the right direction with money still available. A real supplier return can appear among inflows. You can filter by payment month and type. Follow the next page even when a filtered page is empty.
+
+Select **Review document** and compare the payment reference, party, document number, dates and amount to the source. Enter part of the amount or choose the maximum available on both sides. Check both residuals and confirm. For example, an outgoing €40.50 entry matched for €10 to a €25 posting leaves €30.50 on the statement and €15 on the posting. The amount due on the invoice stays the same.
+
+**Matching history** shows each decision and its evidence. Release a specific allocation in full before correcting it. You can exclude an entirely unmatched row with a reason and reopen it later. If a response is missing or the review changed, refresh and check the latest history before trying again. An accountant can read the history without changing it.
+
 ## Match cash already on the books
 
 Matching explains a payment. It never posts another payment. All adjustments need `statements:write`, `collections:write`, `invoices:read` and `received_invoices:read` together. A key that only imports cannot decide matches.

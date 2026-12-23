@@ -19,3 +19,11 @@
 .bank-work .cash-sums { display: flex; flex-wrap: wrap; gap: .45rem 1rem; }
 .bank-work .cash-sums > div { flex: 1 1 4.5rem; min-width: min-content; max-width: 100%; overflow-wrap: normal; }
 .bank-work .cash-sums dt { font-size: .875rem; color: var(--muted-foreground); }
+.bank-detail, .bank-journal, .bank-pick, .bank-facts, .bank-choice, .bank-note {
+  display: grid; min-width: 0; gap: .75rem; overflow-wrap: anywhere;
+}
+.bank-detail, .bank-pick, .bank-note { border-block-start: 1px solid var(--border); padding-block-start: .8rem; }
+.bank-facts, .bank-note { gap: .4rem; }
+.bank-choice, .bank-confirm { min-width: 0; background: var(--muted); border-radius: .5rem; padding: clamp(.65rem,1.2vw,.9rem); }
+.bank-confirm > fieldset > .cash-sums > div { flex-basis: 6rem; }
+.bank-journal, .bank-confirm { font-size: .9375rem; }
