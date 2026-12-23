@@ -4,6 +4,7 @@
  * then what to do next: send it, send it again, or "Correggi e reinvia" after a rejection, which keeps the number
  * and the date. The page reads the invoice again every 1.5 s while SdI has not answered.
  */
+import { ContactPanel } from './customer-notices-panel';
 import { ActivityPanel } from './activity-panel';
 import { HistoricalPanel } from './historical-credit-panel';
 import { PreservationPanel } from './preservation-panel';
@@ -274,6 +275,9 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
         {!issue && !draft && !send && <p className="field-hint">{t('invoices.readOnly')}</p>}
         {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
+        {invoices && !alarm && invoice.sdi && invoice.fiscal_issuance === 'issued' && invoice.status === 'not_delivered' &&
+          <ContactPanel key={'contact-' + invoice.id + '-' + invoice.version} company={company}
+            invoice={{ id: invoice.id, livemode: invoice.livemode, version: invoice.version, sdi: invoice.sdi }} />}
         {invoices && !alarm && invoice.sdi && invoice.fiscal_issuance === 'issued' && (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
           <ActivityPanel key={'activity-' + invoice.id} company={company} source={{ invoice, attempts: attempts.data?.data }} />}
         {collections && invoices && !alarm && invoice.sdi && invoice.type !== 'credit_note' && invoice.fiscal_issuance === 'issued' &&

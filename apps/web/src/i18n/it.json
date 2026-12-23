@@ -3078,6 +3078,51 @@
     "live": "Controlli in produzione",
     "test": "Controlli in prova"
   },
+  "mcContact": {
+    "title": "Avviso al cliente dopo la mancata consegna",
+    "status": {
+      "needed": "Avviso da registrare",
+      "reported": "Avviso registrato",
+      "unavailable": "Solo cronologia degli avvisi"
+    },
+    "explain": "Avvisa subito il cliente che può consultare l’originale nella sua area riservata dell’Agenzia delle Entrate. Conserva una prova dell’avviso.",
+    "test": "Simula il contatto e usa solo prove fittizie.",
+    "boundary": "La registrazione non invia messaggi. La fattura resta emessa con esito MC.",
+    "attempt": "Tentativo {attempt} · SdI {sdi} · Disponibile dal {date}",
+    "unavailable": "Controlla la ricevuta e riapri la fattura per vedere l’ultimo esito.",
+    "readOnly": "Puoi consultare lo storico. Chi ha i permessi di scrittura per comunicazioni e trasmissioni può aggiornarlo.",
+    "choose": "Scegli…",
+    "method": "Come hai avvisato il cliente?",
+    "methods": {
+      "email": "Email",
+      "pec": "PEC",
+      "paper": "Su carta",
+      "phone": "Al telefono",
+      "alternative": "Altro canale"
+    },
+    "day": "Data dell’avviso",
+    "proof": "Prova dell’avviso",
+    "check": "Ho spiegato al cliente dove trovare l’originale e ho controllato la prova.",
+    "record": "Registra avviso",
+    "recorded": "Avviso registrato",
+    "withdraw": "Ritira dichiarazione",
+    "withdrawn": "Dichiarazione ritirata",
+    "reason": "Motivo del ritiro",
+    "reasons": {
+      "wrong_recipient": "Destinatario errato",
+      "not_reached": "Cliente non raggiunto",
+      "incorrect_record": "Dati errati"
+    },
+    "withdrawCheck": "Riapri l’attività e conserva la dichiarazione nello storico.",
+    "journal": "Cronologia degli avvisi",
+    "entry": "Registrazione {version} · {timestamp}",
+    "proofHash": "SHA-256 della prova",
+    "human": "Utente",
+    "key": "Chiave API",
+    "older": "Registrazioni precedenti",
+    "failure": "Impossibile verificare lo stato attuale. Ricarica lo storico prima di riprovare.",
+    "reload": "Ricarica storico"
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",
