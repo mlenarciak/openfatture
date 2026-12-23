@@ -1,4 +1,4 @@
-import { catalogues } from './catalogues';
+import { catalogues } from './catalogues.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';

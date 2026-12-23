@@ -2033,7 +2033,8 @@
       "members": "People",
       "pending": "Pending invitations",
       "history": "Activity",
-      "batch": "Group invitations"
+      "batch": "Group invitations",
+      "report": "Access review"
     },
     "invite": "Invite a person",
     "email": "Work email",
@@ -2913,6 +2914,68 @@
       "changed": "Selection changed. Review again.",
       "failed": "Check or request failed"
     }
+  },
+  "accessReview": {
+    "title": "What stays active when a person leaves?",
+    "lead": "Check personal roles, pending invitations and integration access. This review changes no permissions.",
+    "test": "Test only",
+    "both": "Test and production",
+    "refresh": "Refresh review",
+    "start": "Review access",
+    "export": "Download full JSON",
+    "ready": "Access report ready.",
+    "changed": "The company, reviewer, coverage or checksum could not be verified. Reload the team page.",
+    "replaced": "Access changed. Review the updated report before downloading.",
+    "saved": "Download started for the full company report.",
+    "proof": "View SHA-256 checksum",
+    "at": "Access as of",
+    "private": "Downloads include all visible IDs and permissions, even when filtered. Email addresses, URLs and secrets are excluded. Keep the file private.",
+    "coverage": {
+      "included": "Account keys included.",
+      "not_authorized": "Account keys are outside your permissions. Ask an account admin to check them separately."
+    },
+    "focus": "Filter by person",
+    "everyone": "Everyone and all integrations",
+    "former": "Outside the team",
+    "links": "Follow links from the creator to apps, keys, invitations and webhooks. People outside the current team appear by ID.",
+    "advice": "Review inherited roles and revoke or rotate any shared credentials separately. Keys and apps can remain active. Check webhook status and owner permissions together.",
+    "inherited": "Inherited access remains",
+    "until": "Access ends",
+    "join": "Accept before",
+    "author": "Created by",
+    "ownerLabel": "Owned by",
+    "overlap": "Previous secret valid until",
+    "valid": "Grant active",
+    "inactive": "Grant inactive",
+    "person": "User",
+    "key": "Key",
+    "app": "App",
+    "apps": "Installed apps",
+    "keys": "API keys",
+    "hooks": "Webhooks",
+    "management": "Management",
+    "mayGrant": "Can delegate",
+    "agent": "Agent",
+    "owner": {
+      "company": "Company",
+      "account": "Account"
+    },
+    "mode": {
+      "live": "Production",
+      "test": "Test"
+    },
+    "state": {
+      "none": "No direct role",
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked",
+      "disabled": "Disabled",
+      "enabled": "Enabled",
+      "paused": "Paused"
+    },
+    "more": "Show more in {group}",
+    "sandboxNotice": "This company is test only. Team invitations and access changes take effect immediately.",
+    "sharedNotice": "Membership and invitations apply to both test and production."
   },
   "developers": {
     "title": "Developers",

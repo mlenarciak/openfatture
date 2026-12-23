@@ -2033,7 +2033,8 @@
       "members": "Persone",
       "pending": "Inviti in attesa",
       "history": "Attività recenti",
-      "batch": "Inviti di gruppo"
+      "batch": "Inviti di gruppo",
+      "report": "Verifica accessi"
     },
     "invite": "Invita una persona",
     "email": "Email di lavoro",
@@ -2913,6 +2914,68 @@
       "changed": "Selezione cambiata. Verifica di nuovo.",
       "failed": "Controllo o richiesta non riusciti"
     }
+  },
+  "accessReview": {
+    "title": "Cosa resta attivo quando una persona lascia il team?",
+    "lead": "Controlla i ruoli, gli inviti in attesa e gli accessi delle integrazioni. La verifica lascia invariati i permessi.",
+    "test": "Solo prova",
+    "both": "Prova e produzione",
+    "refresh": "Aggiorna verifica",
+    "start": "Controlla accessi",
+    "export": "Scarica JSON completo",
+    "ready": "Rapporto pronto.",
+    "changed": "Impossibile verificare azienda, operatore, copertura o impronta. Ricarica la pagina del team.",
+    "replaced": "Gli accessi sono cambiati. Controlla il rapporto aggiornato prima di scaricarlo.",
+    "saved": "Download del rapporto aziendale completo avviato.",
+    "proof": "Mostra impronta SHA-256",
+    "at": "Accessi al",
+    "private": "Il file contiene tutti gli identificativi e i permessi visibili, anche con un filtro attivo. Sono esclusi email, URL e segreti. Conserva il file in un luogo riservato.",
+    "coverage": {
+      "included": "Chiavi dell’account incluse.",
+      "not_authorized": "Non hai i permessi per vedere le chiavi dell’account. Chiedi a un amministratore dell’account di controllarle a parte."
+    },
+    "focus": "Filtra per persona",
+    "everyone": "Tutto il team e le integrazioni",
+    "former": "Fuori dal team",
+    "links": "Segui i collegamenti da chi ha creato app, chiavi, inviti e webhook. Per chi è fuori dal team trovi l’identificativo.",
+    "advice": "Controlla i ruoli ereditati e revoca o sostituisci a parte le credenziali condivise. Chiavi e app possono restare attive. Verifica sia lo stato del webhook sia i permessi del titolare.",
+    "inherited": "Resta l’accesso ereditato",
+    "until": "Fine accesso",
+    "join": "Accetta entro",
+    "author": "Creato da",
+    "ownerLabel": "Titolare",
+    "overlap": "Segreto precedente valido fino al",
+    "valid": "Permessi attivi",
+    "inactive": "Permessi non attivi",
+    "person": "Utente",
+    "key": "Chiave",
+    "app": "App",
+    "apps": "App installate",
+    "keys": "Chiavi API",
+    "hooks": "Webhook",
+    "management": "Gestione",
+    "mayGrant": "Può delegare",
+    "agent": "Agente",
+    "owner": {
+      "company": "Azienda",
+      "account": "Account"
+    },
+    "mode": {
+      "live": "Produzione",
+      "test": "Prova"
+    },
+    "state": {
+      "none": "Nessun ruolo diretto",
+      "active": "Attivo",
+      "expired": "Scaduto",
+      "revoked": "Revocato",
+      "disabled": "Disabilitato",
+      "enabled": "Abilitato",
+      "paused": "In pausa"
+    },
+    "more": "Mostra altro in {group}",
+    "sandboxNotice": "Questa azienda è solo di prova. Gli inviti e le modifiche agli accessi hanno effetto immediato.",
+    "sharedNotice": "Ruoli e inviti valgono sia in prova sia in produzione."
   },
   "developers": {
     "title": "Sviluppatori",

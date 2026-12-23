@@ -78,3 +78,10 @@ La modifica include la lettura della stessa risorsa. L’emissione permette di l
 - **Attività recenti** mostra le modifiche a chiavi dell’attività, persone e inviti degli ultimi 30 giorni con gli identificativi dell’autore e dell’oggetto. Se un’altra persona ha già apportato modifiche, aggiorna e ricontrolla i dati prima di salvare.
 
 Per automatizzare le operazioni, consulta [membri e inviti](/docs/it/api/requests/) e [chiavi di gestione](/docs/it/api/keys/).
+
+### Controlla cosa rimane attivo dopo un’uscita
+
+1. Apri **Persone → Verifica accessi** e controlla nome e identificativo dell’azienda. Scegli **Controlla accessi**. Per un’azienda reale la verifica comprende produzione e prova. Leggi la nota sulle chiavi dell’account. Chi amministra solo l’azienda può aver bisogno di un controllo separato del titolare dell’account.
+2. Filtra per persona. Per i membri attuali puoi riconoscere l’email a schermo. Chi è già uscito può ancora comparire con il proprio identificativo tramite chiavi, installazioni, inviti e webhook collegati. Il rapporto segue anche le chiavi create da una chiave di gestione. Verifica a parte eventuali altre credenziali a disposizione della persona.
+3. Controlla prima i ruoli ereditati. L’incarico nell’azienda può terminare mentre il ruolo nell’account continua a dare accesso. Verifica chi gestisce ogni integrazione e i permessi del relativo webhook. Sostituisci o revoca le credenziali condivise seguendo la [guida alle chiavi](/docs/it/api/keys/). Controlla la scadenza degli eventuali segreti precedenti.
+4. Scegli **Aggiorna verifica** dopo le modifiche. **Scarica JSON completo** controlla di nuovo i permessi e il rapporto. Se un accesso è cambiato, verifica il nuovo rapporto e riprova. Il file contiene tutti gli accessi aziendali visibili anche quando selezioni una persona. Le email rimangono a schermo. Limita la distribuzione del file. [Campi e verifica dell’impronta](/docs/it/api/requests/#verifica-gli-accessi-prima-di-una-revoca).
