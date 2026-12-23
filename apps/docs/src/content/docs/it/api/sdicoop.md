@@ -126,6 +126,12 @@ Consulta la [guida dell’Agenzia delle Entrate sui controlli e sul recapito](ht
 
 ## Scaricare il file effettivamente inviato o la ricevuta
 
+Apri **Tempi e prove del tentativo** per l’invio interessato. Se il primo XML è stato scartato, scarica separatamente **Scarica XML rifiutato** per quel tentativo e **Scarica XML trasmesso** per la versione successiva con RC o MC. Ogni notifica resta accanto al proprio file. Questi collegamenti leggono l’archivio e non eseguono l’esportazione canonica che può vincolare un numero.
+
+La risposta di `GET /v1/invoices/{id}/transmissions` include `evidence` per tentativo. Distingue l’avvio della trasmissione (`dispatch_started_at`), la presa in carico da parte di un fornitore (`provider_accepted_at`), l’osservazione della conferma SdI (`sdi_acknowledged_at`) e la ricezione dell’esito (`outcome_observed_at`). Un valore `null` indica un orario non osservato o non registrato. Succede anche per tentativi precedenti o quando l’esito arriva prima della risposta sincrona. Per la consegna o la messa a disposizione leggi separatamente `delivered_at` o `available_at`.
+
+`evidence.files` descrive la coppia disponibile per il controllo in produzione. Per ogni file confronta nome, tipo, numero di byte e impronta SHA-256. Se la coppia è assente o i dati non coincidono, verifica il tentativo prima di usare i file. Il servizio controlla la disponibilità dell’oggetto al momento della richiesta del link.
+
 Dopo una RC, MC o NS verificata usa [GET /v1/invoices/{id}/transmissions/{attempt}/files/{kind}](/docs/it/api/operations/download-transmission-file/). Indica il numero del tentativo. Scegli `invoice` per il file trasmesso o `receipt` per l’esito firmato. Il campo `artifact` vale `rejected` per una fattura scartata. L’XML preparato per lo SdI può differire dall’esportazione canonica nei dati del trasmittente.
 
 La risposta contiene un `url` privato valido cinque minuti e l’impronta `sha256`. Scarica con una GET separata senza credenziali. Evita di salvare nei log il link o il contenuto. A scadenza chiedi un nuovo link. Prima dell’importazione verifica l’impronta. In attesa dell’esito verificato la richiesta può restituire `404`.

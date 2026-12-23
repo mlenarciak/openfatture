@@ -27,6 +27,9 @@ describe('attempt transitions and the reconciling rule (SEC-06)', () => {
     expect(attempt).toMatchObject({ state: 'submitted', sdi_id: '123456789012' });
     attempt = applyEvent(attempt, message('RC', 'rc'));
     expect(attempt.state).toBe('delivered');
+    expect(attempt.provider_accepted_at).toBe(NOW.toISOString());
+    expect(attempt.sdi_acknowledged_at).toBe(NOW.toISOString());
+    expect(attempt.notifications[0]?.observed_at).toBe(NOW.toISOString());
     expect(applyEvent(attempt, message('NS', 'ns', [ns404]))).toBe(attempt);
     expect(applyEvent(attempt, message('RC', 'rc'))).toBe(attempt);
   });

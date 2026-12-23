@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { INVOICE_ID, listQuerySchema, receivedInvoiceListQuery, toList } from '../repo/index.js';
+import { archivePair } from './attempt-evidence.js';
 import { archiveKey } from '../sdi/storage.js';
 import { companyAccess } from './auth.js';
 import { requirePermission } from './authz.js';
@@ -93,15 +94,10 @@ export function sdiRoutes(app: FastifyInstance, options: V1Options) {
     const { id, attempt, kind } = request.params;
     if (!INVOICE_ID.test(id)) throw new ProblemError('resource_not_found');
     const row = (await repository.transmissions(scope, id)).find(t => t.attempt.number === attempt)?.attempt;
-    const notification = row?.notifications[0];
-    if (!row || row.invoice_id !== id || row.adapter !== 'sdi-direct' || !row.file_name || !row.prepared || !notification ||
-        !['delivered', 'not_delivered', 'rejected'].includes(row.state)) throw new ProblemError('resource_not_found');
-    if (kind === 'receipt') {
-      const digest = notification.xml.sha256;
-      return download(reply, archiveKey('receipts', scope.company, digest), notification.file_name, digest, 'receipt');
-    }
-    const rejected = row.state === 'rejected';
-    const digest = row.prepared.sha256;
-    return download(reply, archiveKey(rejected ? 'rejected' : 'issued', scope.company, digest), row.file_name, digest, rejected ? 'rejected' : 'fiscal_original');
+    const files = row && row.invoice_id === id && archivePair(row);
+    if (!files) throw new ProblemError('resource_not_found');
+    const file = files[kind];
+    const folder = kind === 'receipt' ? 'receipts' : file.artifact === 'rejected' ? 'rejected' : 'issued';
+    return download(reply, archiveKey(folder, scope.company, file.sha256), file.file_name, file.sha256, file.artifact);
   });
 }

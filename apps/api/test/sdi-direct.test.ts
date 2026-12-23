@@ -193,6 +193,21 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
     expect(evidence.statusCode).toBe(200);
     expect(evidence.headers['cache-control']).toContain('no-store');
     expect(evidence.json().url).toContain('/receipts/' + t.scope.company + '/');
+    const timeline = await t.call({ method: 'GET', url: '/v1/invoices/' + t.id + '/transmissions', headers: t.headers });
+    const details = timeline.json().data[0].evidence;
+    const digest = evidence.json().sha256;
+    const raw = [...delivery.store.entries()].find(([name]) => name.endsWith(digest + '.bin'))![1];
+    expect(details).toEqual({
+      dispatch_started_at: date.toISOString(), provider_accepted_at: null, sdi_acknowledged_at: date.toISOString(),
+      outcome_observed_at: date.toISOString(),
+      files: {
+        invoice: { artifact: type === 'NS' ? 'rejected' : 'fiscal_original', file_name: file.name, sha256: hash(file.data), bytes: file.data.length },
+        receipt: { artifact: 'receipt', file_name: evidence.json().file_name, sha256: hash(raw), bytes: raw.length },
+      },
+    });
+    expect(timeline.body).not.toContain('storage.example.invalid');
+    expect(timeline.body).not.toContain('/attachments/');
+    expect(timeline.body).not.toContain('prepared/');
     const exact = (await t.call({ method: 'GET', url: url + 'invoice', headers: t.headers })).json();
     expect(exact).toMatchObject({ sha256: hash(file.data), artifact: type === 'NS' ? 'rejected' : 'fiscal_original' });
     expect((await t.call({ method: 'GET', url: url.replace('/1/', '/2/') + 'invoice', headers: t.headers })).statusCode).toBe(404);
@@ -247,7 +262,12 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
     expect(t.submit).toHaveBeenCalledTimes(1);
     expect(await t.get()).toMatchObject({ status: 'submitting', sdi: { phase: 'reconciling', operator_alarm: true } });
     expect((await t.send()).statusCode).toBe(409);
+    const list = async () => (await t.call({ method: 'GET', url: '/v1/invoices/' + t.id + '/transmissions', headers: t.headers })).json().data[0];
+    expect((await list()).evidence).toMatchObject({ dispatch_started_at: date.toISOString(), sdi_acknowledged_at: null,
+      outcome_observed_at: null, files: null });
     await t.consume(receipt('RC', t.files[0]!));
+    expect((await list()).evidence).toMatchObject({ sdi_acknowledged_at: null, outcome_observed_at: date.toISOString(),
+      files: { receipt: { artifact: 'receipt' }, invoice: { artifact: 'fiscal_original' } } });
     expect(await t.get()).toMatchObject({ status: 'delivered', sdi: { operator_alarm: false } });
   });
 
@@ -259,10 +279,13 @@ describe('direct SdICoop production boundary, in-memory transport only', () => {
     });
     await dispatch(t.ledger, await t.queue(), t.ports);
     const file = t.files[0]!;
+    const prior = (await t.call({ method: 'GET', url: '/v1/invoices/' + t.id + '/transmissions', headers: t.headers })).json();
+    expect(prior.data[0].evidence).toMatchObject({ sdi_acknowledged_at: null, outcome_observed_at: date.toISOString() });
     await expect(t.consume(receipt('NS', file))).rejects.toThrow('Conflicting');
     await expect(t.consume(receipt('RC', file, 'f'.repeat(64)))).rejects.toThrow('Unmatched');
     await expect(t.consume(receipt('RC', file, undefined, '123'))).rejects.toThrow('ID changed');
     expect((await t.get()).status).toBe('delivered');
+    expect((await t.call({ method: 'GET', url: '/v1/invoices/' + t.id + '/transmissions', headers: t.headers })).json()).toEqual(prior);
   });
 
   it('rejects invalid signatures, peer IDs, swapped manifest bytes and TEST paths before mutation', async () => {

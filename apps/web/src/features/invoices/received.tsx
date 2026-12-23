@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRights } from '../access/rights';
-import { Problem } from '../access/shared';
+import { Problem, Time } from '../access/shared';
 import { FileText, RefreshCw } from 'lucide-react';
 import { unwrap } from '@/api/v1-client';
 import { Button } from '@/components/ui/button';
@@ -10,12 +10,38 @@ import { assertCurrent, useBilling } from './billing';
 import type { Transmission } from './model';
 import { Pager, usePages } from './pagination';
 import { PrivateDownload } from './download';
-import { receiptFile, receivedFile } from './received-file';
+import { receiptFile, receivedFile, transmittedFile } from './received-file';
 import { Failure, PageTitle, Pending } from './routes';
 
-export function ReceiptDownload({ company, attempt }: { company: string; attempt: Transmission }) {
-  const file = receiptFile(attempt);
-  return file && file.kind === 'receipt' ? <PrivateDownload key={file.name} company={company} file={file} /> : null;
+export function AttemptEvidence({ company, attempt }: { company: string; attempt: Transmission }) {
+  const { t } = useI18n();
+  const notice = receiptFile(attempt);
+  const original = transmittedFile(attempt);
+  const info = attempt.evidence;
+  const pair = notice && original && info?.files;
+  if (!info && !notice) return null;
+  return <div className="attempt-evidence">
+    {info && <details>
+      <summary>{t('proof.details')}</summary>
+      <dl>
+        <dt>{t('proof.queued')}</dt><dd><Time value={attempt.created} /></dd>
+        {info.dispatch_started_at && <><dt>{t('proof.dispatch')}</dt><dd><Time value={info.dispatch_started_at} /></dd></>}
+        {info.provider_accepted_at && <><dt>{t('proof.accepted')}</dt><dd><Time value={info.provider_accepted_at} /></dd></>}
+        {info.sdi_acknowledged_at && <><dt>{t('proof.ack')}</dt><dd><Time value={info.sdi_acknowledged_at} /></dd></>}
+        {info.outcome_observed_at && <><dt>{t('proof.outcome')}</dt><dd><Time value={info.outcome_observed_at} /></dd></>}
+      </dl>
+      {!info.sdi_acknowledged_at && !!attempt.notifications.length && <p>{t('proof.noAck')}</p>}
+      {pair && <div className="grid gap-2 min-w-0">
+        <p>{t('proof.verify')}</p>
+        {(['invoice', 'receipt'] as const).map(key => <div key={key} className="grid gap-1 min-w-0">
+          <strong>{pair[key].file_name} · {t('proof.size', { bytes: pair[key].bytes })}</strong>
+          <code>{pair[key].sha256}</code>
+        </div>)}
+      </div>}
+    </details>}
+    {original && original.kind === 'invoice' && <PrivateDownload key={original.name} company={company} file={original} />}
+    {notice && notice.kind === 'receipt' && <PrivateDownload key={notice.name} company={company} file={notice} />}
+  </div>;
 }
 
 const ReceivingRoute = lazy(() => import('./receiving-route'));

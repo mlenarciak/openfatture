@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { archiveUrl, receivedFile, receiptFile, type Received, type SdIFile } from '../src/features/invoices/received-file';
+import { archiveUrl, receivedFile, receiptFile, transmittedFile, type Received, type SdIFile } from '../src/features/invoices/received-file';
 import { directKeys, keys, type Transmission } from '../src/features/invoices/model';
 
 const now = Date.parse('2026-12-21T11:36:00Z');
@@ -65,4 +65,35 @@ describe('direct owner evidence', () => {
       expect(receiptFile({ ...attempt, ...overrides } as Transmission)).toBeUndefined();
     }
   });
+});
+describe('reconciled archive pair', () => {
+  const name = 'IT01234567897_A.xml';
+  for (const [state, type] of [['delivered', 'RC'], ['not_delivered', 'MC'], ['rejected', 'NS']] as const) {
+    const file_name = 'IT01234567897_A_' + type + '_001.xml';
+    const invoice = { artifact: state === 'rejected' ? 'rejected' as const : 'fiscal_original' as const, file_name: name, ...attempt.prepared! };
+    const notice = { artifact: 'receipt' as const, file_name, bytes: 5092, sha256: row.sha256 };
+    const evidence = { dispatch_started_at: null, provider_accepted_at: null, sdi_acknowledged_at: null,
+      outcome_observed_at: null, files: { invoice, receipt: notice } };
+    const current: Transmission = { ...attempt, state, sdi_id: '98', file_name: name, notifications: [{ type, file_name }], evidence };
+    it('matches the exact archived original and receipt for ' + type, () => {
+      const file = transmittedFile(current)!;
+      expect(file.kind).toBe('invoice');
+      const folder = state === 'rejected' ? 'rejected' : 'issued';
+      const original = { ...link, ...invoice, url: link.url.replace('/received/', '/' + folder + '/')
+        .replace(row.sha256, invoice.sha256).replace(row.file_name, name) };
+      const receipt = { ...link, ...notice, url: link.url.replace('/received/', '/receipts/').replace(row.file_name, file_name) };
+      expect(archiveUrl(company, file, original, now)?.href).toBe(original.url);
+      expect(archiveUrl(company, receiptFile(current)!, receipt, now)?.href).toBe(receipt.url);
+      expect(archiveUrl(company, file, receipt, now)).toBeUndefined();
+      expect(archiveUrl(company, file, { ...original, artifact: 'receipt' }, now)).toBeUndefined();
+      const different = '9'.repeat(64);
+      expect(archiveUrl(company, file, { ...original, url: original.url.replace(invoice.sha256, different), sha256: different }, now)).toBeUndefined();
+      expect(archiveUrl(company, receiptFile(current)!, { ...receipt, url: receipt.url.replace(notice.sha256, different), sha256: different }, now)).toBeUndefined();
+      for (const altered of [{ files: null }, { files: { invoice: { ...invoice, bytes: 123 }, receipt: notice } },
+        { files: { invoice, receipt: { ...notice, file_name: 'another.xml' } } }]) {
+        expect(transmittedFile({ ...current, evidence: { ...evidence, ...altered } })).toBeUndefined();
+      }
+      expect(transmittedFile(attempt)).toBeUndefined();
+    });
+  }
 });

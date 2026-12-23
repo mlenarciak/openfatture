@@ -483,8 +483,8 @@ const notes: Record<string, [string, string]> = {
     'Sending is asynchronous. Follow a submitting response with a later read. Test mode simulates delivery. A live send requires a verified company and an active SdICoop connection.',
   ],
   listInvoiceTransmissions: [
-    'Leggi i tentativi in ordine. Un errore del primo tentativo resta nello storico anche dopo la correzione.',
-    'Read attempts in order. An error on the first attempt remains in the history after a successful correction.',
+    'Leggi ogni tentativo con i suoi orari e le impronte in evidence. Un orario assente resta sconosciuto. La coppia di file riguarda solo quel tentativo.',
+    'Check each attempt’s times and digests in evidence. A missing time is unknown. The archive pair belongs to that attempt only.',
   ],
   listReceivedInvoices: [
     'Solo in modalità live con received_invoices:read. Ogni file può contenere più corpi fattura. Scorri tutte le pagine mantenendo la stessa azienda.',

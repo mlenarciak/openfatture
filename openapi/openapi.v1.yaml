@@ -12211,6 +12211,99 @@ components:
     Transmission:
       type: object
       properties:
+        evidence:
+          description: Observed milestones and the exact archive pair. Absent on older API versions. Unknown times are null.
+          type: object
+          properties:
+            dispatch_started_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                - type: "null"
+              description: Direct handoff started. This does not claim that SdI accepted a submission.
+            provider_accepted_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                - type: "null"
+              description: Provider accepted the file, if observed.
+            sdi_acknowledged_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                - type: "null"
+              description: Submission acknowledgment observed by the channel, if recorded. Never inferred from a later receipt.
+            outcome_observed_at:
+              anyOf:
+                - type: string
+                  format: date-time
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+                - type: "null"
+              description: When the channel observed the matching RC, MC or NS. Delivery and availability dates are separate.
+            files:
+              anyOf:
+                - type: object
+                  properties:
+                    invoice:
+                      type: object
+                      properties:
+                        artifact:
+                          type: string
+                          enum:
+                            - fiscal_original
+                            - rejected
+                            - receipt
+                        file_name:
+                          type: string
+                        bytes:
+                          type: integer
+                          exclusiveMinimum: 0
+                          maximum: 9007199254740991
+                        sha256:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                      required:
+                        - artifact
+                        - file_name
+                        - bytes
+                        - sha256
+                    receipt:
+                      type: object
+                      properties:
+                        artifact:
+                          type: string
+                          enum:
+                            - fiscal_original
+                            - rejected
+                            - receipt
+                        file_name:
+                          type: string
+                        bytes:
+                          type: integer
+                          exclusiveMinimum: 0
+                          maximum: 9007199254740991
+                        sha256:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                      required:
+                        - artifact
+                        - file_name
+                        - bytes
+                        - sha256
+                  required:
+                    - invoice
+                    - receipt
+                - type: "null"
+              description: Eligible direct archive files. Fetch a fresh download link for each kind and verify its name, size and digest. Storage availability is checked on download.
+          required:
+            - dispatch_started_at
+            - provider_accepted_at
+            - sdi_acknowledged_at
+            - outcome_observed_at
+            - files
         object:
           type: string
           const: transmission
