@@ -128,10 +128,10 @@ const LABELS: Record<Field, MessageKey> = {
  * The customer form: create (`POST /v1/customers`) or edit (`PATCH`). Shared by `/clienti` and the editor, on every
  * screen size, so mobile and desktop validate alike. The API's refusals stay on their field until it changes.
  */
-export function CustomerForm({ company, customer, prefill, onSaved, onCancel, inline = false, describedBy, onDirty, onRecipient }: {
+export function CustomerForm({ company, customer, prefill, onSaved, onCancel, inline = false, describedBy, onDirty, onRecipient, fixedIdentity = false }: {
   company: string; customer?: Customer; prefill?: Partial<Form>; onSaved: (customer: Customer, notes: string[]) => void; onCancel: () => void;
   /** Inside the editor: the editor's own error about it (its submit names it), and whether anything was typed. */
-  onRecipient?: (party: CustomerRequest) => void;
+  onRecipient?: (party: CustomerRequest) => void; fixedIdentity?: boolean;
   inline?: boolean; describedBy?: string; onDirty?: (dirty: boolean) => void;
 }) {
   const i18n = useI18n();
@@ -180,7 +180,7 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
     } catch (error) { if (version === lookupVersion.current) setVies({ text: errorMessage(error, i18n) }); }
   }
   // A pasted partita IVA: VIES is asked once, when the form opens with it.
-  useEffect(() => { if (lookupVersion.current === 0 && prefill?.vat_number && validatePartitaIva(prefill.vat_number).valid) void lookup(prefill.vat_number); }, []);
+  useEffect(() => { if (!fixedIdentity && lookupVersion.current === 0 && prefill?.vat_number && validatePartitaIva(prefill.vat_number).valid) void lookup(prefill.vat_number); }, []);
   async function save(event: FormEvent) {
     event.preventDefault();
     event.stopPropagation();
@@ -216,21 +216,21 @@ export function CustomerForm({ company, customer, prefill, onSaved, onCancel, in
     const hint = field === 'vat_number' ? t('customers.hints.vatNumber') : field === 'tax_code' ? t(form.type === 'it_entity' ? 'customers.hints.taxCodeEntity' : 'customers.hints.taxCode')
       : field === 'country' ? t('customers.hints.country') : field === 'recipient_code' ? t('customers.hints.recipientCode') : field === 'email' ? t(live ? 'direct.email' : 'customers.hints.email') : optional ? t('onboarding.f.optional') : undefined;
     const upper = ['vat_number', 'tax_code', 'country', 'province', 'recipient_code', 'tax_id'].includes(field);
-    return <TextField key={field} name={field} label={t(LABELS[field])} hint={hint} value={form[field]} onChange={event => set(field, event.target.value)} error={shown(field)}
+    return <TextField key={field} name={field} readOnly={fixedIdentity && ['name', 'vat_number', 'tax_code'].includes(field)} label={t(LABELS[field])} hint={hint} value={form[field]} onChange={event => set(field, event.target.value)} error={shown(field)}
       autoComplete="off" spellCheck={upper ? false : undefined} autoCapitalize={upper ? 'characters' : undefined} inputMode={field === 'vat_number' || field === 'postal_code' ? 'numeric' : field === 'email' || field === 'pec' ? 'email' : undefined}
       type={field === 'email' || field === 'pec' ? 'email' : 'text'} className={field === 'street' || field === 'name' ? 'wide' : undefined} />;
   };
   const visible = fieldsOf(form);
   const Heading = inline ? 'h3' : 'h2';
   return <form ref={ref} noValidate className="customer-form" inert={busy || undefined} aria-busy={busy} aria-labelledby={`${id}-title`} onSubmit={event => void save(event)}>
-    <Heading id={`${id}-title`} ref={heading} tabIndex={-1}>{customer ? t('customers.form.editTitle', { name: customerName(customer) }) : t('customers.form.newTitle')}</Heading>
+    <Heading id={`${id}-title`} ref={heading} tabIndex={-1}>{fixedIdentity ? t('historical.recipient') : customer ? t('customers.form.editTitle', { name: customerName(customer) }) : t('customers.form.newTitle')}</Heading>
     {submitted && (Object.keys(local).length > 0 || failure) && <div className="form-summary" role="alert"><p>{failure || t('onboarding.f.errors.summary')}</p>{others.length > 0 && <ul>{others.map((item, index) => <li key={index}>{item}</li>)}</ul>}</div>}
-    {!customer && <ChoiceField name="customer_type" legend={t('customers.form.typeLegend')} value={form.type} options={types} onChange={value => set('type', value)} error={shown('type')} />}
+    {!fixedIdentity && !customer && <ChoiceField name="customer_type" legend={t('customers.form.typeLegend')} value={form.type} options={types} onChange={value => set('type', value)} error={shown('type')} />}
     {form.type && <>
       <div className="field-grid">
         {visible.filter(item => !['street', 'street_number', 'postal_code', 'city', 'province', 'recipient_code', 'pec', 'email'].includes(item.field)).map(item => input(item.field, item.optional))}
       </div>
-      {form.type === 'it_business' && <div className="vies">
+      {!fixedIdentity && form.type === 'it_business' && <div className="vies">
         <Button type="button" variant="outline" size="sm" disabled={vies.busy || !validatePartitaIva(italianVat(form.vat_number)).valid} onClick={() => void lookup()}>{vies.busy ? <LoaderCircle className="spin" data-icon="inline-start" aria-hidden="true" /> : <Search data-icon="inline-start" aria-hidden="true" />}{t('customers.vies.button')}</Button>
         <p className="field-hint" role="status">{vies.text}</p>
       </div>}

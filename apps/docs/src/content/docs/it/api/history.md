@@ -6,9 +6,9 @@ sidebar:
 ---
 Mantieni l’accesso al vecchio gestore fino alla verifica di un mese chiuso con il commercialista. Confronta registro, esportazione del gestore ed elenco indipendente delle ricevute. Includi ogni tentativo, nota di credito, scarto, allegato, busta firmata, notifica e file di metadati. Conserva gli originali separatamente.
 
-**Fatture → Storico** mostra anche le revisioni precedenti. Con **Importa da Aruba** puoi acquisire un XML e, facoltativamente, una notifica o i metadati. Questa procedura semplificata può segnalare l’assenza del confronto con il registro o dei tentativi. Per i caricamenti massivi usa la procedura API completa.
+**Fatture → Storico** mostra anche le revisioni precedenti. Con **Importa da Aruba** puoi acquisire un XML e, facoltativamente, una notifica o i metadati. Per una singola vendita conclusa scegli l’esito RC o MC in **Confronto con il registro**. Riporta numero, data, totale e identificativo SdI dalle tue registrazioni e carica entrambi i file con i nomi originali. Se carichi solo i file può mancare il confronto con il registro o il tentativo. Per lotti, più tentativi e revisioni usa la procedura API completa.
 
-Lo storico non crea fatture da inviare, numeri, debiti da pagare, esiti SdI verificati o disponibilità per note di credito. Le copie di lavoro durano fino a 90 giorni in prova e 400 in produzione dalla creazione del file. Un nuovo riferimento non prolunga la durata di una copia condivisa. I metadati restano dopo la scadenza dei file. Organizza a parte la conservazione a norma.
+La sola importazione non crea fatture da inviare, numeri, debiti da pagare, esiti SdI verificati o disponibilità per note di credito. Le copie di lavoro durano fino a 90 giorni in prova e 400 in produzione dalla creazione del file. Un nuovo riferimento non prolunga la durata di una copia condivisa. I metadati restano dopo la scadenza dei file. Organizza a parte la conservazione a norma.
 
 ## Scegli i permessi
 
@@ -80,6 +80,12 @@ Conserva in privato il registro completo, gli originali, le ricevute e il riscon
 4. Con la sessione del titolare diretto e le intestazioni esplicite `OpenFatture-Company` e `OpenFatture-Mode`, [registra la verifica](/docs/it/api/operations/record-historical-credit-review/). Invia `review_token` e `original_sha256` correnti, l’impronta `evidence_sha256` del riscontro indipendente, gli ID delle importazioni in ordine in `expected_prior_credits`, `action: "approve"` e le tre conferme. Una nuova importazione o una modifica del profilo richiede una nuova verifica. In caso di 409 ricontrolla i dati. Una ripetizione identica restituisce la voce precedente anche dopo il ritiro. Rileggi sempre il riepilogo aggiornato.
 
 Per ritirare la verifica invia `action: "withdraw"` e `record_sha256` dell’ultima approvazione allo stesso indirizzo con l’ID dell’importazione approvata. [Tutte le verifiche](/docs/it/api/operations/list-historical-credit-reviews/) seguono gli stessi byte anche dopo una revisione. L’approvazione da sola non assegna numeri, non crea bozze e non invia file. L’importazione mantiene `credit_allowed: false`.
+
+### Verifica nell’area di lavoro
+
+In un’attività di prova S.r.l. importa la vendita e le note di credito precedenti. Apri **Verifica per nota di credito** sulla vendita. Espandi ogni documento e confronta le impronte SHA-256 dell’originale e della ricevuta con quelle dei tuoi file. Il titolare seleziona un riscontro distinto del controllo completo del registro. Il browser invia solo l’impronta. Conferma ogni dichiarazione dopo aver verificato anche che il sistema precedente abbia smesso di emettere per quel registro.
+
+Il titolare o un amministratore può scegliere **Prepara nota di credito**. Verifica il cliente, inserisci l’indirizzo e il recapito aggiornati, poi indica il motivo, la data e un imponibile positivo per ciascuna aliquota interessata. Controlla il totale con IVA. L’importo resta disponibile fino alla numerazione della nota. Puoi passare dall’originale alla nota e viceversa. Se perdi la risposta, controlla **Note collegate in OpenFatture** prima di riprovare. Il titolare può ritirare la verifica anche dopo la scadenza dei file. Il ritiro non annulla un’esportazione o un invio già avviato.
 
 ## Preparare la nota
 

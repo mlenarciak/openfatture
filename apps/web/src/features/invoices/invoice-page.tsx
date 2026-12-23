@@ -5,6 +5,7 @@
  * and the date. The page reads the invoice again every 1.5 s while SdI has not answered.
  */
 import { ActivityPanel } from './activity-panel';
+import { HistoricalPanel } from './historical-credit-panel';
 import { PreservationPanel } from './preservation-panel';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -297,6 +298,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
             </Link>
           </Button>}
         </div>
+        {invoice.origin_import && <HistoricalPanel company={company} source={invoice.origin_import.id} digest={invoice.origin_import.sha256} linked />}
         {invoice.origin_invoice && <Link to="/fatture/$id" params={{ id: invoice.origin_invoice }}>{t('srl.doc.original')} · {invoice.related_document?.number}</Link>}
         {hasAttempts && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
         {hasAttempts && (!live || !attempts.error) && attempts.data && attempts.data.data.length > 0 && <Attempts company={company} attempts={attempts.data.data} livemode={invoice.livemode} />}
