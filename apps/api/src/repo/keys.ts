@@ -36,7 +36,7 @@ const fileNamePrefix = matching(/^[A-Z]{2}[0-9A-Z]{1,28}$/, 'file-name prefix');
 const fileNameProgressive = matching(/^[0-9A-Za-z]{5}$/, 'file-name progressive');
 
 /** Types of the mode partition `CMP#<cmp>#<mode>` addressed by one object ID (§4.5). */
-export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'RIN', 'COL', 'PAY', 'NTF', 'WE', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
+export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'RIN', 'COL', 'PAY', 'NTF', 'WE', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
 export type PartitionType = typeof PARTITION_TYPES[number];
 /** GSI1 lists (§4.5 AP2–AP7). */
 export const LIST_TYPES = ['INV', 'SINV', 'RIN', 'COL', 'PAY', 'CUS'] as const;
@@ -92,6 +92,11 @@ export const keys = Object.freeze({
   historyAt: (scope: TenantScope, sequence: number): Key => ({ pk: partition(scope), sk: `HSEQ#${padded(sequence, 12)}` }),
   historyClaim: (scope: TenantScope, kind: 'source' | 'reference' | 'sdi' | 'document' | 'request', digest: string): Key =>
     ({ pk: partition(scope), sk: `HCLAIM#${slug(kind)}#${hex(digest)}` }),
+  purchaseReview: (scope: TenantScope, delivery: string, index: number): Key =>
+    ({ pk: partition(scope), sk: `PREV#${id(delivery)}#${padded(index, 3)}` }),
+  purchaseDecision: (scope: TenantScope, delivery: string, review: string): Key =>
+    ({ pk: partition(scope), sk: `PDEC#${id(delivery)}#${id(review)}` }),
+  purchaseClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: `PUNQ#${hex(digest)}` }),
   purchaseCounter: (scope: TenantScope, fiscalYear: number): Key => ({ pk: partition(scope), sk: `RINCTR#${year(fiscalYear)}` }),
   sandboxClock: (scope: TenantScope): Key => {
     if (scope.mode !== 'test') throw new InvalidKeyError('The sandbox clock exists in test mode only');
@@ -185,3 +190,8 @@ export function writeZone(scope: TenantScope, key: Key): WriteZone {
   if ((key.pk.startsWith('FNAME#') && key.sk === 'USED') || (key.pk.startsWith('VATCLAIM#') && key.sk === 'CLAIM')) return 'guard';
   throw new InvalidKeyError('This item is outside the scope of the unit of work');
 }
+
+/** Stable table queries also work immediately after a review, without waiting for an index refresh. */
+export const purchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PUR#' }, order: 'desc' as const });
+export const decisionQuery = (scope: TenantScope, delivery: string) =>
+  ({ pk: partition(scope), sk: { prefix: `PDEC#${id(delivery)}#` }, order: 'desc' as const });

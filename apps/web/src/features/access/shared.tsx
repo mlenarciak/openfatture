@@ -41,6 +41,7 @@ export function GrantLabel({ grant }: { grant: Grant }) {
       if (scope === 'invoice_submissions:read') return <span key={scope} title={scope}>{t('files.permission')}</span>;
       if (scope === 'transmissions:write') return <span key={scope} title={scope}>{t('exceptions.permission')}</span>;
       if (scope === 'events:read') return <span key={scope} title={scope}>{t('access.eventRead')}</span>;
+      if (scope === 'received_invoices:review') return <span key={scope} title={scope}>{t('purchases.permission')}</span>;
       if (scope === 'received_invoices:read') return <span key={scope} title={scope}>{t('access.resources.received')}</span>;
       const [resource, action] = scope.split(':') as ['company' | 'invoices' | 'customers' | 'products', 'read' | 'write' | 'issue' | 'send'];
       return <span key={scope} title={scope}>{action === 'issue' || action === 'send' ? t(`access.permissions.${action}`)

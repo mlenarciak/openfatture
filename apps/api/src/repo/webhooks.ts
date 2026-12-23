@@ -22,7 +22,7 @@ export const subscriptions = z.array(topic).min(1).max(64).refine(items => new S
 export const resourceAction = (name: Topic) => {
   if (name.startsWith('customer.')) return 'customers.read';
   if (name.startsWith('product.')) return 'products.read';
-  if (name.startsWith('received_invoice.')) return 'received_invoices.read';
+  if (name.startsWith('received_invoice.') || name === 'purchase.created') return 'received_invoices.read';
   return 'invoices.read';
 };
 
@@ -36,6 +36,7 @@ export const publicEvent = z.object({
   data: z.object({
     id: identifier, version: optionalVersion, revision: natural.optional().describe('Invoice revision, when present in the event.'),
     attempt: natural.optional().describe('Transmission attempt number for this invoice, when available.'),
+    body_index: z.int().nonnegative().optional().describe('One-based body of a received document. Zero for a file-level decision.'),
   }),
 });
 export type PublicEvent = z.output<typeof publicEvent>;
@@ -47,7 +48,7 @@ export function project(scope: TenantScope, event: Item): PublicEvent | undefine
   if (!type.success) return;
   const parsed = z.object({ object: z.object({
     id: identifier.optional(), invoice: identifier.optional(), version: natural.optional(), revision: natural.optional(),
-    attempt: natural.optional(), sdi: z.object({ best_attempt: natural.optional() }).nullish(),
+    body_index: z.int().nonnegative().optional(), attempt: natural.optional(), sdi: z.object({ best_attempt: natural.optional() }).nullish(),
   }) }).safeParse(event.data);
   if (!parsed.success) return;
   const obj = parsed.data.object;
@@ -57,7 +58,8 @@ export function project(scope: TenantScope, event: Item): PublicEvent | undefine
   const attempt = obj.attempt ?? obj.sdi?.best_attempt;
   return publicEvent.parse({
     object: 'event', id: event.id, type: type.data, created: event.created, company: scope.company,
-    livemode: scope.mode === 'live', api_version: '2026-12-01', data: { id, version: obj.version ?? null, ...(invoice && obj.revision ? { revision: obj.revision } : {}), ...(invoice && attempt ? { attempt } : {}) },
+    livemode: scope.mode === 'live', api_version: '2026-12-01', data: { id, version: obj.version ?? null, ...(invoice && obj.revision ? { revision: obj.revision } : {}), ...(invoice && attempt ? { attempt } : {}),
+      ...((type.data === 'received_invoice.reviewed' || type.data === 'purchase.created') && obj.body_index !== undefined ? { body_index: obj.body_index } : {}) },
   });
 }
 

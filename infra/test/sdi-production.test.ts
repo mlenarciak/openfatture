@@ -89,6 +89,12 @@ test('sender alone may load the empty-by-default secret. Signatures run without 
   assert.match(sender, /#live/);
   assert.doesNotMatch(sender, /#test|TestInbox|\/test\/|s3:Delete|s3:PutObjectRetention/);
   assert.equal(lambda('SdiSender').Handler, 'index.liveHandler');
+  const archiveReads = policy('ApiService').filter((s: { Resource: unknown }) => JSON.stringify(s.Resource)?.includes('/sdi/metadata/'));
+  assert.equal(archiveReads.length, 1);
+  assert.equal(archiveReads[0].Effect, 'Allow');
+  assert.equal(archiveReads[0].Action, 's3:GetObject');
+  assert.match(JSON.stringify(archiveReads[0].Resource), /\/sdi\/received\//);
+  assert.doesNotMatch(JSON.stringify(policy('ProviderWorkerService')), /\/sdi\/metadata\//);
   const reader = JSON.stringify(policy('SdiReceipts'));
   assert.match(reader, /s3:PutObjectRetention/);
   assert.doesNotMatch(reader, /#test|TestInbox|\/test\/|s3:Delete|s3:Bypass|secretsmanager:|SdiClient/);

@@ -9,6 +9,7 @@ const importScope = 'invoice_imports:write' as const;
 const compareFiles = 'invoice_submissions:read' as const;
 const followUp = 'transmissions:write' as const;
 const eventScope = 'events:read' as const;
+const reviewScope = 'received_invoices:review' as const;
 const receivedScope = 'received_invoices:read' as const;
 const PRESETS = {
   read: READ_SCOPES,
@@ -65,9 +66,13 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
         </NativeSelect>
       </div>;
     })}</div>
-    <CheckField disabled={full && !value.includes(receivedScope)} checked={value.includes(receivedScope)} onChange={event => update([receivedScope], event.target.checked ? receivedScope : undefined)}>
+    <CheckField disabled={full && !value.includes(receivedScope)} checked={value.includes(receivedScope)} onChange={event => update([receivedScope, reviewScope], event.target.checked ? receivedScope : undefined)}>
       {t('access.resources.received')}{codes && <code>{receivedScope}</code>}
     </CheckField>
+    {!agent && <CheckField disabled={!value.includes(receivedScope) || (full && !value.includes(reviewScope))}
+      checked={value.includes(reviewScope)} onChange={event => update([reviewScope], event.target.checked ? reviewScope : undefined)}>
+      {t('purchases.permission')}{codes && <code>{reviewScope}</code>}
+    </CheckField>}
     <CheckField disabled={full && !value.includes(eventScope)} checked={value.includes('events:read')} onChange={event => update(['events:read'], event.target.checked ? 'events:read' : undefined)}>
       {t('access.eventRead')}{codes && <code>{eventScope}</code>}
     </CheckField>

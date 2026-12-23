@@ -102,7 +102,8 @@ export function productionSdiWorkers(scope: Stack, props: {
   consumer.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject', 's3:GetObjectRetention', 's3:PutObjectRetention'], resources: allFiscal }));
   consumer.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: allFiscal,
     conditions: { Null: { 's3:if-none-match': 'false' }, StringEquals: { 's3:object-lock-mode': 'GOVERNANCE' } } }));
-  api.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: fiscal }));
+  // Only authenticated reads of the tenant's original MT and XML. The consumer remains the sole archive writer.
+  api.addToRolePolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: allFiscal }));
   api.addEnvironment('FISCAL_ARCHIVE_BUCKET', data.fiscalArchive.bucketName);
   api.addEnvironment('SDI_DIRECT_ENABLED', 'true');
   api.addEnvironment('SDI_STAGE', 'prod');

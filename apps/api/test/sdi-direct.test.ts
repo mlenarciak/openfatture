@@ -57,7 +57,8 @@ async function setup<K extends KeyValueStore = MemoryKV>(activate = true, databa
   const archive = new Map<string, string>();
   let now = NOW;
   const t = harness(kv, { worker: handle, artifacts, directSdi: true, now: () => now,
-    fiscalArchive: { exists: async () => true, read: async k => archive.get(k), downloadUrl: async k => 'https://storage.example.invalid/' + k },
+    fiscalArchive: { exists: async () => true, read: async k => archive.get(k),
+      readIncoming: async k => archive.has(k) ? Buffer.from(archive.get(k)!) : undefined, downloadUrl: async k => 'https://storage.example.invalid/' + k },
     dispatchJob: key => jobs.push(key) });
   apps.push(t.app);
   const identity = { ...pathF().profile.identity, vat_number: vat, tax_code: taxCode };
@@ -379,6 +380,32 @@ describe('production isolation and duplicate controls', () => {
     expect(result.json().url).toContain('/received/' + scope.company + '/' + hash(invoice.data));
     expect((await list(t.as('buyer', { ...auth, 'openfatture-mode': 'test' }))).statusCode).toBe(403);
     expect(t.kv.snapshot().filter(item => item.type === 'received_invoice.created')).toHaveLength(1);
+    const incompatible = envelope('RiceviFatture', [invoice, { role: 'metadata', name: invoice.name.slice(0, -4) + '_MT_001.xml',
+      data: Buffer.from(metadata.toString().replace('123456789</MessageId>', '123456788</MessageId>')) }]);
+    await expect(t.consume({ ...incompatible, ports: { ...incompatible.ports, recipientCode: 'AB123CD' } })).rejects.toThrow('Conflicting receipt');
+    const doc = url.slice(0, -4);
+    const headers = t.as('buyer', auth);
+    const read = (part = '') => t.call({ method: 'GET', url: doc + part, headers });
+    expect((await read()).json().issues).toEqual(expect.arrayContaining(['missing_original', 'missing_metadata']));
+    t.archive.set('sdi/received/' + scope.company + '/' + hash(invoice.data) + '.xml', invoice.data.toString());
+    t.archive.set('sdi/metadata/' + scope.company + '/' + hash(metadata) + '.xml', metadata.toString());
+    const report = await read();
+    expect(report.statusCode, report.body).toBe(200);
+    expect(report.json()).toMatchObject({ buyer_matches: true, source: 'sdicoop', issues: [], documents: [{ eligible: true, index: 1 }] });
+    expect((await read('/files/metadata')).json().content_base64).toBe(metadata.toString('base64'));
+    expect((await t.call({ method: 'GET', url: doc + '/files/metadata', headers: t.headers })).statusCode).toBe(404);
+    const key = keys.entity(scope, 'RIN', report.json().id);
+    const prior = await t.repository.read(scope, key);
+    const approve = () => t.call({ method: 'POST', url: doc + '/reviews', headers, payload: {
+      action: 'approve', sha256: hash(invoice.data), version: 0, body_index: 1, expected_amount: report.json().documents[0].payable,
+    } });
+    const approved = await approve();
+    expect(approved.statusCode, approved.body).toBe(200);
+    expect((await approve()).json()).toEqual(approved.json());
+    expect(await t.repository.read(scope, key)).toEqual(prior);
+    expect(t.kv.snapshot().filter(item => item.type === 'purchase.created')).toHaveLength(1);
+    expect(await t.consume(routed)).toBe('duplicate');
+    expect(t.submit).toHaveBeenCalledTimes(1);
   });
 
   it('requires an active binding and blocks a hand-exported file before queuing', async () => {
