@@ -52,6 +52,12 @@ Chi registra l’esito dichiara un’accettazione, un rifiuto (`decline`) o un r
 
 Leggi a parte `GET /v1/invoices/{conversion.invoice}`. Verifica `origin_quote.id` e confronta `origin_quote.draft_review_hash` con `review_hash` della fattura attuale. Se differiscono il documento è cambiato dopo la conversione. Conferma le modifiche con il cliente prima di procedere con [emissione e invio](/docs/it/api/first-sale/).
 
+## Scarica l’offerta originale
+
+[GET /v1/quotes/{id}/pdf](/docs/it/api/operations/retrieve-quote-pdf/) richiede `quotes:read`. Imposta `Accept-Language` su `it` o `en`. Il PDF conserva le parti, la validità e le condizioni originali anche dopo scadenza, ritiro o conversione. Leggi lo stato attuale prima di condividerlo. Sono esclusi l’IBAN di pagamento, il campo email del cliente, i metadati interni e le prove dell’esito. Le note e le descrizioni delle righe vengono stampate. Ogni pagina di prova è contrassegnata.
+
+Con l’archivio online aggiungi `?redirect=false` e scarica il file dall’URL temporaneo entro cinque minuti, senza credenziali. Verifica i byte tramite `sha256` nella risposta. L’impronta `quote_sha256` stampata identifica le condizioni ed è uguale nelle due lingue. In locale ricevi direttamente `application/pdf`. Il download non invia l’offerta al destinatario.
+
 ## Recupera una risposta persa
 
 Ripeti la stessa richiesta con lo stesso soggetto, attività e modalità. La creazione ripetuta restituisce 200 con lo stato aggiornato. Ripetendo una decisione o una conversione ottieni la stessa prova o lo stesso collegamento. Un altro soggetto autorizzato può consultare il preventivo. Se riusi un riferimento con dati diversi o tenti di cambiare l’esito o la conversione ricevi `409 quote_conflict`. Controlla prima il preventivo salvato.

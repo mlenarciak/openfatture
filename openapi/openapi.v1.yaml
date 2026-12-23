@@ -15231,6 +15231,42 @@ components:
               updated: "2026-12-07T10:00:05.000Z"
           has_more: false
           next_cursor: null
+    QuotePdfLink:
+      type: object
+      properties:
+        object:
+          type: string
+          const: artifact_link
+        artifact:
+          type: string
+          const: quote
+        file_name:
+          type: string
+        url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - object
+        - artifact
+        - file_name
+        - url
+        - expires_at
+        - sha256
+      description: Private link to a commercial offer. Fetch it without credentials. Never log the URL.
+      examples:
+        - object: artifact_link
+          artifact: quote
+          file_name: TEST-Preventivo-7R5T0YXK.pdf
+          sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          url: https://storage.example.invalid/quote.pdf
+          expires_at: "2026-12-11T09:23:00.000Z"
     CommunicationPreview:
       type: object
       properties:
@@ -27312,7 +27348,7 @@ components:
       schema:
         type: string
     OpenFattureArtifact:
-      description: The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. Transmission files use `prepared` or `fiscal_original`.
+      description: The returned document. The finalized XML is `canonical`. A courtesy copy is `pdf` and an unnumbered draft copy is `proforma`. A commercial offer is `quote`. Transmission files use `prepared` or `fiscal_original`.
       schema:
         type: string
         enum:
@@ -27321,6 +27357,7 @@ components:
           - fiscal_original
           - pdf
           - proforma
+          - quote
     ContentDisposition:
       description: '`attachment; filename="…"`: a file to save, never to display.'
       schema:
@@ -38174,6 +38211,95 @@ paths:
         exercise:
           en: Record synthetic acceptance evidence. Convert the accepted total twice and check that both responses link to one unnumbered draft.
           it: Registra una prova fittizia di accettazione. Converti due volte lo stesso importo e verifica che le risposte rimandino a un’unica bozza senza numero.
+  /v1/quotes/{id}/pdf:
+    get:
+      operationId: retrieveQuotePdf
+      summary: Download the original quote
+      tags:
+        - Invoices
+      description: The immutable offer with commercial reference, validity and terms digest, independent of later decisions or changes. Test copies are marked on every page. Check the current quote separately before sharing. Hosted, request a private five-minute link with redirect=false, or follow the redirect without credentials. Local storage streams the PDF.
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: redirect
+          required: false
+        - schema:
+            type: string
+            pattern: ^qte_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Scarica il preventivo originale in PDF
+      x-openfatture-scopes:
+        - quotes:read
+      responses:
+        "200":
+          description: Temporary link or local PDF.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuotePdfLink"
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+            Content-Disposition:
+              $ref: "#/components/headers/ContentDisposition"
+        "302":
+          description: Download the PDF using the temporary URL in Location.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            Location:
+              $ref: "#/components/headers/Location"
+            OpenFatture-Artifact:
+              $ref: "#/components/headers/OpenFattureArtifact"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Save a synthetic offer, download its test PDF and compare the printed reference and digest with the original terms.
+          it: Scarica il PDF di un preventivo di prova e confronta riferimento e impronta con le condizioni originali.
   /v1/invoices/{id}/communications/preview:
     post:
       operationId: previewCommunication
