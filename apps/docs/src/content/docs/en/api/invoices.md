@@ -6,6 +6,8 @@ sidebar:
 ---
 Use a [test profile and customer](/docs/en/api/records/) and the [session headers](/docs/en/api/requests/). For a runnable sequence from start to finish, open the [Node.js and curl guide](/docs/en/api/quickstart/). In these paths `{id}` is the invoice ID. The printed number is a separate field.
 
+For a company billing across several activities, [try the S.r.l. examples](/docs/en/guides/srl/). Clients with exhaustive enums should handle `TD02` and the additional response regimes `RF11` and `RF18` before enabling these flows.
+
 For activated companies, see [live invoices and receipts via SdICoop](/docs/en/api/sdicoop/) before exporting a file.
 
 ## One input for three checks
@@ -37,6 +39,34 @@ For [POST /v1/invoices/{id}/finalize](/docs/en/api/operations/finalize-invoice/)
 
 The initial series is `FV`. If the date is floating, finalization takes the current date in Italy. Review `numbering.date_order` warnings and handle `date.in_future`, `numbering.date_other_year` and `numbering.year_not_open` before continuing.
 
+## Keep the reviewed calculation
+
+A stamp paid by the issuer can change without changing the amount due. To protect more than the total, record the opaque `review_hash` returned by preview or the reviewed draft. Check that the stored draft still has that hash. Supply it as `expected_review_hash` on both finalization and sending, alongside `If-Match` and your expected number, date and total. Retrieve a new `ETag` after each write.
+
+The hash covers the derived invoice, including the resolved date, series, customer snapshot, VAT, stamp, routing and reference. The mode and derivation context matter. A number is allocated separately. The XML artifact has its own SHA-256. Treat the review hash as an opaque precondition scoped to the current company. It grants no permissions.
+
+An editor without `customers:read` can preview an existing draft using its `customer_details` as the inline `customer`. Omit `customer` from the draft PATCH to keep the link. The review hash uses the resolved buyer, so the two representations match when the data agree. A change to the buyer or delivery channel requires a fresh review.
+
+When `derivation_stale` is true, have the drafter check and save the draft again. An issue-only reviewer can then reload and check the new version before numbering. A floating date can change overnight in Rome.
+
+A mismatch returns `422` with `invoice.review_changed` before assigning a number or queueing a transmission. Read the invoice, check a new preview and resolve the difference with the reviewer. Automatically replacing the expected hash would remove the protection.
+
+## Continue an existing register
+
+First reconcile every allocated number with the previous system, including pending files, rejections and manual sends. Freeze all writers to the old register. Keep the **next unused sequence** separate from the provider’s transmission counter.
+
+An owner, administrator or key with `company:write` opens a register once with [POST /v1/numbering_series](/docs/en/api/operations/create-numbering-series/). For example, suppose the last number was `212/01` on 3 December and the changeover takes effect the following day.
+
+```json
+{"code":"01","year":2026,"next_invoice_number":213,"last_date":"2026-12-03","not_before":"2026-12-04"}
+```
+
+Choose the current year in Rome or next year. Keep the code as text. Set `"series":"01"` on each draft in this register. The default format yields `213/01`, while `"{seq:4}/{code}"` yields `0213/01`. Each subsequent calendar year starts at 1. Continuous numbering across years needs a separate handover plan.
+
+Read [GET /v1/numbering_series](/docs/en/api/operations/list-numbering-series/) with `invoices:read` or `invoices:write` and an optional `year`. Test and live counters are independent. Treat `next_number` as a preview. After a lost response or `409 numbering_series_exists`, compare the existing register before proceeding. Its code, format and opening terms cannot be overwritten.
+
+If the source already assigned the number, pass `expected_number`, `expected_date` and `expected_total` when finalizing and sending. For example, `{"expected_number":"213/01","expected_date":"2026-12-04","expected_total":"122.00"}` requires all three values to match. A mismatch returns `422` before assigning a new number or queueing a send. Reconcile concurrent writers before retrying.
+
 ## Simulate and observe
 
 Call [POST /v1/invoices/{id}/send](/docs/en/api/operations/send-invoice/) with the latest version. For a finalized document use `{"test_scenario":{"outcome":"RC"}}`. To start from a draft and leave time for a manual notification use the following body with the verified total instead.
@@ -63,6 +93,32 @@ The `200` response confirms queuing with `status: "submitting"` and `transmissio
 Read [GET /v1/invoices/{id}/transmissions](/docs/en/api/operations/list-invoice-transmissions/) to inspect individual attempts. Use `sdi.errors`, `sdi.operator_alarm` and `fiscal_issuance` to decide your next action. See [reopening, correction and voiding](/docs/en/guides/invoice-lifecycle/). These tests never contact the production SdI.
 
 See the [simulator walkthrough](/docs/en/api/sandbox/) and [SdI rejection reference](/docs/en/reference/scarti/) to reproduce a specific rejection.
+
+If a saved customer or profile changes while the XML is being rendered, finalization repeats the calculation and checks your approval again before consuming a number. For a reopened invoice the original series remains fixed, even with `series: null`. A different series is refused when saving. With `finalize: true`, a concurrent change after numbering can return `412`. Read the invoice before taking any further action. A number may already be assigned.
+
+## Correct an issued invoice
+
+Read the original and retain its `ETag`. Choose [credit_note](/docs/en/api/operations/create-credit-note/) to reduce the amount or [debit_note](/docs/en/api/operations/create-debit-note/) to increase it. Both routes require `invoices:write` and `invoices:send` on a company key. Use separate issue access for finalization. A rejected file (NS) needs correction on the same invoice.
+
+For a partial credit against a sale with at least €25.00 remaining at 22%, send this body to `POST /v1/invoices/{id}/credit_note` with the original version in `If-Match`. Use a new external reference per correction.
+
+```json
+{
+  "client_reference_id": "adjustment-21",
+  "lines": [
+    {"description":"Rettifica concordata","unit_price":"25.00","vat":{"rate":"22.00"}}
+  ],
+  "expected_total": "30.50"
+}
+```
+
+The `201` response is a new draft. Its `origin_invoice` identifies the original. The buyer comes from the issued snapshot and the original number and date populate `related_document`. Check the date, tax treatment, any stamp decision, lines and series. Omit `lines` for a copy of the original lines. Set `series` to change registers. No payment terms, metadata or external reference are copied. The note gets its own number when finalized and follows the normal send procedure.
+
+Keep the resolved customer tax IDs and any original NB1 declaration unchanged. When replacing `lines` on note creation, supply fresh overrides, including the RF11 stamp decision where required. A later merge patch retains saved overrides unless you update them. Confirm the new amount and who bears the stamp before finalizing. If the issuer identity or enabled activity changes, reconcile the company profile before sending. The queue checks both.
+
+Use positive amounts. Each VAT category on a debit must have a nonnegative net base and tax. Separate any credit that reduces a different category. A credit reduces `revenue_effect` by the gross document total. At finalization the remaining gross amount, base and VAT per category are checked across registers. An open numbered credit reserves that balance until validly reopened or voided. A partial credit with different VAT or excess rounding returns `422 adjustment.credit_limit` in the error list. Debit notes do not increase that limit.
+
+The original must have a confirmed RC or MC, a matching issuer recorded at finalization and no unresolved transmission. A draft, an exported file alone or an invoice from a previous provider cannot qualify through this action. On `409 invoice_not_adjustable`, reconcile the evidence. Never reissue a historical sale just to obtain an ID.
 
 ## Download a PDF
 

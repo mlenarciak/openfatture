@@ -348,10 +348,15 @@ describe('reopen and void (FISC-09)', () => {
     expect((await h.finalize((await h.create(draft())).id))).toMatchObject({ number: '1', series: 'FV' });
     expect((await h.finalize((await h.create(draft({ series: 'B' }))).id))).toMatchObject({ number: 'B002/2026' });
     expect((await h.act(other.id, 'reopen')).statusCode).toBe(200);
-    expect((await h.send({ method: 'PATCH', url: `/v1/invoices/${other.id}`, headers: h.headers(), payload: { series: 'FV' } })).statusCode).toBe(200);
-    expect(problem(await h.act(other.id, 'finalize'), 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/series', code: 'numbering.series_held' })]);
-    expect((await h.send({ method: 'PATCH', url: `/v1/invoices/${other.id}`, headers: h.headers(), payload: { series: null } })).statusCode).toBe(200);
-    expect(await h.finalize(other.id)).toMatchObject({ number: 'B001/2026', series: 'B' });
+    const url = `/v1/invoices/${other.id}`;
+    const moved = await h.send({ method: 'PATCH', url, headers: h.headers(), payload: { series: 'FV' } });
+    expect(problem(moved, 'validation_failed').errors).toEqual([expect.objectContaining({ pointer: '/series', code: 'numbering.series_held' })]);
+    const cleared = await h.send({ method: 'PATCH', url, headers: h.headers(), payload: { series: null } });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    expect(cleared.json()).toMatchObject({ number: 'B001/2026', series: 'B', review_hash: expect.any(String) });
+    const final = await h.send({ method: 'POST', url: url + '/finalize', headers: h.headers(), payload: { expected_review_hash: cleared.json().review_hash } });
+    expect(final.statusCode, final.body).toBe(200);
+    expect(final.json()).toMatchObject({ number: 'B001/2026', series: 'B', review_hash: cleared.json().review_hash });
   });
 
   it('voids the highest number, which the next finalize takes again; a lower number is 409 void_not_highest', async () => {
@@ -642,12 +647,20 @@ describe('the golden cases through the API (FISC-05)', () => {
     const companies = new Map<string, Awaited<ReturnType<typeof setup>>>();
     const checked: string[] = [];
     for (const golden of GOLDEN_CASES) {
-      // The API creates invoices only (a note comes from the invoice it corrects, PR-37); the transmission profile is the sender's.
-      if (golden.input.type === 'credit_note' || golden.transmission) continue;
+      // A prepared transmission belongs to its sender. A correction must be created on its original.
+      if (golden.transmission) continue;
       const profileKey = JSON.stringify(golden.profile);
       const h = companies.get(profileKey) ?? await setup({ profile: golden.profile });
       companies.set(profileKey, h);
       const { date: _date, ...input } = golden.input;
+      if (input.type === 'credit_note' || input.document_type === 'TD04') {
+        const refused = await h.send({ method: 'POST', url: '/v1/invoices', headers: h.headers(), payload: {
+          ...input, customer: business(), date: '2026-12-07', related_document: { number: '1', date: '2026-12-01' },
+        } });
+        expect(refused.statusCode, golden.name).toBe(422);
+        expect(refused.json().errors).toContainEqual(expect.objectContaining({ code: 'document_type.not_available' }));
+        continue;
+      }
       const { id } = await h.create({ ...input, customer: golden.context?.customer ?? business(), date: '2026-12-01' });
       const invoice = await h.finalize(id);
       const response = await h.send({ url: `/v1/invoices/${id}/xml`, headers: h.headers() });
@@ -659,8 +672,9 @@ describe('the golden cases through the API (FISC-05)', () => {
       expect(sha256(response.body), golden.name).toBe(invoice.artifacts.canonical.sha256);
       checked.push(golden.name);
     }
-    expect(checked).toEqual(expect.arrayContaining(['srl-22', 'srl-foreign-business', 'forfettario-foreign-consumer', 'professional-cassa-exempt-references']));
-    expect(checked.length).toBe(GOLDEN_CASES.length - 2);
+    expect(checked).toEqual(expect.arrayContaining(['srl-22', 'srl-foreign-business', 'forfettario-foreign-consumer', 'professional-cassa-exempt-references',
+      'srl-advance', 'srl-travel-margin', 'srl-travel-non-taxable', 'srl-other-exempt']));
+    expect(GOLDEN_CASES.filter(entry => !checked.includes(entry.name)).map(entry => entry.name).sort()).toEqual(['credit-note', 'forfettario-aruba', 'srl-travel-credit']);
   });
 });
 

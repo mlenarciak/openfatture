@@ -181,6 +181,14 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Legal text version not in force', it: 'Versione del testo legale non in vigore' },
     detail: { en: 'A legal text changed: only its version in force can be accepted. Read the current versions with GET /v1/me/consents, show those texts and send their versions.', it: 'Un testo legale è cambiato: si può accettare solo la versione in vigore. Leggi le versioni attuali con GET /v1/me/consents, mostra quei testi e invia le loro versioni.' },
   },
+  invoice_not_adjustable: {
+    status: 409, retryable: false,
+    title: { en: 'Invoice cannot be adjusted', it: 'Fattura non rettificabile' },
+    detail: {
+      en: 'Select an original invoice issued through this company with a confirmed RC or MC outcome, matching issuer and no unresolved transmission.',
+      it: 'Scegli una fattura originale emessa da questa società con esito RC o MC confermato, emittente corrispondente e nessuna trasmissione da chiarire.',
+    },
+  },
   invoice_not_draft: {
     status: 409, retryable: false,
     title: { en: 'Not a draft', it: 'Non è una bozza' },
@@ -260,6 +268,11 @@ export const PROBLEM_CATALOG = {
     status: 413, retryable: false,
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
+  },
+  numbering_series_exists: {
+    status: 409, retryable: false,
+    title: { en: 'Series code in use', it: 'Codice sezionale già usato' },
+    detail: { en: 'A series in this company and mode already uses this code. Retrieve its counter before continuing.', it: 'Il codice è già in uso per questa azienda e modalità. Controlla il progressivo del sezionale prima di continuare.' },
   },
   duplicate_client_reference: {
     status: 409, retryable: false,

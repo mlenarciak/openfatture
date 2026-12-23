@@ -4,6 +4,7 @@
  * TypeScript with no I/O.
  */
 export * from './model.js';
+export * from './operation-regime.js';
 export * from './totals.js';
 export * from './issues.js';
 export * from './explain.js';

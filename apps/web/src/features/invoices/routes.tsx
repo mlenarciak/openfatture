@@ -17,6 +17,7 @@ import { CataloguePage } from './catalogue';
 import { CustomersPage } from './customers';
 import { PdfDownload } from './download';
 import { ReceivedFiles } from './received';
+import { docLabel } from './vat-model';
 import { ProfilePage } from './profile-page';
 import { Editor } from './editor';
 import { InvoiceDetail, StatusBadge, TestBadge } from './invoice-page';
@@ -66,7 +67,7 @@ export function InvoiceRoutes({ company, path }: { company: string; path: string
   }, [current]);
   return <div ref={root} className="invoice-workspace" data-page={page}>
     {page === 'received' ? <ReceivedFiles company={company} />
-      : page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} />
+      : page === 'profile' ? <ProfilePage company={company} writable={rights.editProfile} invoices={rights.invoices} />
       : page === 'products' ? <CataloguePage company={company} />
         : page === 'customers' ? <CustomersPage company={company} writable={rights.editCustomers} />
           : page === 'invoice' ? <InvoiceRoute company={company} writable={rights.draft} id={id === 'nuova' ? undefined : id!} />
@@ -95,6 +96,7 @@ function InvoiceRoute({ company, id, writable }: { company: string; id?: string;
 }
 
 function InvoiceScreen({ company, id, writable }: { company: string; id?: string; writable: boolean }) {
+  const rights = useRights();
   const { t } = useI18n();
   const { api, live, keys, invoiceAt } = useBilling(company);
   // Practice copy actions do not cross into live mode.
@@ -143,7 +145,8 @@ function InvoiceScreen({ company, id, writable }: { company: string; id?: string
   if (invoice.error && !invoice.data) return <div ref={root}><PageTitle text={t('invoices.page.loading')}>{t('invoices.page.loading')}</PageTitle><Failure error={invoice.error} retry={() => void invoice.refetch()} /></div>;
   if (!id && invoice.data && !canCopy(invoice.data)) return <PageTitle text={t('invoices.tools.unsupported')}>{t('invoices.tools.unsupported')}</PageTitle>;
   const refresh = invoice.fetchStatus === 'paused' ? t('invoices.explain.offline') : invoice.error ? t('invoices.explain.retrying') : undefined;
-  return <div ref={root}>{id && invoice.data && (!writable || invoice.data.status !== 'draft' || (live && !ordinary(invoice.data))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
+  const editable = writable && (!invoice.data?.origin_invoice || rights.send);
+  return <div ref={root}>{id && invoice.data && (!editable || invoice.data.status !== 'draft' || (live && !ordinary(invoice.data))) ? <InvoiceDetail key={invoice.data.id + '/' + String(editing)} company={company} invoice={invoice.data} refresh={refresh} /> : <Editor key={mine} company={company} source={id ? undefined : invoice.data} invoice={id ? invoice.data : undefined} onCreated={created => { if (mine === generation.current) adopted.current = created; }} />}</div>;
 }
 
 function InvoiceList({ company, writable }: { company: string; writable: boolean }) {
@@ -173,7 +176,7 @@ function InvoiceList({ company, writable }: { company: string; writable: boolean
   // The status is inside the link, so the link's name says it; a voided invoice has no number and is not a draft.
   const row = (item: InvoiceListItem) => <li key={item.id} className="invoice-entry">
     <Link to={target} state={{ workspaceCompany: company }} params={{ id: item.id }} className="invoice-row">
-      <strong>{item.number ? t('invoices.number', { number: item.number }) : t(item.status === 'voided' ? 'invoices.status.voided' : 'invoices.list.draft')}</strong>
+      <strong>{item.document_type !== 'TD01' && `${t(docLabel(item.document_type))} · `}{item.number ? t('invoices.number', { number: item.number }) : t(item.status === 'voided' ? 'invoices.status.voided' : 'invoices.list.draft')}</strong>
       <span>{item.customer_name}</span>
       <span>{date(item.date, 'long')}</span>
       <span className="money">{euro(item.totals.document_total, locale)}</span>

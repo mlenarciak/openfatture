@@ -131,9 +131,15 @@ export const forfettarioSettingsSchema = z.strictObject({
 });
 export type ForfettarioSettings = z.output<typeof forfettarioSettingsSchema>;
 
+/** Additional activities selected independently on each invoice of a multi-activity company. */
+export const operationRegimes = ['RF11', 'RF18'] as const;
+export type OperationRegime = (typeof operationRegimes)[number];
+
 /** Ordinario and società (RF01) settings. */
 export const ordinarioSettingsSchema = z.strictObject({
   vat_default_rate: z.enum(['22.00', '10.00', '5.00', '4.00']),
+  additional_tax_regimes: z.array(z.enum(operationRegimes)).max(operationRegimes.length)
+    .meta({ uniqueItems: true, description: 'Optional activities of an RF01 business S.r.l. or S.r.l.s. Select an enabled code on each applicable invoice with operation_regime. RF11 covers travel agencies. RF18 (Other) supports explicitly exempt N4 sales.' }).optional(),
   /** I (immediata) or D (differita, IVA per cassa). S (split payment, PA) is v1.1. */
   esigibilita_default: z.enum(['I', 'D']),
   /**
@@ -291,10 +297,16 @@ function makeIssue(code: ProfileRuleCode, path: readonly (string | number)[], pa
 /** The regime each segment uses in v1 (plan §2.1.2). */
 export const SEGMENT_REGIME: Readonly<Record<Segment, 'RF19' | 'RF01'>> = Object.freeze({ forfettario: 'RF19', ordinario: 'RF01', societa: 'RF01' });
 
+/** Only this profile can select an additional activity, even when a caller skips profile parsing. */
+export function supportsOperationRegimes(profile: Partial<Pick<InvoiceCriticalShape, 'segment' | 'legal_form' | 'activity_kind' | 'tax_regime'>>): boolean {
+  return profile.tax_regime === 'RF01' && profile.segment === 'societa' && profile.activity_kind === 'business'
+    && (profile.legal_form === 'srl' || profile.legal_form === 'srls');
+}
+
 /**
  * The segment invariants (PR-08, UX-03, FISC-03), checked on an already well-formed profile:
  * - F ⇒ RF19 and an individual; O ⇒ an individual; S ⇒ not an individual;
- * - RF02 is recognised and refused (`regime.rf02.not_supported`); other regimes are not supported in v1;
+ * - RF02 is recognised and refused (`regime.rf02.not_supported`). RF11/RF18 can only be additional activities;
  * - REA and PEC are required only for legal forms registered in the Registro delle Imprese;
  *   a studio associato is professional (withholding and cassa allowed) with no REA (one is refused),
  *   and an association or other entity needs no REA;
@@ -360,6 +372,11 @@ export function profileIssues(profile: InvoiceCriticalShape): ProfileIssue[] {
   // Ordinario settings
   if (profile.segment !== 'forfettario' && !profile.ordinario) issues.push(makeIssue('profile.ordinario.required', ['ordinario']));
   if (profile.segment === 'forfettario' && profile.ordinario) issues.push(makeIssue('profile.ordinario.not_applicable', ['ordinario']));
+  const additional = profile.ordinario?.additional_tax_regimes;
+  if (additional?.length) {
+    if (!supportsOperationRegimes(profile)) issues.push(makeIssue('profile.additional_regimes.not_applicable', ['ordinario', 'additional_tax_regimes']));
+    if (new Set(additional).size !== additional.length) issues.push(makeIssue('profile.additional_regimes.duplicate', ['ordinario', 'additional_tax_regimes']));
+  }
   if (profile.segment !== 'forfettario' && profile.ordinario) {
     const { withholding, cassa } = profile.ordinario;
     if (withholding && profile.activity_kind !== 'professional') issues.push(makeIssue('profile.withholding.requires_professional', ['ordinario', 'withholding']));

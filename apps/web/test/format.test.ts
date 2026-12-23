@@ -78,10 +78,10 @@ describe('feature flags', () => {
   });
 
   it('reads nested objects for dotted names and never traverses arrays', () => {
-    // onboarding.pathS is registered (PR-30) with its default, false; the cast stands in for a name not registered.
+    // onboarding.pathS is registered (PR-30) with its default, true; the cast stands in for a name not registered.
     const read = (features: unknown, name: string) => readFlag(features, name as keyof typeof FLAG_DEFAULTS);
-    expect(readFlag({ onboarding: { pathS: true } }, 'onboarding.pathS')).toBe(true);
-    expect(readFlag({ 'onboarding.pathS': true }, 'onboarding.pathS'), 'a flat dotted key is not the nested flag').toBe(false);
+    expect(readFlag({ onboarding: { pathS: false } }, 'onboarding.pathS')).toBe(false);
+    expect(readFlag({ 'onboarding.pathS': false }, 'onboarding.pathS'), 'a flat dotted key is not the nested flag').toBe(true);
     expect(read({ liveAdapters: [true] }, 'liveAdapters.0')).toBeUndefined();
     expect(readFlag({ multiTenant: { nested: true } }, 'multiTenant')).toBe(true);
   });

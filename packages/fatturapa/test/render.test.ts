@@ -91,6 +91,80 @@ describe('renderInvoice: the PR-09 golden cases', () => {
   });
 });
 
+describe('S.r.l. activities on a single RF01 issuer', () => {
+  const regimePath = '/FatturaElettronica/FatturaElettronicaHeader/CedentePrestatore/DatiAnagrafici/RegimeFiscale';
+  it.each([
+    ['srl-advance', 'RF01', 'TD02', '129.74'],
+    ['srl-travel-margin', 'RF11', 'TD01', '1247.47'],
+    ['srl-travel-non-taxable', 'RF11', 'TD01', '922.85'],
+    ['srl-travel-credit', 'RF11', 'TD04', '180.33'],
+    ['srl-other-exempt', 'RF18', 'TD01', '122.45'],
+  ] as const)('renders %s with its own regime, amount and correct test marker', (name, regime, type, total) => {
+    const entry = golden(name);
+    const live = ok(render(entry));
+    const test = ok(render(entry, { mode: 'test' }));
+    expect(live.xml).toContain(`<RegimeFiscale>${regime}</RegimeFiscale>`);
+    expect(live.pointers[regimePath]).toEqual(regime === 'RF01' ? { target: 'issuer', pointer: '/tax_regime' } : { target: 'invoice', pointer: '/operation_regime' });
+    expect(at(live.tree, ...BODY, 'TipoDocumento')).toBe(type);
+    expect(at(live.tree, ...BODY, 'ImportoTotaleDocumento')).toBe(total);
+    expect(hasTestModeMarker(live.tree)).toBe(false);
+    expect(hasTestModeMarker(test.tree)).toBe(true);
+    expect(at(test.tree, ...BODY, 'Causale')).toBe(TEST_MODE_CAUSALE);
+    expect(entry.profile.tax_regime).toBe('RF01');
+  });
+
+  it('keeps legal references and related invoices, and emits one recharge only when due', () => {
+    const margin = ok(render(golden('srl-travel-margin'))).xml;
+    expect(margin).toContain('<Causale>Regime del margine - agenzie di viaggio</Causale>');
+    expect(margin).toContain('<RiferimentoNormativo>Art. 74-ter DPR 633/1972</RiferimentoNormativo>');
+    expect(margin).toContain('<ImponibileImporto>-18.45</ImponibileImporto>');
+    expect(margin).not.toContain('DatiBollo');
+    const travel = ok(render(golden('srl-travel-non-taxable'))).xml;
+    expect(travel.match(/<ImportoBollo>2.00<\/ImportoBollo>/g)).toHaveLength(1);
+    expect(travel.match(/<PrezzoTotale>2.00<\/PrezzoTotale>/g)).toHaveLength(1);
+    expect(travel).toContain('<Natura>N3.6</Natura>');
+    expect(travel).toContain('<Natura>N1</Natura>');
+    const credit = ok(render(golden('srl-travel-credit'))).tree;
+    expect(at(credit, 'FatturaElettronicaBody', 'DatiGenerali', 'DatiFattureCollegate', 'IdDocumento')).toBe('VI-1/2026');
+    const insurance = ok(render(golden('srl-other-exempt'))).xml;
+    expect(insurance).toContain('<TipoDato>NB1</TipoDato>');
+    expect(insurance).toContain('<Causale>Operazione esente</Causale>');
+    expect(insurance).not.toContain('DatiBollo');
+  });
+
+  it('accepts a user-classified N1 line whether or not its norm matches the recharge', () => {
+    const entry = golden('srl-travel-non-taxable');
+    for (const legal_reference of ['Esclusa art. 15 DPR 633/1972', 'Art. 15 c. 1 n. 3 DPR 633/1972']) {
+      const additional = { description: 'Anticipazione di prova', unit_price: '5.00', vat: { rate: '0.00', nature: 'N1', legal_reference } };
+      const input = { ...entry.input, lines: [...entry.input.lines as unknown[], additional] };
+      const { xml } = ok(render({ ...entry, input }));
+      expect(xml).toContain(`<RiferimentoNormativo>${legal_reference}</RiferimentoNormativo>`);
+      expect(xml).toContain('<ImportoTotaleDocumento>927.85</ImportoTotaleDocumento>');
+    }
+  });
+
+  it('refuses a revoked activity, forged effective regime, mismatched VAT, and duplicate recharge', () => {
+    const entry = golden('srl-travel-non-taxable');
+    const { invoice } = deriveCase(entry);
+    const denied = (extra: Partial<RenderInput>, code = 'render.regime_mismatch') => {
+      const result = render(entry, extra);
+      expect(result).toMatchObject({ ok: false, errors: expect.arrayContaining([expect.objectContaining({ code })]) });
+      expect(result).not.toHaveProperty('xml');
+    };
+    denied({ issuer: srl() });
+    denied({ invoice: { ...invoice, operation_regime: undefined } });
+    denied({ invoice: { ...invoice, tax_regime: 'RF01' } });
+    denied({ invoice: { ...invoice, lines: [{ ...invoice.lines[0]!, vat: { rate: '22.00' } }] } }, 'operation_regime.vat');
+    denied({ invoice: { ...invoice, lines: [...invoice.lines, invoice.lines.at(-1)!] } });
+    denied({ invoice: { ...invoice, notes: [] } });
+    denied({ invoice: { ...invoice, vat_summary: [] } });
+    denied({ invoice: { ...invoice, vat_summary: invoice.vat_summary.filter(group => group.nature !== 'N1') } });
+    denied({ invoice: { ...invoice, vat_summary: invoice.vat_summary.map(group => ({ ...group, legal_reference: 'Norma diversa' })) } });
+    denied({ invoice: { ...invoice, stamp_duty: { ...invoice.stamp_duty, virtual: false } } });
+    denied({ invoice: { ...invoice, stamp_duty: { ...invoice.stamp_duty, applies: false } } });
+  });
+});
+
 describe('the repo-map probe cases are sanitised or refused with a pointer, never emitted invalid', () => {
   it('sanitises L’Officina, € and the en dash, and reports each change for the preview', async () => {
     const result = ok(render(golden('srl-full')));

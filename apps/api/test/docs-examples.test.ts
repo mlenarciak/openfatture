@@ -24,7 +24,7 @@ it.each(['it', 'en'])('%s docs — use the API guide from profile settings throu
   const simulator = read(locale, 'sandbox.mdx');
   const [problem] = examples(read(locale, 'errors.mdx'));
   const [company, restore, customer, product] = examples(records);
-  const [invoice, delayedSend] = examples(invoices);
+  const [invoice, register, delayedSend] = examples(invoices);
   const [rejection, delayed, notification] = examples(simulator);
   const [profileRequest] = blocks(records, 'http');
   const [profileRoute, profileChange] = profileRequest!.split('\n\n');
@@ -82,6 +82,9 @@ it.each(['it', 'en'])('%s docs — use the API guide from profile settings throu
     expect((await get('/v1/customers?client_reference_id=crm-1')).data[0].id).toBe(saved.id);
     expect((await get('/v1/customers?q=cliente')).data[0].id).toBe(saved.id);
     expect((await call('POST', '/v1/products', product, 201)).json()).toMatchObject(product);
+    const opened = await call('POST', '/v1/numbering_series', register, 201);
+    expect(opened.json()).toMatchObject({ code: '01', next_number: '213/01', is_default: false });
+    expect((await get('/v1/numbering_series?year=2026')).data).toContainEqual(opened.json());
     expect(invoice.customer).toBe('cus_…');
     const body = { ...invoice, customer: saved.id };
     expect((await call('POST', path + '/preview', body)).json().totals.document_total).toBe('1040.00');
@@ -153,4 +156,37 @@ it('the JavaScript helpers recognize a temporary link, refuse a non-HTTPS result
     return seen;
   };
   await expect(loop()).rejects.toThrow('Invalid continuation');
+});
+
+it.each(['it', 'en'])('%s docs — S.r.l. activities, advance and separate travel and coverage documents', async locale => {
+  const [company, enable, ...inputs] = examples(read(locale, '../guides/srl.md'));
+  const [, , customer] = examples(read(locale, 'records.md'));
+  const api = harness(new MemoryKV(), { worker: handle });
+  try {
+    const { id } = await api.create('author', company);
+    const headers = api.as('author', { 'openfatture-company': id, 'openfatture-mode': 'test', 'accept-language': locale });
+    const profile = '/v1/company/profile?mode=test';
+    const old = await api.call({ url: profile, headers });
+    const updated = await api.call({ url: profile, method: 'PATCH', payload: enable,
+      headers: { ...headers, 'if-match': String(old.headers.etag), 'content-type': 'application/merge-patch+json' } });
+    expect(updated.statusCode, updated.body).toBe(200);
+    expect(updated.json().profile.tax_regime).toBe('RF01');
+    const buyer = await api.call({ method: 'POST', url: '/v1/customers', headers, payload: customer });
+    expect(buyer.statusCode, buyer.body).toBe(201);
+    expect(inputs).toHaveLength(3);
+    const totals = ['171.00', '600.50', '120.00'];
+    for (const [i, sample] of inputs.entries()) {
+      expect(sample.customer).toBe('cus_…');
+      const payload = { ...sample, customer: buyer.json().id };
+      for (const path of ['/v1/invoices/preview', '/v1/invoices']) {
+        const response = await api.call({ method: 'POST', url: path, headers, payload });
+        expect(response.statusCode, response.body).toBe(path.endsWith('/preview') ? 200 : 201);
+        expect(response.json()).toMatchObject({ tax_regime: ['RF01', 'RF11', 'RF18'][i], totals: { document_total: totals[i] } });
+        if (i === 0) {
+          expect(response.json().vat_summary).toHaveLength(2);
+          expect(response.json().totals.vat).toBe('21.00');
+        }
+      }
+    }
+  } finally { await api.app.close(); }
 });

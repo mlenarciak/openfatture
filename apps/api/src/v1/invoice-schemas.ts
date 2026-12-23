@@ -4,8 +4,9 @@
  * derived at load from a synthetic draft with the domain engine, so they are always what the API answers.
  */
 import { z } from 'zod';
+import { reviewHash } from './invoice-review.js';
 import {
-  createPresetProfile, createSyntheticIdentifiers, derive, invoiceDocumentTypes, invoiceInputSchema, invoiceTypes, IT_RULE_PACKS, partySchema,
+  civilDateSchema, createPresetProfile, createSyntheticIdentifiers, derive, invoiceDocumentTypes, invoiceInputSchema, invoiceTypes, IT_RULE_PACKS, partySchema,
   type Invoice,
 } from '@openfatture/domain';
 import { INVOICE_ID, INVOICE_STATUSES } from '../repo/index.js';
@@ -46,7 +47,9 @@ const lineSchema = z.object({
 }).meta({ id: 'InvoiceLine', description: 'A line of the derived invoice (DettaglioLinee).' });
 const invoicePartySchema = partySchema.meta({ id: 'InvoiceParty', description: 'The customer as the invoice names it: a business, a public administration, a private person or a foreign party.' });
 /** The derived invoice (plan §3.3), as `derive()` returns it. */
+const review = z.string().regex(/^[0-9a-f]{64}$/).describe('Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number.');
 export const invoiceDocumentShape = {
+  review_hash: review,
   type: z.enum(invoiceTypes), document_type: z.enum(invoiceDocumentTypes),
   date: civilDate.describe('Data, Europe/Rome.'),
   date_source: z.enum(['input', 'today']).describe('`today`: the draft is dated the day it is derived (a draft without a fixed date); finalize fixes it.'),
@@ -54,7 +57,8 @@ export const invoiceDocumentShape = {
   customer: z.union([z.string(), invoicePartySchema]).describe('As sent: a saved customer\'s ID, or the inline party.'),
   customer_details: invoicePartySchema.describe('The frozen snapshot of the customer the invoice was derived for.'),
   customer_tax_ids: z.object({ vat: z.object({ country: z.string(), id: z.string().regex(/^[\x21-\x7E]{1,28}$/).describe('IdCodice: 1 to 28 printable ASCII characters (a foreign tax ID may hold `-`, `/` or `.`).') }).optional(), tax_code: z.string().optional() }),
-  tax_regime: z.enum(['RF19', 'RF01']),
+  tax_regime: z.enum(['RF19', 'RF01', 'RF11', 'RF18']).describe('Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.'),
+  operation_regime: invoiceInputSchema.shape.operation_regime,
   lines: z.array(lineSchema),
   social_security: z.array(z.object({ type: z.string(), rate: z.string(), base: z.string(), amount: z.string(), vat: lineVat, withholding: z.boolean(), encoding: z.enum(['cassa_block', 'line']) })),
   withholding_taxes: z.array(z.object({ type: z.string(), rate: z.string(), base: z.string(), amount: z.string(), causale: z.string() })),
@@ -69,7 +73,7 @@ export const invoiceDocumentShape = {
   delivery: z.object({ recipient_code: z.string(), pec: z.string().optional(), channel: z.enum(['recipient_code', 'pec', 'none', 'foreign', 'pa_office']), courtesy_copy: z.boolean() }),
   sdi_blocked: z.boolean(), document_channel: z.enum(['sdi', 'paper_health']),
   issuer_rea: z.record(z.string(), z.unknown()).optional(),
-  overrides: z.object({ stamp_duty: z.object({ charge_customer: z.boolean().optional() }).optional(), social_security: z.object({ recharge: z.boolean().optional() }).optional(), withholding: z.array(z.object({ type: z.string(), rate: z.string(), causale: z.string() })).optional() }),
+  overrides: z.object({ stamp_duty: z.object({ charge_customer: z.boolean().optional(), applies: z.boolean().optional() }).optional(), social_security: z.object({ recharge: z.boolean().optional() }).optional(), withholding: z.array(z.object({ type: z.string(), rate: z.string(), causale: z.string() })).optional() }),
   related_document: z.object({ number: z.string(), date: civilDate, sdi_id: z.string().optional() }).optional(),
   references: z.record(z.string(), z.unknown()).optional(), altri_dati_gestionali: z.array(z.record(z.string(), z.unknown())).optional(),
   client_reference_id: z.string().optional(), metadata: z.record(z.string(), z.string()).optional(),
@@ -94,6 +98,7 @@ const EXAMPLE_CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.'
 export const EXAMPLE_INPUT = { customer: EXAMPLE_CUSTOMER, lines: [{ description: 'Consulenza di dicembre', unit_price: '1000.00' }], payment: { method: 'MP05', due_date: '2026-12-31' } };
 const derived = derive(EXAMPLE_INPUT, { profile: createPresetProfile('forfettario_professional'), rules: IT_RULE_PACKS, today: '2026-12-07' });
 const EXAMPLE_DOCUMENT = derived.invoice as Invoice;
+const exampleReview = reviewHash(EXAMPLE_DOCUMENT, false);
 const EXAMPLE_WARNINGS: Warning[] = [];
 const EXAMPLE_DEFAULTS = derived.defaults_applied.slice(0, 2).map(entry => ({ ...entry, explanation: entry.explanation.en }));
 const META = { object: 'invoice', id: 'inv_01JF9B6Z3V8Q4W2N7R5T0YXKCF', livemode: false } as const;
@@ -120,6 +125,7 @@ const fiscalIssuance = z.enum(['not_issued', 'pending', 'issued', 'contested']).
 const lifecycle = {
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID).describe('The invoice ID (`inv_…`).'), livemode: z.boolean(),
   status: z.enum(INVOICE_STATUSES).describe('`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released); once sent, the status of its best transmission attempt: `submitting` (see `sdi.phase`), `submitted` (SdI has it), `delivered` (RC), `not_delivered` (MC: SdI could not deliver it and put it in the customer\'s reserved area; it is issued), `rejected` (NS: not issued, send it again once fixed), `transmission_failed` (it never reached SdI: send it again). Clients must tolerate statuses added later.'),
+  origin_invoice: z.string().regex(INVOICE_ID).optional().describe('Read-only ID of the issued invoice a credit or debit note adjusts.'),
   number: z.string().nullable().describe('Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized.'),
   version: z.int().min(1).describe('Increases with every change: the `ETag`, for `If-Match`.'),
   revision: z.int().min(1).describe('Increases when a finalized invoice is reopened (FISC-09).'),
@@ -138,7 +144,7 @@ export const invoiceSchema = z.object({
   }),
 }).meta({
   id: 'Invoice', description: 'An invoice of one mode: the derived document with its lifecycle, the defaults the derivation applied and its advisories.',
-  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, ...EXAMPLE_DOCUMENT, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
+  examples: [{ ...META, status: 'draft', number: null, ...STAMPS, finalized_at: null, exported_at: null, fiscal_issuance: 'not_issued', sdi: null, ...EXAMPLE_DOCUMENT, review_hash: exampleReview, defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS, derivation_stale: false, artifacts: { canonical: null } }],
 });
 
 export const invoiceListItemSchema = z.object({
@@ -162,7 +168,7 @@ export const invoiceListSchema = z.object({ object: z.literal('list'), data: z.a
  * an `Invoice` sent back (PR-09): its output-only members are dropped, and its derived lines with a warning.
  */
 const { fatturapa_overrides: _overrides, ...requestShape } = invoiceInputSchema.shape;
-const REQUEST_TEXT = 'An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.';
+const REQUEST_TEXT = 'An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). An RF01 S.r.l. can enable additional activities on its profile. Set operation_regime on each affected invoice. TD02 is for ordinary advances only. Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.';
 export const invoiceRequestSchema = z.strictObject(requestShape).meta({ id: 'InvoiceCreateRequest', description: REQUEST_TEXT, examples: [EXAMPLE_INPUT] });
 export const invoicePatchSchema = z.record(z.string(), z.unknown()).meta({
   id: 'InvoicePatchRequest',
@@ -175,7 +181,7 @@ export const previewRequestSchema = z.strictObject({ ...requestShape, target_tot
 export const invoicePreviewSchema = z.object({
   object: z.literal('invoice_preview'), livemode: z.boolean(), ...invoiceDocumentShape, ...explained,
   target_total: z.object({ target: z.string(), unit_price: z.string().describe('The unit price of the line that gives the target total.') }).optional(),
-}).meta({ id: 'InvoicePreview', description: 'The invoice derived as it would be stored, with the company\'s profile. Nothing is stored or numbered.', examples: [{ object: 'invoice_preview', livemode: false, ...EXAMPLE_DOCUMENT, ...{ defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS } }] });
+}).meta({ id: 'InvoicePreview', description: 'The invoice derived as it would be stored, with the company\'s profile. Nothing is stored or numbered.', examples: [{ object: 'invoice_preview', livemode: false, ...EXAMPLE_DOCUMENT, review_hash: exampleReview, ...{ defaults_applied: EXAMPLE_DEFAULTS, warnings: EXAMPLE_WARNINGS } }] });
 
 /** A problem item, as `errors[]` of `422 validation_failed`. */
 const errorItem = z.object({
@@ -222,7 +228,13 @@ export const artifactLinkSchema = z.object({
   examples: [{ object: 'artifact_link', artifact: 'canonical', url: 'https://workspace.s3.eu-south-1.amazonaws.com/renders/cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCF/0f3c2a5e.xml?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=300&X-Amz-Signature=5e1d', file_name: 'FV-2026-1.xml', expires_at: '2026-12-07T10:05:00.000Z' }],
 });
 
+export const documentChecks = {
+  expected_review_hash: review.optional().describe('Require the same document reviewed on preview or draft. Combine with If-Match, expected_number, expected_date and expected_total.'),
+  expected_number: z.string().regex(/^[\x20-\x7e]{1,20}$/).optional().describe('Require this exact Numero, including series and any leading zeros. A mismatch never advances the register.'),
+  expected_date: civilDateSchema.optional().describe('Require this exact document date, including its year.'),
+};
 export const finalizeRequestSchema = z.strictObject({
+  ...documentChecks,
   expected_total: z.string().regex(/^-?\d{1,11}\.\d{2}$/).optional().describe('A check (plan §3.8 guardrails): the ImportoTotaleDocumento you expect, as a decimal string. When the draft, derived again as of today, totals otherwise, nothing is numbered: `422 validation_failed`, item `total_mismatch` with the breakdown. Useful when the draft says `derivation_stale`.'),
 }).meta({ id: 'InvoiceFinalizeRequest', description: 'Optional: a check before the invoice is numbered.', examples: [{ expected_total: '1042.00' }] });
 export const reopenRequestSchema = z.object({

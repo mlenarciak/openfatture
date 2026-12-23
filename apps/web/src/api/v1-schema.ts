@@ -444,7 +444,7 @@ export type paths = {
         put?: never;
         /**
          * Create a draft invoice
-         * @description Supplying a saved customer ID also requires customer read access. Creates a draft in the mode of the credential, derived with the company's fiscal profile of that mode (regime defaults, stamp duty, social security, wording: `defaults_applied` says which). Nothing is numbered until `finalize`. The body is the canonical input or an `Invoice` sent back. A derivation error is `422 validation_failed`, each item at the request member; a `client_reference_id` another invoice of the mode holds is `409 duplicate_client_reference`. Credit and debit notes come from the invoice they correct, in a later release. Owners, admins, members and approvers, or keys with `invoices:write`.
+         * @description Supplying a saved customer ID also requires customer read access. Creates a draft in the mode of the credential, derived with the company's fiscal profile of that mode (regime defaults, stamp duty, social security, wording: `defaults_applied` says which). Nothing is numbered until `finalize`. The body is the canonical input or an `Invoice` sent back. A derivation error is `422 validation_failed`, each item at the request member; a `client_reference_id` another invoice of the mode holds is `409 duplicate_client_reference`. Use the credit_note or debit_note action on the issued original for corrections. Owners, admins, members and approvers, or keys with `invoices:write`.
          */
         post: operations["createInvoice"];
         delete?: never;
@@ -479,6 +479,46 @@ export type paths = {
          * @description A supplied customer ID needs customer read access. Changes a draft with a JSON Merge Patch (`application/json` or `application/merge-patch+json`) of its canonical input, and derives it again with the profile of today. Send `If-Match` with the `ETag` you read: another version is `412 precondition_failed`. A finalized or voided invoice is `409 invoice_not_draft` (reopen it first). A reopened live invoice whose file was downloaded keeps its date (`422 numbering.date_held`). A patch that changes nothing derived answers the draft as it is.
          */
         patch: operations["updateInvoice"];
+        trace?: never;
+    };
+    "/v1/invoices/{id}/credit_note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a linked credit note draft
+         * @description Create a draft from an issued invoice with a confirmed RC or MC in this company and mode. The ID in the path and If-Match refer to the original. The returned draft freezes its buyer, operation, number and date link. It has a new ID and requires separate finalization and sending. Credits reserve the remaining original balance at finalization. Requires invoice write and send permissions.
+         */
+        post: operations["createCreditNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoices/{id}/debit_note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a linked debit note draft
+         * @description Create a draft from an issued invoice with a confirmed RC or MC in this company and mode. The ID in the path and If-Match refer to the original. The returned draft freezes its buyer, operation, number and date link. It has a new ID and requires separate finalization and sending. Credits reserve the remaining original balance at finalization. Requires invoice write and send permissions.
+         */
+        post: operations["createDebitNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/invoices/{id}/finalize": {
@@ -899,6 +939,30 @@ export type paths = {
         get: operations["retrieveSandbox"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/numbering_series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List invoice numbering series
+         * @description Read one year of invoice counters in this company and mode. The default year is the current year in Rome. A preview never reserves a number. Follow next_cursor with the same year. Requires invoice read access.
+         */
+        get: operations["listNumberingSeries"];
+        put?: never;
+        /**
+         * Open a numbering series
+         * @description Open an immutable annual register in this mode. Provide the reconciled next number, never a count of rows. Creating the same code again returns 409 and cannot reset a counter. Use the code in the series field of a draft. Owners, administrators or company:write keys.
+         */
+        post: operations["createNumberingSeries"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1611,7 +1675,7 @@ export type components = {
             display_name?: string;
             /** @description The next invoice number of this year in the default series, for a business that already issued invoices this year. Default 1. */
             next_invoice_number?: number;
-            /** @description The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. Cross-field rules, checked by the server (`422 validation_failed`, one item each): `segment: forfettario` needs `tax_regime: RF19` and `forfettario`, never `ordinario`; `ordinario` and `societa` need `RF01` and `ordinario`; `forfettario` and `ordinario` are for `legal_form: individual`, `societa` for the other forms; `forfettario.inps_recharge.enabled` needs `activity_kind: professional` and `social_security.scheme: gestione_separata`; an individual or a studio associato needs `social_security`; a form in the Registro Imprese needs `rea` and `contacts.pec`; bank accounts have exactly one `default`. */
+            /** @description The fiscal profile, the same in live and in the test copy: the invoice-critical data of onboarding (§2.1.2 Paths F, O and S); the cockpit can wait. `contacts.email` is required (the web app pre-fills the sign-up email). A start-up attestation carries only its answers; who and when are recorded by the server, and only a signed-in user attests. Cross-field rules, checked by the server (`422 validation_failed`, one item each): `segment: forfettario` needs `tax_regime: RF19` and `forfettario`, never `ordinario`; `ordinario` and `societa` need `RF01` and `ordinario`. An RF01 S.r.l. or S.r.l.s. with business activity can opt in to `RF11` or `RF18` through `ordinario.additional_tax_regimes`. Specify `operation_regime` on each affected invoice. `forfettario` and `ordinario` are for `legal_form: individual`, `societa` for the other forms; `forfettario.inps_recharge.enabled` needs `activity_kind: professional` and `social_security.scheme: gestione_separata`; an individual or a studio associato needs `social_security`; a form in the Registro Imprese needs `rea` and `contacts.pec`; bank accounts have exactly one `default`. */
             profile: {
                 /** @enum {string} */
                 activity_kind: "professional" | "business";
@@ -1782,6 +1846,8 @@ export type components = {
                 /** @enum {string} */
                 legal_form: "individual" | "srl" | "srls" | "spa" | "sapa" | "snc" | "sas" | "cooperative" | "studio_associato" | "association" | "other_entity";
                 ordinario?: {
+                    /** @description Optional activities of an RF01 business S.r.l. or S.r.l.s. Select an enabled code on each applicable invoice with operation_regime. RF11 covers travel agencies. RF18 (Other) supports explicitly exempt N4 sales. */
+                    additional_tax_regimes?: ("RF11" | "RF18")[];
                     cassa?: {
                         /**
                          * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
@@ -2053,6 +2119,37 @@ export type components = {
             }[];
             /** @constant */
             object: "consent_status";
+        };
+        /**
+         * @example {
+         *       "code": "01",
+         *       "year": 2026,
+         *       "next_invoice_number": 213,
+         *       "last_date": "2026-12-03",
+         *       "not_before": "2026-12-04"
+         *     }
+         */
+        CreateNumberingSeriesRequest: {
+            /** @description Unique, case-sensitive series code. Preserve leading zeros. FV belongs to the default series. */
+            code: string;
+            /** @description Defaults to {seq}/{code}, for example 17/01. Use {seq:4}/{code} for 0017/01. */
+            format?: string;
+            /**
+             * Format: date
+             * @description Latest date already assigned in the opening year, if any. This date cannot be later than today in Rome.
+             * @example 2026-12-01
+             */
+            last_date?: string;
+            /** @description First unallocated sequence in the opening year, after reconciling prior registers. */
+            next_invoice_number: number;
+            /**
+             * Format: date
+             * @description First permitted document date in the opening year. Defaults to last_date or 1 January.
+             * @example 2026-12-01
+             */
+            not_before?: string;
+            /** @description First calendar year, current year in Rome or next year. Each later year starts at 1. */
+            year: number;
         };
         /**
          * @description A customer of one mode. `is_withholding_agent` and `courtesy_copy` show the value in effect: the one sent, else the default of the type; `null` in a PATCH restores the default.
@@ -3530,7 +3627,7 @@ export type components = {
                  */
                 date_source?: "input" | "today";
                 /** @enum {string} */
-                document_type?: "TD01" | "TD24" | "TD04" | "TD05";
+                document_type?: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
                 /**
                  * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
                  * @example 1500.00
@@ -3609,11 +3706,18 @@ export type components = {
                 notes?: (string | {
                     text: string;
                 })[];
+                /**
+                 * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+                 * @enum {string}
+                 */
+                operation_regime?: "RF11" | "RF18";
                 overrides?: {
                     social_security?: {
                         recharge?: boolean;
                     };
                     stamp_duty?: {
+                        /** @description Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice. */
+                        applies?: boolean;
                         charge_customer?: boolean;
                     };
                     withholding?: {
@@ -3819,6 +3923,8 @@ export type components = {
                 /** @enum {string} */
                 legal_form: "individual" | "srl" | "srls" | "spa" | "sapa" | "snc" | "sas" | "cooperative" | "studio_associato" | "association" | "other_entity";
                 ordinario?: {
+                    /** @description Optional activities of an RF01 business S.r.l. or S.r.l.s. Select an enabled code on each applicable invoice with operation_regime. RF11 covers travel agencies. RF18 (Other) supports explicitly exempt N4 sales. */
+                    additional_tax_regimes?: ("RF11" | "RF18")[];
                     cassa?: {
                         /**
                          * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
@@ -4290,6 +4396,8 @@ export type components = {
                 /** @enum {string} */
                 legal_form: "individual" | "srl" | "srls" | "spa" | "sapa" | "snc" | "sas" | "cooperative" | "studio_associato" | "association" | "other_entity";
                 ordinario?: {
+                    /** @description Optional activities of an RF01 business S.r.l. or S.r.l.s. Select an enabled code on each applicable invoice with operation_regime. RF11 covers travel agencies. RF18 (Other) supports explicitly exempt N4 sales. */
+                    additional_tax_regimes?: ("RF11" | "RF18")[];
                     cassa?: {
                         /**
                          * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
@@ -4650,6 +4758,7 @@ export type components = {
          *       "overrides": {},
          *       "rules_version": "it-2026.1+sdi-1.8.4",
          *       "derivation_fingerprint": "fnv1a64:e294ba683e3fab76",
+         *       "review_hash": "cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1",
          *       "defaults_applied": [
          *         {
          *           "pointer": "/date",
@@ -4727,7 +4836,7 @@ export type components = {
             /** @enum {string} */
             document_channel: "sdi" | "paper_health";
             /** @enum {string} */
-            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
             exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
@@ -4758,11 +4867,19 @@ export type components = {
             number: string | null;
             /** @constant */
             object: "invoice";
+            /**
+             * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+             * @enum {string}
+             */
+            operation_regime?: "RF11" | "RF18";
+            /** @description Read-only ID of the issued invoice a credit or debit note adjusts. */
+            origin_invoice?: string;
             overrides: {
                 social_security?: {
                     recharge?: boolean;
                 };
                 stamp_duty?: {
+                    applies?: boolean;
                     charge_customer?: boolean;
                 };
                 withholding?: {
@@ -4786,6 +4903,8 @@ export type components = {
                 number: string;
                 sdi_id?: string;
             };
+            /** @description Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number. */
+            review_hash: string;
             /** @description Increases when a finalized invoice is reopened (FISC-09). */
             revision: number;
             /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
@@ -4824,8 +4943,11 @@ export type components = {
              * @enum {string}
              */
             status: "draft" | "finalized" | "voided" | "submitting" | "submitted" | "delivered" | "not_delivered" | "rejected" | "transmission_failed";
-            /** @enum {string} */
-            tax_regime: "RF19" | "RF01";
+            /**
+             * @description Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.
+             * @enum {string}
+             */
+            tax_regime: "RF19" | "RF01" | "RF11" | "RF18";
             totals: {
                 /** @description ImportoPagamento: a decimal string. */
                 amount_payable: string;
@@ -4865,7 +4987,127 @@ export type components = {
             }[];
         };
         /**
-         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.
+         * @description Draft a linked adjustment. Omit lines to copy the original customer-entered lines with their original VAT. Supply replacement lines for a partial adjustment. Enter positive amounts. Date defaults to today in Rome and series to the original register. Payment terms, metadata and client reference are never copied. Set your own unique reference for retry recovery.
+         * @example {
+         *       "series": "06",
+         *       "client_reference_id": "adjustment-21",
+         *       "notes": [
+         *         "Rettifica concordata"
+         *       ]
+         *     }
+         */
+        InvoiceAdjustmentRequest: {
+            client_reference_id?: string;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date?: string;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            expected_total?: string;
+            lines?: {
+                activity_ateco?: string;
+                /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                description: string;
+                discounts?: {
+                    /**
+                     * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                     * @example 1500.00
+                     */
+                    amount?: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    percent?: string;
+                }[];
+                /**
+                 * @description Article code (CodiceValore), at most 35 characters.
+                 * @example SKU-1042
+                 */
+                item_code?: string;
+                /** @enum {string} */
+                kind?: "standard" | "expense_reimbursement_analytic" | "expense_reimbursement_flat";
+                period?: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    from: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    to: string;
+                };
+                /**
+                 * @description Non-negative decimal string with up to 8 decimals.
+                 * @example 1.00
+                 */
+                quantity?: string;
+                traceable_payment?: boolean;
+                /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+                unit?: string;
+                /**
+                 * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                 * @example 1500.00
+                 */
+                unit_price: string;
+                vat?: {
+                    /** @description FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead. */
+                    legal_reference?: string;
+                    /** @enum {string} */
+                    nature?: "N1" | "N2.1" | "N2.2" | "N3.1" | "N3.2" | "N3.3" | "N3.4" | "N3.5" | "N3.6" | "N4" | "N5" | "N6.1" | "N6.2" | "N6.3" | "N6.4" | "N6.5" | "N6.6" | "N6.7" | "N6.8" | "N6.9" | "N7";
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    rate: string;
+                };
+                /**
+                 * @description Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT.
+                 * @enum {string}
+                 */
+                vat_source?: "input" | "default" | "regime";
+            }[];
+            notes?: (string | {
+                text: string;
+            })[];
+            overrides?: {
+                social_security?: {
+                    recharge?: boolean;
+                };
+                stamp_duty?: {
+                    /** @description Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice. */
+                    applies?: boolean;
+                    charge_customer?: boolean;
+                };
+                withholding?: {
+                    /** @enum {string} */
+                    causale: "A" | "B" | "C" | "D" | "E" | "G" | "H" | "I" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "L1" | "M1" | "M2" | "O1" | "V1" | "ZO";
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    rate: string;
+                    /** @enum {string} */
+                    type: "RT01" | "RT02" | "RT03" | "RT04" | "RT05" | "RT06";
+                }[];
+            };
+            /**
+             * @description Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit.
+             * @example FV
+             */
+            series?: string;
+        };
+        /**
+         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). An RF01 S.r.l. can enable additional activities on its profile. Set operation_regime on each affected invoice. TD02 is for ordinary advances only. Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown.
          * @example {
          *       "customer": {
          *         "type": "it_business",
@@ -5210,7 +5452,7 @@ export type components = {
              */
             date_source?: "input" | "today";
             /** @enum {string} */
-            document_type?: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type?: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             /**
              * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
              * @example 1500.00
@@ -5289,11 +5531,18 @@ export type components = {
             notes?: (string | {
                 text: string;
             })[];
+            /**
+             * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+             * @enum {string}
+             */
+            operation_regime?: "RF11" | "RF18";
             overrides?: {
                 social_security?: {
                     recharge?: boolean;
                 };
                 stamp_duty?: {
+                    /** @description Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice. */
+                    applies?: boolean;
                     charge_customer?: boolean;
                 };
                 withholding?: {
@@ -5433,6 +5682,16 @@ export type components = {
          *     }
          */
         InvoiceFinalizeRequest: {
+            /**
+             * Format: date
+             * @description Require this exact document date, including its year.
+             * @example 2026-12-01
+             */
+            expected_date?: string;
+            /** @description Require this exact Numero, including series and any leading zeros. A mismatch never advances the register. */
+            expected_number?: string;
+            /** @description Require the same document reviewed on preview or draft. Combine with If-Match, expected_number, expected_date and expected_total. */
+            expected_review_hash?: string;
             /** @description A check (plan §3.8 guardrails): the ImportoTotaleDocumento you expect, as a decimal string. When the draft, derived again as of today, totals otherwise, nothing is numbered: `422 validation_failed`, item `total_mismatch` with the breakdown. Useful when the draft says `derivation_stale`. */
             expected_total?: string;
         };
@@ -5536,7 +5795,7 @@ export type components = {
             customer_name: string;
             date: string;
             /** @enum {string} */
-            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             /** @description Live mode: when a file of this invoice was first downloaded. Its number counts as issued from then on: the invoice never voids (`409 invoice_exported`) and keeps its date (`422 numbering.date_held`). Null otherwise, and always in test mode. */
             exported_at: string | null;
             /** @description When it was last finalized; null on a draft never finalized. */
@@ -5553,6 +5812,8 @@ export type components = {
             number: string | null;
             /** @constant */
             object: "invoice";
+            /** @description Read-only ID of the issued invoice a credit or debit note adjusts. */
+            origin_invoice?: string;
             /** @description Increases when a finalized invoice is reopened (FISC-09). */
             revision: number;
             /** @description Null until the invoice is sent; `GET /v1/invoices/{id}` has the rest. */
@@ -6074,6 +6335,7 @@ export type components = {
          *       "overrides": {},
          *       "rules_version": "it-2026.1+sdi-1.8.4",
          *       "derivation_fingerprint": "fnv1a64:e294ba683e3fab76",
+         *       "review_hash": "cbc5c943f24945bd3cbefe31755cf04ff1ecc3febba847bb7ef905b0d8015bc1",
          *       "defaults_applied": [
          *         {
          *           "pointer": "/date",
@@ -6132,7 +6394,7 @@ export type components = {
             /** @enum {string} */
             document_channel: "sdi" | "paper_health";
             /** @enum {string} */
-            document_type: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             issuer_rea?: {
                 [key: string]: unknown;
             };
@@ -6150,11 +6412,17 @@ export type components = {
             }[];
             /** @constant */
             object: "invoice_preview";
+            /**
+             * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+             * @enum {string}
+             */
+            operation_regime?: "RF11" | "RF18";
             overrides: {
                 social_security?: {
                     recharge?: boolean;
                 };
                 stamp_duty?: {
+                    applies?: boolean;
                     charge_customer?: boolean;
                 };
                 withholding?: {
@@ -6178,6 +6446,8 @@ export type components = {
                 number: string;
                 sdi_id?: string;
             };
+            /** @description Opaque review hash of this derived document, including the buyer, VAT, stamp, series and resolved date. Use expected_review_hash on finalize and send. Independent of the XML artifact hash and the allocated number. */
+            review_hash: string;
             /** @description The rule pack and the SdI rule set the invoice was derived with (`it-2026.1+sdi-1.8.4`). */
             rules_version: string;
             sdi_blocked: boolean;
@@ -6212,8 +6482,11 @@ export type components = {
                 /** @description The unit price of the line that gives the target total. */
                 unit_price: string;
             };
-            /** @enum {string} */
-            tax_regime: "RF19" | "RF01";
+            /**
+             * @description Effective RegimeFiscale of this document. To select an enabled additional regime use operation_regime.
+             * @enum {string}
+             */
+            tax_regime: "RF19" | "RF01" | "RF11" | "RF18";
             totals: {
                 /** @description ImportoPagamento: a decimal string. */
                 amount_payable: string;
@@ -6249,7 +6522,7 @@ export type components = {
             }[];
         };
         /**
-         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown. Nothing is stored.
+         * @description An invoice as you write it (the canonical input), or an `Invoice` representation sent back: its output-only members (totals, summaries, `customer_details`, …) are ignored and its derived lines and notes dropped, with a `line.derived_stripped` warning (API-02). An RF01 S.r.l. can enable additional activities on its profile. Set operation_regime on each affected invoice. TD02 is for ordinary advances only. Amounts are decimal strings. At most 500 lines and 256 KB (`invoice_too_large`). `expected_total` is a check: another computed total is `422` with the breakdown. Nothing is stored.
          * @example {
          *       "customer": {
          *         "type": "it_business",
@@ -6595,7 +6868,7 @@ export type components = {
              */
             date_source?: "input" | "today";
             /** @enum {string} */
-            document_type?: "TD01" | "TD24" | "TD04" | "TD05";
+            document_type?: "TD01" | "TD02" | "TD24" | "TD04" | "TD05";
             /**
              * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
              * @example 1500.00
@@ -6674,11 +6947,18 @@ export type components = {
             notes?: (string | {
                 text: string;
             })[];
+            /**
+             * @description Select an additional tax regime enabled on this company. Omit to use the main regime. RF11 and RF18 support TD01, TD04 and TD05 with explicit 0% VAT, Natura and a legal reference on every line.
+             * @enum {string}
+             */
+            operation_regime?: "RF11" | "RF18";
             overrides?: {
                 social_security?: {
                     recharge?: boolean;
                 };
                 stamp_duty?: {
+                    /** @description Explicit stamp-duty decision for RF11 containing N3.6 or N2.2. Confirm the treatment with your accountant. A charge to the customer is a separate choice. */
+                    applies?: boolean;
                     charge_customer?: boolean;
                 };
                 withholding?: {
@@ -6850,6 +7130,16 @@ export type components = {
          *     }
          */
         InvoiceSendRequest: {
+            /**
+             * Format: date
+             * @description Require this exact document date, including its year.
+             * @example 2026-12-01
+             */
+            expected_date?: string;
+            /** @description Require this exact Numero, including series and any leading zeros. A mismatch never advances the register. */
+            expected_number?: string;
+            /** @description Require the same document reviewed on preview or draft. Combine with If-Match, expected_number, expected_date and expected_total. */
+            expected_review_hash?: string;
             /** @description A check: when ImportoTotaleDocumento differs, nothing is sent (`422`, `total_mismatch`; the breakdown only for callers who read invoices). With `finalize: true` it is checked as finalize derives the draft today, so nothing is numbered either. */
             expected_total?: string;
             /** @description Finalize a draft first, as `POST …/finalize` does (API-10); a finalized invoice is sent as it is. */
@@ -7114,6 +7404,65 @@ export type components = {
                 /** @description The identity provider subject of the signed-in user. */
                 subject: string;
             } | null;
+        };
+        /**
+         * @example {
+         *       "object": "numbering_series",
+         *       "id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *       "livemode": false,
+         *       "code": "01",
+         *       "is_default": false,
+         *       "format": "{seq}/{code}",
+         *       "year": 2026,
+         *       "last_date": "2026-12-03",
+         *       "not_before": "2026-12-04",
+         *       "next_invoice_number": 213,
+         *       "next_number": "213/01"
+         *     }
+         */
+        NumberingSeries: {
+            code: string;
+            format: string;
+            id: string;
+            is_default: boolean;
+            last_date: string | null;
+            livemode: boolean;
+            next_invoice_number: number | null;
+            /** @description A preview only. Finalization assigns the actual number transactionally. Null if unavailable. */
+            next_number: string | null;
+            not_before: string | null;
+            /** @constant */
+            object: "numbering_series";
+            year: number;
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [
+         *         {
+         *           "object": "numbering_series",
+         *           "id": "ser_01JF9B6Z3V8Q4W2N7R5T0YXKCF",
+         *           "livemode": false,
+         *           "code": "01",
+         *           "is_default": false,
+         *           "format": "{seq}/{code}",
+         *           "year": 2026,
+         *           "last_date": "2026-12-03",
+         *           "not_before": "2026-12-04",
+         *           "next_invoice_number": 213,
+         *           "next_number": "213/01"
+         *         }
+         *       ],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        NumberingSeriesList: {
+            data: components["schemas"]["NumberingSeries"][];
+            has_more: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "list";
         };
         /**
          * @description Send descriptors only. Use either a certificate or an exact VAT number, plus two different ID sides.
@@ -10218,6 +10567,116 @@ export interface operations {
             };
         };
     };
+    createCreditNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InvoiceAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The linked draft. No number has been allocated. */
+            201: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createDebitNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The `ETag` you read (`"<version>"`): the change applies only to that version, otherwise `412 precondition_failed` (RFC 9110). Without it the change applies to the current version. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                /** @description The invoice ID (`inv_…`). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InvoiceAdjustmentRequest"];
+            };
+        };
+        responses: {
+            /** @description The linked draft. No number has been allocated. */
+            201: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     finalizeInvoice: {
         parameters: {
             query?: never;
@@ -11249,6 +11708,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SandboxReference"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listNumberingSeries: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+                year?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Numbering series and current counters. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingSeriesList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createNumberingSeries: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNumberingSeriesRequest"];
+            };
+        };
+        responses: {
+            /** @description The newly opened register. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NumberingSeries"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

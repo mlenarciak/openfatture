@@ -141,6 +141,8 @@ export interface RulePack {
 
   readonly vat: {
     readonly rates: RuleParameter<readonly Decimal[]>;
+    /** Mandatory wording of the chosen operation, separate from the operator's line references. */
+    readonly operation_annotations: RuleParameter<Readonly<Record<'N5' | 'N3.6' | 'N4', string>>>;
     /**
      * The annotation a reverse-charge invoice carries in a Causale: an RF01 sale with Natura N6.x
      * (DPR 633/1972 art. 17 c. 5-6), and, per U-20, a forfettario's services to an EU business

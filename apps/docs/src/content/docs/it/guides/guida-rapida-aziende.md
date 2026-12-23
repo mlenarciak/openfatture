@@ -14,6 +14,8 @@ Per provare una fattura in regime forfettario hai due possibilità. Puoi usare l
 
 Usa dati di prova. Il calcolatore sulla pagina iniziale mostra come cambiano gli importi. Non crea un cliente o una fattura. La demo pubblica ha esempi di incassi e funzioni diverse dall’area RF19. Le modifiche non passano da un ambiente all’altro.
 
+Per una S.r.l. [verifica IVA, bollo e sezionali](/docs/it/guides/srl/) con tre esempi di fatturazione societaria.
+
 Per seguire più clienti o invitare un collaboratore, consulta [Persone e vista studio](/docs/it/guides/team-e-studio/).
 
 ## Se emetti fatture

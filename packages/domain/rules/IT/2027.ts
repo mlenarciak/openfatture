@@ -73,6 +73,8 @@ export const IT_2027: RulePack = deepFreeze({
   },
 
   vat: {
+    // TU IVA art. 72 c. 6 lett. b), c) ed e), including travel agencies under art. 141.
+    operation_annotations: p({ N5: 'Regime del margine - agenzie di viaggio', 'N3.6': 'Operazione non imponibile', N4: 'Operazione esente' }, SOURCES.TU_IVA_2026 + '~art72', 'V', { last_reviewed: '2026-12-20' }),
     rates: p(['22.00', '10.00', '5.00', '4.00'], SOURCES.TU_IVA_2026, 'S'),
     reverse_charge_reference_example: p(null, SOURCES.TU_IVA_2026, 'S', { note: { it: 'Dal 2027 l\'inversione contabile è nel TU IVA (D.Lgs. 10/2026); l\'articolo del subappalto edile non è verificato, quindi il messaggio non suggerisce un articolo.', en: 'From 2027 reverse charge is in the TU IVA (D.Lgs. 10/2026); the construction-subcontracting article is not verified, so the message suggests none.' } }),
     reverse_charge_annotation: p('Inversione contabile', SOURCES.TU_IVA_2026, 'S', { note: { it: 'Dal 2027 il TU IVA (D.Lgs. 10/2026) rinumera gli artt. 17 e 21 DPR 633/1972; l\'annotazione "inversione contabile" resta.', en: 'From 2027 the TU IVA (D.Lgs. 10/2026) renumbers arts. 17 and 21 DPR 633/1972; the "inversione contabile" annotation stays.' } }),

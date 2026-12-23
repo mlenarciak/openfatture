@@ -416,7 +416,7 @@ function Dashboard({ company, children }: { company: Membership; children?: Reac
         <div className="page-heading"><h2 id="recent-title">{t('home.recent')}</h2><Link to={live ? '/reale/fatture' : '/fatture'} state={state}>{t('home.steps.invoice.list')}<ArrowRight size={15} aria-hidden="true" /></Link></div>
         <ul className="invoice-list">{recent.data.data.map(item => <li key={item.id}>
           <Link className="invoice-row" to={target} state={state} params={{ id: item.id }}>
-            <strong>{item.customer_name}</strong><span>{item.number ? t('invoices.number', { number: item.number }) : t(statusLabel(item.status, live))}</span>
+            <strong>{item.customer_name}</strong><span>{item.document_type !== 'TD01' && `${item.document_type} · `}{item.number ? t('invoices.number', { number: item.number }) : t(statusLabel(item.status, live))}</span>
             <span>{date(item.date, 'long')}</span><span className="money">{euro(item.totals.document_total, locale)}</span>
             {item.number && <Badge variant="secondary" data-outcome={live ? item.status : undefined}>{t(statusLabel(item.status, live))}</Badge>}
           </Link>
@@ -425,7 +425,8 @@ function Dashboard({ company, children }: { company: Membership; children?: Reac
     </>}
     <div className="home-links">
       <Link to="/onboarding/$step" params={{ step: 'start' }} className="add-company"><Plus size={16} aria-hidden="true" />{t('home.add')}</Link>
-      <a href={`/docs/${locale}/guides/forfettario/`}>{t('public.workflow.guide')} <ArrowRight size={15} aria-hidden="true" /></a>
+      <a href={`/docs/${locale}/guides/forfettario/`}>{t('srl.personalGuide')} <ArrowRight size={15} aria-hidden="true" /></a>
+      <a href={`/docs/${locale}/api/sdicoop/`}>{t('srl.guide')} <ArrowRight size={15} aria-hidden="true" /></a>
     </div>
   </div>;
 }

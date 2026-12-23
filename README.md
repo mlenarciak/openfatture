@@ -38,11 +38,17 @@ The API listens on `http://127.0.0.1:3001`. The app proxies `/docs` to the docs 
 
 The [product roadmap](docs/roadmap.md) ([sintesi in italiano](docs/roadmap.it.md)) and [architecture decisions](docs/adr/README.md) describe the long-term plan. For operating a channel see the [self-hosting guide](apps/docs/src/content/docs/en/guides/self-hosting-and-sdi.md).
 
+## Change providers
+
+Before closing access to Aruba, [check the annual invoice register against both exports](docs/srl-migration.md). The offline audit reports mismatches and review candidates. It has no provider credentials and writes no fiscal documents. The [supplier invoice guide](docs/srl-received.md) covers read-only reconciliation between the retiring provider, the new inbox and the purchase register.
+
 ## Work across businesses
 
 Use **Studio** to switch between your own P.IVA and client companies. Each business keeps its own role, permissions, invoice counters and test data. From **Team**, an owner or admin can invite colleagues by verified email, choose permissions and review recent access changes. See [the collaboration guide](apps/docs/src/content/docs/en/guides/team-e-studio.md).
 
 Open **Developers** to create a test credential, copy its secret once and run the first request with curl or Node.js. Choose a separate key for each system. Only a company owner can delegate invitations or key administration. See [API keys and delegation](apps/docs/src/content/docs/en/api/keys.md) and [the operation reference](https://openfatture.com/docs/en/api/reference/).
+
+For a PHP back office, use [the outbox example](examples/php/README.md) to rehearse creation, approval, numbering, submission and receipt recovery with synthetic buyers. The test runner disconnects PHP from the network and calls a local Fastify instance over a pipe.
 
 ## Choose one company or a shared application
 
@@ -146,6 +152,8 @@ The [RF19 validation record](docs/validation-rf19.md) maps the main journeys to 
 | `docs/references/sdicoop` | Official v1.5 protocol schemas/WSDL and source checksums |
 
 ## Integration readiness
+
+For an invoice issued through a previous provider, [check the historical sale and receipt evidence offline](docs/srl-legacy-evidence.md) before considering a correction. The check never creates, imports or resends the original. Route historical `SoggettoEmittente=CC` files through the separate [commission evidence review](docs/srl-commission-review.md).
 
 The RF19 workspace creates test documents and processes simulated receipts. Its canonical XML is marked as a test document. The original workspace’s “Ready” state refers to local preparation. The hosted **direct SdICoop API** requires a deployed channel, operator-verified company and active mandate. Incoming supplier files additionally require a verified B2B code. Follow the [operator runbook](infra/SDI-PRODUCTION.md) and [API guide](apps/docs/src/content/docs/en/api/sdicoop.md). General imports, signed SMTS requests and statutory preservation are outside this workflow.
 

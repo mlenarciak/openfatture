@@ -4,11 +4,11 @@
  * then what to do next: send it, send it again, or "Correggi e reinvia" after a rejection, which keeps the number
  * and the date. The page reads the invoice again every 1.5 s while SdI has not answered.
  */
-import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { useRef, useState } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CircleDashed, CopyPlus, Download, Printer, FlaskConical, LoaderCircle, PencilLine, X } from 'lucide-react';
-import { boundV1, unwrap } from '@/api/v1-client';
+import { boundV1, unwrap, V1ProblemError } from '@/api/v1-client';
 import { saveBlob } from '@/lib/download';
 import { errorMessage, LocalizedError, INTL_LOCALE, useI18n, type MessageKey } from '@/i18n';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +22,7 @@ import { ReceiptDownload } from './received';
 import { DirectSend } from './direct-confirm';
 import { DiscardInvoice } from './discard';
 import { canCopy, downloadable, ifMatch, IN_FLIGHT, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
+import { docLabel } from './vat-model';
 import { DocumentView } from './preview';
 import { Failure, PageTitle } from './routes';
 import { FinalizeDialog, ReceiptPanel, SendPanel, type Outcome } from './send';
@@ -140,9 +141,58 @@ function XmlDownload({ company, invoice }: { company: string; invoice: Invoice }
   </div>;
 }
 
+type Adjustment = 'credit_note' | 'debit_note';
+function Adjustments({ company, source }: { company: string; source: Invoice }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const navigate = useNavigate();
+  const cache = useQueryClient();
+  const { api, keys, live, check } = useBilling(company);
+  const references = useRef<Partial<Record<Adjustment, string>>>({});
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState('');
+  async function create(type: Adjustment) {
+    if (pending.current || live || source.livemode) return;
+    pending.current = true;
+    setBusy(true); setFailure('');
+    const client_reference_id = references.current[type] ??= crypto.randomUUID();
+    try {
+      let id: string;
+      try {
+        const created = await unwrap(api.POST(`/v1/invoices/{id}/${type}`, {
+          params: { path: { id: source.id }, header: ifMatch(source.version) }, body: { client_reference_id },
+        }));
+        cache.setQueryData(keys.invoice(company, created.id), check(created));
+        id = created.id;
+      } catch (error) {
+        // If a committed write lost its response, a retry never creates a second adjustment.
+        if (!(error instanceof V1ProblemError) || error.status !== 409) throw error;
+        const page = await unwrap(api.GET('/v1/invoices', { params: { query: { client_reference_id } } }));
+        const existing = page.data.find(item => !item.livemode && item.client_reference_id === client_reference_id && item.type === type && item.origin_invoice === source.id);
+        if (!existing) throw error;
+        id = existing.id;
+      }
+      void cache.invalidateQueries({ queryKey: keys.lists(company) });
+      await navigate({ to: '/fatture/$id', params: { id } });
+    } catch (error) {
+      setFailure(errorMessage(error, i18n)); pending.current = false; setBusy(false);
+    }
+  }
+  return <section className="next-step" aria-labelledby="adjust-title">
+    <h2 id="adjust-title">{t('srl.doc.revise')}</h2>
+    <p>{t('srl.doc.reviseHint')}</p>
+    <div className="document-actions">
+      <Button variant="outline" disabled={busy} onClick={() => void create('credit_note')}>{t('srl.doc.TD04')}</Button>
+      <Button variant="outline" disabled={busy} onClick={() => void create('debit_note')}>{t('srl.doc.TD05')}</Button>
+    </div>
+    {failure && <p className="form-failure" role="alert">{failure}</p>}
+  </section>;
+}
+
 /** `refresh`: a failed or paused re-read of an invoice in transmission, said without hiding the page. */
 export function InvoiceDetail({ company, invoice, refresh }: { company: string; invoice: Invoice; refresh?: string }) {
-  const { issue, send, draft, customers } = useRights();
+  const { invoices, issue, send, draft, customers } = useRights();
   const { live, keys, api, invoiceAt, check } = useBilling(company);
   const [confirm, setConfirm] = useState<Invoice>();
   const i18n = useI18n();
@@ -171,7 +221,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
     }
     catch (error) { setFailure(errorMessage(error, i18n)); setReopening(false); }
   }
-  const title = invoice.number ? t('invoices.number', { number: invoice.number }) : t('invoices.page.untitled');
+  const title = invoice.type !== 'invoice' ? [t(docLabel(invoice.document_type)), invoice.number].filter(Boolean).join(' · ') : invoice.number ? t('invoices.number', { number: invoice.number }) : t('invoices.page.untitled');
   // In test mode the explanation starts from the simulator, then says what the answer would mean for a real invoice.
   const explain = invoice.status === 'delivered' && abroad(invoice) ? 'deliveredForeign' : invoice.status;
   const explainKey = (!invoice.livemode && (sent || invoice.status === 'finalized') ? `invoices.explainTest.${explain}` : invoice.status === 'delivered' ? `invoices.explain.${explain}` : statusKey(invoice.status, 'explain')) as MessageKey;
@@ -208,6 +258,9 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         {send && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') && (live
           ? <DirectSend company={company} invoice={invoice} />
           : <SendPanel company={company} invoice={invoice} />)}
+        {!alarm && invoice.sdi && invoice.sdi.phase !== 'reconciling' && invoices && draft && send && !invoice.livemode && invoice.type === 'invoice' && invoice.fiscal_issuance === 'issued' &&
+          (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
+          <Adjustments key={invoice.id} company={company} source={invoice} />}
         {fixable && <section className="next-step" aria-labelledby="fix-title">
           <h2 id="fix-title">{t(invoice.status === 'rejected' ? 'invoices.fix.title' : 'invoices.reopen.title')}</h2>
           <p>{t(invoice.status === 'rejected' ? (invoice.livemode ? 'invoices.fix.lead' : 'invoices.fix.leadTest') : invoice.status === 'transmission_failed' ? 'invoices.reopen.leadFailed' : 'invoices.reopen.lead')}</p>
@@ -223,6 +276,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
             </Link>
           </Button>}
         </div>
+        {invoice.origin_invoice && <Link to="/fatture/$id" params={{ id: invoice.origin_invoice }}>{t('srl.doc.original')} · {invoice.related_document?.number}</Link>}
         {sent && attempts.error && <Failure error={attempts.error} retry={() => void attempts.refetch()} />}
         {sent && (!live || !attempts.error) && attempts.data && attempts.data.data.length > 0 && <Attempts company={company} attempts={attempts.data.data} livemode={invoice.livemode} />}
         {!live && <ApiSnippet method="GET" path={`/v1/invoices/${invoice.id}`} company={company} />}

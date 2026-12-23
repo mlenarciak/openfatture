@@ -25,7 +25,7 @@
  * - A `paper_health` document (outside SdI) and a public-administration customer (FPA12, v1.1) are refused.
  */
 import {
-  DOMAIN_ISSUES, FATTURAPA_TEXT_FIELDS, sanitizeText,
+  checkOperationRegime, DOMAIN_ISSUES, FATTURAPA_TEXT_FIELDS, isInvoiceRegimeAllowed, sanitizeText, summaryReferenceKey, type RegimeProfile,
   type BilingualText, type DomainIssueCode, type Invoice, type InvoiceCriticalProfile, type Party, type SanitizeChange, type TextFieldSpec,
 } from '@openfatture/domain';
 import { TEST_MODE_CAUSALE } from './test-mode.js';
@@ -63,7 +63,7 @@ export const RENDER_ISSUES: Readonly<Record<RenderIssueCode, RenderIssueDefiniti
     },
   }),
   'render.mode_invalid': msg('Modalità non valida: deve essere "test" oppure "live".', 'Invalid mode: it must be "test" or "live".'),
-  'render.regime_mismatch': msg('Il regime fiscale della fattura non corrisponde a quello del profilo: ricalcola la fattura.', 'The invoice\'s tax regime differs from the profile\'s: derive the invoice again.'),
+  'render.regime_mismatch': msg('Il regime fiscale non è abilitato o non è coerente con la fattura. Ricalcola la fattura.', 'The tax regime is disabled or inconsistent with the invoice. Derive the invoice again.'),
   'render.transmission_invalid': msg('Dati di trasmissione non validi.', 'Invalid transmission data.', {
     reasons: {
       issuer_tax_code: text('Codice fiscale dell\'emittente non valido (è anche il codice del trasmittente): scrivilo senza spazi, in maiuscolo, con il carattere di controllo corretto.', 'The issuer\'s codice fiscale is invalid (it is also the transmitter\'s code): write it without spaces, in capitals, with the correct check character.', { sdi_code: '00302', source_url: ELENCO_CONTROLLI_URL }),
@@ -108,7 +108,7 @@ export interface RenderChange extends SanitizeChange {
 }
 
 /** The issuer data the renderer reads: the fiscal profile of the mode. */
-export type RenderIssuer = Pick<InvoiceCriticalProfile, 'identity' | 'seat' | 'rea' | 'tax_regime'>;
+export type RenderIssuer = Pick<InvoiceCriticalProfile, 'identity' | 'seat' | 'rea'> & RegimeProfile;
 
 export interface RenderInput {
   readonly invoice: Invoice;
@@ -254,7 +254,7 @@ function identifier(r: Renderer, value: string, target: RenderTarget, pointer: s
   return r.text(value, FATTURAPA_TEXT_FIELDS.id_codice, target, pointer, path);
 }
 
-function cedente(r: Renderer, issuer: RenderIssuer, regime: string): XmlElement {
+function cedente(r: Renderer, issuer: RenderIssuer, invoice: Invoice): XmlElement {
   const path = `${H}/CedentePrestatore`;
   const { identity, rea } = issuer;
   r.map(path, 'issuer', '/identity');
@@ -265,7 +265,9 @@ function cedente(r: Renderer, issuer: RenderIssuer, regime: string): XmlElement 
       el('IdFiscaleIVA', [r.leaf('IdPaese', identity.country, 'issuer', '/identity/country', `${path}/DatiAnagrafici/IdFiscaleIVA/IdPaese`), el('IdCodice', identifier(r, identity.vat_number, 'issuer', '/identity/vat_number', `${path}/DatiAnagrafici/IdFiscaleIVA/IdCodice`))]),
       el('CodiceFiscale', r.code(identity.tax_code, CODES.codice_fiscale, 'issuer', '/identity/tax_code', `${path}/DatiAnagrafici/CodiceFiscale`)),
       anagrafica(r, identity.name, 'issuer', '/identity/name', `${path}/DatiAnagrafici/Anagrafica`),
-      r.leaf('RegimeFiscale', regime, 'issuer', '/tax_regime', `${path}/DatiAnagrafici/RegimeFiscale`),
+      invoice.operation_regime
+        ? r.leaf('RegimeFiscale', invoice.tax_regime, 'invoice', '/operation_regime', `${path}/DatiAnagrafici/RegimeFiscale`)
+        : r.leaf('RegimeFiscale', invoice.tax_regime, 'issuer', '/tax_regime', `${path}/DatiAnagrafici/RegimeFiscale`),
     ]),
     address(r, issuer.seat, 'issuer', '/seat', `${path}/Sede`),
     rea === undefined ? undefined : el('IscrizioneREA', [
@@ -494,6 +496,53 @@ function checkLineSpecificData(r: Renderer, invoice: Invoice) {
   }
 }
 
+/** A special activity can only add one derived line, a separately requested N1 stamp recharge. */
+function operationStampMatches(invoice: Invoice, duty?: boolean): boolean {
+  const { stamp_duty: stamp } = invoice;
+  if (duty !== undefined && stamp.applies !== duty) return false;
+  if (stamp.virtual !== stamp.applies || stamp.included_in_total !== stamp.charged_to_customer) return false;
+  const derived = invoice.lines.filter(line => line.derived);
+  if (!stamp.charged_to_customer) return derived.length === 0;
+  const line = derived[0];
+  return stamp.applies && derived.length === 1 && line?.kind === 'stamp_duty_recharge'
+    && line.amount === stamp.amount && line.vat.nature === 'N1' && line.vat.rate === '0.00';
+}
+
+/** Match each explicit norm to its zero-rate summary using the same sanitisation as derive(). */
+function operationSummariesMatch(invoice: Invoice): boolean {
+  const key = (vat: { nature?: string; legal_reference?: string }) => JSON.stringify([vat.nature, summaryReferenceKey(vat.legal_reference)]);
+  const norms = new Set(invoice.lines.filter(line => !line.derived).map(line => key(line.vat)));
+  const summaries = new Set<string>();
+  let hasN1 = false;
+  let separateRecharge = false;
+  for (const group of invoice.vat_summary) {
+    if (group.vat_amount !== '0.00' || !/^0+\.00$/.test(group.rate) || !group.legal_reference) return false;
+    const norm = key(group);
+    if (summaries.has(norm)) return false;
+    summaries.add(norm);
+    if (group.nature === 'N1') hasN1 = true;
+    if (!norms.delete(norm)) {
+      if (group.nature !== 'N1' || separateRecharge || !invoice.stamp_duty.charged_to_customer) return false;
+      separateRecharge = true;
+    }
+  }
+  return norms.size === 0 && (!invoice.stamp_duty.charged_to_customer || hasN1);
+}
+
+/** The current issuer must still allow the exact activity selected when the invoice was derived. */
+function checkRegime(r: Renderer, issuer: RenderIssuer, invoice: Invoice): void {
+  const mismatch = () => r.issue('render.regime_mismatch', 'error', 'invoice', '/tax_regime',
+    `${H}/CedentePrestatore/DatiAnagrafici/RegimeFiscale`, { invoice: invoice.tax_regime, profile: issuer.tax_regime });
+  if (!isInvoiceRegimeAllowed(issuer, invoice)) return mismatch();
+  const lines = invoice.lines.filter(line => !line.derived);
+  const decision = checkOperationRegime(issuer, { ...invoice, lines }, invoice.document_type, i => `/lines/${lines[i]!.number - 1}`);
+  for (const error of decision.errors) r.errors.push({ ...error, target: 'invoice' });
+  if (!invoice.operation_regime || decision.errors.length) return;
+
+  const hasWording = invoice.notes.some(note => note.derived && note.derived_by === 'regime_wording' && note.causale.includes(note.text));
+  if (!lines.length || !hasWording || !operationStampMatches(invoice, decision.duty) || !operationSummariesMatch(invoice)) mismatch();
+}
+
 /** Renders a derived invoice as FatturaPA FPR12. Fails with pointed errors rather than emit an invalid document. */
 export function renderInvoice(input: RenderInput): RenderResult {
   const r = new Renderer();
@@ -503,12 +552,12 @@ export function renderInvoice(input: RenderInput): RenderResult {
   if (invoice.customer_details.type === 'public_administration') r.issue('render.public_administration', 'error', 'invoice', '/customer_details/type');
   for (const key of Object.keys(invoice.fatturapa_overrides ?? {})) r.issue('render.overrides_pending', 'error', 'invoice', `/fatturapa_overrides/${key}`);
   if (!NUMERO.test(number) || !/\d/.test(number)) r.issue('render.number_invalid', 'error', 'render', '/number', `${B}/DatiGenerali/DatiGeneraliDocumento/Numero`, { reason: NUMERO.test(number) ? 'no_digit' : 'format' });
-  if (invoice.tax_regime !== issuer.tax_regime) r.issue('render.regime_mismatch', 'error', 'invoice', '/tax_regime', `${H}/CedentePrestatore/DatiAnagrafici/RegimeFiscale`, { invoice: invoice.tax_regime, profile: issuer.tax_regime });
+  checkRegime(r, issuer, invoice);
   checkLineSpecificData(r, invoice);
 
   r.map(`${B}/DatiBeniServizi`, 'invoice', '/lines');
   const tree = el('p:FatturaElettronica', [
-    el('FatturaElettronicaHeader', [datiTrasmissione(r, input), cedente(r, issuer, invoice.tax_regime), cessionario(r, invoice)]),
+    el('FatturaElettronicaHeader', [datiTrasmissione(r, input), cedente(r, issuer, invoice), cessionario(r, invoice)]),
     el('FatturaElettronicaBody', [
       el('DatiGenerali', [
         datiGeneraliDocumento(r, invoice, number, input.mode),
