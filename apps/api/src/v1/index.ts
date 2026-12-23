@@ -22,6 +22,7 @@ import { periodRoutes } from './period.js';
 import { historicalCreditRoutes } from './historical-credit.js';
 import { historyRoutes } from './history.js';
 import { previewSubmissionRoutes } from './invoice-submissions.js';
+import { customerNoticeRoutes } from './customer-notices.js';
 import { transmissionExceptionRoutes } from './transmission-exceptions.js';
 import { eventRoutes, type HookOptions } from './events.js';
 import { receivingRouteRoutes } from './receiving-route.js';
@@ -408,6 +409,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   // Customers, products and the VIES lookup (PR-28).
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   previewSubmissionRoutes(app, options.storage, options.fatturapaWorker, options.now ?? (() => new Date()));
+  customerNoticeRoutes(app, options.storage, options.now ?? (() => new Date()));
   transmissionExceptionRoutes(app, options.storage, options.now ?? (() => new Date()));
   eventRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhooks);
   receivingRouteRoutes(app, options);

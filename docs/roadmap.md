@@ -1098,6 +1098,7 @@ All sources (Aruba push, Aruba poll, sandbox, manual import, PEC) produce `Provi
   - `self_invoice.{created, finalized, submitted, delivered, rejected}`;
   - `received_invoice.{created, updated}`;
   - `sdi_notification.received`, `transmission_exception.acknowledged`. Taking responsibility for a specific pair of invoice and attempt versions records follow-up without changing transmission evidence, fiscal issuance or an operator alarm.
+  - `customer_notice.{recorded, withdrawn}` records a first-party report about informing the buyer after an MC. The immutable journal refers to a specific attempt. It cannot change the SdI result, fiscal issuance or receivable.
   - `customer.{created, updated, deleted}`;
   - `product.{created, updated, deleted}` (amended in PR-28: the catalogue's writes, like every business write, commit with an event);
   - `purchase.{created, classified}` (classification version and body reference for internal cost review),

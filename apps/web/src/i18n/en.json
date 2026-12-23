@@ -2168,7 +2168,8 @@
       "submission_overdue": "Submission has been pending for at least 30 minutes. Check the queue.",
       "outcome_overdue": "No final outcome after five days. Reconcile the SdI ID with the original receipt.",
       "provider_refused": "The channel refused the file. Check the failure details.",
-      "rejected": "SdI rejected the invoice. Review the rejection codes on the original attempt."
+      "rejected": "SdI rejected the invoice. Review the rejection codes on the original attempt.",
+      "customer_notice": "Issued and available in the customer’s reserved area. Inform the customer separately, record it on the invoice and avoid resending."
     }
   },
   "files": {

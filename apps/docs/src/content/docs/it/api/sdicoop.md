@@ -75,6 +75,32 @@ In **Fatture → Da verificare** controlla il file, l’identificativo SdI, il t
 
 In caso di trasmissione incerta, verifica l’identificativo originale e la ricevuta prima di procedere. Né la presa in carico né la riconsegna del webhook inviano di nuovo la fattura.
 
+## Avvisa il cliente dopo una mancata consegna
+
+Con una notifica MC la fattura emessa è disponibile nell’area riservata del cliente. Avvisalo tempestivamente con un canale diverso dallo SdI. Puoi accompagnare l’avviso con una copia della fattura. Consulta le [istruzioni dell’Agenzia delle Entrate per il mancato recapito](https://agenziaentrate.gov.it/portale/documents/20143/4838631/Schema-provvedimento-FE_testo%2Bcoordinato-def.pdf/f4d6c274-8719-aaa2-64b9-75b324f0111a#page=4). Conserva la prova dell’avviso. Evita un nuovo invio della fattura allo SdI.
+
+Nell’elenco delle anomalie di invio, `customer_notice` indica un avviso ancora da documentare. La presa in carico assegna il lavoro. Preparare una [copia di cortesia](/docs/it/api/communications/) lascia il caso aperto. Dopo aver avvisato il cliente, registra l’avviso sul tentativo corretto.
+
+1. Con `invoices:read` e `communications:read`, [leggi la cronologia](/docs/it/api/operations/list-customer-notices/) con `GET /v1/invoices/{id}/transmissions/{attempt}/customer_notices`. Usa il numero del tentativo. Verifica `sdi_id`, data di messa a disposizione, azienda, fattura e modalità. Le voci più recenti compaiono per prime. Segui tutti i cursori.
+2. Con `invoices:read`, `communications:write` e `transmissions:write`, [invia una POST allo stesso percorso](/docs/it/api/operations/record-customer-notice/) solo se `status` vale `needed`. Copia `version`, `previous_sha256` e `review_sha256` dall’intestazione aggiornata. Usa una data compresa tra la messa a disposizione e oggi, nell’ora di Roma. Sostituisci entrambe le impronte di esempio. L’impronta della prova riguarda l’avviso conservato privatamente. La fattura e la notifica dello SdI da sole non dimostrano che il cliente sia stato avvisato.
+
+```json
+{
+  "action": "record",
+  "method": "pec",
+  "notified_on": "2026-12-07",
+  "availability_explained": true,
+  "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "version": 0,
+  "previous_sha256": null,
+  "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "reason": null
+}
+```
+
+3. La prima registrazione restituisce 201. La ripetizione identica dello stesso autore nella stessa posizione restituisce 200. In caso di 409 rileggi la cronologia prima di decidere. La registrazione chiude il controllo dell’avviso e lascia invariato `not_delivered` sulla fattura e nel prospetto mensile. `reported` è una dichiarazione di chi ha registrato il contatto. OpenFatture non spedisce messaggi e non verifica il recapito.
+4. Per correggere un errore, rileggi l’intestazione aggiornata. Imposta `action` a `withdraw`, `method`, `notified_on` ed `evidence_sha256` a `null`, `availability_explained` a `false` e `reason` a `wrong_recipient`, `not_reached` o `incorrect_record`. Il controllo si riapre e la dichiarazione precedente resta nella cronologia. Se `status` vale `unavailable`, verifica la ricevuta con il gestore prima di procedere. Una notifica in conflitto ha sempre la precedenza.
+
 ## Prima del primo invio
 
 Chiedi al gestore di verificare azienda, partita IVA, codice fiscale e mandato. Controlla l’ID `cmp_…` e il profilo live selezionati. Il gestore del canale figura come trasmittente. La tua azienda resta il cedente o prestatore. Sulle fatture attive usa i dati di recapito **del cliente**. L’[indirizzo per ricevere](/docs/it/guides/self-hosting-and-sdi/) le fatture della tua azienda ha una funzione distinta.

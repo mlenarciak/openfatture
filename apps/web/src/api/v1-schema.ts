@@ -1065,6 +1065,30 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/invoices/{id}/transmissions/{attempt}/customer_notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review customer contact after MC
+         * @description For a delivery failure notice (MC), check whether somebody reported telling the customer where the original is available. The list is newest first. The review digest and previous digest refer to the current head. Start over when it changes.
+         */
+        get: operations["listCustomerNotices"];
+        put?: never;
+        /**
+         * Record or withdraw an MC contact report
+         * @description Record a separate customer contact for the exact issued MC invoice and attempt. Record requires the channel, contact date, digest of separate evidence and confirmation of explaining availability. Withdraw requires a reason. Do not send customer details. No message is sent. Neither operation changes the fiscal outcome, the receivable or the receipt.
+         */
+        post: operations["recordCustomerNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoices/{id}/transmissions/{attempt}/files/{kind}": {
         parameters: {
             query?: never;
@@ -2142,7 +2166,7 @@ export type paths = {
         };
         /**
          * List transmission exceptions
-         * @description Active follow-up, including acknowledged cases. Includes earlier invoices without a migration. Alerts after 30 minutes awaiting submission or five days awaiting outcome are operational reminders. Follow every next_cursor.
+         * @description Active follow-up, including acknowledged cases. Includes earlier invoices and MC cases awaiting a separate customer contact report. An acknowledgment alone keeps an MC open. Alerts after 30 minutes awaiting submission or five days awaiting outcome are operational reminders. Follow every next_cursor.
          */
         get: operations["listTransmissionExceptions"];
         put?: never;
@@ -4908,6 +4932,143 @@ export type components = {
             next_cursor: string | null;
             /** @constant */
             object: "list";
+        };
+        /**
+         * @description First-party record only. Neither external delivery proof nor a change to the original SdI outcome.
+         * @example {
+         *       "object": "customer_notice",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "invoice_version": 6,
+         *       "attempt_version": 3,
+         *       "attempt": 1,
+         *       "action": "record",
+         *       "method": "email",
+         *       "notified_on": "2026-12-07",
+         *       "reason": null,
+         *       "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "availability_explained": true,
+         *       "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "previous_sha256": null,
+         *       "version": 1,
+         *       "available_at": "2026-12-07",
+         *       "sdi_id": "18200",
+         *       "created": "2026-12-07T10:00:00.000Z",
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "operator"
+         *       },
+         *       "record_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+         *     }
+         */
+        CustomerNotice: {
+            /** @enum {string} */
+            action: "record" | "withdraw";
+            actor: {
+                id: string;
+                /** @enum {string} */
+                type: "user" | "api_key";
+            };
+            attempt: number;
+            attempt_version: number;
+            /** @description True only after explaining where the buyer can access the original. */
+            availability_explained: boolean;
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            available_at: string;
+            company: string;
+            /** Format: date-time */
+            created: string;
+            /** @description Digest of privately retained contact evidence. Never upload an address, message, receipt or customer details. */
+            evidence_sha256: string | null;
+            invoice: string;
+            invoice_version: number;
+            livemode: boolean;
+            method: ("email" | "pec" | "paper" | "phone" | "other") | null;
+            notified_on: string | null;
+            /** @constant */
+            object: "customer_notice";
+            previous_sha256: string | null;
+            reason: ("wrong_recipient" | "not_reached" | "incorrect_record") | null;
+            record_sha256: string;
+            review_sha256: string;
+            sdi_id: string;
+            version: number;
+        };
+        /**
+         * @example {
+         *       "object": "customer_notice_list",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "invoice": "inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "invoice_version": 6,
+         *       "attempt_version": 3,
+         *       "attempt": 1,
+         *       "sdi_id": "18200",
+         *       "available_at": "2026-12-07",
+         *       "status": "needed",
+         *       "version": 0,
+         *       "previous_sha256": null,
+         *       "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "data": [],
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        CustomerNoticeList: {
+            attempt: number;
+            attempt_version: number;
+            available_at: string | null;
+            company: string;
+            data: components["schemas"]["CustomerNotice"][];
+            has_more: boolean;
+            invoice: string;
+            invoice_version: number;
+            livemode: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "customer_notice_list";
+            previous_sha256: string | null;
+            review_sha256: string | null;
+            sdi_id: string | null;
+            /**
+             * @description Reported means someone recorded the contact for this exact MC. Unavailable preserves the journal after the source changed.
+             * @enum {string}
+             */
+            status: "needed" | "reported" | "unavailable";
+            version: number;
+        };
+        /**
+         * @example {
+         *       "action": "record",
+         *       "method": "email",
+         *       "notified_on": "2026-12-07",
+         *       "reason": null,
+         *       "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         *       "availability_explained": true,
+         *       "review_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         *       "previous_sha256": null,
+         *       "version": 0
+         *     }
+         */
+        CustomerNoticeRequest: {
+            /** @enum {string} */
+            action: "record" | "withdraw";
+            /** @description True only after explaining where the buyer can access the original. */
+            availability_explained: boolean;
+            /** @description Digest of privately retained contact evidence. Never upload an address, message, receipt or customer details. */
+            evidence_sha256: string | null;
+            method: ("email" | "pec" | "paper" | "phone" | "other") | null;
+            notified_on: string | null;
+            previous_sha256: string | null;
+            reason: ("wrong_recipient" | "not_reached" | "incorrect_record") | null;
+            review_sha256: string;
+            /** @description Previous journal version, zero for the first report. */
+            version: number;
         };
         /**
          * @description A JSON Merge Patch (RFC 7396) of the customer: members replace, `null` removes (restoring a default, or releasing `client_reference_id`), objects merge. The result must be a valid customer; a `type` change sends `null` for the members the new type does not have. The read-only members (`object`, `id`, `livemode`, `created`, `updated`, `warnings`, `changes`) are ignored, so the representation can be sent back; `object: "customer"` marks the body as that representation, in which a `courtesy_copy` or `is_withholding_agent` still showing its current value is no change.
@@ -13800,13 +13961,15 @@ export type components = {
                     type: "user" | "api_key";
                 };
                 /** @enum {string} */
-                reason: "evidence_conflict" | "unknown_outcome" | "submission_overdue" | "outcome_overdue" | "provider_refused" | "rejected";
+                reason: "evidence_conflict" | "unknown_outcome" | "submission_overdue" | "outcome_overdue" | "provider_refused" | "rejected" | "customer_notice";
             } | null;
             age_seconds: number;
             attempt: number;
             /** @enum {string} */
             attempt_state: "queued" | "in_flight" | "reconciling" | "submitted" | "delivered" | "not_delivered" | "rejected" | "failed";
             attempt_version: number;
+            /** @description MC contact journal head, including zero before any contact report. An acknowledged case still requires contact. */
+            customer_notice_version?: number;
             file_name: string | null;
             /** @enum {string} */
             fiscal_issuance: "not_issued" | "pending" | "issued" | "contested";
@@ -13824,7 +13987,7 @@ export type components = {
             /** @constant */
             object: "transmission_exception";
             operator_alarm: boolean;
-            reason: ("evidence_conflict" | "unknown_outcome" | "submission_overdue" | "outcome_overdue" | "provider_refused" | "rejected") | null;
+            reason: ("evidence_conflict" | "unknown_outcome" | "submission_overdue" | "outcome_overdue" | "provider_refused" | "rejected" | "customer_notice") | null;
             /** @description This direct attempt has a receipt reference eligible for the authenticated download route. */
             receipt_link_available: boolean;
             sdi_id: string | null;
@@ -13902,7 +14065,8 @@ export type components = {
          *         "submission_overdue": 0,
          *         "outcome_overdue": 0,
          *         "provider_refused": 0,
-         *         "rejected": 1
+         *         "rejected": 1,
+         *         "customer_notice": 0
          *       }
          *     }
          */
@@ -13921,6 +14085,7 @@ export type components = {
             /** @description Unresolved cases by ownership and by current reason on this page. Each case contributes to one count in each group. */
             page: {
                 acknowledged: number;
+                customer_notice?: number;
                 evidence_conflict: number;
                 invoices_examined: number;
                 open: number;
@@ -18013,6 +18178,119 @@ export interface operations {
             };
         };
     };
+    listCustomerNotices: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Items per page, 1 to 100. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                attempt: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The MC follow-up and contact history. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerNoticeList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recordCustomerNotice: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                attempt: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomerNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description Same actor and same report at the same position. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerNotice"];
+                };
+            };
+            /** @description Contact report recorded. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerNotice"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     downloadTransmissionFile: {
         parameters: {
             query?: never;
@@ -21066,7 +21344,7 @@ export interface operations {
                 invoice?: string;
                 /** @description Items per page, 1 to 100. */
                 limit?: number;
-                reason?: "evidence_conflict" | "unknown_outcome" | "submission_overdue" | "outcome_overdue" | "provider_refused" | "rejected";
+                reason?: "evidence_conflict" | "unknown_outcome" | "submission_overdue" | "outcome_overdue" | "provider_refused" | "rejected" | "customer_notice";
             };
             header?: {
                 /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */

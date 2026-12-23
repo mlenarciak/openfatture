@@ -130,6 +130,10 @@ export const keys = Object.freeze({
     ({ pk: partition(scope), sk: `PREV#${id(delivery)}#${padded(index, 3)}` }),
   purchaseDecision: (scope: TenantScope, delivery: string, review: string): Key =>
     ({ pk: partition(scope), sk: `PDEC#${id(delivery)}#${id(review)}` }),
+  customerNotice: (scope: TenantScope, invoice: string, attempt: number, version: number): Key =>
+    ({ pk: partition(scope), sk: `MCNOTE#${id(invoice)}#${padded(attempt, 4)}#${padded(version, 12)}` }),
+  customerNoticeHead: (scope: TenantScope, invoice: string, attempt: number): Key =>
+    ({ pk: partition(scope), sk: `MCHEAD#${id(invoice)}#${padded(attempt, 4)}` }),
   purchaseClassification: (scope: TenantScope, purchase: string, version: number): Key =>
     ({ pk: partition(scope), sk: `PCAT#${id(purchase)}#${padded(version, 12)}` }),
   purchaseClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: `PUNQ#${hex(digest)}` }),
@@ -267,6 +271,8 @@ export const usageQuery = (scope: TenantScope, period: string) => ({
 export const purchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PUR#' }, order: 'desc' as const });
 export const currentPurchaseReviews = (scope: TenantScope, delivery: string) =>
   ({ pk: partition(scope), sk: { prefix: `PREV#${id(delivery)}#` }, order: 'asc' as const });
+export const customerNoticeQuery = (scope: TenantScope, invoice: string, attempt: number) =>
+  ({ pk: partition(scope), sk: { prefix: `MCNOTE#${id(invoice)}#${padded(attempt, 4)}#` }, order: 'desc' as const });
 export const classificationQuery = (scope: TenantScope, purchase: string) =>
   ({ pk: partition(scope), sk: { prefix: `PCAT#${id(purchase)}#` }, order: 'desc' as const });
 export const decisionQuery = (scope: TenantScope, delivery: string) =>

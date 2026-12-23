@@ -28,7 +28,7 @@ export function checkPage(result: Observation, kind: Resource, company: string, 
   else {
     const { invoices_examined, open, acknowledged, evidence_conflict, unknown_outcome, submission_overdue,
       outcome_overdue, provider_refused, rejected } = result.page;
-    const reasons = [evidence_conflict, unknown_outcome, submission_overdue, outcome_overdue, provider_refused, rejected];
+    const reasons = [evidence_conflict, unknown_outcome, submission_overdue, outcome_overdue, provider_refused, rejected, result.page.customer_notice ?? 0];
     if (![invoices_examined, open, acknowledged, ...reasons].every(n => Number.isSafeInteger(n) && n >= 0) || invoices_examined > 50 ||
         open + acknowledged > invoices_examined || reasons.reduce((sum, n) => sum + n, 0) !== open + acknowledged) throw invalid();
   }

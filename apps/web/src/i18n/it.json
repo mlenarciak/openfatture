@@ -2168,7 +2168,8 @@
       "submission_overdue": "Invio in sospeso da almeno 30 minuti. Verifica la coda.",
       "outcome_overdue": "Esito mancante dopo cinque giorni. Confronta l’identificativo SdI con la ricevuta originale.",
       "provider_refused": "Il canale ha rifiutato il file. Verifica i dettagli dell’errore.",
-      "rejected": "Lo SdI ha scartato la fattura. Controlla i codici di scarto del tentativo originale."
+      "rejected": "Lo SdI ha scartato la fattura. Controlla i codici di scarto del tentativo originale.",
+      "customer_notice": "Emessa e disponibile nell’area riservata del cliente. Avvisalo separatamente e registra l’avviso nella fattura. Evita un nuovo invio."
     }
   },
   "files": {

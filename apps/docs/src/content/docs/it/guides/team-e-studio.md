@@ -38,7 +38,7 @@ Leggi un’azienda e una modalità per volta. Le richieste GET restituiscono i c
 | Richiesta | Permesso | Conteggio |
 | --- | --- | --- |
 | [GET /v1/purchase_inbox/summary](/docs/it/api/operations/get-purchase-inbox-summary/) | `received_invoices:read` | `pending` e `held` riguardano i controlli in attesa e sospesi. `unclassified` e `reopened` riguardano le categorie degli acquisti approvati. |
-| [GET /v1/transmission_exceptions/summary](/docs/it/api/operations/get-transmission-exception-summary/) | `invoices:read` | `open` indica i casi da assegnare, `acknowledged` quelli già presi in carico. I sei motivi ripartiscono gli stessi casi irrisolti. |
+| [GET /v1/transmission_exceptions/summary](/docs/it/api/operations/get-transmission-exception-summary/) | `invoices:read` | `open` indica i casi da assegnare, `acknowledged` quelli già presi in carico. I motivi ripartiscono gli stessi casi irrisolti, inclusi gli avvisi al cliente ancora da documentare dopo una mancata consegna. |
 
 Ogni risposta copre **una pagina**. Un file ricevuto può contenere più corpi o richiedere un solo controllo complessivo. `missing_metadata` conta i file senza riferimento ai metadati. Se `incomplete_files` è positivo, cerca eventuali altri corpi nelle [fatture ricevute](/docs/it/api/purchases/). Il riepilogo degli invii considera solo le fatture con tentativi di trasmissione, una volta per fattura. Anche una pagina senza anomalie può avere una pagina successiva.
 
