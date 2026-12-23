@@ -77,3 +77,12 @@ describe('server-side examples', () => {
     expect(sample('https://api.example.org', 'bad id', 'list', 'Node.js')).toBeUndefined();
   });
 });
+
+it('restricts historical data to ordinary company credentials with separate import consent', () => {
+  const permissions: Settings['permissions'] = ['exports:read', 'invoice_imports:write'];
+  expect(issue({ permissions })).toMatchObject({ scopes: permissions });
+  expect(issue({ permissions: ['invoice_imports:write'] })).toBe('scopeError');
+  expect(issue({ permissions, agent: true })).toBe('scopeError');
+  expect(issue({ permissions }, account)).toBe('scopeError');
+  expect(restrictAgent({ ...defaults, permissions }).permissions).toEqual([]);
+});

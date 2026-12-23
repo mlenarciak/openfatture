@@ -48,6 +48,8 @@ export async function inspectDocument(xml: string | Uint8Array): Promise<FileIns
   let truncated = bodies.length > BODY_LIMIT;
   const summaries = bodies.slice(0, BODY_LIMIT).map((body, index): FileBody => {
     const doc = childAt(body, 'DatiGenerali', 'DatiGeneraliDocumento');
+    const related = childrenOf(childAt(body, 'DatiGenerali'), 'DatiFattureCollegate');
+    if (related.length > 10) truncated = true;
     const details = childrenOf(childAt(body, 'DatiBeniServizi'), 'DatiRiepilogo');
     const payments = childrenOf(body, 'DatiPagamento').flatMap(p => childrenOf(p, 'DettaglioPagamento'));
     const due = payments.map(p => leaf(p, 'DataScadenzaPagamento')).filter(value => !!value).sort();
@@ -63,6 +65,7 @@ export async function inspectDocument(xml: string | Uint8Array): Promise<FileIns
       taxable, tax, summary_total: sum([taxable, tax]), rounding: amount(doc, 'Arrotondamento'),
       payable: sum(payments.map(p => amount(p, 'ImportoPagamento'))), due_date: due[0] ?? null,
       attachment_count: childrenOf(body, 'Allegati').length, has_withholding: !!childAt(doc, 'DatiRitenuta'),
+      referenced_invoices: related.slice(0, 10).map(row => ({ number: leaf(row, 'IdDocumento'), date: leaf(row, 'Data') })),
       has_discount: !!childAt(doc, 'ScontoMaggiorazione'), tax_rows: rows,
     };
   });

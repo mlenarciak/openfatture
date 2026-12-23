@@ -449,6 +449,46 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Freeze an import manifest
+         * @description Capture the current journal head. Later imports and revisions stay outside this snapshot. Includes imported records only. File availability is checked separately when reading a page.
+         */
+        post: operations["createHistoryExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an import manifest
+         * @description Read in sequence order. Request the next page using next_after as after. Verify each record and file digest, all revisions and the final root. The unavailable list is evaluated at read time.
+         */
+        get: operations["retrieveHistoryExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/fatturapa/render": {
         parameters: {
             query?: never;
@@ -483,6 +523,70 @@ export type paths = {
          * @description Runs the checks SdI runs that need no registry: the XSD (L0), the SdI content checks (L1) and the identifier checksums (L2), each failure with its SdI code, the element, an explanation and a fix. An invalid file is a `200` with `valid: false`. Any API key or session; no company needed. The body is at most 5,767,168 bytes (`413 payload_too_large`); the file itself at most 5 MiB (00003). Signed (`.p7m`) and ZIP files are not opened yet (`422`, `unsupported_container`). Nothing is stored.
          */
         post: operations["validateFatturapa"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoice_imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List imported records
+         * @description All immutable revisions, newest first. Pass next_before as before to continue. Only the latest revision per source and reference counts in a reconciliation.
+         */
+        get: operations["listInvoiceImports"];
+        put?: never;
+        /**
+         * Import historical evidence
+         * @description One provider record per request. Include exact original bytes and optional attempts, notices, associated metadata and register expectations. Max 4 MiB decoded across all files. Requires both scopes. A retry of the same bundle returns the immutable record and can restore missing working files. Revisions append. No dispatch, number, purchase, verified outcome or statutory preservation is created.
+         */
+        post: operations["createInvoiceImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoice_imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve a historical record
+         * @description Includes independent checks, former provider claims and file digests. Source status is unverified even when the XML validates.
+         */
+        get: operations["retrieveInvoiceImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invoice_imports/{id}/files/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download original evidence
+         * @description Retrieve the original at index 0 or a supporting file by its index. Working copies expire after 90 days in test and 400 in live. Keep your own originals.
+         */
+        get: operations["retrieveInvoiceImportFile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1543,7 +1647,7 @@ export type components = {
             };
             expires_at: string | null;
             grantable_modes: ("test" | "live")[];
-            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay")[];
+            grantable_scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write")[];
             id: string;
             /** @enum {string} */
             kind: "operational" | "management";
@@ -1558,7 +1662,7 @@ export type components = {
             previous_expires_at: string | null;
             revoked_at: string | null;
             rolled_at: string | null;
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
             /**
              * @description A disabled child has no active granting management key.
              * @enum {string}
@@ -1604,7 +1708,7 @@ export type components = {
             /** @description Only for management keys allowed to create or rotate keys. Default test only. */
             grantable_modes?: ("test" | "live")[];
             /** @description Management only. Maximum rights this credential may give to people or operational keys. */
-            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay")[];
+            grantable_scopes?: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write")[];
             /**
              * @default operational
              * @enum {string}
@@ -1618,7 +1722,7 @@ export type components = {
             /** @description A short label for the integration, without secrets. */
             name: string;
             /** @description Explicit rights only. A management key takes only members and keys permissions. */
-            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
+            scopes: ("company:read" | "customers:read" | "customers:write" | "products:read" | "products:write" | "invoices:read" | "invoices:write" | "invoices:issue" | "invoices:send" | "received_invoices:read" | "events:read" | "transmissions:write" | "invoice_submissions:read" | "company:write" | "webhooks:write" | "webhooks:replay" | "exports:read" | "invoice_imports:write" | "companies:read" | "companies:write" | "members:read" | "members:invite" | "members:write" | "keys:read" | "keys:create" | "keys:rotate" | "keys:revoke")[];
         };
         /**
          * @example {
@@ -4855,6 +4959,77 @@ export type components = {
             [key: string]: unknown;
         };
         /**
+         * @example {
+         *       "object": "export",
+         *       "kind": "invoice_imports",
+         *       "id": "exp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "created": "2026-12-01T10:00:00.000Z",
+         *       "entries": 0,
+         *       "root_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "version": 1
+         *     }
+         */
+        HistoryExport: {
+            company: string;
+            /** Format: date-time */
+            created: string;
+            entries: number;
+            id: string;
+            /** @constant */
+            kind: "invoice_imports";
+            livemode: boolean;
+            /** @constant */
+            object: "export";
+            root_sha256: string;
+            /** @constant */
+            version: 1;
+        };
+        /**
+         * @example {
+         *       "kind": "invoice_imports"
+         *     }
+         */
+        HistoryExportRequest: {
+            /** @constant */
+            kind: "invoice_imports";
+        };
+        /**
+         * @example {
+         *       "object": "export_page",
+         *       "snapshot": {
+         *         "object": "export",
+         *         "kind": "invoice_imports",
+         *         "id": "exp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *         "livemode": false,
+         *         "created": "2026-12-01T10:00:00.000Z",
+         *         "entries": 0,
+         *         "root_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *         "version": 1
+         *       },
+         *       "data": [],
+         *       "next_after": null,
+         *       "has_more": false,
+         *       "unavailable": []
+         *     }
+         */
+        HistoryManifest: {
+            data: components["schemas"]["InvoiceImport"][];
+            has_more: boolean;
+            next_after: number | null;
+            /** @constant */
+            object: "export_page";
+            snapshot: components["schemas"]["HistoryExport"];
+            /** @description File availability at retrieval time. Always verify the bytes independently. */
+            unavailable: {
+                id: string;
+                index: number;
+                sha256: string;
+            }[];
+        };
+        /**
          * @description An invitation is always in the inbox. submitted means the mail service accepted the notification. unavailable means use the inbox.
          * @example {
          *       "invitation": {
@@ -6039,6 +6214,285 @@ export type components = {
             expected_review_hash?: string;
             /** @description A check (plan §3.8 guardrails): the ImportoTotaleDocumento you expect, as a decimal string. When the draft, derived again as of today, totals otherwise, nothing is numbered: `422 validation_failed`, item `total_mismatch` with the breakdown. Useful when the draft says `derivation_stale`. */
             expected_total?: string;
+        };
+        /**
+         * @example {
+         *       "object": "invoice_import",
+         *       "id": "imp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "sequence": 1,
+         *       "revision": 1,
+         *       "revises": null,
+         *       "profile_version": 1,
+         *       "created": "2026-12-01T10:00:00.000Z",
+         *       "source": "aruba",
+         *       "reference": "archive:01",
+         *       "direction": "inbound",
+         *       "company_vat_number": "01234567897",
+         *       "sdi_id": null,
+         *       "dispatch_allowed": false,
+         *       "credit_allowed": false,
+         *       "outcome_verified": false,
+         *       "preservation_verified": false,
+         *       "files": [
+         *         {
+         *           "index": 0,
+         *           "kind": "original",
+         *           "file_name": "example.p7m",
+         *           "bytes": 3,
+         *           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *           "attempt": null
+         *         }
+         *       ],
+         *       "attempts": [],
+         *       "expected": [],
+         *       "supplier": null,
+         *       "buyer": null,
+         *       "format": null,
+         *       "documents": [],
+         *       "body_count": 0,
+         *       "valid": false,
+         *       "issue_codes": [],
+         *       "findings": [
+         *         "signed_envelope",
+         *         "missing_metadata"
+         *       ],
+         *       "previous_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *       "record_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+         *     }
+         */
+        InvoiceImport: {
+            attempts: {
+                file_sha256?: string;
+                /** Format: date-time */
+                observed_at?: string;
+                reference: string;
+                sdi_id?: string;
+                /** @enum {string} */
+                status: "unknown" | "queued" | "sent" | "received" | "rejected" | "delivered" | "not_delivered" | "failed";
+            }[];
+            body_count: number;
+            buyer: {
+                country: string | null;
+                name: string | null;
+                tax_code: string | null;
+                vat_country: string | null;
+                vat_number: string | null;
+            } | null;
+            company: string;
+            company_vat_number: string;
+            /** Format: date-time */
+            created: string;
+            /** @constant */
+            credit_allowed: false;
+            /** @enum {string} */
+            direction: "outbound" | "inbound";
+            /** @constant */
+            dispatch_allowed: false;
+            documents: {
+                attachment_count: number;
+                currency: string | null;
+                date: string | null;
+                document_total: string | null;
+                document_type: string | null;
+                due_date: string | null;
+                duplicate_of: string | null;
+                index: number;
+                number: string | null;
+                payable: string | null;
+                referenced_invoices: {
+                    date: string | null;
+                    number: string | null;
+                }[];
+                summary_total: string | null;
+                tax: string | null;
+                taxable: string | null;
+            }[];
+            expected: {
+                body_index: number;
+                buyer_vat?: string;
+                currency?: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                document_total: string;
+                document_type?: string;
+                number: string;
+                supplier_vat?: string;
+            }[];
+            files: {
+                attempt: string | null;
+                bytes: number;
+                file_name: string;
+                index: number;
+                /** @enum {string} */
+                kind: "original" | "notice" | "metadata" | "register" | "attempt_original" | "provider_report" | "extracted_xml";
+                sha256: string;
+            }[];
+            findings: ("missing_notice" | "missing_metadata" | "missing_attempts" | "missing_sdi_id" | "unknown_outcome" | "missing_attempt_original" | "incomplete_attempt_evidence" | "unreadable" | "unverified_identity" | "signed_envelope" | "zip" | "xml_signature" | "validation_failed" | "unsupported_format" | "issuer_role" | "multiple_bodies" | "inspection_limit" | "test_marker" | "totals_require_review" | "missing_register_check" | "register_difference" | "possible_duplicate" | "credit_requires_reconciliation" | "rejected_attempt" | "extracted_copy" | "conflicting_claim" | "missing_counterparty")[];
+            format: string | null;
+            id: string;
+            issue_codes: string[];
+            livemode: boolean;
+            /** @constant */
+            object: "invoice_import";
+            /** @constant */
+            outcome_verified: false;
+            /** @constant */
+            preservation_verified: false;
+            previous_sha256: string;
+            profile_version: number;
+            record_sha256: string;
+            reference: string;
+            revises: string | null;
+            revision: number;
+            sdi_id: string | null;
+            sequence: number;
+            source: string;
+            supplier: {
+                country: string | null;
+                name: string | null;
+                tax_code: string | null;
+                vat_country: string | null;
+                vat_number: string | null;
+            } | null;
+            valid: boolean;
+        };
+        /**
+         * @example {
+         *       "object": "import_file",
+         *       "id": "imp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "file": {
+         *         "index": 0,
+         *         "kind": "original",
+         *         "file_name": "example.p7m",
+         *         "bytes": 3,
+         *         "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+         *         "attempt": null
+         *       },
+         *       "content_base64": "MIIA"
+         *     }
+         */
+        InvoiceImportFile: {
+            /**
+             * Format: base64
+             * @description Exact original bytes in canonical RFC 4648 base64. No line breaks.
+             */
+            content_base64: string;
+            file: {
+                attempt: string | null;
+                bytes: number;
+                file_name: string;
+                index: number;
+                /** @enum {string} */
+                kind: "original" | "notice" | "metadata" | "register" | "attempt_original" | "provider_report" | "extracted_xml";
+                sha256: string;
+            };
+            id: string;
+            /** @constant */
+            object: "import_file";
+        };
+        /**
+         * @example {
+         *       "object": "list",
+         *       "data": [],
+         *       "next_before": null,
+         *       "has_more": false
+         *     }
+         */
+        InvoiceImportList: {
+            data: components["schemas"]["InvoiceImport"][];
+            has_more: boolean;
+            next_before: number | null;
+            /** @constant */
+            object: "list";
+        };
+        /**
+         * @example {
+         *       "source": "aruba",
+         *       "reference": "archive:01",
+         *       "direction": "inbound",
+         *       "company_vat_number": "01234567897",
+         *       "file_name": "example.p7m",
+         *       "content_base64": "MIIA",
+         *       "allow_unreadable": true
+         *     }
+         */
+        InvoiceImportRequest: {
+            /**
+             * @description Explicitly retain an opaque file in this company for review. Never infer the buyer or seller from it.
+             * @default false
+             */
+            allow_unreadable?: boolean;
+            /** @default [] */
+            attempts?: {
+                file_sha256?: string;
+                /** Format: date-time */
+                observed_at?: string;
+                reference: string;
+                sdi_id?: string;
+                /** @enum {string} */
+                status: "unknown" | "queued" | "sent" | "received" | "rejected" | "delivered" | "not_delivered" | "failed";
+            }[];
+            /** @description VAT number of the active company, as seller for outbound or buyer for inbound. */
+            company_vat_number: string;
+            /**
+             * Format: base64
+             * @description Exact original bytes in canonical RFC 4648 base64. No line breaks.
+             */
+            content_base64: string;
+            /** @enum {string} */
+            direction: "outbound" | "inbound";
+            /** @default [] */
+            evidence?: {
+                /** @description Reference of the provider attempt this evidence belongs to. */
+                attempt?: string;
+                /**
+                 * Format: base64
+                 * @description Exact original bytes in canonical RFC 4648 base64. No line breaks.
+                 */
+                content_base64: string;
+                file_name: string;
+                /** @enum {string} */
+                kind: "notice" | "metadata" | "register" | "attempt_original" | "provider_report" | "extracted_xml";
+                sha256?: string;
+            }[];
+            /** @default [] */
+            expected?: {
+                body_index: number;
+                buyer_vat?: string;
+                currency?: string;
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                document_total: string;
+                document_type?: string;
+                number: string;
+                supplier_vat?: string;
+            }[];
+            file_name: string;
+            reference: string;
+            /** @description Append a revision of this exact original and reference. Retain all earlier files and attempt references. */
+            revises?: string;
+            sdi_id?: string;
+            /** @description Independent pin for the original. A mismatch fails before storage. */
+            sha256?: string;
+            source: string;
         };
         /** @description A line of the derived invoice (DettaglioLinee). */
         InvoiceLine: {
@@ -11048,6 +11502,102 @@ export interface operations {
             };
         };
     };
+    createHistoryExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoryExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Export checkpoint. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryExport"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveHistoryExport: {
+        parameters: {
+            query?: {
+                /** @description Exclusive sequence in this frozen journal. Start at zero. */
+                after?: number;
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Manifest page. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryManifest"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     renderFatturapa: {
         parameters: {
             query?: never;
@@ -11222,6 +11772,202 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listInvoiceImports: {
+        parameters: {
+            query?: {
+                /** @description Exclusive journal sequence, newest first. */
+                before?: number;
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description History entries. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceImportList"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createInvoiceImport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Exact repeat. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceImport"];
+                };
+            };
+            /** @description Import recorded. */
+            201: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceImport"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveInvoiceImport: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One import revision. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceImport"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retrieveInvoiceImportFile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified working copy in base64. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceImportFile"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

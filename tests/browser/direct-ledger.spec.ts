@@ -19,7 +19,7 @@ async function downloadPdf(page: Page, label: RegExp, name: RegExp) {
 async function connect(page: Page, api: string) {
   const writes: { method: string; path: string; mode: string }[] = [];
   await hostedOwner(page);
-  await page.route(/\/v1\/(?:company|me|invoices|customers|products|transmission_exceptions|invoice_submissions)(?:[/?]|$)/, async route => {
+  await page.route(/\/v1\/(?:company|me|invoices|customers|products|transmission_exceptions|invoice_submissions|invoice_imports|exports)(?:[/?]|$)/, async route => {
     const current = route.request();
     const { pathname, search } = new URL(current.url());
     if (pathname === '/v1/me/consents') return route.fallback();
@@ -258,6 +258,45 @@ test('live XML comparison flags an unrelated issuer and test marker without stor
     await picker.setInputFiles({ ...file, name: 'other.xml' });
     await expect(panel.getByRole('checkbox')).not.toBeChecked();
     expect(writes).toEqual([{ method: 'POST', mode: 'live', path: '/v1/invoice_submissions/preview' }]);
+    await page.unrouteAll({ behavior: 'wait' });
+  }, '--active');
+});
+
+test('live historical files stay outside the invoice list and can be verified and downloaded on a phone', async ({ page }) => {
+  await withLocalApi('personal', async api => {
+    const writes = await connect(page, api);
+    const input = (await readFile('packages/fatturapa/test/fixtures/golden/srl-22.xml', 'utf8')).replaceAll('20150261996', '12345678903');
+    await page.goto('/');
+    await page.locator('.workspace-nav a[href="/reale/fatture"]').click();
+    await page.getByRole('button', { name: 'Storico', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Fatture importate' });
+    await expect(panel).toContainText('Nessun documento importato');
+    await panel.getByRole('button', { name: 'Importa da Aruba' }).click();
+    await panel.getByLabel('Identificativo Aruba').fill('sale:1');
+    await panel.getByLabel(/XML originale/).setInputFiles({ name: 'source.xml', mimeType: 'application/xml', buffer: Buffer.from(input) });
+    await expect(panel.getByRole('button', { name: 'Salva senza inviare' })).toBeDisabled();
+    await panel.getByRole('checkbox').check();
+    await page.setViewportSize({ width: 390, height: 800 });
+    await fits(page);
+    await panel.getByRole('button', { name: 'Salva senza inviare' }).click();
+    await expect(panel).toContainText('FV-12/2026');
+    await panel.getByText(/File e controlli/).click();
+    await expect(panel).toContainText('missing_notice');
+    await fits(page);
+    const original = page.waitForEvent('download');
+    await panel.getByRole('button', { name: 'Scarica file 0' }).click();
+    const saved = await original;
+    expect(await readFile(await saved.path(), 'utf8')).toBe(input);
+    await saved.delete();
+    const manifest = page.waitForEvent('download');
+    await panel.getByRole('button', { name: 'Scarica manifesto' }).click();
+    const report = await manifest;
+    const [snapshot, part] = (await readFile(await report.path(), 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    expect(snapshot).toMatchObject({ entries: 1, livemode: true });
+    expect(part.data[0].record_sha256).toBe(snapshot.root_sha256);
+    expect(part.data[0].dispatch_allowed).toBe(false);
+    await report.delete();
+    expect(writes).toEqual([{ method: 'POST', mode: 'live', path: '/v1/invoice_imports' }, { method: 'POST', mode: 'live', path: '/v1/exports' }]);
     await page.unrouteAll({ behavior: 'wait' });
   }, '--active');
 });
