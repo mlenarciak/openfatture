@@ -1,0 +1,38 @@
+---
+title: Fatture per ruolo e regime
+description: Controlla tipo documento, permessi, ambiente e operazione prima di integrare il ciclo attivo. Prova i permessi di una chiave e scarica la matrice.
+sidebar:
+  order: 4.05
+tableOfContents: false
+fiscal: true
+last_reviewed: 2026-12-23
+sources:
+  - https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf
+  - https://www1.agenziaentrate.gov.it/web_app_entrate/bollo_fatture.html
+---
+import InvoiceMatrix from '../../../../components/InvoiceMatrix.astro';
+
+Scegli il documento da produrre. Per una nota di credito su una vendita seleziona **TD04**, poi **Crea la bozza di una nota di credito collegata**. I controlli simulano un accesso diretto a una sola azienda. Il calcolo avviene nel browser senza credenziali. Un’operazione prevista richiede comunque profilo, dati, registro e stato del documento validi. Questa pagina non autorizza richieste, non decide il trattamento IVA e non verifica l’attivazione.
+
+<InvoiceMatrix locale="it" />
+
+## Come leggere i risultati
+
+| Regime effettivo | Documenti in uscita da JSON | Da controllare con il commercialista |
+| --- | --- | --- |
+| RF01 | TD01, TD02, TD24, TD04 e TD05 collegate | Aliquote, riepiloghi IVA, riferimenti, acconto o fatturazione differita |
+| RF19 | TD01, TD02, TD24, TD04 e TD05 collegate | Requisiti, natura IVA, rivalsa e bollo |
+| RF11 | TD01, TD04 e TD05 collegate | Operazione turistica, riferimenti di riga, margine e scelta esplicita sul bollo dove richiesta |
+| RF18 | TD01, TD04 e TD05 collegate | Motivo dell’esenzione N4 ed eventuale indicazione assicurativa |
+
+Questi sono limiti del prodotto. La [guida dell’Agenzia delle Entrate](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=6) comprende anche altri codici. L’API del ciclo attivo non emette TD06, TD25, TD17–19 o fatture semplificate e non invia XML arbitrari caricati da altri sistemi. La validazione dello schema e l’importazione non estendono questo elenco. Per le provvigioni di un’agenzia di viaggi verifica separatamente il rapporto originario, la controparte e chi emette il documento. La parola autofattura da sola non determina il codice per l’inversione contabile.
+
+- **IVA mista**. Prova l’[acconto con due aliquote](/docs/it/guides/srl/) con 100 € al 10% e 50 € al 22%. Attendi 21 € di IVA, due riepiloghi e 171 € di totale. Per TD24 controlla separatamente documenti a supporto e riferimenti. La selezione del codice non crea un DDT.
+- **Viaggi e assicurazioni**. Abilita RF11 o RF18 sul profilo RF01 di una S.r.l. o S.r.l.s. con attività d’impresa idonea e indica `operation_regime` sul documento interessato. Ogni riga richiede IVA esplicita a zero, natura ammessa e riferimento normativo. Separa le due attività. RF18 significa Altro. Usa NB1 solo per i documenti assicurativi che ne hanno i requisiti. Consulta la [guida sul bollo](https://www1.agenziaentrate.gov.it/web_app_entrate/bollo_fatture.html) e gli [esempi](/docs/it/guides/srl/) prima di decidere.
+- **Rettifiche**. Anteprima e validazione non riservano il credito. Parti da un originale emesso con RC o MC confermata nella stessa azienda e nello stesso ambiente. Mantieni cliente e trattamento. Un originale importato richiede una riconciliazione separata e non può essere usato per queste azioni.
+- **Accesso**. L’ID di un cliente salvato può richiedere un permesso aggiuntivo di lettura. Per un’app installata serve anche un’autorizzazione valida. Una chiave scaduta o revocata perde l’accesso. L’amministrazione a livello di account può dare accesso separato ed è esclusa da questo esempio aziendale. Un’azienda di sola prova non ammette l’accesso in produzione. La simulazione di produzione presuppone un’azienda reale e una sessione o chiave dell’ambiente corretto. Alcune operazioni API possono non avere un comando nell’app.
+- **Produzione**. Segui i [controlli di invio e attivazione](/docs/it/api/sdicoop/). Il download XML può vincolare il numero prima dell’invio. Accodamento, ricevuta finale, copia di cortesia e pagamento sono registrazioni indipendenti. Consulta la [guida alle prove](/docs/it/api/testing/) per gli effetti delle richieste.
+
+## Usare il JSON
+
+In [invoice-support.json](/docs/invoice-support.json) incrocia `regimes` e `documents` dell’azione, poi scegli `test` o `live`. Un ruolo diretto deve comparire in `roles`. Per un dipendente con permessi specifici servono anche il ruolo di membro e i gruppi di permessi richiesti. Una chiave operativa richiede tutti i gruppi. In ciascun elenco interno di `all_of_any_scope` basta un permesso tra quelli indicati. Aggiungi `extra_if_saved_customer` come gruppo ulteriore quando applicabile. Le chiavi agente escludono `agent_excludes` e possono usare solo le azioni con `agent: true`. Le chiavi di gestione non accedono alle operazioni di fatturazione. Controlla i requisiti aggiuntivi nella pagina API collegata.

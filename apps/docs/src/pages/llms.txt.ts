@@ -28,6 +28,7 @@ export const GET: APIRoute = async () => {
     '> Open-source, API-first Italian e-invoicing (FatturaPA and SdI). Documentation in Italian (/docs/it/) and English (/docs/en/).',
     '',
     `- [OpenAPI](${SITE}/docs/openapi.v1.yaml)`,
+    `- [Invoice support by document, regime, role and mode (JSON)](${SITE}/docs/invoice-support.json)`,
     `- [Operation testability and side effects (JSON)](${SITE}/docs/api-testing.json)`,
     `- [First sandbox sale (TypeScript)](${SITE}/docs/examples/first-sale.mts)`,
     `- [First sandbox sale (PHP)](${SITE}/docs/examples/first-sale.php.txt)`,
