@@ -16,6 +16,12 @@ OpenFatture registra le tue osservazioni. L’app **non** attiva un servizio di 
 
 Concorda responsabilità, formati, ambito, recupero del pregresso, costi, consegna dei pacchetti di distribuzione e modalità di uscita con il responsabile della conservazione e con il fornitore. Consulta le [linee guida AgID, capitolo 4](https://www.agid.gov.it/sites/default/files/repository_files/linee_guida_sul_documento_informatico.pdf#page=36) per pacchetti, controlli e rapporti. Se usi il servizio dell’Agenzia delle Entrate, verifica l’accordo in vigore e il [manuale del servizio](https://assistenzafe.agenziaentrate.gov.it/FatturazioneUIKIT/knowledgebases2/FattElettr_UIKIT/attach/ConservaFattura/ManualeConservazionev2.2.pdf) per la partita IVA interessata.
 
+## Controllare i file nell’app
+
+Apri **Scadenziario → Registro di conservazione**. Il titolare può registrare l’accordo. Apri **Prove di conservazione** sul documento emesso con esito confermato, nel controllo della fattura ricevuta o accanto a un’importazione riconciliata. Ricontrolla partita IVA e ambiente. Seleziona un file fino a 32 MiB per calcolare l’impronta in locale. Per un recupero servono il pacchetto e l’originale estratto. La conferma si attiva solo se l’originale coincide.
+
+Il commercialista può consultare il registro ed esportarlo nello stesso formato dello strumento qui sotto. **Verifica ed esporta JSON** controlla impronte e sequenza e interrompe il download se il registro cambia durante la lettura. Per registri oltre 24 MiB usa lo strumento o l’API.
+
 ## Dichiarare la copertura
 
 Leggi la [copertura corrente e l’ultima impronta del registro](/docs/it/api/operations/retrieve-preservation/). Il titolare può [registrare un accordo](/docs/it/api/operations/record-preservation-policy/) da una sessione diretta. Specifica `OpenFatture-Company` e `OpenFatture-Mode`. Verifica prima l’azienda, l’ambiente e i dati fiscali. Usa un codice interno privo di dati personali e l’impronta SHA-256 dell’accordo che custodisci. Non inviare password del servizio, documenti originali o nominativi nei riferimenti.

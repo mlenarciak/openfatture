@@ -1,3 +1,4 @@
+import { PreservationPanel } from './preservation-panel';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@/api/v1-schema';
@@ -132,6 +133,7 @@ export default function PurchaseReview({ company, id, digest, readOnly = false }
       {(!session || readOnly) && <Button variant="outline" size="sm" disabled={busy} onClick={() => download('original', digest)}>{t('purchases.get')}</Button>}
       {file.metadata && <Button variant="outline" size="sm" disabled={busy} onClick={() => download('metadata', file.metadata!.sha256)}>{t('purchases.metadata')}</Button>}
     </div>
+    {!readOnly && <PreservationPanel company={company} source={id} digest={digest} />}
     {file.issues.map(issue => <p key={issue}>{t(`purchases.issues.${issue}`)}</p>)}
     {file.issue_codes.length > 0 && <code>{file.issue_codes.join(' · ')}</code>}
     {error !== undefined && <Problem error={error} />}

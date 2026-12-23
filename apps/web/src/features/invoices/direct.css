@@ -96,3 +96,17 @@
   .period-fold .cash-sums { grid-template-columns: 1fr; }
   .period-book { font-size: .875rem; }
 }
+
+.preservation-fold { margin-block: 1rem; padding: clamp(.75rem,2vw,1.1rem); border: 1px solid var(--border); border-radius: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.preservation-fold summary { cursor: pointer; font-weight: 600; }
+.preservation-fold code { font-size: .8125rem; overflow-wrap: anywhere; white-space: normal; }
+.preservation-fold a { text-decoration: underline; text-underline-offset: .2em; }
+.preservation-fold button { white-space: normal; height: auto; min-height: 2rem; }
+.preservation-fold fieldset, .preservation-fold form, .preservation-item { min-width: 0; display: grid; gap: 1rem; }
+.preservation-fold fieldset { margin-block-start: 1rem; }
+.preservation-fold fieldset button { justify-self: start; }
+.preservation-records > li { padding-block: .8rem; border-top: 1px solid var(--border); }
+.preservation-records summary { font-weight: 500; }
+.preservation-panel { min-width: 0; display: grid; gap: .85rem; margin-block-start: 1rem; font-size: .9375rem; }
+.preservation-facts { background-color: var(--muted); color: var(--foreground); border-radius: .55rem; padding: .8rem; display: grid; gap: .3rem; }
+.preservation-facts strong { font-variant-numeric: tabular-nums; }

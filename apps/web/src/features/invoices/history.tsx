@@ -1,3 +1,4 @@
+import { PreservationPanel } from './preservation-panel';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { unwrap } from '@/api/v1-client';
@@ -166,6 +167,8 @@ export default function History({ company }: { company: string }) {
                 onClick={() => void task.run('file', signal => download(row, file, signal))}>{t('archive.get', { index: file.index })}</Button>
             </div>)}
           </details>
+          {row.valid && !!row.sdi_id && !row.findings.length && row.documents.length === 1 && row.files[0]?.kind === 'original' &&
+            <PreservationPanel company={company} source={row.id} digest={row.files[0]?.sha256} />}
         </div>
       </li>)}</ul>
       <Pager pages={pages} next={list.data.next_before?.toString()} />

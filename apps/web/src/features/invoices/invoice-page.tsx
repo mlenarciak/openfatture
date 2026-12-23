@@ -4,6 +4,7 @@
  * then what to do next: send it, send it again, or "Correggi e reinvia" after a rejection, which keeps the number
  * and the date. The page reads the invoice again every 1.5 s while SdI has not answered.
  */
+import { PreservationPanel } from './preservation-panel';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -259,6 +260,8 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         {collections && invoices && !alarm && invoice.sdi && invoice.type !== 'credit_note' && invoice.fiscal_issuance === 'issued' &&
           (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
           <Suspense fallback={null}><DocumentBalance key={invoice.id} company={company} id={invoice.id} inline /></Suspense>}
+        {!alarm && invoice.sdi && invoice.fiscal_issuance === 'issued' && (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
+          <PreservationPanel key={invoice.id} company={company} source={invoice.id} />}
         {issue && !live && !alarm && invoice.status === 'draft' && (stale ? <section className="next-step">
           <p role="alert">{t('srl.recheck.stale')}</p>
           <Button variant="outline" onClick={() => {
