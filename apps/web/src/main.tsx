@@ -61,6 +61,8 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/attivazione', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/fatture', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/fatture/$id', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/scadenziario', component: () => null }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/reale/scadenziario', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/ricevute', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/ricevute', component: () => null }),
   createRoute({ getParentRoute: () => rootRoute, path: '/reale/clienti', component: () => null }),

@@ -121,6 +121,7 @@ export const invoiceRecordSchema = z.strictObject({
   /** Internal issuance evidence and immutable source of a linked adjustment. */
   issuer_fingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   origin_invoice: z.string().regex(INVOICE_ID).optional(),
+  origin_lines: z.array(z.int().positive()).max(500).optional(),
   defaults: z.array(storedDefaultSchema), warnings: z.array(storedWarningSchema),
   numbering: numberingSchema.optional(),
   artifacts: z.strictObject({ canonical: canonicalArtifactSchema.optional() }).optional(),

@@ -23,6 +23,7 @@ type CreateRequest = components['schemas']['InvoiceCreateRequest'];
 function partitionKeys(mode: 'test' | 'live') {
   const scope = (company: string) => mode === 'live' ? ['v1', company, 'live', 'direct'] as const : ['v1', company, 'test'] as const;
   return {
+    balances: (company: string) => [...scope(company), 'open_items'] as const,
     invoices: (company: string) => [...scope(company), 'invoices'] as const,
     lists: (company: string) => [...scope(company), 'invoices', 'lists'] as const,
     invoice: (company: string, id: string) => [...scope(company), 'invoices', id] as const,

@@ -27,6 +27,7 @@ import { sdiRoutes } from './sdi.js';
 import { invoiceRoutes } from './invoices.js';
 import { invoicePdfRoutes } from './invoice-pdf.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
+import { collectionsRoutes } from './collections.js';
 import { installationRoutes } from './installations.js';
 import { apiKeyRoutes } from './api-keys.js';
 import { teamRoutes } from './team.js';
@@ -387,6 +388,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   consentRoutes(app, options.consents);
   teamRoutes(app, options);
   vatReviewRoutes(app, options);
+  collectionsRoutes(app, options.storage, options.now ?? (() => new Date()));
   installationRoutes(app, options.storage, options.now ?? (() => new Date()));
   apiKeyRoutes(app, options.storage, options.now ?? (() => new Date()));
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });

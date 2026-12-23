@@ -214,6 +214,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'The file was downloaded', it: 'Il file è stato scaricato' },
     detail: { en: 'The XML file of this live invoice was downloaded, so it may already have been sent to SdI: its number counts as issued, and the invoice cannot be voided. If SdI rejected that file, it was never issued: correct it (a finalized invoice reopens with `reason: sdi_rejected`), finalize it again and send it again, preferably under the same number and date within five days of the rejection notice. Once SdI has delivered it, only a credit note corrects it.', it: 'Il file XML di questa fattura live è stato scaricato, quindi potrebbe essere già stato inviato allo SdI: il suo numero conta come emesso e la fattura non si può annullare. Se lo SdI ha scartato quel file, la fattura non è mai stata emessa: correggila (una fattura finalizzata si riapre con `reason: sdi_rejected`), finalizzala di nuovo e inviala di nuovo, preferibilmente con lo stesso numero e la stessa data entro cinque giorni dalla notifica di scarto. Dopo la consegna da parte dello SdI, la corregge solo una nota di credito.' },
   },
+  collection_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the open balance', it: 'Verifica il saldo della partita' },
+    detail: { en: 'Refresh the document. Verify credits, amount, date, any reversal and the unique reference before recording another payment.', it: 'Aggiorna il documento. Prima di registrare un altro pagamento verifica note di credito, importo, data, eventuali storni e riferimento univoco.' },
+  },
   installation_conflict: {
     status: 409, retryable: false,
     title: { en: 'App reference already used', it: 'Riferimento dell’app già usato' },

@@ -9,6 +9,7 @@ import { ProblemError } from './errors/problem.js';
 
 const fields = invoiceInputSchema.shape;
 export const adjustmentRequest = z.strictObject({
+  origin_lines: z.array(z.int().positive()).min(1).max(500).optional().describe('One original line number per supplied adjustment line, in the same order. Only customer-entered lines with matching VAT are eligible.'),
   date: fields.date, series: fields.series, client_reference_id: fields.client_reference_id, lines: fields.lines.optional(),
   notes: fields.notes, expected_total: fields.expected_total, overrides: fields.overrides,
 }).meta({ id: 'InvoiceAdjustmentRequest',
@@ -43,6 +44,7 @@ function link(source: InvoiceRecord) {
 
 /** Use the frozen party, never a current address-book lookup. A defaulted ordinary rate must not drift with the profile. */
 export function adjustmentInput(source: InvoiceRecord, type: AdjustmentType, body: z.output<typeof adjustmentRequest>, today: string) {
+  const { origin_lines: _links, ...input } = body;
   const original = documentOf(source);
   const base = invoiceToInput(original);
   const inputLines = base.lines as Record<string, unknown>[];
@@ -54,7 +56,7 @@ export function adjustmentInput(source: InvoiceRecord, type: AdjustmentType, bod
   const overrides = body.overrides ?? (body.lines === undefined ? base.overrides : undefined);
   const markers = original.altri_dati_gestionali?.filter(field => field.type === 'NB1');
   return {
-    ...body, type, document_type: type === 'credit_note' ? 'TD04' : 'TD05', date: body.date ?? today,
+    ...input, type, document_type: type === 'credit_note' ? 'TD04' : 'TD05', date: body.date ?? today,
     customer: original.customer_details, lines, series: body.series ?? source.numbering!.series_code,
     related_document: link(source), ...(original.operation_regime ? { operation_regime: original.operation_regime } : {}),
     ...(markers?.length ? { altri_dati_gestionali: markers } : {}),
@@ -93,15 +95,43 @@ export function checkAdjustment(source: InvoiceRecord, document: Invoice, type: 
   }
 }
 
-const credits = z.looseObject({
+/** Bound to the original numbered lines, separate from the FatturaPA document link. Never guess between two lines. */
+export function lineOrigins(source: InvoiceRecord, document: Invoice, locale: Locale, supplied?: number[], copy = false) {
+  const basis = documentOf(source).lines.filter(line => !line.derived);
+  const lines = document.lines.filter(line => !line.derived);
+  const matches = (a: Invoice['lines'][number], b: Invoice['lines'][number]) =>
+    a.vat.rate === b.vat.rate && a.vat.nature === b.vat.nature;
+  const unique = lines.map(line => {
+    const candidates = basis.filter(old => matches(line, old));
+    return candidates.length === 1 ? candidates[0]!.number : undefined;
+  });
+  const links = supplied ?? (copy ? basis.map(line => line.number) : unique.every(item => item !== undefined) ? unique : undefined);
+  if (!links) return;
+  if (links.length !== lines.length || links.some((value, index) => !basis.some(line => line.number === value && matches(line, lines[index]!)))) {
+    refuse(locale, '/origin_lines', 'adjustment.line_origin', 'Link each line to an entered line on the original with matching VAT.',
+      'Collega ogni riga a una riga inserita nel documento originale con la stessa IVA.');
+  }
+  if (document.type === 'credit_note') checkLimit(documentOf(source), amounts(document, links), locale);
+  return links;
+}
+
+export const credits = z.looseObject({
   object: z.literal('invoice_credits'), source: z.string(), version: z.int().positive(),
   amounts: z.record(z.string(), z.string().regex(/^-?\d+$/)),
 });
 type Amounts = Map<string, bigint>;
 
 /** Compare the gross amount and both base and tax per VAT category, independent of free-text legal references. */
-function amounts(invoice: Invoice): Amounts {
+function amounts(invoice: Invoice, links?: number[]): Amounts {
   const result: Amounts = new Map([['total', cents(invoice.totals.document_total)]]);
+  if (links) {
+    const rows = invoice.lines.filter(line => !line.derived);
+    if (links.length !== rows.length) throw new Error('Dangling credit line links');
+    rows.forEach((line, index) => {
+      const field = 'line/' + links[index];
+      result.set(field, (result.get(field) ?? 0n) + cents(line.amount));
+    });
+  }
   for (const row of invoice.vat_summary) {
     const key = row.nature ?? row.rate;
     for (const [part, value] of [['base', row.taxable_amount], ['vat', row.vat_amount]] as const) {
@@ -113,7 +143,7 @@ function amounts(invoice: Invoice): Amounts {
 }
 
 function checkLimit(original: Invoice, proposed: Amounts, locale: Locale) {
-  const limit = amounts(original);
+  const limit = amounts(original, original.lines.filter(line => !line.derived).map(line => line.number));
   for (const [field, value] of proposed) {
     const cap = limit.get(field) ?? 0n;
     if (cap < 0n ? value > 0n || value < cap : value < 0n || value > cap) {
@@ -138,10 +168,14 @@ export async function creditReservation(
   const last = found ? credits.parse(found) : undefined;
   if ((last && last.source !== record.origin_invoice) || (!original && !last)) throw new Error('Missing credit reservation');
   const next: Amounts = new Map(Object.entries(last?.amounts ?? {}).map(([name, value]) => [name, BigInt(value)]));
-  for (const [field, value] of amounts(documentOf(record))) {
+  for (const [field, value] of amounts(documentOf(record), record.origin_lines)) {
     next.set(field, (next.get(field) ?? 0n) + (original ? value : -value));
   }
-  if (original) checkLimit(documentOf(original), next, locale);
+  const link = keys.creditLink(scope, record.origin_invoice, record.id);
+  if (original) {
+    checkLimit(documentOf(original), next, locale);
+    unit.put({ ...link, tenant: stampOf(scope), source: original.id, note: record.id }, { when: when.itemAbsent, label: 'version' });
+  } else unit.delete(link, { when: when.or(when.itemAbsent, when.eq('note', record.id)), label: 'version' });
   if ((next.get('total') ?? -1n) < 0n) throw new Error('Inconsistent credit reservation');
   unit.put({
     ...key, tenant: stampOf(scope), object: 'invoice_credits', source: record.origin_invoice, version: (last?.version ?? 0) + 1,

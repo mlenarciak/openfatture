@@ -4,6 +4,8 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const moneyRead = 'collections:read' as const;
+const moneyWrite = 'collections:write' as const;
 const usageScope = 'usage:read' as const;
 const exportScope = 'exports:read' as const;
 const importScope = 'invoice_imports:write' as const;
@@ -84,6 +86,16 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
     {!agent && <CheckField disabled={full && !value.includes(followUp)} checked={value.includes(followUp)} onChange={event => update([followUp], event.target.checked ? followUp : undefined)}>
       {t('exceptions.permission')}{codes && <code>{followUp}</code>}
     </CheckField>}
+    {(!codes || webhookAccess) && !agent && <div className="scope-row">
+      <label htmlFor={id + 'money'}>{t('cash.permission')}</label>
+      <NativeSelect id={id + 'money'} disabled={full && !value.includes(moneyRead) && !value.includes(moneyWrite)}
+        value={value.includes(moneyWrite) ? moneyWrite : value.includes(moneyRead) ? moneyRead : ''}
+        onChange={event => update([moneyRead, moneyWrite], event.target.value as OperationScope || undefined)}>
+        <NativeSelectOption value="">{t('access.permissions.none')}</NativeSelectOption>
+        <NativeSelectOption value={moneyRead}>{t('access.permissions.read')}{codes && ' · ' + moneyRead}</NativeSelectOption>
+        <NativeSelectOption value={moneyWrite}>{t('cash.write')}{codes && ' · ' + moneyWrite}</NativeSelectOption>
+      </NativeSelect>
+    </div>}
     {webhookAccess && !agent && <>
       <CheckField disabled={full && !value.includes(usageScope)} checked={value.includes(usageScope)}
         onChange={event => update([usageScope], event.target.checked ? usageScope : undefined)}>
