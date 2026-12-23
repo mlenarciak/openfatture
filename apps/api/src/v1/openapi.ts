@@ -1,5 +1,6 @@
 import type { FastifyDynamicSwaggerOptions } from '@fastify/swagger';
 import { jsonSchemaTransform, jsonSchemaTransformObject } from 'fastify-type-provider-zod';
+import { testingGuide, type Testing } from './testing.js';
 import { CURRENT_API_VERSION } from './context.js';
 
 /** @fastify/swagger options that document only `/v1` (the legacy `/api` routes stay out of the contract). */
@@ -56,6 +57,7 @@ export const openapiOptions: FastifyDynamicSwaggerOptions = {
 };
 
 type Operation = {
+  operationId: string; 'x-openfatture-testing'?: Testing;
   parameters?: unknown[]; requestBody?: unknown; responses?: Record<string, { headers?: Record<string, unknown> }>;
   'x-openfatture-localised'?: boolean; 'x-openfatture-response-headers'?: Record<string, string[]>; 'x-openfatture-merge-patch'?: boolean; 'x-openfatture-optional-body'?: boolean;
 };
@@ -119,7 +121,9 @@ export function finishDocument(document: Record<string, any>) {
     ContentDisposition: { description: '`attachment; filename="…"`: a file to save, never to display.', schema: { type: 'string' } },
   };
   const operations = Object.values<Record<string, Operation>>(document.paths ?? {}).flatMap(item => Object.values(item));
+  const testing = testingGuide(operations.map(op => op.operationId));
   for (const operation of operations) {
+    operation['x-openfatture-testing'] = testing.get(operation.operationId)!;
     // Fastify lower-cases header names; the shared OpenFatture-* headers are documented once, with their canonical spelling.
     const canonical: Record<string, string> = { 'openfatture-csrf': 'OpenFattureCsrf', 'openfatture-company': 'OpenFattureCompany', 'openfatture-mode': 'OpenFattureMode', 'idempotency-key': 'IdempotencyKey', 'if-match': 'IfMatch' };
     const shared = (operation.parameters ?? []).map(parameter => {

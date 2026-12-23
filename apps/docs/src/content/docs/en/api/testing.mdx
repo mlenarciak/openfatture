@@ -1,0 +1,23 @@
+---
+title: What can I test?
+description: Look up any operation by name, route, scope or effect. See which data are simulated, which changes persist and which requests can leave your sandbox.
+sidebar:
+  order: 5.1
+tableOfContents: false
+---
+import TestingIndex from '../../../../components/TestingIndex.astro';
+
+Use a dedicated [developer sandbox and test key](/docs/en/api/first-sale/) with fictional data. A real company's test copy can already contain personal information. Select the company explicitly, request `OpenFatture-Mode: test` where supported and check `livemode: false` on mode-scoped responses.
+
+:::caution[Check the destination before testing]
+A test write can trigger a real [webhook](/docs/en/api/webhooks/). Use a receiver you control and disable downstream actions. Team access, credentials, consent and sessions are real. VAT lookups can reach VIES. Never put customer information or live secrets in fixtures.
+:::
+
+Each entry shows the primary **effect in test**, how the data are separated and a check you can run. Test records persist. A live-only entry has no hosted simulation on that route. Operations may still require owner access, activation, evidence or a specific profile. Follow each link for authentication, permissions, limits and possible errors.
+
+- **Sale and recovery**. Run the same [sandbox sale](/docs/en/api/first-sale/) twice and inspect one attempt. Try an early notification on a delayed attempt in the [simulator](/docs/en/api/sandbox/). Direct network races, duplicate signed notices and lost acknowledgements are covered by isolated integration fixtures. The helper cannot inject arbitrary signed receipts.
+- **Purchases**. Try a [synthetic file](/docs/en/api/purchases/) with missing metadata or a mismatched digest. An unsupported container must stay out of approved purchases.
+- **Close**. Download a [monthly report](/docs/en/api/period-exports/) and change a byte in a copy. The offline check must fail against the saved digest. Storage failures are injected only locally. No bank consent or payment initiation service is connected.
+- **Automation**. Each operation in [OpenAPI](/docs/openapi.v1.yaml) carries `x-openfatture-testing`. The JSON below includes the same `partition`, `test_effect` and bilingual `exercise`. The listed scopes describe relevant permissions. Conditional and alternative grants are explained on each operation page.
+
+<TestingIndex locale="en" />

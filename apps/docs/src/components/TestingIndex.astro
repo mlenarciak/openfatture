@@ -1,0 +1,35 @@
+---
+import { groups, groupName, operations, operationHref, version } from '../api-contract';
+import { describeTest, effects } from '../api-testing';
+import type { Locale } from '@openfatture/domain/codes';
+import IndexFilter from './IndexFilter.astro';
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const it = locale === 'it';
+---
+<div class="of-index of-testing">
+  <p>{it ? 'Versione' : 'Version'} <code>{version}</code> · <a href="/docs/api-testing.json" download="api-testing.json">{it ? 'Scarica JSON' : 'Download JSON'}</a></p>
+  <IndexFilter id="of-testing-search" label={it ? 'Filtra per percorso, ID, permesso o modalità' : 'Filter by path, ID, scope or mode'}
+    placeholder="sendInvoice" choose={it ? 'Effetto in test' : 'Effect in test'}
+    options={[{ value: '', label: it ? 'Tutti gli effetti' : 'All effects' },
+      ...Object.entries(effects).map(([value, name]) => ({ value, label: name[locale] }))]}
+    total={operations.length} noun={it ? 'operazioni' : 'operations'} />
+  {Object.keys(groups).map(tag => <section>
+    <h2>{groupName(locale, tag)}</h2>
+    <ul>
+      {operations.filter(op => op.group === tag).map(entry => {
+        const { effect, scope, note, key } = describeTest(entry, locale);
+        const search = [entry.title[locale], entry['x-openfatture-testing'].partition, key, ...entry.auth, ...entry['x-openfatture-scopes'] ?? []].join(' ');
+        return <li id={entry.id} data-coverage={key} data-operation={entry.id} data-search={search}>
+          <a href={operationHref(locale, entry)}>
+            <span class="of-method" data-method={entry.method}>{entry.method}</span>
+            <span><code>{entry.path}</code>
+              <span><strong>{effect}</strong> · {scope}</span>
+              <span class="of-coverage">{note}</span>
+            </span>
+          </a>
+        </li>;
+      })}
+    </ul>
+  </section>)}
+</div>

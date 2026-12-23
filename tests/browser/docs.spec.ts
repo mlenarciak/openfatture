@@ -205,6 +205,11 @@ const operationIds = Object.values(paths).flatMap(path => Object.values(path).ma
 test('OpenAPI and the downloadable walkthroughs match the exact sources used by the app checks', async ({ request }) => {
   for (const [file, source, type] of [
     ['openapi.v1.yaml', 'openapi/openapi.v1.yaml', 'application/yaml'],
+    ['examples/first-sale.mts', 'apps/docs/public/examples/first-sale.mts', 'text/plain'],
+    ['examples/first-sale.php.txt', 'apps/docs/public/examples/first-sale.php.txt', 'text/plain'],
+    ['examples/first-sale.sh', 'apps/docs/public/examples/first-sale.sh', 'text/plain'],
+    ['examples/period-close.mjs', 'apps/docs/public/examples/period-close.mjs', 'text/javascript'],
+    ['examples/history.mjs', 'apps/docs/public/examples/history.mjs', 'text/javascript'],
     ['examples/forfettario.mjs', 'apps/docs/public/examples/forfettario.mjs', 'text/javascript'],
     ['examples/team-keys.mjs', 'apps/docs/public/examples/team-keys.mjs', 'text/javascript'],
     ['examples/http.mjs', 'apps/docs/public/examples/http.mjs', 'text/javascript'],
@@ -217,6 +222,21 @@ test('OpenAPI and the downloadable walkthroughs match the exact sources used by 
   }
   const llms = await (await request.get('/docs/llms.txt')).text();
   expect(llms).toContain('https://openfatture.com/docs/examples/team-keys.mjs');
+  expect(llms).toContain('https://openfatture.com/docs/api-testing.json');
+  const matrix = await request.get('/docs/api-testing.json');
+  expect(matrix.status()).toBe(200);
+  expect(matrix.headers()['content-type']).toContain('application/json');
+  const { operations, version, caveat } = await matrix.json();
+  expect(version).toBe(parse(contract).info.version);
+  expect(caveat.en).toContain('webhooks');
+  expect(operations.map((row: { id: string }) => row.id).sort()).toEqual(operationIds);
+  for (const row of operations) {
+    const op = paths[row.path]![row.method.toLowerCase()]!;
+    expect(op).toMatchObject({
+      operationId: row.id, security: row.security,
+      'x-openfatture-testing': { test_effect: row.test_effect, partition: row.partition, exercise: row.exercise },
+    });
+  }
   for (const [code, problem] of Object.entries(PROBLEM_CATALOG)) {
     const path = '/docs/errors/' + code;
     expect(llms).toContain(path + ')');
@@ -265,6 +285,39 @@ for (const { locale, theme } of locales) {
     await expect(page.locator('[data-value=SL00000]')).toContainText('PT48H');
     await accessible(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(violations).toEqual([]);
+  });
+
+  test(locale + ': the test matrix covers every operation and flags external requests on a phone', async ({ page }) => {
+    const violations = await watchCsp(page);
+    const base = '/docs/' + locale + '/api/';
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(base + 'testing/');
+    const index = page.locator('.of-testing');
+    const search = index.getByRole('searchbox');
+    const filter = index.getByRole('combobox');
+    await expect(search).toBeVisible();
+    expect(await index.locator('li[data-operation]').evaluateAll(items => items.map(el => el.getAttribute('data-operation')).sort())).toEqual(operationIds);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await filter.selectOption('external');
+    for (const id of ['lookupVatNumber', 'testWebhookEndpoint', 'replayWebhookDelivery']) {
+      await expect(index.locator('li[data-operation=' + id + '] a')).toBeVisible();
+    }
+    await expect(index.locator('li[data-operation=sendInvoice]')).toBeHidden();
+    await accessible(page);
+    await filter.selectOption('unavailable');
+    await expect(index.locator('li[data-operation=downloadTransmissionFile]')).toBeVisible();
+    await expect(index.locator('li[data-operation=retrieveReceivedFile]')).toBeHidden();
+    await filter.selectOption('');
+    await search.fill('test_only');
+    await expect(index.locator('li[data-operation=fireSdiNotification]')).toBeVisible();
+    await search.fill('sendInvoice');
+    await expect(index.locator('[data-matches]')).toHaveText('1');
+    await index.locator('li[data-operation=sendInvoice] a').click();
+    const detail = page.locator('[data-operation-id=sendInvoice]');
+    await expect(detail.locator('[data-test-exercise]')).toContainText('RC');
+    await detail.locator('a[href$="testing/#sendInvoice"]').click();
+    await expect(index.locator('#sendInvoice')).toBeVisible();
     expect(violations).toEqual([]);
   });
 

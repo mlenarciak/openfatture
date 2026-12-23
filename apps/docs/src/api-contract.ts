@@ -1,5 +1,6 @@
 /** Build-time only. The published YAML and every operation page come from the version checked against Fastify in CI. */
 import { parse } from 'yaml';
+import type { Testing } from '../../api/src/v1/testing';
 import yaml from '../../../openapi/openapi.v1.yaml?raw';
 import type { Locale } from '@openfatture/domain/codes';
 
@@ -35,6 +36,7 @@ type ApiOperation = {
   parameters?: (Parameter | { $ref: string })[];
   'x-i18n'?: { it: { summary: string } };
   'x-openfatture-scopes'?: string[];
+  'x-openfatture-testing': Testing;
   requestBody?: { required?: boolean; content: Content };
   responses: Record<string, { description: string; content?: Content; headers?: Record<string, unknown> }>;
 };
@@ -89,6 +91,7 @@ export const operations = Object.entries(spec.paths).flatMap(([path, methods]) =
     const it = op['x-i18n']?.it?.summary ?? titles[id];
     const group = op.tags[0]!;
     if (!it || !groups[group]) throw new Error('Translate the new API operation and group ' + id);
+    if (!op['x-openfatture-testing']?.exercise?.it || !op['x-openfatture-testing'].exercise.en) throw new Error('Review test effects for ' + id);
     const parameters = (op.parameters ?? []).map(item => '$ref' in item ? resolve(item.$ref, '#/components/parameters/', spec.components.parameters) : item);
     const slug = id.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
     const auth = [...new Set(op.security.flatMap(scheme => Object.keys(scheme)))];

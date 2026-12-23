@@ -1,0 +1,411 @@
+/** Documentation for integrators. Runtime authorization and tenant isolation are enforced by the routes.
+ * An explicit entry per operation keeps additions from inheriting a misleading "safe in test" default.
+ * A mode-scoped write may also produce webhooks. See the global caveat on the testing page. */
+export type Testing = {
+  partition: 'shared' | 'per_mode' | 'conditional' | 'test_only' | 'live_only';
+  test_effect: 'read' | 'compute' | 'isolated' | 'shared' | 'external' | 'simulated' | 'unavailable';
+  exercise: { en: string; it: string };
+};
+
+const groups: (Testing & { ids: string[] })[] = [
+  {
+    ids: ['listRulePacks', 'retrieveSandbox', 'retrieveCodeList'], partition: 'shared', test_effect: 'read',
+    exercise: {
+      en: 'Public catalogue. Cache the rule version used by each fixture.',
+      it: 'Catalogo pubblico. Conserva la versione delle regole usata per la prova.',
+    },
+  },
+  {
+    ids: ['retrieveMe'], partition: 'shared', test_effect: 'read',
+    exercise: {
+      en: 'Real credential and memberships. Confirm the selected company and key before any write.',
+      it: 'Credenziale e appartenenze effettive. Verifica attività e chiave prima di scrivere.',
+    },
+  },
+  {
+    ids: ['createSession', 'refreshSession', 'deleteSession'], partition: 'shared', test_effect: 'shared',
+    exercise: {
+      en: 'Creates, refreshes or ends a real browser session. Use the local identity mock in automated tests.',
+      it: 'Apre, rinnova o chiude una sessione reale. Per i test automatici usa il servizio di identità simulato in locale.',
+    },
+  },
+  {
+    ids: ['validateFatturapa'], partition: 'shared', test_effect: 'compute',
+    exercise: {
+      en: 'Use synthetic XML. Inspect valid and every check even on HTTP 200. No submission.',
+      it: 'Usa un XML fittizio. Controlla valid e ogni verifica anche con HTTP 200. Nessun invio.',
+    },
+  },
+  {
+    ids: ['renderFatturapa'], partition: 'shared', test_effect: 'compute',
+    exercise: {
+      en: 'Always renders a test file, even with live credentials. No number or submission.',
+      it: 'Genera sempre un file di prova anche con credenziali di produzione. Nessuna numerazione o invio.',
+    },
+  },
+  {
+    ids: ['lookupVatNumber'], partition: 'shared', test_effect: 'external',
+    exercise: {
+      en: 'A lookup can contact VIES even with a test credential. Stub the service locally.',
+      it: 'La ricerca può contattare VIES anche con una chiave di test. Simula il servizio in locale.',
+    },
+  },
+  {
+    ids: ['retrieveMyConsents', 'listAccessEvents', 'listMembers', 'listInvitations', 'listMyInvitations'], partition: 'shared', test_effect: 'read',
+    exercise: {
+      en: 'Reads actual access or consent records. Use dedicated accounts and check the company.',
+      it: 'Legge dati effettivi di accesso o consenso. Usa account dedicati e verifica l’attività.',
+    },
+  },
+  {
+    ids: ['recordMyConsents'], partition: 'shared', test_effect: 'shared',
+    exercise: {
+      en: 'Records an actual decision for the signed-in person. Use a disposable local identity.',
+      it: 'Registra una decisione effettiva per la persona collegata. Usa un’identità locale temporanea.',
+    },
+  },
+  {
+    ids: ['updateMember', 'removeMember', 'inviteMember', 'revokeInvitation', 'acceptInvitation', 'declineInvitation'], partition: 'shared', test_effect: 'shared',
+    exercise: {
+      en: 'Membership and invitations affect real access. Use only a disposable team you control.',
+      it: 'Ruoli e inviti modificano gli accessi effettivi. Usa solo un gruppo temporaneo sotto il tuo controllo.',
+    },
+  },
+  {
+    ids: ['getVatReview', 'updateVatReview', 'prepareVatReviewUploads'], partition: 'live_only', test_effect: 'unavailable',
+    exercise: {
+      en: 'Live personal RF19 owner session. Exercise private upload and review with synthetic local storage and identity fixtures.',
+      it: 'Sessione del titolare RF19 in produzione. Prova caricamento e verifica in locale con identità e archivio simulati.',
+    },
+  },
+  {
+    ids: ['listOpenItems', 'retrieveOpenItem', 'listInvoicePayments', 'listPurchasePayments'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Check receivables or payables with the matching source permission and a partial payment.',
+      it: 'Controlla crediti o debiti con il permesso per la fonte corrispondente e un pagamento parziale.',
+    },
+  },
+  {
+    ids: ['createCollectionHold', 'createInvoicePayment', 'createPurchasePayment'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Record a partial amount, a hold or a reversal in the selected ledger. No money moves.',
+      it: 'Registra importo parziale, sospensione o storno nel registro scelto. Nessun trasferimento di denaro.',
+    },
+  },
+  {
+    ids: ['createAppInstallation', 'revokeAppInstallation'], partition: 'per_mode', test_effect: 'shared',
+    exercise: {
+      en: 'Real grant in the selected mode. Revocation affects its credentials and callbacks. Test with your own app.',
+      it: 'Delega effettiva nella modalità scelta. La revoca riguarda anche chiavi e notifiche dell’app. Prova con la tua app.',
+    },
+  },
+  {
+    ids: ['listAppInstallations', 'retrieveAppInstallation'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Check owner and expiry on a dedicated test installation.',
+      it: 'Controlla titolare e scadenza su un’installazione dedicata ai test.',
+    },
+  },
+  {
+    ids: ['listUsage'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Check the Rome month and installation filter. Test records contribute zero units. No charge.',
+      it: 'Controlla mese di Roma e filtro per installazione. Le prove contano zero unità. Nessun addebito.',
+    },
+  },
+  {
+    ids: ['listApiKeys', 'retrieveApiKey'], partition: 'shared', test_effect: 'read',
+    exercise: {
+      en: 'Actual credential metadata. Check owner, key kind, mode and expiry independently.',
+      it: 'Metadati delle credenziali effettive. Verifica separatamente titolare, tipo, modalità e scadenza.',
+    },
+  },
+  {
+    ids: ['createApiKey', 'revokeApiKey', 'rollApiKey'], partition: 'shared', test_effect: 'shared',
+    exercise: {
+      en: 'Changes real access. Explicitly target a short-lived operational test credential. Management keys can affect other modes.',
+      it: 'Modifica gli accessi effettivi. Scegli una chiave operativa di test breve. Le chiavi di gestione possono influire su altre modalità.',
+    },
+  },
+  {
+    ids: ['createCompany'], partition: 'conditional', test_effect: 'shared',
+    exercise: {
+      en: 'Use sandbox_only with a preset. This creates a persistent workspace and membership. Ordinary companies require session or live account credentials.',
+      it: 'Usa sandbox_only con un modello. Crea uno spazio persistente e un’appartenenza. Per le attività ordinarie serve una sessione o una chiave di account di produzione.',
+    },
+  },
+  {
+    ids: ['listCompanies', 'retrieveCompany', 'retrieveCurrentCompany'], partition: 'shared', test_effect: 'read',
+    exercise: {
+      en: 'Company metadata is shared. Check the selected ID, account and sandbox_only flag.',
+      it: 'I metadati dell’attività sono condivisi. Verifica ID selezionato, account e indicatore sandbox_only.',
+    },
+  },
+  {
+    ids: ['updateCompany', 'updateCurrentCompany'], partition: 'conditional', test_effect: 'shared',
+    exercise: {
+      en: 'Settings persist. A test credential may change only a sandbox-only company. A live credential cannot change a sandbox.',
+      it: 'Le impostazioni restano salvate. Una chiave di test modifica soltanto una sandbox. Una chiave di produzione non può modificarla.',
+    },
+  },
+  {
+    ids: ['retrieveFiscalProfile'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Request the test copy explicitly. An ordinary company’s copy can contain real details.',
+      it: 'Chiedi esplicitamente la copia di test. Per un’attività ordinaria può contenere dati reali.',
+    },
+  },
+  {
+    ids: ['updateFiscalProfile'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Edit only the test copy with its current ETag. Check a stale change returns 412.',
+      it: 'Modifica solo la copia di test con il suo ETag aggiornato. Controlla che un dato superato dia 412.',
+    },
+  },
+  {
+    ids: ['resetTestProfileFromLive'], partition: 'live_only', test_effect: 'unavailable',
+    exercise: {
+      en: 'Requires live access and overwrites the test profile with real data. No live source exists in a developer sandbox.',
+      it: 'Richiede accesso alla produzione e sovrascrive il profilo di test con dati reali. La sandbox sviluppatori non ha un profilo di produzione.',
+    },
+  },
+  {
+    ids: ['listCustomers', 'retrieveCustomer', 'listProducts', 'retrieveProduct'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Look up a synthetic record in the selected company and mode.',
+      it: 'Cerca un dato fittizio nell’attività e nella modalità selezionate.',
+    },
+  },
+  {
+    ids: ['createCustomer', 'updateCustomer', 'deleteCustomer', 'createProduct', 'updateProduct', 'deleteProduct'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Create, change or remove a fictional record. Check the invoice keeps its snapshot.',
+      it: 'Crea, modifica o elimina un dato fittizio. Verifica che la fattura mantenga i dati originali.',
+    },
+  },
+  {
+    ids: ['previewInvoiceSubmission'], partition: 'per_mode', test_effect: 'compute',
+    exercise: {
+      en: 'Use marked test XML. Check the supplier, history, numbering and hashes. Preview cannot release an external document.',
+      it: 'Usa XML con indicatore di test. Controlla fornitore, storico, numerazione e hash. L’anteprima non invia il documento esterno.',
+    },
+  },
+  {
+    ids: ['listTransmissionExceptions', 'retrieveTransmissionException'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect a rejected, undelivered or delayed attempt with the original ID.',
+      it: 'Esamina un tentativo scartato, non consegnato o in ritardo con l’ID originale.',
+    },
+  },
+  {
+    ids: ['acknowledgeTransmissionException'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Claim the exact invoice and attempt versions. Check a stale claim. This never resends.',
+      it: 'Prendi in carico le versioni esatte di fattura e tentativo. Prova con una versione superata. Nessun nuovo invio.',
+    },
+  },
+  {
+    ids: ['listEvents', 'retrieveEvent'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Read changes with the corresponding resource permissions. Resume using a cursor and deduplicate by event ID.',
+      it: 'Leggi le modifiche con i permessi della risorsa. Riprendi dal cursore ed elimina i duplicati per ID evento.',
+    },
+  },
+  {
+    ids: ['listWebhookEndpoints', 'retrieveWebhookEndpoint', 'listWebhookDeliveries', 'retrieveWebhookDelivery'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect your endpoint, attempts and next retry in this mode. Signing secrets are omitted.',
+      it: 'Controlla destinazione, tentativi e prossimo invio nella modalità scelta. I segreti di firma sono omessi.',
+    },
+  },
+  {
+    ids: ['createWebhookEndpoint', 'updateWebhookEndpoint'], partition: 'per_mode', test_effect: 'external',
+    exercise: {
+      en: 'Destination checks and later notifications may use real networks. Use a receiver you control and fictional payloads.',
+      it: 'Verifiche sulla destinazione e notifiche successive possono usare la rete reale. Usa un ricevitore sotto il tuo controllo e dati fittizi.',
+    },
+  },
+  {
+    ids: ['deleteWebhookEndpoint', 'rollWebhookSecret'], partition: 'per_mode', test_effect: 'shared',
+    exercise: {
+      en: 'Changes real notification delivery or verification for this endpoint. Exercise on a dedicated test receiver.',
+      it: 'Cambia la consegna o la verifica effettiva delle notifiche per la destinazione. Usa un ricevitore dedicato alle prove.',
+    },
+  },
+  {
+    ids: ['testWebhookEndpoint', 'replayWebhookDelivery', 'redeliverEvent'], partition: 'per_mode', test_effect: 'external',
+    exercise: {
+      en: 'A signed HTTP request can reach the registered URL in either mode. A replay can repeat downstream actions.',
+      it: 'Una richiesta HTTP firmata può raggiungere l’URL registrato in entrambe le modalità. La ripetizione può riattivare azioni esterne.',
+    },
+  },
+  {
+    ids: ['listNumberingSeries'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect one year and book. A read reserves no number.',
+      it: 'Controlla un anno e un sezionale. La lettura non prenota numeri.',
+    },
+  },
+  {
+    ids: ['createNumberingSeries'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Open a unique test register with a known next number. Repeating the code cannot reset it.',
+      it: 'Apri un sezionale di test univoco con il prossimo numero noto. Ripetere il codice non lo azzera.',
+    },
+  },
+  {
+    ids: ['listReceivedInvoices', 'downloadReceivedInvoice'], partition: 'live_only', test_effect: 'unavailable',
+    exercise: {
+      en: 'Live routed files only. In test use the received invoice helpers and the detail file route.',
+      it: 'Solo file instradati in produzione. In test usa gli strumenti per le fatture ricevute e i file del dettaglio.',
+    },
+  },
+  {
+    ids: ['downloadTransmissionFile'], partition: 'live_only', test_effect: 'unavailable',
+    exercise: {
+      en: 'Requires a direct attempt reconciled with an actual receipt. Use local signed fixtures for the archive.',
+      it: 'Serve un tentativo diretto riconciliato con una ricevuta effettiva. Per l’archivio usa esempi firmati in locale.',
+    },
+  },
+  {
+    ids: ['simulateReceivedInvoice', 'listSimulatedReceivedInvoices'], partition: 'test_only', test_effect: 'simulated',
+    exercise: {
+      en: 'Use the domestic sample or synthetic files. Try missing or mismatched metadata. No incoming SdI traffic.',
+      it: 'Usa l’esempio nazionale o file fittizi. Prova metadati mancanti o discordanti. Nessun traffico SdI in entrata.',
+    },
+  },
+  {
+    ids: ['retrieveReceivedInvoice', 'retrieveReceivedFile', 'listPurchaseReviews', 'listPurchases', 'retrievePurchase'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect a simulated incoming file, its metadata and each body. A purchase requires an approval.',
+      it: 'Esamina una ricezione simulata, i metadati e ciascun corpo. L’acquisto richiede l’approvazione.',
+    },
+  },
+  {
+    ids: ['reviewReceivedInvoice'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Hold, reopen and approve a synthetic body once. No reply is sent to SdI.',
+      it: 'Sospendi, riapri e approva una sola volta un corpo fittizio. Nessuna risposta allo SdI.',
+    },
+  },
+  {
+    ids: ['createInvoiceImport'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Import the same synthetic evidence twice. Check for one historical revision and no new issue, number or transmission.',
+      it: 'Importa due volte le stesse prove fittizie. Verifica una sola revisione storica senza emissioni, numeri o invii.',
+    },
+  },
+  {
+    ids: ['listInvoiceImports', 'retrieveInvoiceImport', 'retrieveInvoiceImportFile', 'retrieveHistoryExport'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Check the history manifest, evidence hashes and missing files separately from issued documents.',
+      it: 'Controlla indice dello storico, hash e file mancanti separatamente dai documenti emessi.',
+    },
+  },
+  {
+    ids: ['createHistoryExport'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Capture a history snapshot. Modify the journal and verify the old manifest stays unchanged.',
+      it: 'Salva una versione dello storico. Aggiorna il registro e verifica che il vecchio indice resti invariato.',
+    },
+  },
+  {
+    ids: ['createPeriodExport'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Prepare a synthetic month. Verify totals independently and keep the digest outside the download.',
+      it: 'Prepara un mese fittizio. Verifica i totali in autonomia e conserva l’impronta separatamente dal file.',
+    },
+  },
+  {
+    ids: ['listPeriodExports', 'retrievePeriodExport'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Compare successive reports after a reversal. Review the evidence known at each export.',
+      it: 'Confronta due rendiconti dopo uno storno. Verifica le prove disponibili a ogni esportazione.',
+    },
+  },
+  {
+    ids: ['createCreditNote', 'createDebitNote'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Create an adjustment draft against a confirmed RC or MC. Finalization and sending are separate.',
+      it: 'Crea una bozza di variazione su una fattura con RC o MC confermata. Finalizzazione e invio sono separati.',
+    },
+  },
+  {
+    ids: ['createInvoice', 'updateInvoice', 'deleteInvoice'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Work with a synthetic draft. Creation alone does not number or send it.',
+      it: 'Usa una bozza fittizia. La sola creazione non assegna il numero e non invia.',
+    },
+  },
+  {
+    ids: ['listInvoices', 'retrieveInvoice', 'summarizeInvoices', 'listInvoiceTransmissions'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Look up a test reference and follow its status and attempts, including late receipts.',
+      it: 'Cerca un riferimento di prova e controlla stato e tentativi anche dopo ricevute tardive.',
+    },
+  },
+  {
+    ids: ['previewInvoice', 'validateInvoice'], partition: 'per_mode', test_effect: 'compute',
+    exercise: {
+      en: 'Check totals, validation and review data with synthetic inputs. No number is reserved.',
+      it: 'Verifica totali, controlli e dati di revisione con valori fittizi. Nessun numero prenotato.',
+    },
+  },
+  {
+    ids: ['finalizeInvoice'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Assign a test number. Live finalization affects the real register and requires activation.',
+      it: 'Assegna un numero di prova. In produzione la finalizzazione modifica il registro effettivo e richiede l’attivazione.',
+    },
+  },
+  {
+    ids: ['sendInvoice'], partition: 'per_mode', test_effect: 'simulated',
+    exercise: {
+      en: 'Simulate RC, MC or NS. Live release can transmit to SdI and requires activation. Check the final outcome separately.',
+      it: 'Simula RC, MC o NS. In produzione l’invio può raggiungere lo SdI e richiede l’attivazione. Controlla l’esito separatamente.',
+    },
+  },
+  {
+    ids: ['fireSdiNotification'], partition: 'test_only', test_effect: 'simulated',
+    exercise: {
+      en: 'Inject a result for an open simulated transmission. A closed attempt cannot be notified again with this helper.',
+      it: 'Simula un esito su un tentativo aperto. Questo strumento non può notificare di nuovo un tentativo chiuso.',
+    },
+  },
+  {
+    ids: ['reopenInvoice', 'voidInvoice'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Try an unsent test document. Reopening retains its number. Voiding can release only the eligible highest number.',
+      it: 'Prova un documento di test non inviato. La riapertura mantiene il numero. Si può liberare solo l’ultimo numero ammesso.',
+    },
+  },
+  {
+    ids: ['retrieveInvoiceXml'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Read a marked test XML. The first live XML download can fix the number and date as issued.',
+      it: 'Leggi un XML con indicatore di test. Il primo scaricamento dell’XML in produzione può fissare numero e data di emissione.',
+    },
+  },
+  {
+    ids: ['retrieveInvoicePdf', 'retrieveInvoiceProforma'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect a courtesy PDF or a draft pro forma. Test files have no fiscal value.',
+      it: 'Controlla la copia di cortesia o la pro forma di una bozza. I file di test non hanno valore fiscale.',
+    },
+  },
+];
+
+export function testingGuide(operationIds: string[]): Map<string, Testing> {
+  const guide = new Map<string, Testing>();
+  const missing = new Set(operationIds);
+  if (missing.size !== operationIds.length) throw Error('Repeated OpenAPI operation ID');
+  for (const { ids, ...coverage } of groups) {
+    for (const id of ids) {
+      if (!missing.delete(id)) throw Error('Obsolete or duplicate testing entry ' + id);
+      // Avoid aliases in YAML so one operation can be consumed on its own.
+      guide.set(id, { ...coverage, exercise: { ...coverage.exercise } });
+    }
+  }
+  if (missing.size) throw Error('Missing API testing guidance for ' + [...missing].join(', '));
+  return guide;
+}

@@ -8,6 +8,8 @@ import SimulationValues from '../../../../components/SimulationValues.astro';
 
 The [local quickstart](/docs/en/api/quickstart/) uses the built-in simulator. Send `OpenFatture-Mode: test` on invoice requests and check for `livemode: false`. Simulated files and receipts have no fiscal value. Use fictional data in these exercises and keep reserved values out of production.
 
+Before writing, [check the test effects and limits of each operation](/docs/en/api/testing/).
+
 ## Choose a simulation
 
 - **For one send**. Pass `test_scenario` to [POST /v1/invoices/\{id\}/send](/docs/en/api/operations/send-invoice/). This leaves the customer record unchanged. Use it to rehearse a rejection followed by delivery.

@@ -8,6 +8,8 @@ import SimulationValues from '../../../../components/SimulationValues.astro';
 
 La [prova locale](/docs/it/api/quickstart/) usa il simulatore integrato. Per le operazioni sulla fattura imposta `OpenFatture-Mode: test` e controlla che `livemode` sia `false`. I file e le ricevute simulati non hanno valore fiscale. Non usare dati reali né valori riservati in produzione.
 
+Prima di scrivere [verifica effetti e limiti di ogni operazione in test](/docs/it/api/testing/).
+
 ## Scegli come simulare
 
 - **Una sola volta**. Passa `test_scenario` a [POST /v1/invoices/\{id\}/send](/docs/it/api/operations/send-invoice/). Mantieni invariata l’anagrafica del cliente. È il modo più semplice per provare uno scarto e poi una consegna.
