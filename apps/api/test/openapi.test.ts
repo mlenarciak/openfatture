@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { testingGuide, type Testing } from '../src/v1/testing.js';
 import { generateOpenApi, OPENAPI_FILE } from '../scripts/openapi.js';
 import { PROBLEM_CATALOG } from '../src/v1/errors/catalog.js';
 
@@ -23,6 +24,36 @@ describe('the committed /v1 OpenAPI document', () => {
   it('matches what the route schemas generate (npm run openapi:gen)', async () => {
     expect(readFileSync(OPENAPI_FILE, 'utf8'), 'run `npm run openapi:gen` and commit openapi/openapi.v1.yaml').toBe(await generateOpenApi());
   }, 15_000); // Generate and serialize the entire contract. Leave headroom for concurrent worker builds in CI.
+  it('classifies every test effect, disallows fallbacks and highlights live services and shared access', () => {
+    const paths = parse(readFileSync(OPENAPI_FILE, 'utf8')).paths as Record<string, Record<string, {
+      operationId: string; 'x-openfatture-testing': Testing;
+    }>>;
+    const all = Object.entries(paths).flatMap(([path, group]) => Object.values(group).map(op => ({ path, op })));
+    const ids = all.map(({ op }) => op.operationId);
+    const guide = testingGuide(ids);
+    expect(() => testingGuide([...ids, 'newRoute'])).toThrow('Missing API testing guidance for newRoute');
+    expect(() => testingGuide(ids.slice(1))).toThrow('Obsolete or duplicate testing entry');
+    expect(() => testingGuide([...ids, ids[0]!])).toThrow('Repeated OpenAPI operation ID');
+    for (const { op, path } of all) {
+      const row = op['x-openfatture-testing'];
+      expect(row).toEqual(guide.get(op.operationId));
+      expect(row.partition === 'live_only').toBe(row.test_effect === 'unavailable');
+      if (path.startsWith('/v1/test_helpers/')) expect(row.partition).toBe('test_only');
+      expect(row.exercise.en.length).toBeGreaterThan(20);
+      expect(row.exercise.it.length).toBeGreaterThan(20);
+      expect(row.exercise.en).not.toBe(row.exercise.it);
+    }
+    for (const id of ['lookupVatNumber', 'testWebhookEndpoint', 'replayWebhookDelivery', 'redeliverEvent']) {
+      expect(guide.get(id)?.test_effect).toBe('external');
+    }
+    for (const id of ['inviteMember', 'removeMember', 'createApiKey', 'revokeApiKey', 'revokeAppInstallation']) {
+      expect(guide.get(id)?.test_effect).toBe('shared');
+    }
+    for (const id of ['downloadTransmissionFile', 'listReceivedInvoices', 'downloadReceivedInvoice', 'getVatReview', 'resetTestProfileFromLive']) {
+      expect(guide.get(id)?.partition).toBe('live_only');
+    }
+    expect(guide.get('sendInvoice')).toMatchObject({ partition: 'per_mode', test_effect: 'simulated' });
+  });
   it('has component examples that hold every member their schemas require', () => {
     const document = parse(readFileSync(OPENAPI_FILE, 'utf8'));
     for (const [name, schema] of Object.entries<any>(document.components.schemas)) {

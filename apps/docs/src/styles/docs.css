@@ -96,8 +96,8 @@
 }
 .sl-markdown-content .of-method[data-method=GET] { background: var(--sl-color-green-low); color: var(--sl-color-green-high); }
 .sl-markdown-content .of-method[data-method=DELETE] { background: var(--sl-color-red-low); color: var(--sl-color-red-high); }
-.of-index li a > span + span,.of-index li a > span span { display: block; font-size: .9375rem; margin-block: 0; }
-.sl-markdown-content :is(.of-index li a,.of-path) code { padding: 0; margin: 0; font-weight: 650; color: var(--sl-color-white); background: transparent; font-size: 1rem; }
+.of-index li a > span + span,.of-index li a > span span { display: block; min-width: 0; max-width: 100%; font-size: .9375rem; margin-block: 0; }
+.sl-markdown-content :is(.of-index li a,.of-path) code { white-space: normal; overflow-wrap: anywhere; padding: 0; margin: 0; font-weight: 650; color: var(--sl-color-white); background: transparent; font-size: 1rem; }
 .of-path { padding-inline: 1rem; background: var(--sl-color-bg-nav); border-left: 3px solid var(--sl-color-text-accent); }
 .of-operation .of-facts { font-size: .9375rem; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap: .875rem; }
 .of-operation .of-facts > div,.of-operation dd { margin: 0; }
@@ -115,7 +115,7 @@
 .of-operation details { margin-top: .5rem; }
 .of-operation .of-example, .of-operation .of-example code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .875rem; }
 @media(max-width:32rem) {
-  .of-index li a,.of-path { grid-template-columns: 1fr; justify-items: start; gap: .375rem; }
+  .of-index li a,.of-path { grid-template-columns: minmax(0,1fr); justify-items: start; gap: .375rem; }
   [data-api-filter] select { flex-grow: 1; }
   .of-response { padding: .75rem; }
   .of-operation details { padding-inline: .5rem; }

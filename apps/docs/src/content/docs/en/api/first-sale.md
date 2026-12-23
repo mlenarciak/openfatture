@@ -6,6 +6,8 @@ sidebar:
 ---
 Use the S.r.l. developer sandbox to take one synthetic sale through the hosted API. The simulator returns an outcome and records a test number. Nothing goes to a customer or SdI. For an offline exercise without a hosted account, use the [local RF19 pilot](/docs/en/api/quickstart/).
 
+Before writing, [check the test effects and limits of each operation](/docs/en/api/testing/).
+
 ## Prepare the key
 
 1. During onboarding choose the developer path and the **Limited company** preset. Select its sandbox, then **Developers → Send your first test invoice**. An ordinary business with a test profile cannot run this exercise.

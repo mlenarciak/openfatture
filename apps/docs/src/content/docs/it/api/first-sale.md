@@ -6,6 +6,8 @@ sidebar:
 ---
 Usa la sandbox sviluppatori per una S.r.l. per provare una vendita fittizia tramite l’API online. Il simulatore restituisce un esito e registra un numero di prova. Nessun file arriva al cliente o allo SdI. Per lavorare senza un account online usa la [prova locale RF19](/docs/it/api/quickstart/).
 
+Prima di scrivere [verifica effetti e limiti di ogni operazione in test](/docs/it/api/testing/).
+
 ## Prepara la chiave
 
 1. Nella configurazione iniziale scegli il percorso per sviluppatori e il modello **S.r.l.**. Seleziona quella sandbox e apri **Sviluppatori → Invia la prima fattura di prova**. Il profilo di test di un’attività ordinaria non basta per questo esercizio.

@@ -1,0 +1,23 @@
+---
+title: Che cosa posso provare?
+description: Cerca un’operazione per nome, percorso, permesso o effetto. Distingui le simulazioni dai dati persistenti e dalle richieste che possono uscire dalla sandbox.
+sidebar:
+  order: 5.1
+tableOfContents: false
+---
+import TestingIndex from '../../../../components/TestingIndex.astro';
+
+Usa una [sandbox sviluppatori con una chiave di test](/docs/it/api/first-sale/) e dati fittizi. La copia di test di un’attività reale può contenere dati personali. Seleziona l’attività, richiedi `OpenFatture-Mode: test` dove previsto e controlla `livemode: false` nelle risposte legate alla modalità.
+
+:::caution[Verifica la destinazione prima di iniziare]
+Una scrittura di test può attivare un [webhook](/docs/it/api/webhooks/) reale. Usa un ricevitore sotto il tuo controllo e disattiva le azioni successive. Accessi, credenziali, consensi e sessioni sono effettivi. Le ricerche delle partite IVA possono raggiungere VIES. Non usare dati di clienti o segreti di produzione negli esempi.
+:::
+
+Ogni voce indica l’**effetto principale in test**, la separazione dei dati e un controllo da fare. I dati di prova restano salvati. Per le operazioni riservate alla produzione non c’è una simulazione online sullo stesso percorso. Possono servire titolarità, attivazione, documenti o un profilo specifico. Apri ogni voce per autenticazione, permessi, limiti ed errori.
+
+- **Vendita e recupero**. Esegui due volte la stessa [vendita nella sandbox](/docs/it/api/first-sale/) e verifica un solo tentativo. Prova una notifica anticipata su un tentativo in attesa nel [simulatore](/docs/it/api/sandbox/). I test di integrazione isolati coprono notifiche firmate duplicate, risposte perse ed esiti arrivati prima della risposta HTTP. Lo strumento di test non accetta ricevute firmate arbitrarie.
+- **Acquisti**. Prova un [file fittizio](/docs/it/api/purchases/) con metadati mancanti o impronta discordante. Un contenitore non supportato deve restare fuori dagli acquisti approvati.
+- **Chiusura**. Scarica un [rendiconto mensile](/docs/it/api/period-exports/) e cambia un byte in una copia. Il controllo locale deve fallire rispetto all’impronta salvata. Gli errori di archiviazione si simulano solo in locale. Nessun servizio di consenso bancario o disposizione di pagamento è collegato.
+- **Automazione**. Ogni operazione in [OpenAPI](/docs/openapi.v1.yaml) include `x-openfatture-testing`. Il JSON riporta gli stessi dati `partition`, `test_effect` ed `exercise` in entrambe le lingue. I permessi elencati sono quelli pertinenti. Ogni operazione spiega le condizioni e le alternative.
+
+<TestingIndex locale="it" />
