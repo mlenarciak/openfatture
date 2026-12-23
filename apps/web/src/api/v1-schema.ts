@@ -1753,6 +1753,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/purchase_inbox/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count supplier reviews
+         * @description One page of unfiltered inbox counts. Includes whole-file reviews and incomplete coverage. No archived content, supplier details or amounts. Use every next_cursor, even if a page has zero pending reviews.
+         */
+        get: operations["getPurchaseInboxSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/purchases": {
         parameters: {
             query?: never;
@@ -2167,6 +2187,26 @@ export type paths = {
          * @description Requires invoice read access and transmissions:write. Assigns the caller once for the exact versions reviewed. No dispatch, retry, provider decision, alarm dismissal or fiscal change. A changed snapshot or another owner returns 409.
          */
         post: operations["acknowledgeTransmissionException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/transmission_exceptions/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count transmission exceptions
+         * @description One page of invoices with transmission history. Each unresolved case has one reason and is either open or already acknowledged. No invoice or actor details. Follow every next_cursor, including pages without exceptions.
+         */
+        get: operations["getTransmissionExceptionSummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12349,6 +12389,52 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "purchase_inbox_summary",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "observed_at": "2026-12-01T10:00:00.000Z",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "page": {
+         *         "files_examined": 3,
+         *         "missing_metadata": 1,
+         *         "incomplete_files": 0,
+         *         "pending": 1,
+         *         "held": 1,
+         *         "approved": 1,
+         *         "excluded": 0,
+         *         "unclassified": 1,
+         *         "reopened": 0
+         *       }
+         *     }
+         */
+        PurchaseInboxSummary: {
+            company: string;
+            has_more: boolean;
+            livemode: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "purchase_inbox_summary";
+            /**
+             * Format: date-time
+             * @description Time of this page. Refresh all pages after review or a new receipt.
+             */
+            observed_at: string;
+            /** @description Counts for this page before supplier, document and decision filters. A whole-file review occupies one slot. A file with incomplete fields can have more bodies. */
+            page: {
+                approved: number;
+                excluded: number;
+                files_examined: number;
+                held: number;
+                incomplete_files: number;
+                missing_metadata: number;
+                pending: number;
+                reopened: number;
+                unclassified: number;
+            };
+        };
+        /**
+         * @example {
          *       "object": "list",
          *       "data": [],
          *       "has_more": false,
@@ -13798,6 +13884,52 @@ export type components = {
             next_cursor: string | null;
             /** @constant */
             object: "list";
+        };
+        /**
+         * @example {
+         *       "object": "transmission_exception_summary",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "observed_at": "2026-12-01T10:00:00.000Z",
+         *       "has_more": false,
+         *       "next_cursor": null,
+         *       "page": {
+         *         "invoices_examined": 20,
+         *         "open": 1,
+         *         "acknowledged": 1,
+         *         "evidence_conflict": 0,
+         *         "unknown_outcome": 1,
+         *         "submission_overdue": 0,
+         *         "outcome_overdue": 0,
+         *         "provider_refused": 0,
+         *         "rejected": 1
+         *       }
+         *     }
+         */
+        TransmissionExceptionSummary: {
+            company: string;
+            has_more: boolean;
+            livemode: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "transmission_exception_summary";
+            /**
+             * Format: date-time
+             * @description Time of this page. Refresh all pages after review or a new receipt.
+             */
+            observed_at: string;
+            /** @description Unresolved cases by ownership and by current reason on this page. Each case contributes to one count in each group. */
+            page: {
+                acknowledged: number;
+                evidence_conflict: number;
+                invoices_examined: number;
+                open: number;
+                outcome_overdue: number;
+                provider_refused: number;
+                rejected: number;
+                submission_overdue: number;
+                unknown_outcome: number;
+            };
         };
         /**
          * @description The attempts of an invoice, in order.
@@ -19773,6 +19905,55 @@ export interface operations {
             };
         };
     };
+    getPurchaseInboxSummary: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Files per page before body filters. The service may return a shorter page. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Review counts for one company and mode. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseInboxSummary"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listPurchases: {
         parameters: {
             query?: {
@@ -21006,6 +21187,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransmissionException"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getTransmissionExceptionSummary: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Invoices with transmission history per page, 1 to 50. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current cases and reason counts for one company and mode. */
+            200: {
+                headers: {
+                    Link: components["headers"]["Link"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransmissionExceptionSummary"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

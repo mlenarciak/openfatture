@@ -294,6 +294,14 @@ const notes: Record<string, [string, string]> = {
     'Invia i filtri nel corpo. Verifica le pagine successive e i file con dati incompleti prima di concludere il controllo.',
     'Keep filters in the body. Check further pages and files with incomplete data before closing a review.',
   ],
+  getPurchaseInboxSummary: [
+    'Somma le pagine di una sola azienda e modalità. I file incompleti possono avere altri corpi. Verifica gli originali prima dell’approvazione.',
+    'Add pages for a single company and mode. Incomplete files can have more bodies. Review the originals before approval.',
+  ],
+  getTransmissionExceptionSummary: [
+    'Per contare i casi somma quelli da prendere in carico e quelli già assegnati. I motivi descrivono gli stessi casi. Segui tutti i cursori.',
+    'Count open and acknowledged cases once. The reason counts describe the same cases. Follow every cursor.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',
