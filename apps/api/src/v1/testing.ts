@@ -519,6 +519,13 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Riapri una categoria dopo l’esportazione e verifica che il debito resti invariato.',
     },
   },
+  {
+    ids: ['searchPurchaseInbox'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Find a synthetic body by supplier, date and source. Follow the cursor even after an empty filtered page.',
+      it: 'Cerca un corpo di prova per fornitore, data e origine. Segui il cursore anche dopo una pagina senza risultati.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -93,6 +93,10 @@ for (const dynamo of endpoint ? [false, true] : [false]) describe(dynamo ? 'purc
     const delivery = await h.upload(payload, key);
     expect(delivery).toMatchObject({ livemode: false, buyer_matches: true, source: 'simulation', issues: [], body_count: 2,
       documents: [{ eligible: true, index: 1, payable: '1878.80' }, { eligible: true, index: 2, number: 'FV-13/2026' }] });
+    const byNumber = await h.post('/v1/purchase_inbox/search?limit=1', { number: 'fv-13/2026' }, h.auth([read]));
+    expect(byNumber.statusCode, byNumber.body).toBe(200);
+    expect(byNumber.json()).toMatchObject({ page: { pending: 2, files_examined: 1, incomplete_files: 0 }, has_more: false,
+      data: [{ body_count: 2, received_invoice: delivery.id, documents: [{ body_index: 2, number: 'FV-13/2026' }] }] });
     const retry = await h.post(simulate, payload);
     expect(retry.statusCode, retry.body).toBe(200);
     expect(retry.json().id).toBe(delivery.id);

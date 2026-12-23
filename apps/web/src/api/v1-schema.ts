@@ -1733,6 +1733,26 @@ export type paths = {
         patch: operations["updateProduct"];
         trace?: never;
     };
+    "/v1/purchase_inbox/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search inbound files and approved purchases
+         * @description Read-only search. Send filters in the body, even if empty. Files in ascending ID order, bodies in original order. Counts apply to this page before body filters. Incomplete files may not match supplier or document filters. Follow next_cursor with the same body, even on an empty page. Read current evidence and versions before making a decision.
+         */
+        post: operations["searchPurchaseInbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/purchases": {
         parameters: {
             query?: never;
@@ -12254,6 +12274,81 @@ export type components = {
         };
         /**
          * @example {
+         *       "object": "purchase_inbox",
+         *       "company": "cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+         *       "livemode": false,
+         *       "data": [],
+         *       "page": {
+         *         "pending": 0,
+         *         "held": 0,
+         *         "approved": 0,
+         *         "excluded": 0,
+         *         "unclassified": 0,
+         *         "reopened": 0,
+         *         "missing_metadata": 0,
+         *         "incomplete_files": 0,
+         *         "files_examined": 0
+         *       },
+         *       "has_more": false,
+         *       "next_cursor": null
+         *     }
+         */
+        PurchaseInboxPage: {
+            company: string;
+            data: {
+                body_count: number | null;
+                documents: {
+                    /** @description One-based body. Zero represents an unparsed file or an outstanding file-wide decision. */
+                    body_index: number;
+                    category: ("goods" | "services" | "travel" | "accommodation" | "transport" | "commissions" | "software" | "professional_services" | "equipment" | "rent" | "utilities" | "office" | "other") | null;
+                    classification_reopened: boolean;
+                    classification_version: number;
+                    currency: string | null;
+                    date: string | null;
+                    document_total: string | null;
+                    document_type: string | null;
+                    number: string | null;
+                    purchase: string | null;
+                    reason: ("missing_evidence" | "duplicate" | "supplier_query" | "personal" | "amount" | "unsupported" | "other") | null;
+                    review: string | null;
+                    review_version: number;
+                    /** @enum {string} */
+                    state: "pending" | "held" | "excluded" | "approved";
+                }[];
+                file_name: string;
+                incomplete: boolean;
+                metadata_present: boolean;
+                /** Format: date-time */
+                received_at: string;
+                received_invoice: string;
+                sdi_id: string;
+                sha256: string;
+                supplier: {
+                    name: string | null;
+                    vat_country: string | null;
+                    vat_number: string | null;
+                } | null;
+            }[];
+            has_more: boolean;
+            livemode: boolean;
+            next_cursor: string | null;
+            /** @constant */
+            object: "purchase_inbox";
+            /** @description Counts for this page before supplier, document and decision filters. A whole-file review occupies one slot. A file with incomplete fields can have more bodies. */
+            page: {
+                approved: number;
+                excluded: number;
+                files_examined: number;
+                held: number;
+                incomplete_files: number;
+                missing_metadata: number;
+                pending: number;
+                reopened: number;
+                unclassified: number;
+            };
+        };
+        /**
+         * @example {
          *       "object": "list",
          *       "data": [],
          *       "has_more": false,
@@ -13360,6 +13455,47 @@ export type components = {
                  */
                 state: "queued" | "in_flight" | "reconciling" | "submitted" | "delivered" | "not_delivered" | "rejected" | "failed";
             };
+        };
+        /**
+         * @example {
+         *       "supplier": "Fornitore",
+         *       "from": "2026-12-01",
+         *       "through": "2026-12-31",
+         *       "state": "pending"
+         *     }
+         */
+        SearchPurchaseInboxRequest: {
+            /** @enum {string} */
+            category?: "goods" | "services" | "travel" | "accommodation" | "transport" | "commissions" | "software" | "professional_services" | "equipment" | "rent" | "utilities" | "office" | "other" | "unclassified" | "reopened";
+            /**
+             * Format: date
+             * @description First document date, included.
+             * @example 2026-12-01
+             */
+            from?: string;
+            /**
+             * @description Request bounded inspection of older files without a lookup. Does not persist the results.
+             * @default false
+             */
+            inspect_unindexed?: boolean;
+            /** @description The metadata reference is absent. Presence alone does not verify its content. */
+            missing_metadata?: boolean;
+            /** @description Exact document number including suffix, ignoring case. */
+            number?: string;
+            purchase?: string;
+            received_invoice?: string;
+            sdi_id?: string;
+            sha256?: string;
+            /** @enum {string} */
+            state?: "pending" | "held" | "excluded" | "approved";
+            /** @description Case-insensitive substring in the supplier name or exact VAT number, optionally with its country prefix. */
+            supplier?: string;
+            /**
+             * Format: date
+             * @description Last document date, included.
+             * @example 2026-12-01
+             */
+            through?: string;
         };
         /**
          * @description The tokens of a browser session. The refresh token never leaves the API: it stays in the `__Host-of_rt` cookie.
@@ -19569,6 +19705,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Product"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    searchPurchaseInbox: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters. */
+                cursor?: string;
+                /** @description Files per page before body filters. The service may return a shorter page. */
+                limit?: number;
+            };
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchPurchaseInboxRequest"];
+            };
+        };
+        responses: {
+            /** @description Matching files and page coverage. */
+            200: {
+                headers: {
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseInboxPage"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

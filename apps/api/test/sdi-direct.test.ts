@@ -487,6 +487,16 @@ describe('production isolation and duplicate controls', () => {
     await expect(t.consume({ ...incompatible, ports: { ...incompatible.ports, recipientCode: 'AB123CD' } })).rejects.toThrow('Conflicting receipt');
     const doc = url.slice(0, -4);
     const headers = t.as('buyer', auth);
+    const lookup = (payload: object, actor = headers) => t.call({ method: 'POST', url: '/v1/purchase_inbox/search', headers: actor, payload });
+    expect(allowed.body).not.toContain('lookup');
+    // No archive data is available yet. The already-verified incoming XML supplied the search fields.
+    const found = await lookup({ sdi_id: accepted.identificativoSdI });
+    expect(found.statusCode, found.body).toBe(200);
+    expect(found.json()).toMatchObject({ company: scope.company, livemode: true, page: { pending: 1, files_examined: 1 },
+      data: [{ received_invoice: allowed.json().data[0].id, supplier: { vat_number: expect.any(String) },
+        documents: [{ body_index: 1, state: 'pending', number: expect.any(String) }] }] });
+    expect(found.body).not.toMatch(/sdi\/|attachments\/|tax_code|content_base64|buyer_vat_number/);
+    expect((await lookup({ sdi_id: accepted.identificativoSdI }, t.headers)).json().data ?? []).toEqual([]);
     const read = (part = '') => t.call({ method: 'GET', url: doc + part, headers });
     expect((await read()).json().issues).toEqual(expect.arrayContaining(['missing_original', 'missing_metadata']));
     t.archive.set('sdi/received/' + scope.company + '/' + hash(invoice.data) + '.xml', invoice.data.toString());
@@ -504,6 +514,8 @@ describe('production isolation and duplicate controls', () => {
     const approved = await approve();
     expect(approved.statusCode, approved.body).toBe(200);
     expect((await approve()).json()).toEqual(approved.json());
+    const normalized = await lookup({ supplier: report.json().supplier.vat_number, number: report.json().documents[0].number });
+    expect(normalized.json().data).toMatchObject([{ documents: [{ purchase: approved.json().purchase, state: 'approved' }] }]);
     expect(await t.repository.read(scope, key)).toEqual(prior);
     expect(t.kv.snapshot().filter(item => item.type === 'purchase.created')).toHaveLength(1);
     expect(await t.consume(routed)).toBe('duplicate');

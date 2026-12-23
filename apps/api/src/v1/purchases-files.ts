@@ -3,12 +3,14 @@ import { when } from '@openfatture/storage';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { MAX_EVIDENCE_BYTES, type ArtifactStore, type FiscalArchive } from '../artifacts.js';
 import { gsi1, keys, stampOf, UnitOfWorkConflict, type Storage, type TenantScope } from '../repo/index.js';
+import { todayInRome } from '@openfatture/domain';
+import { lookupFor } from '../repo/purchase-index.js';
 import { recordUsage } from '../repo/usage.js';
 import { receivedId } from '../repo/sdi-direct.js';
 import { archiveKey } from '../sdi/storage.js';
 import type { CompanyAccess } from './auth.js';
 import { ProblemError } from './errors/problem.js';
-import { sha256 } from './invoice-files.js';
+import { inspectSource, schemaSelection, sha256 } from './invoice-files.js';
 import { sampleInvoice } from './purchases-sample.js';
 import { simulation, storedDelivery, type StoredDelivery, type testInput } from './purchases-schema.js';
 
@@ -22,6 +24,10 @@ const unavailable = () => new ProblemError('service_unavailable');
 
 export async function source(ports: PurchasePorts, scope: TenantScope, id: string) {
   const item = await ports.storage.repository.entity(scope, 'RIN', id);
+  return checkedDelivery(scope, id, item);
+}
+
+export function checkedDelivery(scope: TenantScope, id: string, item: unknown) {
   if (!item) throw missing();
   const value = storedDelivery.safeParse(item);
   if (!value.success || value.data.id !== id || value.data.livemode !== (scope.mode === 'live') ||
@@ -77,6 +83,10 @@ export async function simulate(ports: PurchasePorts, access: CompanyAccess, inpu
   };
   if (existing) return { created: false, data: await repeat() };
   const received_at = ports.now().toISOString();
+  // Index only the isolated worker's bounded result. Even unsupported or unreadable test files remain reviewable.
+  const lookup = ports.worker && await inspectSource(ports.worker, { xml_base64: bytes.toString('base64') },
+    schemaSelection(todayInRome(new Date(received_at)), 'sandbox', 'FPR12', ports.now, 'it'))
+    .then(summary => lookupFor(hash, summary.inspection)).catch(() => undefined);
   const record = simulation.parse({ object: 'received_invoice', id, sdi_id: input.sdi_id, livemode: false, file_name: input.file_name, sha256: hash, received_at });
   const put = async (value: Buffer) => {
     const sha = sha256(value);
@@ -90,7 +100,7 @@ export async function simulate(ports: PurchasePorts, access: CompanyAccess, inpu
   if (profile) unit.check(keys.profile(scope), when.eq('version', profile.version), 'profile');
   recordUsage(unit, scope, access.actor, 'inbound_received', id, received_at);
   unit.put({ ...keys.entity(scope, 'RIN', id), ...gsi1(scope, 'RIN', [received_at], id), tenant: stampOf(scope),
-    ...record, file, metadata, simulation: input.metadata, version: 1 }, { when: when.itemAbsent, label: 'delivery' });
+    ...record, file, metadata, simulation: input.metadata, ...(lookup && { lookup }), version: 1 }, { when: when.itemAbsent, label: 'delivery' });
   try {
     await unit.commit({ event: { type: 'received_invoice.created', object: record },
       audit: { action: 'received_invoice.simulate', target: id, details: { sdi_id: input.sdi_id, sha256: hash } } });

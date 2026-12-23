@@ -5858,6 +5858,270 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    PurchaseInboxPage:
+      type: object
+      properties:
+        object:
+          type: string
+          const: purchase_inbox
+        company:
+          type: string
+        livemode:
+          type: boolean
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              received_invoice:
+                type: string
+                pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+              sdi_id:
+                type: string
+              received_at:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              file_name:
+                type: string
+              sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              metadata_present:
+                type: boolean
+              supplier:
+                anyOf:
+                  - type: object
+                    properties:
+                      name:
+                        anyOf:
+                          - type: string
+                            minLength: 1
+                            maxLength: 160
+                          - type: "null"
+                      vat_country:
+                        anyOf:
+                          - type: string
+                            minLength: 1
+                            maxLength: 160
+                          - type: "null"
+                      vat_number:
+                        anyOf:
+                          - type: string
+                            minLength: 1
+                            maxLength: 160
+                          - type: "null"
+                    required:
+                      - name
+                      - vat_country
+                      - vat_number
+                  - type: "null"
+              body_count:
+                anyOf:
+                  - type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  - type: "null"
+              incomplete:
+                type: boolean
+              documents:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    body_index:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                      description: One-based body. Zero represents an unparsed file or an outstanding file-wide decision.
+                    number:
+                      type:
+                        - string
+                        - "null"
+                    date:
+                      anyOf:
+                        - type: string
+                          description: Calendar date YYYY-MM-DD in Europe/Rome.
+                          examples:
+                            - "2026-12-01"
+                          format: date
+                        - type: "null"
+                    document_type:
+                      type:
+                        - string
+                        - "null"
+                    currency:
+                      type:
+                        - string
+                        - "null"
+                    document_total:
+                      type:
+                        - string
+                        - "null"
+                    state:
+                      type: string
+                      enum:
+                        - pending
+                        - held
+                        - excluded
+                        - approved
+                    reason:
+                      anyOf:
+                        - type: string
+                          enum:
+                            - missing_evidence
+                            - duplicate
+                            - supplier_query
+                            - personal
+                            - amount
+                            - unsupported
+                            - other
+                        - type: "null"
+                    review_version:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    review:
+                      anyOf:
+                        - type: string
+                          pattern: ^prv_[0-9A-HJKMNP-TV-Z]{26}$
+                        - type: "null"
+                    purchase:
+                      anyOf:
+                        - type: string
+                          pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+                        - type: "null"
+                    category:
+                      anyOf:
+                        - type: string
+                          enum:
+                            - goods
+                            - services
+                            - travel
+                            - accommodation
+                            - transport
+                            - commissions
+                            - software
+                            - professional_services
+                            - equipment
+                            - rent
+                            - utilities
+                            - office
+                            - other
+                        - type: "null"
+                    classification_version:
+                      type: integer
+                      minimum: 0
+                      maximum: 9007199254740991
+                    classification_reopened:
+                      type: boolean
+                  required:
+                    - body_index
+                    - number
+                    - date
+                    - document_type
+                    - currency
+                    - document_total
+                    - state
+                    - reason
+                    - review_version
+                    - review
+                    - purchase
+                    - category
+                    - classification_version
+                    - classification_reopened
+            required:
+              - received_invoice
+              - sdi_id
+              - received_at
+              - file_name
+              - sha256
+              - metadata_present
+              - supplier
+              - body_count
+              - incomplete
+              - documents
+        page:
+          type: object
+          properties:
+            pending:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            held:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            approved:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            excluded:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            unclassified:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            reopened:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            missing_metadata:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            incomplete_files:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            files_examined:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+          required:
+            - pending
+            - held
+            - approved
+            - excluded
+            - unclassified
+            - reopened
+            - missing_metadata
+            - incomplete_files
+            - files_examined
+          description: Counts for this page before supplier, document and decision filters. A whole-file review occupies one slot. A file with incomplete fields can have more bodies.
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+      required:
+        - object
+        - company
+        - livemode
+        - data
+        - page
+        - has_more
+        - next_cursor
+      examples:
+        - object: purchase_inbox
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          data: []
+          page:
+            pending: 0
+            held: 0
+            approved: 0
+            excluded: 0
+            unclassified: 0
+            reopened: 0
+            missing_metadata: 0
+            incomplete_files: 0
+            files_examined: 0
+          has_more: false
+          next_cursor: null
     PreservationRecord:
       type: object
       properties:
@@ -19515,6 +19779,81 @@ components:
           category: transport
           previous_sha256: null
           version: 0
+    SearchPurchaseInboxRequest:
+      type: object
+      properties:
+        received_invoice:
+          type: string
+          pattern: ^rin_[0-9A-HJKMNP-TV-Z]{26}$
+        sdi_id:
+          type: string
+          pattern: ^[1-9][0-9]{0,11}$
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        purchase:
+          type: string
+          pattern: ^pur_[0-9A-HJKMNP-TV-Z]{26}$
+        supplier:
+          description: Case-insensitive substring in the supplier name or exact VAT number, optionally with its country prefix.
+          type: string
+          minLength: 1
+          maxLength: 160
+        number:
+          description: Exact document number including suffix, ignoring case.
+          type: string
+          minLength: 1
+          maxLength: 160
+        from:
+          description: First document date, included.
+          type: string
+          examples:
+            - "2026-12-01"
+          format: date
+        through:
+          description: Last document date, included.
+          type: string
+          examples:
+            - "2026-12-01"
+          format: date
+        state:
+          type: string
+          enum:
+            - pending
+            - held
+            - excluded
+            - approved
+        category:
+          type: string
+          enum:
+            - goods
+            - services
+            - travel
+            - accommodation
+            - transport
+            - commissions
+            - software
+            - professional_services
+            - equipment
+            - rent
+            - utilities
+            - office
+            - other
+            - unclassified
+            - reopened
+        missing_metadata:
+          description: The metadata reference is absent. Presence alone does not verify its content.
+          type: boolean
+        inspect_unindexed:
+          default: false
+          description: Request bounded inspection of older files without a lookup. Does not persist the results.
+          type: boolean
+      additionalProperties: false
+      examples:
+        - supplier: Fornitore
+          from: "2026-12-01"
+          through: "2026-12-31"
+          state: pending
     PreservationPolicyRequest:
       type: object
       properties:
@@ -29657,6 +29996,80 @@ paths:
         exercise:
           en: Inspect a simulated incoming file, its metadata and each body. A purchase requires an approval.
           it: Esamina una ricezione simulata, i metadati e ciascun corpo. L’acquisto richiede l’approvazione.
+  /v1/purchase_inbox/search:
+    post:
+      operationId: searchPurchaseInbox
+      summary: Search inbound files and approved purchases
+      tags:
+        - Purchases
+      description: Read-only search. Send filters in the body, even if empty. Files in ascending ID order, bodies in original order. Counts apply to this page before body filters. Incomplete files may not match supplier or document filters. Follow next_cursor with the same body, even on an empty page. Read current evidence and versions before making a decision.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchPurchaseInboxRequest"
+      parameters:
+        - schema:
+            default: 12
+            type: integer
+            minimum: 1
+            maximum: 20
+          in: query
+          name: limit
+          required: false
+          description: Files per page before body filters. The service may return a shorter page.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Cerca tra le fatture ricevute e gli acquisti approvati
+      x-openfatture-scopes:
+        - received_invoices:read
+      x-openfatture-default-sort: received_invoice asc
+      responses:
+        "200":
+          description: Matching files and page coverage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PurchaseInboxPage"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Find a synthetic body by supplier, date and source. Follow the cursor even after an empty filtered page.
+          it: Cerca un corpo di prova per fornitore, data e origine. Segui il cursore anche dopo una pagina senza risultati.
   /v1/purchases:
     get:
       operationId: listPurchases

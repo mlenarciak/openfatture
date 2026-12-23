@@ -265,6 +265,8 @@ export const usageQuery = (scope: TenantScope, period: string) => ({
   pk: partition(scope), sk: { prefix: 'USG#' + part(period) + '#' }, order: 'asc' as const,
 });
 export const purchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PUR#' }, order: 'desc' as const });
+export const currentPurchaseReviews = (scope: TenantScope, delivery: string) =>
+  ({ pk: partition(scope), sk: { prefix: `PREV#${id(delivery)}#` }, order: 'asc' as const });
 export const classificationQuery = (scope: TenantScope, purchase: string) =>
   ({ pk: partition(scope), sk: { prefix: `PCAT#${id(purchase)}#` }, order: 'desc' as const });
 export const decisionQuery = (scope: TenantScope, delivery: string) =>
