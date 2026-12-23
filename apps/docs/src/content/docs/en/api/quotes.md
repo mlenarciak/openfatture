@@ -7,6 +7,13 @@ sidebar:
 
 A quote has a commercial reference and an expiry. It creates no invoice number, payment, receivable, email or SdI transmission. Conversion creates one editable, unnumbered invoice draft. The quote remains in the same company and mode.
 
+## In the app
+
+1. Open **Quotes → New quote** in the right business. Enter the customer and lines. You can enter the recipient just for this offer. Prices include only the taxes shown in the preview.
+2. Check the preview, choose a unique reference and an expiry, then confirm. Download the original PDF to share it yourself. Look up the current status before using an old copy.
+3. In **Record a decision**, choose the outcome, source and date. Select the evidence file (up to 32 MiB). Your browser sends only its SHA-256 digest. Verify the decision and the authority of the person who gave it. Retain the original yourself. Confirmation is final.
+4. Filter by **Ready to convert**, open the accepted quote and confirm **Create invoice draft** once. If a response goes missing, reopen the quote. Follow **Open invoice** to review the draft, its terms and its link back to the quote. A warning identifies later changes. Deleting the draft leaves the conversion recorded.
+
 ## Separate sales duties
 
 | Task | Required company scopes |

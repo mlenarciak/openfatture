@@ -14,7 +14,7 @@ type Link = components['schemas']['InvoicePdfLink'];
 type File = { name: string; url: URL } | { name: string; blob: Blob };
 
 /** A signed link is a short-lived credential. Keep it out of the query cache, markup and errors. */
-function Attachment({ label, description, fetchFile, failure, compact }: {
+export function Attachment({ label, description, fetchFile, failure, compact }: {
   label: string; description?: string; fetchFile: (signal: AbortSignal) => Promise<File | undefined>; failure: MessageKey; compact?: boolean;
 }) {
   const { t } = useI18n();

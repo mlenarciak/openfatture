@@ -146,7 +146,7 @@ test('production navigation, profile edits, catalogue and studio use the live le
     await page.goto('/');
     const nav = page.locator('.direct-nav');
     await expect(nav.getByRole('link')).toHaveText([
-      'Inizio', 'Fatture', 'Fatture ricevute', 'Scadenziario', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
+      'Inizio', 'Fatture', 'Preventivi', 'Fatture ricevute', 'Scadenziario', 'Clienti', 'Catalogo', 'Profilo', 'Persone', 'Sviluppatori', 'Studio',
     ]);
     await expect(page.locator('.year-summary')).toContainText('Riepilogo');
     await fits(page);
@@ -155,6 +155,10 @@ test('production navigation, profile edits, catalogue and studio use the live le
       await expect(nav.locator('a[aria-current=page]')).toHaveText(name);
       await expect(page.locator('.test-banner')).toHaveCount(0);
     };
+    await open('Preventivi');
+    await expect(page).toHaveURL(/\/reale\/preventivi$/);
+    await expect(page.getByRole('link', { name: 'Nuovo preventivo', exact: true })).toBeVisible();
+    await fits(page);
     await open('Scadenziario');
     await expect(page.locator('.cash .next-step')).toHaveText('Nessun documento corrispondente in questa pagina.');
     await fits(page);

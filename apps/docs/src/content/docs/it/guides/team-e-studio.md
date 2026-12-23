@@ -108,6 +108,8 @@ Dopo una ricarica della pagina o una modifica dei permessi, ricontrolla l’atti
 
 Con `received_invoices:read` un collaboratore può consultare soltanto le fatture ricevute. Aggiungi `received_invoices:review` per consentire anche le decisioni sugli acquisti. Non serve l’accesso alle vendite o al profilo fiscale. Per il commercialista scegli il ruolo **Commercialista** in sola lettura e, se serve, imposta la fine dell’incarico.
 
+Per registrare gli esiti commerciali, assegna a un collaboratore solo `quotes:decide`. Può leggere i [preventivi](/docs/it/api/quotes/), vedere i dati personali ed economici di ciascuna offerta, scaricare il PDF e registrare l’esito. Questo permesso da solo non dà accesso alle fatture, alla creazione di bozze o alla rubrica.
+
 ### Invita un gruppo
 
 Apri **Persone → Inviti di gruppo**. Inserisci un indirizzo email per riga. Puoi scegliere solo le attività che amministri. Seleziona le attività, un ruolo, gli eventuali permessi per i collaboratori e la scadenza. Ogni indirizzo riceve un invito separato per ciascuna attività selezionata. Crea gruppi distinti se gli incarichi sono diversi. All’inizio sono selezionati i permessi di lettura per attività, clienti, catalogo e fatture. Puoi scegliere fatturazione, singoli permessi per i collaboratori, commercialista o lettore. Gestisci amministratori e titolari una persona alla volta.

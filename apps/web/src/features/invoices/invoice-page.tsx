@@ -28,6 +28,7 @@ import { DiscardInvoice } from './discard';
 import { canCopy, downloadable, ifMatch, IN_FLIGHT, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
 import { docLabel } from './vat-model';
 import { DocumentView } from './preview';
+import { QuoteOrigin } from './quote-origin';
 import { Failure, PageTitle } from './routes';
 import { FinalizeDialog, ReceiptPanel, SendPanel, type Outcome } from './send';
 
@@ -270,6 +271,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         <Link to="/reale/fatture" state={{ workspaceCompany: company }}>{t('direct.toList')}</Link>
       </Button>}
     </div>
+    {invoice.origin_quote && <QuoteOrigin company={company} invoice={invoice} />}
     <div className="invoice-columns">
       <div className="invoice-history">
         {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}

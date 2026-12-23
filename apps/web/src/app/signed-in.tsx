@@ -56,13 +56,14 @@ const Developers = lazy(() => import('@/features/developers/console').then(modul
 const PersonalReview = lazy(() => import('@/features/access/personal-review'));
 const hosted = () => getConfig().auth.mode === 'cognito' && !isPublicDemo() && flag('invoices.editor');
 const canReview = (company?: Membership) => company?.role === 'owner' && !company.sandbox_only && hosted();
-const WORKSPACE_PATH = /^\/(?:fatture|ricevute|scadenziario|clienti|catalogo|profilo|studio|team|sviluppatori)(?:\/|$)/;
+const WORKSPACE_PATH = /^\/(?:fatture|preventivi|ricevute|scadenziario|clienti|catalogo|profilo|studio|team|sviluppatori)(?:\/|$)/;
 
 function sections(company: Membership, live = false) {
   const rights = rightsFor(company);
   return [
     { to: '/', key: 'home', visible: true },
     { to: live ? '/reale/fatture' : '/fatture', key: 'invoices', visible: rights.invoices },
+    { to: live ? '/reale/preventivi' : '/preventivi', key: 'quotes', visible: rights.quotes },
     { to: live ? '/reale/ricevute' : '/ricevute', key: 'received', visible: rights.received },
     { to: live ? '/reale/scadenziario' : '/scadenziario', key: 'balances', visible: rights.collections && (rights.invoices || rights.received) },
     { to: live ? '/reale/clienti' : '/clienti', key: 'customers', visible: rights.customers },
@@ -238,7 +239,7 @@ function PersonalArea({ me, owner, path, subject }: { me: Me; owner: Membership;
   const visible = sectionsForUser.some(link => link.to === '/reale/' + screen.split('/')[1]);
   const title = t(owner.role === 'owner' ? 'direct.title' : 'liveTeam.workspace');
   const allowed = visible &&
-    /^\/(?:clienti|ricevute|scadenziario|catalogo|profilo|fatture(?:\/(?:nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
+    /^\/(?:clienti|ricevute|scadenziario|catalogo|profilo|preventivi(?:\/(?:nuovo|qte_[0-9A-HJKMNP-TV-Z]{26}))?|fatture(?:\/(?:nuova|inv_[a-zA-Z0-9]+))?)$/.test(screen);
   return <Frame wide>
     <DirectSession.Provider value={{ owner, opened, subject }}>
       <Rights.Provider value={liveRights(owner)}>

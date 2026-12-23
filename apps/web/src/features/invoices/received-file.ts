@@ -51,7 +51,7 @@ export function archiveUrl(company: string, file: SdIFile, link: Link, now: numb
   return attachmentUrl(link, '/sdi/' + folder + '/' + company + '/' + link.sha256 + '.xml', name, now);
 }
 
-export function attachmentUrl(link: Link | components['schemas']['InvoicePdfLink'], path: string, name: string, now: number): URL | undefined {
+export function attachmentUrl(link: Link | components['schemas']['InvoicePdfLink' | 'QuotePdfLink'], path: string, name: string, now: number): URL | undefined {
   if (link.object !== 'artifact_link' || !digest.test(link.sha256) || !(Date.parse(link.expires_at) > now) ||
       Date.parse(link.expires_at) > now + 360_000 || !name || name !== link.file_name || !/^https:\/\//.test(link.url)) return;
   const url = downloadable(link.url);

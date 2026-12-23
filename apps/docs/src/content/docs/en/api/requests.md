@@ -47,7 +47,7 @@ Use [GET /v1/me/consents](/docs/en/api/operations/retrieve-my-consents/) to chec
 | [GET /v1/companies](/docs/en/api/operations/list-companies/) and creation | Account-level. If you have several accounts, supply `account` in the list query or creation body. |
 | `/v1/api_keys` and key actions | A session with `OpenFatture-Company` or an authorized management key. Omit the mode header. |
 | `/v1/companies/{id}` | Company in the path. Mode defaults to the company’s home mode. Specify `test` for clarity. |
-| `/v1/company`, profile, customers, products, invoices and test helpers | Session with `OpenFatture-Company` and `OpenFatture-Mode`. Neither has a default here. |
+| `/v1/company`, profile, customers, products, invoices, quotes and test helpers | Session with `OpenFatture-Company` and `OpenFatture-Mode`. Neither has a default here. |
 
 Read `memberships.companies` from `/v1/me` even if the account list is empty. Someone can have direct company membership only. Before writing, check [GET /v1/company](/docs/en/api/operations/retrieve-current-company/) and the test profile. Partition caches by user, company and mode. Stop the exercise if a resource returns `livemode: true`.
 
@@ -64,7 +64,7 @@ An account role also grants administrative access to the account’s companies f
 
 A signed-in colleague can call [GET /v1/live_workspace](/docs/en/api/operations/retrieve-live-workspace/) with `OpenFatture-Company` and `OpenFatture-Mode: live`. The response identifies the current person, company and account, effective role, optional employee scopes and expiry. It checks the verified direct connection for the supported personal RF19 and ordinary S.r.l. profiles. Account administration applies independently of temporary company membership.
 
-- A user who only reads supplier invoices can check access without receiving the fiscal profile, VAT, tax code, recipient route or activation documents. `profile_version` is null without company read permission.
+- A user with access only to supplier invoices or only to [quotes](/docs/en/api/quotes/) can check access without receiving the fiscal profile, VAT, tax code, recipient route or activation documents. `profile_version` is null without company read permission.
 - Compare `revision` and the company, subject and assignment after a pause or before a decision. A change means reload and review. A 403, 404 or 409 means stop and check the membership, environment or connection. The comparison value grants no authority.
 - Every resource still applies its own scopes. A key, sandbox, test session or person with no readable workspace section cannot open this screen. Integrations use their existing scoped operations directly. The endpoint does not enable sending or register a receiving code.
 

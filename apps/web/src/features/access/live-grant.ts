@@ -14,8 +14,8 @@ const changed = () => new LocalizedError('direct.changed');
 export function liveChoice(company?: Membership, subject?: string) {
   if (!company || !subject || company.role === 'owner' || company.sandbox_only !== false || company.live_status !== 'active') return;
   if (company.access_expires_at && !(Date.parse(company.access_expires_at) > Date.now())) return;
-  const { profile, invoices, received, customers, products } = rightsFor(company);
-  if (profile || invoices || received || customers || products) {
+  const { profile, invoices, received, customers, products, quotes } = rightsFor(company);
+  if (profile || invoices || received || customers || products || quotes) {
     return JSON.stringify([subject, company.account, company.id, company.role, company.scopes, company.access_expires_at]);
   }
 }

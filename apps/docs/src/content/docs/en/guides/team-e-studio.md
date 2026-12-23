@@ -108,6 +108,8 @@ After a reload or a change to your grant, check the business again. The app asks
 
 For example, one employee can work only on supplier files with `received_invoices:read`. Add `received_invoices:review` to allow purchase decisions. No sales or tax profile access is necessary. For an accountant, use the read-only **Accountant** role and set an assignment end date where appropriate.
 
+For a commercial reviewer, give an employee only `quotes:decide`. They can read [quotes](/docs/en/api/quotes/), see the personal and pricing details on each one, download its PDF and record the outcome. They cannot browse invoices, create a draft or open the customer directory with that permission alone.
+
 ### Invite a group
 
 Open **Team → Group invitations**. Enter one email address per line. Only businesses you manage can be selected. Choose the businesses, one role, any employee permissions and the end date. Each address receives a separate invitation to every selected business. Choose a smaller group when the assignments differ. The app starts with read access to company, customers, catalogue and invoices. You can assign billing, a narrower employee role, an accountant or a viewer. Handle administrator and owner changes individually.
