@@ -127,7 +127,7 @@ export const meSchema = z.object({
   object: z.literal('me'),
   credential: z.object({
     id: z.string().regex(API_KEY_ID).optional(), kind: z.enum(['management', 'operational']).optional(), scopes: z.array(z.string()).nullable().optional(),
-    expires_at: z.iso.datetime().nullable().optional(), agent: z.boolean().optional(),
+    expires_at: z.iso.datetime().nullable().optional(), agent: z.boolean().optional(), installation: z.string().optional(),
     grantable_scopes: z.array(z.string()).optional(), grantable_modes: z.array(z.enum(['test', 'live'])).optional(),
     type: z.enum(['session', 'api_key']).describe('How the request authenticated.'),
     livemode: z.boolean().optional().describe('For API keys: true for an `of_live_` key, false for an `of_test_` key. A session has no mode of its own.'),

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ConditionFailedError, when, type KeyValueStore, type Key } from '@openfatture/storage';
 import { idempotencyKey, type ArtifactRef } from '@openfatture/providers/contract';
+import { recordUsage } from './usage.js';
 import { Repository } from './index.js';
 import { gsi1, keys } from './keys.js';
 import { invoiceRecordSchema, INVOICE_ID } from './invoices.js';
@@ -113,6 +114,7 @@ export class SdiLedger {
     const key = keys.entity(scope, 'RIN', id);
     const unit = this.repository.unitOfWork(scope, SDI_ACTOR);
     fenceDirectBinding(unit, scope, bound);
+    recordUsage(unit, scope, SDI_ACTOR, 'inbound_received', id, receivedAt);
     const object = { object: 'received_invoice', id, livemode: true, sdi_id: sdiId, received_at: receivedAt, file_name: fileName, sha256: file.sha256 };
     unit.put({
       ...key, ...gsi1(scope, 'RIN', [receivedAt], id), tenant: stampOf(scope), ...object, version: 1, file: { ...refs.file }, metadata: { ...refs.metadata },

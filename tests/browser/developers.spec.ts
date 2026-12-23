@@ -397,3 +397,58 @@ test('signed webhook registration, test, replay, rotation, pause and removal sta
   await submit(page, 'Delete endpoint');
   await expect(page.getByText('Get updates in your own app')).toBeVisible();
 });
+
+test('owner connects one app, checks monthly activity, issues a narrower key and disconnects it', async ({ team, page }) => {
+  await team.browser(page, 'anna', 'en');
+  await nav(page).click();
+  await click(page, 'Apps and usage');
+  await expect(page.getByText('No apps connected here yet.')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await click(page, 'Connect an app');
+  const dialog = modal(page);
+  await dialog.getByLabel('App name').fill('Studio');
+  await dialog.getByLabel('Software provider').fill('Example Software');
+  await dialog.getByLabel('Integration reference').fill('erp-1');
+  const accept = dialog.getByRole('checkbox', { name: /^I trust the provider/ });
+  await accept.check();
+  await dialog.getByRole('checkbox', { name: /Read monthly usage/ }).check();
+  await expect(accept).not.toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Authorize app' })).toBeDisabled();
+  await accept.check();
+  await accessible(page, 'app setup');
+  await fits(page);
+  await submit(page, 'Authorize app');
+  const app = card(page, 'Studio');
+  await expect(app).toContainText('Example Software');
+  await app.getByRole('button', { name: /Show usage/ }).click();
+  await expect(page.getByText('Units on this page · 0')).toBeVisible();
+  await app.getByRole('button', { name: /Create app key/ }).click();
+  await dialog.getByRole('checkbox', { name: 'usage:read' }).uncheck();
+  const secret = await issue(page);
+  const me = await (await api(team.api, secret, '/me')).json();
+  expect(me.credential.scopes).toEqual(['invoices:read']);
+  await expect(app).toContainText(me.credential.installation);
+  await app.getByRole('button', { name: /API keys/ }).click();
+  await expect(app).toContainText('••••');
+  await fits(page);
+  await inLanguage(page, 'en', 'company integrations');
+  await accessible(page, 'company integrations');
+  await app.getByRole('button', { name: /Disconnect/ }).click();
+  await expect(dialog).toContainText('••••');
+  await submit(page, 'Disconnect');
+  await expect(app).toContainText('Revoked');
+  expect((await api(team.api, secret, '/me')).status).toBe(401);
+  await click(page, 'Back to keys');
+  await expect(card(page, 'Studio')).toContainText('Disabled');
+});
+
+test('Italian grant and usage pages stay read-only for a company administrator', async ({ team, page }) => {
+  await team.join('ops', 'admin');
+  await team.browser(page, 'ops', 'it');
+  await nav(page).click();
+  await click(page, 'App e consumi');
+  await expect(page.getByText('Nessuna app collegata in questo ambiente.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Collega un’app' })).toHaveCount(0);
+  await inLanguage(page, 'it', 'consumi');
+  await accessible(page, 'consumi');
+});

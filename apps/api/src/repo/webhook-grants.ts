@@ -17,10 +17,11 @@ export async function activeSubscriber(repo: Repository, scope: TenantScope, end
   let subject: AuthzSubject;
   if (owner.type === 'api_key') {
     const key = await repo.credentials.get(scope, owner.key);
-    if (!key || key.mode !== scope.mode || key.kind !== 'operational' || !activeKey(key, now)
+    if (!key || key.installation !== endpoint.installation || key.mode !== scope.mode || key.kind !== 'operational' || !activeKey(key, now)
       || !await repo.credentials.parentActive(scope, key, now)) return false;
     subject = { kind: 'key', mode: scope.mode, owner: 'company', scopes: key.scopes, agent: key.agent };
   } else {
+    if (endpoint.installation) return false;
     const [member, role] = await Promise.all([
       repo.companyMember(scope, owner.subject), repo.accountRole(accountScope(scope.account), owner.subject),
     ]);

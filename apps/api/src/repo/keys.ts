@@ -36,7 +36,7 @@ const fileNamePrefix = matching(/^[A-Z]{2}[0-9A-Z]{1,28}$/, 'file-name prefix');
 const fileNameProgressive = matching(/^[0-9A-Za-z]{5}$/, 'file-name progressive');
 
 /** Types of the mode partition `CMP#<cmp>#<mode>` addressed by one object ID (§4.5). */
-export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'RIN', 'COL', 'PAY', 'NTF', 'WE', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
+export const PARTITION_TYPES = ['CUS', 'PRD', 'SER', 'INV', 'SINV', 'RIN', 'COL', 'PAY', 'NTF', 'WE', 'INS', 'PUR', 'IMP', 'EXP', 'EVT', 'AUD', 'MAIL'] as const;
 export type PartitionType = typeof PARTITION_TYPES[number];
 /** GSI1 lists (§4.5 AP2–AP7). */
 export const LIST_TYPES = ['INV', 'SINV', 'RIN', 'COL', 'PAY', 'CUS'] as const;
@@ -79,6 +79,10 @@ export const keys = Object.freeze({
   // User partition: memberships in both directions are written in one transaction with MEMBER# (§4.5)
   membership: (sub: string, of: AccountScope | TenantScope): Key => ({ pk: `USER#${subject(sub)}`, sk: `MEMBERSHIP#${'company' in of ? company(of) : account(of)}` }),
   // Mode partition
+  installationReference: (scope: TenantScope, reference: string): Key => ({ pk: partition(scope), sk: 'INSREF#' + sha256(part(reference)) }),
+  usage: (scope: TenantScope, period: string, created: string, resource: string): Key => ({
+    pk: partition(scope), sk: ['USG', part(period), part(created), id(resource)].join('#'),
+  }),
   entity: (scope: TenantScope, type: PartitionType, objectId: string): Key => ({ pk: partition(scope), sk: `${type}#${id(objectId)}` }),
   /** AP11: the attempts of one invoice, in order (the attempt number is zero-padded to sort). */
   transmission: (scope: TenantScope, invoice: string, attempt: number): Key => ({ pk: partition(scope), sk: `TX#${id(invoice)}#${padded(attempt, 4)}` }),
@@ -192,6 +196,10 @@ export function writeZone(scope: TenantScope, key: Key): WriteZone {
 }
 
 /** Stable table queries also work immediately after a review, without waiting for an index refresh. */
+export const installationQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'INS#' }, order: 'desc' as const });
+export const usageQuery = (scope: TenantScope, period: string) => ({
+  pk: partition(scope), sk: { prefix: 'USG#' + part(period) + '#' }, order: 'asc' as const,
+});
 export const purchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PUR#' }, order: 'desc' as const });
 export const decisionQuery = (scope: TenantScope, delivery: string) =>
   ({ pk: partition(scope), sk: { prefix: `PDEC#${id(delivery)}#` }, order: 'desc' as const });

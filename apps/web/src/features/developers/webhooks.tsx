@@ -66,6 +66,7 @@ export default function Webhooks({ company, live, back }: { company: Membership;
                 <Badge variant={item.status === 'disabled' ? 'destructive' : 'secondary'}>{t(`hooks.${item.status}`)}</Badge>
               </div>
               {item.description && <code>{item.url}</code>}
+              {item.installation && <div>{t('apps.grant')} · <code>{item.installation}</code></div>}
               {item.disabled_reason && <p className="field-warning">{t(`hooks.reason.${item.disabled_reason}`)}</p>}
               <div className="dev-id"><code>{item.id}</code> · {t('hooks.version', { number: item.secret_version })}</div>
               <details><summary>{t('hooks.count', { number: item.enabled_events.length })}</summary>
@@ -75,7 +76,7 @@ export default function Webhooks({ company, live, back }: { company: Membership;
                 <Button size="sm" onClick={() => show(item)}>{t('hooks.log')}</Button>
                 {item.status === 'enabled' && <Button size="sm" variant="outline" onClick={() => setChange({ action: 'test', item })}>{t('hooks.test')}</Button>}
                 {(['edit', item.status === 'enabled' ? 'pause' : 'resume', 'rotate', 'remove'] as const).map(action =>
-                  <Button key={action} size="sm" variant="ghost" className={action === 'remove' ? 'dev-danger' : ''} onClick={() => setChange({ action, item })}>{t(`hooks.${action}`)}</Button>)}
+                  !(item.installation && item.disabled_reason === 'grant_revoked' && action !== 'remove') && <Button key={action} size="sm" variant="ghost" className={action === 'remove' ? 'dev-danger' : ''} onClick={() => setChange({ action, item })}>{t(`hooks.${action}`)}</Button>)}
               </div>
             </article>
           </li>)}</ul>

@@ -607,3 +607,38 @@ describe('transmission follow-up queue', () => {
     expect((await t.get(id)).status).toBe('rejected');
   });
 });
+
+it('continues a queued sandbox invoice after the app is disconnected and attributes a single first dispatch', async () => {
+  const t = await setup();
+  const scopes = ['invoices:write', 'invoices:issue', 'invoices:send', 'usage:read'];
+  const installed = await t.call({ method: 'POST', url: '/v1/app_installations', headers: t.headers(), payload: {
+    name: 'Orders', publisher: 'Example Software', reference: 'orders-1', scopes, expires_at: null,
+  } });
+  expect(installed.statusCode, installed.body).toBe(201);
+  const installation = installed.json().id;
+  const auth = await t.call({ method: 'POST', url: '/v1/api_keys', headers: t.headers(), payload: {
+    name: 'Sender', installation, scopes, mode: 'test', expires_at: null,
+  } });
+  expect(auth.statusCode).toBe(201);
+  const token = auth.json().secret;
+  const draft = await t.call({ method: 'POST', url: '/v1/invoices', headers: t.as(token), payload: {
+    customer: customer('RC00000'), lines: [{ description: 'Consulenza', unit_price: '1000.00' }],
+  } });
+  expect(draft.statusCode, draft.body).toBe(201);
+  const id = draft.json().id;
+  expect((await t.kv.get(keys.entity(t.scope, 'INV', id)))?.created_by).toMatchObject({ type: 'api_key', installation, key: auth.json().key.id });
+  const queue = () => t.call({ method: 'POST', url: '/v1/invoices/' + id + '/send', payload: { finalize: true },
+    headers: t.as(token, { 'idempotency-key': 'order-0001' }) });
+  expect((await queue()).statusCode).toBe(200);
+  expect((await queue()).statusCode).toBe(200);
+  expect(t.dispatched).toHaveLength(1);
+  expect((await t.call({ method: 'DELETE', url: '/v1/app_installations/' + installation, headers: t.headers() })).statusCode).toBe(204);
+  expect((await queue()).statusCode).toBe(401);
+  t.advance(3600000);
+  await t.drain();
+  expect(await t.get(id)).toMatchObject({ status: 'delivered', sdi: { attempts: 1 } });
+  expect((await t.send(id, { test_scenario: { outcome: 'NS', errors: ['00423'] } })).statusCode).toBe(200);
+  await t.drain();
+  const report = await t.call({ url: '/v1/usage?period=2026-12', headers: t.headers() });
+  expect(report.json()).toMatchObject({ page_units: 0, data: [{ units: 0, chargeable: false, resource: id, installation, key: auth.json().key.id, kind: 'outbound_queued' }] });
+});

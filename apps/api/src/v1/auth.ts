@@ -18,7 +18,7 @@ import { ProblemError } from './errors/problem.js';
 export type Principal =
   | { type: 'session'; subject: string; verifiedEmail?: string }
   | { type: 'api_key'; mode: KeyPrefix; keyId: string; account: string; company?: string; scopes: readonly string[] | null; agent: boolean;
-      expiresAt?: string; management?: ManagementGrant; presentedDigest?: string };
+      expiresAt?: string; installation?: string; management?: ManagementGrant; presentedDigest?: string };
 
 /** Verifies a session access token of the current user pool; throws when it is invalid or expired. */
 export type VerifySession = (token: string) => Promise<{ subject: string; verifiedEmail?: string }>;
@@ -49,7 +49,7 @@ export function storedApiKeys(repository: Repository, now: () => Date = () => ne
     if (!await repository.credentials.parentActive(scope, record, ms)) return;
     await repository.credentials.recordUse(scope, record, ms);
     return { type: 'api_key', mode: key.mode, keyId: record.id, account: record.account, ...(record.company ? { company: record.company } : {}),
-      scopes: record.scopes, agent: record.agent, ...(record.expires_at ? { expiresAt: record.expires_at } : {}),
+      scopes: record.scopes, agent: record.agent, ...(record.installation ? { installation: record.installation } : {}), ...(record.expires_at ? { expiresAt: record.expires_at } : {}),
       ...(record.kind === 'management' ? { management: managementOf(record), presentedDigest: digest } : {}) };
   };
 }
@@ -130,7 +130,8 @@ export async function authenticate(request: FastifyRequest, verifySession: Verif
 // metadata, never from a membership or an account link (ADR-0006, PR-25).
 
 const notFound = () => new ProblemError('resource_not_found');
-const actorOf = (principal: Principal): Actor => principal.type === 'session' ? { type: 'user', subject: principal.subject } : { type: 'api_key', key: principal.keyId, agent: principal.agent };
+const actorOf = (principal: Principal): Actor => principal.type === 'session' ? { type: 'user', subject: principal.subject } : { type: 'api_key', key: principal.keyId, agent: principal.agent,
+  ...(principal.installation ? { installation: principal.installation } : {}) };
 const keySubject = (principal: Extract<Principal, { type: 'api_key' }>): AuthzSubject =>
   ({ kind: 'key', mode: principal.mode === 'manage' ? 'test' : principal.mode, owner: principal.company ? 'company' : 'account',
     scopes: principal.mode === 'manage' ? [] : principal.scopes, agent: principal.agent });

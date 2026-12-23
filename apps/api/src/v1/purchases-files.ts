@@ -3,6 +3,7 @@ import { when } from '@openfatture/storage';
 import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { MAX_EVIDENCE_BYTES, type ArtifactStore, type FiscalArchive } from '../artifacts.js';
 import { gsi1, keys, stampOf, UnitOfWorkConflict, type Storage, type TenantScope } from '../repo/index.js';
+import { recordUsage } from '../repo/usage.js';
 import { receivedId } from '../repo/sdi-direct.js';
 import { archiveKey } from '../sdi/storage.js';
 import type { CompanyAccess } from './auth.js';
@@ -87,6 +88,7 @@ export async function simulate(ports: PurchasePorts, access: CompanyAccess, inpu
   const [file, metadata] = await Promise.all([put(bytes), mt ? put(mt) : null]);
   const unit = repository.unitOfWork(scope, access.actor, access.company.sandbox_only ? { sandbox: true } : {});
   if (profile) unit.check(keys.profile(scope), when.eq('version', profile.version), 'profile');
+  recordUsage(unit, scope, access.actor, 'inbound_received', id, received_at);
   unit.put({ ...keys.entity(scope, 'RIN', id), ...gsi1(scope, 'RIN', [received_at], id), tenant: stampOf(scope),
     ...record, file, metadata, simulation: input.metadata, version: 1 }, { when: when.itemAbsent, label: 'delivery' });
   try {

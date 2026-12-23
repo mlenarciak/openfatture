@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Item, Key, KeyValueStore } from '@openfatture/storage';
 import { z } from 'zod';
+import { installationId } from './installations.js';
 import { OBJECT_ID } from './ids.js';
 import { keys, partition, gsi2, shardOf } from './keys.js';
 import { owns, stampOf, type TenantScope } from './scope.js';
@@ -64,7 +65,7 @@ export function project(scope: TenantScope, event: Item): PublicEvent | undefine
 }
 
 export const publicEndpoint = z.object({
-  object: z.literal('webhook_endpoint'), id: endpointId, url: z.string().max(512), description: z.string().max(100),
+  object: z.literal('webhook_endpoint'), id: endpointId, installation: installationId.optional(), url: z.string().max(512), description: z.string().max(100),
   enabled_events: subscriptions, status: z.enum(['enabled', 'paused', 'disabled']),
   disabled_reason: z.enum(['gone', 'failed', 'grant_revoked']).nullable(),
   created: iso, updated: iso, livemode: z.boolean(), version: natural, secret_version: natural,
