@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle, UserPlus } from 'lucide-react';
 import { DRAFT_SCOPES, EMPLOYEE_SCOPES, type EmployeeScope } from '@openfatture/domain/access';
@@ -22,7 +22,8 @@ type Member = components['schemas']['CompanyMember'];
 type Invitation = components['schemas']['TeamInvitation'];
 type Entry = components['schemas']['AccessEventList']['data'][number];
 type Change = { action: 'invite' } | { action: 'edit' | 'remove'; member: Member } | { action: 'withdraw'; invitation: Invitation };
-type Tab = 'members' | 'pending' | 'history';
+const Batch = lazy(() => import('./batch'));
+type Tab = 'members' | 'pending' | 'batch' | 'history';
 const roles: Role[] = ['member', 'viewer', 'accountant', 'approver', 'admin', 'owner'];
 const queryKey = (company: string) => ['v1', company, 'team'] as const;
 
@@ -39,15 +40,17 @@ export function Team({ me, company }: { me: Me; company: Membership }) {
   }
   return <div className="access-page">
     <Header title={t('access.team')} description={t('access.teamLead', { name: company.display_name })}>
-      <Button onClick={() => setChange({ action: 'invite' })}><UserPlus data-icon="inline-start" aria-hidden="true" />{t('access.invite')}</Button>
+      {tab !== 'batch' && <Button onClick={() => setChange({ action: 'invite' })}><UserPlus data-icon="inline-start" aria-hidden="true" />{t('access.invite')}</Button>}
     </Header>
     <div className="access-tabs" role="group" aria-label={t('access.team')}>
-      {(['members', 'pending', 'history'] as const).map(item =>
+      {(['members', 'pending', 'batch', 'history'] as const).map(item =>
         <Button key={item} variant="ghost" aria-pressed={tab === item} onClick={() => { setTab(item); setNotice(undefined); }}>{t(`access.tabs.${item}`)}</Button>)}
     </div>
     {notice && <p className={notice === 'access.unavailable' ? 'field-warning' : 'access-notice'} role="status">{t(notice)}</p>}
     {tab === 'members' ? <Members company={company.id} self={me.user?.subject} onChange={setChange} />
-      : tab === 'pending' ? <Pending company={company.id} onChange={setChange} /> : <History company={company.id} />}
+      : tab === 'pending' ? <Pending company={company.id} onChange={setChange} />
+        : tab === 'batch' ? <Suspense fallback={<Loading />}><Batch key={company.id} me={me} company={company} /></Suspense>
+          : <History company={company.id} />}
     {change && <TeamDialog company={company} change={change} close={() => setChange(undefined)} done={done} />}
   </div>;
 }

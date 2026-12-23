@@ -82,6 +82,12 @@ The person has up to seven days to sign in, check [their inbox](/docs/en/api/ope
 
 Review [members](/docs/en/api/operations/list-members/) and the separate `account_access` list before making a change. Only owners can grant or edit admin and owner roles. To add a co-owner, invite them in a lower role and [promote the existing member](/docs/en/api/operations/update-member/) after acceptance. A removal applies to that company only.
 
+### Several invitations
+
+The group screen uses the existing per-company operations. To automate this with a management key, use one authorized credential per business with `members:read` and `members:invite` and a ceiling covering the proposed roles. Follow every page of [members](/docs/en/api/operations/list-members/) and [pending invitations](/docs/en/api/operations/list-invitations/). Match normalized emails. Review rows without email separately. Skip existing and pending grants. Confirm the full recipient list and use [one request](/docs/en/api/operations/invite-member/) per remaining pair.
+
+Record each `invitation.id` and `delivery` outcome. An `invitation_pending` response means an invitation already exists. Stop the affected company on `429` and respect `Retry-After`. After a lost reply check both lists before retrying. These requests commit independently. If you need to stop, withdraw each unwanted pending invitation by ID. An accepted invitation instead requires a separate member review.
+
 ### Temporary company access
 
 For a fixed assignment add `"access_expires_at": "2030-07-01T00:00:00+02:00"` to the invitation. Use a future date with its UTC offset. The API returns UTC. This example ends access at the start of 1 July in Rome. Omission gives ongoing access. You can set a deadline on a `member`, `accountant`, `viewer` or `approver`. Owners and admins require ongoing access.

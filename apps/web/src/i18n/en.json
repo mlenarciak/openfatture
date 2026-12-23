@@ -2029,7 +2029,8 @@
     "tabs": {
       "members": "People",
       "pending": "Pending invitations",
-      "history": "Activity"
+      "history": "Activity",
+      "batch": "Group invitations"
     },
     "invite": "Invite a person",
     "email": "Work email",
@@ -2862,6 +2863,52 @@
       "invalid": "Choose a valid date and time. Avoid the hour that repeats or disappears when clocks change.",
       "renew": "Access has ended. Set a future date to renew it or explicitly choose ongoing access.",
       "past": "Choose a future end date."
+    }
+  },
+  "batch": {
+    "title": "Invite a group",
+    "lead": "Everyone listed gets the same role in every selected business. Invite owners and admins individually.",
+    "addresses": "Work email addresses",
+    "format": "One address per line. A batch can include up to 20 invitations in total. Two people in three businesses use six.",
+    "businesses": "Businesses to share",
+    "both": "Test and production",
+    "search": "Find a business by name or ID",
+    "review": "Check invitations",
+    "preview": "Preview invitations",
+    "loading": "Checking existing access…",
+    "inbox": "In-app invitations only.",
+    "mail": "Also request a separate email for each invitation.",
+    "caution": "The check compares available email addresses. Older access may lack an email. Leaving this page stops the remaining requests. Invitations already created stay active.",
+    "summary": "Ready to create · {remaining} of {total}",
+    "confirm": "I checked each address, business, environment, permission and end date.",
+    "result": "Invitation results",
+    "stop": "Stop after this request",
+    "back": "Edit selection",
+    "create": "Create invitations ({number})",
+    "reset": "Start a new group",
+    "done": "Review the result for each address. Check pending invitations and Activity in the relevant business before trying again. A submitted email is still awaiting delivery.",
+    "error": {
+      "business": "Select at least one business you manage. Refresh if access changed.",
+      "email": "Enter valid email addresses, one per line.",
+      "duplicate": "Remove duplicate addresses. Uppercase and lowercase count as the same address.",
+      "self": "Remove your own address.",
+      "many": "Choose fewer addresses or businesses. The limit is 20 invitations across the selected businesses.",
+      "permissions": "Choose a role and valid permissions.",
+      "changed": "The account, access, deadline or business changed. Refresh and review the selection again."
+    },
+    "status": {
+      "ready": "Ready",
+      "existing": "Already listed, skipped",
+      "pending": "Invitation already pending",
+      "in_app": "Created in the app",
+      "submitted": "Created, email submitted",
+      "unavailable": "Created, email unavailable",
+      "uncertain": "Result unknown. Check the pending list.",
+      "rate_limited": "Limit reached. Check the company quota.",
+      "denied": "Access check failed",
+      "stopped": "Stopped before creation",
+      "changed": "Selection changed. Review again.",
+      "failed": "Check or request failed"
     }
   },
   "developers": {
