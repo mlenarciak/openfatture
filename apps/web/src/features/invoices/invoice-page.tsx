@@ -4,6 +4,7 @@
  * then what to do next: send it, send it again, or "Correggi e reinvia" after a rejection, which keeps the number
  * and the date. The page reads the invoice again every 1.5 s while SdI has not answered.
  */
+import { ActivityPanel } from './activity-panel';
 import { PreservationPanel } from './preservation-panel';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -96,7 +97,7 @@ function Attempts({ attempts, livemode, company }: { attempts: Transmission[]; l
   const { t } = useI18n();
   return <section aria-labelledby="attempts-title" className="attempts">
     <h2 id="attempts-title">{t('invoices.attempts.title')}</h2>
-    <ol>{attempts.map(attempt => <li key={attempt.number}>
+    <ol>{attempts.map(attempt => <li id={'transmission-' + attempt.number} tabIndex={-1} key={attempt.number}>
       <p><strong>{t('invoices.attempts.number', { number: attempt.number, total: attempts.length })}</strong> · {t(`invoices.attempts.state.${attempt.state}`)}{attempt.test_scenario ? <> · {t('invoices.attempts.simulated', { outcome: t(`invoices.send.outcome.${attempt.test_scenario.outcome as Outcome}.label`) })}</> : !livemode && <> · {t('invoices.attempts.sandbox')}</>}</p>
       <dl>
         {attempt.file_name && <><dt>{t('invoices.attempts.file')}</dt><dd>{attempt.file_name}</dd></>}
@@ -258,6 +259,8 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         {alarm && <p className="form-failure">{t('invoices.explain.operator')}</p>}
         {!issue && !draft && !send && <p className="field-hint">{t('invoices.readOnly')}</p>}
         {invoice.status !== 'voided' && invoice.status !== 'draft' && <Timeline invoice={invoice} />}
+        {invoices && !alarm && invoice.sdi && invoice.fiscal_issuance === 'issued' && (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
+          <ActivityPanel key={'activity-' + invoice.id} company={company} source={{ invoice, attempts: attempts.data?.data }} />}
         {collections && invoices && !alarm && invoice.sdi && invoice.type !== 'credit_note' && invoice.fiscal_issuance === 'issued' &&
           (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
           <Suspense fallback={null}><DocumentBalance key={invoice.id} company={company} id={invoice.id} inline /></Suspense>}

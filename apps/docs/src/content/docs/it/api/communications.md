@@ -7,6 +7,12 @@ sidebar:
 
 Una fattura emessa può avere una copia di cortesia consegnata e un saldo ancora aperto. Segui separatamente i tre esiti. Queste operazioni non contattano il cliente. L’invio è sempre a cura di chi usa il programma di posta.
 
+## Dalla fattura
+
+Apri **Fatture** e scegli un documento emesso. In **Messaggi e cronologia** trovi la registrazione delle operazioni, dalla trasmissione al saldo. Gli orari indicano quando il sistema ha registrato il passaggio. Per incassi ed esiti esterni trovi anche la data dichiarata. Se la ricevuta è abbinata al tentativo puoi raggiungere i file direttamente dalla cronologia. Per recuperare altre righe usa **Mostra altre attività**.
+
+Scegli il tipo di messaggio e la lingua. Premi **Anteprima messaggio** e controlla i dati. In prova salva il messaggio, poi torna in **Fatture → Posta di test**. In produzione, dopo la preparazione, premi **Scarica bozza (.eml)** dalla cronologia. Registra un esito esterno solo quando hai una prova. Il browser legge il file in locale e invia soltanto l’impronta.
+
 ## Permessi
 
 Assegna `invoices:read` insieme a `communications:read` per leggere la corrispondenza. Con `communications:write` puoi anche verificare e preparare i messaggi, scaricare le tue bozze e registrare prove esterne. Per un promemoria serve sempre anche `collections:read`. Possono operare titolari, amministratori, approvatori e membri con i relativi permessi. Il commercialista può consultare lo storico. Le integrazioni richiedono chiavi aziendali con permessi espliciti. Sono escluse le chiavi di account, quelle degli agenti e le vecchie chiavi senza limiti.

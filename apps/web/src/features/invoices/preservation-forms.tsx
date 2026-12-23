@@ -1,43 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { todayInRome } from '@openfatture/domain/civil-date';
 import { CheckField, SelectField, TextField } from '@/components/form-fields';
 import { Button } from '@/components/ui/button';
 import { NativeSelectOption as Option } from '@/components/ui/native-select';
 import { useI18n } from '@/i18n';
-import { byteDigest } from '@/lib/checksum';
+import { LocalFile } from './local-file';
 import { validReference, type Head, type Item, type Proof, type Terms } from './preservation-model';
-
-function LocalFile({ label, name, value, change }: {
-  label: string; name: string; value: string; change: (hash: string) => void;
-}) {
-  const { t } = useI18n();
-  const [reading, setReading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const revision = useRef(0);
-  useEffect(() => () => { revision.current++; }, []);
-  async function select(file?: File) {
-    const current = ++revision.current;
-    setFailed(false);
-    change('');
-    if (!file) return;
-    if (!file.size || file.size > 32 * 1024 * 1024) { setFailed(true); return; }
-    setReading(true);
-    try {
-      const digest = await byteDigest(await file.arrayBuffer());
-      if (current === revision.current) change(digest);
-    } catch { if (current === revision.current) setFailed(true); }
-    finally { if (current === revision.current) setReading(false); }
-  }
-  return <div className="grid gap-1 min-w-0" aria-busy={reading}>
-    <TextField name={name} type="file" label={label} hint={t('preservation.local')} disabled={reading}
-      error={failed ? t('preservation.invalid') : undefined} onChange={event => {
-        const file = event.currentTarget.files?.[0];
-        event.currentTarget.value = '';
-        void select(file);
-      }} />
-    {value && <code>{value}</code>}
-  </div>;
-}
 
 const providers = ['agenzia_entrate', 'external', 'in_house'] as const;
 const directions = ['both', 'issued', 'received'] as const;

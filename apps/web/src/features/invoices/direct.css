@@ -97,12 +97,12 @@
   .period-book { font-size: .875rem; }
 }
 
-.preservation-fold { margin-block: 1rem; padding: clamp(.75rem,2vw,1.1rem); border: 1px solid var(--border); border-radius: .75rem; min-width: 0; overflow-wrap: anywhere; }
-.preservation-fold summary { cursor: pointer; font-weight: 600; }
-.preservation-fold code { font-size: .8125rem; overflow-wrap: anywhere; white-space: normal; }
-.preservation-fold a { text-decoration: underline; text-underline-offset: .2em; }
-.preservation-fold button { white-space: normal; height: auto; min-height: 2rem; }
-.preservation-fold fieldset, .preservation-fold form, .preservation-item { min-width: 0; display: grid; gap: 1rem; }
+.invoice-fold { margin-block: 1rem; padding: clamp(.75rem,2vw,1.1rem); border: 1px solid var(--border); border-radius: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.invoice-fold summary { cursor: pointer; font-weight: 600; }
+.invoice-fold code { font-size: .8125rem; overflow-wrap: anywhere; white-space: normal; }
+.invoice-fold a { text-decoration: underline; text-underline-offset: .2em; }
+.invoice-fold button { white-space: normal; height: auto; min-height: 2rem; }
+.invoice-fold fieldset, .invoice-fold form, .preservation-item { min-width: 0; display: grid; gap: 1rem; }
 .preservation-fold fieldset { margin-block-start: 1rem; }
 .preservation-fold fieldset button { justify-self: start; }
 .preservation-records > li { padding-block: .8rem; border-top: 1px solid var(--border); }
@@ -118,3 +118,20 @@
 .invoice-history .attempt-evidence dl { grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); }
 .invoice-history .attempt-evidence dt { grid-column: 1; }
 .attempt-evidence .private-download button { height: auto; min-height: 2rem; white-space: normal; }
+
+.activity-fold[open] > summary, .activity-fold details[open] > summary { margin-block-end: .75rem; }
+.activity-fold .activity-compose { padding: .8rem; border: 1px solid var(--border); border-radius: .55rem; }
+.activity-fold button { justify-self: start; text-align: start; }
+.activity-message { display: grid; gap: .75rem; min-width: 0; }
+.activity-content { display: grid; gap: 1rem; min-width: 0; }
+.activity-content :is(h2,h3,p) { margin: 0; }
+.activity-content .activity-copy { display: grid; gap: .75rem; border-radius: .55rem; padding: .75rem; background: var(--muted); font-size: .95rem; }
+.activity-copy > div { white-space: pre-wrap; }
+.activity-feed { list-style: none; margin: 0; padding: 0 0 0 .45rem; }
+.activity-feed li { border-inline-start: 1px solid var(--border); padding: 0 0 1.15rem 1rem; position: relative; display: grid; gap: .35rem; min-width: 0; }
+.activity-feed li:last-child { padding-bottom: 0; border-color: transparent; }
+.activity-feed li::before { content: ''; position: absolute; top: .25rem; inset-inline-start: -.31rem; width: .56rem; height: .56rem; border-radius: 50%; background: var(--muted-foreground); }
+.activity-feed li:is([data-step="message"], [data-step="observed"])::before { background: var(--text-accent); }
+.activity-feed li[data-step="payment"]::before { border-radius: .1rem; background: var(--foreground); }
+.activity-feed time { font-size: .8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+@media print { .activity-fold { display: none; } }
