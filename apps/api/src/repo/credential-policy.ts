@@ -5,6 +5,7 @@ import {
   ACCOUNT_SCOPES, ALL_SCOPES, MANAGEMENT_SCOPES, mayDelegate, needsCeiling, OPERATION_SCOPES, READ_SCOPES,
   type ManagementScope,
 } from '@openfatture/domain/access';
+import { installationId } from './installations.js';
 import { subject, type CompanyMember } from './entities.js';
 import { InvalidKeyError, keys } from './keys.js';
 import { ACCOUNT_ID, COMPANY_ID, type TenantScope } from './scope.js';
@@ -50,7 +51,7 @@ export function validPolicy(policy: KeyPolicy, account: boolean): boolean {
   }
   return mode !== null && !ceiling.length && !modes.length
     && scopes.every(scope => OPERATION_SCOPES.some(value => scope === value) || (account && ACCOUNT_SCOPES.some(value => scope === value)))
-    && (!(account || agent) || !scopes.some(scope => scope.startsWith('webhooks:') || scope === 'exports:read' || scope === 'invoice_imports:write'))
+    && (!(account || agent) || !scopes.some(scope => scope.startsWith('webhooks:') || scope === 'exports:read' || scope === 'usage:read' || scope === 'invoice_imports:write'))
     && (!scopes.includes('received_invoices:review') || scopes.includes('received_invoices:read'))
     && (!scopes.includes('invoice_imports:write') || scopes.includes('exports:read'))
     && (!agent || !scopes.some(scope => ['company:write', 'companies:write', 'invoices:issue', 'invoices:send', 'transmissions:write', 'received_invoices:review'].includes(scope)));
@@ -61,11 +62,12 @@ export const credentialRecord = keyPolicy.extend({
   name: keyName, last4: z.string().regex(/^[0-9A-Za-z]{4}$/),
   created: instant, created_by: z.strictObject({ id: subject, role: z.enum(['owner', 'admin', 'account_owner', 'account_admin', 'management_key']) }),
   expires_at: instant.optional(), revoked_at: instant.optional(), last_used_at: instant.optional(), rolled_at: instant.optional(),
-  parent_key: keyId.optional(), previous_expires_at: instant.optional(), version: z.number().int().positive(),
+  installation: installationId.optional(), parent_key: keyId.optional(), previous_expires_at: instant.optional(), version: z.number().int().positive(),
   digest, previous_digest: digest.optional(), policy_hash: digest.optional(),
 }).refine(record => validPolicy(record, !record.company)
   && (record.kind === 'management') === !!record.policy_hash
   && (!!record.previous_digest === !!record.previous_expires_at)
+  && (!record.installation || (!!record.company && record.kind === 'operational' && !record.parent_key && !record.agent && record.created_by.role === 'owner'))
   && (!record.parent_key || (!!record.company && record.kind === 'operational' && record.created_by.id === record.parent_key)));
 export type CredentialRecord = z.output<typeof credentialRecord>;
 export const keyPrefix = (record: KeyPolicy) => record.mode ?? 'manage';

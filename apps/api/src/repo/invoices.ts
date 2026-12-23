@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { civilDateSchema, type Invoice } from '@openfatture/domain';
 import { when, type Item, type WriteOp } from '@openfatture/storage';
+import { installationId } from './installations.js';
 import type { ListRequest } from './cursor.js';
 import { guards, moveCustomerInvoice, releaseGuard, type CustomerInvoiceEntry } from './guards.js';
 import { gsi1, gsi2, InvalidKeyError, keys, listPartition, partition, shardOf } from './keys.js';
@@ -31,7 +32,7 @@ export const OPEN_STATUSES: ReadonlySet<InvoiceStatus> = new Set(['submitting', 
 
 const actorSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('user'), subject: z.string().min(1) }),
-  z.strictObject({ type: z.literal('api_key'), key: z.string().min(1), agent: z.boolean() }),
+  z.strictObject({ type: z.literal('api_key'), key: z.string().min(1), agent: z.boolean(), installation: installationId.optional() }),
   z.strictObject({ type: z.literal('system'), name: z.string().min(1) }),
 ]);
 /**

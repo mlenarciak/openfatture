@@ -10,6 +10,7 @@ import {
   activeKey, credentialRecord, grantorSchema, keyPrefix, manageableChild, managementAllows, managementCheck, managementOf, policyHash,
   type CredentialRecord, type Grantor,
 } from './credential-policy.js';
+import { grantCondition, grantHash, installationOf, installationScope, permitsKey, type Installation } from './installations.js';
 import { apiKeyLookupSchema, entityOf } from './entities.js';
 import { InvalidKeyError, keys } from './keys.js';
 import { assertIssued, owns, sharedStamp, type AccountScope, type TenantScope } from './scope.js';
@@ -45,8 +46,18 @@ export class CredentialReader {
     return item && keyOf(scope, item);
   }
 
+  async installation(scope: AccountScope | TenantScope, record: CredentialRecord) {
+    if (!record.installation || !record.mode || !('company' in scope) || record.company !== scope.company) return;
+    const target = installationScope(scope, record.mode);
+    return installationOf(target, await this.kv.get(keys.entity(target, 'INS', record.installation)));
+  }
+
   /** No positive cache. Expiry, revocation or a missing delegating key disable children on the next request. */
   async parentActive(scope: AccountScope | TenantScope, record: CredentialRecord, now: number) {
+    if (record.installation) {
+      const row = await this.installation(scope, record);
+      return !!row && permitsKey(row, record, now);
+    }
     if (!record.parent_key) return true;
     if (!('company' in scope)) return false;
     const parent = await this.get(scope, record.parent_key);
@@ -69,7 +80,7 @@ export class CredentialReader {
   }
 }
 
-export type CredentialCommand = { grantor: Grantor; presentedDigest?: string; once?: string; record: CredentialRecord } & (
+export type CredentialCommand = { installation?: Installation; grantor: Grantor; presentedDigest?: string; once?: string; record: CredentialRecord } & (
   | { kind: 'create' }
   | { kind: 'rotate'; digest: string; last4: string; overlap_hours: number }
   | { kind: 'revoke' }
@@ -85,6 +96,8 @@ export function verifyCredentialChange(command: CredentialCommand, sandbox: bool
   if (record.company && sandbox && (record.mode === 'live' || record.grantable_modes.includes('live'))) return false;
   if (kind === 'create' && (record.created_by.id !== actorId(grantor) || record.created_by.role !== grantor.role
     || record.version !== 1 || record.previous_digest || record.rolled_at || record.last_used_at)) return false;
+  if (record.installation && kind !== 'revoke' &&
+    (grantor.role !== 'owner' || !command.installation || !permitsKey(command.installation, record, now))) return false;
   if (grantor.role === 'management_key') {
     if (!record.company || record.kind !== 'operational' || !managementAllows(grantor, scopeNeeded[kind])) return false;
     // A revoke-only service may shut down any operational key here. A roll returns a secret, so only
@@ -121,6 +134,12 @@ export function credentialMutation(scope: TenantScope, actor: Actor, command: Cr
     }
   }
 
+  if (record.installation && command.kind !== 'revoke') {
+    const target = installationScope(scope, record.mode!);
+    add('parent', { check: keys.entity(target, 'INS', record.installation),
+      when: when.and(grantCondition(target, record.installation, new Date(now).toISOString()), when.eq('policy_hash', grantHash(command.installation!))) });
+  }
+
   const key = company ? keys.companyKey(scope, id) : keys.accountKey(scope, id);
   if (command.kind !== 'revoke' && command.once) {
     // A one-time secret cannot be replayed. A retry gets a conflict and cannot mint a second key.
@@ -142,6 +161,7 @@ export function credentialMutation(scope: TenantScope, actor: Actor, command: Cr
   const match: Condition = when.and(owned, when.eq('id', id), when.eq('digest', record.digest),
     when.eq('version', version), when.notExists('revoked_at'));
   const details = { kind: record.kind, mode: record.mode, scopes: record.scopes, grantor: grantor.role,
+    ...(record.installation ? { installation: record.installation } : {}),
     ...(record.parent_key ? { parent_key: record.parent_key } : {}),
     ...(record.kind === 'management' ? { grantable_scopes: record.grantable_scopes, grantable_modes: record.grantable_modes } : {}) };
   if (command.kind === 'create') {

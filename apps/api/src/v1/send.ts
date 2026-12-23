@@ -5,6 +5,7 @@ import { compareDecimals, DOMAIN_ISSUES, domainIssueMessage, isInvoiceRegimeAllo
 import { isSdiErrorCode } from '@openfatture/fatturapa/sdi-codes';
 import { canSendAgain, deriveTransmission, newAttempt, type TransmissionAttempt } from '@openfatture/providers/attempts';
 import { parseTestScenario, TestScenarioError } from '@openfatture/providers/sandbox/scenario';
+import { recordUsage } from '../repo/usage.js';
 import { when } from '@openfatture/storage';
 import {
   documentOf, fenceDirectBinding, INVOICE_STATUSES, invoiceItem, invoiceRecordSchema, jobItem, jobKey, keys, MAX_ATTEMPTS, transitionEvents, transmissionItem, transmissionSummary,
@@ -255,6 +256,7 @@ export function sendRoutes(app: FastifyInstance, options: LifecycleOptions, help
         unit.put(invoiceItem(access.scope, updated), { when: when.eq('version', current.version), label: 'version' });
         // A concurrent send numbers its attempt the same: one of the two commits, the other reads again (and is refused).
         unit.put(transmissionItem(access.scope, attempt, 1), { when: when.itemAbsent, label: 'version' });
+        if (number === 1) recordUsage(unit, access.scope, access.actor, 'outbound_queued', current.id, stamp.toISOString());
         unit.put(jobItem(access.scope, queued), { when: when.itemAbsent, label: 'job' });
         const states = [before && { status: before.status, phase: before.phase }, { status: after.status, phase: after.phase }];
         // A rehearsal on an issued invoice (test mode) changes no status: `invoice.updated` reports the new attempt.

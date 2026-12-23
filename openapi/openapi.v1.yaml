@@ -1116,6 +1116,8 @@ components:
                 - type: "null"
             agent:
               type: boolean
+            installation:
+              type: string
             grantable_scopes:
               type: array
               items:
@@ -6061,6 +6063,9 @@ components:
         id:
           type: string
           pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+        installation:
+          type: string
+          pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
         url:
           type: string
           maxLength: 512
@@ -6303,6 +6308,9 @@ components:
         id:
           type: string
           pattern: ^we_[0-9A-HJKMNP-TV-Z]{26}$
+        installation:
+          type: string
+          pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
         url:
           type: string
           maxLength: 512
@@ -9366,6 +9374,244 @@ components:
               updated: "2026-12-07T10:00:05.000Z"
           has_more: false
           next_cursor: null
+    AppInstallation:
+      type: object
+      properties:
+        object:
+          type: string
+          const: app_installation
+        id:
+          type: string
+          pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+        account:
+          type: string
+          pattern: ^acct_[0-9A-HJKMNP-TV-Z]{26}$
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        publisher:
+          type: string
+          minLength: 1
+          maxLength: 80
+        reference:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$
+        scopes:
+          minItems: 1
+          maxItems: 19
+          type: array
+          items:
+            type: string
+            enum:
+              - company:read
+              - customers:read
+              - customers:write
+              - products:read
+              - products:write
+              - invoices:read
+              - invoices:write
+              - invoices:issue
+              - invoices:send
+              - received_invoices:read
+              - received_invoices:review
+              - events:read
+              - transmissions:write
+              - invoice_submissions:read
+              - webhooks:write
+              - webhooks:replay
+              - exports:read
+              - invoice_imports:write
+              - usage:read
+        created_by:
+          type: string
+        created:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        expires_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        revoked_by:
+          type:
+            - string
+            - "null"
+        revoked_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+            - type: "null"
+        version:
+          anyOf:
+            - type: number
+              const: 1
+            - type: number
+              const: 2
+        status:
+          type: string
+          enum:
+            - active
+            - expired
+            - revoked
+      required:
+        - object
+        - id
+        - account
+        - company
+        - livemode
+        - name
+        - publisher
+        - reference
+        - scopes
+        - created_by
+        - created
+        - expires_at
+        - revoked_by
+        - revoked_at
+        - version
+        - status
+      examples:
+        - reference: erp-2026
+          name: ERP
+          publisher: Example Software
+          scopes:
+            - invoices:read
+            - usage:read
+          expires_at: null
+          object: app_installation
+          id: ins_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          account: acct_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          created_by: owner
+          created: "2026-12-01T10:00:00.000Z"
+          revoked_by: null
+          revoked_at: null
+          status: active
+          version: 1
+    AppInstallationList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppInstallation"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          data: []
+          has_more: false
+          next_cursor: null
+    UsageList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              object:
+                type: string
+                const: usage_record
+              company:
+                type: string
+                pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+              livemode:
+                type: boolean
+              period:
+                type: string
+                pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+              created:
+                type: string
+                format: date-time
+                pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+              kind:
+                type: string
+                enum:
+                  - outbound_queued
+                  - inbound_received
+              resource:
+                type: string
+                pattern: ^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$
+              installation:
+                anyOf:
+                  - type: string
+                    pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+                  - type: "null"
+              key:
+                anyOf:
+                  - type: string
+                    pattern: ^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$
+                  - type: "null"
+              units:
+                anyOf:
+                  - type: number
+                    const: 1
+                  - type: number
+                    const: 0
+              chargeable:
+                type: boolean
+                const: false
+            required:
+              - object
+              - company
+              - livemode
+              - period
+              - created
+              - kind
+              - resource
+              - installation
+              - key
+              - units
+              - chargeable
+        page_units:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Shadow units on this page only. No charges.
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+        - page_units
+      examples:
+        - object: list
+          data: []
+          has_more: false
+          next_cursor: null
+          page_units: 0
     ApiKey:
       type: object
       properties:
@@ -9431,6 +9677,7 @@ components:
               - webhooks:replay
               - exports:read
               - invoice_imports:write
+              - usage:read
               - companies:read
               - companies:write
               - members:read
@@ -9465,6 +9712,7 @@ components:
               - webhooks:replay
               - exports:read
               - invoice_imports:write
+              - usage:read
         grantable_modes:
           maxItems: 2
           type: array
@@ -9482,7 +9730,7 @@ components:
             - expired
             - revoked
             - disabled
-          description: A disabled child has no active granting management key.
+          description: A disabled child has no active granting management key or app installation.
         created:
           type: string
           format: date-time
@@ -9526,6 +9774,9 @@ components:
               format: date-time
               pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
             - type: "null"
+        installation:
+          type: string
+          pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
         rolled_at:
           anyOf:
             - type: string
@@ -15912,9 +16163,78 @@ components:
         - type: NS
           errors:
             - "00404"
+    AppInstallationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        publisher:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: The provider named by the owner. This is a label, not a verified publisher identity.
+        reference:
+          type: string
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$
+          description: Opaque unique reference in this company and mode. Never reuse it, even after revocation.
+        scopes:
+          minItems: 1
+          maxItems: 19
+          type: array
+          items:
+            type: string
+            enum:
+              - company:read
+              - customers:read
+              - customers:write
+              - products:read
+              - products:write
+              - invoices:read
+              - invoices:write
+              - invoices:issue
+              - invoices:send
+              - received_invoices:read
+              - received_invoices:review
+              - events:read
+              - transmissions:write
+              - invoice_submissions:read
+              - webhooks:write
+              - webhooks:replay
+              - exports:read
+              - invoice_imports:write
+              - usage:read
+          description: Maximum operational rights for this installation. Each key gets a subset.
+        expires_at:
+          anyOf:
+            - type: string
+              format: date-time
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+            - type: "null"
+          description: A future instant, or explicitly null for no expiry.
+      required:
+        - name
+        - publisher
+        - reference
+        - scopes
+        - expires_at
+      additionalProperties: false
+      examples:
+        - reference: erp-2026
+          name: ERP
+          publisher: Example Software
+          scopes:
+            - invoices:read
+            - usage:read
+          expires_at: null
     ApiKeyCreateRequest:
       type: object
       properties:
+        installation:
+          description: Only company owners. Bind this operational key to the installed app, mode, scopes and maximum expiry.
+          type: string
+          pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
         name:
           type: string
           minLength: 1
@@ -15958,6 +16278,7 @@ components:
               - webhooks:replay
               - exports:read
               - invoice_imports:write
+              - usage:read
               - companies:read
               - companies:write
               - members:read
@@ -16005,6 +16326,7 @@ components:
               - webhooks:replay
               - exports:read
               - invoice_imports:write
+              - usage:read
         grantable_modes:
           description: Only for management keys allowed to create or rotate keys. Default test only.
           maxItems: 2
@@ -17714,6 +18036,304 @@ paths:
               $ref: "#/components/headers/OpenFattureVersion"
             Content-Language:
               $ref: "#/components/headers/ContentLanguage"
+  /v1/app_installations:
+    post:
+      operationId: createAppInstallation
+      summary: Install an app
+      tags:
+        - Apps
+      description: Company owner session only. Make an immutable grant in one company and mode. Repeat the same reference and terms for the existing installation. No credential is issued here. Create a separate company API key with installation set to the returned ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppInstallationRequest"
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Installa un’app
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Existing grant, including disconnected installations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppInstallation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "201":
+          description: Customer grant created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppInstallation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Location:
+              $ref: "#/components/headers/Location"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    get:
+      operationId: listAppInstallations
+      summary: List installed apps
+      tags:
+        - Apps
+      description: Owners and administrators can list current and historical company grants in the chosen mode.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Elenca le app installate
+      x-openfatture-scopes: []
+      x-openfatture-default-sort: id desc
+      responses:
+        "200":
+          description: Customer grants.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppInstallationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/app_installations/{id}:
+    get:
+      operationId: retrieveAppInstallation
+      summary: Retrieve an installed app
+      tags:
+        - Apps
+      description: Owners and administrators can see who granted or revoked access, the original ceiling and expiry.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Leggi una singola app
+      x-openfatture-scopes: []
+      responses:
+        "200":
+          description: Installation details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppInstallation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            ETag:
+              $ref: "#/components/headers/ETag"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+    delete:
+      operationId: revokeAppInstallation
+      summary: Disconnect an app
+      tags:
+        - Apps
+      description: Company owner session only. Prevent subsequent app calls and delivery attempts, including overlapping secrets. Queued invoice work and incoming receipts continue. Keep the grant, usage and customer history.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-i18n:
+        it:
+          summary: Disconnetti un’app
+      x-openfatture-scopes: []
+      responses:
+        "204":
+          description: Disconnected.
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+  /v1/usage:
+    get:
+      operationId: listUsage
+      summary: List monthly usage records
+      tags:
+        - Apps
+      description: Read the first queue entry per outgoing invoice and each distinct incoming file. Europe/Rome calendar month. Production units are measurements, test units are zero. No billing. An app may see only its own records.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+          in: query
+          name: period
+          required: true
+        - schema:
+            type: string
+            pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: installation
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Elenca i consumi del mese
+      x-openfatture-scopes:
+        - usage:read
+      x-openfatture-default-sort: created asc, resource asc
+      responses:
+        "200":
+          description: One page of unbilled activity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
   /v1/api_keys:
     get:
       operationId: listApiKeys
@@ -17747,6 +18367,12 @@ paths:
           name: owner
           required: false
           description: The company by default. Account keys require an account administrator session and apply across the account.
+        - schema:
+            type: string
+            pattern: ^ins_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: installation
+          required: false
         - $ref: "#/components/parameters/OpenFattureCompany"
         - $ref: "#/components/parameters/AcceptLanguage"
         - $ref: "#/components/parameters/OpenFattureVersion"
@@ -22731,6 +23357,8 @@ tags:
     description: The credential of a request, and the signed-in user's accounts and companies.
   - name: API keys
     description: Issue, inspect, rotate and revoke scoped credentials. Only the creation and rotation responses include a secret.
+  - name: Apps
+    description: Customer-controlled integration grants and monthly usage.
   - name: Purchases
     description: Inspect incoming evidence and record an accounting decision for each eligible body.
   - name: History

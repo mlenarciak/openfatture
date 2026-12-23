@@ -19,7 +19,9 @@ export function ChangeDialog({ change, target, close, changed }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const fields = useRef<HTMLFieldSetElement>(null);
   const notice = useRef<HTMLDivElement>(null);
-  const [settings, setSettings] = useState(defaults);
+  const app = target.installation;
+  const [settings, setSettings] = useState<typeof defaults>(() => app ? { ...defaults, name: app.name, permissions: [...app.scopes],
+    mode: app.livemode ? 'live' : 'test', expiry: app.expires_at ? 'grant' : '90' } : defaults);
   const [review, setReview] = useState<Policy>();
   const [confirm, setConfirm] = useState(false);
   const [overlap, setOverlap] = useState('0');
@@ -99,7 +101,7 @@ export function ChangeDialog({ change, target, close, changed }: Props) {
       }}>
       <DialogHeader>
         <DialogTitle ref={titleRef} tabIndex={-1}>{t(`developers.${title}`)}</DialogTitle>
-        <DialogDescription>{t(`developers.${target.owner}`)} · {target.name}</DialogDescription>
+        <DialogDescription>{app && <>{app.publisher} · {app.name} · </>}{t(`developers.${target.owner}`)} · {target.name}</DialogDescription>
       </DialogHeader>
       <form onSubmit={event => void submit(event)}>
         <fieldset ref={fields} disabled={busy} key={title}>

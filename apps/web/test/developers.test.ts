@@ -86,3 +86,20 @@ it('restricts historical data to ordinary company credentials with separate impo
   expect(issue({ permissions }, account)).toBe('scopeError');
   expect(restrictAgent({ ...defaults, permissions }).permissions).toEqual([]);
 });
+
+it('binds child key mode, scope, company and expiry to the installation', () => {
+  const grant = { object: 'app_installation', account: 'acct_1', company: company.id, livemode: false, id: 'ins_test',
+    name: 'Planner', publisher: 'Example', reference: 'test', scopes: ['invoices:write', 'usage:read'], status: 'active',
+    expires_at: '2026-03-29T14:00:00.000Z', created: '2026-03-26T14:00:00.000Z', created_by: 'owner',
+    revoked_by: null, revoked_at: null, version: 1 } satisfies NonNullable<Target['installation']>;
+  const target = { ...company, installation: grant };
+  expect(issue({ expiry: 'grant' }, target)).toMatchObject({ installation: grant.id, scopes: ['invoices:read'], expires_at: grant.expires_at });
+  expect(issue({ expiry: 'never' }, target)).toBe('dateError');
+  expect(issue({}, target)).toBe('dateError');
+  for (const patch of [{ agent: true }, { permissions: ['invoices:send'] }, { mode: 'live' }, { kind: 'management' }] satisfies Partial<Settings>[]) {
+    expect(issue({ ...patch, expiry: 'grant' }, target)).toBe('scopeError');
+  }
+  expect(issue({ expiry: 'grant' }, { ...target, company: 'cmp_2' })).toBe('scopeError');
+  expect(issue({ expiry: 'grant' }, { ...target, installation: { ...grant, status: 'revoked' } })).toBe('scopeError');
+  expect(issue({ permissions: ['usage:read'] }, account)).toBe('scopeError');
+});

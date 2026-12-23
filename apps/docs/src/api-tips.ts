@@ -126,6 +126,26 @@ const notes: Record<string, [string, string]> = {
     'Usa received_invoice e body_index per riaprire la fonte.',
     'Use received_invoice and body_index to reopen the source.',
   ],
+  createAppInstallation: [
+    'Crea una delega per una sola impresa e modalità. Poi crea una chiave con installation.',
+    'Grant one company and mode. Then create a key with installation.',
+  ],
+  listAppInstallations: [
+    'Controlla anche le app scadute e revocate.',
+    'Include expired and revoked apps in the access review.',
+  ],
+  retrieveAppInstallation: [
+    'Verifica chi ha dato il consenso, permessi e scadenza.',
+    'Check who granted access, the rights and expiry.',
+  ],
+  revokeAppInstallation: [
+    'Disabilita tutte le chiavi collegate. Gli invii già accodati proseguono.',
+    'Disable all attached keys. Already queued invoices continue.',
+  ],
+  listUsage: [
+    'Usa il mese di Roma. Somma page_units su tutte le pagine. Nessun addebito.',
+    'Use the month in Rome. Sum page_units across all pages. No charges.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

@@ -13,6 +13,7 @@ import { ChangeDialog } from './dialog';
 import { Copy, Grants, Identity, ModeLabel, Quickstart } from './examples';
 import type { Change, Key, Owner, Target } from './policy';
 
+const Apps = lazy(() => import('./apps'));
 const Webhooks = lazy(() => import('./webhooks'));
 
 export function Developers({ me, company, live = false }: { me: Me; company: Membership; live?: boolean }) {
@@ -20,6 +21,7 @@ export function Developers({ me, company, live = false }: { me: Me; company: Mem
   const rights = useRights();
   const account = me.memberships?.accounts.find(row => row.id === company.account);
   const [selected, setSelected] = useState<Owner>('company');
+  const [apps, setApps] = useState(false);
   const [hooks, setHooks] = useState(false);
   const whole = selected === 'account' && account;
   const target: Target = {
@@ -27,8 +29,9 @@ export function Developers({ me, company, live = false }: { me: Me; company: Mem
     name: whole ? account.name : company.display_name, sandbox: !whole && company.sandbox_only,
     management: !whole && rights.owner,
   };
+  if (apps && !whole) return <Suspense fallback={<Loading />}><Apps key={company.id + live} target={target} live={live} back={() => setApps(false)} /></Suspense>;
   if (hooks) return <Suspense fallback={<Loading />}><Webhooks key={company.id + live} company={company} live={live} back={() => setHooks(false)} /></Suspense>;
-  return <Registry key={target.id} target={target} onEvents={() => setHooks(true)}>
+  return <Registry key={target.id} target={target} onApps={() => setApps(true)} onEvents={() => setHooks(true)}>
     {account && <div className="access-tabs" role="group" aria-label={t('developers.owner')}>
       {(['company', 'account'] as const).map(item =>
         <Button key={item} variant="ghost" aria-pressed={selected === item} onClick={() => setSelected(item)}>{t(`developers.${item}`)}</Button>)}
@@ -36,7 +39,7 @@ export function Developers({ me, company, live = false }: { me: Me; company: Mem
   </Registry>;
 }
 
-function Registry({ target, children, onEvents }: { target: Target; onEvents: () => void; children: React.ReactNode }) {
+function Registry({ target, children, onEvents, onApps }: { target: Target; onApps: () => void; onEvents: () => void; children: React.ReactNode }) {
   const { t, locale } = useI18n();
   const { name, company, owner } = target;
   const [change, setChange] = useState<Change>();
@@ -59,6 +62,7 @@ function Registry({ target, children, onEvents }: { target: Target; onEvents: ()
   return <div className="access-page dev-page">
     <Header title={t('developers.title')} description={t('developers.lead', { name })}>
       <div className="dev-line">
+        {owner === 'company' && <Button variant="outline" onClick={onApps}>{t('apps.title')}</Button>}
         {owner === 'company' && <Button variant="outline" onClick={onEvents}>{t('hooks.title')}</Button>}
         <Button onClick={() => start({ action: 'create' })}><Plus data-icon="inline-start" aria-hidden="true" />{t('developers.create')}</Button>
       </div>
@@ -124,7 +128,7 @@ function Credential({ item, start, target }: { item: Key; start: (next: Change) 
         <div><dt>{t('developers.expires')}</dt><dd>{item.expires_at ? <Time value={item.expires_at} /> : t('developers.never')}</dd></div>
       </dl>
       {allowed && item.status !== 'revoked' && <div className="access-actions">
-        {active && <Button size="sm" variant="outline" onClick={() => start({ action: 'rotate', item })}>{t('developers.rotate')}<span className="sr-only"> · {item.name}</span></Button>}
+        {active && (!item.installation || target.management) && <Button size="sm" variant="outline" onClick={() => start({ action: 'rotate', item })}>{t('developers.rotate')}<span className="sr-only"> · {item.name}</span></Button>}
         <Button size="sm" variant="ghost" className="dev-danger" onClick={() => start({ action: 'revoke', item })}>{t('developers.revoke')}<span className="sr-only"> · {item.name}</span></Button>
       </div>}
     </div>
@@ -138,6 +142,7 @@ function Credential({ item, start, target }: { item: Key; start: (next: Change) 
         <div className="dev-line">{t('developers.keyId')} <code>{item.id}</code>
           <Copy value={item.id} label={t('developers.keyId')} />
         </div>
+        {item.installation && <div>{t('apps.grant')} <code>{item.installation}</code></div>}
         <Grants policy={item} />
         <dl className="dev-dates">
           <div><dt>{t('developers.created')}</dt><dd><Time value={item.created} /></dd></div>

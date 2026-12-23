@@ -165,3 +165,5 @@ A management grant can cover scoped employees. Viewer and accountant roles requi
 On `401` check expiry, revocation and the prefix. On `403` compare the required permission and delegation ceiling. A different tenant’s resource can appear as `404`. Refresh metadata after `412`. See the [error guide](/docs/en/api/errors/) for request IDs and retry guidance.
 
 See [Webhooks and event recovery](/docs/en/api/webhooks/) for `events:read`, `webhooks:write` and `webhooks:replay`.
+
+For an external provider, [connect an app](/docs/en/api/apps/) first and issue each key from that installation. This lets you disable them together.

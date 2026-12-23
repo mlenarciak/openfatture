@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n';
 import { CheckField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const usageScope = 'usage:read' as const;
 const exportScope = 'exports:read' as const;
 const importScope = 'invoice_imports:write' as const;
 const compareFiles = 'invoice_submissions:read' as const;
@@ -84,6 +85,10 @@ export function ScopeEditor({ value, onChange, profileWrite = false, webhookAcce
       {t('exceptions.permission')}{codes && <code>{followUp}</code>}
     </CheckField>}
     {webhookAccess && !agent && <>
+      <CheckField disabled={full && !value.includes(usageScope)} checked={value.includes(usageScope)}
+        onChange={event => update([usageScope], event.target.checked ? usageScope : undefined)}>
+        {t('apps.permission')}<code>{usageScope}</code>
+      </CheckField>
       <CheckField disabled={full && !value.includes(exportScope)} checked={value.includes(exportScope)}
         onChange={event => update(event.target.checked ? [] : [exportScope, importScope], event.target.checked ? exportScope : undefined)}>
         {t('archive.permission')}<code>{exportScope}</code>

@@ -51,6 +51,7 @@ export function monotonicUlid(now: number): string {
 import { creationZone, OPERATOR_SK } from './creation-keys.js';
 import { InvalidKeyError, keys, LIST_TYPES, undispatched, WORK_SHARDS, writeZone as keyZone, type WriteZone as KeyZone } from './keys.js';
 import { assertIssued, OBJECT_ID, sharedStamp, stampOf, type TenantScope, type TenantStamp } from './scope.js';
+import { grantCondition, INSTALLATION_ID } from './installations.js';
 import { credentialMutation, type CredentialCommand } from './credentials.js';
 import { teamMutation, type TeamCommand, type AccessMutation } from './team.js';
 import { ttlFor } from './ttl.js';
@@ -63,7 +64,7 @@ type WriteZone = KeyZone | 'creation_idempotency' | 'account_creation';
 const writeZone = (scope: TenantScope, key: Key): WriteZone => creationZone(scope, key) ?? keyZone(scope, key);
 
 /** Who acted (§4.9 "Audit log"): a user `sub`, an API key (with its agent flag), or a named system process. */
-export type Actor = { type: 'user'; subject: string } | { type: 'api_key'; key: string; agent: boolean } | { type: 'system'; name: string };
+export type Actor = { type: 'user'; subject: string } | { type: 'api_key'; key: string; agent: boolean; installation?: string } | { type: 'system'; name: string };
 export interface EventInput {
   /** `invoice.finalized`, `company.created`, … (§4.4, events/types.ts). */
   readonly type: EventType;
@@ -151,7 +152,9 @@ function validActor(actor: Actor | undefined): actor is Actor {
   if (!actor || typeof actor !== 'object') return false;
   const fields = Object.keys(actor).sort().join();
   if (actor.type === 'user') return fields === 'subject,type' && text(actor.subject);
-  if (actor.type === 'api_key') return fields === 'agent,key,type' && text(actor.key) && typeof actor.agent === 'boolean';
+  if (actor.type === 'api_key') return text(actor.key) && typeof actor.agent === 'boolean' &&
+    (fields === 'agent,key,type' || (fields === 'agent,installation,key,type' && !actor.agent && typeof actor.installation === 'string' &&
+      INSTALLATION_ID.test(actor.installation) && OBJECT_ID.test(actor.key)));
   if (actor.type === 'system') return fields === 'name,type' && text(actor.name);
   return false;
 }
@@ -180,6 +183,7 @@ const touchesAny = (op: WriteOp, names: readonly string[]) => 'put' in op ? name
  * company.
  */
 function neverByKey(zone: WriteZone, key: Key, op: WriteOp, creates: boolean): boolean {
+  if (zone === 'mode' && /^(INS|INSREF)#/.test(key.sk)) return true;
   if (zone === 'company_membership' || zone === 'account_membership') return true;
   // Unlinking a company from its account is deleting it, as far as the account sees.
   if (zone === 'account' && key.sk.startsWith('CMP#') && 'delete' in op) return true;
@@ -570,7 +574,19 @@ export class UnitOfWork {
       const eventKey = keys.entity(this.#scope, 'EVT', id);
       return { label: 'event', op: { put: { ...eventKey, tenant, object: 'event', id, type: event.type, livemode: this.#scope.mode === 'live', created, actor: this.#actor, data: { object: event.object }, ...undispatched(eventKey, created), ...ttlFor('event', now) }, when: when.itemAbsent } };
     };
+    // An authenticated app may have been disconnected between reading a document and committing the mutation.
+    // The independently running SdI worker is a system actor and must still process outcomes after disconnect.
+    const caller = this.#actor;
+    const appChecks = caller.type === 'api_key' && caller.installation ? [
+      { label: 'installation', op: { check: keys.entity(this.#scope, 'INS', caller.installation),
+        when: grantCondition(this.#scope, caller.installation, created) } },
+      { label: 'installation_key', op: { check: keys.companyKey(this.#scope, caller.key),
+        when: when.and(when.eq('installation', caller.installation), when.eq('id', caller.key), when.eq('mode', this.#scope.mode),
+          when.eq('company', this.#scope.company), when.eq('account', this.#scope.account), when.notExists('revoked_at'),
+          when.or(when.notExists('expires_at'), when.gt('expires_at', created))) } },
+    ] : [];
     const all = [
+      ...appChecks,
       ...this.#ops.map(({ op, label }) => ({ op, label })),
       // Both wait in the UNDISP# queue until the stream router (or the sweep) has dispatched them (§4.4, ADR-0028).
       ...events.map(eventOp),

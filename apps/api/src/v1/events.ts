@@ -7,7 +7,7 @@ import {
   countKey, deliveryKey, timelineQuery, urlKey, deliveryId, deliveryPair, deliveryRecord, deliveryTopic, endpoint, endpointId, eventId, project, publicDelivery,
   publicEndpoint, publicEvent, referenceKey, subscriptions, topic, type Delivery, type Endpoint, type Topic,
 } from '../repo/webhooks.js';
-import { canSee, allowedTopic } from '../repo/webhook-grants.js';
+import { canSee, allowedTopic, activeSubscriber } from '../repo/webhook-grants.js';
 import { pin, type Resolve } from '../webhooks/transport.js';
 import { newSecret, type SigningVault } from '../webhooks/secrets.js';
 import { companyAccess, type CompanyAccess } from './auth.js';
@@ -85,9 +85,13 @@ export function eventRoutes(app: FastifyInstance, storage: Storage, now: () => D
       throw conflict();
     }
   }
+  const asEndpoint = endpoint;
+  const installed = (ctx: CompanyAccess) => ctx.principal.type === 'api_key' ? ctx.principal.installation : undefined;
+  const visible = (ctx: CompanyAccess, row?: Endpoint) => !!row &&
+    (!installed(ctx) || installed(ctx) === row.installation) && canSee(ctx.subject, row);
   async function readEndpoint(ctx: CompanyAccess, id: string) {
     const found = endpoint(ctx.scope, await repo.entity(ctx.scope, 'WE', id));
-    if (!found || !canSee(ctx.subject, found)) throw missing();
+    if (!found || !visible(ctx, found)) throw missing();
     return found;
   }
   async function getEvent(ctx: CompanyAccess, id: string) {
@@ -172,7 +176,7 @@ export function eventRoutes(app: FastifyInstance, storage: Storage, now: () => D
     },
   }, async (request, reply) => {
     const ctx = await access(request, 'webhooks.read');
-    const result = await list(request, reply, ctx.scope, 'webhook_endpoints', row => canSee(ctx.subject, endpoint(ctx.scope, row)!));
+    const result = await list(request, reply, ctx.scope, 'webhook_endpoints', row => visible(ctx, endpoint(ctx.scope, row)));
     return { object: 'list' as const, data: result.items.map(item => publicEndpoint.parse(item)), has_more: result.has_more, next_cursor: result.next_cursor };
   });
 
@@ -209,6 +213,7 @@ export function eventRoutes(app: FastifyInstance, storage: Storage, now: () => D
     const id = 'we_' + ulid(stamp.getTime());
     const { secret, ciphertext } = await encrypt(ctx, id, 1);
     const row: Endpoint = { object: 'webhook_endpoint', id, url, enabled_events, description, owner: owner(ctx),
+      ...(installed(ctx) ? { installation: installed(ctx)! } : {}),
       livemode: ctx.mode === 'live', status: 'enabled', disabled_reason: null, ciphertext, secret_version: 1,
       version: 1, created: stamp.toISOString(), updated: stamp.toISOString() };
     const unit = work(ctx);
@@ -235,7 +240,10 @@ export function eventRoutes(app: FastifyInstance, storage: Storage, now: () => D
     if (changes.enabled_events) checkTopics(ctx, changes.enabled_events);
     const row: Endpoint = { ...before, ...changes, updated: now().toISOString(), version: before.version + 1 };
     if (changes.status === 'enabled') {
-      row.owner = owner(ctx);
+      // An owner can pause an installed endpoint but cannot silently adopt it on behalf of the company.
+      if (row.installation) {
+        if (!await activeSubscriber(repo, ctx.scope, row, now().getTime())) throw new ProblemError('webhook_endpoint_inactive');
+      } else row.owner = owner(ctx);
       row.disabled_reason = null;
       delete row.blocked_until;
       delete row.failure_since;
@@ -316,6 +324,7 @@ export function eventRoutes(app: FastifyInstance, storage: Storage, now: () => D
     const stored = key && await repo.read(ctx.scope, key);
     if (!stored || stored.id !== ref.id || stored.event !== ref.event || stored.endpoint !== ref.endpoint || stored.event_type !== ref.event_type) return;
     const delivery = deliveryRecord.parse(stored);
+    if (installed(ctx) && !visible(ctx, endpoint(ctx.scope, await repo.entity(ctx.scope, 'WE', delivery.endpoint)))) return;
     return delivery.event_type === 'webhook_endpoint.test' || allowedTopic(ctx.subject, delivery.event_type) ? delivery : undefined;
   }
   async function readDelivery(ctx: CompanyAccess, id: string) {
@@ -336,7 +345,13 @@ export function eventRoutes(app: FastifyInstance, storage: Storage, now: () => D
     const ctx = await access(request, 'webhooks.read');
     const { endpoint, event, type } = request.query;
     if (type && type !== 'webhook_endpoint.test') checkTopics(ctx, [type]);
+    const ownEndpoints = installed(ctx) ? new Set((await repo.list(await storage.cursors(), {
+      binding: { list: 'webhook_endpoints', scope: ctx.scope, filters: {} }, limit: 17,
+      query: timelineQuery(ctx.scope, 'webhook_endpoints'), consistent: true,
+      keep: item => visible(ctx, asEndpoint(ctx.scope, item)),
+    })).items.map(item => item.id)) : undefined;
     const result = await list(request, reply, ctx.scope, 'webhook_deliveries', item => {
+      if (ownEndpoints && !ownEndpoints.has(item.endpoint)) return false;
       if ((type && item.event_type !== type) || (endpoint && item.endpoint !== endpoint) || (event && item.event !== event)) return false;
       const name = deliveryTopic.safeParse(item.event_type);
       return name.success && (name.data === 'webhook_endpoint.test' || allowedTopic(ctx.subject, name.data));
@@ -362,7 +377,7 @@ export function eventRoutes(app: FastifyInstance, storage: Storage, now: () => D
     const item = await repo.entity(ctx.scope, 'EVT', event);
     const data = item && project(ctx.scope, item);
     if (!data || !item) throw missing();
-    if (row.status !== 'enabled') throw new ProblemError('webhook_endpoint_inactive');
+    if (row.status !== 'enabled' || (row.installation && !await activeSubscriber(repo, ctx.scope, row, now().getTime()))) throw new ProblemError('webhook_endpoint_inactive');
     if (data.type === 'webhook_endpoint.test' ? row.id !== data.data.id :
       !row.enabled_events.includes(data.type) || !allowedTopic(ctx.subject, data.type)) throw refused();
     const unit = work(ctx);

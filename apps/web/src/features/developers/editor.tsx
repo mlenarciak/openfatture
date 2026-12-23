@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { ACCOUNT_SCOPES, MANAGEMENT_SCOPES, needsCeiling } from '@openfatture/domain/access';
+import { OPERATION_SCOPES, grants, ACCOUNT_SCOPES, MANAGEMENT_SCOPES, needsCeiling } from '@openfatture/domain/access';
 import { useI18n } from '@/i18n';
 import { CheckField, TextField } from '@/components/form-fields';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -13,12 +13,13 @@ export function Editor({ target, value, update }: Edit) {
   const id = useId();
   const { kind, mode, expiry, custom, agent } = value;
   const patch = (change: Partial<Settings>) => update({ ...value, ...change });
+  const app = target.installation;
   const operational = kind === 'operational';
   return <>
     <TextField label={t('developers.name')} placeholder={t('developers.example')} value={value.name}
       required maxLength={80} autoComplete="off" onChange={event => patch({ name: event.target.value })} />
     <div className="dev-fields">
-      {target.management && <div className="text-field">
+      {target.management && !app && <div className="text-field">
         <label htmlFor={id + 'kind'}>{t('developers.kind')}</label>
         <NativeSelect id={id + 'kind'} value={kind} onChange={event => patch({ kind: event.target.value as Settings['kind'] })}>
           <NativeSelectOption value="operational">{t('developers.operational')}</NativeSelectOption>
@@ -27,7 +28,7 @@ export function Editor({ target, value, update }: Edit) {
       </div>}
       {operational && <div className="text-field">
         <label htmlFor={id + 'mode'}>{t('developers.mode')}</label>
-        <NativeSelect id={id + 'mode'} value={mode} disabled={target.sandbox} onChange={event => patch({ mode: event.target.value as Settings['mode'] })}>
+        <NativeSelect id={id + 'mode'} value={mode} disabled={target.sandbox || !!app} onChange={event => patch({ mode: event.target.value as Settings['mode'] })}>
           <NativeSelectOption value="test">{t('developers.test')}</NativeSelectOption>
           {!target.sandbox && <NativeSelectOption value="live">{t('developers.live')}</NativeSelectOption>}
         </NativeSelect>
@@ -35,9 +36,10 @@ export function Editor({ target, value, update }: Edit) {
       <div className="text-field">
         <label htmlFor={id + 'expiry'}>{t('developers.expires')}</label>
         <NativeSelect id={id + 'expiry'} value={expiry} onChange={event => patch({ expiry: event.target.value as Settings['expiry'] })}>
+          {app?.expires_at && <NativeSelectOption value="grant">{t('apps.sameEnd')}</NativeSelectOption>}
           {(['30', '90', '365'] as const).map(days => <NativeSelectOption key={days} value={days}>{t('developers.days', { count: days })}</NativeSelectOption>)}
           <NativeSelectOption value="custom">{t('developers.custom')}</NativeSelectOption>
-          <NativeSelectOption value="never">{t('developers.never')}</NativeSelectOption>
+          {!app?.expires_at && <NativeSelectOption value="never">{t('developers.never')}</NativeSelectOption>}
         </NativeSelect>
       </div>
     </div>
@@ -46,16 +48,22 @@ export function Editor({ target, value, update }: Edit) {
     {target.sandbox && <p className="field-hint">{t('developers.sandbox')}</p>}
     {operational ? <>
       {mode === 'live' && <p className="field-warning">{t('developers.liveHint')}</p>}
-      <ScopeEditor value={value.permissions} onChange={permissions => patch({ permissions })} codes profileWrite webhookAccess={target.owner === 'company'} agent={agent} />
+      {app ? <section className="scope-editor" aria-label={t('access.label')}>
+        <p>{t('apps.narrow')}</p>
+        {OPERATION_SCOPES.filter(scope => grants(app.scopes, scope)).map(scope =>
+          <CheckField key={scope} checked={value.permissions.includes(scope)} onChange={() => patch({ permissions: toggle(value.permissions, scope) })}>
+            <code>{scope}</code>
+          </CheckField>)}
+      </section> : <ScopeEditor value={value.permissions} onChange={permissions => patch({ permissions })} codes profileWrite webhookAccess={target.owner === 'company'} agent={agent} />}
       {target.owner === 'account' && <div className="scope-actions">
         {ACCOUNT_SCOPES.filter(scope => !(agent && scope === 'companies:write')).map(scope =>
           <CheckField key={scope} checked={value.companies.includes(scope)} onChange={() => patch({ companies: toggle(value.companies, scope) })}>
             {t(`developers.allow.${scope}`)}<code>{scope}</code>
           </CheckField>)}
       </div>}
-      <CheckField checked={agent} onChange={() => agent ? patch({ agent: false }) : update(restrictAgent(value))}>
+      {!app && <CheckField checked={agent} onChange={() => agent ? patch({ agent: false }) : update(restrictAgent(value))}>
         {t('developers.agent')}<span className="choice-description">{t('developers.agentHint')}</span>
-      </CheckField>
+      </CheckField>}
     </> : <Management target={target} value={value} update={update} />}
   </>;
 }

@@ -165,3 +165,5 @@ La delega può includere collaboratori con permessi espliciti. I ruoli di lettor
 Con `401` controlla scadenza, revoca e prefisso. Con `403` verifica permessi e delega. Per una risorsa di un’altra azienda puoi ricevere `404`. Dopo un `412` aggiorna i metadati. La [guida agli errori](/docs/it/api/errors/) spiega come usare gli ID delle richieste e quando riprovare.
 
 Consulta [Webhook e recupero degli eventi](/docs/it/api/webhooks/) per configurare `events:read`, `webhooks:write` e `webhooks:replay`.
+
+Per i fornitori esterni, [collega un’app](/docs/it/api/apps/) e crea ogni chiave dal relativo pannello. Potrai revocarle tutte insieme.

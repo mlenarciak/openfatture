@@ -27,6 +27,7 @@ import { sdiRoutes } from './sdi.js';
 import { invoiceRoutes } from './invoices.js';
 import { invoicePdfRoutes } from './invoice-pdf.js';
 import { codeListSchema, json, meSchema, problemResponses, rulePackList, rulePackListSchema, sandbox, sandboxSchema } from './schemas.js';
+import { installationRoutes } from './installations.js';
 import { apiKeyRoutes } from './api-keys.js';
 import { teamRoutes } from './team.js';
 import { vatReviewRoutes } from './vat-review.js';
@@ -335,6 +336,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
       : { object: 'me' as const, credential: { type: 'api_key' as const,
         ...(principal.mode !== 'manage' ? { livemode: principal.mode === 'live' } : {}),
         account: principal.account, company: principal.company ?? null, id: principal.keyId, scopes: principal.scopes ? [...principal.scopes] : null,
+        ...(principal.installation ? { installation: principal.installation } : {}),
         agent: principal.agent, expires_at: principal.expiresAt ?? null, kind: principal.mode === 'manage' ? 'management' as const : 'operational' as const,
         ...(principal.management ? { grantable_scopes: principal.management.grantable_scopes, grantable_modes: principal.management.grantable_modes } : {}) }, user: null, locale: request.locale!, memberships: null };
   });
@@ -385,6 +387,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   consentRoutes(app, options.consents);
   teamRoutes(app, options);
   vatReviewRoutes(app, options);
+  installationRoutes(app, options.storage, options.now ?? (() => new Date()));
   apiKeyRoutes(app, options.storage, options.now ?? (() => new Date()));
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
