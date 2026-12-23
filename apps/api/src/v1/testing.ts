@@ -421,6 +421,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Usa una sessione autorizzata in produzione dopo aver controllato il portale. Le prove sono inaccessibili in modalità test.',
     },
   },
+  {
+    ids: ['retrievePreservation', 'retrievePreservationItem', 'listPreservationRecords'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect the isolated coverage and digest chain of a simulated supplier file or issued sale.',
+      it: 'Controlla la copertura e la catena delle impronte per una fattura simulata ricevuta o emessa.',
+    },
+  },
+  {
+    ids: ['recordPreservationPolicy', 'recordPreservationObservation'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Use synthetic agreement, report and package digests. No provider is contacted in either mode.',
+      it: 'Usa impronte fittizie di accordo, rapporto e pacchetto. Nessuna modalità contatta il conservatore.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -61,3 +61,5 @@ node period-close.mjs revised.json "$REVISED_SHA256" report.json
 Lo strumento verifica SHA-256 su `report` in JSON compatto UTF-8 con chiavi ordinate ricorsivamente e ordine degli array invariato. Ricalcola i totali dei documenti, gli storni, le note di credito, le fasce di ritardo e i due saldi in centesimi. Un’impronta disponibile solo nel file non dimostra chi l’ha fornito. Verifica separatamente il file precedente con la sua impronta attendibile.
 
 Per ciascun lato, **saldo iniziale netto + nuovi importi dovuti − note applicate − pagamenti + storni = saldo finale netto = residuo − eccedenza**. Per una fattura da 122 € con un [incasso](/docs/it/api/collections/) di 61 € e una nota confermata da 61 €, il residuo è zero. Con la nota in attesa restano aperti 61 €. Un file del fornitore in attesa di controllo rimane da verificare e non aumenta gli acquisti approvati.
+
+Confronta gli originali emessi e ricevuti con il [registro delle prove di conservazione](/docs/it/api/preservation/) prima di cambiare servizio.

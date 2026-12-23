@@ -5268,6 +5268,502 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    PreservationRecord:
+      type: object
+      properties:
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        preservation_verified:
+          type: boolean
+          const: false
+        object:
+          type: string
+          const: preservation_record
+        sequence:
+          type: integer
+          exclusiveMinimum: 0
+          maximum: 9007199254740991
+        kind:
+          type: string
+          enum:
+            - policy
+            - observation
+        policy:
+          anyOf:
+            - type: object
+              properties:
+                provider:
+                  type: string
+                  enum:
+                    - agenzia_entrate
+                    - external
+                    - in_house
+                provider_reference:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+                  description: Opaque reference. Exclude names, document contents and credentials.
+                agreement_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                direction:
+                  type: string
+                  enum:
+                    - both
+                    - issued
+                    - received
+                coverage_from:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                coverage_through:
+                  anyOf:
+                    - type: string
+                      description: Calendar date YYYY-MM-DD in Europe/Rome.
+                      examples:
+                        - "2026-12-01"
+                      format: date
+                    - type: "null"
+                backfill_from:
+                  anyOf:
+                    - type: string
+                      description: Calendar date YYYY-MM-DD in Europe/Rome.
+                      examples:
+                        - "2026-12-01"
+                      format: date
+                    - type: "null"
+                  description: Earlier date explicitly included for backfill. Null leaves earlier files outside this declaration.
+                responsibility_reviewed:
+                  type: boolean
+                  const: true
+                sequence:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                issuer_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+                - provider
+                - provider_reference
+                - agreement_sha256
+                - direction
+                - coverage_from
+                - coverage_through
+                - backfill_from
+                - responsibility_reviewed
+                - sequence
+                - issuer_sha256
+            - type: "null"
+        observation:
+          anyOf:
+            - type: object
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - submitted
+                    - rejected
+                    - receipt
+                    - retrieval_failed
+                    - retrieved
+                    - disputed
+                deposit_reference:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+                  description: Opaque reference. Exclude names, document contents and credentials.
+                observed_on:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                evidence_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                original_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                retrieved_original_sha256:
+                  anyOf:
+                    - type: string
+                      pattern: ^[0-9a-f]{64}$
+                    - type: "null"
+                  description: For retrieval only. Independently hash the exact original extracted from the distribution package.
+                evidence_reviewed:
+                  type: boolean
+                  const: true
+                source:
+                  type: string
+                  pattern: ^(inv|rin|imp)_[0-9A-HJKMNP-TV-Z]{26}$
+                source_date:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                direction:
+                  type: string
+                  enum:
+                    - issued
+                    - received
+                date_basis:
+                  type: string
+                  enum:
+                    - document
+                    - received
+                    - imported_document
+                policy_sequence:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                prior_observation:
+                  anyOf:
+                    - type: integer
+                      exclusiveMinimum: 0
+                      maximum: 9007199254740991
+                    - type: "null"
+              required:
+                - action
+                - deposit_reference
+                - observed_on
+                - evidence_sha256
+                - original_sha256
+                - retrieved_original_sha256
+                - evidence_reviewed
+                - source
+                - source_date
+                - direction
+                - date_basis
+                - policy_sequence
+                - prior_observation
+            - type: "null"
+        recorded_by:
+          type: string
+          minLength: 1
+        recorded_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        previous_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        record_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - company
+        - livemode
+        - preservation_verified
+        - object
+        - sequence
+        - kind
+        - policy
+        - observation
+        - recorded_by
+        - recorded_at
+        - previous_sha256
+        - record_sha256
+      examples:
+        - company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          preservation_verified: false
+          object: preservation_record
+          sequence: 1
+          kind: policy
+          policy:
+            provider: external
+            provider_reference: agreement-01
+            agreement_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+            direction: both
+            coverage_from: "2026-12-01"
+            coverage_through: null
+            backfill_from: "2026-01-01"
+            responsibility_reviewed: true
+            sequence: 1
+            issuer_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          observation: null
+          recorded_by: owner
+          recorded_at: "2026-12-03T08:00:00.000Z"
+          previous_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+          record_sha256: "2222222222222222222222222222222222222222222222222222222222222222"
+    PreservationRecordList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PreservationRecord"
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          data:
+            - company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+              livemode: false
+              preservation_verified: false
+              object: preservation_record
+              sequence: 1
+              kind: policy
+              policy:
+                provider: external
+                provider_reference: agreement-01
+                agreement_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+                direction: both
+                coverage_from: "2026-12-01"
+                coverage_through: null
+                backfill_from: "2026-01-01"
+                responsibility_reviewed: true
+                sequence: 1
+                issuer_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+              observation: null
+              recorded_by: owner
+              recorded_at: "2026-12-03T08:00:00.000Z"
+              previous_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+              record_sha256: "2222222222222222222222222222222222222222222222222222222222222222"
+          has_more: false
+          next_cursor: null
+    Preservation:
+      type: object
+      properties:
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        preservation_verified:
+          type: boolean
+          const: false
+        object:
+          type: string
+          const: preservation
+        sequence:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        root_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        policy_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        policy:
+          anyOf:
+            - type: object
+              properties:
+                provider:
+                  type: string
+                  enum:
+                    - agenzia_entrate
+                    - external
+                    - in_house
+                provider_reference:
+                  type: string
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+                  description: Opaque reference. Exclude names, document contents and credentials.
+                agreement_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                direction:
+                  type: string
+                  enum:
+                    - both
+                    - issued
+                    - received
+                coverage_from:
+                  type: string
+                  description: Calendar date YYYY-MM-DD in Europe/Rome.
+                  examples:
+                    - "2026-12-01"
+                  format: date
+                coverage_through:
+                  anyOf:
+                    - type: string
+                      description: Calendar date YYYY-MM-DD in Europe/Rome.
+                      examples:
+                        - "2026-12-01"
+                      format: date
+                    - type: "null"
+                backfill_from:
+                  anyOf:
+                    - type: string
+                      description: Calendar date YYYY-MM-DD in Europe/Rome.
+                      examples:
+                        - "2026-12-01"
+                      format: date
+                    - type: "null"
+                  description: Earlier date explicitly included for backfill. Null leaves earlier files outside this declaration.
+                responsibility_reviewed:
+                  type: boolean
+                  const: true
+                sequence:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 9007199254740991
+                issuer_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              required:
+                - provider
+                - provider_reference
+                - agreement_sha256
+                - direction
+                - coverage_from
+                - coverage_through
+                - backfill_from
+                - responsibility_reviewed
+                - sequence
+                - issuer_sha256
+            - type: "null"
+        policy_matches_profile:
+          type: boolean
+      required:
+        - company
+        - livemode
+        - preservation_verified
+        - object
+        - sequence
+        - root_sha256
+        - policy_token
+        - policy
+        - policy_matches_profile
+      examples:
+        - company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          preservation_verified: false
+          object: preservation
+          sequence: 1
+          root_sha256: "2222222222222222222222222222222222222222222222222222222222222222"
+          policy_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          policy:
+            provider: external
+            provider_reference: agreement-01
+            agreement_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+            direction: both
+            coverage_from: "2026-12-01"
+            coverage_through: null
+            backfill_from: "2026-01-01"
+            responsibility_reviewed: true
+            sequence: 1
+            issuer_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          policy_matches_profile: true
+    PreservationItem:
+      type: object
+      properties:
+        company:
+          type: string
+          pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        livemode:
+          type: boolean
+        preservation_verified:
+          type: boolean
+          const: false
+        source:
+          type: string
+          pattern: ^(inv|rin|imp)_[0-9A-HJKMNP-TV-Z]{26}$
+        source_date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        direction:
+          type: string
+          enum:
+            - issued
+            - received
+        original_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        date_basis:
+          type: string
+          enum:
+            - document
+            - received
+            - imported_document
+        object:
+          type: string
+          const: preservation_item
+        item_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        coverage:
+          type: string
+          enum:
+            - no_policy
+            - issuer_changed
+            - outside
+            - backfill
+            - included
+        policy_sequence:
+          anyOf:
+            - type: integer
+              exclusiveMinimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+        latest:
+          anyOf:
+            - $ref: "#/components/schemas/PreservationRecord"
+            - type: "null"
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            enum:
+              - submitted
+              - rejected
+              - receipt
+              - retrieval_failed
+              - retrieved
+              - disputed
+      required:
+        - company
+        - livemode
+        - preservation_verified
+        - source
+        - source_date
+        - direction
+        - original_sha256
+        - date_basis
+        - object
+        - item_token
+        - coverage
+        - policy_sequence
+        - latest
+        - allowed_actions
+      examples:
+        - company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          livemode: false
+          preservation_verified: false
+          object: preservation_item
+          source: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+          source_date: "2026-12-02"
+          direction: issued
+          date_basis: document
+          original_sha256: "4444444444444444444444444444444444444444444444444444444444444444"
+          item_token: "5555555555555555555555555555555555555555555555555555555555555555"
+          coverage: included
+          policy_sequence: 1
+          latest: null
+          allowed_actions:
+            - submitted
+            - receipt
     Payment:
       type: object
       properties:
@@ -16322,6 +16818,138 @@ components:
           body_index: 0
           sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           version: 0
+    PreservationPolicyRequest:
+      type: object
+      properties:
+        provider:
+          type: string
+          enum:
+            - agenzia_entrate
+            - external
+            - in_house
+        provider_reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+          description: Opaque reference. Exclude names, document contents and credentials.
+        agreement_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        direction:
+          type: string
+          enum:
+            - both
+            - issued
+            - received
+        coverage_from:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        coverage_through:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+        backfill_from:
+          anyOf:
+            - type: string
+              description: Calendar date YYYY-MM-DD in Europe/Rome.
+              examples:
+                - "2026-12-01"
+              format: date
+            - type: "null"
+          description: Earlier date explicitly included for backfill. Null leaves earlier files outside this declaration.
+        responsibility_reviewed:
+          type: boolean
+          const: true
+        policy_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - provider
+        - provider_reference
+        - agreement_sha256
+        - direction
+        - coverage_from
+        - coverage_through
+        - backfill_from
+        - responsibility_reviewed
+        - policy_token
+      additionalProperties: false
+      examples:
+        - provider: external
+          provider_reference: agreement-01
+          agreement_sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+          direction: both
+          coverage_from: "2026-12-01"
+          coverage_through: null
+          backfill_from: "2026-01-01"
+          responsibility_reviewed: true
+          policy_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    PreservationObservationRequest:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - submitted
+            - rejected
+            - receipt
+            - retrieval_failed
+            - retrieved
+            - disputed
+        deposit_reference:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$
+          description: Opaque reference. Exclude names, document contents and credentials.
+        observed_on:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        evidence_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        original_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Expected digest of the original in this workspace.
+        retrieved_original_sha256:
+          anyOf:
+            - type: string
+              pattern: ^[0-9a-f]{64}$
+            - type: "null"
+          description: For retrieval only. Independently hash the exact original extracted from the distribution package.
+        evidence_reviewed:
+          type: boolean
+          const: true
+        item_token:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+        - action
+        - deposit_reference
+        - observed_on
+        - evidence_sha256
+        - original_sha256
+        - retrieved_original_sha256
+        - evidence_reviewed
+        - item_token
+      additionalProperties: false
+      examples:
+        - action: submitted
+          deposit_reference: deposit-001
+          observed_on: "2026-12-03"
+          evidence_sha256: "3333333333333333333333333333333333333333333333333333333333333333"
+          original_sha256: "4444444444444444444444444444444444444444444444444444444444444444"
+          retrieved_original_sha256: null
+          evidence_reviewed: true
+          item_token: "5555555555555555555555555555555555555555555555555555555555555555"
     PaymentRequest:
       type: object
       properties:
@@ -16410,17 +17038,6 @@ components:
       examples:
         - balance_token: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           reason: dispute
-    PeriodExportRequest:
-      type: object
-      properties:
-        period:
-          type: string
-          pattern: ^2\d{3}-(0[1-9]|1[0-2])$
-      required:
-        - period
-      additionalProperties: false
-      examples:
-        - period: 2026-12
     InvoiceAdjustmentRequest:
       type: object
       properties:
@@ -16682,6 +17299,17 @@ components:
           client_reference_id: adjustment-21
           notes:
             - Rettifica concordata
+    PeriodExportRequest:
+      type: object
+      properties:
+        period:
+          type: string
+          pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+      required:
+        - period
+      additionalProperties: false
+      examples:
+        - period: 2026-12
     CreateNumberingSeriesRequest:
       type: object
       properties:
@@ -26841,6 +27469,358 @@ paths:
         exercise:
           en: Compare successive reports after a reversal. Review the evidence known at each export.
           it: Confronta due rendiconti dopo uno storno. Verifica le prove disponibili a ogni esportazione.
+  /v1/preservation:
+    get:
+      operationId: retrievePreservation
+      summary: Read preservation coverage and journal head
+      tags:
+        - Books
+      description: Read the declared agreement, issuer match and current journal digest in this company and mode. All three read permissions are required. No provider lookup, statutory verification or proof of deposit.
+      parameters:
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-openfatture-scopes:
+        - exports:read
+        - invoices:read
+        - received_invoices:read
+      x-i18n:
+        it:
+          summary: Consulta la copertura di conservazione e l’ultima impronta
+      responses:
+        "200":
+          description: Declared coverage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Preservation"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Inspect the isolated coverage and digest chain of a simulated supplier file or issued sale.
+          it: Controlla la copertura e la catena delle impronte per una fattura simulata ricevuta o emessa.
+  /v1/preservation/policies:
+    post:
+      operationId: recordPreservationPolicy
+      summary: Record a preservation agreement
+      tags:
+        - Books
+      description: Direct company owner session only. Retain the agreement privately. Record its digest, provider reference, coverage window, direction and explicit backfill choice. Each version replaces the active declaration and preserves prior evidence. This operation never signs a contract or enrolls a company.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreservationPolicyRequest"
+      parameters:
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Registra un accordo di conservazione
+      responses:
+        "200":
+          description: Identical request by this operator.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreservationRecord"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Evidence recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreservationRecord"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Use synthetic agreement, report and package digests. No provider is contacted in either mode.
+          it: Usa impronte fittizie di accordo, rapporto e pacchetto. Nessuna modalità contatta il conservatore.
+  /v1/preservation/items/{id}:
+    get:
+      operationId: retrievePreservationItem
+      summary: Check one original and the latest evidence
+      tags:
+        - Books
+      description: Use an issued invoice ID, received file ID or current reconciled single-document import ID. Coverage uses the document date for sales and imports and the receipt date in Rome for incoming files. All three read permissions are required. A receipt records an external observation only.
+      parameters:
+        - schema:
+            type: string
+            pattern: ^(inv|rin|imp)_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-openfatture-scopes:
+        - exports:read
+        - invoices:read
+        - received_invoices:read
+      x-i18n:
+        it:
+          summary: Controlla un originale e le ultime prove
+      responses:
+        "200":
+          description: Current file, policy and observation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreservationItem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Inspect the isolated coverage and digest chain of a simulated supplier file or issued sale.
+          it: Controlla la copertura e la catena delle impronte per una fattura simulata ricevuta o emessa.
+  /v1/preservation/items/{id}/observations:
+    post:
+      operationId: recordPreservationObservation
+      summary: Record external preservation evidence
+      tags:
+        - Books
+      description: A direct company owner or administrator can record a submission, rejection, deposit report, retrieval, retrieval failure or dispute. Keep the provider evidence outside this journal. For retrieval, check the exact extracted original against the workspace digest. This operation never uploads an invoice or certifies preservation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreservationObservationRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^(inv|rin|imp)_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - name: OpenFatture-Company
+          in: header
+          required: true
+          description: The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`.
+          schema:
+            type: string
+            pattern: ^cmp_[0-9A-HJKMNP-TV-Z]{26}$
+        - name: OpenFatture-Mode
+          in: header
+          required: true
+          description: "`test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`)."
+          schema:
+            type: string
+            enum:
+              - test
+              - live
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+      x-openfatture-scopes: []
+      x-i18n:
+        it:
+          summary: Annota una prova del processo di conservazione
+      responses:
+        "200":
+          description: Identical request by this operator.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreservationRecord"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        "201":
+          description: Evidence recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreservationRecord"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Use synthetic agreement, report and package digests. No provider is contacted in either mode.
+          it: Usa impronte fittizie di accordo, rapporto e pacchetto. Nessuna modalità contatta il conservatore.
+  /v1/preservation/records:
+    get:
+      operationId: listPreservationRecords
+      summary: Export the preservation evidence journal
+      tags:
+        - Books
+      description: Follow every cursor in descending sequence. Verify the digest chain against the head and keep the original provider files separately. All three read permissions are required. Historical evidence retains its original agreement.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-openfatture-scopes:
+        - exports:read
+        - invoices:read
+        - received_invoices:read
+      x-i18n:
+        it:
+          summary: Esporta il registro delle prove di conservazione
+      x-openfatture-default-sort: sequence desc
+      responses:
+        "200":
+          description: Immutable evidence entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PreservationRecordList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: Inspect the isolated coverage and digest chain of a simulated supplier file or issued sale.
+          it: Controlla la copertura e la catena delle impronte per una fattura simulata ricevuta o emessa.
   /v1/invoices/{id}/credit_note:
     post:
       operationId: createCreditNote

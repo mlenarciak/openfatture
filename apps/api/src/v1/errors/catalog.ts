@@ -314,6 +314,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Request body too large', it: 'Corpo della richiesta troppo grande' },
     detail: { en: 'The request body exceeds the size limit.', it: 'Il corpo della richiesta supera il limite di dimensione.' },
   },
+  preservation_changed: {
+    status: 409, retryable: false,
+    title: { en: 'Review preservation evidence', it: 'Ricontrolla le prove di conservazione' },
+    detail: { en: 'The source, coverage or evidence does not match this step. Read the current record before recording another observation.', it: 'La fonte, la copertura o le prove non corrispondono a questo passaggio. Rileggi lo stato prima di annotare un altro esito.' },
+  },
   receiving_route_changed: {
     status: 409, retryable: false,
     title: { en: 'Review the receiving route', it: 'Ricontrolla il canale di ricezione' },
