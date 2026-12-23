@@ -15,6 +15,7 @@ import { hasItemDetail, itemDetail, MAX_PROBLEM_ITEMS, ProblemError, sendProblem
 import { catalogueRoutes } from './customers.js';
 import { lookupRoutes } from './lookups.js';
 import { productRoutes } from './products.js';
+import { eventRoutes, type HookOptions } from './events.js';
 import { numberingRoutes } from './numbering.js';
 import { viesClient, type ViesClient } from '../vies.js';
 import { fatturapaRoutes } from './fatturapa.js';
@@ -36,6 +37,7 @@ declare module 'fastify' {
 }
 
 export interface V1Options {
+  webhooks?: HookOptions;
   reviewFiles?: ReviewFiles;
   directSdi?: boolean;
   fiscalArchive?: FiscalArchive;
@@ -383,6 +385,7 @@ export async function v1Routes(app: FastifyInstance, options: V1Options) {
   companyRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   // Customers, products and the VIES lookup (PR-28).
   catalogueRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
+  eventRoutes(app, options.storage, options.now ?? (() => new Date()), options.webhooks);
   numberingRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   productRoutes(app, { storage: options.storage, now: options.now ?? (() => new Date()) });
   lookupRoutes(app, options.vies ?? viesClient());

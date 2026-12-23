@@ -45,6 +45,9 @@ const ROWS: Record<Action, Row> = {
   'company.settings.write': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'company:write' },
   'members.manage': { roles: ['y', 'non_privileged_target', 'n', 'n', 'n', 'n'], key: 'never' },
   'api_keys.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'never' },
+  'events.read': { roles: ['y', 'y', 'y', 'y', 'y', 'y'], key: 'events:read' },
+  'webhooks.read': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'webhooks:write', alsoKey: 'webhooks:replay' },
+  'webhooks.replay': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'webhooks:replay' },
   'webhooks.manage': { roles: ['y', 'y', 'n', 'n', 'n', 'n'], key: 'webhooks:write' },
   'companies.read': { roles: 'account', key: 'companies:read', accountKey: true },
   'companies.create': { roles: 'account', key: 'companies:write', accountKey: true },
@@ -76,6 +79,8 @@ function expected(action: Action, subject: AuthzSubject, context: AuthzContext):
       : (subject.role !== undefined && mark(row.roles[COMPANY_ROLES.indexOf(subject.role)]!, context)) || (subject.account_role !== undefined && mark(row.roles[1]!, context));
     if (!allowed) return 'permission_denied';
   } else {
+    if (['webhooks.read', 'webhooks.manage', 'webhooks.replay'].includes(action) &&
+      (subject.owner === 'account' || subject.agent || !subject.scopes)) return 'permission_denied';
     if (row.key === 'never' || (row.accountKey && subject.owner !== 'account')) return 'permission_denied';
     if (subject.scopes !== null && !subject.scopes.includes(row.key) && !(row.alsoKey && subject.scopes.includes(row.alsoKey)) && !(row.thirdKey && subject.scopes.includes(row.thirdKey))) return 'permission_denied';
   }

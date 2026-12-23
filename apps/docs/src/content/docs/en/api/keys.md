@@ -163,3 +163,5 @@ A management grant can cover scoped employees. Viewer and accountant roles requi
 4. Removing a person leaves company keys intact. Review the keys they could access. Revoking a management key disables its children and prevents acceptance of its pending invitations. Review already accepted memberships separately. Human admins can inspect [30 days of company access changes](/docs/en/api/operations/list-access-events/).
 
 On `401` check expiry, revocation and the prefix. On `403` compare the required permission and delegation ceiling. A different tenant’s resource can appear as `404`. Refresh metadata after `412`. See the [error guide](/docs/en/api/errors/) for request IDs and retry guidance.
+
+See [Webhooks and event recovery](/docs/en/api/webhooks/) for `events:read`, `webhooks:write` and `webhooks:replay`.

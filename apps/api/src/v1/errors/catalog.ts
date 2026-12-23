@@ -294,6 +294,28 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Validation failed', it: 'Validazione non superata' },
     detail: { en: 'Some fields of the request body are not valid; they are listed in errors.', it: 'Alcuni campi del corpo della richiesta non sono validi; sono elencati in errors.' },
   },
+  webhook_endpoint_exists: {
+    status: 409, retryable: false,
+    title: { en: 'Endpoint already registered', it: 'Endpoint già registrato' },
+    detail: { en: 'This URL is already registered for the company and mode.', it: 'Questo URL è già registrato per questa attività e modalità.' },
+  },
+  webhook_endpoint_inactive: {
+    status: 409, retryable: false,
+    title: { en: 'Endpoint inactive', it: 'Endpoint inattivo' },
+    detail: { en: 'Enable this endpoint before sending events.', it: 'Attiva questo endpoint prima di inviare eventi.' },
+  },
+  webhook_endpoint_limit: {
+    status: 409, retryable: false,
+    title: { en: 'Endpoint limit reached', it: 'Limite di endpoint raggiunto' },
+    detail: { en: 'Remove an endpoint before adding another. The limit is 16 per company and mode.',
+      it: 'Elimina un endpoint prima di aggiungerne un altro. Il limite è di 16 per attività e modalità.' },
+  },
+  webhook_destination_invalid: {
+    status: 422, retryable: false,
+    title: { en: 'Unusable webhook destination', it: 'Destinazione webhook non valida' },
+    detail: { en: 'Use a public HTTPS hostname on port 443, without credentials, query or fragment.',
+      it: 'Usa un dominio HTTPS pubblico sulla porta 443, senza credenziali, parametri o frammenti.' },
+  },
   idempotency_request_in_progress: {
     status: 409, retryable: true,
     title: { en: 'Request in progress', it: 'Richiesta in corso' },

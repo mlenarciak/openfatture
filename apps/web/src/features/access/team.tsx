@@ -157,7 +157,8 @@ function TeamDialog({ company, change, close, done }: {
   const { owner } = useRights();
   const member = 'member' in change ? change.member : undefined;
   const [role, setRole] = useState<Role>(member?.role ?? 'member');
-  const [scopes, setScopes] = useState<EmployeeScope[]>(() => member?.scopes ?? [...(member?.role === 'member' ? EMPLOYEE_SCOPES : DRAFT_SCOPES)]);
+  const [scopes, setScopes] = useState<EmployeeScope[]>(() => member?.scopes ?? [...(member?.role === 'member'
+    ? EMPLOYEE_SCOPES.filter(scope => !['customers:read', 'products:read', 'invoices:read', 'events:read'].includes(scope)) : DRAFT_SCOPES)]);
   const [email, setEmail] = useState('');
   const [notify, setNotify] = useState(true);
   const [confirm, setConfirm] = useState(false);
@@ -222,7 +223,7 @@ function TeamDialog({ company, change, close, done }: {
               <p className="field-hint">{t(`access.help.${role}`)}</p>
             </div>
             {member?.role === 'member' && !member.scopes && <p className="field-warning">{t('access.legacy')}</p>}
-            {role === 'member' && <ScopeEditor value={scopes} onChange={next => setScopes(next.filter(scope => scope !== 'company:write'))} />}
+            {role === 'member' && <ScopeEditor value={scopes} onChange={next => setScopes(next.filter((scope): scope is EmployeeScope => EMPLOYEE_SCOPES.some(item => item === scope)))} />}
             {noGrants && <p className="field-error" role="alert">{t('access.needGrant')}</p>}
             {!company.sandbox_only && <p className="field-hint">{t('access.both')}</p>}
             {change.action === 'invite' && <>

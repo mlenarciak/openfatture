@@ -12,6 +12,7 @@
  */
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { outboxFromEnv, outboxItem, utcDay, type Outbox, type UndispatchedSource } from '../repo/outbox.js';
+import { productionSweep } from '../repo/webhook-queue.js';
 import { TTL_SECONDS } from '../repo/ttl.js';
 
 export const SWEEP_EVERY_MINUTES = 5;
@@ -33,6 +34,7 @@ export interface SchedulerDeps {
   outbox: Outbox;
   archive: (object: ArchiveObject) => Promise<void>;
   source: UndispatchedSource;
+  deliveries?: (now: number, stop: () => boolean) => Promise<number>;
   clock?: () => number;
   /** Milliseconds left before the Lambda timeout. */
   remaining?: () => number;
@@ -40,7 +42,7 @@ export interface SchedulerDeps {
 }
 export interface SweepReport { seen: number; dispatched: number; already: number; skipped: number; failed: number; truncated: boolean }
 export interface ArchiveReport { days: Array<{ day: string; lines: number; object?: string }> }
-export interface TickReport { scheduled: string; sweep?: SweepReport; archive?: ArchiveReport }
+export interface TickReport { scheduled: string; deliveries?: number; sweep?: SweepReport; archive?: ArchiveReport }
 
 /** The only payload: `{"scheduled": "<ISO instant>"}` (EventBridge Scheduler's `<aws.scheduler.scheduled-time>`). */
 export function scheduledTime(payload: unknown): number {
@@ -117,6 +119,10 @@ export async function tick(deps: SchedulerDeps, payload: unknown): Promise<TickR
     if (report.sweep?.failed) errors.push(new Error(`${report.sweep.failed} outbox items could not be dispatched (see sweep.failed)`));
   }
   try { report.archive = await archiveAudit(deps, now); } catch (error) { errors.push(error); }
+  if (deps.deliveries) {
+    try { report.deliveries = await deps.deliveries(now, () => (deps.remaining?.() ?? Infinity) < STOP_BEFORE_TIMEOUT_MS); }
+    catch (error) { errors.push(error); }
+  }
   log({ level: errors.length ? 'error' : 'info', msg: 'scheduler.tick', ...report, errors: errors.map(error => error instanceof Error ? `${error.name}: ${error.message.slice(0, 300)}` : String(error)) });
   if (errors.length) throw new AggregateError(errors, 'The scheduler run failed');
   return report;
@@ -141,6 +147,6 @@ export function undispatchedSource(value: string | undefined): UndispatchedSourc
 let deps: Omit<SchedulerDeps, 'remaining'> | undefined;
 export const handler = async (payload: unknown, context?: { getRemainingTimeInMillis?: () => number }): Promise<TickReport> => {
   if (!process.env.FISCAL_ARCHIVE_BUCKET) throw new Error('FISCAL_ARCHIVE_BUCKET is required');
-  deps ??= { outbox: outboxFromEnv(process.env), archive: s3Archive(new S3Client({}), process.env.FISCAL_ARCHIVE_BUCKET), source: undispatchedSource(process.env.UNDISPATCHED_SOURCE) };
+  deps ??= { outbox: outboxFromEnv(process.env), deliveries: productionSweep(process.env), archive: s3Archive(new S3Client({}), process.env.FISCAL_ARCHIVE_BUCKET), source: undispatchedSource(process.env.UNDISPATCHED_SOURCE) };
   return tick({ ...deps, remaining: () => context?.getRemainingTimeInMillis?.() ?? Infinity }, payload);
 };

@@ -336,3 +336,64 @@ test('a lost creation reply can be retried without issuing twice, then recovered
   await expect(card(page, 'Retry demo')).toHaveCount(1);
   await expect(page.locator('.dev-reveal')).toHaveCount(0);
 });
+
+test('signed webhook registration, test, replay, rotation, pause and removal stay in the selected workspace', async ({ team, page }) => {
+  test.setTimeout(100_000);
+  await team.browser(page, 'anna', 'en');
+  await nav(page).click();
+  await click(page, 'Webhooks');
+  await expect(page.getByText('Get updates in your own app')).toBeVisible();
+  await inLanguage(page, 'en', 'webhooks');
+  await accessible(page, 'webhooks');
+  await click(page, 'Add endpoint');
+  await modal(page).getByLabel('Public HTTPS URL').fill('https://hooks.example.com/inbound');
+  await modal(page).getByLabel('Description (optional)').fill('ERP');
+  await modal(page).getByLabel('invoice.created', { exact: true }).check();
+  await accessible(page, 'webhook editor');
+  const saveSecret = async () => {
+    await expect(modal(page).getByRole('heading', { name: 'Save the signing secret' })).toBeVisible();
+    await submit(page, 'Copy secret');
+    const value = await read(page);
+    expect(value.startsWith('whsec_')).toBe(true);
+    await submit(page, 'I saved the secret');
+    expect(await page.evaluate(secret => [
+      document.body.innerText, document.URL, document.cookie, JSON.stringify(history.state),
+      JSON.stringify(localStorage), JSON.stringify(sessionStorage),
+    ].some(item => item.includes(secret)), value)).toBe(false);
+    return value;
+  };
+  await submit(page, 'Add endpoint');
+  const first = await saveSecret();
+  await expect(card(page, 'ERP')).toContainText('Subscribed events (4)');
+  await click(page, 'Send test event');
+  await submit(page, 'Send test event');
+  await expect(page.getByText('Delivered', { exact: true })).toBeVisible();
+  await page.getByText('Attempts (1)').click();
+  await expect(page.getByText(/Received 204/)).toBeVisible();
+  await click(page, 'Replay delivery');
+  await submit(page, 'Replay delivery');
+  await expect(page.getByText('Delivered', { exact: true })).toHaveCount(2);
+  await expect(page.getByText(/Replay of/)).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await fits(page);
+  await accessible(page, 'webhook logs');
+  await click(page, 'Endpoints');
+  await click(page, 'Rotate secret');
+  await submit(page, 'Rotate secret');
+  expect((await saveSecret()) === first).toBe(false);
+  await click(page, 'Pause');
+  await submit(page, 'Pause');
+  await expect(card(page, 'ERP')).toContainText('Paused');
+  await expect(page.getByRole('button', { name: 'Send test event' })).toHaveCount(0);
+  await click(page, 'Edit subscription');
+  await modal(page).getByLabel('invoice.created', { exact: true }).uncheck();
+  await fits(page);
+  await submit(page, 'Edit subscription');
+  await expect(card(page, 'ERP')).toContainText('Subscribed events (3)');
+  await click(page, 'Enable');
+  await submit(page, 'Enable');
+  await expect(card(page, 'ERP')).toContainText('Enabled');
+  await click(page, 'Delete endpoint');
+  await submit(page, 'Delete endpoint');
+  await expect(page.getByText('Get updates in your own app')).toBeVisible();
+});

@@ -46,7 +46,7 @@ export function Editor({ target, value, update }: Edit) {
     {target.sandbox && <p className="field-hint">{t('developers.sandbox')}</p>}
     {operational ? <>
       {mode === 'live' && <p className="field-warning">{t('developers.liveHint')}</p>}
-      <ScopeEditor value={value.permissions} onChange={permissions => patch({ permissions })} codes profileWrite agent={agent} />
+      <ScopeEditor value={value.permissions} onChange={permissions => patch({ permissions })} codes profileWrite webhookAccess={target.owner === 'company'} agent={agent} />
       {target.owner === 'account' && <div className="scope-actions">
         {ACCOUNT_SCOPES.filter(scope => !(agent && scope === 'companies:write')).map(scope =>
           <CheckField key={scope} checked={value.companies.includes(scope)} onChange={() => patch({ companies: toggle(value.companies, scope) })}>
@@ -80,7 +80,7 @@ function Management({ target, value, update }: Edit) {
     {needsCeiling(actions) && <>
       <div><h3>{t('developers.ceiling')}</h3><p className="field-hint">{t('developers.ceilingHint')}</p></div>
       <ScopeEditor value={ceiling} onChange={next => update({ ...value, ceiling: next })}
-        codes profileWrite={delegatesKeys(actions)} />
+        codes profileWrite={delegatesKeys(actions)} webhookAccess={delegatesKeys(actions)} />
     </>}
     {delegatesKeys(actions) && <>
       <div><h3>{t('developers.modes')}</h3><p className="field-hint">{t('developers.childHint')}</p></div>

@@ -1,5 +1,5 @@
 import './developers.css';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, KeyRound, Plus, RefreshCw } from 'lucide-react';
 import { boundV1, unwrap } from '@/api/v1-client';
@@ -13,18 +13,22 @@ import { ChangeDialog } from './dialog';
 import { Copy, Grants, Identity, ModeLabel, Quickstart } from './examples';
 import type { Change, Key, Owner, Target } from './policy';
 
-export function Developers({ me, company }: { me: Me; company: Membership }) {
+const Webhooks = lazy(() => import('./webhooks'));
+
+export function Developers({ me, company, live = false }: { me: Me; company: Membership; live?: boolean }) {
   const { t } = useI18n();
   const rights = useRights();
   const account = me.memberships?.accounts.find(row => row.id === company.account);
   const [selected, setSelected] = useState<Owner>('company');
+  const [hooks, setHooks] = useState(false);
   const whole = selected === 'account' && account;
   const target: Target = {
     company: company.id, owner: whole ? 'account' : 'company', id: whole ? account.id : company.id,
     name: whole ? account.name : company.display_name, sandbox: !whole && company.sandbox_only,
     management: !whole && rights.owner,
   };
-  return <Registry key={target.id} target={target}>
+  if (hooks) return <Suspense fallback={<Loading />}><Webhooks key={company.id + live} company={company} live={live} back={() => setHooks(false)} /></Suspense>;
+  return <Registry key={target.id} target={target} onEvents={() => setHooks(true)}>
     {account && <div className="access-tabs" role="group" aria-label={t('developers.owner')}>
       {(['company', 'account'] as const).map(item =>
         <Button key={item} variant="ghost" aria-pressed={selected === item} onClick={() => setSelected(item)}>{t(`developers.${item}`)}</Button>)}
@@ -32,7 +36,7 @@ export function Developers({ me, company }: { me: Me; company: Membership }) {
   </Registry>;
 }
 
-function Registry({ target, children }: { target: Target; children: React.ReactNode }) {
+function Registry({ target, children, onEvents }: { target: Target; onEvents: () => void; children: React.ReactNode }) {
   const { t, locale } = useI18n();
   const { name, company, owner } = target;
   const [change, setChange] = useState<Change>();
@@ -54,7 +58,10 @@ function Registry({ target, children }: { target: Target; children: React.ReactN
   }
   return <div className="access-page dev-page">
     <Header title={t('developers.title')} description={t('developers.lead', { name })}>
-      <Button onClick={() => start({ action: 'create' })}><Plus data-icon="inline-start" aria-hidden="true" />{t('developers.create')}</Button>
+      <div className="dev-line">
+        {owner === 'company' && <Button variant="outline" onClick={onEvents}>{t('hooks.title')}</Button>}
+        <Button onClick={() => start({ action: 'create' })}><Plus data-icon="inline-start" aria-hidden="true" />{t('developers.create')}</Button>
+      </div>
     </Header>
     {children}
     <div className="dev-layout">

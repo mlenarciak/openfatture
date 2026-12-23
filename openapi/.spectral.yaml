@@ -32,7 +32,7 @@ rules:
           type: array
           items:
             type: string
-            pattern: "^[a-z_]+:(read|write|issue|send|invite|create|rotate|revoke)$"
+            pattern: "^[a-z_]+:(read|write|issue|send|invite|create|rotate|revoke|replay)$"
   openfatture-scopes-present:
     description: x-openfatture-scopes is required on every operation.
     severity: error

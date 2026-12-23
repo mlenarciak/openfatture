@@ -127,7 +127,7 @@ const LIVE_SEED = /^(SER|SERCTR)#/;
 /** Company items a test-mode unit owns on its own when stamped with its mode: its API keys (`KEY#<key ID>`). */
 const OWN_MODE_COMPANY = new RegExp(`^KEY#${OBJECT_ID.source.slice(1)}`);
 /** Items that expire (ttl.ts), by zone: webhook deliveries; invitations; idempotency records. */
-const EXPIRING: Partial<Record<WriteZone, RegExp>> = { mode: /^DLV#/, company: /^INVITE#/, idempotency: /^/ };
+const EXPIRING: Partial<Record<WriteZone, RegExp>> = { mode: /^(DLV|DREF)#/, company: /^INVITE#/, idempotency: /^/ };
 /** The unit writes its own event and audit record: business operations never touch either. */
 const OUTBOX = /^(EVT|AUD)#/;
 /** The §4.5 items of the company and account partitions (fiscal profiles are their own zone). */

@@ -17,8 +17,9 @@ import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { ConditionFailedError, TransactionConflictError, when, type Item, type Key, type KeyValueStore, type WriteOp } from '@openfatture/storage';
 import { DynamoKV } from '@openfatture/storage/dynamo';
 import { isEventType, type EventType } from '../events/types.js';
-import { auditBufferPartition, gsi2, keys, shardOf, WORK_SHARDS } from './keys.js';
-import { ACCOUNT_ID, COMPANY_ID, OBJECT_ID, stampOf, tenantScope, type Mode, type TenantScope } from './scope.js';
+import { deliveryPair, subscribers } from './webhooks.js';
+import { auditBufferPartition, keys, WORK_SHARDS } from './keys.js';
+import { ACCOUNT_ID, COMPANY_ID, OBJECT_ID, tenantScope, type Mode, type TenantScope } from './scope.js';
 import { ttlFor } from './ttl.js';
 
 export type OutboxKind = 'event' | 'audit' | 'job' | 'delivery';
@@ -66,8 +67,8 @@ export function streamOutboxRecord(change: { eventName?: string; dynamodb?: { Ne
   return image ? outboxItem(unmarshall(image as Record<string, AttributeValue>) as Item) : undefined;
 }
 
-/** The endpoints subscribed to an event type. No webhook endpoint exists before PR-41, which reads them here. */
-export type Subscribers = (scope: TenantScope, type: EventType) => Promise<readonly string[]>;
+/** A test notification is bound to the single endpoint named by the committed event. */
+export type Subscribers = (scope: TenantScope, type: EventType, item: Item) => Promise<readonly string[]>;
 export const noSubscribers: Subscribers = async () => [];
 /** §5.4: at most 16 endpoints per company, so a fan-out fits one transaction. */
 export const MAX_ENDPOINTS = 16;
@@ -100,9 +101,10 @@ export class Outbox {
     const mark: WriteOp = { update: key, changes: { set: { dispatched_at: new Date(now).toISOString() }, remove: ['gsi2pk', 'gsi2sk'] }, when: when.and(when.itemPresent, when.notExists('dispatched_at')) };
     let work: WriteOp[];
     if (kind === 'event') {
-      const endpoints = [...new Set(await this.#subscribers(scope, item.type as EventType))];
+      const endpoints = [...new Set(await this.#subscribers(scope, item.type as EventType, item))];
       if (endpoints.length > MAX_ENDPOINTS) throw new Error(`An event fans out to at most ${MAX_ENDPOINTS} endpoints`);
-      work = endpoints.map(endpoint => ({ put: deliveryItem(scope, endpoint, item, now), when: when.itemAbsent }));
+      work = endpoints.flatMap(endpoint => deliveryPair(scope, endpoint, item, now)
+        .map(put => ({ put, when: when.itemAbsent })));
     } else {
       work = [{ put: { ...keys.auditBuffer(utcDay(now), item.at as string, key), line: auditLine(outbox), ...ttlFor('auditBuffer', now) }, when: when.itemAbsent }];
     }
@@ -117,7 +119,9 @@ export class Outbox {
         if (error.failed.includes(work.length)) return 'already';
         // Deliveries that exist already (a redelivery, PR-41) are kept; the rest still commit with the mark. A buffer
         // line cannot exist without its mark, so for an audit record this is a bug.
-        const rest = work.filter((_, index) => !error.failed.includes(index));
+        // A locator belongs only to its delivery. A colliding locator cannot suppress a new delivery.
+        if (error.failed.some(index => index % 2 !== 0)) throw error;
+        const rest = work.filter((_, index) => !error.failed.includes(index - index % 2));
         if (kind === 'audit' || rest.length === work.length) throw error;
         work = rest;
       }
@@ -207,19 +211,6 @@ export class Outbox {
   }
 }
 
-/**
- * A pending delivery of an event to one endpoint (§4.4): the router's insert sends it to `WebhookDeliveries`, and it is
- * due in AP17 (`DUE#`), so the scheduler's due sweep (PR-35) sends it again if that message is lost.
- */
-function deliveryItem(scope: TenantScope, endpoint: string, event: Item, now: number): Item {
-  const created = new Date(now).toISOString();
-  const key = keys.delivery(scope, endpoint, event.id as string);
-  return {
-    ...key, ...gsi2('DUE', shardOf(key), created, key), tenant: stampOf(scope), object: 'webhook_delivery', endpoint, event: event.id, event_type: event.type,
-    state: 'pending', attempt: 0, next_attempt_at: created, created, ...ttlFor('delivery', now),
-  };
-}
-
 /** One JSONL line of the audit archive: the record as the unit wrote it, with its company and mode, in a fixed order. */
 function auditLine({ scope, item }: OutboxRecord): string {
   return JSON.stringify({
@@ -249,5 +240,6 @@ export function messageKey(body: string): { kind: 'job' | 'delivery'; key: Key }
 /** The outbox of a deployment: DynamoDB (`TABLE_NAME`), which the router and the scheduler always have. */
 export function outboxFromEnv(env: NodeJS.ProcessEnv = process.env): Outbox {
   if (!env.TABLE_NAME) throw new Error('TABLE_NAME is required');
-  return new Outbox(new DynamoKV({ table: env.TABLE_NAME }));
+  const kv = new DynamoKV({ table: env.TABLE_NAME });
+  return new Outbox(kv, { subscribers: subscribers(kv) });
 }
