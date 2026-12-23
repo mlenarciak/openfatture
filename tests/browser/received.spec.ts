@@ -87,7 +87,7 @@ for (const locale of ['it', 'en'] as const) {
     const button = page.getByRole('button', { name: en ? /Download XML/ : /Scarica XML/ });
     await expect(button).toBeVisible();
     await expect(page.locator('.received-files time')).toHaveText(/21.*00:15/);
-    await page.locator('.received-files summary').click();
+    await page.getByText(en ? 'SHA-256 checksum' : 'Impronta SHA-256', { exact: true }).click();
     await expect(page.getByText(row.sha256)).toBeVisible();
     await expect(page.getByText(/003333/)).toBeVisible();
     await fits(page);
