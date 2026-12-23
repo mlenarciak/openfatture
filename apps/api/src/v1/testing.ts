@@ -568,6 +568,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'Usa un identificativo fittizio. Ripeti il movimento, poi cambia solo l’importo per verificare il conflitto.',
     },
   },
+  {
+    ids: ['listStatementAdjustments', 'retrievePaymentReconciliation'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Inspect the matching history on both the payment and the statement. Check the reverse order of each journal.',
+      it: 'Controlla lo storico sia sul pagamento sia sul movimento. Verifica l’ordine decrescente di entrambe le versioni.',
+    },
+  },
+  {
+    ids: ['adjustStatementMovement'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Allocate part of a fictional transfer, release it and verify that the original payment remains unchanged.',
+      it: 'Abbina una parte di un bonifico fittizio, annulla l’abbinamento e controlla che il pagamento resti invariato.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { amountSchema, civilDateSchema, decimalToUnits } from '@openfatture/domain';
 import { COMPANY_ID, listQuerySchema } from '../repo/index.js';
-import { digest } from './invoice-files.js';
+import { canonical } from './canonical.js';
+import { digest, sha256 } from './invoice-files.js';
 import { period } from './period-schema.js';
 
 export const movementId = z.string().regex(/^stm_[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -20,11 +21,12 @@ const attributes = {
 export const exampleInput = { account: 'main', reference_sha256: 'a'.repeat(64), evidence_sha256: 'b'.repeat(64),
   date: '2026-12-01', direction: 'credit', amount: '40.00', currency: 'EUR' };
 export const movementInput = z.strictObject(attributes).meta({ id: 'StatementMovementRequest', examples: [exampleInput] });
-export const exampleMovement = {
+const sample = {
   object: 'statement_movement', ...exampleInput, id: 'stm_01JF9B6Z3V8Q4W2N7R5T0YXKCB', company: 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB',
   livemode: false, actor: { type: 'user', id: 'owner' }, created: '2026-12-01T10:00:00.000Z',
-  state: 'unmatched', matched: '0.00', remaining: '40.00', version: 0, previous_sha256: null, review_sha256: 'c'.repeat(64),
+  state: 'unmatched', matched: '0.00', remaining: '40.00', version: 0, previous_sha256: null,
 };
+export const exampleMovement = { ...sample, review_sha256: sha256(canonical(sample)) };
 export const movement = z.object({
   object: z.literal('statement_movement'), id: movementId, company: z.string().regex(COMPANY_ID), livemode: z.boolean(),
   ...attributes, actor: statementActor, created: z.iso.datetime(), state, matched: amountSchema, remaining: amountSchema,

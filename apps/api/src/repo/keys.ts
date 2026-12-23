@@ -88,6 +88,13 @@ export const keys = Object.freeze({
   communicationBlock: (scope: TenantScope, recipient: string): Key => ({ pk: partition(scope), sk: 'CBLOCK#' + sha256(recipient.toLowerCase()) }),
   communicationRetry: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'CRETRY#' + hex(digest) }),
   testMail: (scope: TenantScope, kind: string, message: string): Key => ({ pk: partition(scope), sk: ['TM', slug(kind), id(message)].join('#') }),
+  statementEntry: (scope: TenantScope, movement: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['STENTRY', id(movement), padded(version, 12)].join('#') }),
+  statementRelease: (scope: TenantScope, movement: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['STREL', id(movement), padded(version, 12)].join('#') }),
+  statementCash: (scope: TenantScope, payment: string): Key => ({ pk: partition(scope), sk: 'STCASH#' + id(payment) }),
+  statementByPayment: (scope: TenantScope, payment: string, version: number): Key =>
+    ({ pk: partition(scope), sk: ['STPAY', id(payment), padded(version, 12)].join('#') }),
   statementReference: (scope: TenantScope, fingerprint: string): Key => ({ pk: partition(scope), sk: 'STMREF#' + hex(fingerprint) }),
   paymentByVersion: (scope: TenantScope, document: string, version: number): Key =>
     ({ pk: partition(scope), sk: ['CPAY', id(document), padded(version, 12)].join('#') }),
@@ -263,6 +270,8 @@ export const creditLinksQuery = (scope: TenantScope, document: string) =>
   ({ pk: partition(scope), sk: { prefix: 'CLINK#' + id(document) + '#' }, order: 'asc' as const });
 export const communicationQuery = (scope: TenantScope, kind: string, invoice?: string) =>
   ({ pk: partition(scope), sk: { prefix: (invoice ? 'ICOM#' + id(invoice) : 'TM') + '#' + slug(kind) + '#' }, order: 'desc' as const });
+export const statementActivityQuery = (scope: TenantScope, source: 'movement' | 'payment', object: string) =>
+  ({ pk: partition(scope), sk: { prefix: (source === 'movement' ? 'STENTRY#' : 'STPAY#') + id(object) + '#' }, order: 'desc' as const });
 export const statementQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'STM#' }, order: 'desc' as const });
 export const paymentQuery = (scope: TenantScope, document: string) =>
   ({ pk: partition(scope), sk: { prefix: 'CPAY#' + id(document) + '#' }, order: 'desc' as const });

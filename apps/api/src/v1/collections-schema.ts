@@ -18,7 +18,7 @@ const key = 'a'.repeat(64);
 const now = '2026-12-01T10:00:00.000Z';
 const company = 'cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB';
 const actor = z.object({ type: z.enum(['user', 'api_key']), id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/) });
-const payment = { object: 'payment', id: 'pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB', document: example,
+export const samplePayment = { object: 'payment', id: 'pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB', document: example,
   side: 'receivable', livemode: false, company, version: 1, actor: { type: 'user', id: 'owner' }, created: now,
   action: 'record', method: 'transfer', amount: '40.00', date: '2026-12-01', reference: 'deposit-001',
   reverses: null, reason: null, balance_after: '82.00' };
@@ -27,7 +27,7 @@ export const paymentRecord = z.object({
   side, version: z.int().positive(), actor, created: instant, action: z.enum(['record', 'reverse']),
   method, amount: z.string().describe('Positive EUR amount. Subtract reversals from cash.'), date: civilDateSchema,
   reference, reversed_by: paymentId.optional().describe('On a list, the posting that reversed this entry, when present.'), reverses: paymentId.nullable(), reason: reason.nullable(), balance_after: z.string(),
-}).meta({ id: 'Payment', examples: [payment] });
+}).meta({ id: 'Payment', examples: [samplePayment] });
 export type Payment = z.output<typeof paymentRecord>;
 export const paymentInput = z.strictObject({
   action: z.enum(['record', 'reverse']), reference, date: civilDateSchema,
@@ -39,7 +39,7 @@ export const paymentInput = z.strictObject({
   : !!value.reverses && !!value.reason && !value.method && !value.amount)
   .meta({ id: 'PaymentRequest', examples: [
     { action: 'record', date: '2026-12-01', amount: '40.00', method: 'transfer', reference: 'deposit-001', balance_token: key },
-    { action: 'reverse', date: '2026-12-02', reverses: payment.id, reason: 'returned', reference: 'return-001', balance_token: key },
+    { action: 'reverse', date: '2026-12-02', reverses: samplePayment.id, reason: 'returned', reference: 'return-001', balance_token: key },
   ] });
 export type PaymentInput = z.output<typeof paymentInput>;
 export const holdInput = z.strictObject({ balance_token: digest, reason: holdCode.nullable().describe('A collection hold reason, or null to release an existing hold.') })

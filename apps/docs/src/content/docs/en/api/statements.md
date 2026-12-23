@@ -46,3 +46,41 @@ A new entry returns 201 and a `stm_…` identifier. The same account and referen
 - [Read an entry](/docs/en/api/operations/retrieve-statement-movement/) with `GET /v1/statement_movements/{id}`. Verify company, mode, account alias and source reference. The review digest covers canonical JSON with `review_sha256` omitted.
 - [List the month](/docs/en/api/operations/list-statement-movements/) with `GET /v1/statement_movements?period=2026-12&account=main&direction=credit&state=unmatched`. The month is based on the booking date. Entries are ordered by import ID descending. Keep the same filters and follow every cursor through empty pages.
 - A new row starts with `matched: "0.00"` and its full amount in `remaining`. Compare counts and amounts separately by direction against your source. A partial import cannot prove account completeness. Repeat the same entries if a response was lost.
+
+## Match cash already on the books
+
+Matching explains a payment. It never posts another payment. All adjustments need `statements:write`, `collections:write`, `invoices:read` and `received_invoices:read` together. A key that only imports cannot decide matches.
+
+1. Find the existing `pay_…` in `GET /v1/invoices/{id}/payments` or `GET /v1/purchases/{id}/payments`. Verify its date, reference, amount and source document. If no payment was booked, follow the [payment workflow](/docs/en/api/collections/) separately.
+2. [Read the payment](/docs/en/api/operations/retrieve-payment-reconciliation/) with `GET /v1/payments/{id}/reconciliation`. Check `eligible`, `direction`, `remaining` and any reversal. Customer receipts require a credit. Supplier payments require a debit. An actual return uses the opposite direction.
+3. [Read the movement](/docs/en/api/operations/list-statement-adjustments/) with `GET /v1/statement_movements/{id}/adjustments`. Check `movement` against the independently retained statement. Never infer a match from equal amounts alone.
+4. [Save an allocation](/docs/en/api/operations/adjust-statement-movement/) with `POST /v1/statement_movements/{id}/adjustments`. Copy the movement version and its review digest, plus the separate payment review digest. Replace the illustrative fields below. The amount must fit both remaining balances.
+
+```json
+{
+  "action": "allocate",
+  "version": 0,
+  "review_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "payment": "pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+  "payment_review_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "amount": "30.01"
+}
+```
+
+A €54 credit can cover €30.01 of one payment and €23.99 of another. If the first payment totals €50.01, a second credit can cover its remaining €20.00. Read both headers again before each allocation. The API updates both matching histories in one transaction. An identical request repeated by the original caller returns 200 with the original adjustment, including after a later correction. A new adjustment returns 201. After a conflict refresh both sides and reassess the decision.
+
+### Correct a match
+
+Each action uses the same POST and a fresh `version` and `review_sha256` from the movement.
+
+| Action | Additional fields | Effect |
+| --- | --- | --- |
+| `release` | Original `payment`, current `payment_review_sha256`, `releases` equal to the original allocation’s movement version, `reason` of `wrong_payment`, `duplicate` or `correction` | Releases that entire allocation once. Reallocate the correct amount separately. |
+| `exclude` | `reason` of `outside_books`, `duplicate` or `bad_import` | Sets aside an entry with no matches. The full remaining amount and evidence stay visible. |
+| `reopen` | `reason` of `review` | Returns an excluded movement to the unmatched list. |
+
+For a clerical reversal, release all links to the mistaken payment first. A correction cancels both postings for matching. Use `returned` only for an actual return. The original payment retains its links and the return is its own cash item. Reversals still use the separate payments route.
+
+### Verify both histories
+
+Both reads return at most 20 adjustments at a time. Follow all cursors without changing filters. Begin again if the history changes. Each entry has a `record_sha256` over canonical JSON without that field. Follow `previous_sha256` by descending `version` on the movement and `payment_previous_sha256` by descending `payment_version` on the payment. These counters are independent of the invoice balance version. The first entry in either history has a null previous digest.

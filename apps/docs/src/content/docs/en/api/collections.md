@@ -38,6 +38,8 @@ Read `GET` on the same payments path, newest first. To correct a mistake, post `
 
 For a dispute, call `POST /v1/open_items/{id}/holds` with the token and `reason: "dispute"`. Release with a fresh token and `reason: null`. A hold blocks new payments and reminder eligibility while allowing a reversal. Only a delivered overdue sale with an open balance and no hold or unresolved credit can be `reminder_eligible`. Check this flag again before any external communication. No reminder is dispatched here.
 
+If a payment has [statement matches](/docs/en/api/statements/), release them before a clerical reversal. A real return keeps the original matches. Match its reversal to a separate bank entry in the opposite direction.
+
 ## Apply a credit once
 
 For an imported sale, use [historical credit review](/docs/en/api/history/) and its dedicated draft endpoint. The original does not have an OpenFatture invoice ID. The period export lists its correction under `unallocated_credit` so the accountant can reconcile the earlier receivable separately.

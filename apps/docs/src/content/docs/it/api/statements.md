@@ -46,3 +46,41 @@ Un nuovo movimento restituisce 201 e un identificativo `stm_…`. A parità di c
 - [Leggi un movimento](/docs/it/api/operations/retrieve-statement-movement/) con `GET /v1/statement_movements/{id}`. Controlla azienda, modalità, codice del conto e riferimento. L’impronta di verifica copre il JSON canonico senza `review_sha256`.
 - [Elenca il mese](/docs/it/api/operations/list-statement-movements/) con `GET /v1/statement_movements?period=2026-12&account=main&direction=credit&state=unmatched`. Il mese segue la data contabile. L’ordine è decrescente per ID di importazione. Mantieni i filtri e segui tutti i cursori anche dopo una pagina vuota.
 - Una nuova voce parte da `matched: "0.00"` e ha l’intero importo in `remaining`. Confronta il numero di movimenti e i totali con la fonte, separando entrate e uscite. Un’importazione parziale non dimostra la completezza del conto. Se perdi una risposta, ripeti gli stessi movimenti.
+
+## Abbina incassi e pagamenti già registrati
+
+L’abbinamento spiega una registrazione esistente senza crearne una nuova. Per ogni rettifica servono insieme `statements:write`, `collections:write`, `invoices:read` e `received_invoices:read`. La chiave che può solo importare non può decidere gli abbinamenti.
+
+1. Cerca il `pay_…` in `GET /v1/invoices/{id}/payments` o `GET /v1/purchases/{id}/payments`. Controlla data, riferimento, importo e documento. Se il pagamento manca, segui prima la [procedura di registrazione](/docs/it/api/collections/).
+2. [Leggi la registrazione](/docs/it/api/operations/retrieve-payment-reconciliation/) con `GET /v1/payments/{id}/reconciliation`. Verifica `eligible`, `direction`, `remaining` ed eventuali storni. Per gli incassi serve un’entrata, per i pagamenti ai fornitori un’uscita. Un rimborso effettivo ha verso opposto.
+3. [Leggi il movimento](/docs/it/api/operations/list-statement-adjustments/) con `GET /v1/statement_movements/{id}/adjustments`. Confronta `movement` con l’estratto conservato. L’importo da solo non basta a stabilire la corrispondenza.
+4. [Registra una quota](/docs/it/api/operations/adjust-statement-movement/) con `POST /v1/statement_movements/{id}/adjustments`. Copia versione e impronta del movimento, poi l’impronta distinta della registrazione. Sostituisci i valori illustrativi qui sotto. La quota deve rientrare in entrambi i residui.
+
+```json
+{
+  "action": "allocate",
+  "version": 0,
+  "review_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "payment": "pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB",
+  "payment_review_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "amount": "30.01"
+}
+```
+
+Un’entrata di 54 € può coprire 30,01 € di un incasso e 23,99 € di un altro. Se il primo incasso è di 50,01 €, un secondo movimento può coprire i 20,00 € residui. Rileggi entrambe le situazioni prima di assegnare ogni quota. L’API aggiorna i due storici in un’unica transazione. La stessa richiesta ripetuta dallo stesso utente o chiave restituisce 200 con la rettifica originale anche dopo un’altra modifica. Una nuova rettifica restituisce 201. Dopo un conflitto aggiorna entrambi i saldi e rivaluta la scelta.
+
+### Correggi un abbinamento
+
+Per ogni azione usa la stessa POST con `version` e `review_sha256` aggiornati del movimento.
+
+| Azione | Altri campi | Effetto |
+| --- | --- | --- |
+| `release` | `payment` originale, `payment_review_sha256` aggiornato, `releases` con la versione del movimento al momento dell’abbinamento e `reason` tra `wrong_payment`, `duplicate` e `correction` | Annulla l’intera quota una sola volta. Per modificarla abbina di nuovo l’importo corretto. |
+| `exclude` | `reason` tra `outside_books`, `duplicate` e `bad_import` | Esclude una voce priva di abbinamenti. Rimangono visibili il residuo integrale e la prova. |
+| `reopen` | `reason` pari a `review` | Riporta una voce esclusa tra quelle da abbinare. |
+
+Prima di stornare un errore di registrazione annulla tutti gli abbinamenti della voce errata. Dopo la correzione entrambe le registrazioni sono escluse dagli abbinamenti. Usa `returned` solo in caso di rimborso effettivo. Il pagamento originale conserva i suoi abbinamenti e il rimborso ha una registrazione distinta. Per lo storno usa sempre il percorso dei pagamenti.
+
+### Verifica entrambi gli storici
+
+Le due letture restituiscono fino a 20 rettifiche per pagina. Segui tutti i cursori senza cambiare filtri. Se lo storico cambia, riparti dalla prima pagina. Ogni voce contiene `record_sha256` calcolato sul JSON canonico senza quel campo. Segui `previous_sha256` per `version` decrescente nel movimento e `payment_previous_sha256` per `payment_version` decrescente nella registrazione. Questi contatori sono indipendenti dalla versione del saldo della fattura. La prima voce di ogni storico ha l’impronta precedente nulla.

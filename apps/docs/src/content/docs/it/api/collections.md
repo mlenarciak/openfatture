@@ -38,6 +38,8 @@ Con `GET` sullo stesso percorso trovi i movimenti dal più recente. Per corregge
 
 In caso di contestazione usa `POST /v1/open_items/{id}/holds` con il token e `reason: "dispute"`. Riprendi con un token aggiornato e `reason: null`. La sospensione blocca nuovi pagamenti e solleciti, ma permette lo storno. `reminder_eligible` richiede una vendita consegnata, scaduta, con residuo positivo e senza sospensioni o note in verifica. Ricontrolla il valore prima di contattare il cliente. Qui non parte alcun sollecito.
 
+Se ci sono [abbinamenti bancari](/docs/it/api/statements/), annullali prima di stornare un errore di registrazione. Un rimborso effettivo mantiene gli abbinamenti originali. Abbina lo storno a un movimento di verso opposto.
+
 ## Applica una nota di credito una volta sola
 
 Per una vendita importata segui la [verifica dello storico](/docs/it/api/history/) e usa l’operazione dedicata alla bozza. L’originale non ha un ID fattura di OpenFatture. Il riepilogo del periodo riporta lo storno in `unallocated_credit` per la riconciliazione separata del credito originario.
