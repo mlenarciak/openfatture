@@ -95,6 +95,12 @@ L’abbinamento spiega una registrazione esistente senza crearne una nuova. Per 
 
 Un’entrata di 54 € può coprire 30,01 € di un incasso e 23,99 € di un altro. Se il primo incasso è di 50,01 €, un secondo movimento può coprire i 20,00 € residui. Rileggi entrambe le situazioni prima di assegnare ogni quota. L’API aggiorna i due storici in un’unica transazione. La stessa richiesta ripetuta dallo stesso utente o chiave restituisce 200 con la rettifica originale anche dopo un’altra modifica. Una nuova rettifica restituisce 201. Dopo un conflitto aggiorna entrambi i saldi e rivaluta la scelta.
 
+### Cerca le registrazioni senza copiare un ID
+
+[Elenca i residui](/docs/it/api/operations/list-payment-reconciliations/) con `GET /v1/payment_reconciliations?period=2026-12&direction=credit`. Usa i quattro permessi di lettura dei movimenti. Il filtro predefinito `state=available` include le registrazioni abbinabili con un residuo. Puoi scegliere anche `unmatched`, `partial`, `matched`, `cancelled` o `all`. Filtra per `side=receivable` o `side=payable` e, se serve, per `document=inv_…` o `document=pur_…`.
+
+Il mese segue la **data dell’incasso o del pagamento**. La banca può contabilizzare in un altro mese. Un pagamento restituito da un fornitore è un’entrata sul lato acquisti. Le due registrazioni di una correzione contabile compaiono tra le voci `cancelled`. Ogni pagina esamina fino a dieci voci in ordine decrescente di ID. Segui `next_cursor` anche dopo le pagine vuote. Scelta la voce, verifica il documento con `GET /v1/open_items/{id}` e rileggi lo storico degli abbinamenti prima di confermare. L’elenco non abbina nulla in automatico.
+
 ### Correggi un abbinamento
 
 Per ogni azione usa la stessa POST con `version` e `review_sha256` aggiornati del movimento.

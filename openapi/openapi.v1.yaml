@@ -15082,6 +15082,105 @@ components:
           data: []
           has_more: false
           next_cursor: null
+    PaymentReconciliationList:
+      type: object
+      properties:
+        object:
+          type: string
+          const: list
+        has_more:
+          type: boolean
+        next_cursor:
+          type:
+            - string
+            - "null"
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              payment:
+                $ref: "#/components/schemas/Payment"
+              direction:
+                type: string
+                enum:
+                  - credit
+                  - debit
+                description: Credit adds funds to the account. Debit removes funds.
+              eligible:
+                type: boolean
+                description: False on clerical corrections and the payments they cancel. A returned payment and its return have opposite directions.
+              matched:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              remaining:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              version:
+                type: integer
+                minimum: 0
+                maximum: 999999999999
+              previous_sha256:
+                anyOf:
+                  - type: string
+                    pattern: ^[0-9a-f]{64}$
+                  - type: "null"
+              review_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+                description: SHA-256 of canonical JSON for the payment header, omitting object, review_sha256, data, has_more and next_cursor.
+            required:
+              - payment
+              - direction
+              - eligible
+              - matched
+              - remaining
+              - version
+              - previous_sha256
+              - review_sha256
+      required:
+        - object
+        - has_more
+        - next_cursor
+        - data
+      examples:
+        - object: list
+          has_more: false
+          next_cursor: null
+          data:
+            - payment:
+                object: payment
+                id: pay_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+                document: inv_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+                side: receivable
+                livemode: false
+                company: cmp_01JF9B6Z3V8Q4W2N7R5T0YXKCB
+                version: 1
+                actor:
+                  type: user
+                  id: owner
+                created: "2026-12-01T10:00:00.000Z"
+                action: record
+                method: transfer
+                amount: "40.00"
+                date: "2026-12-01"
+                reference: deposit-001
+                reverses: null
+                reason: null
+                balance_after: "82.00"
+              direction: credit
+              eligible: true
+              matched: "0.00"
+              remaining: "40.00"
+              version: 0
+              previous_sha256: null
+              review_sha256: 87fcafe0071ec1f6127ed6b456b05c37d7a49a39c8ac056ef3375376907945f4
     PaymentReconciliation:
       type: object
       properties:
@@ -26221,6 +26320,121 @@ paths:
         exercise:
           en: Live personal RF19 owner session. Exercise private upload and review with synthetic local storage and identity fixtures.
           it: Sessione del titolare RF19 in produzione. Prova caricamento e verifica in locale con identità e archivio simulati.
+  /v1/payment_reconciliations:
+    get:
+      operationId: listPaymentReconciliations
+      summary: Find payments for statement review
+      tags:
+        - Collections
+      description: Up to ten payments or reversals examined in descending payment ID order. Default to eligible balances with money left to match. Filter by cash date month, direction, side, document or state and follow cursors through empty pages. No automatic matching. All four company permissions are required. No bank connection or money transfer.
+      parameters:
+        - schema:
+            default: 25
+            type: integer
+            minimum: 1
+            maximum: 100
+          in: query
+          name: limit
+          required: false
+          description: Items per page, 1 to 100.
+        - schema:
+            type: string
+          in: query
+          name: cursor
+          required: false
+          description: The `next_cursor` of the previous page, sent with the same filters; at most 6144 characters.
+        - schema:
+            type: string
+            enum:
+              - credit
+              - debit
+          in: query
+          name: direction
+          required: false
+          description: Credit adds funds to the account. Debit removes funds.
+        - schema:
+            type: string
+            pattern: ^2\d{3}-(0[1-9]|1[0-2])$
+          in: query
+          name: period
+          required: false
+        - schema:
+            type: string
+            pattern: ^(inv|pur)_[0-9A-HJKMNP-TV-Z]{26}$
+          in: query
+          name: document
+          required: false
+        - schema:
+            type: string
+            enum:
+              - receivable
+              - payable
+          in: query
+          name: side
+          required: false
+        - schema:
+            default: available
+            type: string
+            enum:
+              - available
+              - unmatched
+              - partial
+              - matched
+              - cancelled
+              - all
+          in: query
+          name: state
+          required: false
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Cerca incassi e pagamenti da abbinare
+      x-openfatture-scopes:
+        - statements:read
+        - collections:read
+        - invoices:read
+        - received_invoices:read
+      x-openfatture-default-sort: payment.id desc
+      responses:
+        "200":
+          description: Payment headers with current matching balances.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentReconciliationList"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Link:
+              $ref: "#/components/headers/Link"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: read
+        exercise:
+          en: List unallocated cash, make a partial synthetic match and check the remaining amount.
+          it: Cerca gli incassi da abbinare, simula un abbinamento parziale e rileggi il residuo.
   /v1/payments/{id}/reconciliation:
     get:
       operationId: retrievePaymentReconciliation

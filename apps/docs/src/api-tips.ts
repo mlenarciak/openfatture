@@ -334,6 +334,10 @@ const notes: Record<string, [string, string]> = {
     'Rileggi le due impronte. Per correggere una quota annulla l’intero abbinamento e inserisci la quota corretta.',
     'Check both review digests. To correct a portion, release the full allocation and enter the corrected amount.',
   ],
+  listPaymentReconciliations: [
+    'Il mese segue la registrazione di cassa. Verifica documento e riferimento anche quando gli importi coincidono.',
+    'The month follows the cash date. Check document and reference even when the amounts agree.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',
