@@ -8,6 +8,7 @@ import { createLocalLedger, DYNAMODB_ENDPOINT_ENV } from '@openfatture/storage/d
 import { createPresetProfile } from '@openfatture/domain';
 import { handle } from '@openfatture/fatturapa-worker/handler';
 import { evidenceKey, MemoryArtifacts, s3Artifacts } from '../src/artifacts.js';
+import { keys, tenantScope } from '../src/repo/index.js';
 import { harness, NOW } from './support/companies.js';
 import type { Detail } from '../src/v1/purchases-schema.js';
 
@@ -62,6 +63,28 @@ async function setup(dynamo = false) {
 }
 
 for (const dynamo of endpoint ? [false, true] : [false]) describe(dynamo ? 'purchase review on DynamoDB Local' : 'purchase review in memory', () => {
+  it('recovers the exact approval when the supplier claim becomes visible between two independent reads', async () => {
+    const h = await setup(dynamo);
+    const delivery = await h.upload(fixture);
+    const winner = await h.decide(delivery, {});
+    expect(winner.statusCode).toBe(200);
+    const scope = tenantScope({ account: h.c.account, company: h.c.id, mode: 'test' });
+    const target = keys.purchaseReview(scope, delivery.id, 1);
+    // Initial replay and the inspection read precede the commit. The supplier claim read then observes the winner.
+    const real = h.repository.read.bind(h.repository);
+    let lookups = 0;
+    vi.spyOn(h.repository, 'read').mockImplementation(async (access, key) => {
+      if (key.pk === target.pk && key.sk === target.sk && ++lookups <= 2) return undefined;
+      return real(access, key);
+    });
+    const response = await h.decide(delivery, {});
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toEqual(winner.json());
+    expect(lookups).toBeGreaterThan(2);
+    expect((await h.get(purchases)).json().data).toHaveLength(1);
+    expect((await h.decide(delivery, { expected_amount: '1878.79' })).statusCode).toBe(409);
+  });
+
   it('records each eligible body once, including a lost reply and two independent approvals of the same supplier document', async () => {
     const h = await setup(dynamo);
     const contents = xml.replace(body, body + second);
