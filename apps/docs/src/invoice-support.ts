@@ -3,6 +3,7 @@ import { supportModel } from '../../api/src/v1/invoice-support';
 import { operationHref, operations, version } from './api-contract';
 
 const model = supportModel();
+export const scenarioPolicies = model.actions;
 const copy = (it: string, en: string) => ({ it, en });
 const notes: Record<string, ReturnType<typeof copy>> = {
   preview: copy('Calcola senza salvare. Per una nota non verifica il credito residuo né il legame con la fattura.',
@@ -13,6 +14,10 @@ const notes: Record<string, ReturnType<typeof copy>> = {
     'Create an unnumbered draft. For TD04 and TD05 start from the original invoice.'),
   credit: copy('Richiede l’originale emesso con RC o MC e il suo If-Match. Controlla il residuo per aliquota e natura.',
     'Requires the issued original with RC or MC and its If-Match. Check remaining amounts per rate and VAT nature.'),
+  historicalCredit: copy('Solo RF01. Vendita TD01 nazionale importata con prove riconciliate e verifica del titolare. Inserisci il cliente verificato.',
+    'RF01 only. A reconciled imported domestic TD01 with current owner approval and a checked inline buyer is required.'),
+  updateHistoricalCredit: copy('Mantieni cliente e riferimento. La verifica del titolare deve essere ancora valida.',
+    'Keep the buyer and original reference. The owner decision must still be current.'),
   debit: copy('Richiede l’originale emesso con RC o MC e il suo If-Match. Mantieni cliente e trattamento dell’originale.',
     'Requires the issued original with RC or MC and its If-Match. Retain the original customer and treatment.'),
   update: copy('Modifica una bozza con If-Match. Una riapertura può aver già riservato il numero.',
@@ -46,6 +51,7 @@ const notes: Record<string, ReturnType<typeof copy>> = {
 };
 
 const overrides: Record<string, ReturnType<typeof copy>> = {
+  updateHistoricalCredit: copy('Modifica nota su vendita importata', 'Edit credit against an imported sale'),
   updateNote: copy('Modifica nota', 'Edit linked note'),
   send: copy('Invia dopo la finalizzazione', 'Send after finalization'),
   finalizeSend: copy('Finalizza e invia una bozza', 'Finalize and send a draft'),
@@ -68,7 +74,7 @@ export const support = {
     if (!route || !notes[action.id]) throw new Error('Review invoice operation ' + action.id);
     // Primary documented grants must satisfy the actual authorization rule too.
     const published = route['x-openfatture-scopes'] ?? [];
-    const primary = model.actions.find(item => item.operation === action.operation && !['firstXml', 'updateNote', 'finalizeSend'].includes(item.id));
+    const primary = model.actions.find(item => item.operation === action.operation && !['firstXml', 'updateNote', 'finalizeSend', 'updateHistoricalCredit'].includes(item.id));
     if (!primary || !primary.test.all_of_any_scope.every(group => group.some(s => published.includes(s)))) {
       throw new Error('Review invoice grants ' + action.id);
     }

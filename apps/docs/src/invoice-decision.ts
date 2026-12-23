@@ -26,7 +26,7 @@ export function assess(regimes: Support['regimes'], action: Scenario, selection:
   const scoped = ['key', 'agent', 'employee'].includes(role);
   const missing = scoped ? required.filter(options => !options.some(s => enabled.includes(s))) : [];
   const reasons = [];
-  if (!regimes[regime]?.some(code => code === document)) reasons.push('unsupported' as const);
+  if ((action.regime && action.regime !== regime) || !regimes[regime]?.some(code => code === document)) reasons.push('unsupported' as const);
   else if (!action.documents.includes(document)) reasons.push('differentRoute' as const);
   if (role === 'agent' && !policy.agent) reasons.push('approval' as const);
   if (role !== 'key' && role !== 'agent' && !policy.roles.some(x => x === (role === 'employee' ? 'member' : role))) {

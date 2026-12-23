@@ -68,6 +68,12 @@ export function verify(header, expected) {
       }
     }
     const credit = doc.kind === 'credit_note';
+    if (doc.origin_import !== undefined) {
+      const o = doc.origin_import;
+      check(credit && doc.document_type === 'TD04' && !doc.origin_invoice && !doc.applied_to_balance &&
+        /^imp_[0-9A-HJKMNP-TV-Z]{26}$/.test(o.id) && [o.sha256, o.review_sha256].every(s => /^[0-9a-f]{64}$/.test(s)),
+        'historical credit must stay separate from current receivables');
+    }
     if (!credit) {
       check(doc.applied_to_balance, 'unallocated charge');
       byId.set(doc.id, { due, paid: 0n, credited: 0n, hold: null, version: 0, holdVersion: 0 });

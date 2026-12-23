@@ -38,6 +38,8 @@ For a dispute, call `POST /v1/open_items/{id}/holds` with the token and `reason:
 
 ## Apply a credit once
 
+For an imported sale, use [historical credit review](/docs/en/api/history/) and its dedicated draft endpoint. The original does not have an OpenFatture invoice ID. The period export lists its correction under `unallocated_credit` so the accountant can reconcile the earlier receivable separately.
+
 When drafting a partial credit, send one 1-based `origin_lines` entry for each replacement line, in order. Match the VAT treatment. Copying all lines or an unambiguous VAT match can supply links automatically. Without a unique match, omitted links give only VAT-summary and total protection. Explicit links also check the source line's remaining basis. Numbering reserves the credit atomically. Only confirmed issued credits reduce the amount due. Pending or unmatched reservations set `credit_review`. Older unlinked reservations need review. A balance with more than 64 simultaneous links fails closed.
 
 A credit after payment can produce `excess`. Reconcile it before recording a return. Monitor signed [webhooks](/docs/en/api/webhooks/) for `receivable.updated` and `payable.updated` for payments and holds. Watch invoice outcomes separately for credit changes. Always fetch the current balance by ID.

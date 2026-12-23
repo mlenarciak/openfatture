@@ -641,6 +641,26 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/v1/invoice_imports/{id}/credit_note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft a credit against a reconciled import
+         * @description Requires exports access, invoice read, write and send permissions, and a current owner approval of this exact original. Supply the verified inline buyer and positive lines with explicit VAT. Drafts reserve no money. Numbering reserves remaining taxable amount and VAT per rate. Finalize and send separately. No action on the imported document.
+         */
+        post: operations["createHistoricalCreditNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invoice_imports/{id}/credit_reviews": {
         parameters: {
             query?: never;
@@ -6107,6 +6127,26 @@ export type components = {
                  */
                 total: string;
             }[];
+            /** @description After both prior imports and current reservations. Empty when a review or reconciliation is needed. */
+            available_for_new_notes?: {
+                /** @enum {string} */
+                rate: "4.00" | "5.00" | "10.00" | "22.00";
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                tax: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                taxable: string;
+                /**
+                 * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                 * @example 1500.00
+                 */
+                total: string;
+            }[];
             blocked_by: ("superseded" | "unsupported_sale" | "issuer_changed" | "original_evidence" | "native_sale" | "ambiguous_history" | "prior_evidence" | "too_many_credits" | "excess_credit" | "fully_credited") | null;
             company: string;
             /** @constant */
@@ -6115,6 +6155,42 @@ export type components = {
             history_sha256: string;
             latest: components["schemas"]["HistoricalCreditReview"] | null;
             livemode: boolean;
+            /** @description OpenFatture notes linked to the exact original, including unnumbered drafts. */
+            notes?: {
+                /**
+                 * Format: date
+                 * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                 * @example 2026-12-01
+                 */
+                date: string;
+                id: string;
+                number: string | null;
+                reserved: boolean;
+                review_sha256: string;
+                rows: {
+                    /** @enum {string} */
+                    rate: "4.00" | "5.00" | "10.00" | "22.00";
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    tax: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    taxable: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                     * @example 1500.00
+                     */
+                    total: string;
+                }[];
+                source: string;
+                /** @enum {string} */
+                status: "draft" | "finalized" | "voided" | "submitting" | "submitted" | "delivered" | "not_delivered" | "rejected" | "transmission_failed";
+                version: number;
+            }[];
             /** @constant */
             object: "historical_credit_basis";
             original: {
@@ -6192,6 +6268,164 @@ export type components = {
             source: string;
             /** @enum {string} */
             status: "blocked" | "review" | "approved";
+        };
+        /** @description Draft a TD04 against a reviewed domestic RF01 import. Enter a checked inline buyer, positive lines, explicit VAT, correction date and gross amount. Use the latest approval digest. */
+        HistoricalCreditRequest: {
+            /** @constant */
+            buyer_and_reason_checked: true;
+            client_reference_id?: string;
+            customer: {
+                /** @description Italian address. */
+                address: {
+                    /** @description FatturaPA Comune: at most 60 Latin-1 characters after sanitising. */
+                    city: string;
+                    /**
+                     * @default IT
+                     * @constant
+                     */
+                    country?: "IT";
+                    postal_code: string;
+                    /**
+                     * @description Province code (sigla), two letters.
+                     * @example RM
+                     */
+                    province: string;
+                    /** @description FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising. */
+                    street: string;
+                    /** @description FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising. */
+                    street_number?: string;
+                };
+                /** @description Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`). */
+                courtesy_copy?: boolean;
+                /**
+                 * @description Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).
+                 * @default {
+                 *       "none": true
+                 *     }
+                 */
+                delivery?: {
+                    /** @constant */
+                    none?: true;
+                    /**
+                     * @description PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330).
+                     * @example fatture@pec.example.com
+                     */
+                    pec?: string;
+                    /**
+                     * @description SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.
+                     * @example ABC1234
+                     */
+                    recipient_code?: string;
+                } & (unknown | unknown | unknown);
+                /**
+                 * @description Email address, 7 to 256 characters.
+                 * @example amministrazione@example.com
+                 */
+                email?: string;
+                /** @description Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type. */
+                is_withholding_agent?: boolean;
+                /** @description FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising. */
+                name: string;
+                /**
+                 * @description Codice fiscale: 16 characters (person) or 11 digits (entity).
+                 * @example XXXBCD85T10H501M
+                 */
+                tax_code?: string;
+                /** @constant */
+                type: "it_business";
+                /**
+                 * @description Italian Partita IVA, 11 digits without the IT prefix.
+                 * @example 12345678903
+                 */
+                vat_number: string;
+            };
+            /**
+             * Format: date
+             * @description Calendar date YYYY-MM-DD in Europe/Rome.
+             * @example 2026-12-01
+             */
+            date: string;
+            /**
+             * @description Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+             * @example 1500.00
+             */
+            expected_total: string;
+            lines: {
+                activity_ateco?: string;
+                /** @description FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising. */
+                description: string;
+                discounts?: {
+                    /**
+                     * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                     * @example 1500.00
+                     */
+                    amount?: string;
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    percent?: string;
+                }[];
+                /**
+                 * @description Article code (CodiceValore), at most 35 characters.
+                 * @example SKU-1042
+                 */
+                item_code?: string;
+                /** @enum {string} */
+                kind?: "standard" | "expense_reimbursement_analytic" | "expense_reimbursement_flat";
+                period?: {
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    from: string;
+                    /**
+                     * Format: date
+                     * @description Calendar date YYYY-MM-DD in Europe/Rome.
+                     * @example 2026-12-01
+                     */
+                    to: string;
+                };
+                /**
+                 * @description Non-negative decimal string with up to 8 decimals.
+                 * @example 1.00
+                 */
+                quantity?: string;
+                traceable_payment?: boolean;
+                /** @description FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising. */
+                unit?: string;
+                /**
+                 * @description Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                 * @example 1500.00
+                 */
+                unit_price: string;
+                vat?: {
+                    /** @description FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead. */
+                    legal_reference?: string;
+                    /** @enum {string} */
+                    nature?: "N1" | "N2.1" | "N2.2" | "N3.1" | "N3.2" | "N3.3" | "N3.4" | "N3.5" | "N3.6" | "N4" | "N5" | "N6.1" | "N6.2" | "N6.3" | "N6.4" | "N6.5" | "N6.6" | "N6.7" | "N6.8" | "N6.9" | "N7";
+                    /**
+                     * @description Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                     * @example 22.00
+                     */
+                    rate: string;
+                };
+                /**
+                 * @description Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT.
+                 * @enum {string}
+                 */
+                vat_source?: "input" | "default" | "regime";
+            }[];
+            notes?: (string | {
+                text: string;
+            })[];
+            review_sha256: string;
+            /**
+             * @description Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit.
+             * @example FV
+             */
+            series?: string;
         };
         /**
          * @example {
@@ -6829,6 +7063,12 @@ export type components = {
              * @enum {string}
              */
             operation_regime?: "RF11" | "RF18";
+            /** @description Read-only imported original, its exact file digest and the owner decision used to create the credit draft. */
+            origin_import?: {
+                id: string;
+                review_sha256: string;
+                sha256: string;
+            };
             /** @description Read-only ID of the issued invoice a credit or debit note adjusts. */
             origin_invoice?: string;
             /** @description Read-only original line numbers for the adjustment, in entered line order. Excludes automatic lines. */
@@ -8052,6 +8292,12 @@ export type components = {
             number: string | null;
             /** @constant */
             object: "invoice";
+            /** @description Read-only imported original, its exact file digest and the owner decision used to create the credit draft. */
+            origin_import?: {
+                id: string;
+                review_sha256: string;
+                sha256: string;
+            };
             /** @description Read-only ID of the issued invoice a credit or debit note adjusts. */
             origin_invoice?: string;
             /** @description Read-only original line numbers for the adjustment, in entered line order. Excludes automatic lines. */
@@ -10723,6 +10969,11 @@ export type components = {
                     kind: "invoice" | "credit_note" | "debit_note" | "purchase";
                     metadata_sha256: string | null;
                     number: string;
+                    origin_import?: {
+                        id: string;
+                        review_sha256: string;
+                        sha256: string;
+                    };
                     origin_invoice: string | null;
                     origin_lines: number[] | null;
                     payable: string;
@@ -15690,6 +15941,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoricalCreditBasis"];
+                };
+            };
+            /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */
+            default: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createHistoricalCreditNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Language of problem messages, and of the localised fields of a response (such as the issues and warnings of the FatturaPA tools, the warnings of a customer write, the message of a VAT lookup): `en` (default) or `it`. */
+                "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                /** @description Use a unique value per intended operation (1–255 characters, for example a UUID). For invoice creation, linked notes, finalize and send, retry with the same credential, company, mode, path, body and If-Match for up to 72 hours. A completed retry sets Idempotent-Replayed: true. A concurrent request returns 409 idempotency_request_in_progress with Retry-After. A different body or version returns 422 idempotency_key_reused. Company creation requires this header with live account keys. Key creation and rotation protect one-time secrets and never replay them. */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+                /** @description The company the request is for (`cmp_…`). Required for sessions and account keys (`400 company_required`, no default); a company key may send only its own (`403 company_mismatch`). A company the credential cannot see is `404 resource_not_found`. */
+                "OpenFatture-Company"?: components["parameters"]["OpenFattureCompany"];
+                /** @description `test` or `live`. Required for sessions on the company-scoped routes (`/v1/company…`), with no default (`400 mode_required`); on `/v1/companies/{id}` it defaults to the company's home mode; an API key works in its own mode, and a different value is `400 mode_mismatch`. A developer sandbox has test mode only (`403 sandbox_only`). */
+                "OpenFatture-Mode"?: components["parameters"]["OpenFattureMode"];
+                /** @description API version. Only `2026-12-01` exists; any other value is refused with `400 unsupported_version`. */
+                "OpenFatture-Version"?: components["parameters"]["OpenFattureVersion"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HistoricalCreditRequest"];
+            };
+        };
+        responses: {
+            /** @description The linked TD04 draft. */
+            201: {
+                headers: {
+                    "Content-Language": components["headers"]["ContentLanguage"];
+                    ETag: components["headers"]["ETag"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    Location: components["headers"]["Location"];
+                    "OpenFatture-Version": components["headers"]["OpenFattureVersion"];
+                    "Request-Id": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invoice"];
                 };
             };
             /** @description A problem (RFC 9457). See the `code` and the docs page at `type`. */

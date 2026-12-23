@@ -270,6 +270,10 @@ const notes: Record<string, [string, string]> = {
     'Ogni verifica riguarda gli stessi byte, anche tra revisioni. Leggi il riepilogo aggiornato prima di proseguire.',
     'Decisions follow the same bytes across revisions. Recheck the latest basis before proceeding.',
   ],
+  createHistoricalCreditNote: [
+    'Usa la verifica corrente del titolare. Specifica cliente verificato, aliquota per riga e totale atteso. La numerazione riserva gli importi.',
+    'Use the current owner approval, checked buyer, per-line VAT and expected gross amount. Numbering reserves the credit.',
+  ],
   retrieveMe: [
     'Leggi le appartenenze prima di scegliere l’attività. Una sessione appena creata può avere un elenco vuoto.',
     'Read the memberships before choosing a company. A new session can have an empty list.',

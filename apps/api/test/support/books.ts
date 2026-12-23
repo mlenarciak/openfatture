@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, expect } from 'vitest';
 import { createPresetProfile } from '@openfatture/domain';
+import type { FatturapaWorker } from '@openfatture/fatturapa-worker/contract';
 import { handle } from '@openfatture/fatturapa-worker/handler';
 import { MemoryKV, type Key, type KeyValueStore } from '@openfatture/storage';
 import { MemoryArtifacts } from '../../src/artifacts.js';
@@ -20,13 +21,15 @@ export const purchasePath = '/v1/purchases';
 export const payment = (reference: string, amount: string, balance_token: string, date = '2026-12-07') => ({
   action: 'record', reference, amount, balance_token, date, method: 'transfer',
 });
-export async function books(kv: KeyValueStore = new MemoryKV()) {
+export async function books(kv?: KeyValueStore, parser: FatturapaWorker = handle) {
   let ms = NOW.getTime();
+  // Keep the repository clock and the synthetic API clock together, including idempotency expiry.
+  kv ??= new MemoryKV({ clock: () => ms });
   const now = () => new Date(ms);
   const artifacts = new MemoryArtifacts();
   const queue: Key[] = [];
   const worker = new ProviderWorker({ jobs: new JobStore(kv, { clock: () => ms }), now, artifacts: memoryWorkerArtifacts(artifacts), log: () => {} });
-  const api = harness(kv, { worker: handle, artifacts, now, dispatchJob: key => queue.push(key) });
+  const api = harness(kv, { worker: parser, artifacts, now, dispatchJob: key => queue.push(key) });
   apps.push(api.app);
   const company = await api.create('owner', { profile: createPresetProfile('srl') });
   const scope = tenantScope({ account: company.account, company: company.id, mode: 'test' });

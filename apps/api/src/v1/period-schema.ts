@@ -22,6 +22,7 @@ export const entry = z.strictObject({
   id: itemId, side, version, kind: z.enum(['invoice', 'credit_note', 'debit_note', 'purchase']),
   document_type: z.string(), tax_regime: z.string().nullable(), counterparty: z.string(), date: civilDateSchema,
   number: z.string(), series: z.string().nullable(), origin_invoice: invoice.nullable(),
+  origin_import: z.object({ id: z.string().regex(/^imp_[0-9A-HJKMNP-TV-Z]{26}$/), sha256: digest, review_sha256: digest }).optional(),
   origin_lines: z.array(version).nullable(), due_date: civilDateSchema.nullable(),
   document_total: money, taxable: money, tax: money, withholding: money.nullable(), payable: money,
   vat_summary: z.array(nature).nullable().describe('Breakdown for sales. For a purchase consult its original XML.'),

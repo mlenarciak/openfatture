@@ -38,6 +38,8 @@ In caso di contestazione usa `POST /v1/open_items/{id}/holds` con il token e `re
 
 ## Applica una nota di credito una volta sola
 
+Per una vendita importata segui la [verifica dello storico](/docs/it/api/history/) e usa l’operazione dedicata alla bozza. L’originale non ha un ID fattura di OpenFatture. Il riepilogo del periodo riporta lo storno in `unallocated_credit` per la riconciliazione separata del credito originario.
+
 Per uno storno parziale specifica in `origin_lines` il numero della riga originaria, a partire da 1, per ogni riga sostitutiva nello stesso ordine. Il trattamento IVA deve corrispondere. Copiando tutte le righe o con una corrispondenza IVA univoca, i collegamenti possono essere automatici. Nei casi ambigui, omettendo i collegamenti restano i controlli per riepilogo IVA e totale. Con riferimenti espliciti viene verificata anche la capienza della singola riga. La numerazione riserva gli importi in un’unica transazione. Solo le note emesse con esito confermato riducono il dovuto. Le prenotazioni in attesa o prive di collegamento richiedono verifica (`credit_review`). Oltre 64 collegamenti contemporanei la partita si blocca.
 
 Una nota successiva al pagamento può generare un’eccedenza (`excess`). Verificala prima di registrare il rimborso. Segui i [webhook firmati](/docs/it/api/webhooks/) `receivable.updated` e `payable.updated` per pagamenti e sospensioni. Per le note controlla anche gli esiti delle fatture. Rileggi sempre la partita aggiornata per ID.

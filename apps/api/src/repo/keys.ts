@@ -117,6 +117,7 @@ export const keys = Object.freeze({
   preservationItem: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PVDOC#' + id(value) }),
   preservationCommand: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'PVREQ#' + hex(value) }),
   periodClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: 'PCLAIM#' + hex(digest) }),
+  historicalCreditPool: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'HCPOOL#' + hex(value) }),
   historicalCreditHead: (scope: TenantScope, value: string): Key => ({ pk: partition(scope), sk: 'HCHEAD#' + hex(value) }),
   historicalCreditAt: (scope: TenantScope, value: string, version: number): Key =>
     ({ pk: partition(scope), sk: 'HCREVIEW#' + hex(value) + '#' + padded(version, 12) }),

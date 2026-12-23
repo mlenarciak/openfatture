@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { requireReview } from './invoice-review.js';
 import type { WriteOp } from '@openfatture/storage';
 import { once, retryHeader } from './invoice-idempotency.js';
+import { guardHistorical } from './historical-credit-source.js';
+import { transition } from './historical-credit-pool.js';
 import { lineOrigins, checkAdjustment, creditReservation, fenceOriginal, issuerFingerprint, requireOriginal } from './invoice-notes.js';
 import { MAX_REGISTER_SEQUENCE, requireExpectedDocument } from './numbering.js';
 import { decimalToUnits, invoiceToInput, todayInRome, type DeriveResult, type Invoice, type SeriesContext } from '@openfatture/domain';
@@ -147,7 +149,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     const original = current.origin_invoice ? requireOriginal(await read(scope, current.origin_invoice), derive.profile) : undefined;
     if (original && current.origin_lines) lineOrigins(original, dated.invoice, locale, current.origin_lines);
     if (original) checkAdjustment(original, dated.invoice, documentOf(current).type === 'credit_note' ? 'credit_note' : 'debit_note', locale);
-    const refused = await refusals(scope, input, dated.invoice, locale, !!original);
+    const refused = await refusals(scope, input, dated.invoice, locale, !!original || !!current.origin_import);
     if (refused.length > 0) throw new ProblemError('validation_failed', { errors: refused });
     // A reopened invoice keeps its series, year and number (FISC-09); a new one takes the series it names, or the default.
     const held = current.numbering;
@@ -204,6 +206,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       fenceOriginal(unit, scope, original);
       await creditReservation(repository, unit, scope, record, locale, original);
     }
+    const historicalReview = await guardHistorical(repository, artifacts, scope, unit, current, record, derive.profileVersion, 'finalize');
     unit.put(invoiceItem(scope, record), { when: when.eq('version', current.version), label: 'version' });
     const numberOps = held ? counterDateOps(scope, held, counter, result.invoice.date) : takeNumberOps(scope, { series: series.id, year, sequence, id: current.id, read: counter, date: result.invoice.date });
     if (numberOps.length) unit.include(numberOps, 'number');
@@ -211,7 +214,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
     // A floating date fixed today moves the customer index entry; the reference guard stays.
     const { others } = invoiceIndexOps(scope, current, record);
     if (others.length) unit.include(others, 'index');
-    await unit.commit({ idempotency: marker?.(record), event: { type: 'invoice.finalized', object: eventObject(record) }, audit: { action: 'invoice.finalize', target: record.id, details: { number, series: numbering.series_code, year, revision: record.revision, sha256: stored.sha256 } } }).catch(historyConflict);
+    await unit.commit({ idempotency: marker?.(record), event: { type: 'invoice.finalized', object: eventObject(record) }, audit: { action: 'invoice.finalize', target: record.id, details: { number, series: numbering.series_code, year, revision: record.revision, sha256: stored.sha256, ...(historicalReview ? { review_sha256: historicalReview } : {}) } } }).catch(historyConflict);
     return { record, warnings: [...result.warnings, ...check.warnings].map(issue => notice(issue, locale, input, result.invoice)) };
   }
 
@@ -290,6 +293,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       const unit = unitOf(access);
       unit.put(invoiceItem(access.scope, record), { when: when.eq('version', current.version), label: 'version' });
       await creditReservation(repository, unit, access.scope, current, locale);
+      if (current.origin_import) await transition(repository, unit, access.scope, current, record);
       await unit.commit({ event: { type: 'invoice.reopened', object: eventObject(record) }, audit: { action: 'invoice.reopen', target: record.id, details: { number: current.numbering!.number, revision: record.revision, ...(reason ? { reason } : {}), ...(current.exported_at ? { exported_at: current.exported_at } : {}) } } });
       tagged(reply, record, locale);
       return present(record, locale);
@@ -326,6 +330,7 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
       const unit = unitOf(access);
       unit.put(invoiceItem(access.scope, record), { when: when.eq('version', current.version), label: 'version' });
       if (current.status !== 'draft') await creditReservation(repository, unit, access.scope, current, locale);
+      if (current.origin_import) await transition(repository, unit, access.scope, current, record);
       unit.include(release.counter, 'highest');
       unit.include(release.guard, 'number_guard');
       await unit.commit({ event: { type: 'invoice.voided', object: eventObject(record) }, audit: { action: 'invoice.void', target: record.id, details: { number: numbering.number, series: numbering.series_code, year: numbering.year, sequence: numbering.sequence } } });
@@ -370,8 +375,10 @@ export function invoiceLifecycleRoutes(app: FastifyInstance, options: LifecycleO
         const stamp = now().toISOString();
         const marked = invoiceRecordSchema.parse({ ...current, exported_at: current.exported_at ?? stamp, artifacts: { canonical: { ...artifact, downloaded_at: stamp } }, updated: stamp, version: current.version + 1 });
         const unit = unitOf(access);
+        const historicalReview = current.origin_import && (current.status === 'finalized' || current.status === 'transmission_failed')
+          ? await guardHistorical(repository, artifacts, access.scope, unit, current, current, (await scopeOf(access)).profileVersion, 'export') : undefined;
         unit.put(invoiceItem(access.scope, marked), { when: when.eq('version', current.version), label: 'version' });
-        await unit.commit({ event: { type: 'invoice.updated', object: eventObject(marked) }, audit: { action: 'invoice.export', target: marked.id, details: { artifact: 'canonical', number: current.numbering.number, sha256: artifact.sha256 } } });
+        await unit.commit({ event: { type: 'invoice.updated', object: eventObject(marked) }, audit: { action: 'invoice.export', target: marked.id, details: { artifact: 'canonical', number: current.numbering.number, sha256: artifact.sha256, ...(historicalReview ? { review_sha256: historicalReview } : {}) } } }).catch(historyConflict);
       }
       return { url, xml, name };
     });

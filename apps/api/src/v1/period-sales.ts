@@ -16,6 +16,7 @@ function document(row: InvoiceRecord, applied: boolean): Entry {
     id: row.id, side: 'receivable', version: row.version, kind: doc.type, document_type: doc.document_type,
     tax_regime: doc.tax_regime, counterparty: 'name' in party ? party.name : [party.first_name, party.last_name].join(' '),
     date: doc.date, number: row.numbering.number, series: row.numbering.series_code,
+    ...(row.origin_import ? { origin_import: row.origin_import } : {}),
     origin_invoice: row.origin_invoice ?? null, origin_lines: row.origin_lines ?? null, due_date: doc.payment?.due_date ?? null,
     document_total: doc.totals.document_total, taxable: doc.totals.taxable, tax: doc.totals.vat, withholding: doc.totals.withholding,
     payable: doc.totals.amount_payable, vat_summary: doc.vat_summary.map(v => ({

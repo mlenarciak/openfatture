@@ -8,7 +8,7 @@ export const roles = ['owner', 'admin', 'member', 'approver', 'accountant', 'vie
 export const modes = ['test', 'live'] as const;
 const access = {
   read: 'invoices.read', write: 'drafts.write', issue: 'invoices.finalize', send: 'invoices.send',
-  note: 'invoices.notes', compare: 'invoice_submissions.preview', customer: 'customers.read',
+  history: 'exports.read', note: 'invoices.notes', compare: 'invoice_submissions.preview', customer: 'customers.read',
 } as const satisfies Record<string, Action>;
 type Grant = keyof typeof access;
 type Mode = typeof modes[number];
@@ -16,6 +16,7 @@ interface Model {
   id: string;
   operation: string;
   documents?: readonly string[];
+  regime?: 'RF01';
   requires: readonly Grant[];
   liveExtra?: Grant;
   acceptsCustomer?: boolean;
@@ -29,6 +30,8 @@ export const definitions: readonly Model[] = [
   { id: 'validate', operation: 'validateInvoice', requires: ['read'], acceptsCustomer: true },
   { id: 'create', operation: 'createInvoice', documents: DOCUMENT_TYPES_BY_TYPE.invoice, requires: ['write'], acceptsCustomer: true },
   { id: 'credit', operation: 'createCreditNote', documents: ['TD04'], requires: ['write', 'note'] },
+  { id: 'historicalCredit', operation: 'createHistoricalCreditNote', documents: ['TD04'], regime: 'RF01', requires: ['history', 'read', 'write', 'note'] },
+  { id: 'updateHistoricalCredit', operation: 'updateInvoice', documents: ['TD04'], regime: 'RF01', requires: ['history', 'read', 'write', 'note'] },
   { id: 'debit', operation: 'createDebitNote', documents: ['TD05'], requires: ['write', 'note'] },
   { id: 'update', operation: 'updateInvoice', documents: DOCUMENT_TYPES_BY_TYPE.invoice, requires: ['write'], acceptsCustomer: true },
   { id: 'updateNote', operation: 'updateInvoice', documents: ['TD04', 'TD05'], requires: ['write', 'note'] },
@@ -72,7 +75,7 @@ export function supportModel() {
     documents: tipoDocumentoList.entries.map(({ code, label }) => ({ code, label })),
     regimes: { RF01: invoiceDocumentTypes, RF19: invoiceDocumentTypes, RF11: operationDocumentTypes, RF18: operationDocumentTypes },
     actions: definitions.map(spec => ({
-      id: spec.id, operation: spec.operation, documents: spec.documents ?? invoiceDocumentTypes,
+      ...(spec.regime ? { regime: spec.regime } : {}), id: spec.id, operation: spec.operation, documents: spec.documents ?? invoiceDocumentTypes,
       test: permissions(spec, 'test'), live: permissions(spec, 'live'),
     })),
   };

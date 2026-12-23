@@ -120,6 +120,11 @@ export const invoiceRecordSchema = z.strictObject({
   document: z.record(z.string(), z.unknown()),
   /** Internal issuance evidence and immutable source of a linked adjustment. */
   issuer_fingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  // A reviewed migration remains outside INV. Its exact bytes identify one credit balance across revisions.
+  origin_import: z.strictObject({
+    id: z.string().regex(/^imp_[0-9A-HJKMNP-TV-Z]{26}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    review_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional(),
   origin_invoice: z.string().regex(INVOICE_ID).optional(),
   origin_lines: z.array(z.int().positive()).max(500).optional(),
   defaults: z.array(storedDefaultSchema), warnings: z.array(storedWarningSchema),

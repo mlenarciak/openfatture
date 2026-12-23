@@ -7171,6 +7171,22 @@ components:
                       - type: string
                         pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
                       - type: "null"
+                  origin_import:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        pattern: ^imp_[0-9A-HJKMNP-TV-Z]{26}$
+                      sha256:
+                        type: string
+                        pattern: ^[0-9a-f]{64}$
+                      review_sha256:
+                        type: string
+                        pattern: ^[0-9a-f]{64}$
+                    required:
+                      - id
+                      - sha256
+                      - review_sha256
                   origin_lines:
                     anyOf:
                       - type: array
@@ -8393,6 +8409,134 @@ components:
             - type: string
               pattern: ^imp_[0-9A-HJKMNP-TV-Z]{26}$
             - type: "null"
+        notes:
+          description: OpenFatture notes linked to the exact original, including unnumbered drafts.
+          maxItems: 64
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^inv_[0-9A-HJKMNP-TV-Z]{26}$
+              source:
+                type: string
+                pattern: ^imp_[0-9A-HJKMNP-TV-Z]{26}$
+              review_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+              status:
+                type: string
+                enum:
+                  - draft
+                  - finalized
+                  - voided
+                  - submitting
+                  - submitted
+                  - delivered
+                  - not_delivered
+                  - rejected
+                  - transmission_failed
+              number:
+                type:
+                  - string
+                  - "null"
+              date:
+                type: string
+                description: Calendar date YYYY-MM-DD in Europe/Rome.
+                examples:
+                  - "2026-12-01"
+                format: date
+              version:
+                type: integer
+                exclusiveMinimum: 0
+                maximum: 9007199254740991
+              reserved:
+                type: boolean
+              rows:
+                minItems: 1
+                maxItems: 4
+                type: array
+                items:
+                  type: object
+                  properties:
+                    rate:
+                      type: string
+                      enum:
+                        - "4.00"
+                        - "5.00"
+                        - "10.00"
+                        - "22.00"
+                    taxable:
+                      type: string
+                      description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}\.\d{2}$
+                    tax:
+                      type: string
+                      description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}\.\d{2}$
+                    total:
+                      type: string
+                      description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}\.\d{2}$
+                  required:
+                    - rate
+                    - taxable
+                    - tax
+                    - total
+            required:
+              - id
+              - source
+              - review_sha256
+              - status
+              - number
+              - date
+              - version
+              - reserved
+              - rows
+        available_for_new_notes:
+          description: After both prior imports and current reservations. Empty when a review or reconciliation is needed.
+          maxItems: 4
+          type: array
+          items:
+            type: object
+            properties:
+              rate:
+                type: string
+                enum:
+                  - "4.00"
+                  - "5.00"
+                  - "10.00"
+                  - "22.00"
+              taxable:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              tax:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+              total:
+                type: string
+                description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}\.\d{2}$
+            required:
+              - rate
+              - taxable
+              - tax
+              - total
         review_token:
           type: string
           pattern: ^[0-9a-f]{64}$
@@ -11068,6 +11212,23 @@ components:
             type: integer
             exclusiveMinimum: 0
             maximum: 9007199254740991
+        origin_import:
+          description: Read-only imported original, its exact file digest and the owner decision used to create the credit draft.
+          type: object
+          properties:
+            id:
+              type: string
+              pattern: ^imp_[0-9A-HJKMNP-TV-Z]{26}$
+            sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            review_sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+          required:
+            - id
+            - sha256
+            - review_sha256
         origin_invoice:
           description: Read-only ID of the issued invoice a credit or debit note adjusts.
           type: string
@@ -11749,6 +11910,23 @@ components:
             type: integer
             exclusiveMinimum: 0
             maximum: 9007199254740991
+        origin_import:
+          description: Read-only imported original, its exact file digest and the owner decision used to create the credit draft.
+          type: object
+          properties:
+            id:
+              type: string
+              pattern: ^imp_[0-9A-HJKMNP-TV-Z]{26}$
+            sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            review_sha256:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+          required:
+            - id
+            - sha256
+            - review_sha256
         origin_invoice:
           description: Read-only ID of the issued invoice a credit or debit note adjusts.
           type: string
@@ -20886,6 +21064,284 @@ components:
       description: "Optional: why a finalized invoice is reopened."
       examples:
         - reason: sdi_rejected
+    HistoricalCreditRequest:
+      type: object
+      properties:
+        review_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        customer:
+          type: object
+          properties:
+            type:
+              type: string
+              const: it_business
+            name:
+              type: string
+              description: "FatturaPA Denominazione: at most 80 Latin-1 characters after sanitising."
+            vat_number:
+              type: string
+              description: Italian Partita IVA, 11 digits without the IT prefix.
+              examples:
+                - "12345678903"
+            tax_code:
+              type: string
+              description: "Codice fiscale: 16 characters (person) or 11 digits (entity)."
+              examples:
+                - XXXBCD85T10H501M
+            address:
+              type: object
+              properties:
+                street:
+                  type: string
+                  description: "FatturaPA Indirizzo: at most 60 Latin-1 characters after sanitising."
+                street_number:
+                  type: string
+                  description: "FatturaPA NumeroCivico: at most 8 BasicLatin characters after sanitising."
+                postal_code:
+                  type: string
+                  pattern: ^\d{5}$
+                city:
+                  type: string
+                  description: "FatturaPA Comune: at most 60 Latin-1 characters after sanitising."
+                province:
+                  type: string
+                  description: Province code (sigla), two letters.
+                  examples:
+                    - RM
+                country:
+                  default: IT
+                  type: string
+                  const: IT
+              required:
+                - street
+                - postal_code
+                - city
+                - province
+              additionalProperties: false
+              description: Italian address.
+            delivery:
+              default:
+                none: true
+              type: object
+              properties:
+                recipient_code:
+                  type: string
+                  description: 'SdI recipient code (codice destinatario), 7 characters. Use `{ "none": true }` instead of 0000000.'
+                  examples:
+                    - ABC1234
+                pec:
+                  type: string
+                  description: "PEC address (XSD EmailType: ASCII, at most 256 characters), never an SdI mailbox (00330)."
+                  examples:
+                    - fatture@pec.example.com
+                none:
+                  type: boolean
+                  const: true
+              additionalProperties: false
+              description: 'Exactly one delivery channel: a recipient code, a PEC, or `{ "none": true }` (0000000).'
+              oneOf:
+                - required:
+                    - recipient_code
+                - required:
+                    - pec
+                - required:
+                    - none
+            email:
+              type: string
+              description: Email address, 7 to 256 characters.
+              examples:
+                - amministrazione@example.com
+            courtesy_copy:
+              description: "Send a courtesy copy (PDF) to `email`. Defaults to true when SdI cannot deliver: no recipient code or PEC, or a foreign party (`courtesyCopyEnabled`)."
+              type: boolean
+            is_withholding_agent:
+              description: Whether the customer withholds tax on professional fees (sostituto d'imposta). Defaults by type.
+              type: boolean
+          required:
+            - type
+            - name
+            - vat_number
+            - address
+          additionalProperties: false
+        lines:
+          minItems: 1
+          maxItems: 500
+          type: array
+          items:
+            type: object
+            properties:
+              description:
+                type: string
+                description: "FatturaPA Descrizione: at most 1000 Latin-1 characters after sanitising."
+              quantity:
+                type: string
+                description: Non-negative decimal string with up to 8 decimals.
+                examples:
+                  - "1.00"
+                pattern: ^\d{1,12}(\.\d{1,8})?$
+              unit:
+                type: string
+                description: "FatturaPA UnitaMisura: at most 10 BasicLatin characters after sanitising."
+              unit_price:
+                type: string
+                description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                examples:
+                  - "1500.00"
+                pattern: ^-?\d{1,11}(\.\d{1,8})?$
+              discounts:
+                maxItems: 10
+                type: array
+                items:
+                  type: object
+                  properties:
+                    percent:
+                      type: string
+                      description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                      examples:
+                        - "22.00"
+                      pattern: ^\d{1,3}\.\d{2}$
+                    amount:
+                      type: string
+                      description: Decimal string with up to 8 decimals; may be negative (discount or advance-deduction lines).
+                      examples:
+                        - "1500.00"
+                      pattern: ^-?\d{1,11}(\.\d{1,8})?$
+                  additionalProperties: false
+                  description: "A discount: `percent` (cascading on the running price) or `amount` per unit. With both, only `amount` counts (Elenco controlli 2.1, 00423)."
+              vat:
+                type: object
+                properties:
+                  rate:
+                    type: string
+                    description: Decimal string with exactly 2 decimals between "0.00" and "100.00".
+                    examples:
+                      - "22.00"
+                    pattern: ^\d{1,3}\.\d{2}$
+                  nature:
+                    type: string
+                    enum:
+                      - N1
+                      - N2.1
+                      - N2.2
+                      - N3.1
+                      - N3.2
+                      - N3.3
+                      - N3.4
+                      - N3.5
+                      - N3.6
+                      - N4
+                      - N5
+                      - N6.1
+                      - N6.2
+                      - N6.3
+                      - N6.4
+                      - N6.5
+                      - N6.6
+                      - N6.7
+                      - N6.8
+                      - N6.9
+                      - N7
+                  legal_reference:
+                    type: string
+                    description: "FatturaPA RiferimentoNormativo of the VAT summary: at most 100 Latin-1 characters after sanitising. Each distinct norm of a Natura gets its own DatiRiepilogo; a taxable rate has one, with the first norm given (`vat.legal_reference_not_in_summary` names another). A forfettario's N2.1 and N2.2 lines cite the regime, or art. 7-ter for services to a business abroad, instead."
+                required:
+                  - rate
+                additionalProperties: false
+              vat_source:
+                description: "Round-trip marker: a `vat` the engine could have defaulted (RF19: 0% with N2.2, or N2.1 for an EU business; RF01: the profile default) stays defaulted; any other `vat` is explicit. Send `input` to pin a regime VAT."
+                type: string
+                enum:
+                  - input
+                  - default
+                  - regime
+              kind:
+                type: string
+                enum:
+                  - standard
+                  - expense_reimbursement_analytic
+                  - expense_reimbursement_flat
+              traceable_payment:
+                type: boolean
+              period:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                  to:
+                    type: string
+                    description: Calendar date YYYY-MM-DD in Europe/Rome.
+                    examples:
+                      - "2026-12-01"
+                    format: date
+                required:
+                  - from
+                  - to
+                additionalProperties: false
+              activity_ateco:
+                type: string
+                pattern: ^\d{2}\.\d{2}\.\d{2}$
+              item_code:
+                type: string
+                description: Article code (CodiceValore), at most 35 characters.
+                examples:
+                  - SKU-1042
+            required:
+              - description
+              - unit_price
+            additionalProperties: false
+            description: "An invoice line as a client writes it (canonical input). Amounts are decimal strings; `unit_price` may be negative. The output-only fields (`number`, `amount`, `counts_as_revenue`, `withholding`, `derived`, `derived_by`) and the derived-only kinds are not part of this schema: when a line of an `Invoice` is sent back, `derive()` removes them before validating it. The withholding base is not editable per line: use `overrides.withholding`."
+        date:
+          type: string
+          description: Calendar date YYYY-MM-DD in Europe/Rome.
+          examples:
+            - "2026-12-01"
+          format: date
+        series:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,9}$
+          description: "Numbering series: 1 to 10 letters, digits, `_` or `-`, starting with a letter or digit."
+          examples:
+            - FV
+        client_reference_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        notes:
+          maxItems: 20
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - type: object
+                properties:
+                  text:
+                    type: string
+                required:
+                  - text
+                additionalProperties: false
+        expected_total:
+          type: string
+          description: Decimal string with exactly 2 decimals, for example "1500.00". JSON numbers are rejected.
+          examples:
+            - "1500.00"
+          pattern: ^-?\d{1,11}\.\d{2}$
+        buyer_and_reason_checked:
+          type: boolean
+          const: true
+      required:
+        - review_sha256
+        - customer
+        - lines
+        - date
+        - expected_total
+        - buyer_and_reason_checked
+      additionalProperties: false
+      description: Draft a TD04 against a reviewed domestic RF01 import. Enter a checked inline buyer, positive lines, explicit VAT, correction date and gross amount. Use the latest approval digest.
     InvoiceSendRequest:
       type: object
       properties:
@@ -29382,6 +29838,82 @@ paths:
         exercise:
           en: Inspect the isolated coverage and digest chain of a simulated supplier file or issued sale.
           it: Controlla la copertura e la catena delle impronte per una fattura simulata ricevuta o emessa.
+  /v1/invoice_imports/{id}/credit_note:
+    post:
+      operationId: createHistoricalCreditNote
+      summary: Draft a credit against a reconciled import
+      tags:
+        - History
+      description: Requires exports access, invoice read, write and send permissions, and a current owner approval of this exact original. Supply the verified inline buyer and positive lines with explicit VAT. Drafts reserve no money. Numbering reserves remaining taxable amount and VAT per rate. Finalize and send separately. No action on the imported document.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HistoricalCreditRequest"
+      parameters:
+        - schema:
+            type: string
+            pattern: ^imp_[0-9A-HJKMNP-TV-Z]{26}$
+          in: path
+          name: id
+          required: true
+        - $ref: "#/components/parameters/OpenFattureCompany"
+        - $ref: "#/components/parameters/OpenFattureMode"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/AcceptLanguage"
+        - $ref: "#/components/parameters/OpenFattureVersion"
+      security:
+        - session: []
+        - api_key: []
+        - api_key_basic: []
+      x-i18n:
+        it:
+          summary: Prepara una nota di credito su una vendita importata e verificata
+      x-openfatture-scopes:
+        - exports:read
+        - invoices:read
+        - invoices:write
+        - invoices:send
+      responses:
+        "201":
+          description: The linked TD04 draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+            Location:
+              $ref: "#/components/headers/Location"
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+        default:
+          description: A problem (RFC 9457). See the `code` and the docs page at `type`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          headers:
+            Request-Id:
+              $ref: "#/components/headers/RequestId"
+            OpenFatture-Version:
+              $ref: "#/components/headers/OpenFattureVersion"
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
+      x-openfatture-testing:
+        partition: per_mode
+        test_effect: isolated
+        exercise:
+          en: Use a reconciled test sale, a checked buyer and positive lines with the original VAT. Inspect the remaining balance before and after numbering.
+          it: Usa una vendita di prova riconciliata, cliente verificato e righe positive con la stessa IVA. Controlla il residuo prima e dopo la numerazione.
   /v1/invoices/{id}/credit_note:
     post:
       operationId: createCreditNote

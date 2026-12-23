@@ -126,6 +126,10 @@ const lifecycle = {
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID).describe('The invoice ID (`inv_…`).'), livemode: z.boolean(),
   status: z.enum(INVOICE_STATUSES).describe('`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released); once sent, the status of its best transmission attempt: `submitting` (see `sdi.phase`), `submitted` (SdI has it), `delivered` (RC), `not_delivered` (MC: SdI could not deliver it and put it in the customer\'s reserved area; it is issued), `rejected` (NS: not issued, send it again once fixed), `transmission_failed` (it never reached SdI: send it again). Clients must tolerate statuses added later.'),
   origin_lines: z.array(z.int().positive()).max(500).optional().describe('Read-only original line numbers for the adjustment, in entered line order. Excludes automatic lines.'),
+  origin_import: z.object({
+    id: z.string().regex(/^imp_[0-9A-HJKMNP-TV-Z]{26}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    review_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional().describe('Read-only imported original, its exact file digest and the owner decision used to create the credit draft.'),
   origin_invoice: z.string().regex(INVOICE_ID).optional().describe('Read-only ID of the issued invoice a credit or debit note adjusts.'),
   number: z.string().nullable().describe('Numero: assigned at finalize, kept when the invoice is reopened; null on a draft never finalized.'),
   version: z.int().min(1).describe('Increases with every change: the `ETag`, for `If-Match`.'),

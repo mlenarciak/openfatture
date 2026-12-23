@@ -80,3 +80,35 @@ Keep the complete register, every original, the receipts and your independent re
 4. With a direct owner session and explicit `OpenFatture-Company` and `OpenFatture-Mode` headers, [record the decision](/docs/en/api/operations/record-historical-credit-review/). Send the current `review_token` and `original_sha256`, the digest `evidence_sha256` of your separate reconciliation, the ordered `expected_prior_credits` array of import IDs, `action: "approve"` and all three confirmations. A new import or profile change invalidates the decision. On 409, review again. An exact retry returns the prior record even after withdrawal. Always read the current basis to check the effective status.
 
 To withdraw, send `action: "withdraw"` and the latest approval’s `record_sha256` to the same endpoint under the original approval’s import ID. [All decisions](/docs/en/api/operations/list-historical-credit-reviews/) follow the same bytes across revisions. An approval alone never assigns a number, creates a draft or sends a file. The import itself still has `credit_allowed: false`.
+
+## Draft the correction
+
+Read the latest basis again. Continue only at `status: "approved"`. Check `available_for_new_notes` and the existing `notes`. The [historical credit request](/docs/en/api/operations/create-historical-credit-note/) uses `POST /v1/invoice_imports/{id}/credit_note`. Use an owner or admin session, or a company operational key with `exports:read`, `invoices:write` and `invoices:send`. Invoice write includes invoice read. Reuse an `Idempotency-Key` for a retry of the same request.
+
+For a matching **test** sale replace `REVIEW_DIGEST` with `latest.record_sha256`. Enter the original buyer including the tax code if present. Independently confirm the current address, routing, reason, date and amounts. Use positive lines with explicit rates. This workflow excludes discounts, withholdings, special VAT treatments and payment schedules.
+
+```json
+{
+  "review_sha256": "REVIEW_DIGEST",
+  "date": "2026-12-07",
+  "customer": {
+    "type": "it_business",
+    "vat_number": "73635221994",
+    "name": "Cliente Sandbox SRL",
+    "address": {
+      "street": "Via di Prova", "street_number": "7",
+      "city": "Milano", "postal_code": "20121", "province": "MI"
+    },
+    "delivery": { "recipient_code": "SBX0000" }
+  },
+  "lines": [
+    { "description": "Storno parziale", "unit_price": "100.00", "vat": { "rate": "22.00" } }
+  ],
+  "expected_total": "122.00",
+  "buyer_and_reason_checked": true
+}
+```
+
+The returned draft includes `origin_import` and `related_document`. The original XML, receipt and import stay unchanged. Only [finalization](/docs/en/api/invoices/) reserves a balance alongside the number. Concurrent notes in different registers use the same balance. At most 64 linked notes including drafts and voids are supported per original. An unnumbered draft can be deleted. A rejection holds the amount until a permitted reopen. Recheck the remaining amounts after a reopen, void, import or correction.
+
+A withdrawal or changed history blocks further numbering, queueing and the first manual live export of an unsent file. First reconcile again. An earlier queued action or download cannot be recalled here. The original approval digest on a draft stays fixed even if the owner renews approval for the same bytes. Each subsequent approval check uses the current decision. The period export retains the link as `origin_import` and lists the credit under `unallocated_credit` for reconciliation with the external receivable. It creates no cash entry.
