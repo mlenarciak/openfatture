@@ -24,6 +24,17 @@ export function directDocument(invoice: Invoice, fiscal?: Profile) {
   return invoice.type === 'debit_note' && invoice.document_type === 'TD05' && !!invoice.origin_invoice;
 }
 
+/** Without profile access the API may still grant draft work. Restrict changes to ordinary sales with
+ * no prior number or submission. This cannot authorize a numbering, a correction or a transmission. */
+export function limitedDraft(invoice: Invoice) {
+  return invoice.livemode && invoice.status === 'draft' && invoice.document_channel === 'sdi' &&
+    invoice.delivery.channel !== 'pa_office' && invoice.type === 'invoice' && !invoice.number && !invoice.sdi &&
+    !invoice.origin_import && !invoice.origin_invoice && !invoice.operation_regime && !invoice.related_document &&
+    !invoice.artifacts.canonical && !invoice.exported_at &&
+    ((invoice.tax_regime === 'RF19' && invoice.document_type === 'TD01') ||
+      (invoice.tax_regime === 'RF01' && (invoice.document_type === 'TD01' || invoice.document_type === 'TD02')));
+}
+
 /** Unknown outcomes always go back to the operator. */
 export type DirectAction = 'number' | 'send';
 export function canConfirm(invoice: Invoice, action: DirectAction, fiscal?: Profile) {

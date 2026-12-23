@@ -22,7 +22,7 @@ import { assertCurrent, useBilling } from './billing';
 import { directDocument } from './direct-action';
 import { PdfDownload } from './download';
 import { AttemptEvidence } from './received';
-import { DirectSend } from './direct-confirm';
+import { DirectSend, DirectStored } from './direct-confirm';
 import { DiscardInvoice } from './discard';
 import { canCopy, downloadable, ifMatch, IN_FLIGHT, SENT, statusKey, statusLabel, type Invoice, type Status, type Transmission } from './model';
 import { docLabel } from './vat-model';
@@ -204,7 +204,7 @@ function Adjustments({ company, source }: { company: string; source: Invoice }) 
 const DocumentBalance = lazy(async () => ({ default: (await import('./balances')).DocumentBalance }));
 
 export function InvoiceDetail({ company, invoice, refresh }: { company: string; invoice: Invoice; refresh?: string }) {
-  const { invoices, issue, send, draft, customers, collections } = useRights();
+  const { invoices, issue, send, draft, customers, collections, manages } = useRights();
   const { live, session, keys, api, invoiceAt, check } = useBilling(company);
   const [confirm, setConfirm] = useState<Invoice>();
   const i18n = useI18n();
@@ -250,7 +250,7 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
   // An issuer reviewing a stored draft cannot rederive it by saving the editor. A fresh GET can
   // flag the old snapshot, but only a separate draft write can replace it.
   const stale = invoice.status === 'draft' && invoice.tax_regime !== 'RF19' && invoice.derivation_stale;
-  const fixable = issue && !alarm && (!live || (directDocument(invoice, session?.opened.fiscal) && !invoice.exported_at && !invoice.artifacts.canonical?.downloaded_at &&
+  const fixable = issue && (!invoice.origin_import || manages) && !alarm && (!live || (directDocument(invoice, session?.opened.fiscal) && !invoice.exported_at && !invoice.artifacts.canonical?.downloaded_at &&
     !invoice.sdi?.phase && invoice.fiscal_issuance === 'not_issued' && invoice.status !== 'transmission_failed')) &&
     (invoice.status === 'rejected' || invoice.status === 'finalized' || invoice.status === 'transmission_failed');
   return <div className="invoice-page invoice-detail">
@@ -281,7 +281,9 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
           <Suspense fallback={null}><DocumentBalance key={invoice.id} company={company} id={invoice.id} inline /></Suspense>}
         {!alarm && invoice.sdi && invoice.fiscal_issuance === 'issued' && (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
           <PreservationPanel key={'preservation-' + invoice.id} company={company} source={invoice.id} />}
-        {issue && !live && !alarm && invoice.status === 'draft' && (stale ? <section className="next-step">
+        {issue && live && !alarm && invoice.status === 'draft' && !draft && (!invoice.origin_import || manages) &&
+          <DirectStored company={company} invoice={invoice} />}
+        {issue && !live && !alarm && (!invoice.origin_import || manages) && invoice.status === 'draft' && (stale ? <section className="next-step">
           <p role="alert">{t('srl.recheck.stale')}</p>
           <Button variant="outline" onClick={() => {
             setConfirm(undefined);
@@ -291,11 +293,11 @@ export function InvoiceDetail({ company, invoice, refresh }: { company: string; 
         {!live && confirm && !stale && confirm.version === invoice.version && <FinalizeDialog company={company} invoice={confirm} onClose={() => setConfirm(undefined)} />}
         {send && !invoice.livemode && !alarm && invoice.status === 'submitted' && invoice.sdi?.adapter === 'sandbox' &&
           <ReceiptPanel key={invoice.sdi.best_attempt} company={company} invoice={invoice} />}
-        {send && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') && (live
+        {send && (!invoice.origin_import || manages) && !alarm && (invoice.status === 'finalized' || invoice.status === 'transmission_failed') && (live
           ? <DirectSend company={company} invoice={invoice} />
           : <SendPanel company={company} invoice={invoice} />)}
         {!alarm && invoice.sdi && invoice.sdi.phase !== 'reconciling' && invoices && draft && send &&
-          (!live || (session?.opened.fiscal.profile.tax_regime === 'RF01' && directDocument(invoice, session.opened.fiscal))) &&
+          (!live || (session?.opened.fiscal?.profile.tax_regime === 'RF01' && directDocument(invoice, session.opened.fiscal))) &&
           invoice.type === 'invoice' && invoice.fiscal_issuance === 'issued' &&
           (invoice.status === 'delivered' || invoice.status === 'not_delivered') &&
           <Adjustments key={invoice.id} company={company} source={invoice} />}

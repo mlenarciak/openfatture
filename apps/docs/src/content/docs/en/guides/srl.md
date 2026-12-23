@@ -102,6 +102,10 @@ An owner of an S.r.l. or S.r.l.s. with an active, verified direct mandate can op
 3. **Finalize…** shows the precise number for review. **Assign number** checks the profile, current version, document, date, total and expected number. If another user has taken it, close the dialog and check the new number. **Review and send…** is a separate decision about the frozen document. If an answer is lost, check its attempts in **Invoices** before taking any other action.
 4. To adjust a confirmed sale, open it and choose **Adjust this invoice** for a linked TD04 or TD05 draft. For an earlier sale, use [History](/docs/en/api/history/) to reconcile the original first. Confirm the reference, amounts and reason for each correction.
 
+### Split the work
+
+After activation, [invite the team](/docs/en/guides/team-e-studio/) and give each person the minimum access for their task. A colleague selects **Open production workspace** for your business and sees the permitted sections. Review the saved draft, issuer, number and amount before finalizing. Reopen the numbered sale and check the destination before sending. Keep the two actions separate when different people approve and dispatch.
+
 ## Check live records after cutover
 
 When you have access to the monitor, select the company on Home, choose **Check live SdI records** and confirm the company ID. Sandbox companies have no monitor. The workspace stays in Test. A live read starts only when you request it.

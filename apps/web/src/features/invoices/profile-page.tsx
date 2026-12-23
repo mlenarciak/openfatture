@@ -10,9 +10,8 @@ import { companyAnswers, companyFieldOf, companyFields, companyPatch, isCompany,
 import { fieldOf, paymentErrors, healthCassa, identityErrors, IDENTITY_FIELDS, invoicingErrors, INVOICING_FIELDS, withAnswer, type PathFField } from '../onboarding/draft';
 import { IdentityFields, InvoicingFields, ProfileDetails, useScreenErrors } from '../onboarding/onboarding';
 import { bankLocked, profileAnswers, profilePatch } from '../onboarding/profile-model';
-import { assertCurrent, entryKey, useBilling } from './billing';
+import { assertCurrent, entryKey, inspectEntry, useBilling } from './billing';
 import { useRights } from '../access/rights';
-import { inspectPersonal } from '../access/personal-status';
 import { ifMatch, type Profile } from './model';
 import { Failure, PageTitle, Pending } from './routes';
 
@@ -39,9 +38,9 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
   const current = session?.opened.fiscal ?? profile.data;
   const title = t(live ? 'direct.profile' : 'profile.title');
   const corporate = current && isCompany(current.profile);
-  function close(updated?: Profile) {
+  function close(updated?: Profile, refreshed?: Awaited<ReturnType<typeof inspectEntry>>) {
     if (updated) {
-      if (session) cache.setQueryData(entryKey(session.owner, session.subject), { ...session.opened, fiscal: updated });
+      if (session) cache.setQueryData(entryKey(session.owner, session.subject), { ...(refreshed ?? session.opened), fiscal: updated });
       else cache.setQueryData(keys.profile(company), updated);
       void cache.invalidateQueries({ queryKey: keys.previews(company) });
       void cache.invalidateQueries({ queryKey: keys.invoices(company) });
@@ -78,7 +77,7 @@ export function ProfilePage({ company, writable, invoices }: { company: string; 
 
 type ProfileField = PathFField | CompanyField;
 
-function ProfileEditor({ company, snapshot, close }: { company: string; snapshot: Profile; close: (updated?: Profile) => void }) {
+function ProfileEditor({ company, snapshot, close }: { company: string; snapshot: Profile; close: (updated?: Profile, refreshed?: Awaited<ReturnType<typeof inspectEntry>>) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { api, session, mode, check: inMode } = useBilling(company);
@@ -125,16 +124,17 @@ function ProfileEditor({ company, snapshot, close }: { company: string; snapshot
         params: { query: { mode }, header: ifMatch(snapshot.version) }, body: patch, signal,
       })));
       if (signal.aborted) return;
-      const refreshed = session && await inspectPersonal(session.owner, signal);
+      const refreshed = session && await inspectEntry(session.owner, session.subject, signal);
       if (signal.aborted) return;
       if (updated.company !== company || updated.version < snapshot.version ||
-          (session && (refreshed?.stage !== 'active' || refreshed.fiscal.version !== updated.version ||
-            refreshed.activated !== session.opened.activated || refreshed.company.updated !== session.opened.company.updated ||
+          (session && (refreshed?.stage !== 'active' || refreshed.fiscal?.version !== updated.version ||
+            ('grant' in session.opened ? !('grant' in refreshed) :
+              'grant' in refreshed || refreshed.activated !== session.opened.activated || refreshed.company.updated !== session.opened.company.updated) ||
             refreshed.fiscal.profile.identity.vat_number !== snapshot.profile.identity.vat_number ||
             refreshed.fiscal.profile.identity.tax_code !== snapshot.profile.identity.tax_code))) {
         throw new LocalizedError('direct.changed');
       }
-      close(updated);
+      close(updated, refreshed);
     } catch (error) {
       const issues = error instanceof V1ProblemError ? error.problem.errors ?? [] : [];
       const fields = issues.flatMap(item => {

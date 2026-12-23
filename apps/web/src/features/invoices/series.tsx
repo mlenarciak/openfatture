@@ -49,7 +49,7 @@ export function SeriesManager({ company, writable }: { company: string; writable
   const [start, setStart] = useState('');
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (busy || pending.current || (session && !approved)) return;
+    if (busy || pending.current || (session && (!approved || !session.opened.fiscal))) return;
     const { signal } = pending.current = new AbortController();
     setFailure(undefined); setBusy(true); setSaved('');
     try {
@@ -104,7 +104,7 @@ export function SeriesManager({ company, writable }: { company: string; writable
         <TextField name="not_before" label={t('srl.series.start')} type="date" value={start} min={last || `${year}-01-01`} max={`${year}-12-31`}
           hint={t('onboarding.f.optional')} onChange={event => setStart(event.target.value)} />
       </FieldGroup>
-      {session && <CheckField checked={approved} disabled={busy} onChange={event => setApproved(event.target.checked)}>
+      {session?.opened.fiscal && <CheckField checked={approved} disabled={busy} onChange={event => setApproved(event.target.checked)}>
         {t('direct.registerApproval', { year: String(year), vat: session.opened.fiscal.profile.identity.vat_number })}
       </CheckField>}
       {failure && <p className="form-failure" role="alert">{errorMessage(failure, i18n)}</p>}

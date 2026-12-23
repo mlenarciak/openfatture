@@ -32,7 +32,7 @@ export default function ReceivingRoute({ company }: { company: string }) {
     queryFn: async ({ signal }) => {
       if (session) await assertCurrent(session, signal);
       const data = check(await unwrap(api.GET('/v1/receiving_route', { signal })));
-      if (data.company !== company || (session && (data.profile_vat_number !== session.opened.fiscal.profile.identity.vat_number ||
+      if (data.company !== company || (session && (!session.opened.fiscal || data.profile_vat_number !== session.opened.fiscal.profile.identity.vat_number ||
           data.profile_version !== session.opened.fiscal.version)) ||
           (!session && (data.state !== 'simulation' || data.registration !== 'not_applicable' || data.verified_at ||
             data.activated_at || data.registration_version || data.effective_vat_number || data.recipient_code || data.checked_on)) ||

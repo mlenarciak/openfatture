@@ -10,8 +10,28 @@ import { assertCurrent, useBilling } from './billing';
 import { canConfirm, sameDecision, sameDocument, type DirectAction } from './direct-action';
 import { actionHeaders, type Invoice, type Preview } from './model';
 import { euro } from './money';
-import { DEFAULT_SERIES_CODE } from './series-query';
+import { DEFAULT_SERIES_CODE, useInvoiceSeries } from './series-query';
 import { docLabel } from './vat-model';
+
+/** A separate issuer reviews the existing draft without acquiring editing rights. Keep its exact revision
+ * and the displayed register number. The dialog re-reads both the invoice and the grant before writing. */
+export function DirectStored({ company, invoice }: { company: string; invoice: Invoice }) {
+  const { t } = useI18n();
+  const { session } = useBilling(company);
+  const fiscal = session?.opened.fiscal;
+  const [confirm, setConfirm] = useState<{ document: Invoice; next: string }>();
+  const possible = !!fiscal && canConfirm(invoice, 'number', fiscal);
+  const { series, selected } = useInvoiceSeries(company, invoice.date, invoice.series, possible && !invoice.number);
+  const next = invoice.number ?? (series.isSuccess && series.fetchStatus === 'idle' ? selected?.next_number : undefined);
+  if (!possible) return <p className="field-warning">{t(invoice.derivation_stale ? 'srl.recheck.stale' : 'direct.unavailable')}</p>;
+  return <section className="next-step">
+    <p>{t('liveTeam.stored')}</p>
+    {series.error && <p role="alert">{t('common.loadFailed')} <Button type="button" onClick={() => void series.refetch()}>{t('common.retry')}</Button></p>}
+    {!next && series.isSuccess && <p role="status">{t('direct.unavailable')}</p>}
+    <Button disabled={!next} onClick={() => { if (next) setConfirm({ document: invoice, next }); }}>{t('invoices.editor.finalize')}</Button>
+    {confirm && <DirectConfirm company={company} invoice={confirm.document} expected={invoice} next={confirm.next} action="number" onClose={() => setConfirm(undefined)} />}
+  </section>;
+}
 
 export function DirectSend({ company, invoice }: { company: string; invoice: Invoice }) {
   const { t } = useI18n();
@@ -30,7 +50,7 @@ export function DirectSend({ company, invoice }: { company: string; invoice: Inv
 
 /** Only this dialog numbers or submits a live document. Do not combine the two actions or retry writes. */
 export function DirectConfirm({ company, invoice, action, expected, next, onClose }: {
-  company: string; invoice: Invoice; action: DirectAction; expected?: Preview; next?: string; onClose: () => void;
+  company: string; invoice: Invoice; action: DirectAction; expected?: Preview | Invoice; next?: string; onClose: () => void;
 }) {
   const i18n = useI18n();
   const { t, date, locale } = i18n;
@@ -45,12 +65,13 @@ export function DirectConfirm({ company, invoice, action, expected, next, onClos
   const fiscal = session?.opened.fiscal;
   const corporate = fiscal?.profile.tax_regime === 'RF01';
   const number = invoice.number ?? next;
-  const matches = (!corporate || !!number) && (action === 'send' || (!!expected && sameDocument(expected, invoice)));
-  const enabled = !!session && matches && canConfirm(invoice, action, fiscal);
+  const matches = (!corporate || !!number) && (action === 'send' || (!!expected &&
+    ('id' in expected ? sameDecision(expected, invoice, 'number', fiscal) : sameDocument(expected, invoice))));
+  const enabled = !!session && !!fiscal && matches && canConfirm(invoice, action, fiscal);
   const key = keys.invoice(company, invoice.id);
   const numbering = action === 'number';
   const held = numbering && !!invoice.number;
-  const issuer = session?.opened.fiscal.profile.identity;
+  const issuer = session?.opened.fiscal?.profile.identity;
   const name = issuer?.name.denomination || [issuer?.name.first_name, issuer?.name.last_name].join(' ');
   const party = invoice.customer_details;
   const tax = invoice.customer_tax_ids;
@@ -70,7 +91,7 @@ export function DirectConfirm({ company, invoice, action, expected, next, onClos
       if (signal.aborted) return;
       if (!sameDecision(invoice, current, action, fiscal)) throw new LocalizedError('direct.changed');
       const params = { path, header: actionHeaders(invoice) };
-      const body = { expected_total: amount, ...(corporate && {
+      const body = { expected_total: amount, ...((corporate || 'grant' in session.opened) && {
         expected_review_hash: invoice.review_hash, expected_date: invoice.date, expected_number: number,
       }) };
       writing = true;
