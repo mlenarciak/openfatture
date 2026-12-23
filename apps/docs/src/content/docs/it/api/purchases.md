@@ -59,3 +59,28 @@ Buste firmate, ZIP, documenti non supportati e prove mancanti o discordanti rich
 Con `events:read` e `received_invoices:read` puoi seguire `received_invoice.created`, `received_invoice.reviewed` e `purchase.created`. Le ultime due notifiche includono `body_index`. Usa l’ID per rileggere il file o l’acquisto. Nei webhook richiedi esplicitamente gli eventi che ti servono.
 
 Dopo l’approvazione puoi [registrare un pagamento al fornitore](/docs/it/api/collections/) con l’ID dell’acquisto.
+
+## Correggi una categoria di spesa
+
+Usa le [categorie di spesa](/docs/it/api/operations/classify-purchase/) per raggruppare gli acquisti approvati nei prospetti interni. Prosegui l’esempio di prova con gli stessi due permessi. La categoria riguarda un singolo corpo approvato. Non determina IVA, deducibilità o pagamento.
+
+```js
+const purchase = await api('purchases/' + decision.purchase)
+const categories = 'purchases/' + purchase.id + '/classifications'
+const current = (await api(categories + '?limit=1')).data[0]
+if (!current && purchase.livemode === false && purchase.review === decision.id) {
+  const entry = await api(categories, {
+    source_sha256: purchase.sha256, body_index: purchase.body_index,
+    review: purchase.review, version: 0, previous_sha256: null,
+    action: 'assign', category: 'services', reason: 'initial'
+  })
+  console.log(entry.version, entry.record_sha256)
+}
+```
+
+Consulta la [cronologia](/docs/it/api/operations/list-purchase-classifications/) con `received_invoices:read`. La prima voce della prima pagina indica la situazione attuale. Per la modifica successiva usa `version` e `record_sha256` della voce come `version` e `previous_sha256`. Mantieni i riferimenti all’originale, al corpo e all’approvazione.
+
+- Per correggere un errore o cambiare l’attribuzione interna, assegna una categoria diversa con `correction` o `reallocation`.
+- Per riaprire un controllo dopo l’esportazione, invia `action: "reopen"` con `category: null` e `missing_evidence` o `needs_review`. Il nuovo [prospetto mensile](/docs/it/api/period-exports/) segnala l’acquisto. Usa `assign` con `reviewed` per concludere il controllo. I prospetti precedenti conservano la categoria di allora.
+- Se perdi la risposta, ripeti la richiesta identica con lo stesso utente o la stessa chiave. Ricevi 200 con la versione registrata anche se esistono voci successive. Con 409 rileggi l’acquisto e la voce corrente. Prima di sostituire la decisione altrui falla ricontrollare.
+- L’evento `purchase.classified` riporta ID dell’acquisto, indice del corpo e versione della classificazione. Consulta l’API per i dettagli. La riapertura lascia invariato il debito. Per un pagamento contestato imposta separatamente una [sospensione](/docs/it/api/collections/).

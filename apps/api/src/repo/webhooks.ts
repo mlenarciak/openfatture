@@ -23,7 +23,7 @@ export const subscriptions = z.array(topic).min(1).max(64).refine(items => new S
 export const resourceAction = (name: Topic) => {
   if (name.startsWith('customer.')) return 'customers.read';
   if (name.startsWith('product.')) return 'products.read';
-  if (name.startsWith('received_invoice.') || name === 'purchase.created' || name === 'payable.updated') return 'received_invoices.read';
+  if (name.startsWith('received_invoice.') || name.startsWith('purchase.') || name === 'payable.updated') return 'received_invoices.read';
   return 'invoices.read';
 };
 
@@ -60,7 +60,7 @@ export function project(scope: TenantScope, event: Item): PublicEvent | undefine
   return publicEvent.parse({
     object: 'event', id: event.id, type: type.data, created: event.created, company: scope.company,
     livemode: scope.mode === 'live', api_version: '2026-12-01', data: { id, version: obj.version ?? null, ...(invoice && obj.revision ? { revision: obj.revision } : {}), ...(invoice && attempt ? { attempt } : {}),
-      ...((type.data === 'received_invoice.reviewed' || type.data === 'purchase.created') && obj.body_index !== undefined ? { body_index: obj.body_index } : {}) },
+      ...((type.data === 'received_invoice.reviewed' || type.data.startsWith('purchase.')) && obj.body_index !== undefined ? { body_index: obj.body_index } : {}) },
   });
 }
 

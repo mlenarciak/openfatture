@@ -59,3 +59,28 @@ Signed envelopes, ZIPs, unsupported documents and missing or mismatched evidence
 With `events:read` and `received_invoices:read`, follow `received_invoice.created`, `received_invoice.reviewed` and `purchase.created`. The last two include `body_index`. Fetch the file or purchase using its ID. Subscribe explicitly to the topics you need in webhooks.
 
 After approval, [record a supplier payment](/docs/en/api/collections/) with the purchase ID.
+
+## Correct a cost category
+
+Use [cost categories](/docs/en/api/operations/classify-purchase/) to group approved purchases for internal reporting. Continue the synthetic example above with the same two permissions. A category applies to one approved invoice body. It does not determine VAT, tax deductibility or payment.
+
+```js
+const purchase = await api('purchases/' + decision.purchase)
+const categories = 'purchases/' + purchase.id + '/classifications'
+const current = (await api(categories + '?limit=1')).data[0]
+if (!current && purchase.livemode === false && purchase.review === decision.id) {
+  const entry = await api(categories, {
+    source_sha256: purchase.sha256, body_index: purchase.body_index,
+    review: purchase.review, version: 0, previous_sha256: null,
+    action: 'assign', category: 'services', reason: 'initial'
+  })
+  console.log(entry.version, entry.record_sha256)
+}
+```
+
+Read [the history](/docs/en/api/operations/list-purchase-classifications/) with `received_invoices:read`. Start at the first page for the current entry. Use its `version` and `record_sha256` as `version` and `previous_sha256` on the next change. Keep the approved source, body and review ID.
+
+- To fix an error or change the internal allocation, assign a different category with `correction` or `reallocation`.
+- For a question after export, send `action: "reopen"` with `category: null` and `missing_evidence` or `needs_review`. The next [period snapshot](/docs/en/api/period-exports/) flags the purchase. Apply `assign` with `reviewed` to resolve it. Earlier reports retain the earlier category.
+- A lost reply can be retried by the same caller with the identical request. A replay returns 200 with that version, even if a later entry exists. On 409, reread the purchase and current entry. Ask for review before replacing a competing decision.
+- The `purchase.classified` event carries the purchase ID, body index and classification version. Retrieve category details through the API. A reopened category leaves the approved payable unchanged. Use a separate [hold](/docs/en/api/collections/) for a disputed payment.

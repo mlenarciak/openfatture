@@ -4,10 +4,11 @@ import { receivedId } from '../repo/sdi-direct.js';
 import { cents, damaged, sourceOf } from './collections-balance.js';
 import type { Entry, Exception, Intake } from './period-schema.js';
 import type { Journal, Range } from './period-sources.js';
-import { purchase, review, storedDelivery } from './purchases-schema.js';
+import { classificationJournal } from './purchase-classification.js';
+import { purchase, review, storedDelivery, type Purchase } from './purchases-schema.js';
 
 /** Check both directions of the file → review → purchase link, even when the approval came in a later month. */
-export function purchaseEntries(scope: TenantScope, { RIN, PREV, PUR }: Journal, { through }: Range, issues: Exception[]) {
+export function purchaseEntries(scope: TenantScope, { RIN, PREV, PUR, PCAT }: Journal, { through }: Range, issues: Exception[]) {
   const files = new Map<string, Intake>();
   const included = new Set<string>();
   const live = scope.mode === 'live';
@@ -38,6 +39,7 @@ export function purchaseEntries(scope: TenantScope, { RIN, PREV, PUR }: Journal,
     } else if (decision.purchase) throw damaged();
   }
   const documents: Entry[] = [];
+  const approved = new Map<string, Purchase>();
   for (const raw of PUR) {
     const row = purchase.parse(raw);
     const source = sourceOf(scope, raw);
@@ -47,6 +49,7 @@ export function purchaseEntries(scope: TenantScope, { RIN, PREV, PUR }: Journal,
         file.sdi_id !== row.sdi_id || file.sha256 !== row.sha256 || file.metadata_sha256 !== row.metadata_sha256 ||
         cents(row.document_total) !== cents(row.taxable) + cents(row.tax) || cents(row.payable) < 0n) throw damaged();
     approvals.delete(row.id);
+    approved.set(row.id, row);
     if (row.date > through) continue;
     included.add(file.id);
     documents.push({
@@ -76,5 +79,12 @@ export function purchaseEntries(scope: TenantScope, { RIN, PREV, PUR }: Journal,
       if (!record || record.state === 'pending') mark('supplier_review', index, 'pending', record?.version);
     }
   }
-  return { documents, received };
+  const categories = classificationJournal(scope, approved, PCAT);
+  const classifications = categories.entries.filter(row => approved.get(row.purchase)!.date <= through);
+  for (const doc of documents) {
+    const current = categories.latest.get(doc.id);
+    if (current?.action === 'reopen') issues.push({ code: 'supplier_classification', id: doc.id, version: current.version,
+      body_index: doc.body_index, number: doc.number, status: current.reason, date: doc.date });
+  }
+  return { documents, received, ...(classifications.length && { classifications }) };
 }

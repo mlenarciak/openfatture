@@ -28,6 +28,52 @@ const book = () => ({ opening_net: 0n, charges: 0n, credit_applied: 0n, posted: 
 const sheet = () => ({ count: 0, taxable: 0n, tax: 0n, document_total: 0n, payable: 0n });
 const rome = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' });
 
+const costs = new Set(['goods', 'services', 'travel', 'accommodation', 'transport', 'commissions',
+  'software', 'professional_services', 'equipment', 'rent', 'utilities', 'office', 'other']);
+
+function costReview(report, docs, start) {
+  const latest = new Map();
+  const byCategory = new Map();
+  const reopened = new Map();
+  for (const row of report.classifications ?? []) {
+    const { record_sha256, ...entry } = row;
+    const source = docs.get(row.purchase);
+    check(row.object === 'purchase_classification' && row.company === report.company && row.livemode === report.livemode &&
+      source?.kind === 'purchase' && row.received_invoice === source.received_invoice && row.body_index === source.body_index &&
+      row.review === source.review && row.source_sha256 === source.sha256, 'category source');
+    check(createHash('sha256').update(canonical(entry)).digest('hex') === record_sha256, 'category digest');
+    const before = latest.get(row.purchase);
+    check(row.version === (before?.version ?? 0) + 1 && row.previous_sha256 === (before?.record_sha256 ?? null), 'category sequence');
+    if (row.action === 'assign') {
+      check(costs.has(row.category) && row.category !== before?.category &&
+        (!before ? row.reason === 'initial' : before.category === null ? row.reason === 'reviewed' :
+          ['correction', 'reallocation'].includes(row.reason)), 'category assignment');
+    } else {
+      check(row.action === 'reopen' && row.category === null && !!before?.category &&
+        ['needs_review', 'missing_evidence'].includes(row.reason), 'category reopening');
+    }
+    latest.set(row.purchase, row);
+  }
+  for (const doc of docs.values()) {
+    if (doc.kind !== 'purchase') continue;
+    const current = latest.get(doc.id);
+    if (current?.action === 'reopen') reopened.set(doc.id, current);
+    if (doc.date < start) continue;
+    const name = current ? current.category ?? 'review' : 'unclassified';
+    const group = byCategory.get(name) ?? sheet();
+    group.count++;
+    for (const key of ['taxable', 'tax', 'document_total', 'payable']) group[key] += money(doc[key]);
+    byCategory.set(name, group);
+  }
+  for (const item of report.exceptions.filter(row => row.code === 'supplier_classification')) {
+    const row = reopened.get(item.id);
+    check(row && item.version === row.version && item.status === row.reason && item.body_index === row.body_index, 'category exception');
+    reopened.delete(item.id);
+  }
+  check(reopened.size === 0, 'unreported category review');
+  return Object.fromEntries([...byCategory].map(([key, group]) => [key, aggregate(group)]));
+}
+
 export function verify(header, expected) {
   const r = header.report;
   check(header.object === 'period_export' && r.object === 'period_report.v1' &&
@@ -166,7 +212,8 @@ export function verify(header, expected) {
   const totals = { exceptions: r.exceptions.length, unallocated_credit: decimal(unallocated) };
   for (const [key, values] of Object.entries({ ...groups, ...sides })) totals[key] = aggregate(values);
   check(canonical(totals) === canonical(r.totals) && canonical(totals) === canonical(header.totals), 'report totals');
-  return { id: header.id, sha256: digest, period: r.period, through: r.through, livemode: r.livemode, totals };
+  const purchase_costs = costReview(r, docs, start);
+  return { id: header.id, sha256: digest, period: r.period, through: r.through, livemode: r.livemode, totals, purchase_costs };
 }
 
 async function load(path) {
@@ -186,6 +233,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const old = verify(prior);
       for (const key of ['company', 'period', 'livemode']) check(prior[key] === current[key], 'comparison scope');
       result.change = { from: prior.id };
+      const categories = new Set([...Object.keys(result.purchase_costs), ...Object.keys(old.purchase_costs)]);
+      result.change.purchase_gross = Object.fromEntries([...categories].map(name => [name,
+        decimal(money(result.purchase_costs[name]?.document_total ?? '0.00') - money(old.purchase_costs[name]?.document_total ?? '0.00'))]));
       for (const side of ['receivable', 'payable']) {
         result.change[side] = decimal(money(result.totals[side].closing_net) - money(old.totals[side].closing_net));
       }

@@ -505,6 +505,20 @@ const groups: (Testing & { ids: string[] })[] = [
       it: 'La modalità di prova e le sandbox non consentono l’accesso alla produzione. Nei test isolati usa un collegamento diretto attivo simulato.',
     },
   },
+  {
+    ids: ['listPurchaseClassifications'], partition: 'per_mode', test_effect: 'read',
+    exercise: {
+      en: 'Follow a purchase from the latest cost allocation back to its first classification.',
+      it: 'Verifica la categoria di un acquisto fino alla prima assegnazione.',
+    },
+  },
+  {
+    ids: ['classifyPurchase'], partition: 'per_mode', test_effect: 'isolated',
+    exercise: {
+      en: 'Reopen a sample category after export and check the new version without changing the payable.',
+      it: 'Riapri una categoria dopo l’esportazione e verifica che il debito resti invariato.',
+    },
+  },
 ];
 
 export function testingGuide(operationIds: string[]): Map<string, Testing> {

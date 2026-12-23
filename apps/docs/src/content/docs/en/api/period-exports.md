@@ -63,3 +63,9 @@ The tool checks SHA-256 over `report` encoded as UTF-8 compact JSON, object keys
 For each side, **opening net + new charges − credits applied − payments + reversals = closing net = remaining − excess**. For a €122 invoice with a €61 [payment](/docs/en/api/collections/) and a €61 confirmed credit, the remaining balance is zero. A pending credit leaves €61 open. A supplier file still awaiting review remains a question and contributes nothing to approved purchases.
 
 Compare issued and received originals with the [preservation evidence journal](/docs/en/api/preservation/) before changing services.
+
+## Check a category change
+
+When an approved purchase has a cost category history, `report.classifications` contains the full sequence observed at export for the included purchases. An older or unclassified purchase can have no entry. A reopened category appears under `supplier_classification`. The original, supplier approval, payable and earlier snapshots stay intact.
+
+The offline check verifies the source links, category sequence, record digests and open questions. Its `purchase_costs` groups purchases dated in the selected month, including `unclassified` and `review`. When comparing two reports, `change.purchase_gross` shows the document-total difference by category. A reallocation can move gross cost between categories without changing cash. See [purchase review](/docs/en/api/purchases/).

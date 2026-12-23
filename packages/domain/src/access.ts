@@ -48,6 +48,6 @@ export const WEBHOOK_TOPICS = [
   'invoice.rejected', 'invoice.transmission_failed', 'invoice.reconciling', 'sdi_notification.received',
   'transmission_exception.acknowledged',
   'receivable.updated', 'payable.updated',
-  'received_invoice.created', 'received_invoice.reviewed', 'purchase.created', 'numbering_series.created',
+  'received_invoice.created', 'received_invoice.reviewed', 'purchase.created', 'purchase.classified', 'numbering_series.created',
   'customer.created', 'customer.updated', 'customer.deleted', 'product.created', 'product.updated', 'product.deleted',
 ] as const;

@@ -130,6 +130,8 @@ export const keys = Object.freeze({
     ({ pk: partition(scope), sk: `PREV#${id(delivery)}#${padded(index, 3)}` }),
   purchaseDecision: (scope: TenantScope, delivery: string, review: string): Key =>
     ({ pk: partition(scope), sk: `PDEC#${id(delivery)}#${id(review)}` }),
+  purchaseClassification: (scope: TenantScope, purchase: string, version: number): Key =>
+    ({ pk: partition(scope), sk: `PCAT#${id(purchase)}#${padded(version, 12)}` }),
   purchaseClaim: (scope: TenantScope, digest: string): Key => ({ pk: partition(scope), sk: `PUNQ#${hex(digest)}` }),
   purchaseCounter: (scope: TenantScope, fiscalYear: number): Key => ({ pk: partition(scope), sk: `RINCTR#${year(fiscalYear)}` }),
   sandboxClock: (scope: TenantScope): Key => {
@@ -239,7 +241,7 @@ export function accessQuery(scope: AccountScope | TenantScope, source: AccessSou
 }
 
 /** Only primary, scoped rows can contribute to a period. No global, GSI or outbox scans. */
-export const BOOK_PREFIXES = ['INV', 'TX', 'CREDIT', 'CLINK', 'RIN', 'PREV', 'PUR', 'COL', 'PAY', 'CHOLD'] as const;
+export const BOOK_PREFIXES = ['INV', 'TX', 'CREDIT', 'CLINK', 'RIN', 'PREV', 'PUR', 'PCAT', 'COL', 'PAY', 'CHOLD'] as const;
 export type BookPrefix = typeof BOOK_PREFIXES[number];
 export const booksQuery = (scope: TenantScope, prefix: BookPrefix) => {
   if (!BOOK_PREFIXES.includes(prefix)) throw new InvalidKeyError('Invalid journal');
@@ -263,5 +265,7 @@ export const usageQuery = (scope: TenantScope, period: string) => ({
   pk: partition(scope), sk: { prefix: 'USG#' + part(period) + '#' }, order: 'asc' as const,
 });
 export const purchaseQuery = (scope: TenantScope) => ({ pk: partition(scope), sk: { prefix: 'PUR#' }, order: 'desc' as const });
+export const classificationQuery = (scope: TenantScope, purchase: string) =>
+  ({ pk: partition(scope), sk: { prefix: `PCAT#${id(purchase)}#` }, order: 'desc' as const });
 export const decisionQuery = (scope: TenantScope, delivery: string) =>
   ({ pk: partition(scope), sk: { prefix: `PDEC#${id(delivery)}#` }, order: 'desc' as const });
