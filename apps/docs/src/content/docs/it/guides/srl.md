@@ -89,14 +89,24 @@ RF18 significa “Altro”. Il flusso supportato richiede N4. Usa NB1 esclusivam
 
 ## Verifica le consegne per la fattura differita
 
-Per cessioni di beni allo stesso cliente nello stesso mese, verifica prima con il commercialista il tipo di operazione e la data della fattura. Consulta la [guida dell’Agenzia per TD24](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=26). Per una TD24 di tre righe del 7 dicembre 2026, usa questo oggetto `references` nell’[anteprima](/docs/it/api/operations/preview-invoice/).
+Per cessioni di beni allo stesso cliente nello stesso mese, verifica prima con il commercialista il tipo di operazione e la data della fattura. Consulta la [guida dell’Agenzia per TD24](https://www.agenziaentrate.gov.it/portale/documents/20143/451259/Guida_compilazione-FE-Esterometro-V_1.9_2024-03-05.pdf#page=26). Per una TD24 di tre righe del 7 dicembre 2026, sostituisci `cus_…` con il cliente di prova e usa questi dati nell’[anteprima](/docs/it/api/operations/preview-invoice/).
 
 ```json
 {
-  "delivery_notes": [
-    { "number": "A/101", "date": "2026-12-01", "lines": [1, 2] },
-    { "number": "A/102", "date": "2026-12-07", "lines": [3] }
-  ]
+  "customer": "cus_…",
+  "document_type": "TD24",
+  "date": "2026-12-07",
+  "lines": [
+    { "description": "Quaderno", "quantity": "10", "unit_price": "1.50", "vat": { "rate": "22.00" } },
+    { "description": "Penna", "quantity": "10", "unit_price": "0.50", "vat": { "rate": "22.00" } },
+    { "description": "Album", "quantity": "10", "unit_price": "2.00", "vat": { "rate": "22.00" } }
+  ],
+  "references": {
+    "delivery_notes": [
+      { "number": "A/101", "date": "2026-12-01", "lines": [1, 2] },
+      { "number": "A/102", "date": "2026-12-07", "lines": [3] }
+    ]
+  }
 }
 ```
 
