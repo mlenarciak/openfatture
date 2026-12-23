@@ -20,6 +20,7 @@ export const EVENT_TYPES = [
   'product.created', 'product.updated', 'product.deleted',
   'receivable.updated', 'payable.updated',
   'communication.prepared', 'communication.observed',
+  'quote.created', 'quote.decided',
   'statement.imported', 'statement.adjusted', 'statement_export.created',
   'collection.held', 'collection.released', 'payment.reversed',
   'collection.created', 'collection.deleted', 'payment.created', 'payment.deleted',

@@ -537,3 +537,26 @@ test('a company integration can import statements separately from authority to r
   await expect(card(page, 'Statement reader')).toContainText('statements:write');
   await fits(page);
 });
+
+test('a quote reviewer has no invoice write or dispatch permission and needs no quote preparation grant', async ({ team, page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await team.browser(page, 'anna', 'en');
+  await nav(page).click();
+  await start(page, 'Offer reviewer');
+  const dialog = modal(page);
+  const scope = dialog.getByLabel('Quotes', { exact: true });
+  await scope.selectOption('quotes:write');
+  await dialog.getByRole('checkbox', { name: /Read quotes and record/ }).check();
+  await scope.selectOption('');
+  await expect(scope.locator('option:checked')).toHaveText('Read through decisions');
+  await fits(page);
+  const secret = await issue(page);
+  const me = await (await api(team.api, secret, '/me')).json();
+  expect(me.credential.scopes).toContain('quotes:decide');
+  for (const grant of ['quotes:write', 'invoices:write', 'invoices:send', 'invoices:issue']) expect(me.credential.scopes).not.toContain(grant);
+  const response = await api(team.api, secret, '/quotes');
+  expect(response.status).toBe(200);
+  expect((await response.json()).data).toEqual([]);
+  await expect(card(page, 'Offer reviewer')).toContainText('quotes:decide');
+  await fits(page);
+});

@@ -244,6 +244,11 @@ export const PROBLEM_CATALOG = {
     title: { en: 'Review the message again', it: 'Ricontrolla il messaggio' },
     detail: { en: 'Refresh the message history and check the recipient, current invoice, payment status and daily limit before continuing.', it: 'Aggiorna la cronologia e verifica il destinatario, la fattura, i pagamenti e il limite giornaliero prima di continuare.' },
   },
+  quote_conflict: {
+    status: 409, retryable: false,
+    title: { en: 'Check the quote', it: 'Verifica il preventivo' },
+    detail: { en: 'Refresh the quote and check its reference, dates, terms and decision. Look for an existing conversion before trying again.', it: 'Aggiorna il preventivo e verifica riferimento, date, condizioni ed esito. Controlla se è già stato convertito prima di riprovare.' },
+  },
   statement_conflict: {
     status: 409, retryable: false,
     title: { en: 'Review the statement entry', it: 'Verifica il movimento' },

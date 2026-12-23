@@ -97,7 +97,7 @@ const IDS = createSyntheticIdentifiers(3131);
 const EXAMPLE_CUSTOMER = { type: 'it_business', name: 'Cliente Sintetico S.r.l.', vat_number: IDS.partitaIva(), address: { street: 'Via degli Esempi', street_number: '3', postal_code: '20100', city: 'Milano', province: 'MI' }, delivery: { recipient_code: 'RC00000' } } as const;
 export const EXAMPLE_INPUT = { customer: EXAMPLE_CUSTOMER, lines: [{ description: 'Consulenza di dicembre', unit_price: '1000.00' }], payment: { method: 'MP05', due_date: '2026-12-31' } };
 const derived = derive(EXAMPLE_INPUT, { profile: createPresetProfile('forfettario_professional'), rules: IT_RULE_PACKS, today: '2026-12-07' });
-const EXAMPLE_DOCUMENT = derived.invoice as Invoice;
+export const EXAMPLE_DOCUMENT = derived.invoice as Invoice;
 const exampleReview = reviewHash(EXAMPLE_DOCUMENT, false);
 const EXAMPLE_WARNINGS: Warning[] = [];
 const EXAMPLE_DEFAULTS = derived.defaults_applied.slice(0, 2).map(entry => ({ ...entry, explanation: entry.explanation.en }));
@@ -126,6 +126,10 @@ const lifecycle = {
   object: z.literal('invoice'), id: z.string().regex(INVOICE_ID).describe('The invoice ID (`inv_…`).'), livemode: z.boolean(),
   status: z.enum(INVOICE_STATUSES).describe('`draft` (editable, no number), `finalized` (numbered: send it, or reopen or void it), `voided` (its number released); once sent, the status of its best transmission attempt: `submitting` (see `sdi.phase`), `submitted` (SdI has it), `delivered` (RC), `not_delivered` (MC: SdI could not deliver it and put it in the customer\'s reserved area; it is issued), `rejected` (NS: not issued, send it again once fixed), `transmission_failed` (it never reached SdI: send it again). Clients must tolerate statuses added later.'),
   origin_lines: z.array(z.int().positive()).max(500).optional().describe('Read-only original line numbers for the adjustment, in entered line order. Excludes automatic lines.'),
+  origin_quote: z.object({
+    id: z.string().regex(/^qte_[0-9A-HJKMNP-TV-Z]{26}$/), quote_sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    draft_review_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  }).optional().describe('Original accepted quote and the review hash at conversion. Compare to the current review_hash to detect subsequent changes. No fiscal status is inferred.'),
   origin_import: z.object({
     id: z.string().regex(/^imp_[0-9A-HJKMNP-TV-Z]{26}$/), sha256: z.string().regex(/^[a-f0-9]{64}$/),
     review_sha256: z.string().regex(/^[a-f0-9]{64}$/),

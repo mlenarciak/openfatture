@@ -173,24 +173,27 @@ export function finishDocument(document: Record<string, any>) {
     }
   }
   const schemas: Record<string, unknown> = document.components.schemas ?? {};
-  for (let pruned = true; pruned;) {
-    pruned = false;
-    for (const name of Object.keys(schemas)) {
-      const { [name]: _self, ...others } = schemas;
-      const rest = JSON.stringify({ ...document, components: { ...document.components, schemas: others } });
-      if (!rest.includes(`"#/components/schemas/${name}"`)) { delete schemas[name]; pruned = true; }
-    }
-  }
-  // A request schema whose output twin was pruned keeps its own name: `FatturapaValidateRequest`, not `…Input`.
+  // Walk the reference graph once from outside the schema map, including nested request bodies.
+  // This also drops disconnected cycles and avoids serializing the entire spec for each component.
+  const { schemas: _schemas, ...shared } = document.components;
+  const used = referenced({ ...document, components: shared }, schemas);
+  const rename = new Map<string, string>();
+  for (const name of Object.keys(schemas)) if (!used.has(name)) delete schemas[name];
   for (const name of Object.keys(schemas).filter(name => name.endsWith('Input'))) {
     const plain = name.slice(0, -'Input'.length);
     if (plain in schemas) continue;
     schemas[plain] = schemas[name];
     delete schemas[name];
-    for (const operation of operations) {
-      if (operation.requestBody) operation.requestBody = JSON.parse(JSON.stringify(operation.requestBody).replaceAll(`"${SCHEMA_REF}${name}"`, `"${SCHEMA_REF}${plain}"`));
-    }
+    rename.set(SCHEMA_REF + name, SCHEMA_REF + plain);
   }
+  // An invoice input, for example, can be a whole request and a field inside an offer.
+  function relink(value: unknown): void {
+    if (!value || typeof value !== 'object') return;
+    const node = value as Record<string, unknown>;
+    if (typeof node.$ref === 'string') node.$ref = rename.get(node.$ref) ?? node.$ref;
+    Object.values(node).forEach(relink);
+  }
+  relink(document);
   const requests = referenced(operations.map(operation => [operation.parameters, operation.requestBody]), schemas);
   for (const operation of operations) open(operation.responses);
   for (const name of referenced(operations.map(operation => operation.responses), schemas)) if (!requests.has(name)) open(schemas[name]);

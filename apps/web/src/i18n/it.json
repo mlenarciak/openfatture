@@ -3344,6 +3344,13 @@
     "pending_provider": "Attivazione in corso. Controlla lo stato prima di preparare una fattura in produzione.",
     "suspended": "Invio in produzione sospeso. Controlla lo stato dell’attività prima di proseguire."
   },
+  "quoteAccess": {
+    "label": "Preventivi",
+    "read": "Leggere i preventivi",
+    "write": "Preparare preventivi",
+    "implied": "Lettura inclusa negli esiti",
+    "decide": "Leggere i preventivi e registrare accettazioni, rifiuti o ritiri"
+  },
   "developers": {
     "title": "Sviluppatori",
     "keys": "Chiavi API",
